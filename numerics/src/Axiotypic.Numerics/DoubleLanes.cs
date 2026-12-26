@@ -44,6 +44,9 @@ internal interface IDoubleLanes<TVector> where TVector : struct
     static abstract uint ExtractMostSignificantBits(TVector x);
 
     static abstract TVector Divide(TVector x, TVector y);
+
+    /// <summary>Adds the lanes in pairs.</summary>
+    static abstract double Sum(TVector x);
 }
 
 internal readonly struct Lanes512 : IDoubleLanes<Vector512<double>>
@@ -86,6 +89,8 @@ internal readonly struct Lanes512 : IDoubleLanes<Vector512<double>>
     public static uint ExtractMostSignificantBits(Vector512<double> x) => (uint)x.ExtractMostSignificantBits();
 
     public static Vector512<double> Divide(Vector512<double> x, Vector512<double> y) => x / y;
+
+    public static double Sum(Vector512<double> x) => Vector512.Sum(x);
 }
 
 internal readonly struct Lanes256 : IDoubleLanes<Vector256<double>>
@@ -128,6 +133,8 @@ internal readonly struct Lanes256 : IDoubleLanes<Vector256<double>>
     public static uint ExtractMostSignificantBits(Vector256<double> x) => x.ExtractMostSignificantBits();
 
     public static Vector256<double> Divide(Vector256<double> x, Vector256<double> y) => x / y;
+
+    public static double Sum(Vector256<double> x) => Vector256.Sum(x);
 }
 
 internal readonly struct Lanes128 : IDoubleLanes<Vector128<double>>
@@ -169,4 +176,6 @@ internal readonly struct Lanes128 : IDoubleLanes<Vector128<double>>
     public static uint ExtractMostSignificantBits(Vector128<double> x) => x.ExtractMostSignificantBits();
 
     public static Vector128<double> Divide(Vector128<double> x, Vector128<double> y) => x / y;
+
+    public static double Sum(Vector128<double> x) => Vector128.Sum(x);
 }

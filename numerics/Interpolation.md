@@ -37,15 +37,67 @@ do the final two. Three knots give a quadratic. Choose `SplineBoundaryCondition.
 at both ends. The spline solves a tridiagonal system. PCHIP uses weighted harmonic means of adjacent secants, with
 zero slopes on plateaus and at turns.
 
-By default, queries outside the sample interval return NaN. Use `Extrapolation.Clamp` to hold the nearest endpoint, or
-`Extrapolation.Extend` to continue the nearest polynomial. Continuation can grow rapidly. PCHIP's bounds apply inside
-the sample interval. NaN queries always return NaN. For infinite queries, only clamping returns an endpoint value.
+The same API works from F#.
+
+```fsharp
+open Axiotypic.Numerics
+
+let x = [| 0.0; 1.0; 3.0; 4.0; 6.0 |]
+let y = [| 1.0; 2.0; 5.0; 5.0; 7.0 |]
+let curve = Interpolation.Pchip(x, y)
+let plateau = curve.Evaluate 3.5 // 5
+let slope = curve.Derivative 3.5 // 0
+let held = curve.Evaluate([| 0.0; 7.0 |], Extrapolation.Clamp) // [| 1.0; 7.0 |]
+```
+
+### Outside the samples
+
+`curve.Start` and `curve.End` are the first and last knots. Choose what happens beyond them.
+
+| Extrapolation | Result outside the samples |
+| --- | --- |
+| `None`, the default | NaN |
+| `Clamp` | The value at the nearest endpoint |
+| `Tangent` | A straight line with the slope at the nearest endpoint |
+| `Extend` | The nearest polynomial, continued |
+
+SciPy's `CubicSpline` and `PchipInterpolator` continue the polynomial by default. Pass `Extrapolation.Extend` to match
+them. A continued cubic can grow rapidly. For the samples (0, 0), (1, 1), (2, 0) and (3, 2), a natural spline at 13
+gives −902 with `Extend` and 31.3 with `Tangent`. R continues natural splines as `Tangent` does.
+
+PCHIP's bounds apply inside the sample interval. NaN queries always return NaN. For infinite queries, only clamping
+returns an endpoint value.
+
+### Slopes and areas
+
+```csharp
+double slope = line.Derivative(2);                      // 1.5
+double[] slopes = pchip.Derivative([2, 3.5]);           // about [1.957, 0]
+double bend = natural.Derivative(2, order: 2);          // the rate of change of the slope
+double area = line.Integral(line.Start, line.End);      // 25.5
+double beyond = line.Integral(0, 8, Extrapolation.Clamp); // 39.5
+```
+
+`Derivative` differentiates the fitted polynomial. Batch calls take the same buffers as `Evaluate`. A derivative can
+jump at a knot, such as the slope of straight segments or the second derivative of PCHIP. There the result belongs to
+the interval on the right, as in SciPy. The last knot uses the last interval. Beyond the samples, the slope is zero with
+`Clamp` and constant with `Tangent`.
+
+`Integral` gives the area under the curve between two limits. Parts below zero count as negative, and reversing the
+limits changes the sign. The formulas are exact for the fitted curve, so the only error is rounding. The time grows with
+the number of knots between the limits. For the area under samples without a curve, see [integration](Integration.md).
+
+Both describe the fitted curve, which passes through any noise in the samples. Noise affects a slope more than a value.
+To estimate a rate from noisy, evenly spaced samples, use a
+[Savitzky–Golay filter](#savitzkygolay-smoothing-and-differentiation).
+
+### Cost and precision
 
 Fitting takes linear time and storage. A scalar query uses binary search. Batch evaluation accepts any query order and
 reuses the previous interval for nearby points. Cubic fits scale extreme axes by powers of two. If this loses a sample
 value or a fitted coefficient is nonfinite, fitting throws `ArithmeticException`. Results follow double-precision
-rounding and may overflow, particularly during extrapolation. Extreme fractions, results near a zero crossing and
-distant extrapolation can use exact integer arithmetic, which allocates memory.
+rounding and may overflow, particularly during extrapolation. Extreme fractions, some linear results near a zero
+crossing and distant extrapolation use exact integer arithmetic, which allocates memory.
 
 ## Moving averages
 
@@ -155,10 +207,10 @@ uv run --locked interpolation.py
 uv run --locked savitzky_golay.py
 ```
 
-The first generator uses SciPy's linear, cubic and PCHIP interpolators, NumPy's `interp` and `convolve`, and SciPy's
-`lfilter` seeded with the first observation. The second compares `savgol_coeffs` with NumPy least squares and
-`savgol_filter` with independent NumPy fits to each window. It includes odd and even lengths, all five boundary modes
-and derivatives through fourth order.
+The first generator uses SciPy's linear, cubic and PCHIP interpolators with their derivatives and integrals, NumPy's
+`interp` and `convolve`, and SciPy's `lfilter` seeded with the first observation. The second compares `savgol_coeffs`
+with NumPy least squares and `savgol_filter` with independent NumPy fits to each window. It includes odd and even
+lengths, all five boundary modes and derivatives through fourth order.
 
 See the [timing and allocation results](benchmarks/Interpolation-performance.md).
 Run the [benchmarks](benchmarks/Axiotypic.Numerics.Benchmarks/InterpolationBenchmarks.cs) from the repository root.

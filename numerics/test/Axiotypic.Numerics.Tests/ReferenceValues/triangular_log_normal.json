@@ -16,6 +16,7 @@
      "quantile": 1.4142135623730952e-150,
      "argument": 1.4142135623730952e-150,
      "density": 1.4142135623730952e-150,
+     "logDensity": -345.0411903588269,
      "lowerTail": 1.0000000000000002e-300,
      "upperTail": 1.0
     },
@@ -25,6 +26,7 @@
      "quantile": 1.414213562373095e-50,
      "argument": 1.414213562373095e-50,
      "density": 1.414213562373095e-50,
+     "logDensity": -114.78268105942232,
      "lowerTail": 1e-100,
      "upperTail": 1.0
     },
@@ -34,6 +36,7 @@
      "quantile": 1.414213562373095e-10,
      "argument": 1.414213562373095e-10,
      "density": 1.414213562373095e-10,
+     "logDensity": -22.679277339660484,
      "lowerTail": 1e-20,
      "upperTail": 1.0
     },
@@ -43,6 +46,7 @@
      "quantile": 0.0001414213562373095,
      "argument": 0.0001414213562373095,
      "density": 0.0001414213562373095,
+     "logDensity": -8.86376678169621,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -52,6 +56,7 @@
      "quantile": 0.044721359549995794,
      "argument": 0.044721359549995794,
      "density": 0.044721359549995794,
+     "logDensity": -3.1073040492110957,
      "lowerTail": 0.001,
      "upperTail": 0.999
     },
@@ -61,6 +66,7 @@
      "quantile": 0.22360679774997896,
      "argument": 0.22360679774997896,
      "density": 0.22360679774997896,
+     "logDensity": -1.4978661367769954,
      "lowerTail": 0.024999999999999998,
      "upperTail": 0.975
     },
@@ -70,6 +76,7 @@
      "quantile": 0.6324555320336759,
      "argument": 0.6324555320336759,
      "density": 0.6324555320336759,
+     "logDensity": -0.4581453659370775,
      "lowerTail": 0.2,
      "upperTail": 0.8
     },
@@ -79,6 +86,7 @@
      "quantile": 0.8944271909999159,
      "argument": 0.8944271909999159,
      "density": 0.8944271909999159,
+     "logDensity": -0.11157177565710491,
      "lowerTail": 0.39999999999999997,
      "upperTail": 0.6
     },
@@ -88,6 +96,7 @@
      "quantile": 0.999999899999995,
      "argument": 0.999999899999995,
      "density": 0.999999899999995,
+     "logDensity": -1.0000001005439117e-07,
      "lowerTail": 0.49999989999999994,
      "upperTail": 0.5000001000000001
     },
@@ -97,6 +106,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 1.0,
+     "logDensity": 0.0,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -106,6 +116,7 @@
      "quantile": 2.0,
      "argument": 2.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -115,6 +126,7 @@
      "quantile": 2.0,
      "argument": 2.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -124,6 +136,7 @@
      "quantile": 1.9999999998585787,
      "argument": 1.9999999998585787,
      "density": 1.4142131909977707e-10,
+     "logDensity": -22.67927760226253,
      "lowerTail": 1.0,
      "upperTail": 9.999994747960485e-21
     },
@@ -133,6 +146,7 @@
      "quantile": 1.9998585786437626,
      "argument": 1.9998585786437626,
      "density": 0.00014142135623740337,
+     "logDensity": -8.863766781695546,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000013275e-08
     },
@@ -142,6 +156,7 @@
      "quantile": 1.9552786404500042,
      "argument": 1.9552786404500042,
      "density": 0.04472135954999579,
+     "logDensity": -3.107304049211096,
      "lowerTail": 0.999,
      "upperTail": 0.0009999999999999998
     },
@@ -151,6 +166,7 @@
      "quantile": 1.776393202250021,
      "argument": 1.776393202250021,
      "density": 0.22360679774997894,
+     "logDensity": -1.4978661367769956,
      "lowerTail": 0.975,
      "upperTail": 0.02499999999999999
     },
@@ -160,6 +176,7 @@
      "quantile": 1.367544467966324,
      "argument": 1.367544467966324,
      "density": 0.632455532033676,
+     "logDensity": -0.45814536593707733,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.20000000000000007
     },
@@ -169,6 +186,7 @@
      "quantile": 1.105572809000084,
      "argument": 1.105572809000084,
      "density": 0.894427190999916,
+     "logDensity": -0.11157177565710479,
      "lowerTail": 0.5999999999999999,
      "upperTail": 0.4000000000000001
     },
@@ -178,6 +196,7 @@
      "quantile": 1.000000100000005,
      "argument": 1.000000100000005,
      "density": 0.9999998999999951,
+     "logDensity": -1.0000000994336885e-07,
      "lowerTail": 0.5000001,
      "upperTail": 0.49999990000000005
     },
@@ -187,8 +206,39 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 1.0,
+     "logDensity": 0.0,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 0.0,
+     "logDensity": null
+    },
+    {
+     "argument": 5e-324,
+     "logDensity": -744.4400719213812
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.6931471805599453
+    },
+    {
+     "argument": 1.0,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -0.6931471805599453
+    },
+    {
+     "argument": 1.9999999999999998,
+     "logDensity": -36.04365338911715
+    },
+    {
+     "argument": 2.0,
+     "logDensity": null
     }
    ]
   },
@@ -204,6 +254,7 @@
      "quantile": 80.0,
      "argument": 80.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -213,6 +264,7 @@
      "quantile": 80.0,
      "argument": 80.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -222,6 +274,7 @@
      "quantile": 80.00000000374166,
      "argument": 80.00000000374166,
      "density": 5.345230290134038e-12,
+     "logDensity": -25.954816487228314,
      "lowerTail": 1.0000020399098244e-20,
      "upperTail": 1.0
     },
@@ -231,6 +284,7 @@
      "quantile": 80.00374165738677,
      "argument": 80.00374165738677,
      "density": 5.345224838241133e-06,
+     "logDensity": -12.139306949219288,
      "lowerTail": 9.999999999972482e-09,
      "upperTail": 0.99999999
     },
@@ -240,6 +294,7 @@
      "quantile": 81.18321595661992,
      "argument": 81.18321595661992,
      "density": 0.0016903085094570258,
+     "logDensity": -6.382844216732803,
      "lowerTail": 0.0009999999999999913,
      "upperTail": 0.999
     },
@@ -249,6 +304,7 @@
      "quantile": 85.91607978309962,
      "argument": 85.91607978309962,
      "density": 0.00845154254728517,
+     "logDensity": -4.773406304298697,
      "lowerTail": 0.025000000000000022,
      "upperTail": 0.975
     },
@@ -258,6 +314,7 @@
      "quantile": 96.73320053068151,
      "argument": 96.73320053068151,
      "density": 0.02390457218668788,
+     "logDensity": -3.7336855334587797,
      "lowerTail": 0.2000000000000001,
      "upperTail": 0.7999999999999999
     },
@@ -267,6 +324,7 @@
      "quantile": 104.1742430504416,
      "argument": 104.1742430504416,
      "density": 0.026186146828319084,
+     "logDensity": -3.6425247550618027,
      "lowerTail": 0.4000000000000001,
      "upperTail": 0.5999999999999999
     },
@@ -276,6 +334,7 @@
      "quantile": 108.1669944899963,
      "argument": 108.1669944899963,
      "density": 0.023904574577144972,
+     "logDensity": -3.7336854334587897,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -285,6 +344,7 @@
      "quantile": 108.16699867329622,
      "argument": 108.16699867329622,
      "density": 0.023904572186687876,
+     "logDensity": -3.7336855334587797,
      "lowerTail": 0.49999999999999994,
      "upperTail": 0.5000000000000001
     },
@@ -294,6 +354,7 @@
      "quantile": 150.0,
      "argument": 150.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -303,6 +364,7 @@
      "quantile": 150.0,
      "argument": 150.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -312,6 +374,7 @@
      "quantile": 149.9999999940839,
      "argument": 149.9999999940839,
      "density": 3.380624288443609e-12,
+     "logDensity": -26.41296072276574,
      "lowerTail": 1.0,
      "upperTail": 1.0000043007163e-20
     },
@@ -321,6 +384,7 @@
      "quantile": 149.9940839202169,
      "argument": 149.9940839202169,
      "density": 3.380617018917422e-06,
+     "logDensity": -12.597452315153998,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000019851e-08
     },
@@ -330,6 +394,7 @@
      "quantile": 148.12917130661302,
      "argument": 148.12917130661302,
      "density": 0.0010690449676497044,
+     "logDensity": -6.840989582669869,
      "lowerTail": 0.999,
      "upperTail": 0.001000000000000013
     },
@@ -339,6 +404,7 @@
      "quantile": 140.64585653306514,
      "argument": 140.64585653306514,
      "density": 0.00534522483824849,
+     "logDensity": -5.231551670235775,
      "lowerTail": 0.975,
      "upperTail": 0.025000000000000022
     },
@@ -348,6 +414,7 @@
      "quantile": 123.5424868893541,
      "argument": 123.5424868893541,
      "density": 0.015118578920369089,
+     "logDensity": -4.191830899395858,
      "lowerTail": 0.8,
      "upperTail": 0.19999999999999998
     },
@@ -357,6 +424,7 @@
      "quantile": 112.58342613226058,
      "argument": 112.58342613226058,
      "density": 0.021380899352993952,
+     "logDensity": -3.8452573091158846,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -366,6 +434,7 @@
      "quantile": 108.16700285659657,
      "argument": 108.16700285659657,
      "density": 0.023904569796230533,
+     "logDensity": -3.73368563345879,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.49999989999999994
     },
@@ -375,8 +444,39 @@
      "quantile": 108.16699867329622,
      "argument": 108.16699867329622,
      "density": 0.023904572186687876,
+     "logDensity": -3.7336855334587797,
      "lowerTail": 0.49999999999999994,
      "upperTail": 0.5000000000000001
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 80.0,
+     "logDensity": null
+    },
+    {
+     "argument": 80.00000000000001,
+     "logDensity": -38.435850640800886
+    },
+    {
+     "argument": 90.0,
+     "logDensity": -4.248495242049359
+    },
+    {
+     "argument": 100.0,
+     "logDensity": -3.5553480614894135
+    },
+    {
+     "argument": 125.0,
+     "logDensity": -4.248495242049359
+    },
+    {
+     "argument": 149.99999999999997,
+     "logDensity": -38.658994192115095
+    },
+    {
+     "argument": 150.0,
+     "logDensity": null
     }
    ]
   },
@@ -392,6 +492,7 @@
      "quantile": 5e-301,
      "argument": 5e-301,
      "density": 2.0,
+     "logDensity": 0.6931471805599453,
      "lowerTail": 1e-300,
      "upperTail": 1.0
     },
@@ -401,6 +502,7 @@
      "quantile": 5e-101,
      "argument": 5e-101,
      "density": 2.0,
+     "logDensity": 0.6931471805599453,
      "lowerTail": 1e-100,
      "upperTail": 1.0
     },
@@ -410,6 +512,7 @@
      "quantile": 5e-21,
      "argument": 5e-21,
      "density": 2.0,
+     "logDensity": 0.6931471805599453,
      "lowerTail": 1e-20,
      "upperTail": 1.0
     },
@@ -419,6 +522,7 @@
      "quantile": 5.0000000125e-09,
      "argument": 5.0000000125e-09,
      "density": 1.99999999,
+     "logDensity": 0.6931471755599453,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -428,6 +532,7 @@
      "quantile": 0.0005001250625390899,
      "argument": 0.0005001250625390899,
      "density": 1.998999749874922,
+     "logDensity": 0.6926469303931535,
      "lowerTail": 0.001,
      "upperTail": 0.999
     },
@@ -437,6 +542,7 @@
      "quantile": 0.01257911709342505,
      "argument": 0.01257911709342505,
      "density": 1.9748417658131499,
+     "logDensity": 0.6804882765678004,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -446,6 +552,7 @@
      "quantile": 0.10557280900008413,
      "argument": 0.10557280900008413,
      "density": 1.7888543819998317,
+     "logDensity": 0.5815754049028404,
      "lowerTail": 0.2,
      "upperTail": 0.7999999999999999
     },
@@ -455,6 +562,7 @@
      "quantile": 0.22540333075851662,
      "argument": 0.22540333075851662,
      "density": 1.5491933384829668,
+     "logDensity": 0.43773436867695,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -464,6 +572,7 @@
      "quantile": 0.2928931481027779,
      "argument": 0.2928931481027779,
      "density": 1.4142137037944442,
+     "logDensity": 0.34657369027996265,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -473,6 +582,7 @@
      "quantile": 0.2928932188134525,
      "argument": 0.2928932188134525,
      "density": 1.414213562373095,
+     "logDensity": 0.34657359027997264,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -482,6 +592,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -491,6 +602,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -500,6 +612,7 @@
      "quantile": 0.9999999999,
      "argument": 0.9999999999,
      "density": 2.000000165480742e-10,
+     "logDensity": -22.332703666640143,
      "lowerTail": 1.0,
      "upperTail": 1.0000001654807488e-20
     },
@@ -509,6 +622,7 @@
      "quantile": 0.9999,
      "argument": 0.9999,
      "density": 0.00019999999999997797,
+     "logDensity": -8.517193191416348,
      "lowerTail": 0.99999999,
      "upperTail": 9.999999999997797e-09
     },
@@ -518,6 +632,7 @@
      "quantile": 0.9683772233983162,
      "argument": 0.9683772233983162,
      "density": 0.06324555320336755,
+     "logDensity": -2.760730458931124,
      "lowerTail": 0.999,
      "upperTail": 0.000999999999999999
     },
@@ -527,6 +642,7 @@
      "quantile": 0.841886116991581,
      "argument": 0.841886116991581,
      "density": 0.316227766016838,
+     "logDensity": -1.1512925464970227,
      "lowerTail": 0.975,
      "upperTail": 0.02500000000000001
     },
@@ -536,6 +652,7 @@
      "quantile": 0.552786404500042,
      "argument": 0.552786404500042,
      "density": 0.894427190999916,
+     "logDensity": -0.11157177565710479,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.20000000000000004
     },
@@ -545,6 +662,7 @@
      "quantile": 0.3675444679663241,
      "argument": 0.3675444679663241,
      "density": 1.2649110640673518,
+     "logDensity": 0.2350018146228678,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -554,6 +672,7 @@
      "quantile": 0.2928932895241341,
      "argument": 0.2928932895241341,
      "density": 1.4142134209517319,
+     "logDensity": 0.34657349027996265,
      "lowerTail": 0.5000001,
      "upperTail": 0.4999999
     },
@@ -563,8 +682,39 @@
      "quantile": 0.2928932188134525,
      "argument": 0.2928932188134525,
      "density": 1.414213562373095,
+     "logDensity": 0.34657359027997264,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 0.0,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 5e-324,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 0.0,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 0.0,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 0.5,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": -36.04365338911715
+    },
+    {
+     "argument": 1.0,
+     "logDensity": null
     }
    ]
   },
@@ -580,6 +730,7 @@
      "quantile": 1e-150,
      "argument": 1e-150,
      "density": 2e-150,
+     "logDensity": -344.6946167685469,
      "lowerTail": 1e-300,
      "upperTail": 1.0
     },
@@ -589,6 +740,7 @@
      "quantile": 1e-50,
      "argument": 1e-50,
      "density": 2e-50,
+     "logDensity": -114.43610746914234,
      "lowerTail": 1e-100,
      "upperTail": 1.0
     },
@@ -598,6 +750,7 @@
      "quantile": 1e-10,
      "argument": 1e-10,
      "density": 2e-10,
+     "logDensity": -22.33270374938051,
      "lowerTail": 1.0000000000000001e-20,
      "upperTail": 1.0
     },
@@ -607,6 +760,7 @@
      "quantile": 0.0001,
      "argument": 0.0001,
      "density": 0.0002,
+     "logDensity": -8.517193191416238,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -616,6 +770,7 @@
      "quantile": 0.03162277660168379,
      "argument": 0.03162277660168379,
      "density": 0.06324555320336758,
+     "logDensity": -2.7607304589311235,
      "lowerTail": 0.0009999999999999998,
      "upperTail": 0.999
     },
@@ -625,6 +780,7 @@
      "quantile": 0.15811388300841897,
      "argument": 0.15811388300841897,
      "density": 0.31622776601683794,
+     "logDensity": -1.1512925464970227,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -634,6 +790,7 @@
      "quantile": 0.4472135954999579,
      "argument": 0.4472135954999579,
      "density": 0.8944271909999159,
+     "logDensity": -0.11157177565710491,
      "lowerTail": 0.19999999999999998,
      "upperTail": 0.8
     },
@@ -643,6 +800,7 @@
      "quantile": 0.6324555320336759,
      "argument": 0.6324555320336759,
      "density": 1.2649110640673518,
+     "logDensity": 0.2350018146228678,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -652,6 +810,7 @@
      "quantile": 0.7071067104758658,
      "argument": 0.7071067104758658,
      "density": 1.4142134209517316,
+     "logDensity": 0.3465734902799626,
      "lowerTail": 0.49999989999999994,
      "upperTail": 0.5000001000000001
     },
@@ -661,6 +820,7 @@
      "quantile": 0.7071067811865476,
      "argument": 0.7071067811865476,
      "density": 1.4142135623730951,
+     "logDensity": 0.3465735902799727,
      "lowerTail": 0.5000000000000001,
      "upperTail": 0.49999999999999994
     },
@@ -670,6 +830,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 2.0,
+     "logDensity": 0.6931471805599453,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -679,6 +840,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 2.0,
+     "logDensity": 0.6931471805599453,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -688,6 +850,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 2.0,
+     "logDensity": 0.6931471805599453,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -697,6 +860,7 @@
      "quantile": 0.999999995,
      "argument": 0.999999995,
      "density": 1.99999999,
+     "logDensity": 0.6931471755599453,
      "lowerTail": 0.9999999900000001,
      "upperTail": 9.99999991422529e-09
     },
@@ -706,6 +870,7 @@
      "quantile": 0.999499874937461,
      "argument": 0.999499874937461,
      "density": 1.998999749874922,
+     "logDensity": 0.6926469303931536,
      "lowerTail": 0.9990000000000001,
      "upperTail": 0.0009999999999999152
     },
@@ -715,6 +880,7 @@
      "quantile": 0.9874208829065749,
      "argument": 0.9874208829065749,
      "density": 1.9748417658131499,
+     "logDensity": 0.6804882765678003,
      "lowerTail": 0.975,
      "upperTail": 0.02500000000000005
     },
@@ -724,6 +890,7 @@
      "quantile": 0.8944271909999159,
      "argument": 0.8944271909999159,
      "density": 1.7888543819998317,
+     "logDensity": 0.5815754049028404,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.20000000000000004
     },
@@ -733,6 +900,7 @@
      "quantile": 0.7745966692414834,
      "argument": 0.7745966692414834,
      "density": 1.5491933384829668,
+     "logDensity": 0.43773436867695,
      "lowerTail": 0.6000000000000001,
      "upperTail": 0.39999999999999997
     },
@@ -742,6 +910,7 @@
      "quantile": 0.7071068518972221,
      "argument": 0.7071068518972221,
      "density": 1.4142137037944442,
+     "logDensity": 0.34657369027996265,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.4999999
     },
@@ -751,8 +920,39 @@
      "quantile": 0.7071067811865476,
      "argument": 0.7071067811865476,
      "density": 1.4142135623730951,
+     "logDensity": 0.3465735902799727,
      "lowerTail": 0.5000000000000001,
      "upperTail": 0.49999999999999994
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 0.0,
+     "logDensity": null
+    },
+    {
+     "argument": 5e-324,
+     "logDensity": -743.7469247408213
+    },
+    {
+     "argument": 0.5,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1.0,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 1.0,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": 0.6931471805599452
+    },
+    {
+     "argument": 1.0,
+     "logDensity": 0.6931471805599453
     }
    ]
   },
@@ -768,6 +968,7 @@
      "quantile": -3.0,
      "argument": -3.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -777,6 +978,7 @@
      "quantile": -3.0,
      "argument": -3.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -786,6 +988,7 @@
      "quantile": -2.9999999995527866,
      "argument": -2.9999999995527866,
      "density": 4.472133774413578e-11,
+     "logDensity": -23.830570373751478,
      "lowerTail": 9.999990248125318e-21,
      "upperTail": 1.0
     },
@@ -795,6 +998,7 @@
      "quantile": -2.9995527864045,
      "argument": -2.9995527864045,
      "density": 4.4721359549981796e-05,
+     "logDensity": -10.015059328193546,
      "lowerTail": 9.999999999993742e-09,
      "upperTail": 0.99999999
     },
@@ -804,6 +1008,7 @@
      "quantile": -2.8585786437626903,
      "argument": -2.8585786437626903,
      "density": 0.014142135623730966,
+     "logDensity": -4.258596595708117,
      "lowerTail": 0.0010000000000000024,
      "upperTail": 0.999
     },
@@ -813,6 +1018,7 @@
      "quantile": -2.2928932188134525,
      "argument": -2.2928932188134525,
      "density": 0.07071067811865475,
+     "logDensity": -2.6491586832740186,
      "lowerTail": 0.024999999999999994,
      "upperTail": 0.975
     },
@@ -822,6 +1028,7 @@
      "quantile": -1.0,
      "argument": -1.0,
      "density": 0.2,
+     "logDensity": -1.6094379124341003,
      "lowerTail": 0.2,
      "upperTail": 0.8
     },
@@ -831,6 +1038,7 @@
      "quantile": -0.17157287525380982,
      "argument": -0.17157287525380982,
      "density": 0.282842712474619,
+     "logDensity": -1.2628643221541276,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -840,6 +1048,7 @@
      "quantile": 0.1622773439405975,
      "argument": 0.1622773439405975,
      "density": 0.31622773439405977,
+     "logDensity": -1.1512926464970328,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001
     },
@@ -849,6 +1058,7 @@
      "quantile": 0.16227766016837933,
      "argument": 0.16227766016837933,
      "density": 0.31622776601683794,
+     "logDensity": -1.151292546497023,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -858,6 +1068,7 @@
      "quantile": 2.0,
      "argument": 2.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -867,6 +1078,7 @@
      "quantile": 2.0,
      "argument": 2.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -876,6 +1088,7 @@
      "quantile": 1.9999999997763933,
      "argument": 1.9999999997763933,
      "density": 8.944267548827156e-11,
+     "logDensity": -23.137423193191534,
      "lowerTail": 1.0,
      "upperTail": 9.999990248125318e-21
     },
@@ -885,6 +1098,7 @@
      "quantile": 1.99977639320225,
      "argument": 1.99977639320225,
      "density": 8.944271909996359e-05,
+     "logDensity": -9.3219121476336,
      "lowerTail": 0.99999999,
      "upperTail": 9.999999999993742e-09
     },
@@ -894,6 +1108,7 @@
      "quantile": 1.9292893218813452,
      "argument": 1.9292893218813452,
      "density": 0.028284271247461933,
+     "logDensity": -3.5654494151481724,
      "lowerTail": 0.999,
      "upperTail": 0.0010000000000000024
     },
@@ -903,6 +1118,7 @@
      "quantile": 1.6464466094067263,
      "argument": 1.6464466094067263,
      "density": 0.1414213562373095,
+     "logDensity": -1.9560115027140732,
      "lowerTail": 0.975,
      "upperTail": 0.024999999999999994
     },
@@ -912,6 +1128,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.4,
+     "logDensity": -0.9162907318741551,
      "lowerTail": 0.8,
      "upperTail": 0.2
     },
@@ -921,6 +1138,7 @@
      "quantile": 0.4641016151377545,
      "argument": 0.4641016151377545,
      "density": 0.34641016151377546,
+     "logDensity": -1.0601317681000455,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -930,6 +1148,7 @@
      "quantile": 0.16227797639612954,
      "argument": 0.16227797639612954,
      "density": 0.31622779763961295,
+     "logDensity": -1.1512924464970329,
      "lowerTail": 0.5000001,
      "upperTail": 0.4999999
     },
@@ -939,8 +1158,39 @@
      "quantile": 0.16227766016837933,
      "argument": 0.16227766016837933,
      "density": 0.31622776601683794,
+     "logDensity": -1.151292546497023,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": -3.0,
+     "logDensity": null
+    },
+    {
+     "argument": -2.9999999999999996,
+     "logDensity": -37.65309130155126
+    },
+    {
+     "argument": -1.0,
+     "logDensity": -1.6094379124341003
+    },
+    {
+     "argument": 1.0,
+     "logDensity": -0.9162907318741551
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.6094379124341003
+    },
+    {
+     "argument": 1.9999999999999998,
+     "logDensity": -36.95994412099131
+    },
+    {
+     "argument": 2.0,
+     "logDensity": null
     }
    ]
   },
@@ -956,6 +1206,7 @@
      "quantile": -1.0,
      "argument": -1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -965,6 +1216,7 @@
      "quantile": -1.0,
      "argument": -1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -974,6 +1226,7 @@
      "quantile": -0.9999999999,
      "argument": -0.9999999999,
      "density": 2.000000165480742e-10,
+     "logDensity": -22.332703666640143,
      "lowerTail": 1.0000001654807488e-20,
      "upperTail": 1.0
     },
@@ -983,6 +1236,7 @@
      "quantile": -0.9999,
      "argument": -0.9999,
      "density": 0.00019999999999997797,
+     "logDensity": -8.517193191416348,
      "lowerTail": 9.999999999997797e-09,
      "upperTail": 0.99999999
     },
@@ -992,6 +1246,7 @@
      "quantile": -0.9683772233983162,
      "argument": -0.9683772233983162,
      "density": 0.06324555320336755,
+     "logDensity": -2.760730458931124,
      "lowerTail": 0.000999999999999999,
      "upperTail": 0.999
     },
@@ -1001,6 +1256,7 @@
      "quantile": -0.841886116991581,
      "argument": -0.841886116991581,
      "density": 0.316227766016838,
+     "logDensity": -1.1512925464970227,
      "lowerTail": 0.02500000000000001,
      "upperTail": 0.975
     },
@@ -1010,6 +1266,7 @@
      "quantile": -0.552786404500042,
      "argument": -0.552786404500042,
      "density": 0.894427190999916,
+     "logDensity": -0.11157177565710479,
      "lowerTail": 0.20000000000000004,
      "upperTail": 0.7999999999999999
     },
@@ -1019,6 +1276,7 @@
      "quantile": -0.3675444679663241,
      "argument": -0.3675444679663241,
      "density": 1.2649110640673518,
+     "logDensity": 0.2350018146228678,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -1028,6 +1286,7 @@
      "quantile": -0.2928932895241341,
      "argument": -0.2928932895241341,
      "density": 1.4142134209517319,
+     "logDensity": 0.34657349027996265,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001
     },
@@ -1037,6 +1296,7 @@
      "quantile": -0.2928932188134525,
      "argument": -0.2928932188134525,
      "density": 1.414213562373095,
+     "logDensity": 0.34657359027997264,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -1046,6 +1306,7 @@
      "quantile": -5e-301,
      "argument": -5e-301,
      "density": 2.0,
+     "logDensity": 0.6931471805599453,
      "lowerTail": 1.0,
      "upperTail": 1e-300
     },
@@ -1055,6 +1316,7 @@
      "quantile": -5e-101,
      "argument": -5e-101,
      "density": 2.0,
+     "logDensity": 0.6931471805599453,
      "lowerTail": 1.0,
      "upperTail": 1e-100
     },
@@ -1064,6 +1326,7 @@
      "quantile": -5e-21,
      "argument": -5e-21,
      "density": 2.0,
+     "logDensity": 0.6931471805599453,
      "lowerTail": 1.0,
      "upperTail": 1e-20
     },
@@ -1073,6 +1336,7 @@
      "quantile": -5.0000000125e-09,
      "argument": -5.0000000125e-09,
      "density": 1.99999999,
+     "logDensity": 0.6931471755599453,
      "lowerTail": 0.99999999,
      "upperTail": 1e-08
     },
@@ -1082,6 +1346,7 @@
      "quantile": -0.0005001250625390899,
      "argument": -0.0005001250625390899,
      "density": 1.998999749874922,
+     "logDensity": 0.6926469303931535,
      "lowerTail": 0.999,
      "upperTail": 0.001
     },
@@ -1091,6 +1356,7 @@
      "quantile": -0.01257911709342505,
      "argument": -0.01257911709342505,
      "density": 1.9748417658131499,
+     "logDensity": 0.6804882765678004,
      "lowerTail": 0.975,
      "upperTail": 0.025
     },
@@ -1100,6 +1366,7 @@
      "quantile": -0.10557280900008413,
      "argument": -0.10557280900008413,
      "density": 1.7888543819998317,
+     "logDensity": 0.5815754049028404,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.2
     },
@@ -1109,6 +1376,7 @@
      "quantile": -0.22540333075851662,
      "argument": -0.22540333075851662,
      "density": 1.5491933384829668,
+     "logDensity": 0.43773436867695,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -1118,6 +1386,7 @@
      "quantile": -0.2928931481027779,
      "argument": -0.2928931481027779,
      "density": 1.4142137037944442,
+     "logDensity": 0.34657369027996265,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.4999999
     },
@@ -1127,8 +1396,39 @@
      "quantile": -0.2928932188134525,
      "argument": -0.2928932188134525,
      "density": 1.414213562373095,
+     "logDensity": 0.34657359027997264,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": -1.0,
+     "logDensity": null
+    },
+    {
+     "argument": -0.9999999999999999,
+     "logDensity": -36.04365338911715
+    },
+    {
+     "argument": -0.5,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 0.0,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 0.0,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": -5e-324,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 0.0,
+     "logDensity": 0.6931471805599453
     }
    ]
   },
@@ -1144,6 +1444,7 @@
      "quantile": -7.5,
      "argument": -7.5,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1153,6 +1454,7 @@
      "quantile": -7.5,
      "argument": -7.5,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1162,6 +1464,7 @@
      "quantile": -7.4999999998063505,
      "argument": -7.4999999998063505,
      "density": 1.0327975511851643e-10,
+     "logDensity": -22.993579740437546,
      "lowerTail": 1.0000038578756925e-20,
      "upperTail": 1.0
     },
@@ -1171,6 +1474,7 @@
      "quantile": -7.4998063508326895,
      "argument": -7.4998063508326895,
      "density": 0.00010327955589891265,
+     "logDensity": -9.17807111140693,
      "lowerTail": 1.0000000000009334e-08,
      "upperTail": 0.99999999
     },
@@ -1180,6 +1484,7 @@
      "quantile": -7.43876275643042,
      "argument": -7.43876275643042,
      "density": 0.03265986323710924,
+     "logDensity": -3.4216083789222766,
      "lowerTail": 0.0010000000000000122,
      "upperTail": 0.999
     },
@@ -1189,6 +1494,7 @@
      "quantile": -7.193813782152103,
      "argument": -7.193813782152103,
      "density": 0.16329931618554525,
+     "logDensity": -1.8121704664881824,
      "lowerTail": 0.025000000000000015,
      "upperTail": 0.975
     },
@@ -1198,6 +1504,7 @@
      "quantile": -6.48074069840786,
      "argument": -6.48074069840786,
      "density": 0.24688535993934707,
+     "logDensity": -1.3988311798959485,
      "lowerTail": 0.19999999999999996,
      "upperTail": 0.8
     },
@@ -1207,6 +1514,7 @@
      "quantile": -5.612486080160912,
      "argument": -5.612486080160912,
      "density": 0.2138089935299395,
+     "logDensity": -1.5426722161218391,
      "lowerTail": 0.39999999999999997,
      "upperTail": 0.6
     },
@@ -1216,6 +1524,7 @@
      "quantile": -5.123475895327312,
      "argument": -5.123475895327312,
      "density": 0.19518003410770712,
+     "logDensity": -1.6338328945188263,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001
     },
@@ -1225,6 +1534,7 @@
      "quantile": -5.123475382979799,
      "argument": -5.123475382979799,
      "density": 0.19518001458970663,
+     "logDensity": -1.6338329945188164,
      "lowerTail": 0.5,
      "upperTail": 0.49999999999999994
     },
@@ -1234,6 +1544,7 @@
      "quantile": -7.24568837309472e-150,
      "argument": -7.24568837309472e-150,
      "density": 2.760262237369417e-151,
+     "logDensity": -346.6750233533457,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000002e-300
     },
@@ -1243,6 +1554,7 @@
      "quantile": -7.245688373094719e-50,
      "argument": -7.245688373094719e-50,
      "density": 2.760262237369417e-51,
+     "logDensity": -116.41651405394113,
      "lowerTail": 1.0,
      "upperTail": 1e-100
     },
@@ -1252,6 +1564,7 @@
      "quantile": -7.245688373094719e-10,
      "argument": -7.245688373094719e-10,
      "density": 2.760262237369417e-11,
+     "logDensity": -24.3131103341793,
      "lowerTail": 1.0,
      "upperTail": 1e-20
     },
@@ -1261,6 +1574,7 @@
      "quantile": -0.000724568837309472,
      "argument": -0.000724568837309472,
      "density": 2.760262237369417e-05,
+     "logDensity": -10.497599776215026,
      "lowerTail": 0.99999999,
      "upperTail": 1e-08
     },
@@ -1270,6 +1584,7 @@
      "quantile": -0.229128784747792,
      "argument": -0.229128784747792,
      "density": 0.008728715609439695,
+     "logDensity": -4.741137043729912,
      "lowerTail": 0.999,
      "upperTail": 0.001
     },
@@ -1279,6 +1594,7 @@
      "quantile": -1.14564392373896,
      "argument": -1.14564392373896,
      "density": 0.04364357804719848,
+     "logDensity": -3.131699131295812,
      "lowerTail": 0.975,
      "upperTail": 0.024999999999999998
     },
@@ -1288,6 +1604,7 @@
      "quantile": -3.24037034920393,
      "argument": -3.24037034920393,
      "density": 0.12344267996967354,
+     "logDensity": -2.0919783604558937,
      "lowerTail": 0.8,
      "upperTail": 0.2
     },
@@ -1297,6 +1614,7 @@
      "quantile": -4.58257569495584,
      "argument": -4.58257569495584,
      "density": 0.1745743121887939,
+     "logDensity": -1.7454047701759212,
      "lowerTail": 0.6,
      "upperTail": 0.39999999999999997
     },
@@ -1306,6 +1624,7 @@
      "quantile": -5.1234748706322355,
      "argument": -5.1234748706322355,
      "density": 0.19517999507170422,
+     "logDensity": -1.6338330945188264,
      "lowerTail": 0.5000001,
      "upperTail": 0.49999990000000005
     },
@@ -1315,8 +1634,39 @@
      "quantile": -5.123475382979799,
      "argument": -5.123475382979799,
      "density": 0.19518001458970663,
+     "logDensity": -1.6338329945188164,
      "lowerTail": 0.5,
      "upperTail": 0.49999999999999994
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": -7.5,
+     "logDensity": null
+    },
+    {
+     "argument": -7.499999999999999,
+     "logDensity": -35.28596768741964
+    },
+    {
+     "argument": -7.25,
+     "logDensity": -2.0149030205422647
+    },
+    {
+     "argument": -7.0,
+     "logDensity": -1.3217558399823195
+    },
+    {
+     "argument": -3.5,
+     "logDensity": -2.0149030205422647
+    },
+    {
+     "argument": -5e-324,
+     "logDensity": -747.7077379104189
+    },
+    {
+     "argument": 0.0,
+     "logDensity": null
     }
    ]
   },
@@ -1332,6 +1682,7 @@
      "quantile": 1000000000.0,
      "argument": 1000000000.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1341,6 +1692,7 @@
      "quantile": 1000000000.0,
      "argument": 1000000000.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1350,6 +1702,7 @@
      "quantile": 1000000000.0,
      "argument": 1000000000.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1359,6 +1712,7 @@
      "quantile": 1000000000.00005,
      "argument": 1000000000.00005,
      "density": 0.00039958953857421875,
+     "logDensity": -7.825072691276769,
      "lowerTail": 9.979487458622316e-09,
      "upperTail": 0.9999999900205125
     },
@@ -1368,6 +1722,7 @@
      "quantile": 1000000000.0158114,
      "argument": 1000000000.0158114,
      "density": 0.12649154663085938,
+     "logDensity": -2.0675797980999504,
      "lowerTail": 0.0010000069605666795,
      "upperTail": 0.9989999930394333
     },
@@ -1377,6 +1732,7 @@
      "quantile": 1000000000.079057,
      "argument": 1000000000.079057,
      "density": 0.6324558258056641,
+     "logDensity": -0.45814490144288766,
      "lowerTail": 0.02500002322472028,
      "upperTail": 0.9749999767752797
     },
@@ -1386,6 +1742,7 @@
      "quantile": 1000000000.2236068,
      "argument": 1000000000.2236068,
      "density": 1.7888545989990234,
+     "logDensity": 0.5815755262090689,
      "lowerTail": 0.2000000485224973,
      "upperTail": 0.7999999514775027
     },
@@ -1395,6 +1752,7 @@
      "quantile": 1000000000.3291796,
      "argument": 1000000000.3291796,
      "density": 1.7888542811075847,
+     "logDensity": 0.5815753485023581,
      "lowerTail": 0.400000067680575,
      "upperTail": 0.5999999323194251
     },
@@ -1404,6 +1762,7 @@
      "quantile": 1000000000.3876275,
      "argument": 1000000000.3876275,
      "density": 1.6329933802286785,
+     "logDensity": 0.4904147602315987,
      "lowerTail": 0.4999998662742466,
      "upperTail": 0.5000001337257535
     },
@@ -1413,6 +1772,7 @@
      "quantile": 1000000000.3876276,
      "argument": 1000000000.3876276,
      "density": 1.6329930623372395,
+     "logDensity": 0.4904145655636511,
      "lowerTail": 0.5000000609422083,
      "upperTail": 0.49999993905779166
     },
@@ -1422,6 +1782,7 @@
      "quantile": 1000000001.0,
      "argument": 1000000001.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1431,6 +1792,7 @@
      "quantile": 1000000001.0,
      "argument": 1000000001.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1440,6 +1802,7 @@
      "quantile": 1000000001.0,
      "argument": 1000000001.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1449,6 +1812,7 @@
      "quantile": 1000000000.9999135,
      "argument": 1000000000.9999135,
      "density": 0.0002307891845703125,
+     "logDensity": -8.37400588504222,
      "lowerTail": 0.999999990013066,
      "upperTail": 9.986933946493082e-09
     },
@@ -1458,6 +1822,7 @@
      "quantile": 1000000000.9726139,
      "argument": 1000000000.9726139,
      "density": 0.0730295181274414,
+     "logDensity": -2.616891561654218,
      "lowerTail": 0.9990000042778888,
      "upperTail": 0.00099999572211118
     },
@@ -1467,6 +1832,7 @@
      "quantile": 1000000000.8630694,
      "argument": 1000000000.8630694,
      "density": 0.36514822642008465,
+     "logDensity": -1.0074519080547903,
      "lowerTail": 0.975000019889175,
      "upperTail": 0.02499998011082501
     },
@@ -1476,6 +1842,7 @@
      "quantile": 1000000000.6127017,
      "argument": 1000000000.6127017,
      "density": 1.0327955881754558,
+     "logDensity": 0.03226928882879364,
      "lowerTail": 0.7999999886959964,
      "upperTail": 0.20000001130400355
     },
@@ -1485,6 +1852,7 @@
      "quantile": 1000000000.4522774,
      "argument": 1000000000.4522774,
      "density": 1.460593541463216,
+     "logDensity": 0.3788428883559583,
      "lowerTail": 0.5999999699942388,
      "upperTail": 0.4000000300057612
     },
@@ -1494,6 +1862,7 @@
      "quantile": 1000000000.3876276,
      "argument": 1000000000.3876276,
      "density": 1.6329930623372395,
+     "logDensity": 0.4904145655636511,
      "lowerTail": 0.5000000609422083,
      "upperTail": 0.49999993905779166
     },
@@ -1503,8 +1872,39 @@
      "quantile": 1000000000.3876276,
      "argument": 1000000000.3876276,
      "density": 1.6329930623372395,
+     "logDensity": 0.4904145655636511,
      "lowerTail": 0.5000000609422083,
      "upperTail": 0.49999993905779166
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 1000000000.0,
+     "logDensity": null
+    },
+    {
+     "argument": 1000000000.0000001,
+     "logDensity": -13.862943611198906
+    },
+    {
+     "argument": 1000000000.125,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1000000000.25,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 1000000000.625,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1000000000.9999999,
+     "logDensity": -14.961555899867015
+    },
+    {
+     "argument": 1000000001.0,
+     "logDensity": null
     }
    ]
   },
@@ -1520,6 +1920,7 @@
      "quantile": -1000000000000003.0,
      "argument": -1000000000000003.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1529,6 +1930,7 @@
      "quantile": -1000000000000003.0,
      "argument": -1000000000000003.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1538,6 +1940,7 @@
      "quantile": -1000000000000003.0,
      "argument": -1000000000000003.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1547,6 +1950,7 @@
      "quantile": -1000000000000003.0,
      "argument": -1000000000000003.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1556,6 +1960,7 @@
      "quantile": -1000000000000002.9,
      "argument": -1000000000000002.9,
      "density": 0.041666666666666664,
+     "logDensity": -3.1780538303479458,
      "lowerTail": 0.0026041666666666665,
      "upperTail": 0.9973958333333334
     },
@@ -1565,6 +1970,7 @@
      "quantile": -1000000000000002.6,
      "argument": -1000000000000002.6,
      "density": 0.125,
+     "logDensity": -2.0794415416798357,
      "lowerTail": 0.0234375,
      "upperTail": 0.9765625
     },
@@ -1574,6 +1980,7 @@
      "quantile": -1000000000000001.9,
      "argument": -1000000000000001.9,
      "density": 0.375,
+     "logDensity": -0.9808292530117262,
      "lowerTail": 0.2109375,
      "upperTail": 0.7890625
     },
@@ -1583,6 +1990,7 @@
      "quantile": -1000000000000001.5,
      "argument": -1000000000000001.5,
      "density": 0.5,
+     "logDensity": -0.6931471805599453,
      "lowerTail": 0.375,
      "upperTail": 0.625
     },
@@ -1592,6 +2000,7 @@
      "quantile": -1000000000000001.2,
      "argument": -1000000000000001.2,
      "density": 0.5833333333333334,
+     "logDensity": -0.538996500732687,
      "lowerTail": 0.5104166666666666,
      "upperTail": 0.4895833333333333
     },
@@ -1601,6 +2010,7 @@
      "quantile": -1000000000000001.2,
      "argument": -1000000000000001.2,
      "density": 0.5833333333333334,
+     "logDensity": -0.538996500732687,
      "lowerTail": 0.5104166666666666,
      "upperTail": 0.4895833333333333
     },
@@ -1610,6 +2020,7 @@
      "quantile": -1000000000000000.0,
      "argument": -1000000000000000.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1619,6 +2030,7 @@
      "quantile": -1000000000000000.0,
      "argument": -1000000000000000.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1628,6 +2040,7 @@
      "quantile": -1000000000000000.0,
      "argument": -1000000000000000.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1637,6 +2050,7 @@
      "quantile": -1000000000000000.0,
      "argument": -1000000000000000.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1646,6 +2060,7 @@
      "quantile": -1000000000000000.0,
      "argument": -1000000000000000.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1655,6 +2070,7 @@
      "quantile": -1000000000000000.2,
      "argument": -1000000000000000.2,
      "density": 0.16666666666666666,
+     "logDensity": -1.791759469228055,
      "lowerTail": 0.9791666666666666,
      "upperTail": 0.020833333333333332
     },
@@ -1664,6 +2080,7 @@
      "quantile": -1000000000000000.8,
      "argument": -1000000000000000.8,
      "density": 0.5,
+     "logDensity": -0.6931471805599453,
      "lowerTail": 0.8125,
      "upperTail": 0.1875
     },
@@ -1673,6 +2090,7 @@
      "quantile": -1000000000000001.1,
      "argument": -1000000000000001.1,
      "density": 0.625,
+     "logDensity": -0.4700036292457356,
      "lowerTail": 0.5859375,
      "upperTail": 0.4140625
     },
@@ -1682,6 +2100,7 @@
      "quantile": -1000000000000001.2,
      "argument": -1000000000000001.2,
      "density": 0.5833333333333334,
+     "logDensity": -0.538996500732687,
      "lowerTail": 0.5104166666666666,
      "upperTail": 0.4895833333333333
     },
@@ -1691,8 +2110,39 @@
      "quantile": -1000000000000001.2,
      "argument": -1000000000000001.2,
      "density": 0.5833333333333334,
+     "logDensity": -0.538996500732687,
      "lowerTail": 0.5104166666666666,
      "upperTail": 0.4895833333333333
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": -1000000000000003.0,
+     "logDensity": null
+    },
+    {
+     "argument": -1000000000000002.9,
+     "logDensity": -3.1780538303479458
+    },
+    {
+     "argument": -1000000000000002.0,
+     "logDensity": -1.0986122886681098
+    },
+    {
+     "argument": -1000000000000001.0,
+     "logDensity": -0.4054651081081644
+    },
+    {
+     "argument": -1000000000000000.5,
+     "logDensity": -1.0986122886681098
+    },
+    {
+     "argument": -1000000000000000.1,
+     "logDensity": -2.4849066497880004
+    },
+    {
+     "argument": -1000000000000000.0,
+     "logDensity": null
     }
    ]
   },
@@ -1708,6 +2158,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1717,6 +2168,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1726,6 +2178,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1735,6 +2188,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1744,6 +2198,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1753,6 +2208,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -1762,6 +2218,7 @@
      "quantile": 1.0000000000000002,
      "argument": 1.0000000000000002,
      "density": 2251799813685248.0,
+     "logDensity": 35.35050620855721,
      "lowerTail": 0.25,
      "upperTail": 0.75
     },
@@ -1771,6 +2228,7 @@
      "quantile": 1.0000000000000002,
      "argument": 1.0000000000000002,
      "density": 2251799813685248.0,
+     "logDensity": 35.35050620855721,
      "lowerTail": 0.25,
      "upperTail": 0.75
     },
@@ -1780,6 +2238,7 @@
      "quantile": 1.0000000000000004,
      "argument": 1.0000000000000004,
      "density": 1501199875790165.2,
+     "logDensity": 34.945041100449046,
      "lowerTail": 0.6666666666666666,
      "upperTail": 0.3333333333333333
     },
@@ -1789,6 +2248,7 @@
      "quantile": 1.0000000000000004,
      "argument": 1.0000000000000004,
      "density": 1501199875790165.2,
+     "logDensity": 34.945041100449046,
      "lowerTail": 0.6666666666666666,
      "upperTail": 0.3333333333333333
     },
@@ -1798,6 +2258,7 @@
      "quantile": 1.0000000000000009,
      "argument": 1.0000000000000009,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1807,6 +2268,7 @@
      "quantile": 1.0000000000000009,
      "argument": 1.0000000000000009,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1816,6 +2278,7 @@
      "quantile": 1.0000000000000009,
      "argument": 1.0000000000000009,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1825,6 +2288,7 @@
      "quantile": 1.0000000000000009,
      "argument": 1.0000000000000009,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1834,6 +2298,7 @@
      "quantile": 1.0000000000000009,
      "argument": 1.0000000000000009,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1843,6 +2308,7 @@
      "quantile": 1.0000000000000007,
      "argument": 1.0000000000000007,
      "density": 750599937895082.6,
+     "logDensity": 34.2518939198891,
      "lowerTail": 0.9166666666666666,
      "upperTail": 0.08333333333333333
     },
@@ -1852,6 +2318,7 @@
      "quantile": 1.0000000000000004,
      "argument": 1.0000000000000004,
      "density": 1501199875790165.2,
+     "logDensity": 34.945041100449046,
      "lowerTail": 0.6666666666666666,
      "upperTail": 0.3333333333333333
     },
@@ -1861,6 +2328,7 @@
      "quantile": 1.0000000000000004,
      "argument": 1.0000000000000004,
      "density": 1501199875790165.2,
+     "logDensity": 34.945041100449046,
      "lowerTail": 0.6666666666666666,
      "upperTail": 0.3333333333333333
     },
@@ -1870,6 +2338,7 @@
      "quantile": 1.0000000000000004,
      "argument": 1.0000000000000004,
      "density": 1501199875790165.2,
+     "logDensity": 34.945041100449046,
      "lowerTail": 0.6666666666666666,
      "upperTail": 0.3333333333333333
     },
@@ -1879,8 +2348,39 @@
      "quantile": 1.0000000000000004,
      "argument": 1.0000000000000004,
      "density": 1501199875790165.2,
+     "logDensity": 34.945041100449046,
      "lowerTail": 0.6666666666666666,
      "upperTail": 0.3333333333333333
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 1.0,
+     "logDensity": null
+    },
+    {
+     "argument": 1.0000000000000002,
+     "logDensity": 35.35050620855721
+    },
+    {
+     "argument": 1.0,
+     "logDensity": null
+    },
+    {
+     "argument": 1.0000000000000002,
+     "logDensity": 35.35050620855721
+    },
+    {
+     "argument": 1.0000000000000004,
+     "logDensity": 34.945041100449046
+    },
+    {
+     "argument": 1.0000000000000007,
+     "logDensity": 34.2518939198891
+    },
+    {
+     "argument": 1.0000000000000009,
+     "logDensity": null
     }
    ]
   },
@@ -1896,6 +2396,7 @@
      "quantile": 1e-156,
      "argument": 1e-156,
      "density": 2.0000000000000002e-144,
+     "logDensity": -330.8791062105826,
      "lowerTail": 1e-300,
      "upperTail": 1.0
     },
@@ -1905,6 +2406,7 @@
      "quantile": 1e-56,
      "argument": 1e-56,
      "density": 2.0000000000000002e-44,
+     "logDensity": -100.62059691117807,
      "lowerTail": 1.0000000000000001e-100,
      "upperTail": 1.0
     },
@@ -1914,6 +2416,7 @@
      "quantile": 1e-16,
      "argument": 1e-16,
      "density": 0.0002,
+     "logDensity": -8.517193191416238,
      "lowerTail": 1e-20,
      "upperTail": 1.0
     },
@@ -1923,6 +2426,7 @@
      "quantile": 5.0005000124975e-09,
      "argument": 5.0005000124975e-09,
      "density": 1.999999990001,
+     "logDensity": 0.6931471755604453,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -1932,6 +2436,7 @@
      "quantile": 0.0005001250630388398,
      "argument": 0.0005001250630388398,
      "density": 1.9989997498759213,
+     "logDensity": 0.6926469303936535,
      "lowerTail": 0.001,
      "upperTail": 0.999
     },
@@ -1941,6 +2446,7 @@
      "quantile": 0.01257911709391876,
      "argument": 0.01257911709391876,
      "density": 1.9748417658141373,
+     "logDensity": 0.6804882765683004,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -1950,6 +2456,7 @@
      "quantile": 0.10557280900053134,
      "argument": 0.10557280900053134,
      "density": 1.788854382000726,
+     "logDensity": 0.5815754049033405,
      "lowerTail": 0.2,
      "upperTail": 0.7999999999999999
     },
@@ -1959,6 +2466,7 @@
      "quantile": 0.22540333075890392,
      "argument": 0.22540333075890392,
      "density": 1.5491933384837413,
+     "logDensity": 0.43773436867744997,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -1968,6 +2476,7 @@
      "quantile": 0.29289314810313144,
      "argument": 0.29289314810313144,
      "density": 1.4142137037951514,
+     "logDensity": 0.34657369028046264,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -1977,6 +2486,7 @@
      "quantile": 0.29289321881380603,
      "argument": 0.29289321881380603,
      "density": 1.4142135623738021,
+     "logDensity": 0.34657359028047263,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -1986,6 +2496,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -1995,6 +2506,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -2004,6 +2516,7 @@
      "quantile": 0.9999999999,
      "argument": 0.9999999999,
      "density": 2.000000165482742e-10,
+     "logDensity": -22.332703666639144,
      "lowerTail": 1.0,
      "upperTail": 1.0000001654817488e-20
     },
@@ -2013,6 +2526,7 @@
      "quantile": 0.9999,
      "argument": 0.9999,
      "density": 0.00020000000000017798,
+     "logDensity": -8.517193191415348,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000007797e-08
     },
@@ -2022,6 +2536,7 @@
      "quantile": 0.968377223398332,
      "argument": 0.968377223398332,
      "density": 0.06324555320339927,
+     "logDensity": -2.760730458930622,
      "lowerTail": 0.999,
      "upperTail": 0.001000000000000002
     },
@@ -2031,6 +2546,7 @@
      "quantile": 0.84188611699166,
      "argument": 0.84188611699166,
      "density": 0.31622776601699615,
+     "logDensity": -1.1512925464965227,
      "lowerTail": 0.975,
      "upperTail": 0.025000000000000012
     },
@@ -2040,6 +2556,7 @@
      "quantile": 0.5527864045002656,
      "argument": 0.5527864045002656,
      "density": 0.8944271910003632,
+     "logDensity": -0.11157177565660477,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.20000000000000004
     },
@@ -2049,6 +2566,7 @@
      "quantile": 0.36754446796664036,
      "argument": 0.36754446796664036,
      "density": 1.2649110640679841,
+     "logDensity": 0.23500181462336778,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -2058,6 +2576,7 @@
      "quantile": 0.2928932895244877,
      "argument": 0.2928932895244877,
      "density": 1.4142134209524388,
+     "logDensity": 0.34657349028046264,
      "lowerTail": 0.5000001,
      "upperTail": 0.4999999
     },
@@ -2067,8 +2586,39 @@
      "quantile": 0.29289321881380603,
      "argument": 0.29289321881380603,
      "density": 1.4142135623738021,
+     "logDensity": 0.34657359028047263,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 0.0,
+     "logDensity": null
+    },
+    {
+     "argument": 5e-324,
+     "logDensity": -716.1159036248928
+    },
+    {
+     "argument": 5e-13,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1e-12,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 0.5000000000005,
+     "logDensity": -8.890058234112063e-17
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": -36.04365338911616
+    },
+    {
+     "argument": 1.0,
+     "logDensity": null
     }
    ]
   },
@@ -2084,6 +2634,7 @@
      "quantile": 9.999999999995453e-151,
      "argument": 9.999999999995453e-151,
      "density": 2.0000000000009095e-150,
+     "logDensity": -344.69461676854644,
      "lowerTail": 1e-300,
      "upperTail": 1.0
     },
@@ -2093,6 +2644,7 @@
      "quantile": 9.999999999995453e-51,
      "argument": 9.999999999995453e-51,
      "density": 2.0000000000009095e-50,
+     "logDensity": -114.43610746914189,
      "lowerTail": 1e-100,
      "upperTail": 1.0
     },
@@ -2102,6 +2654,7 @@
      "quantile": 9.999999999995452e-11,
      "argument": 9.999999999995452e-11,
      "density": 2.0000000000009095e-10,
+     "logDensity": -22.332703749380055,
      "lowerTail": 1e-20,
      "upperTail": 1.0
     },
@@ -2111,6 +2664,7 @@
      "quantile": 9.999999999995452e-05,
      "argument": 9.999999999995452e-05,
      "density": 0.00020000000000009095,
+     "logDensity": -8.517193191415783,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -2120,6 +2674,7 @@
      "quantile": 0.031622776601669414,
      "argument": 0.031622776601669414,
      "density": 0.06324555320339635,
+     "logDensity": -2.7607304589306683,
      "lowerTail": 0.001,
      "upperTail": 0.999
     },
@@ -2129,6 +2684,7 @@
      "quantile": 0.15811388300834706,
      "argument": 0.15811388300834706,
      "density": 0.3162277660169817,
+     "logDensity": -1.1512925464965682,
      "lowerTail": 0.024999999999999998,
      "upperTail": 0.975
     },
@@ -2138,6 +2694,7 @@
      "quantile": 0.4472135954997546,
      "argument": 0.4472135954997546,
      "density": 0.8944271910003226,
+     "logDensity": -0.11157177565665008,
      "lowerTail": 0.2,
      "upperTail": 0.7999999999999999
     },
@@ -2147,6 +2704,7 @@
      "quantile": 0.6324555320333882,
      "argument": 0.6324555320333882,
      "density": 1.2649110640679269,
+     "logDensity": 0.23500181462332248,
      "lowerTail": 0.39999999999999997,
      "upperTail": 0.6000000000000001
     },
@@ -2156,6 +2714,7 @@
      "quantile": 0.7071067104755443,
      "argument": 0.7071067104755443,
      "density": 1.414213420952375,
+     "logDensity": 0.3465734902804174,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -2165,6 +2724,7 @@
      "quantile": 0.7071067811862259,
      "argument": 0.7071067811862259,
      "density": 1.4142135623737382,
+     "logDensity": 0.34657359028042733,
      "lowerTail": 0.49999999999999994,
      "upperTail": 0.5
     },
@@ -2174,6 +2734,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -2183,6 +2744,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -2192,6 +2754,7 @@
      "quantile": 0.9999999999999999,
      "argument": 0.9999999999999999,
      "density": 0.000244140625,
+     "logDensity": -8.317766166719343,
      "lowerTail": 1.0,
      "upperTail": 1.3552527156068805e-20
     },
@@ -2201,6 +2764,7 @@
      "quantile": 0.9999999949995453,
      "argument": 0.9999999949995453,
      "density": 1.9999999900009096,
+     "logDensity": 0.6931471755604001,
      "lowerTail": 0.9999999900000001,
      "upperTail": 9.999999914229838e-09
     },
@@ -2210,6 +2774,7 @@
      "quantile": 0.9994998749370064,
      "argument": 0.9994998749370064,
      "density": 1.998999749875831,
+     "logDensity": 0.6926469303936084,
      "lowerTail": 0.9990000000000001,
      "upperTail": 0.0009999999999999259
     },
@@ -2219,6 +2784,7 @@
      "quantile": 0.987420882906126,
      "argument": 0.987420882906126,
      "density": 1.974841765814048,
+     "logDensity": 0.6804882765682552,
      "lowerTail": 0.9750000000000001,
      "upperTail": 0.024999999999999946
     },
@@ -2228,6 +2794,7 @@
      "quantile": 0.8944271909995092,
      "argument": 0.8944271909995092,
      "density": 1.7888543820006453,
+     "logDensity": 0.5815754049032952,
      "lowerTail": 0.8,
      "upperTail": 0.19999999999999993
     },
@@ -2237,6 +2804,7 @@
      "quantile": 0.7745966692411311,
      "argument": 0.7745966692411311,
      "density": 1.5491933384836711,
+     "logDensity": 0.43773436867740473,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -2246,6 +2814,7 @@
      "quantile": 0.7071068518969006,
      "argument": 0.7071068518969006,
      "density": 1.4142137037950875,
+     "logDensity": 0.34657369028041746,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.49999989999999994
     },
@@ -2255,8 +2824,39 @@
      "quantile": 0.7071067811862259,
      "argument": 0.7071067811862259,
      "density": 1.4142135623737382,
+     "logDensity": 0.34657359028042733,
      "lowerTail": 0.49999999999999994,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 0.0,
+     "logDensity": null
+    },
+    {
+     "argument": 5e-324,
+     "logDensity": -743.7469247408204
+    },
+    {
+     "argument": 0.49999999999954525,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": 0.6931471805599453
+    },
+    {
+     "argument": 0.9999999999995453,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": -8.317766166719343
+    },
+    {
+     "argument": 1.0,
+     "logDensity": null
     }
    ]
   },
@@ -2272,6 +2872,7 @@
      "quantile": 0.5,
      "argument": 0.5,
      "density": 2e-300,
+     "logDensity": -690.0823807176538,
      "lowerTail": 1e-300,
      "upperTail": 1.0
     },
@@ -2281,6 +2882,7 @@
      "quantile": 5.000000000000001e+199,
      "argument": 5.000000000000001e+199,
      "density": 2e-300,
+     "logDensity": -690.0823807176538,
      "lowerTail": 1.0000000000000001e-100,
      "upperTail": 1.0
     },
@@ -2290,6 +2892,7 @@
      "quantile": 5e+279,
      "argument": 5e+279,
      "density": 2e-300,
+     "logDensity": -690.0823807176538,
      "lowerTail": 1e-20,
      "upperTail": 1.0
     },
@@ -2299,6 +2902,7 @@
      "quantile": 5.0000000125e+291,
      "argument": 5.0000000125e+291,
      "density": 1.9999999899999997e-300,
+     "logDensity": -690.0823807226537,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -2308,6 +2912,7 @@
      "quantile": 5.001250625390899e+296,
      "argument": 5.001250625390899e+296,
      "density": 1.9989997498749216e-300,
+     "logDensity": -690.0828809678205,
      "lowerTail": 0.001,
      "upperTail": 0.999
     },
@@ -2317,6 +2922,7 @@
      "quantile": 1.257911709342505e+298,
      "argument": 1.257911709342505e+298,
      "density": 1.9748417658131498e-300,
+     "logDensity": -690.0950396216459,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -2326,6 +2932,7 @@
      "quantile": 1.0557280900008413e+299,
      "argument": 1.0557280900008413e+299,
      "density": 1.7888543819998315e-300,
+     "logDensity": -690.1939524933109,
      "lowerTail": 0.2,
      "upperTail": 0.8
     },
@@ -2335,6 +2942,7 @@
      "quantile": 2.2540333075851666e+299,
      "argument": 2.2540333075851666e+299,
      "density": 1.5491933384829668e-300,
+     "logDensity": -690.3377935295367,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -2344,6 +2952,7 @@
      "quantile": 2.928931481027779e+299,
      "argument": 2.928931481027779e+299,
      "density": 1.4142137037944442e-300,
+     "logDensity": -690.4289542079338,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -2353,6 +2962,7 @@
      "quantile": 2.928932188134525e+299,
      "argument": 2.928932188134525e+299,
      "density": 1.414213562373095e-300,
+     "logDensity": -690.4289543079337,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -2362,6 +2972,7 @@
      "quantile": 1e+300,
      "argument": 1e+300,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -2371,6 +2982,7 @@
      "quantile": 1e+300,
      "argument": 1e+300,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -2380,6 +2992,7 @@
      "quantile": 9.999999999000001e+299,
      "argument": 9.999999999000001e+299,
      "density": 1.999999079463e-310,
+     "logDensity": -713.1082321078628,
      "lowerTail": 1.0,
      "upperTail": 9.999990794632095e-21
     },
@@ -2389,6 +3002,7 @@
      "quantile": 9.999e+299,
      "argument": 9.999e+299,
      "density": 2.0000000000008147e-304,
+     "logDensity": -699.2927210896295,
      "lowerTail": 0.99999999,
      "upperTail": 1.000000000000815e-08
     },
@@ -2398,6 +3012,7 @@
      "quantile": 9.683772233983162e+299,
      "argument": 9.683772233983162e+299,
      "density": 6.32455532033676e-302,
+     "logDensity": -693.5362583571448,
      "lowerTail": 0.999,
      "upperTail": 0.0010000000000000007
     },
@@ -2407,6 +3022,7 @@
      "quantile": 8.41886116991581e+299,
      "argument": 8.41886116991581e+299,
      "density": 3.16227766016838e-301,
+     "logDensity": -691.9268204447108,
      "lowerTail": 0.975,
      "upperTail": 0.02500000000000002
     },
@@ -2416,6 +3032,7 @@
      "quantile": 5.5278640450004205e+299,
      "argument": 5.5278640450004205e+299,
      "density": 8.94427190999916e-301,
+     "logDensity": -690.8870996738708,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.20000000000000004
     },
@@ -2425,6 +3042,7 @@
      "quantile": 3.6754446796632414e+299,
      "argument": 3.6754446796632414e+299,
      "density": 1.2649110640673517e-300,
+     "logDensity": -690.5405260835909,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -2434,6 +3052,7 @@
      "quantile": 2.9289328952413414e+299,
      "argument": 2.9289328952413414e+299,
      "density": 1.4142134209517316e-300,
+     "logDensity": -690.4289544079337,
      "lowerTail": 0.5000001,
      "upperTail": 0.4999999
     },
@@ -2443,8 +3062,39 @@
      "quantile": 2.928932188134525e+299,
      "argument": 2.928932188134525e+299,
      "density": 1.414213562373095e-300,
+     "logDensity": -690.4289543079337,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 0.0,
+     "logDensity": null
+    },
+    {
+     "argument": 5e-324,
+     "logDensity": -743.7469247408213
+    },
+    {
+     "argument": 5e-301,
+     "logDensity": -690.7755278982137
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -690.0823807176538
+    },
+    {
+     "argument": 5e+299,
+     "logDensity": -690.7755278982137
+    },
+    {
+     "argument": 9.999999999999999e+299,
+     "logDensity": -726.526970167279
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": null
     }
    ]
   },
@@ -2460,6 +3110,7 @@
      "quantile": -1e+308,
      "argument": -1e+308,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -2469,6 +3120,7 @@
      "quantile": -1e+308,
      "argument": -1e+308,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -2478,6 +3130,7 @@
      "quantile": -9.9999999981265e+307,
      "argument": -9.9999999981265e+307,
      "density": 1.067523e-318,
+     "logDensity": -732.1567204686141,
      "lowerTail": 9.999998833427375e-21,
      "upperTail": 1.0
     },
@@ -2487,6 +3140,7 @@
      "quantile": -9.998126500600481e+307,
      "argument": -9.998126500600481e+307,
      "density": 1.067521025366e-312,
+     "logDensity": -718.3412098523214,
      "lowerTail": 9.999999999995576e-09,
      "upperTail": 0.99999999
     },
@@ -2496,6 +3150,7 @@
      "quantile": -9.407547470256056e+307,
      "argument": -9.407547470256056e+307,
      "density": 3.3757978902789e-310,
+     "logDensity": -712.584747119836,
      "lowerTail": 0.0009999999999999976,
      "upperTail": 0.999
     },
@@ -2505,6 +3160,7 @@
      "quantile": -7.037737351280276e+307,
      "argument": -7.037737351280276e+307,
      "density": 1.687898945139443e-309,
+     "logDensity": -710.975309207402,
      "lowerTail": 0.024999999999999994,
      "upperTail": 0.975
     },
@@ -2514,6 +3170,7 @@
      "quantile": -1.6214559737386352e+307,
      "argument": -1.6214559737386352e+307,
      "density": 4.77409916026289e-309,
+     "logDensity": -709.935588436562,
      "lowerTail": 0.2,
      "upperTail": 0.7999999999999999
     },
@@ -2523,6 +3180,7 @@
      "quantile": 1.8490505948788995e+307,
      "argument": 1.8490505948788995e+307,
      "density": 6.75159578055778e-309,
+     "logDensity": -709.5890148462821,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -2532,6 +3190,7 @@
      "quantile": 3.25227154035984e+307,
      "argument": 3.25227154035984e+307,
      "density": 7.27393040192601e-309,
+     "logDensity": -709.5144969567018,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -2541,6 +3200,7 @@
      "quantile": 3.2522729151324797e+307,
      "argument": 3.2522729151324797e+307,
      "density": 7.27392967453308e-309,
+     "logDensity": -709.5144970567019,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -2550,6 +3210,7 @@
      "quantile": 1.7e+308,
      "argument": 1.7e+308,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -2559,6 +3220,7 @@
      "quantile": 1.7e+308,
      "argument": 1.7e+308,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -2568,6 +3230,7 @@
      "quantile": 1.6999999998055777e+308,
      "argument": 1.6999999998055777e+308,
      "density": 1.02869e-318,
+     "logDensity": -732.1937745598792,
      "lowerTail": 1.0,
      "upperTail": 9.999996729662822e-21
     },
@@ -2577,6 +3240,7 @@
      "quantile": 1.6998055777790477e+308,
      "argument": 1.6998055777790477e+308,
      "density": 1.028688999746e-312,
+     "logDensity": -718.378263838398,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000002846e-08
     },
@@ -2586,6 +3250,7 @@
      "quantile": 1.6385182954042424e+308,
      "argument": 1.6385182954042424e+308,
      "density": 3.25300024316176e-310,
+     "logDensity": -712.6218011059129,
      "lowerTail": 0.999,
      "upperTail": 0.0009999999999999998
     },
@@ -2595,6 +3260,7 @@
      "quantile": 1.392591477021212e+308,
      "argument": 1.392591477021212e+308,
      "density": 1.626500121580886e-309,
+     "logDensity": -711.0123631934788,
      "lowerTail": 0.975,
      "upperTail": 0.024999999999999994
     },
@@ -2604,6 +3270,7 @@
      "quantile": 8.305173952286337e+307,
      "argument": 8.305173952286337e+307,
      "density": 4.60043706228236e-309,
+     "logDensity": -709.972642422639,
      "lowerTail": 0.8,
      "upperTail": 0.19999999999999998
     },
@@ -2613,6 +3280,7 @@
      "quantile": 4.703659080848482e+307,
      "argument": 4.703659080848482e+307,
      "density": 6.506000486323554e-309,
+     "logDensity": -709.6260688323589,
      "lowerTail": 0.6,
      "upperTail": 0.39999999999999997
     },
@@ -2622,6 +3290,7 @@
      "quantile": 3.252274289905257e+307,
      "argument": 3.252274289905257e+307,
      "density": 7.273928947140077e-309,
+     "logDensity": -709.5144971567019,
      "lowerTail": 0.5000001,
      "upperTail": 0.4999999
     },
@@ -2631,8 +3300,39 @@
      "quantile": 3.2522729151324797e+307,
      "argument": 3.2522729151324797e+307,
      "density": 7.27392967453308e-309,
+     "logDensity": -709.5144970567019,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": -1e+308,
+     "logDensity": null
+    },
+    {
+     "argument": -9.999999999999998e+307,
+     "logDensity": -745.908973817543
+    },
+    {
+     "argument": -3.5e+307,
+     "logDensity": -710.1894604151763
+    },
+    {
+     "argument": 3e+307,
+     "logDensity": -709.4963132346164
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -710.1894604151763
+    },
+    {
+     "argument": 1.6999999999999997e+308,
+     "logDensity": -745.9830817896968
+    },
+    {
+     "argument": 1.7e+308,
+     "logDensity": null
     }
    ]
   },
@@ -2648,6 +3348,7 @@
      "quantile": 1e-310,
      "argument": 1e-310,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -2657,6 +3358,7 @@
      "quantile": 1e-310,
      "argument": 1e-310,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 0.0,
      "upperTail": 1.0
     },
@@ -2666,6 +3368,7 @@
      "quantile": 1.0000000001732e-310,
      "argument": 1.0000000001732e-310,
      "density": 1.154796102879614e+300,
+     "logDensity": 690.9194516923001,
      "lowerTail": 1.000165529419452e-20,
      "upperTail": 1.0
     },
@@ -2675,6 +3378,7 @@
      "quantile": 1.00017320508076e-310,
      "argument": 1.00017320508076e-310,
      "density": 1.1547005383967557e+306,
+     "logDensity": 704.734879492419,
      "lowerTail": 1.000000000030312e-08,
      "upperTail": 0.99999999
     },
@@ -2684,6 +3388,7 @@
      "quantile": 1.0547722557505e-310,
      "argument": 1.0547722557505e-310,
      "density": null,
+     "logDensity": 710.4913422248891,
      "lowerTail": 0.001000000000000211,
      "upperTail": 0.9989999999999998
     },
@@ -2693,6 +3398,7 @@
      "quantile": 1.27386127875256e-310,
      "argument": 1.27386127875256e-310,
      "density": null,
+     "logDensity": 712.100780137323,
      "lowerTail": 0.024999999999996258,
      "upperTail": 0.9750000000000038
     },
@@ -2702,6 +3408,7 @@
      "quantile": 1.77459666924146e-310,
      "argument": 1.77459666924146e-310,
      "density": null,
+     "logDensity": 713.140500908163,
      "lowerTail": 0.1999999999999915,
      "upperTail": 0.8000000000000085
     },
@@ -2711,6 +3418,7 @@
      "quantile": 2.10263340389896e-310,
      "argument": 2.10263340389896e-310,
      "density": null,
+     "logDensity": 713.3432334622171,
      "lowerTail": 0.399999999999996,
      "upperTail": 0.600000000000004
     },
@@ -2720,6 +3428,7 @@
      "quantile": 2.26794901922606e-310,
      "argument": 2.26794901922606e-310,
      "density": null,
+     "logDensity": 713.25207278382,
      "lowerTail": 0.4999999000000103,
      "upperTail": 0.5000000999999896
     },
@@ -2729,6 +3438,7 @@
      "quantile": 2.2679491924311e-310,
      "argument": 2.2679491924311e-310,
      "density": null,
+     "logDensity": 713.2520726838201,
      "lowerTail": 0.49999999999999073,
      "upperTail": 0.5000000000000092
     },
@@ -2738,6 +3448,7 @@
      "quantile": 4e-310,
      "argument": 4e-310,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -2747,6 +3458,7 @@
      "quantile": 4e-310,
      "argument": 4e-310,
      "density": 0.0,
+     "logDensity": null,
      "lowerTail": 1.0,
      "upperTail": 0.0
     },
@@ -2756,6 +3468,7 @@
      "quantile": 3.99999999975503e-310,
      "argument": 3.99999999975503e-310,
      "density": 8.165258240269718e+299,
+     "logDensity": 690.5728311588541,
      "lowerTail": 1.0,
      "upperTail": 1.0000716319543818e-20
     },
@@ -2765,6 +3478,7 @@
      "quantile": 3.9997550510257e-310,
      "argument": 3.9997550510257e-310,
      "density": 8.164965809401487e+305,
+     "logDensity": 704.3883059021391,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000304229e-08
     },
@@ -2774,6 +3488,7 @@
      "quantile": 3.92254033307585e-310,
      "argument": 3.92254033307585e-310,
      "density": null,
+     "logDensity": 710.1447686346089,
      "lowerTail": 0.9990000000000002,
      "upperTail": 0.0009999999999998298
     },
@@ -2783,6 +3498,7 @@
      "quantile": 3.61270166537923e-310,
      "argument": 3.61270166537923e-310,
      "density": null,
+     "logDensity": 711.7542065470432,
      "lowerTail": 0.9749999999999979,
      "upperTail": 0.025000000000002125
     },
@@ -2792,6 +3508,7 @@
      "quantile": 2.90455488498964e-310,
      "argument": 2.90455488498964e-310,
      "density": null,
+     "logDensity": 712.793927317883,
      "lowerTail": 0.7999999999999938,
      "upperTail": 0.20000000000000615
     },
@@ -2801,6 +3518,7 @@
      "quantile": 2.450806661517e-310,
      "argument": 2.450806661517e-310,
      "density": null,
+     "logDensity": 713.1405009081631,
      "lowerTail": 0.5999999999999915,
      "upperTail": 0.40000000000000846
     },
@@ -2810,6 +3528,7 @@
      "quantile": 2.2679493656362e-310,
      "argument": 2.2679493656362e-310,
      "density": null,
+     "logDensity": 713.2520725838201,
      "lowerTail": 0.5000000999999896,
      "upperTail": 0.4999999000000104
     },
@@ -2819,8 +3538,39 @@
      "quantile": 2.2679491924311e-310,
      "argument": 2.2679491924311e-310,
      "density": null,
+     "logDensity": 713.2520726838201,
      "lowerTail": 0.49999999999999073,
      "upperTail": 0.5000000000000092
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 1e-310,
+     "logDensity": null
+    },
+    {
+     "argument": 1.00000000000005e-310,
+     "logDensity": 682.7572206268189
+    },
+    {
+     "argument": 1.5e-310,
+     "logDensity": 712.7027665394861
+    },
+    {
+     "argument": 2e-310,
+     "logDensity": 713.395913720046
+    },
+    {
+     "argument": 3e-310,
+     "logDensity": 712.7027665394861
+    },
+    {
+     "argument": 3.99999999999994e-310,
+     "logDensity": 682.0640734462589
+    },
+    {
+     "argument": 4e-310,
+     "logDensity": null
     }
    ]
   },
@@ -2836,6 +3586,7 @@
      "quantile": 8.140489241100185e-17,
      "argument": 8.140489241100185e-17,
      "density": 4.554277842362775e-283,
+     "logDensity": -650.1155143409146,
      "lowerTail": 9.999999999999974e-301,
      "upperTail": 1.0
     },
@@ -2845,6 +3596,7 @@
      "quantile": 5.768415132086791e-10,
      "argument": 5.768415132086791e-10,
      "density": 3.6960334052317484e-90,
+     "logDensity": -205.92539817751347,
      "lowerTail": 1.0000000000000018e-100,
      "upperTail": 1.0
     },
@@ -2854,6 +3606,7 @@
      "quantile": 9.493291347224349e-05,
      "argument": 9.493291347224349e-05,
      "density": 9.867939571394701e-16,
+     "logDensity": -34.552070412949654,
      "lowerTail": 9.999999999999998e-21,
      "upperTail": 1.0
     },
@@ -2863,6 +3616,7 @@
      "quantile": 0.0036537499903688234,
      "argument": 0.0036537499903688234,
      "density": 1.5820305713145602e-05,
+     "logDensity": -11.054216271339573,
      "lowerTail": 9.999999999999999e-09,
      "upperTail": 0.99999999
     },
@@ -2872,6 +3626,7 @@
      "quantile": 0.04549138524765351,
      "argument": 0.04549138524765351,
      "density": 0.0740159935498484,
+     "logDensity": -2.6034740800784806,
      "lowerTail": 0.0010000000000000002,
      "upperTail": 0.999
     },
@@ -2881,6 +3636,7 @@
      "quantile": 0.14086349409321747,
      "argument": 0.14086349409321747,
      "density": 0.41490572260232944,
+     "logDensity": -0.8797039590116815,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -2890,6 +3646,7 @@
      "quantile": 0.4310111868818386,
      "argument": 0.4310111868818386,
      "density": 0.6495467610323526,
+     "logDensity": -0.43148045003215546,
      "lowerTail": 0.2,
      "upperTail": 0.8
     },
@@ -2899,6 +3656,7 @@
      "quantile": 0.7761984141563507,
      "argument": 0.7761984141563507,
      "density": 0.49773682405261777,
+     "logDensity": -0.6976838074025238,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -2908,6 +3666,7 @@
      "quantile": 0.9999997493372039,
      "argument": 0.9999997493372039,
      "density": 0.3989423804014327,
+     "logDensity": -0.9189382825418767,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -2917,6 +3676,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.3989422804014327,
+     "logDensity": -0.9189385332046728,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -2926,6 +3686,7 @@
      "quantile": 1.2284273959249778e+16,
      "argument": 1.2284273959249778e+16,
      "density": 3.018009034e-315,
+     "logDensity": -724.209706939637,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999989e-301
     },
@@ -2935,6 +3696,7 @@
      "quantile": 1733578421.6317983,
      "argument": 1733578421.6317983,
      "density": 1.2298408169714365e-108,
+     "logDensity": -248.47230529944412,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999995e-101
     },
@@ -2944,6 +3706,7 @@
      "quantile": 10533.754452741832,
      "argument": 10533.754452741832,
      "density": 8.893241794113622e-24,
+     "logDensity": -53.07675059254647,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000004e-20
     },
@@ -2953,6 +3716,7 @@
      "quantile": 273.6914136533617,
      "argument": 273.6914136533617,
      "density": 2.1119932509189857e-10,
+     "logDensity": -22.27821875968915,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000000005e-08
     },
@@ -2962,6 +3726,7 @@
      "quantile": 21.98218397958284,
      "argument": 21.98218397958284,
      "density": 0.0001531735918592693,
+     "logDensity": -8.783938692414107,
      "lowerTail": 0.999,
      "upperTail": 0.0009999999999999998
     },
@@ -2971,6 +3736,7 @@
      "quantile": 7.099071384231336,
      "argument": 7.099071384231336,
      "density": 0.008232776745259282,
+     "logDensity": -4.79963192809179,
      "lowerTail": 0.975,
      "upperTail": 0.025
     },
@@ -2980,6 +3746,7 @@
      "quantile": 2.3201253945043177,
      "argument": 2.3201253945043177,
      "density": 0.1206667195966883,
+     "logDensity": -2.1147229171779838,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.2
     },
@@ -2989,6 +3756,7 @@
      "quantile": 1.2883303827500074,
      "argument": 1.2883303827500074,
      "density": 0.29987846182140987,
+     "logDensity": -1.2043780136741233,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -2998,6 +3766,7 @@
      "quantile": 1.000000250662859,
      "argument": 1.000000250662859,
      "density": 0.39894218040143264,
+     "logDensity": -0.9189387838675317,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.4999999
     },
@@ -3007,8 +3776,59 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.3989422804014327,
+     "logDensity": -0.9189385332046728,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -276351.9892077675
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -237895.5583821629
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -26280.15098162579
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -242.98799312718413
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.46601785960382813
+    },
+    {
+     "argument": 1,
+     "logDensity": -0.9189385332046728
+    },
+    {
+     "argument": 40,
+     "logDensity": -11.411733800810575
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -289.03969498706505
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -2455.850641038305
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -26740.6680002246
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -239277.10943795933
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -252606.45141257258
     }
    ]
   },
@@ -3024,6 +3844,7 @@
      "quantile": 9.498666213112302e-05,
      "argument": 9.498666213112302e-05,
      "density": 1.5612318169705521e-294,
+     "logDensity": -676.5145422043156,
      "lowerTail": 1.0000000000000014e-300,
      "upperTail": 1.0
     },
@@ -3033,6 +3854,7 @@
      "quantile": 0.0049007678099087515,
      "argument": 0.0049007678099087515,
      "density": 1.7401563061469741e-96,
+     "logDensity": -220.49419398711757,
      "lowerTail": 9.999999999999986e-101,
      "upperTail": 1.0
     },
@@ -3042,6 +3864,7 @@
      "quantile": 0.09870842046535913,
      "argument": 0.09870842046535913,
      "density": 3.796199955643297e-18,
+     "logDensity": -40.11253111917857,
      "lowerTail": 9.999999999999998e-21,
      "upperTail": 1.0
     },
@@ -3051,6 +3874,7 @@
      "quantile": 0.24585820515460782,
      "argument": 0.24585820515460782,
      "density": 9.404354320521938e-07,
+     "logDensity": -13.876922843350773,
      "lowerTail": 1.0000000000000007e-08,
      "upperTail": 0.99999999
     },
@@ -3060,6 +3884,7 @@
      "quantile": 0.4618301590738047,
      "argument": 0.4618301590738047,
      "density": 0.029163015978139268,
+     "logDensity": -3.53485394858445,
      "lowerTail": 0.0010000000000000002,
      "upperTail": 0.999
     },
@@ -3069,6 +3894,7 @@
      "quantile": 0.6126319102145892,
      "argument": 0.6126319102145892,
      "density": 0.38159990578723557,
+     "logDensity": -0.9633825862968317,
      "lowerTail": 0.024999999999999994,
      "upperTail": 0.975
     },
@@ -3078,6 +3904,7 @@
      "quantile": 0.8102557759422028,
      "argument": 0.8102557759422028,
      "density": 1.3820915751313498,
+     "logDensity": 0.32359798590804945,
      "lowerTail": 0.19999999999999996,
      "upperTail": 0.8
     },
@@ -3087,6 +3914,7 @@
      "quantile": 0.938627313505232,
      "argument": 0.938627313505232,
      "density": 1.6464150486057934,
+     "logDensity": 0.49860022636551704,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -3096,6 +3924,7 @@
      "quantile": 0.999999937334295,
      "argument": 0.999999937334295,
      "density": 1.5957692216056838,
+     "logDensity": 0.4673558905808934,
      "lowerTail": 0.4999998999999999,
      "upperTail": 0.5000001000000001
     },
@@ -3105,6 +3934,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 1.5957691216057308,
+     "logDensity": 0.4673558279152179,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -3114,6 +3944,7 @@
      "quantile": 10527.793877203138,
      "argument": 10527.793877203138,
      "density": 1.4086160959900715e-302,
+     "logDensity": -695.0380903539963,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999977e-301
     },
@@ -3123,6 +3954,7 @@
      "quantile": 204.0496589081659,
      "argument": 204.0496589081659,
      "density": 4.1794247807162425e-101,
+     "logDensity": -231.13092076760023,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000038e-100
     },
@@ -3132,6 +3964,7 @@
      "quantile": 10.130847958923033,
      "argument": 10.130847958923033,
      "density": 3.698771345809931e-20,
+     "logDensity": -44.74370116407777,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999974e-21
     },
@@ -3141,6 +3974,7 @@
      "quantile": 4.067385098541456,
      "argument": 4.067385098541456,
      "density": 5.6845801857085724e-08,
+     "logDensity": -16.682923465438165,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000000013e-08
     },
@@ -3150,6 +3984,7 @@
      "quantile": 2.165298173695475,
      "argument": 2.165298173695475,
      "density": 0.006220094983625174,
+     "logDensity": -5.079970101668356,
      "lowerTail": 0.999,
      "upperTail": 0.001000000000000001
     },
@@ -3159,6 +3994,7 @@
      "quantile": 1.6323015228666846,
      "argument": 1.6323015228666846,
      "density": 0.14322125902913535,
+     "logDensity": -1.943364578566858,
      "lowerTail": 0.975,
      "upperTail": 0.025000000000000015
     },
@@ -3168,6 +4004,7 @@
      "quantile": 1.2341781813738433,
      "argument": 1.2341781813738433,
      "density": 0.9073630522171915,
+     "logDensity": -0.09721263087840792,
      "lowerTail": 0.8,
      "upperTail": 0.1999999999999999
     },
@@ -3177,6 +4014,7 @@
      "quantile": 1.065385574883365,
      "argument": 1.065385574883365,
      "density": 1.4505266172358529,
+     "logDensity": 0.3719266747976172,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -3186,6 +4024,7 @@
      "quantile": 1.0000000626657088,
      "argument": 1.0000000626657088,
      "density": 1.5957690216056837,
+     "logDensity": 0.4673557652494796,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.4999999
     },
@@ -3195,8 +4034,59 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 1.5957691216057308,
+     "logDensity": 0.4673558279152179,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -4432783.2580307415
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -3816675.3966607205
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -423921.1229731445
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -4218.025281624863
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -2.683121102870448
+    },
+    {
+     "argument": 1,
+     "logDensity": 0.4673558279152179
+    },
+    {
+     "argument": 40,
+     "logDensity": -112.08417664207018
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4264.076983484743
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -38242.27659240637
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -424381.6399917433
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -3818056.947716517
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -4031041.3115354013
     }
    ]
   },
@@ -3212,6 +4102,7 @@
      "quantile": 0.0014823466244580422,
      "argument": 0.0014823466244580422,
      "density": 8.336792750321376e-296,
+     "logDensity": -679.4445089461415,
      "lowerTail": 1.0000000000000073e-300,
      "upperTail": 1.0
     },
@@ -3221,6 +4112,7 @@
      "quantile": 0.16829513779837574,
      "argument": 0.16829513779837574,
      "density": 4.2227908467523424e-98,
+     "logDensity": -224.21284286586325,
      "lowerTail": 1.000000000000005e-100,
      "upperTail": 1.0
     },
@@ -3230,6 +4122,7 @@
      "quantile": 6.179874557104776,
      "argument": 6.179874557104776,
      "density": 5.052919466375171e-20,
+     "logDensity": -44.4317356714826,
      "lowerTail": 1.0000000000000001e-20,
      "upperTail": 1.0
     },
@@ -3239,6 +4132,7 @@
      "quantile": 18.47465193267699,
      "argument": 18.47465193267699,
      "density": 1.0429324470753684e-08,
+     "logDensity": -18.378644337935988,
      "lowerTail": 9.999999999999982e-09,
      "upperTail": 0.99999999
     },
@@ -3248,6 +4142,7 @@
      "quantile": 39.367094726949404,
      "argument": 39.367094726949404,
      "density": 0.00028510190218659866,
+     "logDensity": -8.162663890070014,
      "lowerTail": 0.000999999999999999,
      "upperTail": 0.999
     },
@@ -3257,6 +4152,7 @@
      "quantile": 55.25787170997197,
      "argument": 55.25787170997197,
      "density": 0.0035255954187421363,
+     "logDensity": -5.647705943863783,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -3266,6 +4162,7 @@
      "quantile": 77.28606208279598,
      "argument": 77.28606208279598,
      "density": 0.012074705014205852,
+     "logDensity": -4.416642509207259,
      "lowerTail": 0.2000000000000001,
      "upperTail": 0.7999999999999999
     },
@@ -3275,6 +4172,7 @@
      "quantile": 92.20329514827829,
      "argument": 92.20329514827829,
      "density": 0.013967054462842398,
+     "logDensity": -4.271053975271648,
      "lowerTail": 0.40000000000000013,
      "upperTail": 0.5999999999999999
     },
@@ -3284,6 +4182,7 @@
      "quantile": 99.4843081608281,
      "argument": 99.4843081608281,
      "density": 0.013367008585799044,
+     "logDensity": -4.31496565367992,
      "lowerTail": 0.4999999000000001,
      "upperTail": 0.5000001
     },
@@ -3293,6 +4192,7 @@
      "quantile": 99.48431564193378,
      "argument": 99.48431564193378,
      "density": 0.013367007580615852,
+     "logDensity": -4.314965728878736,
      "lowerTail": 0.5,
      "upperTail": 0.49999999999999994
     },
@@ -3302,6 +4202,7 @@
      "quantile": 6676663.133605731,
      "argument": 6676663.133605731,
      "density": 1.850927079133789e-305,
+     "logDensity": -701.6727667257583,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000022e-300
     },
@@ -3311,6 +4212,7 @@
      "quantile": 58808.169910416924,
      "argument": 58808.169910416924,
      "density": 1.2084633283614815e-103,
+     "logDensity": -236.97691500244247,
      "lowerTail": 1.0,
      "upperTail": 9.99999999999997e-101
     },
@@ -3320,6 +4222,7 @@
      "quantile": 1601.5097017407159,
      "argument": 1601.5097017407159,
      "density": 1.9498107576501528e-22,
+     "logDensity": -49.989139725361646,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999998e-21
     },
@@ -3329,6 +4232,7 @@
      "quantile": 535.7139660768595,
      "argument": 535.7139660768595,
      "density": 3.596660749786788e-10,
+     "logDensity": -21.745845084440862,
      "lowerTail": 0.99999999,
      "upperTail": 9.999999999999992e-09
     },
@@ -3338,6 +4242,7 @@
      "quantile": 251.406133152332,
      "argument": 251.406133152332,
      "density": 4.4643435899842086e-05,
+     "logDensity": -10.016803273770702,
      "lowerTail": 0.999,
      "upperTail": 0.0009999999999999996
     },
@@ -3347,6 +4252,7 @@
      "quantile": 179.10803931592335,
      "argument": 179.10803931592335,
      "density": 0.0010877060577190853,
+     "logDensity": -6.823684334587815,
      "lowerTail": 0.975,
      "upperTail": 0.025000000000000005
     },
@@ -3356,6 +4262,7 @@
      "quantile": 128.05839490361393,
      "argument": 128.05839490361393,
      "density": 0.007287350447128125,
+     "logDensity": -4.9216152493510075,
      "lowerTail": 0.8,
      "upperTail": 0.19999999999999996
     },
@@ -3365,6 +4272,7 @@
      "quantile": 107.34029670878546,
      "argument": 107.34029670878546,
      "density": 0.011997436978242784,
+     "logDensity": -4.423062237153127,
      "lowerTail": 0.6000000000000001,
      "upperTail": 0.39999999999999997
     },
@@ -3374,6 +4282,7 @@
      "quantile": 99.48432312304001,
      "argument": 99.48432312304001,
      "density": 0.013367006575431896,
+     "logDensity": -4.314965804077616,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.49999989999999994
     },
@@ -3383,8 +4292,59 @@
      "quantile": 99.48431564193378,
      "argument": 99.48431564193378,
      "density": 0.013367007580615852,
+     "logDensity": -4.314965728878736,
      "lowerTail": 0.5,
      "upperTail": 0.49999999999999994
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -3116260.993471519
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -2685681.8549918276
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -306205.6752916434
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -4216.620445928338
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -154.67408007648376
+    },
+    {
+     "argument": 1,
+     "logDensity": -117.27052128443428
+    },
+    {
+     "argument": 40,
+     "logDensity": -8.015737678191106
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -1908.9184971720838
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -23165.208150542043
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -283128.65580408083
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2616450.79652914
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -2763390.9341434715
     }
    ]
   },
@@ -3400,6 +4360,7 @@
      "quantile": 3.299267793432276e-34,
      "argument": 3.299267793432276e-34,
      "density": 5.618526912325386e-266,
+     "logDensity": -610.7615652221134,
      "lowerTail": 1.000000000000001e-300,
      "upperTail": 1.0
     },
@@ -3409,6 +4370,7 @@
      "quantile": 1.6566454391206305e-20,
      "argument": 1.6566454391206305e-20,
      "density": 6.4347670660156896e-80,
+     "logDensity": -182.3450917971081,
      "lowerTail": 1.0000000000000007e-100,
      "upperTail": 1.0
     },
@@ -3418,6 +4380,7 @@
      "quantile": 4.486939081984064e-10,
      "argument": 4.486939081984064e-10,
      "density": 1.0439101538529287e-10,
+     "logDensity": -22.98287750371119,
      "lowerTail": 9.999999999999996e-21,
      "upperTail": 1.0
     },
@@ -3427,6 +4390,7 @@
      "quantile": 6.646518359540816e-07,
      "argument": 6.646518359540816e-07,
      "density": 0.043484000735560316,
+     "logDensity": -3.1353622077247287,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -3436,6 +4400,7 @@
      "quantile": 0.00010303265178643746,
      "argument": 0.00010303265178643746,
      "density": 16.3399175828415,
+     "logDensity": 2.793611045529387,
      "lowerTail": 0.001,
      "upperTail": 0.999
     },
@@ -3445,6 +4410,7 @@
      "quantile": 0.0009879010973932586,
      "argument": 0.0009879010973932586,
      "density": 29.58042559080681,
+     "logDensity": 3.3871128449684273,
      "lowerTail": 0.024999999999999998,
      "upperTail": 0.975
     },
@@ -3454,6 +4420,7 @@
      "quantile": 0.009248975714601338,
      "argument": 0.009248975714601338,
      "density": 15.134752703795787,
+     "logDensity": 2.7169936029808133,
      "lowerTail": 0.2,
      "upperTail": 0.7999999999999999
     },
@@ -3463,6 +4430,7 @@
      "quantile": 0.029995911010140756,
      "argument": 0.029995911010140756,
      "density": 6.43991998386462,
+     "logDensity": 1.8625161151733307,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -3472,6 +4440,7 @@
      "quantile": 0.04978704340833554,
      "argument": 0.04978704340833554,
      "density": 4.006486960165902,
+     "logDensity": 1.3879147875610054,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -3481,6 +4450,7 @@
      "quantile": 0.049787068367863944,
      "argument": 0.049787068367863944,
      "density": 4.0064849516118315,
+     "logDensity": 1.387914286235382,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -3490,6 +4460,7 @@
      "quantile": 7.513037230868964e+30,
      "argument": 7.513037230868964e+30,
      "density": 0.0,
+     "logDensity": -758.9499504195581,
      "lowerTail": 1.0,
      "upperTail": 1.000000000000001e-300
     },
@@ -3499,6 +4470,7 @@
      "quantile": 1.4962478501025018e+17,
      "argument": 1.4962478501025018e+17,
      "density": 7.124573319178539e-117,
+     "logDensity": -267.43890604096936,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000008e-100
     },
@@ -3508,6 +4480,7 @@
      "quantile": 5524372.253278481,
      "argument": 5524372.253278481,
      "density": 8.478721296565366e-27,
+     "logDensity": -60.03223786290482,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000002e-20
     },
@@ -3517,6 +4490,7 @@
      "quantile": 3729.399427759358,
      "argument": 3729.399427759358,
      "density": 7.749698438947608e-12,
+     "logDensity": -25.583367184423885,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000000002e-08
     },
@@ -3526,6 +4500,7 @@
      "quantile": 24.05792856622026,
      "argument": 24.05792856622026,
      "density": 6.997880278420401e-05,
+     "logDensity": -9.567318179141866,
      "lowerTail": 0.999,
      "upperTail": 0.001
     },
@@ -3535,6 +4510,7 @@
      "quantile": 2.5091096499507475,
      "argument": 2.5091096499507475,
      "density": 0.011646575470741705,
+     "logDensity": -4.452743093191789,
      "lowerTail": 0.975,
      "upperTail": 0.024999999999999998
     },
@@ -3544,6 +4520,7 @@
      "quantile": 0.2680028852009156,
      "argument": 0.2680028852009156,
      "density": 0.5223113926514771,
+     "logDensity": -0.6494913313108432,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.2
     },
@@ -3553,6 +4530,7 @@
      "quantile": 0.08263633586018986,
      "argument": 0.08263633586018986,
      "density": 2.3376068739936797,
+     "logDensity": 0.8491277026301317,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -3562,6 +4540,7 @@
      "quantile": 0.04978709332740486,
      "argument": 0.04978709332740486,
      "density": 4.006482943058517,
+     "logDensity": 1.3879137849096956,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.4999999
     },
@@ -3571,8 +4550,59 @@
      "quantile": 0.049787068367863944,
      "argument": 0.049787068367863944,
      "density": 4.0064849516118315,
+     "logDensity": 1.387914286235382,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -67973.84454514027
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -58440.23365477387
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -6227.157332537804
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -28.715572967348795
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.584134774524489
+    },
+    {
+     "argument": 1,
+     "logDensity": -2.737085713764618
+    },
+    {
+     "argument": 40,
+     "logDensity": -10.893603711836999
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -109.3060512221404
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -720.0863405247718
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -7033.0621150857205
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -60857.948002417615
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -64218.79427356368
     }
    ]
   },
@@ -3588,6 +4618,7 @@
      "quantile": 154453.00974785603,
      "argument": 154453.00974785603,
      "density": 4.800689845702295e-303,
+     "logDensity": -696.1145235517538,
      "lowerTail": 9.999999999999803e-301,
      "upperTail": 1.0
     },
@@ -3597,6 +4628,7 @@
      "quantile": 339873.00834410073,
      "argument": 339873.00834410073,
      "density": 1.254601248113959e-103,
+     "logDensity": -236.93944678687652,
      "lowerTail": 1.0000000000000325e-100,
      "upperTail": 1.0
     },
@@ -3606,6 +4638,7 @@
      "quantile": 619633.2163979724,
      "argument": 619633.2163979724,
      "density": 3.023699274633016e-24,
+     "logDensity": -54.15556122470415,
      "lowerTail": 9.999999999999947e-21,
      "upperTail": 1.0
     },
@@ -3615,6 +4648,7 @@
      "quantile": 743705.1546768369,
      "argument": 743705.1546768369,
      "density": 1.5544719969610928e-12,
+     "logDensity": -27.189885179751624,
      "lowerTail": 1.0000000000000083e-08,
      "upperTail": 0.99999999
     },
@@ -3624,6 +4658,7 @@
      "quantile": 843646.1099937622,
      "argument": 843646.1099937622,
      "density": 7.982233396628533e-08,
+     "logDensity": -16.343462497383918,
      "lowerTail": 0.0009999999999999963,
      "upperTail": 0.999
     },
@@ -3633,6 +4668,7 @@
      "quantile": 892696.378864014,
      "argument": 892696.378864014,
      "density": 1.3094053294897145e-06,
+     "logDensity": -13.545937470770742,
      "lowerTail": 0.025000000000000053,
      "upperTail": 0.975
     },
@@ -3642,6 +4678,7 @@
      "quantile": 944035.3942383864,
      "argument": 944035.3942383864,
      "density": 5.931174235975998e-06,
+     "logDensity": -12.035288348372434,
      "lowerTail": 0.19999999999999973,
      "upperTail": 0.8000000000000003
     },
@@ -3651,6 +4688,7 @@
      "quantile": 972215.3815406536,
      "argument": 972215.3815406536,
      "density": 7.947673752798063e-06,
+     "logDensity": -11.742631281827544,
      "lowerTail": 0.39999999999999997,
      "upperTail": 0.6000000000000001
     },
@@ -3660,6 +4698,7 @@
      "quantile": 984609.0988887906,
      "argument": 984609.0988887906,
      "density": 8.103566803346793e-06,
+     "logDensity": -11.723206247117572,
      "lowerTail": 0.4999999000000001,
      "upperTail": 0.5000001
     },
@@ -3669,6 +4708,7 @@
      "quantile": 984609.1112290357,
      "argument": 984609.1112290357,
      "density": 8.1035667017839e-06,
+     "logDensity": -11.723206259650683,
      "lowerTail": 0.4999999999999998,
      "upperTail": 0.5000000000000002
     },
@@ -3678,6 +4718,7 @@
      "quantile": 6276699.324266088,
      "argument": 6276699.324266088,
      "density": 1.1813231082586893e-304,
+     "logDensity": -699.8192331816898,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000247e-300
     },
@@ -3687,6 +4728,7 @@
      "quantile": 2852403.921801632,
      "argument": 2852403.921801632,
      "density": 1.4948973292653896e-104,
+     "logDensity": -239.06679214297307,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999935e-101
     },
@@ -3696,6 +4738,7 @@
      "quantile": 1564562.835334797,
      "argument": 1564562.835334797,
      "density": 1.1975131101462996e-24,
+     "logDensity": -55.081795233683984,
      "lowerTail": 1.0,
      "upperTail": 1.000000000000002e-20
     },
@@ -3705,6 +4748,7 @@
      "quantile": 1303547.6436041244,
      "argument": 1303547.6436041244,
      "density": 8.868635086818801e-13,
+     "logDensity": -27.751085304169113,
      "lowerTail": 0.99999999,
      "upperTail": 9.999999999999992e-09
     },
@@ -3714,6 +4758,7 @@
      "quantile": 1149125.3150238546,
      "argument": 1149125.3150238546,
      "density": 5.8602661224882926e-08,
+     "logDensity": -16.652485728000695,
      "lowerTail": 0.999,
      "upperTail": 0.0010000000000000002
     },
@@ -3723,6 +4768,7 @@
      "quantile": 1085985.2519497117,
      "argument": 1085985.2519497117,
      "density": 1.0763510775142973e-06,
+     "logDensity": -13.741933869224749,
      "lowerTail": 0.975,
      "upperTail": 0.025000000000000015
     },
@@ -3732,6 +4778,7 @@
      "quantile": 1026926.6468524232,
      "argument": 1026926.6468524232,
      "density": 5.4524229411302955e-06,
+     "logDensity": -12.119450471729726,
      "lowerTail": 0.8000000000000003,
      "upperTail": 0.19999999999999973
     },
@@ -3741,6 +4788,7 @@
      "quantile": 997160.835265692,
      "argument": 997160.835265692,
      "density": 7.748850934241114e-06,
+     "logDensity": -11.767965992141123,
      "lowerTail": 0.6000000000000003,
      "upperTail": 0.3999999999999997
     },
@@ -3750,6 +4798,7 @@
      "quantile": 984609.123569281,
      "argument": 984609.123569281,
      "density": 8.103566600220498e-06,
+     "logDensity": -11.723206272183855,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.49999989999999994
     },
@@ -3759,8 +4808,59 @@
      "quantile": 984609.1112290357,
      "argument": 984609.1112290357,
      "density": 8.1035667017839e-06,
+     "logDensity": -11.723206259650683,
      "lowerTail": 0.4999999999999998,
      "upperTail": 0.5000000000000002
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -114984854.81660262
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -99284642.05028765
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -11912678.856986469
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -271203.556698169
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -42007.49309855363
+    },
+    {
+     "argument": 1,
+     "logDensity": -38085.92320625965
+    },
+    {
+     "argument": 40,
+     "logDensity": -20448.563824401623
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -17044.214133486224
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -611188.569245347
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -9371085.43133964
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -91659861.77334717
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -96879095.03520606
     }
    ]
   },
@@ -3776,6 +4876,7 @@
      "quantile": 0.9636307508380254,
      "argument": 0.9636307508380254,
      "density": 3.847329461458563e-296,
+     "logDensity": -680.2178082649962,
      "lowerTail": 9.999999999981234e-301,
      "upperTail": 1.0
     },
@@ -3785,6 +4886,7 @@
      "quantile": 0.9789512302647512,
      "argument": 0.9789512302647512,
      "density": 2.177866921692968e-96,
+     "logDensity": -220.26982300593545,
      "lowerTail": 1.0000000000002503e-100,
      "upperTail": 1.0
     },
@@ -3794,6 +4896,7 @@
      "quantile": 0.990780423250791,
      "argument": 0.990780423250791,
      "density": 9.455094504261007e-17,
+     "logDensity": -36.897392883675856,
      "lowerTail": 1.0000000000002742e-20,
      "upperTail": 1.0
     },
@@ -3803,6 +4906,7 @@
      "quantile": 0.9944037166181743,
      "argument": 0.9944037166181743,
      "density": 5.812874678670413e-05,
+     "logDensity": -9.752850235287742,
      "lowerTail": 1.0000000000003163e-08,
      "upperTail": 0.99999999
     },
@@ -3812,6 +4916,7 @@
      "quantile": 0.996914537547102,
      "argument": 0.996914537547102,
      "density": 3.377511261245105,
+     "logDensity": 1.2171391250421002,
      "lowerTail": 0.001000000000000098,
      "upperTail": 0.9989999999999999
     },
@@ -3821,6 +4926,7 @@
      "quantile": 0.9980419554906315,
      "argument": 0.9980419554906315,
      "density": 58.55973236747116,
+     "logDensity": 4.070047299415003,
      "lowerTail": 0.02500000000000183,
      "upperTail": 0.9749999999999982
     },
@@ -3830,6 +4936,7 @@
      "quantile": 0.9991587328302413,
      "argument": 0.9991587328302413,
      "density": 280.19764148462053,
+     "logDensity": 5.635495216610595,
      "lowerTail": 0.199999999999985,
      "upperTail": 0.800000000000015
     },
@@ -3839,6 +4946,7 @@
      "quantile": 0.9997466849865315,
      "argument": 0.9997466849865315,
      "density": 386.440424658236,
+     "logDensity": 5.956977715546945,
      "lowerTail": 0.399999999999994,
      "upperTail": 0.600000000000006
     },
@@ -3848,6 +4956,7 @@
      "quantile": 0.9999999997493372,
      "argument": 0.9999999997493372,
      "density": 398.94228050142016,
+     "logDensity": 5.988816746028096,
      "lowerTail": 0.49999990000000144,
      "upperTail": 0.5000000999999986
     },
@@ -3857,6 +4966,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 398.9422804014327,
+     "logDensity": 5.988816745777465,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -3866,6 +4976,7 @@
      "quantile": 1.037741893490163,
      "argument": 1.037741893490163,
      "density": 3.5725694422954824e-296,
+     "logDensity": -680.2919024575932,
      "lowerTail": 1.0,
      "upperTail": 9.999999999998072e-301
     },
@@ -3875,6 +4986,7 @@
      "quantile": 1.0215013466294498,
      "argument": 1.0215013466294498,
      "density": 2.087148988479448e-96,
+     "logDensity": -220.3123699130556,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000020424e-100
     },
@@ -3884,6 +4996,7 @@
      "quantile": 1.0093053683064903,
      "argument": 1.0093053683064903,
      "density": 9.281554254023346e-17,
+     "logDensity": -36.91591756385483,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000008957e-20
     },
@@ -3893,6 +5006,7 @@
      "quantile": 1.0056277780224494,
      "argument": 1.0056277780224494,
      "density": 5.747995740601872e-05,
+     "logDensity": -9.764074237776363,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000000366e-08
     },
@@ -3902,6 +5016,7 @@
      "quantile": 1.0030950119962037,
      "argument": 1.0030950119962037,
      "density": 3.3567010470547345,
+     "logDensity": 1.2109586604293918,
      "lowerTail": 0.9990000000000003,
      "upperTail": 0.0009999999999996919
     },
@@ -3911,6 +5026,7 @@
      "quantile": 1.001961885969419,
      "argument": 1.001961885969419,
      "density": 58.33063175699906,
+     "logDensity": 4.066127371445777,
      "lowerTail": 0.9750000000000025,
      "upperTail": 0.024999999999997503
     },
@@ -3920,6 +5036,7 @@
      "quantile": 1.0008419754961013,
      "argument": 1.0008419754961013,
      "density": 279.7263976353814,
+     "logDensity": 5.633811974143476,
      "lowerTail": 0.8000000000000063,
      "upperTail": 0.19999999999999377
     },
@@ -3929,6 +5046,7 @@
      "quantile": 1.0002533791982235,
      "argument": 1.0002533791982235,
      "density": 386.24466713277724,
+     "logDensity": 5.9564710213406595,
      "lowerTail": 0.6000000000000275,
      "upperTail": 0.39999999999997243
     },
@@ -3938,6 +5056,7 @@
      "quantile": 1.0000000002506628,
      "argument": 1.0000000002506628,
      "density": 398.9422803014201,
+     "logDensity": 5.98881674552677,
      "lowerTail": 0.5000000999999985,
      "upperTail": 0.49999990000000144
     },
@@ -3947,8 +5066,59 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 398.9422804014327,
+     "logDensity": 5.988816745777465,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -277095509590.72675
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -238585414274.76355
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -26509490316.144665
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -265094876.50925222
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -240219.82499517436
+    },
+    {
+     "argument": 1,
+     "logDensity": 5.988816745777465
+    },
+    {
+     "argument": 40,
+     "logDensity": -6803913.513554675
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -265094922.56095406
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -2385854212.804015
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -26509490776.661682
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -238585415656.3146
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -251895750464.93988
     }
    ]
   },
@@ -3964,6 +5134,7 @@
      "quantile": 2.4484829125202954e-11,
      "argument": 2.4484829125202954e-11,
      "density": 2.1630916018099736e-288,
+     "logDensity": -662.3729682867843,
      "lowerTail": 9.99999999999997e-301,
      "upperTail": 1.0
     },
@@ -3973,6 +5144,7 @@
      "quantile": 1.5282038098947908e-06,
      "argument": 1.5282038098947908e-06,
      "density": 1.993026517741468e-93,
+     "logDensity": -213.45075930186434,
      "lowerTail": 9.999999999999981e-101,
      "upperTail": 1.0
     },
@@ -3982,6 +5154,7 @@
      "quantile": 0.006849099721532324,
      "argument": 0.006849099721532324,
      "density": 1.9539424190628327e-17,
+     "logDensity": -38.47409749595044,
      "lowerTail": 1.0000000000000001e-20,
      "upperTail": 1.0
     },
@@ -3991,6 +5164,7 @@
      "quantile": 0.0881777274657867,
      "argument": 0.0881777274657867,
      "density": 9.364762266957717e-07,
+     "logDensity": -13.881141700653275,
      "lowerTail": 1.0000000000000007e-08,
      "upperTail": 0.99999999
     },
@@ -4000,6 +5174,7 @@
      "quantile": 0.5152193151454136,
      "argument": 0.5152193151454136,
      "density": 0.009336079879230448,
+     "logDensity": -4.673868827990092,
      "lowerTail": 0.0010000000000000002,
      "upperTail": 0.999
     },
@@ -4009,6 +5184,7 @@
      "quantile": 1.1365816564936533,
      "argument": 1.1365816564936533,
      "density": 0.07345970822889353,
+     "logDensity": -2.611018210434965,
      "lowerTail": 0.02500000000000001,
      "upperTail": 0.975
     },
@@ -4018,6 +5194,7 @@
      "quantile": 2.4864727414612684,
      "argument": 2.4864727414612684,
      "density": 0.16084857634415103,
+     "logDensity": -1.8272918761652972,
      "lowerTail": 0.20000000000000004,
      "upperTail": 0.7999999999999999
     },
@@ -4027,6 +5204,7 @@
      "quantile": 3.753380977553909,
      "argument": 3.753380977553909,
      "density": 0.14704553262674702,
+     "logDensity": -1.9170129944045313,
      "lowerTail": 0.39999999999999997,
      "upperTail": 0.6
     },
@@ -4036,6 +5214,7 @@
      "quantile": 4.481688283963136,
      "argument": 4.481688283963136,
      "density": 0.12716581505008753,
+     "logDensity": -2.0622634138019924,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -4045,6 +5224,7 @@
      "quantile": 4.4816890703380645,
      "argument": 4.4816890703380645,
      "density": 0.12716579273707354,
+     "logDensity": -2.0622635892659402,
      "lowerTail": 0.49999999999999994,
      "upperTail": 0.5
     },
@@ -4054,6 +5234,7 @@
      "quantile": 820325795229.3828,
      "argument": 820325795229.3828,
      "density": 6.4563285173387e-311,
+     "logDensity": -714.2389031058899,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999997e-301
     },
@@ -4063,6 +5244,7 @@
      "quantile": 13143231.807916025,
      "argument": 13143231.807916025,
      "density": 2.317352963218252e-106,
+     "logDensity": -243.2335942872158,
      "lowerTail": 1.0,
      "upperTail": 9.99999999999998e-101
     },
@@ -4072,6 +5254,7 @@
      "quantile": 2932.5805930438405,
      "argument": 2932.5805930438405,
      "density": 4.5634709954903494e-23,
+     "logDensity": -51.44137362166821,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000008e-20
     },
@@ -4081,6 +5264,7 @@
      "quantile": 227.78469688936966,
      "argument": 227.78469688936966,
      "density": 3.6251928519971493e-10,
+     "logDensity": -21.73794344249798,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000000004e-08
     },
@@ -4090,6 +5274,7 @@
      "quantile": 38.9844408638267,
      "argument": 38.9844408638267,
      "density": 0.00012338585792013397,
+     "logDensity": -9.000194056625032,
      "lowerTail": 0.999,
      "upperTail": 0.0009999999999999998
     },
@@ -4099,6 +5284,7 @@
      "quantile": 17.67188200551416,
      "argument": 17.67188200551416,
      "density": 0.0047246216808308214,
+     "logDensity": -5.354967788791041,
      "lowerTail": 0.975,
      "upperTail": 0.02500000000000001
     },
@@ -4108,6 +5294,7 @@
      "quantile": 8.077923633855585,
      "argument": 8.077923633855585,
      "density": 0.049510941017857794,
+     "logDensity": -3.005561603167377,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.20000000000000004
     },
@@ -4117,6 +5304,7 @@
      "quantile": 5.351318462821613,
      "argument": 5.351318462821613,
      "density": 0.10313680802777393,
+     "logDensity": -2.271698938794651,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -4126,6 +5314,7 @@
      "quantile": 4.481689856713132,
      "argument": 4.481689856713132,
      "density": 0.1271657704240555,
+     "logDensity": -2.062263764729951,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.4999999
     },
@@ -4135,8 +5324,59 @@
      "quantile": 4.4816890703380645,
      "argument": 4.4816890703380645,
      "density": 0.12716579273707354,
+     "logDensity": -2.0622635892659402,
      "lowerTail": 0.49999999999999994,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -567038.357801949
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -488335.7117629875
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -54578.47378763904
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -591.3296410651022
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -4.777172077683585
+    },
+    {
+     "argument": 1,
+     "logDensity": -2.858181956612879
+    },
+    {
+     "argument": 40,
+     "logDensity": -9.140115762402452
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -496.4067453947355
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -4729.563939910817
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -53629.24483093538
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -485488.0248928765
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -512612.79536792333
     }
    ]
   },
@@ -4152,6 +5392,7 @@
      "quantile": 1.6486601914958523,
      "argument": 1.6486601914958523,
      "density": 2.2487380955886295e-293,
+     "logDensity": -673.8470630347773,
      "lowerTail": 1.000000000438265e-300,
      "upperTail": 1.0
     },
@@ -4161,6 +5402,7 @@
      "quantile": 1.6486861970778108,
      "argument": 1.6486861970778108,
      "density": 1.2931663449631857e-93,
+     "logDensity": -213.88331990653438,
      "lowerTail": 1.000000000527729e-100,
      "upperTail": 1.0
     },
@@ -4170,6 +5412,7 @@
      "quantile": 1.6487059997537281,
      "argument": 1.6487059997537281,
      "density": 5.6819848639378094e-14,
+     "logDensity": -30.498890682349895,
      "lowerTail": 1.0000000000948711e-20,
      "upperTail": 1.0
     },
@@ -4179,6 +5422,7 @@
      "quantile": 1.6487120181002686,
      "argument": 1.6487120181002686,
      "density": 0.035059756479992085,
+     "logDensity": -3.3507013453205845,
      "lowerTail": 1.0000000002351054e-08,
      "upperTail": 0.99999999
     },
@@ -4188,6 +5432,7 @@
      "quantile": 1.6487161757762658,
      "argument": 1.6487161757762658,
      "density": 2042.2496768420783,
+     "logDensity": 7.6218072619857455,
      "lowerTail": 0.0010000000000386364,
      "upperTail": 0.9989999999999614
     },
@@ -4197,6 +5442,7 @@
      "quantile": 1.6487180392689837,
      "argument": 1.6487180392689837,
      "density": 35448.796222974226,
+     "logDensity": 10.475844574344912,
      "lowerTail": 0.02499999999905736,
      "upperTail": 0.9750000000009427
     },
@@ -4206,6 +5452,7 @@
      "quantile": 1.6487198831018823,
      "argument": 1.6487198831018823,
      "density": 169805.63118565996,
+     "logDensity": 12.042409715947056,
      "lowerTail": 0.19999999998889562,
      "upperTail": 0.8000000000111044
     },
@@ -4215,6 +5462,7 @@
      "quantile": 1.6487208530014232,
      "argument": 1.6487208530014232,
      "density": 234328.65108296892,
+     "logDensity": 12.364479900771306,
      "lowerTail": 0.3999999999973354,
      "upperTail": 0.6000000000026646
     },
@@ -4224,6 +5472,7 @@
      "quantile": 1.648721270699715,
      "argument": 1.648721270699715,
      "density": 241970.7245191964,
+     "logDensity": 12.39657202475982,
      "lowerTail": 0.499999900023094,
      "upperTail": 0.500000099976906
     },
@@ -4233,6 +5482,7 @@
      "quantile": 1.6487212707001282,
      "argument": 1.6487212707001282,
      "density": 241970.72451914335,
+     "logDensity": 12.396572024759601,
      "lowerTail": 0.5000000000114491,
      "upperTail": 0.499999999988551
     },
@@ -4242,6 +5492,7 @@
      "quantile": 1.648782352167253,
      "argument": 1.648782352167253,
      "density": 2.2485714815352666e-293,
+     "logDensity": -673.847137129767,
      "lowerTail": 1.0,
      "upperTail": 9.999999996405653e-301
     },
@@ -4251,6 +5502,7 @@
      "quantile": 1.6487563450685905,
      "argument": 1.6487563450685905,
      "density": 1.2931113258024544e-93,
+     "logDensity": -213.88336245352102,
      "lowerTail": 1.0,
      "upperTail": 1.0000000004480461e-100
     },
@@ -4260,6 +5512,7 @@
      "quantile": 1.6487365417879736,
      "argument": 1.6487365417879736,
      "density": 5.681879606669436e-14,
+     "logDensity": -30.49890920725727,
      "lowerTail": 1.0,
      "upperTail": 9.999999998650848e-21
     },
@@ -4269,6 +5522,7 @@
      "quantile": 1.6487305233519136,
      "argument": 1.6487305233519136,
      "density": 0.03505936295422208,
+     "logDensity": -3.3507125698132243,
      "lowerTail": 0.99999999,
      "upperTail": 9.999999997302508e-09
     },
@@ -4278,6 +5532,7 @@
      "quantile": 1.648726365639735,
      "argument": 1.648726365639735,
      "density": 2042.2370544893602,
+     "logDensity": 7.621801081354715,
      "lowerTail": 0.9990000000001427,
      "upperTail": 0.0009999999998573084
     },
@@ -4287,6 +5542,7 @@
      "quantile": 1.648724502137606,
      "argument": 1.648724502137606,
      "density": 35448.65726744464,
+     "logDensity": 10.475840654443061,
      "lowerTail": 0.9750000000001638,
      "upperTail": 0.024999999999836188
     },
@@ -4296,6 +5552,7 @@
      "quantile": 1.6487226582995418,
      "argument": 1.6487226582995418,
      "density": 169805.34536232162,
+     "logDensity": 12.04240803270736,
      "lowerTail": 0.8000000000101823,
      "upperTail": 0.19999999998981768
     },
@@ -4305,6 +5562,7 @@
      "quantile": 1.6487216883989388,
      "argument": 1.6487216883989388,
      "density": 234328.53235128603,
+     "logDensity": 12.364479394082464,
      "lowerTail": 0.599999999994485,
      "upperTail": 0.40000000000551506
     },
@@ -4314,6 +5572,7 @@
      "quantile": 1.6487212707005414,
      "argument": 1.6487212707005414,
      "density": 241970.7245190751,
+     "logDensity": 12.396572024759319,
      "lowerTail": 0.500000099999804,
      "upperTail": 0.499999900000196
     },
@@ -4323,8 +5582,59 @@
      "quantile": 1.6487212707001282,
      "argument": 1.6487212707001282,
      "density": 241970.72451914335,
+     "logDensity": 12.396572024759601,
      "lowerTail": 0.5000000000114491,
      "upperTail": 0.499999999988551
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -2.7746785537711562e+17
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -2.3893092773547632e+17
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -2.6624744807041452e+16
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -276732830988854.22
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -711800097225.4838
+    },
+    {
+     "argument": 1,
+     "logDensity": -124999999987.10344
+    },
+    {
+     "argument": 40,
+     "logDensity": -5084476086425.791
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -253706980058959.8
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -2351440373320425.0
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -2.6394486297742508e+16
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2.382401522075795e+17
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -2.5154098340470003e+17
     }
    ]
   },
@@ -4340,6 +5650,7 @@
      "quantile": 485165177.4358289,
      "argument": 485165177.4358289,
      "density": 7.641548237076542e-299,
+     "logDensity": -686.4393425737397,
      "lowerTail": 1.000002194140157e-300,
      "upperTail": 1.0
     },
@@ -4349,6 +5660,7 @@
      "quantile": 485165185.0886511,
      "argument": 485165185.0886511,
      "density": 4.394429648349888e-99,
+     "logDensity": -226.47558645653876,
      "lowerTail": 9.999994224525081e-101,
      "upperTail": 1.0
     },
@@ -4358,6 +5670,7 @@
      "quantile": 485165190.9160253,
      "argument": 485165190.9160253,
      "density": 1.9308735678866638e-19,
+     "logDensity": -43.09114424052624,
      "lowerTail": 1.0000004207553345e-20,
      "upperTail": 1.0
     },
@@ -4367,6 +5680,7 @@
      "quantile": 485165192.6870426,
      "argument": 485165192.6870426,
      "density": 1.1914175853360294e-07,
+     "logDensity": -15.942951804626473,
      "lowerTail": 9.9999986437977e-09,
      "upperTail": 0.9999999900000014
     },
@@ -4376,6 +5690,7 @@
      "quantile": 485165193.9105171,
      "argument": 485165193.9105171,
      "density": 0.006940088910507396,
+     "logDensity": -4.970440693233183,
      "lowerTail": 0.000999999839804459,
      "upperTail": 0.9990000001601955
     },
@@ -4385,6 +5700,7 @@
      "quantile": 485165194.45888394,
      "argument": 485165194.45888394,
      "density": 0.1204642538685761,
+     "logDensity": -2.116402218453825,
      "lowerTail": 0.02499999660629316,
      "upperTail": 0.9750000033937068
     },
@@ -4394,6 +5710,7 @@
      "quantile": 485165195.00146496,
      "argument": 485165195.00146496,
      "density": 0.5770445419599943,
+     "logDensity": -0.5498358196822569,
      "lowerTail": 0.2000000086936299,
      "upperTail": 0.7999999913063701
     },
@@ -4403,6 +5720,7 @@
      "quantile": 485165195.28687507,
      "argument": 485165195.28687507,
      "density": 0.7963113076127464,
+     "logDensity": -0.22776507962773954,
      "lowerTail": 0.39999999040930273,
      "upperTail": 0.6000000095906973
     },
@@ -4412,6 +5730,7 @@
      "quantile": 485165195.40979016,
      "argument": 485165195.40979016,
      "density": 0.822281326393287,
+     "logDensity": -0.19567269625829184,
      "lowerTail": 0.4999999015751312,
      "upperTail": 0.5000000984248688
     },
@@ -4421,6 +5740,7 @@
      "quantile": 485165195.4097903,
      "argument": 485165195.4097903,
      "density": 0.8222813263933118,
+     "logDensity": -0.19567269625826164,
      "lowerTail": 0.4999999995987039,
      "upperTail": 0.5000000004012961
     },
@@ -4430,6 +5750,7 @@
      "quantile": 485165213.38375235,
      "argument": 485165213.38375235,
      "density": 7.641519431197903e-299,
+     "logDensity": -686.4393463433859,
      "lowerTail": 1.0,
      "upperTail": 9.999984958982333e-301
     },
@@ -4439,6 +5760,7 @@
      "quantile": 485165205.7309296,
      "argument": 485165205.7309296,
      "density": 4.394437501878758e-99,
+     "logDensity": -226.47558466938492,
      "lowerTail": 1.0,
      "upperTail": 1.0000012561792147e-100
     },
@@ -4448,6 +5770,7 @@
      "quantile": 485165199.90355533,
      "argument": 485165199.90355533,
      "density": 1.9308729052411143e-19,
+     "logDensity": -43.09114458371063,
      "lowerTail": 1.0,
      "upperTail": 1.0000000923947106e-20
     },
@@ -4457,6 +5780,7 @@
      "quantile": 485165198.13253796,
      "argument": 485165198.13253796,
      "density": 1.1914177959950259e-07,
+     "logDensity": -15.942951627812752,
      "lowerTail": 0.9999999899999994,
      "upperTail": 1.000000058058046e-08
     },
@@ -4466,6 +5790,7 @@
      "quantile": 485165196.90906346,
      "argument": 485165196.90906346,
      "density": 0.006940089115564474,
+     "logDensity": -4.970440663686433,
      "lowerTail": 0.9990000001212674,
      "upperTail": 0.0009999998787325142
     },
@@ -4475,6 +5800,7 @@
      "quantile": 485165196.3606966,
      "argument": 485165196.3606966,
      "density": 0.12046425477835221,
+     "logDensity": -2.1164022109015757,
      "lowerTail": 0.9750000030516127,
      "upperTail": 0.02499999694838727
     },
@@ -4484,6 +5810,7 @@
      "quantile": 485165195.8181156,
      "argument": 485165195.8181156,
      "density": 0.5770445423097259,
+     "logDensity": -0.5498358190761833,
      "lowerTail": 0.7999999905448383,
      "upperTail": 0.20000000945516178
     },
@@ -4493,6 +5820,7 @@
      "quantile": 485165195.5327055,
      "argument": 485165195.5327055,
      "density": 0.7963113076280758,
+     "logDensity": -0.22776507960848894,
      "lowerTail": 0.600000008788656,
      "upperTail": 0.399999991211344
     },
@@ -4502,6 +5830,7 @@
      "quantile": 485165195.4097904,
      "argument": 485165195.4097904,
      "density": 0.822281326393287,
+     "logDensity": -0.19567269625829184,
      "lowerTail": 0.5000000976222766,
      "upperTail": 0.49999990237772335
     },
@@ -4511,8 +5840,59 @@
      "quantile": 485165195.4097903,
      "argument": 485165195.4097903,
      "density": 0.8222813263933118,
+     "logDensity": -0.19567269625826164,
      "lowerTail": 0.4999999995987039,
      "upperTail": 0.5000000004012961
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -2.9218431177958325e+23
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -2.5260092552949214e+23
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -3.1314660738380077e+22
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -9.256119241227289e+20
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -2.14103170118158e+20
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.9999999999999997e+20
+    },
+    {
+     "argument": 40,
+     "logDensity": -1.3302632673121323e+20
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4.577886925110763e+18
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -1.2043030939188517e+21
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -2.2104320366403895e+22
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2.249699044135636e+23
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -2.3790009550327827e+23
     }
    ]
   },
@@ -4528,6 +5908,7 @@
      "quantile": 148.41315909707833,
      "argument": 148.41315909707833,
      "density": 2.50312106504473e-289,
+     "logDensity": -664.5295534960229,
      "lowerTail": 1.002039586727447e-300,
      "upperTail": 1.0
     },
@@ -4537,6 +5918,7 @@
      "quantile": 148.41315909941935,
      "argument": 148.41315909941935,
      "density": 1.4371546114043067e-89,
+     "logDensity": -204.56740808197767,
      "lowerTail": 1.0004235598148191e-100,
      "upperTail": 1.0
     },
@@ -4546,6 +5928,7 @@
      "quantile": 148.41315910120196,
      "argument": 148.41315910120196,
      "density": 6.314132406123169e-10,
+     "logDensity": -21.183060569780125,
      "lowerTail": 1.0003326205720448e-20,
      "upperTail": 1.0
     },
@@ -4555,6 +5938,7 @@
      "quantile": 148.4131591017437,
      "argument": 148.4131591017437,
      "density": 389.3756915769807,
+     "logDensity": 5.964544665660797,
      "lowerTail": 9.997333336094521e-09,
      "upperTail": 0.9999999900026667
     },
@@ -4564,6 +5948,7 @@
      "quantile": 148.41315910211796,
      "argument": 148.41315910211796,
      "density": 22680910.99481891,
+     "logDensity": 16.9370342033372,
      "lowerTail": 0.0009996943883032834,
      "upperTail": 0.9990003056116967
     },
@@ -4573,6 +5958,7 @@
      "quantile": 148.41315910228573,
      "argument": 148.41315910228573,
      "density": 393868361.9239203,
+     "logDensity": 19.791527304644017,
      "lowerTail": 0.025005193100137452,
      "upperTail": 0.9749948068998625
     },
@@ -4582,6 +5968,7 @@
      "quantile": 148.4131591024517,
      "argument": 148.4131591024517,
      "density": 1886269810.2607734,
+     "logDensity": 21.357867070448847,
      "lowerTail": 0.19998258313233394,
      "upperTail": 0.800017416867666
     },
@@ -4591,6 +5978,7 @@
      "quantile": 148.413159102539,
      "argument": 148.413159102539,
      "density": 2603131676.647444,
+     "logDensity": 21.679981048174753,
      "lowerTail": 0.39998603673241895,
      "upperTail": 0.600013963267581
     },
@@ -4600,6 +5988,7 @@
      "quantile": 148.4131591025766,
      "argument": 148.4131591025766,
      "density": 2688051940.297486,
+     "logDensity": 21.712082582447966,
      "lowerTail": 0.4999906285061109,
      "upperTail": 0.5000093714938891
     },
@@ -4609,6 +5998,7 @@
      "quantile": 148.4131591025766,
      "argument": 148.4131591025766,
      "density": 2688051940.297486,
+     "logDensity": 21.712082582447966,
      "lowerTail": 0.4999906285061109,
      "upperTail": 0.5000093714938891
     },
@@ -4618,6 +6008,7 @@
      "quantile": 148.4131591080749,
      "argument": 148.4131591080749,
      "density": 2.4897549628106537e-289,
+     "logDensity": -664.5349075781548,
      "lowerTail": 1.0,
      "upperTail": 9.966850388542646e-301
     },
@@ -4627,6 +6018,7 @@
      "quantile": 148.41315910573385,
      "argument": 148.41315910573385,
      "density": 1.438591723281691e-89,
+     "logDensity": -204.56640861135006,
      "lowerTail": 1.0,
      "upperTail": 1.0014261556409908e-100
     },
@@ -4636,6 +6028,7 @@
      "quantile": 148.41315910395124,
      "argument": 148.41315910395124,
      "density": 6.316880652534365e-10,
+     "logDensity": -21.18262541126326,
      "lowerTail": 1.0,
      "upperTail": 1.0007729828812673e-20
     },
@@ -4645,6 +6038,7 @@
      "quantile": 148.4131591034095,
      "argument": 148.4131591034095,
      "density": 389.47836892200917,
+     "logDensity": 5.964808328266748,
      "lowerTail": 0.9999999899999513,
      "upperTail": 1.0000048696913917e-08
     },
@@ -4654,6 +6048,7 @@
      "quantile": 148.41315910303524,
      "argument": 148.41315910303524,
      "density": 22684204.22003695,
+     "logDensity": 16.93717939089853,
      "lowerTail": 0.9990001474529278,
      "upperTail": 0.0009998525470722088
     },
@@ -4663,6 +6058,7 @@
      "quantile": 148.4131591028675,
      "argument": 148.4131591028675,
      "density": 393756812.13039845,
+     "logDensity": 19.791244048603094,
      "lowerTail": 0.9750032537883156,
      "upperTail": 0.024996746211684386
     },
@@ -4672,6 +6068,7 @@
      "quantile": 148.4131591027015,
      "argument": 148.4131591027015,
      "density": 1886344399.7803311,
+     "logDensity": 21.35790661306594,
      "lowerTail": 0.8000042642082945,
      "upperTail": 0.19999573579170551
     },
@@ -4681,6 +6078,7 @@
      "quantile": 148.4131591026142,
      "argument": 148.4131591026142,
      "density": 2603162662.617001,
+     "logDensity": 21.67999295144704,
      "lowerTail": 0.5999958122955258,
      "upperTail": 0.4000041877044742
     },
@@ -4690,6 +6088,7 @@
      "quantile": 148.4131591025766,
      "argument": 148.4131591025766,
      "density": 2688051940.297486,
+     "logDensity": 21.712082582447966,
      "lowerTail": 0.4999906285061109,
      "upperTail": 0.5000093714938891
     },
@@ -4699,8 +6098,59 @@
      "quantile": 148.4131591025766,
      "argument": 148.4131591025766,
      "density": 2688051940.297486,
+     "logDensity": 21.712082582447966,
      "lowerTail": 0.4999906285061109,
      "upperTail": 0.5000093714938891
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -2.8083021070076257e+29
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -2.4205179261101897e+29
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -2.7673283098889015e+28
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -3.927241601736222e+26
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.6205962409758828e+25
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.25e+25
+    },
+    {
+     "argument": 40,
+     "logDensity": -8.595185429222848e+23
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -1.6246565087421764e+26
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -2.0529663857661723e+27
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -2.5370698005894967e+28
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2.3514403733203686e+29
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -2.4835933619667907e+29
     }
    ]
   },
@@ -4716,6 +6166,7 @@
      "quantile": 2.6049275386324345e+260,
      "argument": 2.6049275386324345e+260,
      "density": 0.0,
+     "logDensity": -1282.1869694912943,
      "lowerTail": 9.999999999998042e-301,
      "upperTail": 1.0
     },
@@ -4725,6 +6176,7 @@
      "quantile": 3.049999070723545e+260,
      "argument": 3.049999070723545e+260,
      "density": 0.0,
+     "logDensity": -822.380947016881,
      "lowerTail": 1.0000000000000638e-100,
      "upperTail": 1.0
     },
@@ -4734,6 +6186,7 @@
      "quantile": 3.4392465479961394e+260,
      "argument": 3.4392465479961394e+260,
      "density": 2.7238298865963964e-278,
+     "logDensity": -639.116616915862,
      "lowerTail": 9.999999999999962e-21,
      "upperTail": 1.0
     },
@@ -4743,6 +6196,7 @@
      "quantile": 3.567110231739776e+260,
      "argument": 3.567110231739776e+260,
      "density": 1.6204557216289652e-266,
+     "logDensity": -612.0049273170845,
      "lowerTail": 1.0000000000000331e-08,
      "upperTail": 0.99999999
     },
@@ -4752,6 +6206,7 @@
      "quantile": 3.658208323609807e+260,
      "argument": 3.658208323609807e+260,
      "density": 9.20420539019885e-262,
+     "logDensity": -601.0576338771965,
      "lowerTail": 0.0009999999999999929,
      "upperTail": 0.999
     },
@@ -4761,6 +6216,7 @@
      "quantile": 3.699790445528832e+260,
      "argument": 3.699790445528832e+260,
      "density": 1.5796859488532898e-260,
+     "logDensity": -598.2148981177182,
      "lowerTail": 0.025000000000000067,
      "upperTail": 0.975
     },
@@ -4770,6 +6226,7 @@
      "quantile": 3.7413990133170965e+260,
      "argument": 3.7413990133170965e+260,
      "density": 7.482813765955313e-260,
+     "logDensity": -596.6595152852813,
      "lowerTail": 0.19999999999999957,
      "upperTail": 0.8000000000000005
     },
@@ -4779,6 +6236,7 @@
      "quantile": 3.763473561596872e+260,
      "argument": 3.763473561596872e+260,
      "density": 1.0265583832955946e-259,
+     "logDensity": -596.3433272535189,
      "lowerTail": 0.3999999999999977,
      "upperTail": 0.6000000000000023
     },
@@ -4788,6 +6246,7 @@
      "quantile": 3.7730202914723804e+260,
      "argument": 3.7730202914723804e+260,
      "density": 1.0573552474739997e-259,
+     "logDensity": -596.31376834471,
      "lowerTail": 0.4999998999999991,
      "upperTail": 0.5000001000000008
     },
@@ -4797,6 +6256,7 @@
      "quantile": 3.7730203009299397e+260,
      "argument": 3.7730203009299397e+260,
      "density": 1.0573552448236364e-259,
+     "logDensity": -596.3137683472166,
      "lowerTail": 0.4999999999999983,
      "upperTail": 0.5000000000000017
     },
@@ -4806,6 +6266,7 @@
      "quantile": 5.46490525364213e+260,
      "argument": 5.46490525364213e+260,
      "density": 0.0,
+     "logDensity": -1282.9279114172812,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000501e-300
     },
@@ -4815,6 +6276,7 @@
      "quantile": 4.6674382060884866e+260,
      "argument": 4.6674382060884866e+260,
      "density": 0.0,
+     "logDensity": -822.8064160881004,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999845e-101
     },
@@ -4824,6 +6286,7 @@
      "quantile": 4.139186299256099e+260,
      "argument": 4.139186299256099e+260,
      "density": 2.2632280495539643e-278,
+     "logDensity": -639.3018637176579,
      "lowerTail": 1.0,
      "upperTail": 1.00000000000005e-20
     },
@@ -4833,6 +6296,7 @@
      "quantile": 3.990816449842742e+260,
      "argument": 3.990816449842742e+260,
      "density": 1.4484114359435537e-266,
+     "logDensity": -612.117167341968,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000000219e-08
     },
@@ -4842,6 +6306,7 @@
      "quantile": 3.891435624197072e+260,
      "argument": 3.891435624197072e+260,
      "density": 8.652565279834734e-262,
+     "logDensity": -601.1194385233199,
      "lowerTail": 0.999,
      "upperTail": 0.00099999999999999
     },
@@ -4851,6 +6316,7 @@
      "quantile": 3.847699592941315e+260,
      "argument": 3.847699592941315e+260,
      "density": 1.5189613532266014e-260,
+     "logDensity": -598.254097397409,
      "lowerTail": 0.9749999999999998,
      "upperTail": 0.02500000000000024
     },
@@ -4860,6 +6326,7 @@
      "quantile": 3.804908843071566e+260,
      "argument": 3.804908843071566e+260,
      "density": 7.357913998849088e-260,
+     "logDensity": -596.6763477099527,
      "lowerTail": 0.7999999999999984,
      "upperTail": 0.2000000000000016
     },
@@ -4869,6 +6336,7 @@
      "quantile": 3.782591257314197e+260,
      "argument": 3.782591257314197e+260,
      "density": 1.02137002709402e-259,
+     "logDensity": -596.3483941955816,
      "lowerTail": 0.5999999999999999,
      "upperTail": 0.40000000000000013
     },
@@ -4878,6 +6346,7 @@
      "quantile": 3.773020310387499e+260,
      "argument": 3.773020310387499e+260,
      "density": 1.0573552421732067e-259,
+     "logDensity": -596.3137683497232,
      "lowerTail": 0.5000000999999972,
      "upperTail": 0.4999999000000028
     },
@@ -4887,8 +6356,59 @@
      "quantile": 3.7730203009299397e+260,
      "argument": 3.7730203009299397e+260,
      "density": 1.0573552448236364e-259,
+     "logDensity": -596.3137683472166,
      "lowerTail": 0.4999999999999983,
      "upperTail": 0.5000000000000017
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -9037594786.81354
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -8330506622.642801
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -3446645727.375606
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1940806027.9227993
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1804161280.9690504
+    },
+    {
+     "argument": 1,
+     "logDensity": -1799999996.3137684
+    },
+    {
+     "argument": 40,
+     "logDensity": -1777934762.436099
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -1664495862.8152156
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -1409393290.1495457
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -683544076.2997701
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -41201669.41529312
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -60261926.34763714
     }
    ]
   },
@@ -4904,6 +6424,7 @@
      "quantile": 1.8298578906442012e-261,
      "argument": 1.8298578906442012e-261,
      "density": 2.0260616939870926e-36,
+     "logDensity": -82.18696949129391,
      "lowerTail": 1.000000000000193e-300,
      "upperTail": 1.0
     },
@@ -4913,6 +6434,7 @@
      "quantile": 2.1425029231143113e-261,
      "argument": 2.1425029231143113e-261,
      "density": 9.951097285993747e+163,
+     "logDensity": 377.61905298311893,
      "lowerTail": 9.999999999999738e-101,
      "upperTail": 1.0
     },
@@ -4922,6 +6444,7 @@
      "quantile": 2.4159337794960364e-261,
      "argument": 2.4159337794960364e-261,
      "density": 3.8775576608556464e+243,
+     "logDensity": 560.8833830841379,
      "lowerTail": 9.999999999999336e-21,
      "upperTail": 1.0
     },
@@ -4931,6 +6454,7 @@
      "quantile": 2.5057529269215196e-261,
      "argument": 2.5057529269215196e-261,
      "density": 2.306829265806752e+255,
+     "logDensity": 587.9950726829154,
      "lowerTail": 9.99999999999952e-09,
      "upperTail": 0.99999999
     },
@@ -4940,6 +6464,7 @@
      "quantile": 2.569745709737475e-261,
      "argument": 2.569745709737475e-261,
      "density": 1.3102814275767025e+260,
+     "logDensity": 598.9423661228035,
      "lowerTail": 0.000999999999999979,
      "upperTail": 0.999
     },
@@ -4949,6 +6474,7 @@
      "quantile": 2.598955494952155e-261,
      "argument": 2.598955494952155e-261,
      "density": 2.2487907129826477e+261,
+     "logDensity": 601.7851018822818,
      "lowerTail": 0.025000000000000466,
      "upperTail": 0.9749999999999995
     },
@@ -4958,6 +6484,7 @@
      "quantile": 2.6281838573371337e-261,
      "argument": 2.6281838573371337e-261,
      "density": 1.0652295866829691e+262,
+     "logDensity": 603.3404847147187,
      "lowerTail": 0.2000000000000004,
      "upperTail": 0.7999999999999996
     },
@@ -4967,6 +6494,7 @@
      "quantile": 2.643690348689811e-261,
      "argument": 2.643690348689811e-261,
      "density": 1.4613758895338412e+262,
+     "logDensity": 603.6566727464811,
      "lowerTail": 0.3999999999999994,
      "upperTail": 0.6000000000000006
     },
@@ -4976,6 +6504,7 @@
      "quantile": 2.650396546360752e-261,
      "argument": 2.650396546360752e-261,
      "density": 1.505217326626863e+262,
+     "logDensity": 603.68623165529,
      "lowerTail": 0.49999989999999905,
      "upperTail": 0.500000100000001
     },
@@ -4985,6 +6514,7 @@
      "quantile": 2.6503965530043108e-261,
      "argument": 2.6503965530043108e-261,
      "density": 1.50521732285389e+262,
+     "logDensity": 603.6862316527834,
      "lowerTail": 0.49999999999999906,
      "upperTail": 0.500000000000001
     },
@@ -4994,6 +6524,7 @@
      "quantile": 3.8388783763443634e-261,
      "argument": 3.8388783763443634e-261,
      "density": 9.65752132320635e-37,
+     "logDensity": -82.92791141728115,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000001681e-300
     },
@@ -5003,6 +6534,7 @@
      "quantile": 3.278689523543927e-261,
      "argument": 3.278689523543927e-261,
      "density": 6.502675800906998e+163,
+     "logDensity": 377.1935839118996,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999689e-101
     },
@@ -5012,6 +6544,7 @@
      "quantile": 2.907613589327131e-261,
      "argument": 2.907613589327131e-261,
      "density": 3.2218595239724514e+243,
+     "logDensity": 560.698136282342,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999929e-21
     },
@@ -5021,6 +6554,7 @@
      "quantile": 2.8033896768933687e-261,
      "argument": 2.8033896768933687e-261,
      "density": 2.0619124884234637e+255,
+     "logDensity": 587.882832658032,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000000172e-08
     },
@@ -5030,6 +6564,7 @@
      "quantile": 2.733578603345451e-261,
      "argument": 2.733578603345451e-261,
      "density": 1.2317516946259662e+260,
+     "logDensity": 598.8805614766801,
      "lowerTail": 0.999,
      "upperTail": 0.0010000000000000165
     },
@@ -5039,6 +6574,7 @@
      "quantile": 2.7028557825713947e-261,
      "argument": 2.7028557825713947e-261,
      "density": 2.162345108529325e+261,
+     "logDensity": 601.745902602591,
      "lowerTail": 0.9750000000000004,
      "upperTail": 0.024999999999999592
     },
@@ -5048,6 +6584,7 @@
      "quantile": 2.6727969843382393e-261,
      "argument": 2.6727969843382393e-261,
      "density": 1.047449252780137e+262,
+     "logDensity": 603.3236522900473,
      "lowerTail": 0.7999999999999989,
      "upperTail": 0.2000000000000011
     },
@@ -5057,6 +6594,7 @@
      "quantile": 2.6571197688331623e-261,
      "argument": 2.6571197688331623e-261,
      "density": 1.4539899105357902e+262,
+     "logDensity": 603.6516058044184,
      "lowerTail": 0.5999999999999982,
      "upperTail": 0.4000000000000018
     },
@@ -5066,6 +6604,7 @@
      "quantile": 2.6503965596478697e-261,
      "argument": 2.6503965596478697e-261,
      "density": 1.5052173190808223e+262,
+     "logDensity": 603.6862316502768,
      "lowerTail": 0.5000000999999987,
      "upperTail": 0.4999999000000012
     },
@@ -5075,8 +6614,59 @@
      "quantile": 2.6503965530043108e-261,
      "argument": 2.6503965530043108e-261,
      "density": 1.50521732285389e+262,
+     "logDensity": 603.6862316527834,
      "lowerTail": 0.49999999999999906,
      "upperTail": 0.500000000000001
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -104313923.75696538
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -41200287.86423732
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -683543615.7827516
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1664495816.7635138
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1795843514.802331
+    },
+    {
+     "argument": 1,
+     "logDensity": -1799999996.3137684
+    },
+    {
+     "argument": 40,
+     "logDensity": -1822201315.8854663
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -1940806073.9745011
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -2238323923.627402
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -3446646187.892625
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -8330508004.193857
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -8577654481.068245
     }
    ]
   },
@@ -5092,6 +6682,7 @@
      "quantile": 1.63e-322,
      "argument": 1.63e-322,
      "density": 1.1335049402035433e+22,
+     "logDensity": 50.78218659518714,
      "lowerTail": 9.969675483105818e-301,
      "upperTail": 1.0
     },
@@ -5101,6 +6692,7 @@
      "quantile": 1.663911214977775e-185,
      "argument": 1.663911214977775e-185,
      "density": 6.406668466298494e+84,
+     "logDensity": 195.2744872072737,
      "lowerTail": 1e-100,
      "upperTail": 1.0
     },
@@ -5110,6 +6702,7 @@
      "quantile": 3.5345667670552433e-81,
      "argument": 3.5345667670552433e-81,
      "density": 1.3251868124435111e+60,
+     "logDensity": 138.4366590196661,
      "lowerTail": 1e-20,
      "upperTail": 1.0
     },
@@ -5119,6 +6712,7 @@
      "quantile": 1.797945588242469e-49,
      "argument": 1.797945588242469e-49,
      "density": 1.607485850101329e+40,
+     "logDensity": 92.57807509442742,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -5128,6 +6722,7 @@
      "quantile": 1.4407321004468889e-27,
      "argument": 1.4407321004468889e-27,
      "density": 1.1685344124766779e+23,
+     "logDensity": 53.11520746355598,
      "lowerTail": 0.001,
      "upperTail": 0.999
     },
@@ -5137,6 +6732,7 @@
      "quantile": 9.461699168845237e-18,
      "argument": 9.461699168845237e-18,
      "density": 308850814013823.44,
+     "logDensity": 33.363879473695356,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -5146,6 +6742,7 @@
      "quantile": 4.895204598200039e-08,
      "argument": 4.895204598200039e-08,
      "density": 285955.28010284796,
+     "logDensity": 12.563590714299222,
      "lowerTail": 0.2,
      "upperTail": 0.7999999999999999
     },
@@ -5155,6 +6752,7 @@
      "quantile": 0.006301660790940933,
      "argument": 0.006301660790940933,
      "density": 3.0654024892315226,
+     "logDensity": 1.1201788786236802,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -5164,6 +6762,7 @@
      "quantile": 0.999994986756017,
      "argument": 0.999994986756017,
      "density": 0.019947214020321673,
+     "logDensity": -3.9146657935021456,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001
     },
@@ -5173,6 +6772,7 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.019947114020071634,
+     "logDensity": -3.9146708067586635,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -5182,6 +6782,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -1343.4367581030076,
      "lowerTail": 1.0,
      "upperTail": 3.615223608495272e-276
     },
@@ -5191,6 +6792,7 @@
      "quantile": 6.0099360530685356e+184,
      "argument": 6.0099360530685356e+184,
      "density": 1.7737505719841575e-285,
+     "logDensity": -655.6636552313392,
      "lowerTail": 1.0,
      "upperTail": 1e-100
     },
@@ -5200,6 +6802,7 @@
      "quantile": 2.829201047553363e+80,
      "argument": 2.829201047553363e+80,
      "density": 1.655577383393556e-101,
+     "logDensity": -232.0569445722702,
      "lowerTail": 1.0,
      "upperTail": 1e-20
     },
@@ -5209,6 +6812,7 @@
      "quantile": 5.5619035778358666e+48,
      "argument": 5.5619035778358666e+48,
      "density": 5.196372162705567e-58,
+     "logDensity": -131.90197467256414,
      "lowerTail": 0.99999999,
      "upperTail": 1e-08
     },
@@ -5218,6 +6822,7 @@
      "quantile": 6.940915661487782e+26,
      "argument": 6.940915661487782e+26,
      "density": 2.4255373795611403e-31,
+     "logDensity": -70.49408478315655,
      "lowerTail": 0.999,
      "upperTail": 0.001
     },
@@ -5227,6 +6832,7 @@
      "quantile": 1.0568926174409813e+17,
      "argument": 1.0568926174409813e+17,
      "density": 2.764948341987025e-20,
+     "logDensity": -45.03467990790681,
      "lowerTail": 0.975,
      "upperTail": 0.025
     },
@@ -5236,6 +6842,7 @@
      "quantile": 20428155.349578213,
      "argument": 20428155.349578213,
      "density": 6.852354400506084e-10,
+     "logDensity": -21.101258628617344,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.2
     },
@@ -5245,6 +6852,7 @@
      "quantile": 158.6883256930567,
      "argument": 158.6883256930567,
      "density": 0.00012172997976049748,
+     "logDensity": -9.013705246808309,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -5254,6 +6862,7 @@
      "quantile": 1.0000050132691158,
      "argument": 1.0000050132691158,
      "density": 0.019947014020321667,
+     "logDensity": -3.9146758200152445,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.4999999
     },
@@ -5263,8 +6872,59 @@
      "quantile": 1.0,
      "argument": 1.0,
      "density": 0.019947114020071634,
+     "logDensity": -3.9146708067586635,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 47.78662526173346
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 90.39731966263527
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 160.07011211166594
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 18.448442859371994
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -3.2221241924661164
+    },
+    {
+     "argument": 1,
+     "logDensity": -3.9146708067586635
+    },
+    {
+     "argument": 40,
+     "logDensity": -7.62056005040633
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -27.60325900050892
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -78.95685897086823
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -300.4469064871432
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1291.153736133792
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -1343.4367581030076
     }
    ]
   },
@@ -5280,6 +6940,7 @@
      "quantile": 8.25634512954924e+287,
      "argument": 8.25634512954924e+287,
      "density": 0.0,
+     "logDensity": -1350.1155143409146,
      "lowerTail": 1.0000000000000007e-300,
      "upperTail": 1.0
     },
@@ -5289,6 +6950,7 @@
      "quantile": 5.850511531980878e+294,
      "argument": 5.850511531980878e+294,
      "density": 0.0,
+     "logDensity": -905.9253981775134,
      "lowerTail": 9.999999999999993e-101,
      "upperTail": 1.0
     },
@@ -5298,6 +6960,7 @@
      "quantile": 9.62840038929339e+299,
      "argument": 9.62840038929339e+299,
      "density": 9.7296e-320,
+     "logDensity": -734.5520704129497,
      "lowerTail": 9.999999999999993e-21,
      "upperTail": 1.0
     },
@@ -5307,6 +6970,7 @@
      "quantile": 3.7057503602197746e+301,
      "argument": 3.7057503602197746e+301,
      "density": 1.5598309715501e-309,
+     "logDensity": -711.0542162713396,
      "lowerTail": 9.999999999999999e-09,
      "upperTail": 0.99999999
     },
@@ -5316,6 +6980,7 @@
      "quantile": 4.613882113246929e+302,
      "argument": 4.613882113246929e+302,
      "density": 7.297737554665147e-306,
+     "logDensity": -702.6034740800785,
      "lowerTail": 0.0010000000000000002,
      "upperTail": 0.999
     },
@@ -5325,6 +6990,7 @@
      "quantile": 1.4286827105131613e+303,
      "argument": 1.4286827105131613e+303,
      "density": 4.090836221013886e-305,
+     "logDensity": -700.8797039590116,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -5334,6 +7000,7 @@
      "quantile": 4.371453616849402e+303,
      "argument": 4.371453616849402e+303,
      "density": 6.40432096382582e-305,
+     "logDensity": -700.4314804500322,
      "lowerTail": 0.2,
      "upperTail": 0.7999999999999999
     },
@@ -5343,6 +7010,7 @@
      "quantile": 7.872453124718476e+303,
      "argument": 7.872453124718476e+303,
      "density": 4.907524089077079e-305,
+     "logDensity": -700.6976838074025,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -5352,6 +7020,7 @@
      "quantile": 1.0142318005047618e+304,
      "argument": 1.0142318005047618e+304,
      "density": 3.9334428303556933e-305,
+     "logDensity": -700.9189382825418,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001
     },
@@ -5361,6 +7030,7 @@
      "quantile": 1.0142320547350045e+304,
      "argument": 1.0142320547350045e+304,
      "density": 3.933441844388039e-305,
+     "logDensity": -700.9189385332047,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -5370,6 +7040,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -758.5523872037794,
      "lowerTail": 1.0,
      "upperTail": 6.679056153051814e-23
     },
@@ -5379,6 +7050,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -758.5523872037794,
      "lowerTail": 1.0,
      "upperTail": 6.679056153051814e-23
     },
@@ -5388,6 +7060,7 @@
      "quantile": 1.0683671422678351e+308,
      "argument": 1.0683671422678351e+308,
      "density": 0.0,
+     "logDensity": -753.0767505925464,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000000007e-20
     },
@@ -5397,6 +7070,7 @@
      "quantile": 2.775866048329771e+306,
      "argument": 2.775866048329771e+306,
      "density": 2.0823570317e-314,
+     "logDensity": -722.2782187596891,
      "lowerTail": 0.99999999,
      "upperTail": 1.0000000000000004e-08
     },
@@ -5406,6 +7080,7 @@
      "quantile": 2.22950356251752e+305,
      "argument": 2.22950356251752e+305,
      "density": 1.510242070778271e-308,
+     "logDensity": -708.7839386924142,
      "lowerTail": 0.999,
      "upperTail": 0.0010000000000000002
     },
@@ -5415,6 +7090,7 @@
      "quantile": 7.200105756739421e+304,
      "argument": 7.200105756739421e+304,
      "density": 8.117251576524383e-307,
+     "logDensity": -704.7996319280918,
      "lowerTail": 0.975,
      "upperTail": 0.024999999999999998
     },
@@ -5424,6 +7100,7 @@
      "quantile": 2.353145546110977e+304,
      "argument": 2.353145546110977e+304,
      "density": 1.1897348248199052e-305,
+     "logDensity": -702.114722917178,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.20000000000000004
     },
@@ -5433,6 +7110,7 @@
      "quantile": 1.3066659712740748e+304,
      "argument": 1.3066659712740748e+304,
      "density": 2.9567046359993147e-305,
+     "logDensity": -701.2043780136742,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -5442,6 +7120,7 @@
      "quantile": 1.0142323089653109e+304,
      "argument": 1.0142323089653109e+304,
      "density": 3.933440858420385e-305,
+     "logDensity": -700.9189387838675,
      "lowerTail": 0.5000001,
      "upperTail": 0.4999999
     },
@@ -5451,8 +7130,59 @@
      "quantile": 1.0142320547350045e+304,
      "argument": 1.0142320547350045e+304,
      "density": 3.933441844388039e-305,
+     "logDensity": -700.9189385332047,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1042460.0395527343
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -966438.4279109125
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -432461.107491209
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -261361.0836440855
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -245485.66904425155
+    },
+    {
+     "argument": 1,
+     "logDensity": -245000.9189385332
+    },
+    {
+     "argument": 40,
+     "logDensity": -242429.19611592105
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -229170.94404402876
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -199101.56368816335
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -110559.7114906414
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -734.2399092097352
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -758.5523872037794
     }
    ]
   },
@@ -5468,6 +7198,7 @@
      "quantile": 8.03e-321,
      "argument": 8.03e-321,
      "density": 4.667208879062961e+21,
+     "logDensity": 49.8948481754434,
      "lowerTail": 1.0107147335091855e-300,
      "upperTail": 1.0
     },
@@ -5477,6 +7208,7 @@
      "quantile": 5.687470737e-314,
      "argument": 5.687470737e-314,
      "density": 3.7486355523897135e+214,
+     "logDensity": 494.0746018218016,
      "lowerTail": 9.999999992796653e-101,
      "upperTail": 1.0
     },
@@ -5486,6 +7218,7 @@
      "quantile": 9.36007820193055e-309,
      "argument": 9.36007820193055e-309,
      "density": 1.0008380627496513e+289,
+     "logDensity": 665.4479295870503,
      "lowerTail": 1.0000000000000005e-20,
      "upperTail": 1.0
     },
@@ -5495,6 +7228,7 @@
      "quantile": 3.6024793076801975e-307,
      "argument": 3.6024793076801975e-307,
      "density": 1.604546116997959e+299,
+     "logDensity": 688.9457837286604,
      "lowerTail": 9.999999999999997e-09,
      "upperTail": 0.99999999
     },
@@ -5504,6 +7238,7 @@
      "quantile": 4.485303440694286e-306,
      "argument": 4.485303440694286e-306,
      "density": 7.506939322131559e+302,
+     "logDensity": 697.3965259199215,
      "lowerTail": 0.0010000000000000002,
      "upperTail": 0.999
     },
@@ -5513,6 +7248,7 @@
      "quantile": 1.3888684885829394e-305,
      "argument": 1.3888684885829394e-305,
      "density": 4.2081068355627245e+303,
+     "logDensity": 699.1202960409884,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -5522,6 +7258,7 @@
      "quantile": 4.249630889396923e-305,
      "argument": 4.249630889396923e-305,
      "density": 6.587911460883101e+303,
+     "logDensity": 699.5685195499678,
      "lowerTail": 0.2,
      "upperTail": 0.8
     },
@@ -5531,6 +7268,7 @@
      "quantile": 7.653065297360903e-305,
      "argument": 7.653065297360903e-305,
      "density": 5.0482064177616196e+303,
+     "logDensity": 699.3023161925975,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -5540,6 +7278,7 @@
      "quantile": 9.85967407230568e-305,
      "argument": 9.85967407230568e-305,
      "density": 4.0462015019541884e+303,
+     "logDensity": 699.0810617174582,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001
     },
@@ -5549,6 +7288,7 @@
      "quantile": 9.85967654375977e-305,
      "argument": 9.85967654375977e-305,
      "density": 4.046200487722134e+303,
+     "logDensity": 699.0810614667953,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -5558,6 +7298,7 @@
      "quantile": 1.21118967813134e-288,
      "argument": 1.21118967813134e-288,
      "density": 3.060961503068147e-11,
+     "logDensity": -24.209706939637,
      "lowerTail": 1.0,
      "upperTail": 1.000000000000002e-300
     },
@@ -5567,6 +7308,7 @@
      "quantile": 1.7092522500531127e-295,
      "argument": 1.7092522500531127e-295,
      "density": 1.2473439787939173e+196,
+     "logDensity": 451.5276947005559,
      "lowerTail": 1.0,
      "upperTail": 1e-100
     },
@@ -5576,6 +7318,7 @@
      "quantile": 1.038594116954237e-300,
      "argument": 1.038594116954237e-300,
      "density": 9.019810898099069e+280,
+     "logDensity": 646.9232494074536,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999998e-21
     },
@@ -5585,6 +7328,7 @@
      "quantile": 2.698508811426503e-302,
      "argument": 2.698508811426503e-302,
      "density": 2.1420512544660228e+294,
+     "logDensity": 677.7217812403109,
      "lowerTail": 0.99999999,
      "upperTail": 9.999999999999999e-09
     },
@@ -5594,6 +7338,7 @@
      "quantile": 2.167372237641047e-303,
      "argument": 2.167372237641047e-303,
      "density": 1.553535668025677e+300,
+     "logDensity": 691.2160613075858,
      "lowerTail": 0.999,
      "upperTail": 0.001
     },
@@ -5603,6 +7348,7 @@
      "quantile": 6.999454760958192e-304,
      "argument": 6.999454760958192e-304,
      "density": 8.349946074518883e+301,
+     "logDensity": 695.2003680719082,
      "lowerTail": 0.975,
      "upperTail": 0.024999999999999998
     },
@@ -5612,6 +7358,7 @@
      "quantile": 2.2875685930775604e-304,
      "argument": 2.2875685930775604e-304,
      "density": 1.2238405495468183e+303,
+     "logDensity": 697.885277082822,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.20000000000000004
     },
@@ -5621,6 +7368,7 @@
      "quantile": 1.2702520855413295e-304,
      "argument": 1.2702520855413295e-304,
      "density": 3.041463485039011e+303,
+     "logDensity": 698.7956219863258,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -5630,6 +7378,7 @@
      "quantile": 9.85967901521448e-305,
      "argument": 9.85967901521448e-305,
      "density": 4.0461994734900795e+303,
+     "logDensity": 699.0810612161325,
      "lowerTail": 0.5000001,
      "upperTail": 0.4999999
     },
@@ -5639,8 +7388,59 @@
      "quantile": 9.85967654375977e-305,
      "argument": 9.85967654375977e-305,
      "density": 4.046200487722134e+303,
+     "logDensity": 699.0810614667953,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -243.93886280059306
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 647.3111465866922
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -110099.1944720426
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -229124.89234216887
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -244515.26299146764
+    },
+    {
+     "argument": 1,
+     "logDensity": -245000.9189385332
+    },
+    {
+     "argument": 40,
+     "logDensity": -247593.62735168057
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -261407.1353459454
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -295810.13759391324
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -432921.6245098078
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -967819.9789667089
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -994454.3504379414
     }
    ]
   },
@@ -5656,6 +7456,7 @@
      "quantile": 0.0,
      "argument": 5e-324,
      "density": 6.36629089868374e+245,
+     "logDensity": 565.9843648070347,
      "lowerTail": 8.306650077589273e-80,
      "upperTail": 1.0
     },
@@ -5665,6 +7466,7 @@
      "quantile": 0.0,
      "argument": 5e-324,
      "density": 6.36629089868374e+245,
+     "logDensity": 565.9843648070347,
      "lowerTail": 8.306650077589273e-80,
      "upperTail": 1.0
     },
@@ -5674,6 +7476,7 @@
      "quantile": 6.1e-322,
      "argument": 6.1e-322,
      "density": 3.276289335772661e+302,
+     "logDensity": 696.5674095661255,
      "lowerTail": 1.0634078476631894e-20,
      "upperTail": 1.0
     },
@@ -5683,6 +7486,7 @@
      "quantile": 3.76e-321,
      "argument": 3.76e-321,
      "density": null,
+     "logDensity": 721.8386761435092,
      "lowerTail": 1.0065183215274826e-08,
      "upperTail": 0.9999999899348168
     },
@@ -5692,6 +7496,7 @@
      "quantile": 1.326e-320,
      "argument": 1.326e-320,
      "density": null,
+     "logDensity": 731.5451150145727,
      "lowerTail": 0.0010007257134071153,
      "upperTail": 0.9989992742865929
     },
@@ -5701,6 +7506,7 @@
      "quantile": 2.333e-320,
      "argument": 2.333e-320,
      "density": null,
+     "logDensity": 733.8331627582662,
      "lowerTail": 0.024988054880713782,
      "upperTail": 0.9750119451192862
     },
@@ -5710,6 +7516,7 @@
      "quantile": 4.0815e-320,
      "argument": 4.0815e-320,
      "density": null,
+     "logDensity": 734.8408831806463,
      "lowerTail": 0.20002218490421195,
      "upperTail": 0.799977815095788
     },
@@ -5719,6 +7526,7 @@
      "quantile": 5.477e-320,
      "argument": 5.477e-320,
      "density": null,
+     "logDensity": 734.8687701058143,
      "lowerTail": 0.40003087693640005,
      "upperTail": 0.5999691230636
     },
@@ -5728,6 +7536,7 @@
      "quantile": 6.217e-320,
      "argument": 6.217e-320,
      "density": null,
+     "logDensity": 734.774178591338,
      "lowerTail": 0.5000239797906947,
      "upperTail": 0.4999760202093053
     },
@@ -5737,6 +7546,7 @@
      "quantile": 6.217e-320,
      "argument": 6.217e-320,
      "density": null,
+     "logDensity": 734.774178591338,
      "lowerTail": 0.5000239797906947,
      "upperTail": 0.4999760202093053
     },
@@ -5746,6 +7556,7 @@
      "quantile": 6.890179685256e-312,
      "argument": 6.890179685256e-312,
      "density": 10761417399990.264,
+     "logDensity": 30.006988390610363,
      "lowerTail": 1.0,
      "upperTail": 1.0000000000067365e-300
     },
@@ -5755,6 +7566,7 @@
      "quantile": 2.588377093e-315,
      "argument": 2.588377093e-315,
      "density": 1.6473839546658465e+216,
+     "logDensity": 497.85756863439894,
      "lowerTail": 1.0,
      "upperTail": 9.999999733666004e-101
     },
@@ -5764,6 +7576,7 @@
      "quantile": 6.380393e-318,
      "argument": 6.380393e-318,
      "density": 2.9364642063479414e+298,
+     "logDensity": 687.2475639189092,
      "lowerTail": 1.0,
      "upperTail": 9.99997395650933e-21
     },
@@ -5773,6 +7586,7 @@
      "quantile": 1.028457e-318,
      "argument": 1.028457e-318,
      "density": null,
+     "logDensity": 716.220936888012,
      "lowerTail": 0.9999999899999258,
      "upperTail": 1.0000074193832236e-08
     },
@@ -5782,6 +7596,7 @@
      "quantile": 2.9147e-319,
      "argument": 2.9147e-319,
      "density": null,
+     "logDensity": 728.4543034707889,
      "lowerTail": 0.999000019854446,
      "upperTail": 0.0009999801455540748
     },
@@ -5791,6 +7606,7 @@
      "quantile": 1.65636e-319,
      "argument": 1.65636e-319,
      "density": null,
+     "logDensity": 731.8735326951822,
      "lowerTail": 0.9749991577360394,
      "upperTail": 0.025000842263960602
     },
@@ -5800,6 +7616,7 @@
      "quantile": 9.4693e-320,
      "argument": 9.4693e-320,
      "density": null,
+     "logDensity": 733.9992063926661,
      "lowerTail": 0.8000059445104749,
      "upperTail": 0.19999405548952504
     },
@@ -5809,6 +7626,7 @@
      "quantile": 7.056e-320,
      "argument": 7.056e-320,
      "density": null,
+     "logDensity": 734.6154279388569,
      "lowerTail": 0.600007579372533,
      "upperTail": 0.39999242062746704
     },
@@ -5818,6 +7636,7 @@
      "quantile": 6.217e-320,
      "argument": 6.217e-320,
      "density": null,
+     "logDensity": 734.774178591338,
      "lowerTail": 0.5000239797906947,
      "upperTail": 0.4999760202093053
     },
@@ -5827,8 +7646,59 @@
      "quantile": 6.217e-320,
      "argument": 6.217e-320,
      "density": null,
+     "logDensity": 734.774178591338,
      "lowerTail": 0.5000239797906947,
      "upperTail": 0.4999760202093053
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 565.9843648070347
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -3221.0581288177796
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -509297.91215137177
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1013791.5778284934
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1078412.6408393537
+    },
+    {
+     "argument": 1,
+     "logDensity": -1080450.2257913526
+    },
+    {
+     "argument": 40,
+     "logDensity": -1091326.4359291557
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -1149229.6329984032
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -1293150.7251450785
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1863678.4638504693
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -4066362.7132261107
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -4175504.1834553787
     }
    ]
   },
@@ -5844,6 +7714,7 @@
      "quantile": 1.3955943680812582e+308,
      "argument": 1.3955943680812582e+308,
      "density": 0.0,
+     "logDensity": -1392.086969491294,
      "lowerTail": 9.999999999999864e-301,
      "upperTail": 1.0
     },
@@ -5853,6 +7724,7 @@
      "quantile": 1.6340421998799668e+308,
      "argument": 1.6340421998799668e+308,
      "density": 0.0,
+     "logDensity": -932.2809470168809,
      "lowerTail": 1.0000000000000961e-100,
      "upperTail": 1.0
     },
@@ -5862,6 +7734,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5871,6 +7744,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5880,6 +7754,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5889,6 +7764,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5898,6 +7774,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5907,6 +7784,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5916,6 +7794,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5925,6 +7804,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5934,6 +7814,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5943,6 +7824,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5952,6 +7834,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5961,6 +7844,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5970,6 +7854,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5979,6 +7864,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5988,6 +7874,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -5997,6 +7884,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -6006,6 +7894,7 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
     },
@@ -6015,8 +7904,59 @@
      "quantile": null,
      "argument": 1.7976931348623157e+308,
      "density": 0.0,
+     "logDensity": -774.8778081323425,
      "lowerTail": 4.5415846893550313e-32,
      "upperTail": 1.0
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -10575524475.855137
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -9809458977.802938
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -4419489879.095652
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -2685901488.094804
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -2524713099.7204857
+    },
+    {
+     "argument": 1,
+     "logDensity": -2519790046.313768
+    },
+    {
+     "argument": 40,
+     "logDensity": -2493670733.9160275
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -2358980502.643211
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -2053267109.6335318
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1150280024.5797243
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1829414.2551562525
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -774.8778081323425
     }
    ]
   },
@@ -6032,6 +7972,7 @@
      "quantile": 0.0,
      "argument": 5e-324,
      "density": 1.9488920055598366e+280,
+     "logDensity": 645.3910870471434,
      "lowerTail": 1.7381219917136028e-43,
      "upperTail": 1.0
     },
@@ -6041,6 +7982,7 @@
      "quantile": 0.0,
      "argument": 5e-324,
      "density": 1.9488920055598366e+280,
+     "logDensity": 645.3910870471434,
      "lowerTail": 1.7381219917136028e-43,
      "upperTail": 1.0
     },
@@ -6050,6 +7992,7 @@
      "quantile": 5.2194828619886106e-275,
      "argument": 5.2194828619886106e-275,
      "density": 7.179195933779732e+253,
+     "logDensity": 584.525215917344,
      "lowerTail": 1e-20,
      "upperTail": 1.0
     },
@@ -6059,6 +8002,7 @@
      "quantile": 2.2422184365510847e-235,
      "argument": 2.2422184365510847e-235,
      "density": 1.0311830623594224e+226,
+     "logDensity": 520.4149377639872,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -6068,6 +8012,7 @@
      "quantile": 5.375715538342578e-208,
      "argument": 5.375715538342578e-208,
      "density": 2.5054079242460216e+203,
+     "logDensity": 468.3432254430808,
      "lowerTail": 0.001,
      "upperTail": 0.999
     },
@@ -6077,6 +8022,7 @@
      "quantile": 1.005006008738609e-195,
      "argument": 1.005006008738609e-195,
      "density": 2.3261580248018707e+192,
+     "logDensity": 442.9405558450814,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -6086,6 +8032,7 @@
      "quantile": 1.3945073218443993e-183,
      "argument": 1.3945073218443993e-183,
      "density": 8.030418084503877e+180,
+     "logDensity": 416.5485533308496,
      "lowerTail": 0.2,
      "upperTail": 0.8
     },
@@ -6095,6 +8042,7 @@
      "quantile": 3.400368749753602e-177,
      "argument": 3.400368749753602e-177,
      "density": 4.544713375863787e+174,
+     "logDensity": 402.16377084298847,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -6104,6 +8052,7 @@
      "quantile": 1.9151575952059548e-174,
      "argument": 1.9151575952059548e-174,
      "density": 8.332312315186118e+171,
+     "logDensity": 395.8621919084978,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -6113,6 +8062,7 @@
      "quantile": 1.9151695967140057e-174,
      "argument": 1.9151695967140057e-174,
      "density": 8.332260100325875e+171,
+     "logDensity": 395.8621856419271,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -6122,6 +8072,7 @@
      "quantile": 3.280534220992327e+228,
      "argument": 3.280534220992327e+228,
      "density": 0.0,
+     "logDensity": -1216.558893949174,
      "lowerTail": 1.0,
      "upperTail": 1e-300
     },
@@ -6131,6 +8082,7 @@
      "quantile": 1.802165006398247e+57,
      "argument": 1.802165006398247e+57,
      "density": 4.732142716730934e-158,
+     "logDensity": -362.2540665874801,
      "lowerTail": 1.0,
      "upperTail": 1e-100
     },
@@ -6140,6 +8092,7 @@
      "quantile": 7.0272758454469486e-74,
      "argument": 7.0272758454469486e-74,
      "density": 5.3323209396284e+52,
+     "logDensity": 121.40821142742355,
      "lowerTail": 1.0,
      "upperTail": 1e-20
     },
@@ -6149,6 +8102,7 @@
      "quantile": 1.6358239341834622e-113,
      "argument": 1.6358239341834622e-113,
      "density": 1.4134392006164344e+104,
+     "logDensity": 239.8148755552477,
      "lowerTail": 0.99999999,
      "upperTail": 1e-08
     },
@@ -6158,6 +8112,7 @@
      "quantile": 6.823044407793485e-141,
      "argument": 6.823044407793485e-141,
      "density": 1.973951729358818e+136,
+     "logDensity": 313.83161013469015,
      "lowerTail": 0.999,
      "upperTail": 0.001
     },
@@ -6167,6 +8122,7 @@
      "quantile": 3.64960463149993e-153,
      "argument": 3.64960463149993e-153,
      "density": 6.405633015762078e+149,
+     "logDensity": 344.9423566180787,
      "lowerTail": 0.975,
      "upperTail": 0.025
     },
@@ -6176,6 +8132,7 @@
      "quantile": 2.6302297067372107e-165,
      "argument": 2.6302297067372107e-165,
      "density": 4.257604112533577e+162,
+     "logDensity": 374.4674916522039,
      "lowerTail": 0.8,
      "upperTail": 0.2
     },
@@ -6185,6 +8142,7 @@
      "quantile": 1.0786696544142364e-171,
      "argument": 1.0786696544142364e-171,
      "density": 1.4326630286328429e+169,
+     "logDensity": 389.4964156861985,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -6194,6 +8152,7 @@
      "quantile": 1.915181598297265e-174,
      "argument": 1.915181598297265e-174,
      "density": 8.332207885792317e+171,
+     "logDensity": 395.8621793753564,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.4999999
     },
@@ -6203,8 +8162,59 @@
      "quantile": 1.9151695967140057e-174,
      "argument": 1.9151695967140057e-174,
      "density": 8.332260100325875e+171,
+     "logDensity": 395.8621856419271,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 645.3910870471434
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 618.997387440553
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 203.07095600912342
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -94.7995706818088
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -131.00143734436568
+    },
+    {
+     "argument": 1,
+     "logDensity": -132.1378143580729
+    },
+    {
+     "argument": 40,
+     "logDensity": -138.19846292812133
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -170.3243617320135
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -249.24236757292437
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -552.1769544929235
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1646.7463440655881
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -1699.2146631210562
     }
    ]
   },
@@ -6220,6 +8230,7 @@
      "quantile": 0.0,
      "argument": 5e-324,
      "density": 3.1188429624273234e+254,
+     "logDensity": 585.994075708153,
      "lowerTail": 2.2121261084310408e-69,
      "upperTail": 1.0
     },
@@ -6229,6 +8240,7 @@
      "quantile": 0.0,
      "argument": 5e-324,
      "density": 3.1188429624273234e+254,
+     "logDensity": 585.994075708153,
      "lowerTail": 2.2121261084310408e-69,
      "upperTail": 1.0
     },
@@ -6238,6 +8250,7 @@
      "quantile": 8.715668612043849e-233,
      "argument": 8.715668612043849e-233,
      "density": 4.2483673308187895e+211,
+     "logDensity": 487.2919893734182,
      "lowerTail": 1e-20,
      "upperTail": 1.0
     },
@@ -6247,6 +8260,7 @@
      "quantile": 1.1193032317836516e-192,
      "argument": 1.1193032317836516e-192,
      "density": 2.0411993432568317e+183,
+     "logDensity": 422.0866095663743,
      "lowerTail": 1e-08,
      "upperTail": 0.99999999
     },
@@ -6256,6 +8270,7 @@
      "quantile": 5.718251048993166e-165,
      "argument": 5.718251048993166e-165,
      "density": 2.3273998145685246e+160,
+     "logDensity": 369.2583665640659,
      "lowerTail": 0.001,
      "upperTail": 0.999
     },
@@ -6265,6 +8280,7 @@
      "quantile": 1.500570435623219e-152,
      "argument": 1.500570435623219e-152,
      "density": 1.5394690949753916e+149,
+     "logDensity": 343.51661646957814,
      "lowerTail": 0.025,
      "upperTail": 0.975
     },
@@ -6274,6 +8290,7 @@
      "quantile": 2.9121621430351803e-140,
      "argument": 2.9121621430351803e-140,
      "density": 3.799818832249216e+137,
+     "logDensity": 316.7891111300562,
      "lowerTail": 0.2,
      "upperTail": 0.7999999999999999
     },
@@ -6283,6 +8300,7 @@
      "quantile": 8.471611513209397e-134,
      "argument": 8.471611513209397e-134,
      "density": 1.802544397324004e+131,
+     "logDensity": 302.22784640306395,
      "lowerTail": 0.4,
      "upperTail": 0.6
     },
@@ -6292,6 +8310,7 @@
      "quantile": 5.148167573816208e-131,
      "argument": 5.148167573816208e-131,
      "density": 3.0629285770111454e+128,
+     "logDensity": 295.85026341283134,
      "lowerTail": 0.4999999,
      "upperTail": 0.5000001000000001
     },
@@ -6301,6 +8320,7 @@
      "quantile": 5.148200222412013e-131,
      "argument": 5.148200222412013e-131,
      "density": 3.0629091526856968e+128,
+     "logDensity": 295.85025707106183,
      "lowerTail": 0.5,
      "upperTail": 0.5
     },
@@ -6310,6 +8330,7 @@
      "quantile": 5.91830865248372e+276,
      "argument": 5.91830865248372e+276,
      "density": 0.0,
+     "logDensity": -1327.6849514098476,
      "lowerTail": 1.0,
      "upperTail": 9.999999999999999e-301
     },
@@ -6319,6 +8340,7 @@
      "quantile": 2.8636885997117014e+103,
      "argument": 2.8636885997117014e+103,
      "density": 2.9427006382543124e-204,
+     "logDensity": -468.648031226635,
      "lowerTail": 1.0,
      "upperTail": 1e-100
     },
@@ -6328,6 +8350,7 @@
      "quantile": 3.0409560883737934e-29,
      "argument": 3.0409560883737934e-29,
      "density": 121762237.66996546,
+     "logDensity": 18.61758082961875,
      "lowerTail": 1.0,
      "upperTail": 1e-20
     },
@@ -6337,6 +8360,7 @@
      "quantile": 2.3678985977560387e-69,
      "argument": 2.3678985977560387e-69,
      "density": 9.64872830190945e+59,
+     "logDensity": 138.11934661113,
      "lowerTail": 0.99999999,
      "upperTail": 1e-08
     },
@@ -6346,6 +8370,7 @@
      "quantile": 4.6349776011862507e-97,
      "argument": 4.6349776011862507e-97,
      "density": 2.8713529117544865e+92,
+     "logDensity": 212.89261187197454,
      "lowerTail": 0.999,
      "upperTail": 0.001
     },
@@ -6355,6 +8380,7 @@
      "quantile": 1.7662593438364954e-109,
      "argument": 1.7662593438364954e-109,
      "density": 1.3078950260260042e+106,
+     "logDensity": 244.34243885185143,
      "lowerTail": 0.975,
      "upperTail": 0.025
     },
@@ -6364,6 +8390,7 @@
      "quantile": 9.101129754547093e-122,
      "argument": 9.101129754547093e-122,
      "density": 1.2158587837009675e+119,
+     "logDensity": 274.2030767112667,
      "lowerTail": 0.7999999999999999,
      "upperTail": 0.2
     },
@@ -6373,6 +8400,7 @@
      "quantile": 3.1285624333359344e-128,
      "argument": 3.1285624333359344e-128,
      "density": 4.880981663248602e+125,
+     "logDensity": 289.4084829843925,
      "lowerTail": 0.6,
      "upperTail": 0.4
     },
@@ -6382,6 +8410,7 @@
      "quantile": 5.14823287121487e-131,
      "argument": 5.14823287121487e-131,
      "density": 3.062889728483239e+128,
+     "logDensity": 295.85025072929227,
      "lowerTail": 0.5000001000000001,
      "upperTail": 0.4999999
     },
@@ -6391,8 +8420,59 @@
      "quantile": 5.148200222412013e-131,
      "argument": 5.148200222412013e-131,
      "density": 3.0629091526856968e+128,
+     "logDensity": 295.85025707106183,
      "lowerTail": 0.5,
      "upperTail": 0.5
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 585.994075708153
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 567.3413771484007
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 222.30939790264063
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -41.04880822412506
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -73.43471768801008
+    },
+    {
+     "argument": 1,
+     "logDensity": -74.4523566238873
+    },
+    {
+     "argument": 40,
+     "logDensity": -79.88078481653436
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -108.68421012300718
+    },
+    {
+     "argument": 1e+30,
+     "logDensity": -179.6328324193199
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -454.0446210861804
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1461.7206798180625
+    },
+    {
+     "argument": 1.7976931348623157e+308,
+     "logDensity": -1510.4307039267467
     }
    ]
   }
@@ -6403,6 +8483,7 @@
    "logStandardDeviation": 0.88,
    "argument": 0.00244140625,
    "density": 1.5018861171850406e-294,
+   "logDensity": -676.5532956105643,
    "lowerTail": 8.731834949920866e-299,
    "upperTail": 1.0
   },
@@ -6411,6 +8492,7 @@
    "logStandardDeviation": 0.9722207545852847,
    "argument": 7.342644440914026e-10,
    "density": 9.960605205349174e-233,
+   "logDensity": -534.2036888342728,
    "lowerTail": 2.1335713939021128e-243,
    "upperTail": 1.0
   },
@@ -6419,6 +8501,7 @@
    "logStandardDeviation": 1e-18,
    "argument": 1.25,
    "density": 0.36018015306683554,
+   "logDensity": -1.0211509475172529,
    "lowerTail": 4.894415695003498e-20,
    "upperTail": 1.0
   },
@@ -6427,6 +8510,7 @@
    "logStandardDeviation": 1.3095540373611366e-16,
    "argument": 0.04694851954330157,
    "density": 1.4495239119697155e-134,
+   "logDensity": -308.17516729525653,
    "lowerTail": 1.0,
    "upperTail": 3.37861103668835e-153
   },
@@ -6435,6 +8519,7 @@
    "logStandardDeviation": 1.2731087896193816e-16,
    "argument": 447.36772777665743,
    "density": 5.007556556339168e-163,
+   "logDensity": -373.71042207520907,
    "lowerTail": 1.0,
    "upperTail": 1.002989990882552e-177
   },
@@ -6443,6 +8528,7 @@
    "logStandardDeviation": 1e-32,
    "argument": 0.9999999999999999,
    "density": 3.2993820879837696e+31,
+   "logDensity": 72.57387308768959,
    "lowerTail": 0.2688490671554256,
    "upperTail": 0.7311509328445743
   },
@@ -6451,6 +8537,7 @@
    "logStandardDeviation": 1e+308,
    "argument": 4.0,
    "density": 9.9735570100358e-310,
+   "logDensity": -711.5014415364907,
    "lowerTail": 0.5,
    "upperTail": 0.5
   },
@@ -6459,6 +8546,7 @@
    "logStandardDeviation": 1e-323,
    "argument": 1.0,
    "density": 7.787020501703585e+300,
+   "logDensity": 692.8279862076166,
    "lowerTail": 7.619853024160525e-24,
    "upperTail": 1.0
   },
@@ -6467,6 +8555,7 @@
    "logStandardDeviation": 3.5e-323,
    "argument": 1.0,
    "density": 5.575244390464584e+277,
+   "logDensity": 639.5344069125906,
    "lowerTail": 1.3432042673007432e-46,
    "upperTail": 1.0
   },
@@ -6475,6 +8564,7 @@
    "logStandardDeviation": 1e+308,
    "argument": 1e-300,
    "density": 3.989422804014327e-09,
+   "logDensity": -19.339619277157038,
    "lowerTail": 0.5,
    "upperTail": 0.5
   },
@@ -6483,6 +8573,7 @@
    "logStandardDeviation": 0.01,
    "argument": 5e-324,
    "density": null,
+   "logDensity": 740.0975091582252,
    "lowerTail": 3.072243789724286e-05,
    "upperTail": 0.9999692775621027
   },
@@ -6491,6 +8582,7 @@
    "logStandardDeviation": 0.01,
    "argument": 1.7976931348623157e+308,
    "density": 3.1e-322,
+   "logDensity": -740.303594900325,
    "lowerTail": 0.9999999999999999,
    "upperTail": 6.625900693324447e-17
   },
@@ -6499,6 +8591,7 @@
    "logStandardDeviation": 0.001,
    "argument": 5e-324,
    "density": 1.663467388400903e-23,
+   "logDensity": -52.45055292678627,
    "lowerTail": 0.0,
    "upperTail": 1.0
   },
@@ -6507,6 +8600,7 @@
    "logStandardDeviation": 2.5,
    "argument": 1e-300,
    "density": 8113751199949.164,
+   "logDensity": 29.7245814171849,
    "lowerTail": 5.582183907309274e-289,
    "upperTail": 1.0
   },
@@ -6515,6 +8609,7 @@
    "logStandardDeviation": 3,
    "argument": 1e+300,
    "density": 0.0,
+   "logDensity": -1150.5817712311627,
    "lowerTail": 1.0,
    "upperTail": 2.015981075123416e-201
   }

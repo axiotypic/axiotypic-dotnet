@@ -239,21 +239,23 @@ public sealed class LeastSquares
     }
 
     // The caller can have rounded each response, and then gives the part that the rounding removed. A correction uses that part.
-    // Other fits use it if restore is true. If restore is null, they use it if it is long enough to change the tests.
+    // Other fits use it if restore is true. If restore is null, they use it if it is long enough to change the tests. If the
+    // part is only noise, a fit without residuals stays exact.
     internal MultipleLinearRegressionResult Fit<T>(ReadOnlySpan<T> response, bool correct = true,
-        ReadOnlySpan<double> removed = default, bool? restore = null) where T : struct, INumberBase<T>
+        ReadOnlySpan<double> removed = default, bool? restore = null, bool isNoise = false) where T : struct, INumberBase<T>
     {
         var lengths = MeasureColumns();
         var degreesOfFreedom = RowCount - ColumnCount;
         var solution = SolveCore(response, regression: true, restore == true ? removed : default);
         if (!Correct(response, removed, ref solution) && restore is null &&
-            IsLong(ScaledNorm.Measure(removed), solution.ResidualNorm, degreesOfFreedom))
+            IsLong(ScaledNorm.Measure(removed), solution.ResidualNorm, degreesOfFreedom, isNoise))
         {
             solution = SolveCore(response, regression: true, removed);
             Correct(response, removed, ref solution);
         }
 
-        return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, _qr, lengths);
+        var factor = degreesOfFreedom == 0 ? null : GetCovarianceFactor(lengths);
+        return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, factor, lengths);
 
         bool Correct(ReadOnlySpan<T> response, ReadOnlySpan<double> removed, ref Solution fit)
         {
@@ -282,7 +284,7 @@ public sealed class LeastSquares
     // Solves a model that has only an intercept. The mean of a large response rounds to a double, and then each residual has that
     // error. If the caller removed a part from the response, this subtracts an origin first and puts the part back.
     internal static LeastSquaresResult SolveMean(in ReadOnlyTensorSpan<double> ones, ReadOnlySpan<double> response,
-        ReadOnlySpan<double> removed, bool? restore)
+        ReadOnlySpan<double> removed, bool? restore, bool isNoise)
     {
         var solution = Solve(ones, response);
         if (removed.IsEmpty || restore == false)
@@ -294,7 +296,8 @@ public sealed class LeastSquares
         norm.Add(ScaledNorm.Measure(removed));
         norm.Add(new Scaled(solution.Coefficients[0] * RegressionRounding.UnitRoundoff * Math.Sqrt(response.Length), 0).Normalize());
         var origin = new SampleCenter<double, double>(response).Origin;
-        if (origin == 0 || (restore is null && !IsLong(norm.Length, solution.ScaledResidualNorm, solution.DegreesOfFreedom)))
+        if (origin == 0 ||
+            (restore is null && !IsLong(norm.Length, solution.ScaledResidualNorm, solution.DegreesOfFreedom, isNoise)))
         {
             return solution;
         }
@@ -316,10 +319,11 @@ public sealed class LeastSquares
     }
 
     // Whether an error of this length could change the tests. Without residuals or degrees of freedom, there is no standard
-    // deviation to compare with, so any error counts.
-    private static bool IsLong(Scaled error, Scaled residualNorm, int degreesOfFreedom) => error.Value != 0 &&
-        (degreesOfFreedom == 0 || residualNorm.Value == 0 ||
-            !(error.Ratio(residualNorm) * Math.Sqrt(degreesOfFreedom) <= RegressionRounding.Largest));
+    // deviation to compare with. Any error then counts, except noise in a fit that has degrees of freedom but no residuals.
+    private static bool IsLong(Scaled error, Scaled residualNorm, int degreesOfFreedom, bool isNoise) => error.Value != 0 &&
+        (degreesOfFreedom == 0 || (residualNorm.Value == 0
+            ? !isNoise
+            : !(error.Ratio(residualNorm) * Math.Sqrt(degreesOfFreedom) <= RegressionRounding.Largest)));
 
     private Scaled[] MeasureColumns()
     {
@@ -331,6 +335,86 @@ public sealed class LeastSquares
         }
 
         return Array.ConvertAll(squares, square => new Scaled(Math.Sqrt(square), 0));
+    }
+
+    // For the scaled design A P = Q R, the covariance factor is P R⁻¹. This solves for its columns, and never forms the normal
+    // equations or Q.
+    private double[] GetCovarianceFactor(ReadOnlySpan<Scaled> lengths)
+    {
+        var factor = new double[checked(ColumnCount * ColumnCount)];
+        var column = new double[ColumnCount];
+        for (var j = 0; j < ColumnCount; j++)
+        {
+            Array.Clear(column);
+            column[j] = 1;
+            _qr.SolveR(column);
+            for (var k = 0; k < ColumnCount; k++)
+            {
+                factor[_qr.ColumnPermutation[k] * ColumnCount + j] = column[k];
+            }
+        }
+
+        if (!(RegressionRounding.GetFactorChange(lengths, factor) <= RegressionRounding.LargestUncorrected))
+        {
+            CorrectCovarianceFactor(factor);
+        }
+
+        return factor;
+    }
+
+    // With the right factor F, the columns of W = A F have length one and are at right angles to each other. Rounding in R
+    // changes that. For Wᵀ W = L Lᵀ, the factor F L⁻ᵀ is right again. The terms of W are large and nearly cancel, so each sum
+    // carries its rounding errors.
+    private void CorrectCovarianceFactor(double[] factor)
+    {
+        var p = ColumnCount;
+        var count = LeastSquaresLanes.Count;
+        var width = (p + count - 1) / count * count;
+        var sums = new double[width];
+        var corrections = new double[width];
+        var entries = new double[width];
+        var products = new double[factor.Length];
+        for (var i = 0; i < RowCount; i++)
+        {
+            Array.Clear(sums);
+            Array.Clear(corrections);
+            for (var k = 0; k < p; k++)
+            {
+                LeastSquaresLanes.AddGradient(factor.AsSpan(k * p, p), _design[i * p + k], 0, sums, corrections, entries);
+            }
+
+            TensorPrimitives.Add(sums, corrections, sums);
+            for (var j = 0; j < p; j++)
+            {
+                var row = products.AsSpan(j * p, j + 1);
+                TensorPrimitives.MultiplyAdd(sums.AsSpan(0, j + 1), sums[j], row, row);
+            }
+        }
+
+        var change = 0.0;
+        for (var j = 0; j < p; j++)
+        {
+            for (var k = 0; k < j; k++)
+            {
+                products[k * p + j] = products[j * p + k];
+                change += 2 * products[j * p + k] * products[j * p + k];
+            }
+
+            change += (products[j * p + j] - 1) * (products[j * p + j] - 1);
+        }
+
+        // A smaller change leaves a positive definite matrix. A larger one needs a condition number that allows no tests.
+        if (!(change < 0.25))
+        {
+            return;
+        }
+
+        var root = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(products, [p, p]));
+        for (var k = 0; k < p; k++)
+        {
+            var row = factor.AsSpan(k * p, p);
+            root.SolveLower(row, row);
+        }
     }
 
     // Rounding the weights moved the fitted values too far from the least-squares ones. This finds what each weight lost, as a
