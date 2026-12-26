@@ -177,6 +177,60 @@ internal static class GammaFunctions
     }
 
     /// <summary>
+    /// Gets <see cref="Front"/> for an argument so near zero that its exponential is one. The argument can be too small
+    /// for a <see cref="double"/>, so this takes its logarithm.
+    /// </summary>
+    /// <param name="degreesOfFreedom">Twice the shape.</param>
+    /// <param name="logX">The natural logarithm of twice the argument.</param>
+    /// <param name="stirlingError">The <see cref="StirlingError"/> of the shape.</param>
+    /// <param name="factor">The factor.</param>
+    /// <param name="divisor">The divisor.</param>
+    public static double FrontNearZero(
+        double degreesOfFreedom, double logX, double stirlingError, double factor, double divisor)
+    {
+        var a = 0.5 * degreesOfFreedom;
+
+        return ScaledExp(
+            (a * (1.0 + logX - Math.Log(degreesOfFreedom))) - stirlingError,
+            factor / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a)),
+            divisor);
+    }
+
+    /// <summary>
+    /// Estimates the natural logarithm of the chi-squared value with <paramref name="probability"/> in one tail.
+    /// </summary>
+    /// <param name="degreesOfFreedom">Twice the shape.</param>
+    /// <param name="stirlingError">The <see cref="StirlingError"/> of the shape.</param>
+    /// <param name="probability">The probability in the tail, from 0 to 0.5.</param>
+    /// <param name="upper">Whether the tail is the upper one.</param>
+    public static double EstimateLogQuantile(
+        double degreesOfFreedom, double stirlingError, double probability, bool upper)
+    {
+        // Wilson and Hilferty's cube of a normal value is close unless it is near or below zero.
+        var z = NormalFunctions.UpperQuantile(probability);
+        var spread = 2.0 / (9.0 * degreesOfFreedom);
+        var root = 1.0 - spread + ((upper ? z : -z) * Math.Sqrt(spread));
+
+        if (root > 0.3)
+        {
+            return Math.Log(degreesOfFreedom) + (3.0 * Math.Log(root));
+        }
+
+        if (upper)
+        {
+            return 0.0;
+        }
+
+        // Near zero the lower tail is (x / 2)ᵃ / Γ(a + 1), and ln Γ(a + 1) comes from Stirling's formula.
+        var a = 0.5 * degreesOfFreedom;
+        var logGamma = (a * (Math.Log(a) - 1.0))
+            + Math.Log(NormalFunctions.SqrtTwoPi * Math.Sqrt(a))
+            + stirlingError;
+
+        return ((Math.Log(probability) + logGamma) / a) + Math.Log(2.0);
+    }
+
+    /// <summary>
     /// Gets <c>exp(x) factor / divisor</c>. The exponential can be too small for a <see cref="double"/> when the
     /// result is not, and then this divides its square root, or its fourth root when that is too small as well.
     /// </summary>

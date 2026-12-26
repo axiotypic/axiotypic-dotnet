@@ -16,7 +16,11 @@ public sealed class DistributionReferenceTests
     private static readonly JsonElement s_distributions =
         ReferenceFile.Load("distributions.json").GetProperty("distributions");
 
+    private static readonly JsonElement s_fits = ReferenceFile.Load("distributions.json").GetProperty("fits");
+
     public static TheoryData<string> Names => ReferenceFile.Names(s_distributions);
+
+    public static TheoryData<string> FitNames => ReferenceFile.Names(s_fits);
 
     [Theory]
     [MemberData(nameof(Names))]
@@ -26,7 +30,7 @@ public sealed class DistributionReferenceTests
 
         foreach (var point in Points(name))
         {
-            var limit = Limit(distribution, point.SmallerTail) + Condition(point);
+            var limit = Limit(distribution, point.SmallerTail) + Condition(distribution, point);
 
             AssertClose(point.Lower, distribution.CumulativeProbability(point.Argument), limit, $"{point}, lower");
             AssertClose(point.Upper, distribution.UpperProbability(point.Argument), limit, $"{point}, upper");
@@ -41,7 +45,7 @@ public sealed class DistributionReferenceTests
 
         foreach (var point in Points(name))
         {
-            var limit = Limit(distribution, point.SmallerTail) + Condition(point);
+            var limit = Limit(distribution, point.SmallerTail) + Condition(distribution, point);
             AssertClose(point.Density, distribution.Density(point.Argument), limit, $"{point}, density");
         }
     }
@@ -56,7 +60,10 @@ public sealed class DistributionReferenceTests
             .ToArray();
 
         // These arguments run from the smallest number to near the largest, so that the density is out of range at some.
-        Assert.True(wide.Length >= 17, $"{name} has {wide.Length} arguments for the log density alone.");
+        // A share has only those below one.
+        Assert.True(
+            wide.Length >= (distribution is BetaDistribution ? 11 : 17),
+            $"{name} has {wide.Length} arguments for the log density alone.");
 
         foreach (var (x, expected) in Points(name).Select(p => (p.Argument, p.LogDensity)).Concat(wide))
         {
@@ -70,6 +77,45 @@ public sealed class DistributionReferenceTests
             Assert.True(
                 double.IsFinite(limit) && error <= limit,
                 $"{name} at {x:R}: expected {expected:R}, got {actual:R}, {error / Step:F1} steps out.");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FitNames))]
+    public void FromInterval_MatchesTheReference(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        var fit = ReferenceFile.Find(s_fits, name);
+        var (lower, upper) = (fit.GetProperty("lower").GetDouble(), fit.GetProperty("upper").GetDouble());
+        var level = fit.GetProperty("level").GetDouble();
+        var expected = ReferenceFile.Doubles(fit.GetProperty("parameters"));
+        var sensitivity = ReferenceFile.Doubles(fit.GetProperty("sensitivity"));
+        var densities = ReferenceFile.Doubles(fit.GetProperty("densities"));
+
+        ContinuousDistribution distribution = name.StartsWith("Gamma", StringComparison.Ordinal)
+            ? GammaDistribution.FromInterval(lower, upper, level)
+            : BetaDistribution.FromInterval(lower, upper, level);
+
+        double[] actual = distribution switch
+        {
+            GammaDistribution gamma => [gamma.Shape, gamma.Rate],
+            BetaDistribution beta => [beta.Alpha, beta.Beta],
+            _ => [],
+        };
+
+        Assert.Equal(expected.Length, actual.Length);
+
+        // The ends have their own rounding, as the arguments of the tails do.
+        var tail = 0.5 * (1.0 - level);
+        var condition = 2.0 * Math.Max(lower * densities[0], upper * densities[1]) / tail;
+
+        for (var i = 0; i < expected.Length; i++)
+        {
+            // The sensitivity is how far a relative error in the tails moves a parameter.
+            var limit = 16.0 + (sensitivity[i] * (Limit(distribution, tail) + condition));
+            Assert.True(limit < 1e8, $"The limit is {limit}.");
+            AssertClose(expected[i], actual[i], limit, $"parameter {i}");
         }
     }
 
@@ -132,22 +178,28 @@ public sealed class DistributionReferenceTests
 
     /// <summary>
     /// Gets the steps of rounding to allow. The exponent of a small probability carries its own rounding, which grows
-    /// with its logarithm. Below one degree of freedom, a tail of a few hundredths can be one less the other tail,
+    /// with its logarithm. Below one degree of freedom, or a shape of a half, a tail of a few hundredths can be one less the other tail,
     /// which loses a digit or two.
     /// </summary>
     private static double Limit(ContinuousDistribution distribution, double probability)
     {
         var isSubtracted = distribution is ChiSquaredDistribution { DegreesOfFreedom: < 1.0 }
             or FDistribution { NumeratorDegreesOfFreedom: < 1.0 }
-            or FDistribution { DenominatorDegreesOfFreedom: < 1.0 };
+            or FDistribution { DenominatorDegreesOfFreedom: < 1.0 }
+            or GammaDistribution { Shape: < 0.5 }
+            or BetaDistribution { Alpha: < 0.5 }
+            or BetaDistribution { Beta: < 0.5 };
 
         return (isSubtracted ? 200.0 : 64.0) + (4.0 * Math.Abs(Math.Log(probability)));
     }
 
     /// <summary>Gets how many times a relative change in the argument is magnified in the smaller tail.</summary>
-    private static double Condition(Point point)
+    private static double Condition(ContinuousDistribution distribution, Point point)
     {
-        return 2.0 * Math.Abs(point.Argument) * point.Density / point.SmallerTail;
+        // The distance from a location has its own rounding.
+        var location = distribution is StudentTDistribution t ? t.Location : 0.0;
+        var size = Math.Max(Math.Abs(point.Argument), Math.Abs(point.Argument - location));
+        return 2.0 * size * point.Density / point.SmallerTail;
     }
 
     private static void AssertClose(double expected, double actual, double steps, string what)
@@ -181,7 +233,14 @@ public sealed class DistributionReferenceTests
             "Normal" => NormalDistribution.Standard,
             "ChiSquared" => new ChiSquaredDistribution(parameters[0]),
             "StudentT" => new StudentTDistribution(parameters[0]),
-            _ => new FDistribution(parameters[0], parameters[1]),
+            "MovedStudentT" => new StudentTDistribution(parameters[0], parameters[1], parameters[2]),
+            "HalfStudentT" => new HalfStudentTDistribution(parameters[0], parameters[1]),
+            "HalfNormal" => new HalfNormalDistribution(parameters[0]),
+            "Exponential" => new ExponentialDistribution(parameters[0]),
+            "Gamma" => new GammaDistribution(parameters[0], parameters[1]),
+            "Beta" => new BetaDistribution(parameters[0], parameters[1]),
+            "F" => new FDistribution(parameters[0], parameters[1]),
+            _ => throw new ArgumentException($"There is no distribution for {name}.", nameof(name)),
         };
     }
 

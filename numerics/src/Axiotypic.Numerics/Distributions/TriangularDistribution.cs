@@ -96,6 +96,12 @@ public sealed class TriangularDistribution : ContinuousDistribution
     /// <inheritdoc/>
     public override double StandardDeviation => Math.Sqrt(GetVarianceOfUnitWidth()) * _unit * _width;
 
+    /// <inheritdoc/>
+    public override double Minimum => Low;
+
+    /// <inheritdoc/>
+    public override double Maximum => High;
+
     private protected override double GetDensity(double x)
     {
         if (x < Low || x > High)
