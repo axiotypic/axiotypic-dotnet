@@ -8,10 +8,13 @@ public sealed class DistributionTests
 {
     private static readonly double[] s_degrees = [0.01, 0.3, 1, 2, 3.7, 24, 119.9, 120, 5_000, 1e8, 1e12, 1e15];
 
+    private static readonly double[] s_shapes = [0.005, 0.5, 1, 2.6, 59.9, 60, 5e7, 5e14];
+
     private static readonly double[] s_probabilities =
         [5e-324, 1e-310, 1e-300, 1e-100, 1e-16, 1e-5, 0.02, 0.1, 0.3, 0.49, 0.5, 0.51, 0.7, 0.9, 0.999, 1 - 1e-12];
 
-    private static IEnumerable<(string Name, ContinuousDistribution Distribution)> All =>
+    /// <summary>Gets a distribution of every type, over the range of its parameters.</summary>
+    internal static IEnumerable<(string Name, ContinuousDistribution Distribution)> All =>
     [
         ("Normal", NormalDistribution.Standard),
         ("Normal(100, 15)", new NormalDistribution(100, 15)),
@@ -19,6 +22,20 @@ public sealed class DistributionTests
         .. s_degrees.Select(d => ($"StudentT({d})", (ContinuousDistribution)new StudentTDistribution(d))),
         .. s_degrees.SelectMany(
             d => s_degrees.Select(e => ($"F({d}, {e})", (ContinuousDistribution)new FDistribution(d, e)))),
+        ("StudentT(3, 100, 15)", new StudentTDistribution(3, 100, 15)),
+        ("StudentT(0.3, -2, 0.001)", new StudentTDistribution(0.3, -2, 0.001)),
+        ("HalfNormal(1)", new HalfNormalDistribution(1)),
+        ("HalfNormal(1e-5)", new HalfNormalDistribution(1e-5)),
+        .. s_degrees.Select(d => ($"HalfStudentT({d}, 2.5)", (ContinuousDistribution)new HalfStudentTDistribution(d, 2.5))),
+        ("Exponential(1)", new ExponentialDistribution(1)),
+        ("Exponential(250)", new ExponentialDistribution(250)),
+        .. s_shapes.Select(a => ($"Gamma({a}, 0.02)", (ContinuousDistribution)new GammaDistribution(a, 0.02))),
+        .. s_shapes.SelectMany(
+            a => s_shapes.Select(b => ($"Beta({a}, {b})", (ContinuousDistribution)new BetaDistribution(a, b)))),
+        ("LogNormal(4.6, 0.3)", new LogNormalDistribution(4.6, 0.3)),
+        ("LogNormal(0, 5)", new LogNormalDistribution(0, 5)),
+        ("Triangular(-1, 0, 3)", new TriangularDistribution(-1, 0, 3)),
+        ("Triangular(80, 80, 150)", new TriangularDistribution(80, 80, 150)),
     ];
 
     [Fact]
@@ -51,6 +68,17 @@ public sealed class DistributionTests
 
                     Assert.True(
                         (isBelowLimit == isUpper ? excess : -excess) <= (1e-12 * probability) + double.Epsilon,
+                        $"{name}: the {(isUpper ? "upper" : "lower")} quantile of {probability:R} is {value:R}.");
+                    return;
+                }
+
+                if (value == distribution.Minimum || value == distribution.Maximum)
+                {
+                    // The true quantile is closer to the limit than the next number inside it.
+                    var isHighest = value == distribution.Maximum;
+                    var excess = getTail(isHighest ? Math.BitDecrement(value) : Math.BitIncrement(value)) - probability;
+                    Assert.True(
+                        (isHighest == isUpper ? excess : -excess) >= -1e-12 * probability,
                         $"{name}: the {(isUpper ? "upper" : "lower")} quantile of {probability:R} is {value:R}.");
                     return;
                 }
@@ -534,8 +562,15 @@ public sealed class DistributionTests
     {
         foreach (var (name, distribution) in All)
         {
-            var lowest = distribution is ChiSquaredDistribution or FDistribution ? 0.0 : double.NegativeInfinity;
+            var (lowest, highest) = distribution switch
+            {
+                NormalDistribution or StudentTDistribution => (double.NegativeInfinity, double.PositiveInfinity),
+                BetaDistribution => (0.0, 1.0),
+                TriangularDistribution triangular => (triangular.Low, triangular.High),
+                _ => (0.0, double.PositiveInfinity),
+            };
 
+            Assert.True((lowest, highest) == (distribution.Minimum, distribution.Maximum), name);
             Assert.Equal(0.0, distribution.CumulativeProbability(double.NegativeInfinity));
             Assert.Equal(1.0, distribution.UpperProbability(double.NegativeInfinity));
             Assert.Equal(1.0, distribution.CumulativeProbability(double.PositiveInfinity));
@@ -546,8 +581,8 @@ public sealed class DistributionTests
             Assert.True(distribution.LogDensity(double.PositiveInfinity) == double.NegativeInfinity, name);
             Assert.True(distribution.Quantile(0.0) == lowest, name);
             Assert.True(distribution.UpperQuantile(1.0) == lowest, name);
-            Assert.Equal(double.PositiveInfinity, distribution.Quantile(1.0));
-            Assert.Equal(double.PositiveInfinity, distribution.UpperQuantile(0.0));
+            Assert.True(distribution.Quantile(1.0) == highest, name);
+            Assert.True(distribution.UpperQuantile(0.0) == highest, name);
         }
     }
 

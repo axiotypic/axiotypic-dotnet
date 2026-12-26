@@ -29,6 +29,12 @@ public sealed class ChiSquaredDistribution : ContinuousDistribution
     /// <inheritdoc/>
     public override double Variance => 2.0 * DegreesOfFreedom;
 
+    /// <inheritdoc/>
+    public override double Minimum => 0.0;
+
+    /// <inheritdoc/>
+    public override double Maximum => double.PositiveInfinity;
+
     private protected override double GetDensity(double x)
     {
         if (x <= 0.0)
@@ -83,25 +89,7 @@ public sealed class ChiSquaredDistribution : ContinuousDistribution
 
     private protected override double GetQuantile(double probability, bool upper)
     {
-        // Wilson and Hilferty's cube of a normal value is close unless it is near or below zero.
-        var z = NormalFunctions.UpperQuantile(probability);
-        var spread = 2.0 / (9.0 * DegreesOfFreedom);
-        var root = 1.0 - spread + ((upper ? z : -z) * Math.Sqrt(spread));
-
-        var start = root > 0.3 ? Math.Log(DegreesOfFreedom) + (3.0 * Math.Log(root))
-            : upper ? 0.0
-            : LogOfSmallValue();
-
-        return SolvePositive(probability, upper, start);
-
-        double LogOfSmallValue()
-        {
-            // Near zero the lower tail is (x / 2)ᵃ / Γ(a + 1), and ln Γ(a + 1) comes from Stirling's formula.
-            var logGamma = (_shape * (Math.Log(_shape) - 1.0))
-                + Math.Log(NormalFunctions.SqrtTwoPi * Math.Sqrt(_shape))
-                + _stirlingError;
-
-            return ((Math.Log(probability) + logGamma) / _shape) + Math.Log(2.0);
-        }
+        return SolvePositive(probability, upper,
+            GammaFunctions.EstimateLogQuantile(DegreesOfFreedom, _stirlingError, probability, upper));
     }
 }
