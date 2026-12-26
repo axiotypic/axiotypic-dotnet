@@ -263,6 +263,24 @@ same rows then give the same folds. All kinds draw from the one split stream of 
 [FoldAssignment](../learning/src/Axiotypic.Learning/FoldAssignment.cs) gives. A change to that order would change the
 folds that a seed gives.
 
+### Score yes-or-no predictions
+
+[The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers, not a fitted
+classifier. They can score the output of any program, and did not have to wait for the contracts of a classifier.
+
+| Choice | Rule | Reason |
+| --- | --- | --- |
+| Labels | Doubles, 0 or 1. Any other value is an error that names the row. | The metrics that return one number then fit `RegressionMetric`, so `CrossValidate` can use them. |
+| Sorting | `Metrics.Rank` sorts once and returns a `ScoreRanking`. The areas, curves, first rows and groups all come from it. | A report needs several of these for the same scores, and sorting takes most of the time. |
+| Equal scores | They form one threshold. A cut among them counts each place as the positive share of the tied rows, and reports how many rows are tied. | The order of the rows cannot change a result. A rule that favors one order would make a model with few different scores look better or worse than it is. |
+| Area under the ROC curve | Count pairs of rows with integers, and divide once. | No rounding builds up, however many rows there are. |
+| Average precision | Add precision times the increase in recall. Do not join the points with straight lines. | [Straight lines between the points are too optimistic](https://doi.org/10.1145/1143844.1143874). |
+| Log loss | Return infinity if an outcome with probability 0 happened. | Moving the probability would hide the fault, and the size of the loss would depend on how far it moved. |
+| Calibration groups | Give every group the same number of rows, and divide equal scores between groups by the rule above. | The groups are the first rows, then the next, so one method describes both. |
+
+`double.LogP1` rounds 1 + x before it takes the logarithm. At a probability of 10⁻¹² the result is wrong in the fifth
+digit, so the log loss uses the function in Numerics instead.
+
 ## Extending the first pipeline
 
 Use these cases to test how much of the first design generalizes before freezing the interfaces.

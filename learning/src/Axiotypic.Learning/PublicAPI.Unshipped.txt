@@ -24,6 +24,59 @@ Axiotypic.Learning.ISparseRegressionModel.PredictInto(Axiotypic.Numerics.SparseM
 Axiotypic.Learning.ISparseRegressor<TModel>
 Axiotypic.Learning.ISparseRegressor<TModel>.AcceptsMissingFeatures.get -> bool
 Axiotypic.Learning.ISparseRegressor<TModel>.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
+Axiotypic.Learning.PrecisionRecallPoint
+Axiotypic.Learning.PrecisionRecallPoint.Deconstruct(out double Threshold, out double Precision, out double Recall) -> void
+Axiotypic.Learning.PrecisionRecallPoint.Equals(Axiotypic.Learning.PrecisionRecallPoint other) -> bool
+Axiotypic.Learning.PrecisionRecallPoint.Precision.get -> double
+Axiotypic.Learning.PrecisionRecallPoint.Precision.init -> void
+Axiotypic.Learning.PrecisionRecallPoint.PrecisionRecallPoint() -> void
+Axiotypic.Learning.PrecisionRecallPoint.PrecisionRecallPoint(double Threshold, double Precision, double Recall) -> void
+Axiotypic.Learning.PrecisionRecallPoint.Recall.get -> double
+Axiotypic.Learning.PrecisionRecallPoint.Recall.init -> void
+Axiotypic.Learning.PrecisionRecallPoint.Threshold.get -> double
+Axiotypic.Learning.PrecisionRecallPoint.Threshold.init -> void
+Axiotypic.Learning.RankedRows
+Axiotypic.Learning.RankedRows.Count.get -> int
+Axiotypic.Learning.RankedRows.Count.init -> void
+Axiotypic.Learning.RankedRows.Deconstruct(out int Count, out double HighestScore, out double LowestScore, out double MeanScore, out double Positives, out double Precision, out double Recall, out int TiedRows) -> void
+Axiotypic.Learning.RankedRows.Equals(Axiotypic.Learning.RankedRows other) -> bool
+Axiotypic.Learning.RankedRows.HighestScore.get -> double
+Axiotypic.Learning.RankedRows.HighestScore.init -> void
+Axiotypic.Learning.RankedRows.LowestScore.get -> double
+Axiotypic.Learning.RankedRows.LowestScore.init -> void
+Axiotypic.Learning.RankedRows.MeanScore.get -> double
+Axiotypic.Learning.RankedRows.MeanScore.init -> void
+Axiotypic.Learning.RankedRows.Positives.get -> double
+Axiotypic.Learning.RankedRows.Positives.init -> void
+Axiotypic.Learning.RankedRows.Precision.get -> double
+Axiotypic.Learning.RankedRows.Precision.init -> void
+Axiotypic.Learning.RankedRows.RankedRows() -> void
+Axiotypic.Learning.RankedRows.RankedRows(int Count, double HighestScore, double LowestScore, double MeanScore, double Positives, double Precision, double Recall, int TiedRows) -> void
+Axiotypic.Learning.RankedRows.Recall.get -> double
+Axiotypic.Learning.RankedRows.Recall.init -> void
+Axiotypic.Learning.RankedRows.TiedRows.get -> int
+Axiotypic.Learning.RankedRows.TiedRows.init -> void
+Axiotypic.Learning.RocPoint
+Axiotypic.Learning.RocPoint.Deconstruct(out double Threshold, out double FalsePositiveRate, out double TruePositiveRate) -> void
+Axiotypic.Learning.RocPoint.Equals(Axiotypic.Learning.RocPoint other) -> bool
+Axiotypic.Learning.RocPoint.FalsePositiveRate.get -> double
+Axiotypic.Learning.RocPoint.FalsePositiveRate.init -> void
+Axiotypic.Learning.RocPoint.RocPoint() -> void
+Axiotypic.Learning.RocPoint.RocPoint(double Threshold, double FalsePositiveRate, double TruePositiveRate) -> void
+Axiotypic.Learning.RocPoint.Threshold.get -> double
+Axiotypic.Learning.RocPoint.Threshold.init -> void
+Axiotypic.Learning.RocPoint.TruePositiveRate.get -> double
+Axiotypic.Learning.RocPoint.TruePositiveRate.init -> void
+Axiotypic.Learning.ScoreRanking
+Axiotypic.Learning.ScoreRanking.AreaUnderRocCurve.get -> double
+Axiotypic.Learning.ScoreRanking.AveragePrecision.get -> double
+Axiotypic.Learning.ScoreRanking.Divide(int groups) -> Axiotypic.Learning.RankedRows[]!
+Axiotypic.Learning.ScoreRanking.GetPrecisionRecallCurve() -> Axiotypic.Learning.PrecisionRecallPoint[]!
+Axiotypic.Learning.ScoreRanking.GetRocCurve() -> Axiotypic.Learning.RocPoint[]!
+Axiotypic.Learning.ScoreRanking.PositiveCount.get -> int
+Axiotypic.Learning.ScoreRanking.RowCount.get -> int
+Axiotypic.Learning.ScoreRanking.Top(int count) -> Axiotypic.Learning.RankedRows
+Axiotypic.Learning.ScoreRanking.TopShare(double share) -> Axiotypic.Learning.RankedRows
 Axiotypic.Learning.SparsePipeline
 Axiotypic.Learning.SparsePipeline.Then<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! regressor) -> Axiotypic.Learning.SparseRegressionPipeline<TModel>!
 Axiotypic.Learning.SparseRegressionPipeline<TModel>
@@ -48,7 +101,22 @@ Axiotypic.Learning.SparseScaler
 Axiotypic.Learning.SparseScaler.Fit(Axiotypic.Numerics.SparseMatrix<double>! features) -> Axiotypic.Learning.FittedSparseScaler!
 Axiotypic.Learning.ValidationSplit
 Axiotypic.Learning.ValidationSplit.Folds.get -> int
+override Axiotypic.Learning.PrecisionRecallPoint.GetHashCode() -> int
+override Axiotypic.Learning.RankedRows.GetHashCode() -> int
+override Axiotypic.Learning.RocPoint.GetHashCode() -> int
+static Axiotypic.Learning.Metrics.AreaUnderRocCurve(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores) -> double
+static Axiotypic.Learning.Metrics.AveragePrecision(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores) -> double
+static Axiotypic.Learning.Metrics.BrierScore(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities) -> double
+static Axiotypic.Learning.Metrics.LogLoss(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities) -> double
+static Axiotypic.Learning.Metrics.MedianAbsoluteError(System.ReadOnlySpan<double> targets, System.ReadOnlySpan<double> predictions) -> double
+static Axiotypic.Learning.Metrics.Rank(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores) -> Axiotypic.Learning.ScoreRanking!
+static Axiotypic.Learning.PrecisionRecallPoint.operator !=(Axiotypic.Learning.PrecisionRecallPoint left, Axiotypic.Learning.PrecisionRecallPoint right) -> bool
+static Axiotypic.Learning.PrecisionRecallPoint.operator ==(Axiotypic.Learning.PrecisionRecallPoint left, Axiotypic.Learning.PrecisionRecallPoint right) -> bool
+static Axiotypic.Learning.RankedRows.operator !=(Axiotypic.Learning.RankedRows left, Axiotypic.Learning.RankedRows right) -> bool
+static Axiotypic.Learning.RankedRows.operator ==(Axiotypic.Learning.RankedRows left, Axiotypic.Learning.RankedRows right) -> bool
 static Axiotypic.Learning.Regressors.SparseRidge(double penalty, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.Learning.SparseRidgeRegressor!
+static Axiotypic.Learning.RocPoint.operator !=(Axiotypic.Learning.RocPoint left, Axiotypic.Learning.RocPoint right) -> bool
+static Axiotypic.Learning.RocPoint.operator ==(Axiotypic.Learning.RocPoint left, Axiotypic.Learning.RocPoint right) -> bool
 static Axiotypic.Learning.SparsePipeline.Load<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedSparsePipeline<TModel>!
 static Axiotypic.Learning.SparsePipeline.Start(Axiotypic.Learning.SparseScaler! transform) -> Axiotypic.Learning.SparsePipeline!
 static Axiotypic.Learning.SparseRidgeRegressionModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.SparseRidgeRegressionModel!
@@ -94,3 +162,9 @@ static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.L
 static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult<TModel>!
 virtual Axiotypic.Learning.RegressionModel.AcceptsMissingFeatures.get -> bool
 virtual Axiotypic.Learning.Regressor<TModel>.AcceptsMissingFeatures.get -> bool
+~override Axiotypic.Learning.PrecisionRecallPoint.Equals(object obj) -> bool
+~override Axiotypic.Learning.PrecisionRecallPoint.ToString() -> string
+~override Axiotypic.Learning.RankedRows.Equals(object obj) -> bool
+~override Axiotypic.Learning.RankedRows.ToString() -> string
+~override Axiotypic.Learning.RocPoint.Equals(object obj) -> bool
+~override Axiotypic.Learning.RocPoint.ToString() -> string

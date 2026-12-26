@@ -1,8 +1,9 @@
 # Axiotypic.Learning
 
-Fit and score regression models on the CPU with .NET 11. The package uses `System.Numerics.Tensors` and Axiotypic
-Numerics. Each feature matrix has shape `[observations, features]` and each observation has one target. The built-in
-regressors require finite values. Leave the intercept to the regressor. Most models take dense tensors.
+Fit and score regression models on the CPU with .NET 11, and [score yes-or-no predictions](#score-yes-or-no-predictions)
+from any model. The package uses `System.Numerics.Tensors` and Axiotypic Numerics. Each feature matrix has shape
+`[observations, features]` and each observation has one target. The built-in regressors require finite values. Leave the
+intercept to the regressor. Most models take dense tensors.
 [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
 
 It works in trimmed programs and with Native AOT.
@@ -244,8 +245,10 @@ a shuffled split. `FoldAssignments` and `Predictions` follow input order. `MeanF
 Finite scores use the same cancellation-aware mean as the mean regressor. A `NaN` score or infinities of opposite
 signs produce `NaN`. `PooledScore` scores all held-out predictions together. A failed fold aborts the run with its own
 exception, or that of the first such fold if several fail. A failure takes precedence over a cancellation: if the run
-is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped. Other
-metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
+is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped.
+
+Other metrics include `MeanAbsoluteError`, `MedianAbsoluteError` and `RSquared`. A few very large errors do not change
+the median, whatever their size. R² is undefined (`NaN`) for constant targets.
 
 ### Keep each fold's model
 
@@ -273,8 +276,8 @@ only. Keeping many large models can use a lot of memory. The usual `CrossValidat
 
 If your regressor handles missing features, override `AcceptsMissingFeatures` to return `true` on both
 `Regressor<TModel>` and `RegressionModel`. If you implement the interfaces directly, provide the same property.
-Validation then passes NaN through to fitting and prediction. A sparse regressor can also accept stored NaN values.
-An unstored entry still means zero.
+Validation then passes NaN through to fitting and prediction. A sparse regressor can also accept stored NaN values. An
+unstored entry still means zero.
 
 Every step in a pipeline must accept missing features. Both `Standardize` and `ScaleSparse` require finite values.
 Validation always rejects infinite features and requires a finite target for every row.
@@ -366,6 +369,90 @@ rows. The fit then counts no document with that word, so use a factor of 1 rathe
 **One failed fit stops the run.** A small penalty can need more iterations than the plan allows. A looser tolerance
 makes each fit faster and is often enough for a comparison. In a test on made-up data with 10,000 rows and 100,000
 columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by less than one part in a million.
+
+## Score yes-or-no predictions
+
+`Metrics` also scores predictions of an outcome that either happens or does not. The library has no model for such
+outcomes yet, so the predictions can come from any program. Give each row the label 1 if the outcome happened and 0 if
+it did not. A row with the label 1 is called positive. Give each row a score too, which is higher where the outcome is
+more likely.
+
+```csharp
+double[] labels = [0, 0, 1, 1];
+double[] probabilities = [0.1, 0.4, 0.35, 0.8];
+
+var ranking = Metrics.Rank(labels, probabilities);
+double area = ranking.AreaUnderRocCurve; // 0.75
+double averagePrecision = ranking.AveragePrecision; // 0.833
+RankedRows firstTwo = ranking.Top(2); // Precision 0.5, Recall 0.5
+
+double loss = Metrics.LogLoss(labels, probabilities); // 0.472
+double brier = Metrics.BrierScore(labels, probabilities); // 0.158
+```
+
+```fsharp
+let labels = [| 0.; 0.; 1.; 1. |]
+let probabilities = [| 0.1; 0.4; 0.35; 0.8 |]
+
+let ranking = Metrics.Rank(labels, probabilities)
+let area = ranking.AreaUnderRocCurve // 0.75
+let averagePrecision = ranking.AveragePrecision // 0.833
+let firstTwo = ranking.Top(2) // Precision 0.5, Recall 0.5
+
+let loss = Metrics.LogLoss(labels, probabilities) // 0.472
+let brier = Metrics.BrierScore(labels, probabilities) // 0.158
+```
+
+`Rank` sorts the rows once, and everything that it returns uses that order. **Precision** is the share of the selected
+rows that are positive. **Recall** is the share of all positive rows that are selected.
+
+| Question | Use |
+| --- | --- |
+| How often does a positive row score higher than a negative one? | `AreaUnderRocCurve` |
+| How well do the positive rows come first, when they are rare? | `AveragePrecision` |
+| What would a person find in the first 100 rows, or the first 1%? | `Top(100)`, `TopShare(0.01)` |
+| What are the rates at every threshold? | `GetRocCurve()`, `GetPrecisionRecallCurve()` |
+| Do outcomes with a probability of 30% happen 30% of the time? | `Divide(10)` |
+| How far are the probabilities from the outcomes? | `Metrics.LogLoss`, `Metrics.BrierScore` |
+
+The first four need only an order, so any finite scores will do. The last two need probabilities.
+
+**Rare outcomes.** The area under the ROC curve can look good when the first rows are mostly wrong. Suppose 10 of 10,000
+rows are positive, and 100 negative rows score higher than all of them. The area is 0.99, but the average precision is
+0.05. For random scores, the area is about 0.5 and the average precision is about the share of positive rows.
+
+**Equal scores.** Rows with the same score share one threshold, so their order in the input changes nothing. The end of
+the first `K` rows can fall among rows with the same score. Each place that they fill then counts as the positive share
+of those rows, which is the average over every order. `TiedRows` says how many rows have that score. For labels 1, 0, 1,
+0 and scores 0.8, 0.5, 0.5, 0.2, `Top(2)` holds 1.5 positive rows, and `TiedRows` is 2.
+
+**Compare predicted and observed rates.** `Divide` puts the ranked rows into groups of equal size, with the highest
+scores first. If the probabilities are right, `MeanScore` and `Precision` are close in every group that has enough rows.
+These four rows are far too few, and only show the call.
+
+```csharp
+foreach (var group in ranking.Divide(2))
+{
+    Console.WriteLine($"Predicted {group.MeanScore:F3}, observed {group.Precision:F3}");
+}
+
+// Predicted 0.600, observed 0.500
+// Predicted 0.225, observed 0.500
+```
+
+```fsharp
+for group in ranking.Divide 2 do
+    printfn $"Predicted {group.MeanScore:F3}, observed {group.Precision:F3}"
+```
+
+**Undefined and infinite results.** The area is `NaN` if all the labels are the same. The average precision and every
+recall are `NaN` if no row is positive. scikit-learn 1.10 gives an average precision of 0 there. The log loss is
+infinite if a model gave the probability 0 to an outcome that happened, or 1 to one that did not. scikit-learn moves
+such a probability slightly, so that the loss of that row is about 36.
+
+**In validation.** `AreaUnderRocCurve`, `AveragePrecision`, `LogLoss` and `BrierScore` can be the metric of
+`CrossValidate`, with labels as the targets. Use `Splits.StratifiedKFold`, so that every fold has rows of both kinds.
+The last two refuse a prediction below 0 or above 1, which a regression model can make.
 
 ## Save and load a pipeline
 
