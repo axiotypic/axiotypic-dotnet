@@ -140,16 +140,23 @@ integrand that is never negative, set `AbsoluteTolerance` to 0, so that a small 
 an absolute tolerance, an integral that is zero because its parts cancel does not converge, and usually stops with
 `RoundoffLimit`.
 
-A result with n subintervals takes at most 30n − 15 calls. The default `MaxIntervals` therefore stops the solver at
-30,705 calls, before the default `MaxEvaluations`. To limit the calls, set `MaxEvaluations` below that.
+The first estimate takes 15 calls for one interval, or 30 for the two tails of the whole line. The default
+`MaxIntervals` allows at most 1,023 splits of one interval, or 1,022 of two tails, at up to 30 calls each. The solver
+therefore stops by 30,705 calls, before the default `MaxEvaluations`. To limit the calls, set `MaxEvaluations` below
+that. Do not work out the calls from `Subintervals`. If only the left half of a range is wide enough to sample, the
+split fails after 15 calls and adds no subinterval.
 
 | `IntegrationStatus` | Interpretation |
 | --- | --- |
-| `Converged` | The error estimate met the tolerance. |
-| `IntervalLimit`, `EvaluationLimit` | The next complete step would exceed the budget. |
+| `Converged` | The solver accepted the estimate, and its error met the tolerance. |
+| `IntervalLimit`, `EvaluationLimit` | The next complete step would exceed the budget. The error can still be within the tolerance. |
 | `RoundoffLimit` | A node reached an endpoint, including after mapping an infinite tail, or repeated refinements stalled near the roundoff floor. |
 | `NonFiniteValue` | The integrand or a quadrature calculation produced a non-finite value. |
 | `NotStarted` | A default-initialized result. |
+
+Use `Converged` to decide whether to retry, not the estimated error alone. If the two rules disagree on a first estimate
+and a work limit leaves no room to split it, the status is `IntervalLimit` or `EvaluationLimit`, even when the error is
+within the tolerance.
 
 On a work or precision limit, inspect the last complete estimate and its `Subintervals` count. If the first complete
 estimate was impossible, or a sample was non-finite, the adaptive result has NaN for the value and error.

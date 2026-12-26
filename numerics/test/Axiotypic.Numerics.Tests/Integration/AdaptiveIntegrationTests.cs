@@ -108,6 +108,7 @@ public sealed class AdaptiveIntegrationTests
     }
 
     [Theory]
+    [InlineData(25, 25)]
     [InlineData(30, 30)]
     [InlineData(25, 30)]
     [InlineData(30, 25)]

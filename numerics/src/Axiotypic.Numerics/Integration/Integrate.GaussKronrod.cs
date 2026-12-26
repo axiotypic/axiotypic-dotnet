@@ -22,7 +22,9 @@ public static partial class Integrate
     /// Infinite tails use a rational transformation. Endpoints are never sampled.
     /// Split at known singularities or discontinuities. A narrow peak may be missed by both rules.
     /// If a work or precision limit stops the search, the result holds the last complete estimate
-    /// and its status names the limit.
+    /// and its status names the limit. If a work limit prevents a split that a first estimate needs, the status is
+    /// <see cref="IntegrationStatus.IntervalLimit"/> or <see cref="IntegrationStatus.EvaluationLimit"/>, even when the
+    /// estimated error is within the tolerance.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A limit is NaN, both limits are the same infinity, or an option is
