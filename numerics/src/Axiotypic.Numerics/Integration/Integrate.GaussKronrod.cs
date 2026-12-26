@@ -372,13 +372,13 @@ public static partial class Integrate
 
     private static FloatingPointSummation<double> NewSum() => new(SummationCompensation.KahanBabushkaNeumaier);
 
-    private static double Midpoint(double a, double b) =>
+    internal static double Midpoint(double a, double b) =>
         double.IsFinite(b - a) ? a + (b - a) * 0.5 : a * 0.5 + b * 0.5;
 
     private static double HalfWidth(double a, double b) =>
         double.IsFinite(b - a) ? (b - a) * 0.5 : b * 0.5 - a * 0.5;
 
-    private static int NormalizationExponent(double magnitude) =>
+    internal static int NormalizationExponent(double magnitude) =>
         (magnitude > 1e300 && double.IsFinite(magnitude)) || (magnitude > 0 && magnitude < 1e-280)
             ? Math.ILogB(magnitude) : 0;
 
@@ -390,7 +390,7 @@ public static partial class Integrate
         }
     }
 
-    private static double ScaleByHalfWidth(double a, double b, double value, int exponent)
+    internal static double ScaleByHalfWidth(double a, double b, double value, int exponent)
     {
         // Halving the width can round away a significant bit at subnormal
         // spacing. Apply the factor of one half after forming the product.

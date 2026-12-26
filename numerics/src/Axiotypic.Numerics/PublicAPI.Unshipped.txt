@@ -310,6 +310,13 @@ Axiotypic.Numerics.Distributions.TriangularDistribution.High.get -> double
 Axiotypic.Numerics.Distributions.TriangularDistribution.Low.get -> double
 Axiotypic.Numerics.Distributions.TriangularDistribution.Mode.get -> double
 Axiotypic.Numerics.Distributions.TriangularDistribution.TriangularDistribution(double low, double mode, double high) -> void
+Axiotypic.Numerics.Extrapolation.Tangent = 3 -> Axiotypic.Numerics.Extrapolation
+Axiotypic.Numerics.Interpolation.Derivative(System.ReadOnlySpan<double> points, System.Span<double> destination, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> void
+Axiotypic.Numerics.Interpolation.Derivative(System.ReadOnlySpan<double> points, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double[]!
+Axiotypic.Numerics.Interpolation.Derivative(double point, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double
+Axiotypic.Numerics.Interpolation.End.get -> double
+Axiotypic.Numerics.Interpolation.Integral(double lower, double upper, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double
+Axiotypic.Numerics.Interpolation.Start.get -> double
 Axiotypic.Numerics.NumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
 Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.TensorSpan<T>
 Axiotypic.Numerics.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomStreamOperation
