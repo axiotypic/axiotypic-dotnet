@@ -125,6 +125,27 @@ public class RangeTests
     }
 
     [Fact]
+    public void Json_LongFormattedRangesRoundTripAsValuesAndKeys()
+    {
+        var options = new JsonSerializerOptions { Converters = { new PaddedRangeConverter() } };
+        var range = new Range<int>(1, 2);
+        var text = new string('0', 79) + "1:" + new string('0', 79) + "2";
+
+        Assert.Equal($"\"{text}\"", JsonSerializer.Serialize(range, options));
+        Assert.Equal(range, JsonSerializer.Deserialize<Range<int>>($"\"{text}\"", options));
+
+        var keyed = new Dictionary<Range<int>, bool> { [range] = true };
+        var json = $"{{\"{text}\":true}}";
+        Assert.Equal(json, JsonSerializer.Serialize(keyed, options));
+        Assert.Equal(keyed, JsonSerializer.Deserialize<Dictionary<Range<int>, bool>>(json, options));
+    }
+
+    private sealed class PaddedRangeConverter : JsonStringRangeConverter<int>
+    {
+        protected override string FormatString => "D80";
+    }
+
+    [Fact]
     public void Json_OfInstants_HoldsTheTextOfBothEnds()
     {
         var range = new Range<DateTime64>(new DateTime64(0), new DateTime64(1772353800123));
@@ -176,10 +197,21 @@ public class RangeTests
     {
         var format = new NumberFormatInfo { NumberDecimalSeparator = ":" };
 
-        foreach (var range in (Range<decimal>[])[new(1m, 2m), new(1m, 2.5m), new(1.5m, 2.5m)])
+        foreach (var range in (Range<decimal>[])[new(1m, 2m), new(1m, 2.5m), new(1.5m, 2.5m), new(2.1m, 3m)])
         {
             Assert.Equal(range, Range<decimal>.Parse(range.ToString(null, format), format));
         }
+    }
+
+    [Fact]
+    public void TryFormat_UsesTheSameFormatForBothBoundsWhenTheBuffersOverlap()
+    {
+        Span<char> buffer = stackalloc char[5];
+        "X2".CopyTo(buffer);
+        var range = new Range<int>(10, 15);
+
+        Assert.True(range.TryFormat(buffer, out var written, buffer[..2], CultureInfo.InvariantCulture));
+        Assert.Equal("0A:0F", buffer[..written].ToString());
     }
 
     [Theory]

@@ -22,4 +22,10 @@ public class JsonStringRangeConverter<T> : SpanParsableCharWritingJsonConverter<
     {
         return 128;
     }
+
+    // A custom number or format can exceed the initial buffer. Range already knows how to grow it.
+    private protected override string FormatLongValue(Range<T> value)
+    {
+        return value.ToString(FormatString, FormatProvider);
+    }
 }
