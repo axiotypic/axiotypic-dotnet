@@ -29,6 +29,29 @@ public sealed class NormalDistribution : ContinuousDistribution
     /// <summary>Gets the distribution with a mean of zero and a standard deviation of one.</summary>
     public static NormalDistribution Standard { get; } = new(0.0, 1.0);
 
+    /// <summary>
+    /// Creates the distribution that puts a value between <paramref name="lower"/> and <paramref name="upper"/> with
+    /// probability <paramref name="level"/>, and leaves out the same probability on each side.
+    /// </summary>
+    /// <remarks>
+    /// The mean is halfway between the ends. <see cref="ContinuousDistribution.GetInterval"/> gives the range back, apart
+    /// from the rounding of the parameters.
+    /// </remarks>
+    /// <param name="lower">The lower end of the range.</param>
+    /// <param name="upper">The upper end of the range, which is above the lower one.</param>
+    /// <param name="level">The probability, such as 0.9 for a range with 5% below it and 5% above it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An end is not finite, <paramref name="upper"/> is not above
+    /// <paramref name="lower"/>, <paramref name="level"/> is not between 0 and 1, or no standard deviation in the range of
+    /// a <see cref="double"/> fits.</exception>
+    public static NormalDistribution FromInterval(double lower, double upper, double level)
+    {
+        IntervalFit.Validate(lower, upper, level, double.NegativeInfinity, double.PositiveInfinity);
+
+        var (center, halfWidth) = IntervalFit.GetCenter(lower, upper);
+        return new NormalDistribution(
+            center, IntervalFit.GetScale(halfWidth, unit => new HalfNormalDistribution(unit).Quantile(level), level));
+    }
+
     /// <inheritdoc/>
     public override double Mean { get; }
 
@@ -37,6 +60,17 @@ public sealed class NormalDistribution : ContinuousDistribution
 
     /// <inheritdoc/>
     public override double StandardDeviation { get; }
+
+    /// <inheritdoc/>
+    public override double Minimum => double.NegativeInfinity;
+
+    /// <inheritdoc/>
+    public override double Maximum => double.PositiveInfinity;
+
+    private protected override (double Lower, double Upper) GetCentralRange(double level)
+    {
+        return IntervalFit.GetRange(Mean, StandardDeviation, unit => new HalfNormalDistribution(unit).Quantile(level));
+    }
 
     private protected override double GetDensity(double x)
     {

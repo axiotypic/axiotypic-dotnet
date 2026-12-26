@@ -55,6 +55,12 @@ public sealed class FDistribution : ContinuousDistribution
         }
     }
 
+    /// <inheritdoc/>
+    public override double Minimum => 0.0;
+
+    /// <inheritdoc/>
+    public override double Maximum => double.PositiveInfinity;
+
     private protected override double GetDensity(double x)
     {
         if (x <= 0.0)
