@@ -363,6 +363,9 @@ Axiotypic.Numerics.Distributions.TriangularDistribution.Mode.get -> double
 Axiotypic.Numerics.Distributions.TriangularDistribution.TriangularDistribution(double low, double mode, double high) -> void
 Axiotypic.Numerics.Extrapolation.Periodic = 4 -> Axiotypic.Numerics.Extrapolation
 Axiotypic.Numerics.Extrapolation.Tangent = 3 -> Axiotypic.Numerics.Extrapolation
+Axiotypic.Numerics.Integration.GaussHermiteRule
+Axiotypic.Numerics.Integration.GaussHermiteRule.Nodes.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Integration.GaussHermiteRule.Weights.get -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.Integration.IntegrationOptions.Breakpoints.get -> System.ReadOnlyMemory<double>
 Axiotypic.Numerics.Integration.IntegrationOptions.Breakpoints.init -> void
 Axiotypic.Numerics.Interpolation.Derivative(System.ReadOnlySpan<double> points, System.Span<double> destination, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> void
@@ -650,6 +653,9 @@ static Axiotypic.Numerics.Distributions.LogNormalDistribution.FromMeanAndStandar
 static Axiotypic.Numerics.Distributions.NormalDistribution.FromInterval(double lower, double upper, double level) -> Axiotypic.Numerics.Distributions.NormalDistribution!
 static Axiotypic.Numerics.Distributions.NormalDistribution.Standard.get -> Axiotypic.Numerics.Distributions.NormalDistribution!
 static Axiotypic.Numerics.Distributions.StudentTDistribution.FromInterval(double degreesOfFreedom, double lower, double upper, double level) -> Axiotypic.Numerics.Distributions.StudentTDistribution!
+static Axiotypic.Numerics.Integration.GaussHermiteRule.Create(int order) -> Axiotypic.Numerics.Integration.GaussHermiteRule!
+static Axiotypic.Numerics.Integration.Integrate.EstimateGaussHermite(System.Func<double, double>! function, double mean = 0, double standardDeviation = 1, int order = 16) -> Axiotypic.Numerics.Integration.QuadratureEstimate
+static Axiotypic.Numerics.Integration.Integrate.GaussHermite(System.Func<double, double>! function, double mean = 0, double standardDeviation = 1, int order = 16) -> double
 static Axiotypic.Numerics.Interpolation.Akima(System.ReadOnlySpan<double> x, System.ReadOnlySpan<double> y) -> Axiotypic.Numerics.Interpolation!
 static Axiotypic.Numerics.Interpolation.CubicHermite(System.ReadOnlySpan<double> x, System.ReadOnlySpan<double> y, System.ReadOnlySpan<double> slopes) -> Axiotypic.Numerics.Interpolation!
 static Axiotypic.Numerics.Interpolation.CubicSpline(System.ReadOnlySpan<double> x, System.ReadOnlySpan<double> y, double startSlope, double endSlope) -> Axiotypic.Numerics.Interpolation!

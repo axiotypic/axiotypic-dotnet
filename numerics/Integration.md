@@ -11,6 +11,7 @@ method according to the data you have and whether you can evaluate the integrand
 | Function on a finite interval, equally spaced evaluations | `Integrate.Trapezoid`, `Integrate.Simpson` | Fine-grid integral and an error estimate from a coarser grid |
 | Smooth function with a fixed evaluation budget | `Integrate.GaussLegendre` | Integral using the specified number of nodes |
 | Smooth function with two orders for comparison | `Integrate.EstimateGaussLegendre` | Higher-order integral and the absolute difference between orders |
+| Average of a smooth function over a normal distribution | `Integrate.GaussHermite`, `Integrate.EstimateGaussHermite` | Average using the specified number of nodes, and in the second method the absolute difference between orders |
 | Function on a finite or infinite interval, with a target tolerance | `Integrate.GaussKronrod` | Adaptive integral, estimated absolute error, work counts and status |
 
 ## Sampled data
@@ -80,6 +81,43 @@ An order n Gauss–Legendre rule integrates polynomials through degree 2n − 1 
 are cached by order, from 1 through 256. `GaussLegendre` maps them onto the requested interval. On very narrow intervals
 a node can round to an endpoint. The default order is 16. `EstimateGaussLegendre` requires n ≥ 2 and also evaluates the
 rule of order floor(n/2), so the example uses 24 calls.
+
+### Averages over a normal distribution
+
+`GaussHermite` gives the average of a function f(X), where X has a normal distribution. This is the integral of f times
+the normal density over the whole real line. For example, ability has mean 0.5 and standard deviation 2 on the logit
+scale, and you want the probability that a person drawn at random passes.
+
+```csharp
+using Axiotypic.Numerics.Integration;
+
+var passes = Integrate.EstimateGaussHermite(x => 1 / (1 + Math.Exp(-x)), mean: 0.5, standardDeviation: 2, order: 40);
+var probability = passes.Value;               // 0.575
+var difference = passes.EstimatedAbsoluteError; // about 5e-6
+```
+
+The probability for a person of average ability is higher, at 0.622. In F#, pass the function as `Func<float, float>`:
+
+```fsharp
+open System
+open Axiotypic.Numerics.Integration
+
+let logistic = Func<float, float>(fun x -> 1.0 / (1.0 + exp -x))
+let probability = Integrate.GaussHermite(logistic, mean = 0.5, standardDeviation = 2.0, order = 40)
+```
+
+An order n rule averages polynomials through degree 2n − 1 exactly in real arithmetic. The default order is 16, and
+orders 1 through 256 are available. `EstimateGaussHermite` needs n ≥ 2 and also evaluates the rule of order floor(n/2).
+
+- **Choose the order for the function.** The rule is accurate if a polynomial follows the function closely over a few
+  standard deviations. It converges slowly for a function that changes over a small part of one, and does not suit steps
+  or corners. Use `GaussKronrod` with [breakpoints](#breakpoints) for those.
+- **Range.** The result is never outside the range of the samples, so an average of probabilities is between 0 and 1.
+- **A standard deviation of zero** takes one call, at the mean.
+- **Other conventions.** `GaussHermiteRule.Create(n)` exposes the `Nodes` and `Weights` for a standard normal. The
+  weights add up to 1. For the integral of exp(−x²) f(x), which NumPy's `hermgauss` and SciPy's `roots_hermite` use,
+  divide the nodes by √2 and multiply the weights by √π. SciPy's `roots_hermitenorm` has the same nodes, and weights
+  that add up to √(2π).
 
 ## Adaptive integration
 
@@ -309,7 +347,8 @@ uv run --locked integration.py
 uv run --locked integration.py --print-rule
 ```
 
-The reference calculations cover sampled and cumulative rules, Legendre nodes and weights, fixed Gaussian quadrature and
-adaptive integrals. Analytical tests check polynomial exactness, error estimates, reversed intervals, infinite tails,
-breakpoints, singular limits, integrals that diverge and evaluation counts. See
-[integration benchmarks](benchmarks/Integration-performance.md) for timings and managed allocations.
+The reference calculations cover sampled and cumulative rules, Legendre and Hermite nodes and weights, fixed Gaussian
+quadrature and adaptive integrals. The Hermite values come from mpmath with 40 digits. Analytical tests check polynomial
+exactness, error estimates, reversed intervals, infinite tails, breakpoints, singular limits, integrals that diverge and
+evaluation counts. See [integration benchmarks](benchmarks/Integration-performance.md) for timings and managed
+allocations.
