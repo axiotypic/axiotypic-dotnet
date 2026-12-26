@@ -12,13 +12,10 @@ internal static class ResourceProviderEmitter
     public static string Emit(ResourceProviderInformation model, IEnumerable<ResourceItem> resourceItems)
     {
         var items = resourceItems.ToArray();
-        var reservedNames = new HashSet<string>(items.Select(item => item.Key), StringComparer.Ordinal);
+        var reservedNames = new HashSet<string>(items.Select(item => item.MethodName), StringComparer.Ordinal);
         reservedNames.UnionWith(model.MemberNames);
         _ = reservedNames.Add(model.ProviderName);
-        var identifier = SyntaxFacts.GetKeywordKind(model.ProviderName) != SyntaxKind.None
-            || SyntaxFacts.GetContextualKeywordKind(model.ProviderName) != SyntaxKind.None
-            ? "@" + model.ProviderName
-            : model.ProviderName;
+        var identifier = Identifiers.Escape(model.ProviderName);
         var enumeratorName = AvailableName("__AxiotypicResourceFormatEnumerator", reservedNames);
         var unescapeName = AvailableName("__AxiotypicResourceUnescape", reservedNames);
         var namespaceDeclaration = string.IsNullOrEmpty(model.ProviderNamespace)
@@ -84,23 +81,28 @@ internal static class ResourceProviderEmitter
 
     private static void EmitGetString(ResourceItem item, string enumeratorName, string unescapeName, StringBuilder builder)
     {
-        var parameters = item.Holes.Select(ParameterDefinition.FromHole).Distinct().ToArray();
-        var names = new HashSet<string>(parameters.Select(p => p.Name), StringComparer.Ordinal);
-        var culture = AvailableName("cultureInfo", names);
         var key = SymbolDisplay.FormatLiteral(item.Key, quote: true);
-        var methodParameters = parameters.Select(p => p.ToString())
-            .Concat([$"{GlobalTypes.CultureInfo}? {culture} = null"]);
-
-        _ = builder.AppendLine($"    /// <summary>Gets the resource with the key '{item.Key}'.</summary>");
-        _ = builder.AppendLine($"    public string {item.Key}({string.Join(", ", methodParameters)})");
-        _ = builder.AppendLine("    {");
-        if (parameters.Length == 0)
+        var displayKey = item.Key == item.MethodName ? item.Key : SymbolDisplay.FormatLiteral(item.Key, quote: false);
+        _ = builder.AppendLine($"    /// <summary>Gets the resource with the key '{displayKey}'.</summary>");
+        if (item.Holes.Count == 0)
         {
-            _ = builder.AppendLine($"        return {unescapeName}(GetString({key}, {culture}), {key});");
+            _ = builder.AppendLine($"    public string {item.MethodName}({GlobalTypes.CultureInfo}? cultureInfo = null)");
+            _ = builder.AppendLine("    {");
+            _ = builder.AppendLine($"        return {unescapeName}(GetString({key}, cultureInfo), {key});");
             _ = builder.AppendLine("    }");
             _ = builder.AppendLine();
             return;
         }
+
+        // Groups follow the first occurrence of each parameter. Keep every spelling for the translation.
+        var groups = item.Holes.ToLookup(static h => h.Name, StringComparer.Ordinal);
+        var parameters = groups.Select(static group => ParameterDefinition.FromHole(group.First())).ToArray();
+        var names = new HashSet<string>(parameters.Select(p => p.Name), StringComparer.Ordinal);
+        var culture = AvailableName("cultureInfo", names);
+        var methodParameters = parameters.Select(p => p.ToString())
+            .Append($"{GlobalTypes.CultureInfo}? {culture} = null");
+        _ = builder.AppendLine($"    public string {item.MethodName}({string.Join(", ", methodParameters)})");
+        _ = builder.AppendLine("    {");
 
         var format = AvailableName("__format", names);
         var result = AvailableName("__result", names);
@@ -136,12 +138,12 @@ internal static class ResourceProviderEmitter
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
-            var holes = item.Holes.Where(h => h.Name == parameter.Name).ToArray();
-            foreach (var tokenName in holes.Select(h => h.TokenName ?? h.Name).Distinct())
+            var holes = groups[parameter.Name];
+            foreach (var tokenName in holes.Select(static h => h.TokenName).Distinct(StringComparer.Ordinal))
             {
                 _ = builder.AppendLine($"                    case {SymbolDisplay.FormatLiteral(tokenName, quote: true)}:");
             }
-            var expectedType = holes[0].Type;
+            var expectedType = holes.First().Type;
             var typeCheck = expectedType is null
                 ? $"{separator} >= 0"
                 : $"{separator} >= 0 && !global::System.MemoryExtensions.Equals({type}, {SymbolDisplay.FormatLiteral(expectedType, quote: true)}, global::System.StringComparison.OrdinalIgnoreCase)";
@@ -149,7 +151,9 @@ internal static class ResourceProviderEmitter
             _ = builder.AppendLine("                        {");
             _ = builder.AppendLine($"                            throw new global::System.FormatException(\"Resource '\" + {key} + \"' has an incompatible placeholder type.\");");
             _ = builder.AppendLine("                        }");
-            _ = builder.AppendLine($"                        {result}.AppendFormatted({parameter.Name});");
+            // A ref struct cannot be the receiver of a dynamic call.
+            var argument = parameter.Type is "dynamic" or "dynamic?" ? "(object?)" + parameter.Name : parameter.Name;
+            _ = builder.AppendLine($"                        {result}.AppendFormatted({argument});");
             _ = builder.AppendLine($"                        {found[i]} = true;");
             _ = builder.AppendLine("                        break;");
         }

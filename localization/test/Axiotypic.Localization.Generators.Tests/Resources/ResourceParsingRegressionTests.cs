@@ -11,6 +11,51 @@ namespace Axiotypic.Localization.Generators.Tests.Resources;
 public sealed class ResourceParsingRegressionTests
 {
     [Theory]
+    [InlineData(@"Key = {0\u0000}", "AXRG0012")]
+    [InlineData(@"Key = {bad\nname}", "AXRG0012")]
+    [InlineData(@"Key = {name:bad\rtype}", "AXRG0015")]
+    public void MalformedEscapedPlaceholdersCannotInsertControlsIntoDiagnostics(string source, string id)
+    {
+        var text = SourceText.From(source);
+        List<Diagnostic> diagnostics = [];
+
+        Assert.False(ResourceValueParser.TryParseLine(text.Lines[0], "test.restext", diagnostics.Add, out _));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(id, diagnostic.Id);
+        Assert.DoesNotContain(diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), char.IsControl);
+    }
+
+    [Theory]
+    [InlineData(@"Key = \n\u007b\u007d", @"\u007b\u007d")]
+    [InlineData(@"Key = \u0041{}", "{}")]
+    [InlineData(@"Key = \t{na\u006de:}", @"{na\u006de:}")]
+    public void DiagnosticsCoverTheOriginalEscapeSequences(string source, string badHole)
+    {
+        var text = SourceText.From(source);
+        List<Diagnostic> diagnostics = [];
+
+        Assert.False(ResourceValueParser.TryParseLine(text.Lines[0], "test.restext", diagnostics.Add, out _));
+
+        var location = Assert.Single(diagnostics).Location;
+        Assert.Equal(badHole, text.ToString(location.SourceSpan));
+        Assert.Equal(text.Lines.GetLinePositionSpan(location.SourceSpan), location.GetLineSpan().Span);
+    }
+
+    [Fact]
+    public void ATypeConflictIsReportedEvenAfterAnEarlierError()
+    {
+        var text = SourceText.From("Key = {} {Name:int} {name:string}");
+        List<Diagnostic> diagnostics = [];
+
+        Assert.False(ResourceValueParser.TryParseLine(text.Lines[0], "test.restext", diagnostics.Add, out var item));
+
+        Assert.Null(item);
+        Assert.Equal<string>(["AXRG0003", "AXRG0009"], diagnostics.Select(static d => d.Id));
+        Assert.Equal("{name:string}", text.ToString(diagnostics[1].Location.SourceSpan));
+    }
+
+    [Theory]
     [InlineData("Link = https://example.org/?page={Page}")]
     [InlineData("Link=={Page}=")]
     [InlineData("Link = a=b = {Page}")]

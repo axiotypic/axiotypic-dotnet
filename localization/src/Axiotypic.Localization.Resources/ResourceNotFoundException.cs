@@ -1,29 +1,36 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
+using System.Text;
 
 namespace Axiotypic.Localization.Resources;
 
 /// <summary>
-/// Thrown by <see cref="ILocalizedResourceProvider"/> implementations when a
-/// lookup for a resource key returns no value for the requested culture (or any
-/// of its fallbacks).
+/// The provider found no value for the key in the requested culture or its fallbacks.
 /// </summary>
 /// <remarks>
-/// Carries the missing key in its <see cref="Exception.Message"/>. Cannot be
-/// constructed by callers; use the provider methods, which throw this exception
-/// on miss.
+/// The message includes the resource key with control characters and line separators escaped.
 /// </remarks>
 public sealed class ResourceNotFoundException : Exception
 {
-    private ResourceNotFoundException(string message) : base(message)
+    internal ResourceNotFoundException(string key) : base($"Resource with key '{EscapeKey(key)}' not found.")
     {
     }
 
-    [DoesNotReturn]
-    internal static void Throw(string key)
+    private static string EscapeKey(string key)
     {
-        throw new ResourceNotFoundException($"Resource with key '{key}' not found.");
+        StringBuilder? escaped = null;
+        var start = 0;
+        for (var i = 0; i < key.Length; i++)
+        {
+            if (char.IsControl(key[i]) || key[i] is '\u2028' or '\u2029')
+            {
+                escaped ??= new StringBuilder();
+                _ = escaped.Append(key, start, i - start).Append(CultureInfo.InvariantCulture, $"\\u{(int)key[i]:X4}");
+                start = i + 1;
+            }
+        }
+
+        return escaped is null ? key : escaped.Append(key, start, key.Length - start).ToString();
     }
 }

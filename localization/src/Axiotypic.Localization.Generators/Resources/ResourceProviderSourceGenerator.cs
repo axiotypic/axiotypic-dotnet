@@ -35,7 +35,8 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
                 static (node, _) => PassesTypeOfToAttribute(node),
                 SyntaxProviderTransform)
             .Combine(options)
-            .Select(static (pair, _) => SelectProviders(pair.Left, pair.Right));
+            .Select(static (pair, _) => SelectProviders(pair.Left, pair.Right))
+            .Where(static models => models.Length != 0);
 
         var textsProvider = context.AdditionalTextsProvider.Where(x => x.Path.EndsWith(".restext", StringComparison.OrdinalIgnoreCase));
 
@@ -107,8 +108,10 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
                 continue;
             }
 
+            // An unrelated attribute may take a params array. Reading Value on an array throws.
             if (attr.AttributeClass is not { TypeKind: not TypeKind.Error } attributeClass
                 || attr.ConstructorArguments.Length == 0
+                || attr.ConstructorArguments[0].Kind != TypedConstantKind.Type
                 || attr.ConstructorArguments[0].Value is not INamedTypeSymbol typeSymbol)
             {
                 continue;
@@ -128,6 +131,10 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
             {
                 AttributeName = TypeFormat.GetMetadataName(attributeClass),
                 ResourcesName = stringsType.Name,
+                UnsupportedResource = stringsType.IsGenericType || IsFileLocal(stringsType)
+                    ? Location.Create(reference.SyntaxTree.FilePath, reference.Span,
+                        reference.SyntaxTree.GetLineSpan(reference.Span, cancellationToken).Span)
+                    : null,
                 ResourcesFullyQualifiedName = stringsType.ToDisplayString(DisplayFormats.FullyQualifiedNonGenericWithGlobalPrefix),
                 ResourcesPath = path,
             });
@@ -152,9 +159,12 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
             _ => throw new InvalidOperationException("Invalid accessibility.")
         };
 
+        var containers = declaration.Ancestors().OfType<TypeDeclarationSyntax>().ToArray();
         Location? unsupported = null;
         if (declaration is not ClassDeclarationSyntax || !declaration.Modifiers.Any(SyntaxKind.PartialKeyword)
-            || provider.Arity != 0 || provider.IsAbstract || provider.IsStatic || IsFileLocal(provider))
+            || provider.Arity != 0 || provider.IsAbstract || provider.IsStatic || IsFileLocal(provider)
+            || Identifiers.IsGeneratedMember(provider.Name)
+            || containers.Any(static type => !type.Modifiers.Any(SyntaxKind.PartialKeyword)))
         {
             // Keep the position without retaining the syntax tree in the incremental model.
             var identifier = declaration.Identifier;
@@ -170,8 +180,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
                 : provider.ContainingNamespace.ToDisplayString(),
             ProviderMetadataName = TypeFormat.GetMetadataName(provider),
             UnsupportedDeclaration = unsupported,
-            ContainingTypeDeclarations = new EquatableArray<string>([.. declaration.Ancestors()
-                .OfType<TypeDeclarationSyntax>().Select(TypeFormat.GetPartialDeclaration).Reverse()]),
+            ContainingTypeDeclarations = new EquatableArray<string>([.. containers.Select(TypeFormat.GetPartialDeclaration).Reverse()]),
             ProviderAccessibility = accessibility,
             MemberNames = new EquatableArray<string>(
                 provider.GetMembers()
@@ -181,9 +190,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
         };
     }
 
-    /// <summary>
-    /// Reports whether the type or a type that contains it is file-local. The generated file cannot extend such a type.
-    /// </summary>
+    // A separate generated file cannot name a file-local type or any type inside it.
     private static bool IsFileLocal(INamedTypeSymbol type)
     {
         for (var current = type; current is not null; current = current.ContainingType)
@@ -238,6 +245,12 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
             context.ReportDiagnostic(diagnostics.InvalidDiagnosticPrefix(rejected));
         }
 
+        if (options.InvalidBaseType)
+        {
+            context.ReportDiagnostic(diagnostics.InvalidBaseType());
+            return;
+        }
+
         var models = modelsList.SelectMany(static x => x);
 
         Execute(context, models, additionalTexts, diagnostics, context.CancellationToken);
@@ -253,9 +266,11 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
         // C# distinguishes names by case. Roslyn requires unique filenames even on case-insensitive systems.
         var providers = new HashSet<string>(StringComparer.Ordinal);
         var hintNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = additionalTexts.ToLookup(FileStem, StringComparer.OrdinalIgnoreCase);
 
         foreach (var model in models)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!providers.Add(model.ProviderMetadataName))
             {
                 continue;
@@ -267,6 +282,12 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
                 continue;
             }
 
+            if (model.UnsupportedResource is { } resourceLocation)
+            {
+                context.ReportDiagnostic(diagnostics.UnsupportedResource(resourceLocation, model.ResourcesName));
+                continue;
+            }
+
             var stem = SanitizeHintName(model.ProviderMetadataName);
             var hintName = stem;
             for (var suffix = 2; !hintNames.Add(hintName); suffix++)
@@ -274,7 +295,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
                 hintName = $"{stem}.{suffix}";
             }
 
-            var resourceItems = GetResourceItems(model, additionalTexts, diagnostics, context.ReportDiagnostic,
+            var resourceItems = GetResourceItems(model, files, diagnostics, context.ReportDiagnostic,
                 cancellationToken);
             var source = ResourceProviderEmitter.Emit(model, resourceItems);
             context.AddSource($"{hintName}.g.cs", source);
@@ -283,7 +304,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
 
     private static List<ResourceItem> GetResourceItems(
         ResourceProviderInformation model,
-        ImmutableArray<AdditionalText> additionalTexts,
+        ILookup<string, AdditionalText> files,
         Diagnostics diagnostics,
         Action<Diagnostic> reportDiagnostic,
         CancellationToken cancellationToken = default)
@@ -294,13 +315,16 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
             return [];
         }
 
-        if (!TryGetFileForResource(model, additionalTexts, out var nullableFile))
+        // On a case-sensitive file system a second marker can differ only in case.
+        var stem = Path.Combine(Path.GetDirectoryName(model.ResourcesPath) ?? string.Empty, model.ResourcesName);
+        var candidates = files[stem];
+        var file = candidates.FirstOrDefault(text => string.Equals(FileStem(text), stem, StringComparison.Ordinal))
+            ?? candidates.FirstOrDefault();
+        if (file is null)
         {
-            reportDiagnostic(diagnostics.ResourceFileNotFound(model.ResourcesPath));
+            reportDiagnostic(diagnostics.ResourceFileNotFound(stem + ".restext"));
             return [];
         }
-
-        var file = nullableFile!;
 
         var content = file.GetText(cancellationToken);
 
@@ -314,16 +338,18 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
 
         // The build ignores case and embeds only the first of two such keys.
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var methods = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var line in GetLines(content))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!ResourceValueParser.TryParseLine(
                 line, file.Path, model.ProviderName, diagnostics, reportDiagnostic, out var resourceItem))
             {
                 continue;
             }
 
-            if (keys.Add(resourceItem!.Key))
+            if (keys.Add(resourceItem!.Key) && methods.Add(resourceItem.MethodName))
             {
                 items.Add(resourceItem);
             }
@@ -334,6 +360,11 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
         }
 
         return items;
+    }
+
+    private static string FileStem(AdditionalText file)
+    {
+        return Path.Combine(Path.GetDirectoryName(file.Path) ?? string.Empty, Path.GetFileNameWithoutExtension(file.Path));
     }
 
     /// <summary>
@@ -354,31 +385,5 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
                 start = end;
             }
         }
-    }
-
-    private static bool TryGetFileForResource(
-        ResourceProviderInformation model,
-        ImmutableArray<AdditionalText> files,
-        out AdditionalText? file)
-    {
-        var dir = Path.GetDirectoryName(model.ResourcesPath) ?? string.Empty;
-
-        file = null;
-
-        foreach (var text in files)
-        {
-            var textDir = Path.GetDirectoryName(text.Path) ?? string.Empty;
-
-            var fileName = Path.GetFileNameWithoutExtension(text.Path);
-
-            if (string.Equals(textDir, dir, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(model.ResourcesName, fileName, StringComparison.OrdinalIgnoreCase))
-            {
-                file = text;
-                break;
-            }
-        }
-
-        return file is not null;
     }
 }
