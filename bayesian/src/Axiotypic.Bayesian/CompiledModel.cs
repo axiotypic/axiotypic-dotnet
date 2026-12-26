@@ -113,7 +113,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             var isLogSum = node.Operation is Operation.LogSumExp or Operation.LogAddExp;
             var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather;
             if (!refused.Contains(node)
-                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Binomial or Operation.BinomialOfLog))
+                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Binomial or Operation.BinomialOfLog
+                    or Operation.Poisson))
             {
                 allowed.Add(node);
             }
@@ -586,6 +587,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     BinomialKernels.LogitTerms(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), output);
                     return;
+                case Operation.Poisson:
+                    PoissonKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        x, output);
+                    return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");
             }
@@ -775,6 +780,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.BinomialOfLogit:
                     BinomialKernels.AccumulateLogitDerivatives(x, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), upstream, dx);
+                    return;
+                case Operation.Poisson:
+                    PoissonKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, dx);
                     return;
                 case Operation.PartialCorrelation:
                     for (var i = 0; i < dx.Length; i++)

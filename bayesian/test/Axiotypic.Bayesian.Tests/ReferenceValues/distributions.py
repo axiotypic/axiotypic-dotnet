@@ -61,6 +61,18 @@ BINOMIAL_LOGIT = [
     (LARGEST_COUNT // 3, LARGEST_COUNT, -0.693), (0, LARGEST_COUNT, -50.0), (LARGEST_COUNT, LARGEST_COUNT, 37.0),
 ]  # fmt: skip
 
+# Events, then the rate.
+POISSON_RATE = [
+    (3, 2.5), (0, 2.5), (1, 1.0), (0, 1e-300), (3, 1e-300), (2, 1e-200), (40, 37.5), (1000, 950.0), (3, 700.0),
+    (1_000_000, 1.001e6), (LARGEST_COUNT, 2147480000.0), (0, 1e9), (LARGEST_COUNT, 1.0), (5, 1e300),
+]  # fmt: skip
+
+# Events, then the logarithm of the rate.
+POISSON_LOG = [
+    (3, 0.9), (0, 0.9), (1, 0.0), (0, -1000.0), (3, -1000.0), (40, 3.6), (1000, 6.85), (1_000_000, 13.816),
+    (LARGEST_COUNT, 21.4875), (LARGEST_COUNT, -700.0), (0, 700.0), (7, 700.0),
+]  # fmt: skip
+
 # Log mean, log standard deviation, then the logarithm of the value.
 LOG_NORMAL = [
     (0.0, 1.0, 0.0), (0.3, 0.5, 1.7), (-2.0, 3.0, -9.0), (0.0, 1e-8, 3e-8), (5.0, 1e-3, 5.01), (0.0, 1e6, 600.0),
@@ -219,6 +231,25 @@ def binomial_case(successes, trials, parameter, is_logit):
     )
 
 
+def poisson_case(events, parameter, is_log):
+    k, z = mpf(events), mpf(parameter)
+    rate, log_rate = (exp(z), z) if is_log else (z, log(z))
+    factorial = loggamma(k + 1)
+    value = k * log_rate - rate - factorial
+    gain, loss = (k, rate) if is_log else (k / rate, mpf(1))
+    name = f"events={events} {'log' if is_log else 'rate'}={parameter!r}"
+    if events <= 1e4 and 1e-10 < rate < 1e4:
+        check(name, value, stats.poisson.logpmf(events, float(rate)))
+    return case(
+        name,
+        [events, parameter],
+        value,
+        1 + k * fabs(log_rate) + rate + factorial,
+        [gain - loss],
+        [gain + loss],
+    )
+
+
 def log_normal_case(log_mean, log_sd, log_value):
     mu, sigma, u = mpf(log_mean), mpf(log_sd), mpf(log_value)
     x = exp(u)
@@ -307,6 +338,8 @@ def main():
         "betaBinomial": [beta_binomial_case(*c) for c in BETA_BINOMIAL],
         "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
         "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
+        "poissonRate": [poisson_case(*c, is_log=False) for c in POISSON_RATE],
+        "poissonLog": [poisson_case(*c, is_log=True) for c in POISSON_LOG],
         "logNormal": [log_normal_case(*c) for c in LOG_NORMAL],
         "halfNormalData": [half_normal_data_case(*c) for c in HALF_NORMAL_DATA],
         "logNormalData": [log_normal_data_case(*c) for c in LOG_NORMAL_DATA],

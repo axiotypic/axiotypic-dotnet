@@ -84,7 +84,7 @@ shows the group keys. See
 ## Log-normal and beta priors
 
 `LogNormal` takes the mean and standard deviation of the logarithm. `Beta` takes the shapes α and β. In this example
-`observeBetaBinomial` fits counts of successes that vary more than a binomial allows.
+`observeSuccesses` fits counts of successes that vary more than a binomial allows.
 
 ```fsharp
 open Axiotypic.Modeling
@@ -93,7 +93,7 @@ let passes (counts: BinomialResponse) =
     bayes {
         let! rate = parameter "rate" (Beta(2., 2.))
         let! size = parameter "size" (LogNormal(1., 1.))
-        do! observeBetaBinomial "passes" (BetaBinomial(rate * size, (Expr.FromDouble 1. - rate) * size)) counts
+        do! observeSuccesses "passes" (BetaBinomial(rate * size, (Expr.FromDouble 1. - rate) * size)) counts
     }
 ```
 
@@ -103,20 +103,37 @@ See the core README for the
 
 ## Binomial counts with any probability
 
-`observe` takes the probability of a count from a regression specification. `observeBinomial` takes it from any
-expression. Pass the log odds if you have them, because they stay accurate near 0 and 1.
+`observe` takes the probability of a success from a regression specification. `observeSuccesses` with a
+`BinomialLikelihood` takes it from any expression. Pass the log odds if you have them, because they stay accurate near 0
+and 1.
 
 ```fsharp
 let cures (doses: Expr) (counts: BinomialResponse) =
     bayes {
         let! middle = parameter "middle" (Normal(2., 1.))
         let! slope = parameter "slope" (LogNormal(0., 0.5))
-        do! observeBinomial "cured" (BinomialLikelihood.FromLogit(slope * (doses - middle))) counts
+        do! observeSuccesses "cured" (BinomialLikelihood.FromLogit(slope * (doses - middle))) counts
     }
 ```
 
 Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
 [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+
+## Counts with any rate
+
+`observeCounts` fits counts that have no known upper limit. The expected number of a row is any expression. Pass its
+logarithm with `PoissonLikelihood.FromLog` if you have it.
+
+```fsharp
+let detections (strength: Expr) (counts: PoissonResponse) =
+    bayes {
+        let! background = parameter "background" (HalfNormal 5.)
+        let! gain = parameter "gain" (HalfNormal 5.)
+        do! observeCounts "events" (PoissonLikelihood.FromRate(background + gain * strength)) counts
+    }
+```
+
+The core README explains [rates of 0 and below](../Axiotypic.Bayesian/README.md#fit-counts-with-any-rate).
 
 ## Smooth curves
 

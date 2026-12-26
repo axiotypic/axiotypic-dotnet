@@ -554,6 +554,40 @@ public sealed class LogSumExpTests
         Assert.True(Rejects(x => Sum(BinomialLikelihood.FromProbability(x).LogTerms(counts)), [1e-320]));
     }
 
+    [Fact]
+    public void ATinyRateKeepsTheSlopeOfItsCount()
+    {
+        // One event has the probability x to within its square, so this is ln(1 + x). The slope 1 / x of the count overflows.
+        var one = Response.Poisson([1]);
+        var (value, gradient) = Evaluate(
+            x => Sum(LogAddExp(PoissonLikelihood.FromRate(x).LogTerms(one), 0)), [1e-320]);
+        Assert.Equal(1e-320, value, 1e-322);
+        // A number this small has only about four digits.
+        Assert.Equal(1, gradient[0], 0.01);
+
+        (value, gradient) = Evaluate(
+            x => Sum(0 * PoissonLikelihood.FromRate(x).LogTerms(one)) + (3 * x), [1e-320]);
+        Assert.Equal(3e-320, value);
+        Assert.Equal([3], gradient);
+        Assert.True(Rejects(x => Sum(PoissonLikelihood.FromRate(x).LogTerms(one)), [1e-320]));
+    }
+
+    [Fact]
+    public void ARateOfZeroHasAShareOfOnlyACountOfZero()
+    {
+        // The first part has a rate of exactly 0 that depends on the parameter. The other has a rate of 1/2.
+        var counts = Response.Poisson([1, 2, 0]);
+        var (value, gradient) = Evaluate(x => Sum(LogAddExp(PoissonLikelihood.FromRate(x - 0.25).LogTerms(counts),
+            PoissonLikelihood.FromRate(2 * x).LogTerms(counts))), [0.25]);
+        var none = Math.Exp(-0.5);
+        Assert.Equal(Math.Log(0.5 * none) + Math.Log(0.125 * none) + Math.Log(1 + none), value, 14);
+        // The derivatives of the possible terms for x are 2 (1 / 0.5 − 1), 2 (2 / 0.5 − 1) and the shares of −1 and −2.
+        Assert.Equal(2 + 6 - ((1 + (2 * none)) / (1 + none)), gradient[0], 14);
+
+        Assert.True(Rejects(x => Sum(LogAddExp(PoissonLikelihood.FromRate(x).LogTerms(counts), 0)), [-1e-9]));
+        Assert.True(Rejects(x => LogAddExp(PoissonLikelihood.FromRate(Exp(x) + 1).LogTerms(Response.Poisson([0])), 0), [800]));
+    }
+
     // The outer logarithm has a slope of 1e320, which overflows. Infinity times a share of zero is NaN, not zero.
     [Fact]
     public void AnInfiniteSlopeAboveAnImpossibleTermRejectsThePosition() =>

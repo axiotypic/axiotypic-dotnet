@@ -1,0 +1,120 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Independent counts of events whose expected number is any expression.</summary>
+/// <remarks>
+/// The rate λ is the expected count of a row, including any exposure. The mean and the variance are both λ. Prefer
+/// <see cref="FromLog"/> if you have the logarithm. It has no limits, and it still tells rates apart where they are too
+/// small for a double.
+/// </remarks>
+public sealed class PoissonLikelihood : CountDistribution
+{
+    private readonly Expr? _log;
+
+    private PoissonLikelihood(Expr rate, Expr? log) : base((nameof(rate), rate)) => _log = log;
+
+    /// <summary>Specifies the natural logarithm of the rate, common to all rows or with one value per row.</summary>
+    /// <param name="log">Any finite value. To add an exposure, add its logarithm.</param>
+    public static PoissonLikelihood FromLog(Expr log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        return new PoissonLikelihood(Functions.Exp(log), log);
+    }
+
+    /// <summary>Specifies the rate, common to all rows or with one value per row.</summary>
+    /// <remarks>
+    /// The log probability of a count is minus infinity where the rate is exactly 0 and the count is not. If the
+    /// expression gives a negative value, a fit rejects the position. An update or a prediction throws
+    /// <see cref="ArithmeticException"/>. If the expression is <see cref="Functions.Exp"/>, this uses its argument and is as
+    /// accurate as <see cref="FromLog"/>.
+    /// </remarks>
+    /// <param name="rate">A value of 0 or more. A constant that is negative throws.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The expression is a constant with a negative value.</exception>
+    public static PoissonLikelihood FromRate(Expr rate)
+    {
+        ArgumentNullException.ThrowIfNull(rate);
+        if (rate.Operation == Operation.Constant && Array.Exists(rate.Data!, x => x < 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rate), "The rate must be 0 or more.");
+        }
+
+        return new PoissonLikelihood(rate, Functions.ProbabilityInputs(rate).Logarithm);
+    }
+
+    internal override string Name => "Poisson";
+    internal override Expr Mean => Inputs[0];
+    internal override string InputName => "rate";
+
+    internal override Expr LogTerms(PoissonResponse counts)
+    {
+        var rows = counts.Count;
+        var data = new double[checked(2 * rows)];
+        for (var i = 0; i < rows; i++)
+        {
+            data[i] = counts.Counts[i];
+            data[rows + i] = counts.LogFactorial(i);
+        }
+
+        return _log is null ? new Expr(Operation.Poisson, rows, Inputs[0], data: data)
+            : (Expr.Constant(data.AsSpan(0, rows)) * _log) - Inputs[0] - Expr.Constant(data.AsSpan(rows));
+    }
+
+    internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] >= 0;
+
+    internal override int Draw(ReadOnlySpan<double> inputs, IRandomSource rng) => rng.NextPoisson(inputs[0]);
+}
+
+/// <summary>Evaluates counts of events from their expected number.</summary>
+/// <remarks>A negative rate gives NaN and so rejects the position.</remarks>
+internal static class PoissonKernels
+{
+    internal static void LogProbability(ReadOnlySpan<double> counts, ReadOnlySpan<double> logFactorials,
+        ReadOnlySpan<double> rates, Span<double> output)
+    {
+        // A common rate needs just one logarithm.
+        var logs = output[..rates.Length];
+        TensorPrimitives.Log(rates, logs);
+        var common = logs[0];
+        for (var i = 0; i < output.Length; i++)
+        {
+            var rate = rates[rates.Length == 1 ? 0 : i];
+            var log = rates.Length == 1 ? common : logs[i];
+            output[i] = !(rate >= 0) ? double.NaN
+                // A count of zero adds no logarithm, which is minus infinity at a rate of zero.
+                : counts[i] == 0 ? 0 - rate
+                // Only an update gets here with a rate that overflowed. No count is possible at such a rate.
+                : double.IsPositiveInfinity(rate) ? double.NegativeInfinity
+                : (counts[i] * log) - rate - logFactorials[i];
+        }
+    }
+
+    /// <summary>Adds the derivatives of <see cref="LogProbability"/>. At a rate of 0 they are one-sided.</summary>
+    internal static void AccumulateDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> counts,
+        ReadOnlySpan<double> rates, Span<double> target)
+    {
+        for (var i = 0; i < upstream.Length; i++)
+        {
+            if (upstream[i] == 0)
+            {
+                // A log-sum gives no weight to an impossible count, whose own derivative is infinite.
+                continue;
+            }
+
+            var row = rates.Length == 1 ? 0 : i;
+            var change = upstream[i] * ((counts[i] == 0 ? 0 : counts[i] / rates[row]) - 1);
+            if (!double.IsFinite(change))
+            {
+                // The slope at a tiny rate overflows, but a small weight can bring it back into range.
+                change = (upstream[i] * counts[i] / rates[row]) - upstream[i];
+            }
+
+            target[row] += change;
+        }
+    }
+}

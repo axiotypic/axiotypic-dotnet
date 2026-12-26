@@ -404,7 +404,7 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
             let! rate = parameter "rate" (Beta(2., 3.))
             let! share = parameter "share" (Beta(size, spread))
             let! shares = parameterOn "shares" groups (Beta(widths, Expr.FromDouble 2.))
-            do! observeBetaBinomial "hits" (BetaBinomial(rate * size, share * shares)) hits
+            do! observeSuccesses "hits" (BetaBinomial(rate * size, share * shares)) hits
         }
     let actual = build program
     let expected = Model()
@@ -447,8 +447,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
             let! sensitivity = parameter "sensitivity" (Beta(8., 2.))
             let! shift = parameter "shift" prior
             let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
-            do! observeBinomial "tests" (BinomialLikelihood.FromProbability(prevalence * sensitivity)) hits
-            do! observeBinomial "cases" (BinomialLikelihood.FromLogit(logit + shift)) hits
+            do! observeSuccesses "tests" (BinomialLikelihood.FromProbability(prevalence * sensitivity)) hits
+            do! observeSuccesses "cases" (BinomialLikelihood.FromLogit(logit + shift)) hits
         }
     let actual = build program
     let expected = Model()
@@ -479,6 +479,72 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     Assert.True(Double.IsFinite(updated["prevalence"].Summary().Mean))
     let means = batch.Predict(updated).["next"].Draws()
     Assert.Equal(20. * updated["prevalence"].Draws()[3], means[3], 12)
+
+[<Fact>]
+let ``A program can choose between two distributions of successes`` () =
+    let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
+    let choose varies (rate: Expr) : SuccessDistribution =
+        if varies then
+            BetaBinomial(rate * Expr.FromDouble 4., (Expr.FromDouble 1. - rate) * Expr.FromDouble 4.)
+        else
+            BinomialLikelihood.FromProbability rate
+    let densities =
+        [
+            for varies in [ true; false ] do
+                let actual =
+                    bayes {
+                        let! rate = parameter "rate" (Beta(2., 3.))
+                        do! observeSuccesses "hits" (choose varies rate) hits
+                    }
+                    |> build
+                let expected = Model()
+                let rate = expected.Parameter("rate", Beta(2., 3.))
+                expected.Observe("hits", choose varies rate, hits)
+                let point = [| 0.4 |]
+                Assert.Equal<float * float array>(evaluate expected point, evaluate actual point)
+                fst (evaluate actual point)
+        ]
+    Assert.NotEqual(densities[0], densities[1])
+
+[<Fact>]
+let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
+    let events = Response.Poisson(ReadOnlySpan<int>([| 3; 0 |]))
+    let hours = ReadOnlyMemory<float>([| 1.; 2.5 |])
+    let program =
+        bayes {
+            let! background = parameter "background" (HalfNormal 2.)
+            let! slope = parameter "slope" prior
+            let x = Expr.Constant hours.Span
+            do! observeCounts "sources" (PoissonLikelihood.FromRate(background + Functions.Exp slope * x)) events
+            do! observeCounts "visits" (PoissonLikelihood.FromLog(slope * x)) events
+        }
+    let actual = build program
+    let expected = Model()
+    let background = expected.Parameter("background", HalfNormal 2.)
+    let slope = expected.Parameter("slope", prior)
+    let x = Expr.Constant hours.Span
+    expected.Observe("sources", PoissonLikelihood.FromRate(background + Functions.Exp slope * x), events)
+    expected.Observe("visits", PoissonLikelihood.FromLog(slope * x), events)
+    let point = [| 0.4; -0.2 |]
+    let density, gradient = evaluate actual point
+    let coreDensity, coreGradient = evaluate expected point
+    Assert.Equal(coreDensity, density)
+    Assert.Equal<float>(coreGradient, gradient)
+
+    let fit = actual.Sample(NutsOptions(11UL, Chains = 2, Warmup = 200, Draws = 100))
+    let likelihood = actual.LogLikelihood(fit, "sources")
+    Assert.Equal("Poisson", likelihood.Distribution)
+    Assert.True(Double.IsFinite(likelihood.Loo().Elpd))
+    Assert.All(actual.Simulate(fit, 12UL).["sources"].Draws(1), (fun k -> Assert.True(k >= 0. && k = floor k)))
+
+    let batch = fit.BeginUpdate()
+    let rate = batch.Retain "background"
+    batch.Observe("more", PoissonLikelihood.FromRate rate, Response.Poisson(ReadOnlySpan<int>([| 4 |])))
+    batch.Outcome("next", PoissonLikelihood.FromRate(rate * Expr.FromDouble 2.), 1)
+    let updated = batch.Update()
+    Assert.True(Double.IsFinite(updated["background"].Summary().Mean))
+    let means = batch.Predict(updated).["next"].Draws()
+    Assert.Equal(2. * updated["background"].Draws()[3], means[3], 12)
 
 [<Fact>]
 let ``A prior can be an argument, a piped value or a choice between two kinds`` () =

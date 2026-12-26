@@ -115,7 +115,8 @@ var expectedCounts = events.PredictMean(rates);
 
 The graph uses the log mean directly in the log mass and includes the log factorial.
 The mean is the expected count over the supplied exposure. A non-finite exponential
-rejects the position during evaluation.
+rejects the position during evaluation. For a rate of another form, such as a background plus a
+slope times x, see [Fit counts with any rate](#fit-counts-with-any-rate).
 
 ## Fit exact Gaussian processes
 
@@ -262,7 +263,7 @@ let model =
             let! length = parameter "length" (LogNormal(log 4., 0.25))
             let! sd = parameter "sd" (HalfNormal 1.)
             let! trend = approximateGaussianProcess "trend" age basis length (sd * sd)
-            do! observeBinomial "recovered" (BinomialLikelihood.FromLogit(level + trend.Values)) recovered
+            do! observeSuccesses "recovered" (BinomialLikelihood.FromLogit(level + trend.Values)) recovered
             let! _ = deterministic "grid" (trend.At [| 0.; 2.5; 5.; 7.5; 10. |])
             return ()
         }
@@ -548,8 +549,8 @@ let priors =
     }
 ```
 
-`BinomialLikelihood` and `BetaBinomial` describe counts, so they cannot be a prior. That mistake does not compile. To
-give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
+`BinomialLikelihood`, `BetaBinomial` and `PoissonLikelihood` describe counts, so they cannot be a prior. That mistake
+does not compile. To give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
 
 ### Pair the inputs of a distribution
 
@@ -734,13 +735,13 @@ let screening =
         let falseAlarms = (Expr.FromDouble 1. - prevalence) * Expr.FromDouble 0.05
         let positive = prevalence * sensitivity + falseAlarms
         let tests = Response.Binomial(ReadOnlySpan<int>([| 12; 9 |]), ReadOnlySpan<int>([| 80; 60 |]))
-        do! observeBinomial "positives" (BinomialLikelihood.FromProbability positive) tests
+        do! observeSuccesses "positives" (BinomialLikelihood.FromProbability positive) tests
 
         let! middle = parameter "middle" (Normal(2., 1.))
         let! slope = parameter "slope" (LogNormal(0., 0.5))
         let logit = slope * (Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |])) - middle)
         let cured = Response.Binomial(ReadOnlySpan<int>([| 2; 5; 9 |]), 10)
-        do! observeBinomial "cured" (BinomialLikelihood.FromLogit logit) cured
+        do! observeSuccesses "cured" (BinomialLikelihood.FromLogit logit) cured
     }
     |> build
 ```
@@ -798,6 +799,74 @@ row the two models are the same, so the data cannot tell you α + β.
 - If the rate can be very close to 1, replace `1 - rate` with `Functions.Exp(Functions.Log(1 - rate))`, as
   [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
+
+## Fit counts with any rate
+
+Some counts have no known upper limit, such as the calls in an hour. A
+[regression specification](#compile-poisson-regression) computes the logarithm of their expected number from a design
+matrix. If your expected number has another form, pass it as an expression in a `PoissonLikelihood`. Pass its logarithm
+if you have it.
+
+In this example a detector counts a constant background and a signal that grows with the strength of a source. The second
+likelihood gives the logarithm of the expected number of faults in each of three weeks. The first week had two machines
+and the others had four.
+
+```csharp
+var detector = new Model();
+var background = detector.Parameter("background", new HalfNormal(5));
+var gain = detector.Parameter("gain", new HalfNormal(5));
+var expectedEvents = background + gain * Expr.Constant([0, 1, 2, 4]);
+detector.Observe("events", PoissonLikelihood.FromRate(expectedEvents), Response.Poisson([2, 5, 7, 14]));
+detector.Outcome("next", PoissonLikelihood.FromRate(background + gain * 3), count: 1);
+
+var start = detector.Parameter("start", new Normal(0, 1));
+var decline = detector.Parameter("decline", new HalfNormal(1));
+var machines = Expr.Constant([Math.Log(2), Math.Log(4), Math.Log(4)]);
+var logFaults = start - decline * Expr.Constant([0, 1, 2]) + machines;
+detector.Observe("faults", PoissonLikelihood.FromLog(logFaults), Response.Poisson([4, 5, 2]));
+```
+
+```fsharp
+let detector =
+    bayes {
+        let! background = parameter "background" (HalfNormal 5.)
+        let! gain = parameter "gain" (HalfNormal 5.)
+        let expectedEvents = background + gain * Expr.Constant(ReadOnlySpan<float>([| 0.; 1.; 2.; 4. |]))
+        let events = Response.Poisson(ReadOnlySpan<int>([| 2; 5; 7; 14 |]))
+        do! observeCounts "events" (PoissonLikelihood.FromRate expectedEvents) events
+
+        let! start = parameter "start" (Normal(0., 1.))
+        let! decline = parameter "decline" (HalfNormal 1.)
+        let machines = Expr.Constant(ReadOnlySpan<float>([| log 2.; log 4.; log 4. |]))
+        let logFaults = start - decline * Expr.Constant(ReadOnlySpan<float>([| 0.; 1.; 2. |])) + machines
+        let faults = Response.Poisson(ReadOnlySpan<int>([| 4; 5; 2 |]))
+        do! observeCounts "faults" (PoissonLikelihood.FromLog logFaults) faults
+    }
+    |> build
+```
+
+- The rate is the expected count of a row. If the rows cover different times, areas or numbers of machines, multiply the
+  rate by that exposure, or add the logarithm of the exposure to the logarithm of the rate.
+- **Prefer the logarithm.** Every logarithm up to about 709 gives a positive rate, so no position is left out. It also
+  tells rates apart where they are too small for a `double`. A larger logarithm overflows, and a fit rejects the position.
+- `FromRate` uses the logarithm by itself if the expression is a half-normal or log-normal value, `Functions.Exp(x)`,
+  `spec.PredictMean(beta)` of a Poisson regression, or a lookup of their rows. It is then as accurate as `FromLog`.
+- A rate of exactly 0 is possible only if the count is 0, as in a row without exposure. The log probability is then 0.
+  Otherwise it is minus infinity. A fit rejects such a position, and an update gives the draw a weight of zero.
+- If the expression gives a value below 0, there is no such rate. A fit rejects the position, so the posterior is limited
+  to the parameters that give a rate. The rejected steps count as divergences. To avoid them, give each part of a sum a
+  prior on positive values, as the background and the gain have here. An update, `Predict` and `Simulate` throw
+  `ArithmeticException`. A negative constant throws `ArgumentOutOfRangeException` before the name is reserved.
+- The rate or its logarithm has one value for all rows or one per row. A missing count is an error.
+- The variance of a count is its rate. Real counts often vary more, so compare
+  [simulated counts](#predict-means-and-simulate-outcomes) with yours.
+- `Predict` returns the rate. `Simulate` throws `OverflowException` for a rate above 2,147,483,647.
+- The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the Poisson
+  regression with the same logarithm.
+
+`PoissonLikelihood` is a `CountDistribution`, and its data are a `PoissonResponse`. `BinomialLikelihood` and
+`BetaBinomial` are a `SuccessDistribution`. Their data are a `BinomialResponse`, which holds the number of trials of each
+row. A distribution with the other kind of data does not compile.
 
 ## Add up probabilities stored as logarithms
 
