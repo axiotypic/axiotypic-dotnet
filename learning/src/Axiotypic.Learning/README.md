@@ -4,6 +4,7 @@ Fit and score regression models on the CPU with .NET 11. The package uses `Syste
 Numerics. Each feature matrix has shape `[observations, features]` and each observation has one target. The built-in
 regressors require finite values. Leave the intercept to the regressor. Most models take dense tensors.
 [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
+For an outcome with two labels, there is a [baseline classifier](#predict-one-of-two-labels).
 
 It works in trimmed programs and with Native AOT.
 
@@ -217,6 +218,66 @@ overlaps the features raises it for `destination`. `PredictInto` then leaves the
 
 These predictions are extension methods of `IRegressionModel`, so they also work with a model of your own.
 
+## Predict one of two labels
+
+A classifier predicts an outcome such as passed or not passed. The only one so far is a baseline. It gives every row the
+share of training rows with the positive label, whatever the features are. A classifier that learns from the features
+should score better than this.
+
+```csharp
+// Four children. The label is 1 for the child who passed and 0 for the others.
+var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
+double[] passed = [0, 0, 1, 0];
+
+var baseline = Classifiers.PositiveShare().Fit(ages, passed);
+double[] probabilities = baseline.PredictProbabilities(ages); // 0.25 for each child
+double[] logOdds = baseline.PredictLogOdds(ages); // -1.0986 for each child
+double[] labels = baseline.PredictLabels(ages); // 0 for each child
+```
+
+```fsharp
+let ages = column [| 5.; 6.; 7.; 8. |]
+let passed = [| 0.; 0.; 1.; 0. |]
+
+let baseline = Classifiers.PositiveShare().Fit(ages, passed)
+let probabilities = baseline.PredictProbabilities ages // 0.25 for each child
+let logOdds = baseline.PredictLogOdds ages // -1.0986 for each child
+let labels = baseline.PredictLabels ages // 0 for each child
+```
+
+| Method | Result for each row |
+| --- | --- |
+| `PredictLogOdds` | The raw score of the model. It is the natural logarithm of p / (1 − p), where p is the probability below. Here that is ln(1/3). Zero means that both labels are equally likely. |
+| `PredictProbabilities` | The probability of the positive label, from 0 to 1. |
+| `PredictLabels` | The positive label if the probability is above the threshold, and the negative label if it is below. |
+
+Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. The same classifier fits a
+`SparseMatrix<double>`, and its model predicts from either kind of features. Training needs rows with both labels, so
+`Fit` throws `ArgumentException` if all rows have the same one.
+
+**Choose the labels and the threshold.** By default the positive label is 1, the negative label is 0 and the threshold is
+0.5. A probability equal to the threshold gives the positive label. Pass a `LabelRule` to change any of these. A target
+that is neither of the two labels is an error.
+
+```csharp
+var rule = new LabelRule(positiveLabel: 2, negativeLabel: 1, threshold: 0.25, tieIsPositive: false);
+var other = Classifiers.PositiveShare(rule).Fit(ages, [1, 1, 2, 1]);
+double label = other.PredictLabels(ages)[0]; // 1, because 0.25 is not above the threshold
+```
+
+```fsharp
+let rule = LabelRule(positiveLabel = 2., negativeLabel = 1., threshold = 0.25, tieIsPositive = false)
+let other = Classifiers.PositiveShare(rule).Fit(ages, [| 1.; 1.; 2.; 1. |])
+let label = other.PredictLabels(ages)[0] // 1, because 0.25 is not above the threshold
+```
+
+**Write your own classifier.** Derive the plan from `BinaryClassifier<TModel>` and the fitted model from
+`BinaryClassificationModel`. `FitCore` gets 1 for each positive row and 0 for each negative row, whatever the two labels
+are. The model only has to give the log odds. The base class turns them into probabilities and labels. For sparse
+features, implement `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel`.
+
+A classifier cannot follow another step in a pipeline yet, and its model cannot be saved.
+
 ## Validate a plan
 
 ```csharp
@@ -366,6 +427,39 @@ rows. The fit then counts no document with that word, so use a factor of 1 rathe
 **One failed fit stops the run.** A small penalty can need more iterations than the plan allows. A looser tolerance
 makes each fit faster and is often enough for a comparison. In a test on made-up data with 10,000 rows and 100,000
 columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by less than one part in a million.
+
+### Validate a classifier
+
+`CrossValidate` takes a classifier too, with dense or sparse features. `Predictions` then holds the probability of the
+positive label for each held-out row. This outcome has three positive rows in six. Each row is held out alone, so the
+other five hold two or three positive rows.
+
+```csharp
+double[] outcomes = [1, 0, 0, 1, 0, 1];
+var byRow = Validation.CrossValidate(Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options);
+double heldOut = byRow.Predictions[0]; // 0.4, which is 2 of 5
+double probabilityError = byRow.PooledScore; // 0.6
+```
+
+```fsharp
+let outcomes = [| 1.; 0.; 0.; 1.; 0.; 1. |]
+let byRow = Validation.CrossValidate(Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options)
+let heldOut = byRow.Predictions[0] // 0.4, which is 2 of 5
+let probabilityError = byRow.PooledScore // 0.6
+```
+
+**Score.** A metric gets the probabilities as its predictions. As its targets it gets 1 for the positive label and 0 for
+the negative label, whatever the two labels are. Without a metric, the score is the root mean square of the differences.
+A constant probability of 0.5 scores 0.5, and a perfect classifier scores 0. The square of this score is known as the
+Brier score.
+
+**Every fold needs both labels.** If the training rows of a fold have one label only, the call throws `ArgumentException`
+before it fits anything, and the message gives the number of the fold. This can happen if one label is rare. Use
+`Splits.StratifiedKFold(folds, outcomes)` to spread the rows of each label over the folds.
+
+**Name the cancellation token** if you pass it without options: `cancellationToken: token` in C# and
+`cancellationToken = token` in F#. In F# 11, a function that passes its own `plan` on to `CrossValidate` needs a type for
+it, such as `(plan: IBinaryClassifier<_>)`.
 
 ## Save and load a pipeline
 

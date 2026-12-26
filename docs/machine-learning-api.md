@@ -121,12 +121,54 @@ input type at compile time where possible. Check dimensionality and names before
   Use `OperationCanceledException` on cancellation. Record solver, tolerance, iterations, stopping
   reason and warnings. A failed fit cannot silently produce a usable predictor. Provide a separate
   diagnostic result for iterative runs whose best iterate may still be worth inspecting.
-* **Task capabilities.** A classifier exposes labels and class order. Raw scores, calibrated probabilities, intervals,
-  marginal distributions and joint draws are opt-in capabilities. Distinguish a logit from a probability. For binary
-  classification record the positive label, threshold and tie rule. A clustering result can expose assignments alone.
+* **Task capabilities.** A classifier exposes labels and class order. Intervals, marginal distributions and joint draws
+  are opt-in capabilities. So are the raw scores and probabilities of a model with more than two classes. A
+  [classifier for two labels](#classifiers-for-two-labels) always gives both. Distinguish a logit from a probability. A
+  clustering result can expose assignments alone.
 * **Weights.** Introduce explicit sample weights when the estimator and all relevant steps
   support them. Specify loss normalization, finite nonnegative weights and positive total weight.
   Reject unsupported weighted fits. Preserve group IDs, offsets, trial counts and exposure separately.
+
+### Classifiers for two labels
+
+A classifier for two labels has contracts of its own. A model with more classes needs one probability per class for each
+row, so it cannot share them.
+
+```csharp
+public interface IBinaryClassifier<out TModel> where TModel : IBinaryClassificationModel
+{
+    bool AcceptsMissingFeatures => false;
+    LabelRule LabelRule { get; }
+    TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
+               CancellationToken cancellationToken = default);
+}
+
+public interface IBinaryClassificationModel
+{
+    bool AcceptsMissingFeatures => false;
+    int FeatureCount { get; }
+    LabelRule LabelRule { get; }
+    double[] PredictLogOdds(Tensor<double> features);
+    double[] PredictProbabilities(Tensor<double> features);
+    double[] PredictLabels(Tensor<double> features);
+    // Each method also has a form that writes to a span, such as PredictProbabilitiesInto.
+}
+```
+
+* **Labels.** They are two different finite doubles, 1 and 0 by default. `LabelRule` holds both, says which one is
+  positive, and gives the threshold and what happens at a tie. The plan and the fitted model expose the same rule.
+* **Raw score.** It is always the log odds of the positive label, so a score has one meaning for every classifier. It can
+  be infinite, because a tree can give a probability of exactly 0 or 1. A model whose score is something else, such as
+  the distance to a boundary, needs a step that turns its score into a probability before it can use these contracts.
+* **Sparse features.** `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel` have the same members with
+  a `SparseMatrix<double>` in place of the tensor. One classifier can implement both contracts, and so can its model.
+* **One label.** A fit refuses training rows that all have the same label. `CrossValidate` checks every fold before the
+  first fit and names the fold.
+* **Validation.** `CrossValidate` returns held-out probabilities. Metrics get 1 and 0 as targets, whatever the labels are,
+  so a `RegressionMetric` can score a classifier.
+* **Overloads.** `CrossValidate` has optional parameters for a classifier but not for a regressor. If an F# 11 function
+  passes on a plan without a type, the compiler prefers an overload that leaves no parameter out, so most such functions
+  still get the one for a regressor.
 
 ### Numerical choices that change the answer
 

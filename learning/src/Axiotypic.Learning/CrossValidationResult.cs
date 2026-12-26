@@ -36,6 +36,7 @@ public class CrossValidationResult
     /// <summary>
     /// Gets one held-out prediction per observation, in source order, or NaN for a row that was only trained on.
     /// </summary>
+    /// <remarks>For a classifier, each one is the probability of the positive label.</remarks>
     public IReadOnlyList<double> Predictions { get; }
 
     /// <summary>Gets the score on each held-out partition in fold order.</summary>

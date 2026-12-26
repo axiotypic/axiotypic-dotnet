@@ -7,7 +7,7 @@ using System.Runtime.ExceptionServices;
 
 namespace Axiotypic.Learning;
 
-/// <summary>Evaluates a regressor by fitting it afresh on each training partition.</summary>
+/// <summary>Evaluates a regressor or a classifier by fitting it afresh on each training partition.</summary>
 public static partial class Validation
 {
     /// <summary>Fits and tests a plan on each fold of a split, and scores it with root mean squared error.</summary>
@@ -109,25 +109,27 @@ public static partial class Validation
 
         (TModel, double[]) FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
         {
-            var model = plan.Fit(SelectRows(trainRows), trainTargets, fitOptions, cancellationToken);
+            var model = plan.Fit(SelectRows(features, columns, trainRows, cancellationToken), trainTargets, fitOptions,
+                cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var estimates = new double[testRows.Length];
-            model.PredictInto(SelectRows(testRows).AsReadOnlyTensorSpan(), estimates);
+            model.PredictInto(SelectRows(features, columns, testRows, cancellationToken).AsReadOnlyTensorSpan(), estimates);
             return (model, estimates);
         }
+    }
 
-        Tensor<double> SelectRows(int[] selected)
+    private static Tensor<double> SelectRows(Tensor<double> features, int columns, int[] selected,
+        CancellationToken cancellationToken)
+    {
+        var source = features.AsReadOnlyTensorSpan();
+        var copy = new double[checked(selected.Length * columns)];
+        for (var i = 0; i < selected.Length; i++)
         {
-            var source = features.AsReadOnlyTensorSpan();
-            var copy = new double[checked(selected.Length * columns)];
-            for (var i = 0; i < selected.Length; i++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                DenseData.CopyRow(source, selected[i], copy.AsSpan(i * columns, columns));
-            }
-
-            return Tensor.Create(copy, [selected.Length, columns]);
+            cancellationToken.ThrowIfCancellationRequested();
+            DenseData.CopyRow(source, selected[i], copy.AsSpan(i * columns, columns));
         }
+
+        return Tensor.Create(copy, [selected.Length, columns]);
     }
 
     // Fits to the training rows and returns one prediction for each test row. Both sets of rows are in source order.
@@ -136,7 +138,8 @@ public static partial class Validation
 
     // Runs the folds on data that are already checked. Every kind of features follows the same rules here.
     private static CrossValidationResult Run<TModel>(int rows, double[] targets, ValidationSplit split, RegressionMetric metric,
-        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, CancellationToken cancellationToken)
+        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, CancellationToken cancellationToken,
+        Action<int[]>? checkAssignments = null)
     {
         if (split.RowCount is { } expected && expected != rows)
         {
@@ -151,6 +154,7 @@ public static partial class Validation
 
         var seed = run.Seed!.Value;
         var assignments = split.Assign(rows, seed);
+        checkAssignments?.Invoke(assignments);
         var heldOutCounts = FoldAssignment.CountHeldOut(assignments, split.Folds);
         var predictions = new double[rows];
         Array.Fill(predictions, double.NaN);
