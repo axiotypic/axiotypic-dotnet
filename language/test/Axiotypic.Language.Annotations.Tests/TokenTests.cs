@@ -20,8 +20,8 @@ public class TokenTests
     [InlineData("6\t.\t.\tPUNCT\t.\t_\t4\tpunct\t_\t_")]
     public void Parse(string value)
     {
-        var token = Word.Parse(value, CultureInfo.InvariantCulture);
-        Assert.NotNull(token);
+        var token = Token.ParseInvariant(value);
+        Assert.Equal(Assert.Single(token.Words).Form, token.Text);
     }
 
     [Fact]
@@ -113,6 +113,8 @@ public class TokenTests
 
     [Theory]
     [InlineData("_", "SpaceAfter=No", "SpaceAfter=No")]
+    [InlineData("Gloss=old|Lang=en", "Lang=de|Gloss=new", "Lang=de|Gloss=new")]
+    [InlineData("A=1|B|C=3", "D|B=2", "D|B=2|A=1|C=3")]
     [InlineData("Lang=it", "", "Lang=it")]
     [InlineData("SpaceAfter=Yes|Lang=it", "SpaceAfter=No|CorrectForm=,", "SpaceAfter=No|CorrectForm=,|Lang=it")]
     public void SingleRowUsesTokenAttributesFirstAndKeepsOtherWordAttributes(

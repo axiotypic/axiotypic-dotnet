@@ -126,4 +126,28 @@ internal ref struct ConlluWriter(Span<char> destination)
     {
         return items.Count > 0 ? TryWriteItems(items, '|') : TryWrite('_');
     }
+
+    // A token and its only word share one MISC field. Token attributes take precedence.
+    public bool TryWriteAttributes(ReadOnlyAttributeValueCollection word, ReadOnlyAttributeValueCollection? token)
+    {
+        if (token is null || token.Count == 0 || ReferenceEquals(token, word))
+        {
+            return TryWriteField(word);
+        }
+
+        if (!TryWriteField(token))
+        {
+            return false;
+        }
+
+        foreach (var attribute in word)
+        {
+            if (!token.ContainsKey(attribute.Name) && !(TryWrite('|') && TryWrite(attribute)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

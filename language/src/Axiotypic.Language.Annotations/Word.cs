@@ -231,6 +231,14 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
+        return TryFormatRow(destination, out charsWritten, null);
+    }
+
+    internal bool TryFormatRow(
+        Span<char> destination,
+        out int charsWritten,
+        ReadOnlyAttributeValueCollection? tokenAttributes)
+    {
         charsWritten = 0;
 
         if (HeadIndex < 0)
@@ -256,7 +264,7 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             && writer.TryWrite('\t')
             && writer.TryWriteField(Relation)
             && writer.TryWrite("\t_\t") // DEPS
-            && writer.TryWriteField(Attributes)))
+            && writer.TryWriteAttributes(Attributes, tokenAttributes)))
         {
             return false;
         }
