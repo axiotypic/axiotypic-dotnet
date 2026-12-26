@@ -205,13 +205,13 @@ public sealed class AdaptiveIntegrationTests
     public void APanelTooNarrowToSplitDoesNotStopTheOthers()
     {
         // The panel beside the singularity ends too narrow to split. Its error is within this tolerance, but not within
-        // the smaller one.
+        // the smaller one, which even extrapolation cannot reach.
         static double Singular(double x) => Math.Pow(x - 1, -0.3);
         var options = new IntegrationOptions { AbsoluteTolerance = 1.172e-10, RelativeTolerance = 0 };
         var result = Integrate.GaussKronrod(Singular, 1, 2, options);
         Assert.True(result.Converged, result.ToString());
         Assert.Equal(1 / 0.7, result.Value, 1.172e-10);
-        var strict = Integrate.GaussKronrod(Singular, 1, 2, options with { AbsoluteTolerance = 1e-11 });
+        var strict = Integrate.GaussKronrod(Singular, 1, 2, options with { AbsoluteTolerance = 1e-16 });
         Assert.Equal(IntegrationStatus.RoundoffLimit, strict.Status);
         Assert.Equal(1 / 0.7, strict.Value, strict.EstimatedAbsoluteError);
         // More splits cannot help once the error of that panel alone is over the tolerance.
