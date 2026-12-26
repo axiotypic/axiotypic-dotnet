@@ -58,11 +58,11 @@ Each distribution has one constructor. Each `DistributionInput` is a number or a
 order. A number becomes a constant in the graph. An expression keeps its model and element names.
 
 ```csharp
-var model = new Model();
-var scale = model.Parameter("scale", new HalfNormal(1));
-var mu = model.Parameter("mu", new Normal(0, scale));
-var shape = model.Parameter("shape", new LogNormal(mu, 0.5));
-var rate = model.Parameter("rate", new Beta(shape, 8));
+var priorModel = new Model();
+var scale = priorModel.Parameter("scale", new HalfNormal(1));
+var mu = priorModel.Parameter("mu", new Normal(0, scale));
+var shape = priorModel.Parameter("shape", new LogNormal(mu, 0.5));
+var rate = priorModel.Parameter("rate", new Beta(shape, 8));
 ```
 
 The distribution checks the arguments. For example, `new Beta(shape, double.NaN)` throws

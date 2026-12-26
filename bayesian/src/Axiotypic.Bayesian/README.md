@@ -250,7 +250,8 @@ let model =
     build (
         bayes {
             let! level = parameter "level" (Normal(0., 1.5))
-            let! length = parameter "length" (LogNormal(log 4., 0.25))
+            let logLength = log 4.
+            let! length = parameter "length" (LogNormal(logLength, 0.25))
             let! sd = parameter "sd" (HalfNormal 1.)
             let! trend = approximateGaussianProcess "trend" age basis length (sd * sd)
             do! observeSuccesses "recovered" (Binomial(Functions.Logistic(level + trend.Values))) recovered

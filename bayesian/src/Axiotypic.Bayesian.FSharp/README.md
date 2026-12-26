@@ -156,7 +156,8 @@ open Axiotypic.Numerics.GaussianProcesses
 let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
 let curve =
     bayes {
-        let! length = parameter "length" (LogNormal(log 4., 0.25))
+        let logLength = log 4.
+        let! length = parameter "length" (LogNormal(logLength, 0.25))
         let! sd = parameter "sd" (HalfNormal 1.)
         let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
         do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]
