@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
@@ -87,6 +88,107 @@ internal static class CompensatedLanes
         }
 
         return j;
+    }
+
+    /// <summary>Gets Σᵢ xᵢ yᵢ with a rounding error that does not grow with the length.</summary>
+    /// <remarks>
+    /// A plain sum rounds after each term. If a long column repeats a value, every rounding can go the same way, and
+    /// the error then grows with the number of rows. Here each step first adds up at most eight products in pairs, which
+    /// hardly rounds if they are equal. Only the total carries its rounding error. The last bits can depend on the vector
+    /// width. A result near the largest double can be NaN, so callers that accept such inputs must retry a nonfinite
+    /// result another way.
+    /// </remarks>
+    public static double Dot(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        double sum = 0, correction = 0;
+        var done = Vector512.IsHardwareAccelerated ? AddProducts<Vector512<double>, Lanes512>(x, y, out sum, out correction)
+            : Vector256.IsHardwareAccelerated ? AddProducts<Vector256<double>, Lanes256>(x, y, out sum, out correction)
+            : Vector128.IsHardwareAccelerated ? AddProducts<Vector128<double>, Lanes128>(x, y, out sum, out correction)
+            : 0;
+        for (; done <= x.Length - 8; done += 8)
+        {
+            Compensate(MultiplyFour(x, y, done) + MultiplyFour(x, y, done + 4));
+        }
+
+        var rest = 0.0;
+        if (done <= x.Length - 4)
+        {
+            rest = MultiplyFour(x, y, done);
+            done += 4;
+        }
+
+        for (; done < x.Length; done++)
+        {
+            rest += x[done] * y[done];
+        }
+
+        Compensate(rest);
+        return sum + correction;
+
+        void Compensate(double value)
+        {
+            var next = sum + value;
+            correction += FloatingPointSummation<double>.RoundingError(sum, value, next);
+            sum = next;
+        }
+
+        static double MultiplyFour(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int i) =>
+            x[i] * y[i] + x[i + 1] * y[i + 1] + (x[i + 2] * y[i + 2] + x[i + 3] * y[i + 3]);
+    }
+
+    // Adds the products that fill whole vectors, and returns how many there are.
+    private static int AddProducts<TVector, TLanes>(ReadOnlySpan<double> x, ReadOnlySpan<double> y, out double sum,
+        out double correction)
+        where TVector : struct where TLanes : IDoubleLanes<TVector>
+    {
+        var count = TLanes.Count;
+        if (x.Length < count)
+        {
+            sum = correction = 0;
+            return 0;
+        }
+
+        TVector sums = TLanes.Zero, corrections = TLanes.Zero;
+        var i = 0;
+        // A slice of a known length lets the JIT leave out the bounds checks.
+        for (; i <= x.Length - 8 * count; i += 8 * count)
+        {
+            var left = x.Slice(i, 8 * count);
+            var right = y.Slice(i, 8 * count);
+            Add<TVector, TLanes>(ref sums, ref corrections,
+                TLanes.Add(MultiplyFour(left, right, 0), MultiplyFour(left, right, 4 * count)));
+        }
+
+        // At most seven vectors are left.
+        var rest = TLanes.Zero;
+        if (i <= x.Length - 4 * count)
+        {
+            rest = MultiplyFour(x.Slice(i, 4 * count), y.Slice(i, 4 * count), 0);
+            i += 4 * count;
+        }
+
+        for (; i <= x.Length - count; i += count)
+        {
+            rest = TLanes.Add(rest, Multiply(x.Slice(i, count), y.Slice(i, count), 0));
+        }
+
+        Add<TVector, TLanes>(ref sums, ref corrections, rest);
+        sum = TLanes.Sum(sums);
+        correction = TLanes.Sum(corrections);
+        return i;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static TVector Multiply(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int offset) =>
+            TLanes.Multiply(TLanes.Load(x[offset..]), TLanes.Load(y[offset..]));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static TVector MultiplyFour(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int offset)
+        {
+            var count = TLanes.Count;
+            return TLanes.Add(
+                TLanes.Add(Multiply(x, y, offset), Multiply(x, y, offset + count)),
+                TLanes.Add(Multiply(x, y, offset + 2 * count), Multiply(x, y, offset + 3 * count)));
+        }
     }
 
     // Twice the smallest normal double. A computed product at least this large comes from an exact

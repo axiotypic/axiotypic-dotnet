@@ -130,8 +130,9 @@ public sealed class MixedRestrictionReferenceTests
         // The coefficients of the arms are about 7e15, where neighboring doubles differ by one. That is close to the
         // residual standard deviation, so rounding moves the fitted values by about as much as the errors do. The schools
         // differ by more here, because rounding could otherwise make their variance zero.
-        double[] scores = [.. WithTrend(4e6).Select((score, row) => score + (s_schools[row] % 2 == 0 ? -1 : 1))];
+        double[] scores = [.. WithTrend(4e6).Select((score, row) => score + (s_schools[row] % 2 == 0 ? -2 : 2))];
         var fit = Fit(scores, 1.75e9, 1);
+        Assert.False(fit.IsSingular);
         if (reload)
         {
             using var stream = new MemoryStream();
