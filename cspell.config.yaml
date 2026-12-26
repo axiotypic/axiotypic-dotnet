@@ -89,6 +89,7 @@ words:
   - biserial
   - bitgen
   - bitstream
+  - bivariate
   - blas
   - blazor
   - bluestein
@@ -161,6 +162,7 @@ words:
   - erfinv
   - estimability
   - estimand
+  - estimands
   - exchangeability
   - expit
   - expon
@@ -232,6 +234,7 @@ words:
   - inlines
   - inspectable
   - interp
+  - interpolant
   - interpolants
   - interpolators
   - interquartile
@@ -275,6 +278,7 @@ words:
   - lmer
   - lmtest
   - loadtxt
+  - lockfiles
   - logaddexp
   - logdet
   - loggamma
@@ -307,6 +311,7 @@ words:
   - minqa
   - misalign
   - misra
+  - missingness
   - Modrák
   - momiq
   - monic
@@ -340,6 +345,8 @@ words:
   - nonempty
   - nonfinite
   - nonlinear
+  - nonmissing
+  - nonmonotone
   - nonnegative
   - nonpositive
   - nonsingular
@@ -380,6 +387,8 @@ words:
   - Potra
   - precomposed
   - PreliZ
+  - prespecified
+  - prespecify
   - printfn
   - Pryce
   - pscustomobject
@@ -401,6 +410,7 @@ words:
   - rasterizes
   - rasterizing
   - rcond
+  - recentered
   - recentering
   - reff
   - refreshable
