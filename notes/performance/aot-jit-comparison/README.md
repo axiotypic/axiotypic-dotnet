@@ -52,8 +52,8 @@ The last column divides default AOT time by published JIT time.
 | Logistic NUTS | 10.1950 | 10.2623 | 25.7294 | 23.8993 | 11.3109 | 2.51× |
 | Linear regression | 0.4251 | 0.4498 | 1.6303 | 1.6062 | 0.6059 | 3.62× |
 | Logistic regression | 0.7811 | 0.7811 | 1.2545 | 1.2427 | 0.8579 | 1.61× |
-| GP conditioning | 0.1578 | 0.1604 | 0.2230 | 0.2223 | 0.1684 | 1.39× |
-| Log density and gradient | 0.0713 | 0.0742 | 0.2268 | 0.2157 | 0.0822 | 3.05× |
+| GP conditioning | 0.1578 | 0.1604 | 0.2230 | 0.2223 | 0.1685 | 1.39× |
+| Log density and gradient | 0.0714 | 0.0742 | 0.2268 | 0.2157 | 0.0822 | 3.05× |
 
 A repeat in a different order gave the same ranking for published JIT, default AOT and CPU-targeted AOT. The repeated
 gradient took 79.5 µs with JIT and 80 µs with CPU-targeted AOT. Treat a gap that small as inconclusive. For these three
@@ -85,7 +85,7 @@ The referenced projects also follow the build configuration.
 | Hierarchical NUTS | 119.6247 | 12.7414 | 9.39× |
 | Logistic NUTS | 29.1769 | 10.1210 | 2.88× |
 | Linear regression | 4.2005 | 0.4351 | 9.65× |
-| Logistic regression | 9.8591 | 0.7894 | 12.49× |
+| Logistic regression | 9.8591 | 0.7895 | 12.49× |
 | GP conditioning | 0.6967 | 0.1585 | 4.40× |
 | Log density and gradient | 0.1831 | 0.0737 | 2.48× |
 
