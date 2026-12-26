@@ -26,7 +26,7 @@ public sealed class DistributionReferenceTests
 
         foreach (var point in Points(name))
         {
-            var limit = Limit(distribution, point.SmallerTail) + Condition(point);
+            var limit = Limit(distribution, point.SmallerTail) + Condition(distribution, point);
 
             AssertClose(point.Lower, distribution.CumulativeProbability(point.Argument), limit, $"{point}, lower");
             AssertClose(point.Upper, distribution.UpperProbability(point.Argument), limit, $"{point}, upper");
@@ -41,8 +41,39 @@ public sealed class DistributionReferenceTests
 
         foreach (var point in Points(name))
         {
-            var limit = Limit(distribution, point.SmallerTail) + Condition(point);
+            var limit = Limit(distribution, point.SmallerTail) + Condition(distribution, point);
             AssertClose(point.Density, distribution.Density(point.Argument), limit, $"{point}, density");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void LogDensity_MatchesTheReference(string name)
+    {
+        var distribution = Create(name);
+
+        foreach (var point in Points(name))
+        {
+            // A relative error in the density is an absolute one in its logarithm, which has its own rounding too.
+            var limit = Limit(distribution, point.SmallerTail) + Condition(distribution, point);
+            AssertLogClose(point.LogDensity, distribution.LogDensity(point.Argument), limit, $"{point}");
+        }
+
+        foreach (var entry in ReferenceFile.Find(s_distributions, name).GetProperty("far").EnumerateArray())
+        {
+            // Near zero the logarithm of the argument can cancel, and it has its own rounding.
+            var argument = entry.GetProperty("argument").GetDouble();
+            var limit = 64.0 + (4.0 * Math.Abs(Math.Log(Math.Abs(argument))));
+            AssertLogClose(
+                entry.GetProperty("logDensity").GetDouble(), distribution.LogDensity(argument), limit, $"{argument:R}");
+        }
+
+        static void AssertLogClose(double expected, double actual, double steps, string what)
+        {
+            var limit = (steps + (8.0 * Math.Abs(expected))) * Step;
+            Assert.True(
+                Math.Abs(actual - expected) <= limit,
+                $"{what}: expected a log density of {expected:R}, got {actual:R}, and the limit is {limit:E1}.");
         }
     }
 
@@ -105,22 +136,28 @@ public sealed class DistributionReferenceTests
 
     /// <summary>
     /// Gets the steps of rounding to allow. The exponent of a small probability carries its own rounding, which grows
-    /// with its logarithm. Below one degree of freedom, a tail of a few hundredths can be one less the other tail,
+    /// with its logarithm. Below one degree of freedom, or a shape of a half, a tail of a few hundredths can be one less the other tail,
     /// which loses a digit or two.
     /// </summary>
     private static double Limit(ContinuousDistribution distribution, double probability)
     {
         var isSubtracted = distribution is ChiSquaredDistribution { DegreesOfFreedom: < 1.0 }
             or FDistribution { NumeratorDegreesOfFreedom: < 1.0 }
-            or FDistribution { DenominatorDegreesOfFreedom: < 1.0 };
+            or FDistribution { DenominatorDegreesOfFreedom: < 1.0 }
+            or GammaDistribution { Shape: < 0.5 }
+            or BetaDistribution { Alpha: < 0.5 }
+            or BetaDistribution { Beta: < 0.5 };
 
         return (isSubtracted ? 200.0 : 64.0) + (4.0 * Math.Abs(Math.Log(probability)));
     }
 
     /// <summary>Gets how many times a relative change in the argument is magnified in the smaller tail.</summary>
-    private static double Condition(Point point)
+    private static double Condition(ContinuousDistribution distribution, Point point)
     {
-        return 2.0 * Math.Abs(point.Argument) * point.Density / point.SmallerTail;
+        // The distance from a location has its own rounding.
+        var location = distribution is StudentTDistribution t ? t.Location : 0.0;
+        var size = Math.Max(Math.Abs(point.Argument), Math.Abs(point.Argument - location));
+        return 2.0 * size * point.Density / point.SmallerTail;
     }
 
     private static void AssertClose(double expected, double actual, double steps, string what)
@@ -137,6 +174,7 @@ public sealed class DistributionReferenceTests
         return ReferenceFile.Find(s_distributions, name).GetProperty("points").EnumerateArray().Select(p => new Point(
             p.GetProperty("argument").GetDouble(),
             p.GetProperty("density").GetDouble(),
+            p.GetProperty("logDensity").GetDouble(),
             p.GetProperty("lower").GetDouble(),
             p.GetProperty("upper").GetDouble()));
     }
@@ -153,11 +191,18 @@ public sealed class DistributionReferenceTests
             "Normal" => NormalDistribution.Standard,
             "ChiSquared" => new ChiSquaredDistribution(parameters[0]),
             "StudentT" => new StudentTDistribution(parameters[0]),
-            _ => new FDistribution(parameters[0], parameters[1]),
+            "MovedStudentT" => new StudentTDistribution(parameters[0], parameters[1], parameters[2]),
+            "HalfStudentT" => new HalfStudentTDistribution(parameters[0], parameters[1]),
+            "HalfNormal" => new HalfNormalDistribution(parameters[0]),
+            "Exponential" => new ExponentialDistribution(parameters[0]),
+            "Gamma" => new GammaDistribution(parameters[0], parameters[1]),
+            "Beta" => new BetaDistribution(parameters[0], parameters[1]),
+            "F" => new FDistribution(parameters[0], parameters[1]),
+            _ => throw new ArgumentException($"There is no distribution for {name}.", nameof(name)),
         };
     }
 
-    private sealed record Point(double Argument, double Density, double Lower, double Upper)
+    private sealed record Point(double Argument, double Density, double LogDensity, double Lower, double Upper)
     {
         public double SmallerTail => Math.Min(Lower, Upper);
     }

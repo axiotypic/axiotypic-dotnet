@@ -31,8 +31,35 @@ let ``a log-normal distribution comes from a mean and a spread, or from a range`
     Assert.Equal(sqrt (80. * 150.), demand.Quantile 0.5, 1e-11)
 
 [<Fact>]
-let ``both distributions can be used through their base type`` () =
-    let inputs: ContinuousDistribution list = [ TriangularDistribution(0., 1., 2.); LogNormalDistribution(0., 1.) ]
+let ``a prior can be checked before a model uses it`` () =
+    let prior = BetaDistribution(alpha = 2., beta = 8.)
+    let struct (low, high) = prior.GetInterval 0.9
+    Assert.Equal(0.041, low, 5e-4)
+    Assert.Equal(0.429, high, 5e-4)
+    Assert.Equal(0.180, prior.Quantile 0.5, 5e-4)
+    Assert.Equal(0.020, prior.UpperProbability 0.5, 5e-4)
+
+[<Fact>]
+let ``small probabilities and densities keep their digits`` () =
+    let normal = NormalDistribution.Standard
+    Assert.Equal(0., normal.Density 40.)
+    Assert.Equal(-800.9189385332047, normal.LogDensity 40., 1e-12)
+    Assert.Equal(1.1285122074235991e-19, normal.ProbabilityBetween(9., 10.), 1e-33)
+
+[<Fact>]
+let ``every distribution can be used through its base type`` () =
+    let inputs: ContinuousDistribution list =
+        [
+            TriangularDistribution(0., 1., 2.)
+            LogNormalDistribution(0., 1.)
+            NormalDistribution(1., 2.)
+            StudentTDistribution(degreesOfFreedom = 3., location = 1., scale = 2.)
+            ExponentialDistribution(rate = log 2.)
+            GammaDistribution(shape = 1., rate = log 2.)
+            HalfStudentTDistribution(degreesOfFreedom = 1., scale = 1.)
+            HalfNormalDistribution(scale = 1. / NormalDistribution.Standard.Quantile 0.75)
+        ]
 
     for input in inputs do
-        Assert.Equal(1., input.Quantile 0.5)
+        Assert.Equal(1., input.Quantile 0.5, 1e-14)
+        Assert.Equal(0.5, input.ProbabilityBetween(input.Minimum, 1.), 1e-14)

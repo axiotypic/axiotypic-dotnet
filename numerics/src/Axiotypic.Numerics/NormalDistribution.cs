@@ -38,9 +38,22 @@ public sealed class NormalDistribution : ContinuousDistribution
     /// <inheritdoc/>
     public override double StandardDeviation { get; }
 
+    /// <inheritdoc/>
+    public override double Minimum => double.NegativeInfinity;
+
+    /// <inheritdoc/>
+    public override double Maximum => double.PositiveInfinity;
+
     private protected override double GetDensity(double x)
     {
         return NormalFunctions.Density(Standardize(x), StandardDeviation);
+    }
+
+    private protected override double GetLogDensity(double x)
+    {
+        // Halve first, because the square can overflow when half of it does not.
+        var z = Standardize(x);
+        return (-0.5 * z * z) - NormalFunctions.LogSqrtTwoPi - Math.Log(StandardDeviation);
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)

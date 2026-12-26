@@ -787,8 +787,9 @@ frozen blocks, global norm clipping, per-step learning rates and independent cop
 
 ## Distributions
 
-`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution`, `FDistribution`, `TriangularDistribution` and
-`LogNormalDistribution` calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
+`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` serve tests and confidence
+intervals. [More distributions](#uncertain-amounts) describe amounts, shares and spreads that are not known. All of them
+calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -797,6 +798,10 @@ frozen blocks, global norm clipping, per-step learning rates and independent cop
 | `UpperProbability(x)` | `sf` | The probability of a value above `x` |
 | `Quantile(p)` | `ppf` | The value with probability `p` below it |
 | `UpperQuantile(p)` | `isf` | The value with probability `p` above it |
+| `LogDensity(x)` | `logpdf` | The natural logarithm of the density at `x` |
+| `ProbabilityBetween(a, b)` | | The probability of a value from `a` to `b` |
+| `GetInterval(level)` | `interval` | The range that holds a value with probability `level`, with the same probability on each side |
+| `Minimum`, `Maximum` | `support` | The limits of the values, which can be infinite |
 
 ```csharp
 var t = new StudentTDistribution(degreesOfFreedom: 24);
@@ -814,14 +819,44 @@ Compared with exact values, the largest relative error found for the normal dist
 it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It reaches 6e-13 for a probability of
 1e-300 or less than one degree of freedom. These checks go up to a million degrees of freedom, or 1e9 for t.
 
+Two methods keep digits that a short calculation with the others loses. Both of these are zero when `Density` or a
+difference of two cumulative probabilities gives the answer.
+
+```csharp
+var normal = NormalDistribution.Standard;
+var far = normal.LogDensity(40);               // -800.9, where the density is too small for a double.
+var small = normal.ProbabilityBetween(9, 10);  // 1.13e-19
+```
+
+```fsharp
+let normal = NormalDistribution.Standard
+let far = normal.LogDensity 40.                // -800.9, where the density is too small for a double.
+let small = normal.ProbabilityBetween(9., 10.) // 1.13e-19
+```
+
 ### Uncertain amounts
 
-Two distributions describe an amount that is not known yet, such as next year's cost.
+These distributions describe an amount that is not known yet, such as next year's cost, or what you believe about a
+number before you see the data.
 
 | Distribution | Use it for | Parameters |
 | --- | --- | --- |
 | `TriangularDistribution` | A low, a likely and a high estimate | `low`, `mode` and `high`, in rising order. The mode is the most likely value |
+| `NormalDistribution` | A value that is as likely to be above its mean as below it, and seldom far from it | `mean` and `standardDeviation` |
+| `StudentTDistribution` | The same, if values far from the center are more likely | `degreesOfFreedom`, and `location` and `scale`, which are 0 and 1 if you leave them out |
 | `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
+| `GammaDistribution` | A positive amount that is less likely to be far above its median, such as a waiting time | `shape` and `rate`. The mean is the shape over the rate |
+| `ExponentialDistribution` | The time until the next event, if events come at a constant average rate | `rate`, which is one over the mean |
+| `BetaDistribution` | A share or a probability, between 0 and 1 | `alpha` and `beta`. The mean is `alpha` over their sum |
+| `HalfNormalDistribution` | A spread or another size that is zero or more | `scale`. The size is below about twice the scale in 95% of cases |
+| `HalfStudentTDistribution` | The same, if large sizes are more likely. With one degree of freedom it is the half-Cauchy distribution | `degreesOfFreedom` and `scale` |
+
+The shapes of the gamma and beta distributions can be from 0.005 to 5e14. SciPy takes a scale for the gamma and
+exponential distributions, which is one over the rate. The scale of a t distribution is not its standard deviation.
+
+At a limit the density can be infinite. For a gamma distribution the density at 0 is infinite for a shape below 1, the
+rate for a shape of 1, and otherwise 0. For a beta distribution it is the same with `alpha`, and is `beta` for an `alpha`
+of 1. At 1 the two shapes swap.
 
 ```csharp
 var cost = new TriangularDistribution(low: 80, mode: 100, high: 150);
@@ -838,6 +873,25 @@ let overBudget = cost.UpperProbability 120. // 0.257
 let ninetieth = cost.Quantile 0.9           // 131.3
 let costs = cost.Sample(10_000, Philox(seed = 42))
 ```
+
+You can look at a prior before you use it in a model. Here `Beta(2, 8)` is the prior for the rate of an event:
+
+```csharp
+var prior = new BetaDistribution(alpha: 2, beta: 8);
+var (low, high) = prior.GetInterval(0.9);     // 0.041 and 0.429
+var median = prior.Quantile(0.5);             // 0.180
+var overHalf = prior.UpperProbability(0.5);   // 0.020
+```
+
+```fsharp
+let prior = BetaDistribution(alpha = 2., beta = 8.)
+let struct (low, high) = prior.GetInterval 0.9 // 0.041 and 0.429
+let median = prior.Quantile 0.5                // 0.180
+let overHalf = prior.UpperProbability 0.5      // 0.020
+```
+
+`Sample` applies `Quantile` to a uniform draw. The distributions in `Axiotypic.Bayesian` can draw in another way, so the
+same seed gives other values there.
 
 No value of a triangular distribution is below `low` or above `high`. If the estimates are values that the amount can
 pass, such as the limits of a 90% range, it understates the risk. The mode can equal either limit. The limits must be
@@ -878,6 +932,12 @@ next to 1 can give a wrong probability or density. The search covered probabilit
 
 A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
 largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.
+
+For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search
+compared about 50,000 random cases with exact values. The shapes and degrees of freedom were up to 100,000. No
+probability or density had a relative error above 1e-12. None was above 2e-13 for probabilities from 1e-8 and at least one
+degree of freedom or a shape of a half. The largest errors come from the product of the value and the rate, or its ratio
+to the scale. The rounding of either is like a change in the last digit of the value.
 
 ### Priors for correlation matrices
 

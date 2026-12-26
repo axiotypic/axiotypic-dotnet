@@ -15,6 +15,12 @@ namespace Axiotypic.Numerics;
 /// </remarks>
 public abstract class ContinuousDistribution
 {
+    /// <summary>The smallest shape of a gamma or beta distribution.</summary>
+    internal const double SmallestShape = 0.005;
+
+    /// <summary>The largest shape of a gamma or beta distribution.</summary>
+    internal const double LargestShape = 5e14;
+
     private protected ContinuousDistribution()
     {
     }
@@ -29,6 +35,12 @@ public abstract class ContinuousDistribution
 
     /// <summary>Gets the square root of the variance.</summary>
     public virtual double StandardDeviation => Math.Sqrt(Variance);
+
+    /// <summary>Gets the lower limit of the values, which is negative infinity if they have none.</summary>
+    public abstract double Minimum { get; }
+
+    /// <summary>Gets the upper limit of the values, which is positive infinity if they have none.</summary>
+    public abstract double Maximum { get; }
 
     /// <summary>Draws one value by applying the quantile function to an open-interval uniform draw.</summary>
     /// <remarks>
@@ -91,6 +103,21 @@ public abstract class ContinuousDistribution
         return double.IsNaN(x) ? double.NaN : GetDensity(x);
     }
 
+    /// <summary>
+    /// Gets the natural logarithm of the density at <paramref name="x"/>. It stays finite where the density itself is
+    /// too small or too large for a <see cref="double"/>.
+    /// </summary>
+    /// <remarks>
+    /// It is negative infinity where the density is zero, and positive infinity where the density is infinite. To
+    /// multiply many densities, add their logarithms.
+    /// </remarks>
+    public double LogDensity(double x)
+    {
+        return double.IsNaN(x) ? double.NaN
+            : x < Minimum || x > Maximum || double.IsInfinity(x) ? double.NegativeInfinity
+            : GetLogDensity(x);
+    }
+
     /// <summary>Gets the probability of a value less than or equal to <paramref name="x"/>.</summary>
     public double CumulativeProbability(double x)
     {
@@ -101,6 +128,59 @@ public abstract class ContinuousDistribution
     public double UpperProbability(double x)
     {
         return double.IsNaN(x) ? double.NaN : GetTails(x, 1.0).Upper;
+    }
+
+    /// <summary>Gets the probability of a value between <paramref name="lower"/> and <paramref name="upper"/>.</summary>
+    /// <remarks>
+    /// This subtracts the smaller tails, so a small probability far from the center keeps the digits that a difference
+    /// of two values of <see cref="CumulativeProbability"/> loses. If the two arguments are so close that their tails
+    /// nearly cancel, few digits are left. The density times the difference of the arguments is then more precise.
+    /// </remarks>
+    /// <param name="lower">The lower value, which can be negative infinity.</param>
+    /// <param name="upper">The upper value, which can be positive infinity.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="upper"/> is below <paramref name="lower"/>.
+    /// </exception>
+    public double ProbabilityBetween(double lower, double upper)
+    {
+        if (upper < lower)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(upper), upper, "The upper value must not be below the lower one.");
+        }
+
+        if (double.IsNaN(lower) || double.IsNaN(upper))
+        {
+            return double.NaN;
+        }
+
+        var below = GetTails(lower, 1.0);
+        var above = GetTails(upper, 1.0);
+        var probability = below.Upper < below.Lower ? below.Upper - above.Upper
+            : above.Lower < above.Upper ? above.Lower - below.Lower
+            : 1.0 - below.Lower - above.Upper;
+
+        // The rounding of two equal tails can differ by a unit in the last place.
+        return Math.Max(probability, 0.0);
+    }
+
+    /// <summary>
+    /// Gets the range that holds a value with probability <paramref name="level"/>, and leaves out the same probability
+    /// on each side.
+    /// </summary>
+    /// <remarks>
+    /// Half of what is left is below the range and half is above it. For a distribution that leans to one side, another
+    /// range with the same probability is shorter. A level near zero gives a range so close to the median that few
+    /// digits of its width are left.
+    /// </remarks>
+    /// <param name="level">The probability, such as 0.9 for a range with 5% below it and 5% above it. It must be between
+    /// 0 and 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public (double Lower, double Upper) GetInterval(double level)
+    {
+        StudentTInference.ValidateLevel(level);
+
+        var tail = 0.5 * (1.0 - level);
+        return (GetQuantile(tail, upper: false), GetQuantile(tail, upper: true));
     }
 
     /// <summary>
@@ -141,6 +221,9 @@ public abstract class ContinuousDistribution
 
     private protected abstract double GetDensity(double x);
 
+    /// <summary>Gets the logarithm of the density at a finite value, which can equal a limit but not pass it.</summary>
+    private protected abstract double GetLogDensity(double x);
+
     /// <summary>
     /// Gets a positive <paramref name="x"/> times its density, times <paramref name="whole"/>. Far from the center the
     /// density alone can be too small for a <see cref="double"/>.
@@ -173,6 +256,24 @@ public abstract class ContinuousDistribution
         return value is >= 0.01 and <= 1e15
             ? value
             : throw new ArgumentOutOfRangeException(name, value, "The value must be between 0.01 and 1e15.");
+    }
+
+    /// <summary>
+    /// Checks a shape of a gamma or beta distribution. The range is half of the one for degrees of freedom, because half
+    /// the degrees of freedom of a chi-squared distribution is its shape.
+    /// </summary>
+    private protected static double ValidateShape(double value, string name)
+    {
+        return value is >= SmallestShape and <= LargestShape
+            ? value
+            : throw new ArgumentOutOfRangeException(name, value, "The value must be between 0.005 and 5e14.");
+    }
+
+    private protected static double ValidatePositive(double value, string name)
+    {
+        return value > 0.0 && double.IsFinite(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(name, value, "The value must be positive and finite.");
     }
 
     /// <summary>

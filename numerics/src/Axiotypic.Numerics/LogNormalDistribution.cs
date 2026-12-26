@@ -91,6 +91,12 @@ public sealed class LogNormalDistribution : ContinuousDistribution
         }
     }
 
+    /// <inheritdoc/>
+    public override double Minimum => 0.0;
+
+    /// <inheritdoc/>
+    public override double Maximum => double.PositiveInfinity;
+
     /// <summary>
     /// Creates the distribution of an amount from the mean and standard deviation of the amount itself, and not of its
     /// logarithm.
@@ -178,6 +184,19 @@ public sealed class LogNormalDistribution : ContinuousDistribution
             var power = Math.ILogB(value);
             return (Math.ScaleB(value, -power), power);
         }
+    }
+
+    private protected override double GetLogDensity(double x)
+    {
+        if (x == 0.0)
+        {
+            return double.NegativeInfinity;
+        }
+
+        // A tiny spread can make this infinite, and the remainder is then zero.
+        var (z, rest) = Standardize(x);
+        var correction = double.IsInfinity(z) ? 0.0 : z * rest;
+        return (-0.5 * z * z) - correction - NormalFunctions.LogSqrtTwoPi - Math.Log(LogStandardDeviation) - Math.Log(x);
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)

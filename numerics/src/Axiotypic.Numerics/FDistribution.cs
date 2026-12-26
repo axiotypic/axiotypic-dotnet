@@ -55,6 +55,12 @@ public sealed class FDistribution : ContinuousDistribution
         }
     }
 
+    /// <inheritdoc/>
+    public override double Minimum => 0.0;
+
+    /// <inheritdoc/>
+    public override double Maximum => double.PositiveInfinity;
+
     private protected override double GetDensity(double x)
     {
         if (x <= 0.0)
@@ -65,6 +71,24 @@ public sealed class FDistribution : ContinuousDistribution
         }
 
         return double.IsInfinity(x) ? 0.0 : GetFront(x, 1.0, x);
+    }
+
+    private protected override double GetLogDensity(double x)
+    {
+        if (x == 0.0)
+        {
+            return Math.Log(GetDensity(x));
+        }
+
+        var ratio = _unit * x;
+
+        if (IsAtEnd(ratio))
+        {
+            return _beta.LogFrontAtEnd(GetLogOfSmallerShare(x, ratio), isLower: ratio < 1.0) - Math.Log(x);
+        }
+
+        var rest = 1.0 / (1.0 + ratio);
+        return _beta.LogFront(ratio / (1.0 + ratio), rest, GetExcess(x, rest)) - Math.Log(x);
     }
 
     private protected override double GetScaledDensity(double x, double whole)

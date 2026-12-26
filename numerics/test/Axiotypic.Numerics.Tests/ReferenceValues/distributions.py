@@ -9,7 +9,7 @@ import json
 from importlib.metadata import version
 from pathlib import Path
 
-from mpmath import beta, erfc, exp, gamma, log, mp, mpf, pi, sqrt, workdps
+from mpmath import beta, erf, erfc, exp, expm1, findroot, gamma, log, mp, mpf, pi, sqrt, workdps
 from scipy import stats
 
 mp.dps = 50
@@ -19,6 +19,11 @@ CHI_SQUARED = [0.01, 0.3, 1, 2, 3, 4.5, 10, 37, 99, 150, 250, 1000, 12345, 1e6]
 STUDENT_T = [0.1, 0.5, 1, 2, 3, 4.5, 10, 30, 99, 250, 1000, 12345, 1e6, 1e9]
 F = [(0.01, 3), (0.02, 50), (7, 0.01), (0.3, 0.3), (1, 1), (1, 10), (2, 7), (3, 4), (5, 2), (10, 1), (4.5, 12.5),
      (12, 30), (30, 12), (5, 1e6), (1e6, 5), (0.3, 1e6), (200, 300), (5000, 4000), (1e6, 1e6)]  # fmt: skip
+GAMMA = [(0.005, 1), (0.3, 2.5), (1, 3), (2.5, 0.1), (17, 1e-5), (75, 40), (1234.5, 1000), (5e5, 7)]
+BETA = [(0.005, 3), (0.3, 0.3), (0.5, 0.5), (1, 1), (1, 10), (2, 5), (10, 1), (30, 0.02), (0.7, 1e5), (2500, 2000),
+        (5e5, 5e5)]  # fmt: skip
+MOVED_STUDENT_T = [(0.4, 0, 3), (1, 10, 2), (4, -3, 0.5), (30, 1e6, 1000)]
+HALF_STUDENT_T = [(0.5, 1), (1, 25), (3, 2.5), (30, 0.1), (1e6, 1)]
 
 
 def positive_series(ratio):
@@ -123,6 +128,111 @@ class FisherF:
         return (self.df1 * x / total) ** a * (self.df2 / total) ** b / (x * self.half.beta)
 
 
+class Gamma:
+    """A gamma distribution from its rate, which is a chi-squared one in other units."""
+
+    def __init__(self, shape, rate):
+        self.scipy = stats.gamma(shape, scale=1 / rate)
+        self.base, self.location, self.scale = ChiSquared(2.0 * shape), mpf(0), 1 / (2 * mpf(rate))
+
+
+class Exponential:
+    def __init__(self, rate):
+        self.scipy = stats.expon(scale=1 / rate)
+        self.rate = mpf(rate)
+
+    def tails(self, x):
+        return -expm1(-self.rate * x), exp(-self.rate * x)
+
+    def density(self, x):
+        return self.rate * exp(-self.rate * x)
+
+
+class BetaShares:
+    """A beta distribution."""
+
+    def __init__(self, a, b):
+        self.scipy = stats.beta(a, b)
+        self.a, self.b = a, b
+        self.shares = Beta(a, b)
+
+    def tails(self, x):
+        return self.shares.tails(x, 1 - x)
+
+    def density(self, x):
+        return x ** (self.shares.a - 1) * (1 - x) ** (self.shares.b - 1) / self.shares.beta
+
+
+class MovedStudentT:
+    def __init__(self, df, location, scale):
+        self.scipy = stats.t(df, location, scale)
+        self.base, self.location, self.scale = StudentT(df), mpf(location), mpf(scale)
+
+
+class HalfNormal:
+    def __init__(self, scale):
+        self.scipy = stats.halfnorm(scale=scale)
+        self.normal, self.scale = Normal(), mpf(scale)
+
+    def tails(self, x):
+        return erf(x / self.scale / sqrt(2)), erfc(x / self.scale / sqrt(2))
+
+    def density(self, x):
+        return 2 * self.normal.density(x / self.scale) / self.scale
+
+
+class HalfStudentT:
+    def __init__(self, df, scale):
+        self.scipy = SciPyHalfStudentT(df, scale)
+        self.t, self.scale = StudentT(df), mpf(scale)
+
+    def tails(self, x):
+        square = (x / self.scale) ** 2
+        total = self.t.df + square
+        beyond, within = self.t.half.tails(self.t.df / total, square / total)
+        return within, beyond
+
+    def density(self, x):
+        return 2 * self.t.density(x / self.scale) / self.scale
+
+
+class SciPyHalfStudentT:
+    """The size of a value from SciPy's t distribution. The square of t has an F distribution."""
+
+    def __init__(self, df, scale):
+        self.t, self.square, self.scale = stats.t(df, 0, scale), stats.f(1, df), scale
+
+    def cdf(self, x):
+        return self.square.cdf((x / self.scale) ** 2)
+
+    def sf(self, x):
+        return 2 * self.t.sf(x)
+
+    def pdf(self, x):
+        return 2 * self.t.pdf(x)
+
+    def logpdf(self, x):
+        return float(log(2)) + self.t.logpdf(x)
+
+    def ppf(self, p):
+        return self.scale * self.square.ppf(p) ** 0.5
+
+    def isf(self, p):
+        return self.t.isf(p / 2)
+
+
+def tails(distribution, x):
+    if hasattr(distribution, "base"):
+        return distribution.base.tails((x - distribution.location) / distribution.scale)
+    return distribution.tails(x)
+
+
+def density(distribution, x):
+    if hasattr(distribution, "base"):
+        return distribution.base.density((x - distribution.location) / distribution.scale) / distribution.scale
+    return distribution.density(x)
+
+
 def agree(ours, theirs, what):
     if abs(ours - theirs) > 1e-7 * abs(ours):
         raise ValueError(f"{what}: {float(ours)!r}, but SciPy gives {theirs!r}")
@@ -167,40 +277,79 @@ def quantile(distribution, probability, upper, start):
     raise ValueError("No convergence.")
 
 
+def find_quantile(distribution, p, upper):
+    """The argument with this probability in one tail, or None if it is out of range."""
+    if hasattr(distribution, "base"):
+        x = find_quantile(distribution.base, p, upper)
+        return None if x is None else distribution.location + distribution.scale * x
+    if isinstance(distribution, BetaShares) and upper:
+        # Near one, solve for the distance from it.
+        rest = find_quantile(BetaShares(distribution.b, distribution.a), p, False)
+        return None if rest is None else 1 - rest
+    start = float(distribution.scipy.isf(p) if upper else distribution.scipy.ppf(p))
+    if not 1e-300 < abs(start) < 1e300:
+        start = nearby(distribution, p, upper)
+    return quantile(distribution, p, upper, start) if start else None
+
+
+def log_density(distribution, argument, what):
+    value = log(density(distribution, mpf(argument)))
+    theirs = float(distribution.scipy.logpdf(argument))
+    if 1e-100 < abs(argument) < 1e100 and abs(value - theirs) > 1e-7 * max(1, abs(value)):
+        raise ValueError(f"{what}, log density: {float(value)!r}, but SciPy gives {theirs!r}")
+    return float(value)
+
+
+def far_arguments(distribution, quantiles):
+    """Arguments in and beyond both tails, where the density itself is often too small for a double."""
+    lowest, highest = (min(q["value"] for q in quantiles), max(q["value"] for q in quantiles))
+    if isinstance(distribution, BetaShares):
+        return [lowest / 1e4, 2.0**-900, 1 - 2.0**-40, 1 - 2.0**-53]
+    candidates = [highest * 5, highest * 1e6, lowest * 1e6 if lowest < 0 else lowest / 1e4]
+    return [x for x in candidates if 1e-290 < abs(x) < 1e290]
+
+
 def entry(name, parameters, distribution):
     points, quantiles = [], []
     for upper in (False, True):
         for p in PROBABILITIES:
-            start = float(distribution.scipy.isf(p) if upper else distribution.scipy.ppf(p))
-            if not 1e-300 < abs(start) < 1e300:
-                start = nearby(distribution, p, upper)
-            x = quantile(distribution, p, upper, start) if start else None
+            x = find_quantile(distribution, p, upper)
             if x is None or not 1e-290 < abs(x) < 1e290:
                 print(f"{name} {parameters}: the {'upper' if upper else 'lower'} quantile of {p} is out of range")
                 continue
+            if isinstance(distribution, BetaShares) and float(x) == 1:
+                print(f"{name} {parameters}: the {'upper' if upper else 'lower'} quantile of {p} rounds to 1")
+                continue
             # How fast the logarithm of the tail changes with the logarithm of the argument.
-            slope = abs(x) * distribution.density(x) / mpf(p)
+            slope = abs(x) * density(distribution, x) / mpf(p)
             quantiles.append({"probability": p, "upper": upper, "value": float(x), "slope": float(slope)})
             # Any double near the quantile will do, so use a short one.
             argument = float(f"{float(x):.5g}")
-            lower_tail, upper_tail = distribution.tails(mpf(argument))
-            density = distribution.density(mpf(argument))
+            if isinstance(distribution, BetaShares) and not 0 < argument < 1:
+                continue
+            lower_tail, upper_tail = tails(distribution, mpf(argument))
+            height = density(distribution, mpf(argument))
+            what = f"{name} {parameters} at {argument}"
             # SciPy loses its tails further out.
             if p >= 1e-20 and 1e-100 < abs(argument) < 1e100:
-                what = f"{name} {parameters} at {argument}"
                 agree(lower_tail, distribution.scipy.cdf(argument), f"{what}, lower")
                 agree(upper_tail, distribution.scipy.sf(argument), f"{what}, upper")
-                agree(density, distribution.scipy.pdf(argument), f"{what}, density")
+                agree(height, distribution.scipy.pdf(argument), f"{what}, density")
             points.append(
                 {
                     "argument": argument,
-                    "density": float(density),
+                    "density": float(height),
+                    "logDensity": log_density(distribution, argument, what),
                     "lower": float(lower_tail),
                     "upper": float(upper_tail),
                 }
             )
+    far = [
+        {"argument": x, "logDensity": log_density(distribution, x, f"{name} {parameters} at {x}")}
+        for x in far_arguments(distribution, quantiles)
+    ]
     print(name, parameters, len(points), flush=True)
-    return {"name": " ".join([name, *map(repr, parameters)]), "points": points, "quantiles": quantiles}
+    return {"name": " ".join([name, *map(repr, parameters)]), "points": points, "far": far, "quantiles": quantiles}
 
 
 if __name__ == "__main__":
@@ -208,6 +357,15 @@ if __name__ == "__main__":
     entries += [entry("ChiSquared", [df], ChiSquared(df)) for df in CHI_SQUARED]
     entries += [entry("StudentT", [df], StudentT(df)) for df in STUDENT_T]
     entries += [entry("F", list(dfs), FisherF(*dfs)) for dfs in F]
-    document = {"versions": {p: version(p) for p in ("mpmath", "scipy")}, "distributions": entries}
+    entries += [entry("Gamma", list(p), Gamma(*p)) for p in GAMMA]
+    entries += [entry("Exponential", [rate], Exponential(rate)) for rate in (1, 0.2, 3e6)]
+    entries += [entry("Beta", list(p), BetaShares(*p)) for p in BETA]
+    entries += [entry("MovedStudentT", list(p), MovedStudentT(*p)) for p in MOVED_STUDENT_T]
+    entries += [entry("HalfNormal", [scale], HalfNormal(scale)) for scale in (1, 0.0025)]
+    entries += [entry("HalfStudentT", list(p), HalfStudentT(*p)) for p in HALF_STUDENT_T]
+    document = {
+        "versions": {p: version(p) for p in ("mpmath", "scipy")},
+        "distributions": entries,
+    }
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (Path(__file__).parent / "distributions.json").write_text(text, encoding="utf-8", newline="\n")

@@ -1,10 +1,31 @@
 #nullable enable
+Axiotypic.Numerics.BetaDistribution
+Axiotypic.Numerics.BetaDistribution.Alpha.get -> double
+Axiotypic.Numerics.BetaDistribution.Beta.get -> double
+Axiotypic.Numerics.BetaDistribution.BetaDistribution(double alpha, double beta) -> void
 Axiotypic.Numerics.ColumnStatistics
 Axiotypic.Numerics.ContingencyTableStatistics
+Axiotypic.Numerics.ContinuousDistribution.GetInterval(double level) -> (double Lower, double Upper)
+Axiotypic.Numerics.ContinuousDistribution.LogDensity(double x) -> double
+Axiotypic.Numerics.ContinuousDistribution.ProbabilityBetween(double lower, double upper) -> double
 Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Pearson = 0 -> Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Spearman = 1 -> Axiotypic.Numerics.CorrelationMethod
+Axiotypic.Numerics.ExponentialDistribution
+Axiotypic.Numerics.ExponentialDistribution.ExponentialDistribution(double rate) -> void
+Axiotypic.Numerics.ExponentialDistribution.Rate.get -> double
+Axiotypic.Numerics.GammaDistribution
+Axiotypic.Numerics.GammaDistribution.GammaDistribution(double shape, double rate) -> void
+Axiotypic.Numerics.GammaDistribution.Rate.get -> double
+Axiotypic.Numerics.GammaDistribution.Shape.get -> double
+Axiotypic.Numerics.HalfNormalDistribution
+Axiotypic.Numerics.HalfNormalDistribution.HalfNormalDistribution(double scale) -> void
+Axiotypic.Numerics.HalfNormalDistribution.Scale.get -> double
+Axiotypic.Numerics.HalfStudentTDistribution
+Axiotypic.Numerics.HalfStudentTDistribution.DegreesOfFreedom.get -> double
+Axiotypic.Numerics.HalfStudentTDistribution.HalfStudentTDistribution(double degreesOfFreedom, double scale) -> void
+Axiotypic.Numerics.HalfStudentTDistribution.Scale.get -> double
 Axiotypic.Numerics.IntraclassCorrelationForm
 Axiotypic.Numerics.IntraclassCorrelationForm.AgreementAverage = 4 -> Axiotypic.Numerics.IntraclassCorrelationForm
 Axiotypic.Numerics.IntraclassCorrelationForm.AgreementSingle = 1 -> Axiotypic.Numerics.IntraclassCorrelationForm
@@ -35,16 +56,58 @@ Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.Te
 Axiotypic.Numerics.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.NumericsPermutation = 513 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.ReadOnlyNumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
+Axiotypic.Numerics.StudentTDistribution.Location.get -> double
+Axiotypic.Numerics.StudentTDistribution.Scale.get -> double
+Axiotypic.Numerics.StudentTDistribution.StudentTDistribution(double degreesOfFreedom, double location, double scale) -> void
 Axiotypic.Numerics.TriangularDistribution
 Axiotypic.Numerics.TriangularDistribution.High.get -> double
 Axiotypic.Numerics.TriangularDistribution.Low.get -> double
 Axiotypic.Numerics.TriangularDistribution.Mode.get -> double
 Axiotypic.Numerics.TriangularDistribution.TriangularDistribution(double low, double mode, double high) -> void
+abstract Axiotypic.Numerics.ContinuousDistribution.Maximum.get -> double
+abstract Axiotypic.Numerics.ContinuousDistribution.Minimum.get -> double
+override Axiotypic.Numerics.BetaDistribution.Maximum.get -> double
+override Axiotypic.Numerics.BetaDistribution.Mean.get -> double
+override Axiotypic.Numerics.BetaDistribution.Minimum.get -> double
+override Axiotypic.Numerics.BetaDistribution.Variance.get -> double
+override Axiotypic.Numerics.ChiSquaredDistribution.Maximum.get -> double
+override Axiotypic.Numerics.ChiSquaredDistribution.Minimum.get -> double
+override Axiotypic.Numerics.ExponentialDistribution.Maximum.get -> double
+override Axiotypic.Numerics.ExponentialDistribution.Mean.get -> double
+override Axiotypic.Numerics.ExponentialDistribution.Minimum.get -> double
+override Axiotypic.Numerics.ExponentialDistribution.StandardDeviation.get -> double
+override Axiotypic.Numerics.ExponentialDistribution.Variance.get -> double
+override Axiotypic.Numerics.FDistribution.Maximum.get -> double
+override Axiotypic.Numerics.FDistribution.Minimum.get -> double
+override Axiotypic.Numerics.GammaDistribution.Maximum.get -> double
+override Axiotypic.Numerics.GammaDistribution.Mean.get -> double
+override Axiotypic.Numerics.GammaDistribution.Minimum.get -> double
+override Axiotypic.Numerics.GammaDistribution.StandardDeviation.get -> double
+override Axiotypic.Numerics.GammaDistribution.Variance.get -> double
+override Axiotypic.Numerics.HalfNormalDistribution.Maximum.get -> double
+override Axiotypic.Numerics.HalfNormalDistribution.Mean.get -> double
+override Axiotypic.Numerics.HalfNormalDistribution.Minimum.get -> double
+override Axiotypic.Numerics.HalfNormalDistribution.StandardDeviation.get -> double
+override Axiotypic.Numerics.HalfNormalDistribution.Variance.get -> double
+override Axiotypic.Numerics.HalfStudentTDistribution.Maximum.get -> double
+override Axiotypic.Numerics.HalfStudentTDistribution.Mean.get -> double
+override Axiotypic.Numerics.HalfStudentTDistribution.Minimum.get -> double
+override Axiotypic.Numerics.HalfStudentTDistribution.StandardDeviation.get -> double
+override Axiotypic.Numerics.HalfStudentTDistribution.Variance.get -> double
 override Axiotypic.Numerics.IntraclassCorrelationResult.GetHashCode() -> int
+override Axiotypic.Numerics.LogNormalDistribution.Maximum.get -> double
 override Axiotypic.Numerics.LogNormalDistribution.Mean.get -> double
+override Axiotypic.Numerics.LogNormalDistribution.Minimum.get -> double
 override Axiotypic.Numerics.LogNormalDistribution.StandardDeviation.get -> double
 override Axiotypic.Numerics.LogNormalDistribution.Variance.get -> double
+override Axiotypic.Numerics.NormalDistribution.Maximum.get -> double
+override Axiotypic.Numerics.NormalDistribution.Minimum.get -> double
+override Axiotypic.Numerics.StudentTDistribution.Maximum.get -> double
+override Axiotypic.Numerics.StudentTDistribution.Minimum.get -> double
+override Axiotypic.Numerics.StudentTDistribution.StandardDeviation.get -> double
+override Axiotypic.Numerics.TriangularDistribution.Maximum.get -> double
 override Axiotypic.Numerics.TriangularDistribution.Mean.get -> double
+override Axiotypic.Numerics.TriangularDistribution.Minimum.get -> double
 override Axiotypic.Numerics.TriangularDistribution.StandardDeviation.get -> double
 override Axiotypic.Numerics.TriangularDistribution.Variance.get -> double
 static Axiotypic.Numerics.Bootstrap.ConfidenceInterval<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, int iterations, ulong seed, int maxDegreeOfParallelism, double level = 0.95, Axiotypic.Numerics.BootstrapIntervalMethod method = Axiotypic.Numerics.BootstrapIntervalMethod.Percentile, Axiotypic.Numerics.AlternativeHypothesis alternative = Axiotypic.Numerics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.BootstrapResult
