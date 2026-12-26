@@ -168,13 +168,14 @@ subtract an origin from the response first.
   this most, because they divide by 1 − h for the leverage h of a row, and h can be near 1. A count fit does not need it.
 - `CompareNested` checks both fits. It measures the rounding of the smaller model in residual standard deviations of the
   larger one, so it can refuse a smaller model that fits far worse.
-- `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
-  coefficient. If a fit needs two, the test [leaves out the means](#resampling-tests-with-large-means) of the smaller
-  model and checks the new fits. It throws if they also need two, or if the larger model fits exactly. It also throws if
-  the columns depend on each other so much that rounding could separate permutations with the same statistic. Without an
-  intercept, an example is Unix times in milliseconds that are only a few milliseconds apart. A permutation counts as
-  failed if rounding could hide that the smaller model fits it exactly. If the statistic is so large that rounding cannot
-  change which permutations exceed it, the test uses the first fits.
+- `RegressionPermutationTest` solves again for each permutation and keeps one number for each coefficient. To keep the
+  rounding small, it can [leave out the means](#resampling-tests-with-large-means) of the smaller model. If that model
+  has a constant but no intercept, for example one column for each group, the test also measures columns such as Unix
+  times from their own origin. Neither changes F. A permutation counts as failed if rounding could decide whether its
+  statistic is at least the observed one, or could hide that a model fits it exactly. This is most likely if columns
+  nearly repeat each other. Without a constant, an example is two columns of Unix times in milliseconds that are only a
+  few milliseconds apart. The test throws if the residuals of the smaller model could be only rounding. An example is
+  decimal numbers on a straight line, which a computer rounds one by one.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
   and the same noise, so rounding changes their statistics as little as the observed one. It also has a limit of its own
   for [large means](#resampling-tests-with-large-means).
@@ -224,8 +225,8 @@ also count. Each test has its own limit:
   and each counts as at least as large as the observed one. Even a small rounding error could break these ties.
 
 The other scheme of `RegressionPermutationTest` permutes the responses themselves. Without an offset, that rounds nothing.
-With an offset, it also uses the residuals, above the same limit as Freedman–Lane. Both schemes also use them if a fit
-[needs a second number](#when-rounding-could-change-a-test).
+With an offset, it also uses the residuals, above the same limit as Freedman–Lane. Both schemes also use them if the
+rounding of the coefficients could move the fitted values of the smaller model by more than that limit.
 
 ## Choose standard errors
 
@@ -547,7 +548,8 @@ Gaussian comparisons use the partial F statistic. Both schemes permute only the 
 designs are factored once and each permuted response is solved against them. The residuals match those of a fresh
 fit. A perfect full fit with positive residual variation under the null gives positive infinity. We treat a full
 residual norm within eight machine epsilons of zero relative to the reduced norm as perfect. If the reduced residual
-norm is zero, the comparison is undefined.
+norm is zero, the comparison is undefined. Rounding can leave a longer residual in a perfect fit. If it could explain all
+of the residuals of a permutation, that [comparison fails](#when-rounding-could-change-a-test).
 
 Binomial and Poisson comparisons use Rao's score statistic. The null fit and information matrix stay fixed under the
 allowed shuffles. With an intercept the score calculation removes common predictor offsets before scaling. Without an
@@ -557,8 +559,9 @@ intercept, shifting a predictor changes the model, and a large origin relative t
 first and the p-value is the fraction in the upper tail. Otherwise each permutation uses an independent Philox child,
 with 0x5045524D in the high seed word. Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value
 is (extreme + 1) / (permutations + 1), following [Phipson and Smyth (2010)](https://doi.org/10.2202/1544-6115.1585).
-Statistics within 1e-10 × max(1, observed) of the observed one count as ties, and so as extreme. Undefined comparisons
-stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
+Statistics within 1e-10 × max(1, observed) of the observed one count as ties, and so as extreme. Failed comparisons
+stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`. The bounds are the
+p-values if none or all of the failed comparisons were extreme.
 
 ### Ties between statistics
 
