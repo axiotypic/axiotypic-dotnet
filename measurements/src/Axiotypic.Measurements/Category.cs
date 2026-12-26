@@ -7,6 +7,8 @@ namespace Axiotypic.Measurements;
 public sealed class Category<T> where T : notnull
 {
     /// <summary>Creates a category. Supply an immutable code with stable equality and hashing.</summary>
+    /// <exception cref="ArgumentNullException">The code is null.</exception>
+    /// <exception cref="ArgumentException">The key or label is null or blank.</exception>
     public Category(string key, T code, string label)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);

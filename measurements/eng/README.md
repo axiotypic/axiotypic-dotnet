@@ -20,12 +20,13 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | Projection.Tests | Categories, exact decimals, missing values and frame mapping without Observations |
 | Analysis.FSharp.Tests | Measured mean, missing rows and conversion from seconds into minutes |
 
-The second command publishes the two Recording consumers as ordinary, trimmed and Native AOT programs. Each form must write
-the same dataset. Analysis.FSharp.Tests cannot join them yet. It uses the `UnitBinding` union in Axiotypic.Values.FSharp,
-and the methods that F# adds to a union use reflection that gives trim and Native AOT warnings.
+The second command publishes the two Recording consumers as ordinary, trimmed and Native AOT programs. Each consumer
+must write the same dataset in all three forms. Analysis.FSharp.Tests uses the `UnitBinding` union in
+Axiotypic.Values.FSharp. The methods that F# adds to a union use reflection that gives trim and Native AOT warnings,
+so this check excludes that consumer.
 
-The third command publishes the same two consumers for the browser and runs them in Node.js. They must write the same
-dataset there too.
+The third command publishes the same two consumers for the browser and runs them in Node.js. Each consumer must match
+its own output from an ordinary build.
 
 A separate F# build must reject seconds passed to the minutes binding with FS0001.
 
