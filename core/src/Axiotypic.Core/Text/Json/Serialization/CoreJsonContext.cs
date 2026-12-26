@@ -35,17 +35,18 @@ internal sealed partial class CoreJsonContext : JsonSerializerContext
 
     internal static JsonSerializerOptions GetFallback(JsonSerializerOptions options)
     {
-        // Keep the caller's converters and formatting rules. Reuse the metadata for each set of options
-        // without keeping the caller's options alive.
-        return s_fallbacks.GetValue(options, static source =>
+        // Direct converter calls can use options that the caller will change before the next call.
+        return options.IsReadOnly ? s_fallbacks.GetValue(options, CreateFallback) : CreateFallback(options);
+    }
+
+    private static JsonSerializerOptions CreateFallback(JsonSerializerOptions source)
+    {
+        var fallback = new JsonSerializerOptions(source)
         {
-            var fallback = new JsonSerializerOptions(source)
-            {
-                TypeInfoResolver = JsonTypeInfoResolver.Combine(source.TypeInfoResolver, Default),
-                NumberHandling = source.NumberHandling | JsonNumberHandling.AllowNamedFloatingPointLiterals
-            };
-            fallback.MakeReadOnly();
-            return fallback;
-        });
+            TypeInfoResolver = JsonTypeInfoResolver.Combine(source.TypeInfoResolver, Default),
+            NumberHandling = source.NumberHandling | JsonNumberHandling.AllowNamedFloatingPointLiterals
+        };
+        fallback.MakeReadOnly();
+        return fallback;
     }
 }
