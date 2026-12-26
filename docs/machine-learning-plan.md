@@ -2,7 +2,7 @@
 
 The [Learning family](../learning/src/Axiotypic.Learning/README.md) provides managed .NET
 training and prediction on CPUs. The first implementation covers standardization, mean,
-ordinary least squares and ridge regression, K-fold validation and fixed-parameter exact
+ordinary least squares, ridge regression on dense or sparse features, K-fold validation and fixed-parameter exact
 Gaussian process (GP) regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
 [F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs. A fitted pipeline
 can be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline). `Axiotypic.Learning`
@@ -59,7 +59,7 @@ Check the modeling APIs again before adding project references.
 | In this tree | [L-BFGS, L-BFGS-B and Levenberg–Marquardt](../numerics/Optimization.md), [interpolation and smoothing](../numerics/Interpolation.md) and [resampling](../numerics/Statistical-resampling.md) | Use the optimizers for penalized logistic regression and GP parameters. Coordinate row selection with resampling. Use separate validation rules for splits and bootstrap replicates. |
 | Development assemblies in this tree | [Modeling](../numerics/src/Axiotypic.Modeling/README.md) builds immutable designs, training schemas, coding, offsets and contrasts. [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) owns schema-bound fits and term tests. [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) has a differentiable scalar log density, NUTS and named posterior draws. | Fit designs inside folds. Keep the Bayesian density API and compare derivatives before sharing internals. The first dense fit requires none of these assemblies. |
 | In this tree | [Matrix products, symmetric updates, batched solves and log determinants](../numerics/Linear-algebra.md#matrix-products) | Reuse the same Cholesky factor for log likelihood and batched GP predictions. |
-| In this tree | [Sparse matrices](../numerics/Sparse-matrices.md) with products, row selection and column scaling | Accept them in linear models for text and other wide input. Do not center the columns. |
+| In this tree | [Sparse matrices](../numerics/Sparse-matrices.md) with products, row selection and column scaling | [Sparse ridge](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero) accepts them. Next, accept them in scaling, validation, saved files and a classifier. Do not center the columns. |
 | In this tree | [SGD and Adam](../numerics/Optimization.md#stochastic-gradient-updates) | Accumulate one gradient per parameter, then apply one update per mini-batch. |
 | In this tree | [Half-squared error and binary and multiclass cross-entropy](../numerics/Optimization.md#batch-losses) | Propagate the score gradients through the design or layer. Use the actual batch size for the mean. |
 | Development assembly | [Reverse-mode differentiation](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Compile fixed-shape matrix operations and feed the resulting parameter derivatives to SGD or Adam. |

@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="LearningTests.fs" />
     <Compile Include="PipelineExchangeTests.fs" />
+    <Compile Include="SparseRidgeTests.fs" />
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Learning/Axiotypic.Learning.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Learning.GaussianProcesses/Axiotypic.Learning.GaussianProcesses.csproj" />

@@ -155,8 +155,9 @@ keeps training rows. The comments in [RidgeRefinement](../learning/src/Axiotypic
 Use `Regressors.OrdinaryLeastSquares()` for an unpenalized fit. It requires full column rank. For a
 [minimum-norm solution](../numerics/Least-squares.md#minimum-norm-solutions), call `LeastSquares.SolveMinimumNorm`
 directly with the full design, including any intercept column. Check memory for the augmented matrix, especially for
-wide problems. A later dual or iterative solver must agree on the intercept and loss convention. Keep inferential tests
-for unpenalized models out of the ridge result.
+wide problems. `Regressors.SparseRidge` solves the same problem by iteration and leaves the intercept without a penalty.
+A later dual solver must agree with both on the loss and the intercept. Keep inferential tests for unpenalized models
+out of the ridge result.
 
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.

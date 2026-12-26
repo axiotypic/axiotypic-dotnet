@@ -1,8 +1,23 @@
 #nullable enable
 *REMOVED*Axiotypic.Learning.KFoldSplit.Folds.get -> int
 *REMOVED*static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.KFoldSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
+Axiotypic.Learning.SparseRidgeRegressionModel
+Axiotypic.Learning.SparseRidgeRegressionModel.ErrorBound.get -> double
+Axiotypic.Learning.SparseRidgeRegressionModel.FeatureCount.get -> int
+Axiotypic.Learning.SparseRidgeRegressionModel.Intercept.get -> double
+Axiotypic.Learning.SparseRidgeRegressionModel.Iterations.get -> int
+Axiotypic.Learning.SparseRidgeRegressionModel.Penalty.get -> double
+Axiotypic.Learning.SparseRidgeRegressionModel.Predict(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.SparseRidgeRegressionModel.PredictInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.SparseRidgeRegressionModel.Slopes.get -> System.ReadOnlySpan<double>
+Axiotypic.Learning.SparseRidgeRegressor
+Axiotypic.Learning.SparseRidgeRegressor.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.SparseRidgeRegressionModel!
+Axiotypic.Learning.SparseRidgeRegressor.MaxIterations.get -> int
+Axiotypic.Learning.SparseRidgeRegressor.Penalty.get -> double
+Axiotypic.Learning.SparseRidgeRegressor.Tolerance.get -> double
 Axiotypic.Learning.ValidationSplit
 Axiotypic.Learning.ValidationSplit.Folds.get -> int
+static Axiotypic.Learning.Regressors.SparseRidge(double penalty, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.Learning.SparseRidgeRegressor!
 static Axiotypic.Learning.Splits.FromAssignments(System.Collections.Generic.IReadOnlyList<int>! assignments) -> Axiotypic.Learning.ValidationSplit!
 static Axiotypic.Learning.Splits.GroupHoldout<T>(double share, System.Collections.Generic.IReadOnlyList<T>! groups) -> Axiotypic.Learning.ValidationSplit!
 static Axiotypic.Learning.Splits.GroupKFold<T>(int folds, System.Collections.Generic.IReadOnlyList<T>! groups, bool shuffle = true) -> Axiotypic.Learning.KFoldSplit!

@@ -1,8 +1,9 @@
 # Axiotypic.Learning
 
-Fit and score dense regression models on the CPU with .NET 11. The package uses `System.Numerics.Tensors` and Axiotypic
+Fit and score regression models on the CPU with .NET 11. The package uses `System.Numerics.Tensors` and Axiotypic
 Numerics. Each feature matrix has shape `[observations, features]` and each observation has one target. Pass finite
-values and leave the intercept to the regressor.
+values and leave the intercept to the regressor. Most models take dense tensors.
+[One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
 
 It works in trimmed programs and with Native AOT.
 
@@ -59,6 +60,7 @@ standalone transform.
 | `Regressors.Mean()` | Predict the training target mean as a baseline. |
 | `Regressors.OrdinaryLeastSquares()` | Fit an intercept and slopes using Numerics multiple regression. The predictor retains coefficients and scaling information proportional to the feature count. |
 | `Regressors.Ridge(penalty)` | Minimize the sum of squared residuals plus a positive penalty times the sum of squared slopes using augmented QR. Set `penalizeIntercept` to include the intercept. |
+| `Regressors.SparseRidge(penalty)` | Minimize the same loss for a [sparse matrix](#fit-features-that-are-mostly-zero), with no penalty on the intercept. It does not fit into a pipeline yet. |
 
 Constant training columns get zero slopes when the intercept has no penalty. If every feature is constant, the model
 then predicts the mean of the targets. With a penalty on the intercept, ridge fits the intercept and the constant
@@ -78,6 +80,68 @@ slope is exact.
 The linear solvers reject numerical rank deficiency. Check memory for wide problems. Use `Predict` or `PredictInto`
 to score new rows. Recomputing a prediction from the displayed intercept and slopes can lose precision
 or overflow at extreme scales.
+
+## Fit features that are mostly zero
+
+A table of word counts has one column per word, and most counts are zero. `Regressors.SparseRidge` fits ridge regression
+to a [`SparseMatrix<double>`][sparse-matrices], which stores only the other values. It never makes a dense matrix, so
+hundreds of thousands of columns can fit in memory.
+
+```csharp
+using Axiotypic.Learning;
+using Axiotypic.Numerics;
+
+// Three documents and four words. Each entry is a row, a column and a count.
+var counts = SparseMatrix.FromCoordinates<double>(3, 4, [0, 0, 1, 2], [0, 2, 1, 2], [2, 1, 1, 3]);
+double[] scores = [3, 1, 5];
+
+var sparse = Regressors.SparseRidge(penalty: 1.0).Fit(counts, scores);
+double[] fittedScores = sparse.Predict(counts);
+Console.WriteLine($"{sparse.Iterations} iterations, error bound {sparse.ErrorBound:G2}");
+```
+
+```fsharp
+open System
+open Axiotypic.Learning
+open Axiotypic.Numerics
+
+let counts =
+    SparseMatrix.FromCoordinates(
+        3,
+        4,
+        ReadOnlySpan [| 0; 0; 1; 2 |],
+        ReadOnlySpan [| 0; 2; 1; 2 |],
+        ReadOnlySpan [| 2.; 1.; 1.; 3. |]
+    )
+
+let sparse = Regressors.SparseRidge(penalty = 1.0).Fit(counts, ReadOnlySpan [| 3.; 1.; 5. |])
+let fittedScores = sparse.Predict counts
+printfn $"{sparse.Iterations} iterations, error bound {sparse.ErrorBound}"
+```
+
+**Same loss, other method.** It minimizes the same loss as `Regressors.Ridge`, so the two agree up to the tolerance
+below and rounding. `Ridge` solves the problem directly and can keep a number for every pair of columns. `SparseRidge`
+starts with slopes of zero and improves them step by step with the conjugate gradient method. A word that no training
+document contains gets a slope of zero.
+
+**Tolerance.** `ErrorBound` says how far the fit can be from the exact ridge fit. Compare the two sets of predictions
+for the training rows. The root mean square of their differences is at most `ErrorBound` times the population standard
+deviation of the targets. The fit stops once the bound is at most `tolerance`, which is 10⁻⁸ unless you set it. The
+bound does not include the rounding error in its own calculation. The slopes can be further from the exact ones than the
+predictions are. With a tiny penalty, very different slopes can give almost the same predictions.
+
+**When a fit fails.** If a fit does not reach the tolerance within `maxIterations`, 10,000 unless you set it, it throws
+`InvalidOperationException`. It does not return the unfinished model. The message gives the last bound. A small penalty,
+or columns on very different scales, can need many more iterations. Rounding can also keep the bound above the
+tolerance. The fit then uses every iteration before it fails, so try a larger tolerance or penalty.
+
+**Scale.** The penalty treats all slopes alike, so the units of a column matter. Do not subtract the means, because that
+fills in the zeros. The fit allows for the means itself. To give the columns a common scale, multiply them by factors
+with `SparseMatrix.ScaleColumns`, and multiply new rows by the same factors.
+
+**Limits.** `SparseRidge` takes doubles only and uses one thread. It does not work with `Pipeline`, `Validation` or
+`Save` yet, and it cannot penalize the intercept. If a column has an offset that is large next to its spread, rounding
+costs the intercept some digits. Use `Ridge` for such data.
 
 ## Fit and predict with other number types
 
@@ -250,6 +314,7 @@ and time than the size of the file suggests. The checksum finds accidental damag
 [Rules for saved files][saved-files] describes the layout. The [saved pipeline tests][saved-tests] show the exact text of
 version 1.
 
+[sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md
 [saved-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.Learning.Tests/SavedPipelineTests.cs
 
