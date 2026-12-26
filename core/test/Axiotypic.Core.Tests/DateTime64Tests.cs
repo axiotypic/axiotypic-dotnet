@@ -34,7 +34,7 @@ public class DateTime64Tests
     public void Create_DateTimeOffset(long milliseconds)
     {
         var dateTimeOffset = DateTimeOffset.FromUnixTimeMilliseconds(milliseconds);
-        var date = new DateTime64(milliseconds);
+        var date = new DateTime64(dateTimeOffset);
         Assert.Equal(milliseconds, date.TotalMilliseconds);
         Assert.Equal(dateTimeOffset, date);
     }
@@ -171,7 +171,7 @@ public class DateTime64Tests
             catch (ArgumentOutOfRangeException)
             {
                 Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => method()).ParamName);
-                _ = Assert.Throws<ArgumentOutOfRangeException>(() => operation());
+                Assert.Equal("right", Assert.Throws<ArgumentOutOfRangeException>(() => operation()).ParamName);
                 return;
             }
 
@@ -302,6 +302,8 @@ public class DateTime64Tests
     [InlineData("2026-01-02T03:04:05.6789999Z", 1767323045678)]
     [InlineData("1969-12-31T23:59:59.9999999Z", -1)]
     [InlineData("2026-01-02T03:04:05.678+01:00", 1767319445678)]
+    [InlineData("2026-01-02T03:04:05.678+0100", 1767319445678)]
+    [InlineData("2026-01-02T03:04:05.678+1:00", 1767319445678)]
     [InlineData("2026-01-02T03:04:05.678-05:30", 1767342845678)]
     [InlineData(" 2026-01-02 ", 1767312000000)]
     public void Parse_Iso8601_ReadsTheInstant(string text, long expected)
@@ -324,6 +326,7 @@ public class DateTime64Tests
     [InlineData("2026-01-02T03:04:05.")]
     [InlineData("2026-01-02T03:04:05.Z")]
     [InlineData("2026-01-02T03:04:05.+01:00")]
+    [InlineData("2026-01-02T03:04:05.12345678Z")]
     [InlineData("0001-01-01T00:00:00+01:00")]
     [InlineData("9999-12-31T23:59:59-01:00")]
     public void Parse_AnythingElse_IsRefused(string text)
