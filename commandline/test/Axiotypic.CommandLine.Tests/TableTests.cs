@@ -152,6 +152,20 @@ public sealed class TableTests
     public void A_null_note_is_refused_when_the_notes_are_set() =>
         Assert.Throws<ArgumentException>("value", () => Table([], notes: [null!]));
 
+    [Fact]
+    public async Task A_table_that_fits_its_limit_matches_one_without_a_limit()
+    {
+        var rows = Table([("東京", 10, null), ("a", 1, "abc")]);
+        using var expected = new StringWriter();
+        using var actual = new StringWriter();
+        await new ResultWriter<Table> { Table = table => table }
+            .WriteAsync(rows, OutputFormat.Table, expected, TestContext.Current.CancellationToken);
+        await new ResultWriter<Table> { Table = table => table, TableWidth = 17 }
+            .WriteAsync(rows, OutputFormat.Table, actual, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected.ToString(), actual.ToString());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
