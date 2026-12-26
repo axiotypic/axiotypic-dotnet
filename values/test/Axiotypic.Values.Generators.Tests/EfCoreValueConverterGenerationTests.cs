@@ -98,6 +98,51 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         Assert.IsType<ArgumentOutOfRangeException>(Unwrap(() => Invoke(converter, "FromStore", 0)));
     }
 
+    [Theory]
+    [InlineData("int", 42, -1)]
+    [InlineData("short", (short)42, (short)-1)]
+    public void Uses_the_interface_conversions_when_a_value_has_no_public_casts(string store, object valid, object invalid)
+    {
+        var converter = Generate($$"""
+            using System;
+
+            public readonly record struct Score(int Points) : IValue<Score, int>
+            {
+                public static int MaxSerializedCharLength => 10;
+                public static bool IsValidValue(int value) => value >= 0;
+                public static bool TryFromValue(int value, out Score result)
+                {
+                    result = IsValidValue(value) ? new Score(value) : default;
+                    return IsValidValue(value);
+                }
+
+                static int Axiotypic.IConvertibleTo<Score, int>.ConvertTo(Score value) => value.Points;
+                static explicit Axiotypic.ITryConvertibleFrom<Score, int>.operator Score(int value) =>
+                    TryFromValue(value, out var result) ? result : throw new ArgumentOutOfRangeException(nameof(value));
+
+                public string ToString(string format, IFormatProvider provider) => Points.ToString(format, provider);
+                public bool TryFormat(Span<char> text, out int written, ReadOnlySpan<char> format, IFormatProvider provider)
+                    => Points.TryFormat(text, out written, format, provider);
+                public static Score Parse(string s, IFormatProvider provider) => Parse(s.AsSpan(), provider);
+                public static Score Parse(ReadOnlySpan<char> s, IFormatProvider provider)
+                    => TryParse(s, provider, out var value) ? value : throw new FormatException();
+                public static bool TryParse(string s, IFormatProvider provider, out Score result)
+                    => TryParse(s.AsSpan(), provider, out result);
+                public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider provider, out Score result)
+                {
+                    result = default;
+                    return int.TryParse(s, provider, out var points) && TryFromValue(points, out result);
+                }
+            }
+
+            [EfCoreValueConverter<Score, {{store}}>]
+            public sealed partial class ScoreConverter;
+            """);
+
+        Assert.Equal(valid, Invoke(converter, "ToStore", Invoke(converter, "FromStore", valid)));
+        Assert.IsType<ArgumentOutOfRangeException>(Unwrap(() => Invoke(converter, "FromStore", invalid)));
+    }
+
     [Fact]
     public void Keeps_every_bit_between_integers_of_the_same_size()
     {
