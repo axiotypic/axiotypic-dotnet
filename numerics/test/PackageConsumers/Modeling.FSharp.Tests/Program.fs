@@ -65,7 +65,11 @@ let check (beta: float array) (logOdds: float array) label (spec: RegressionSpec
             (label + ": the link or the counts differ.")
     | other -> failwith (label + ": found the response family " + other.Family.ToString() + ".")
 
-    let means = spec.PredictMean(design.Schema.BindCoefficients(ReadOnlySpan<float>(beta)))
+    let coefficients = design.Schema.BindCoefficients(ReadOnlySpan<float>(beta))
+    let eta = spec.LinearPredictor(coefficients)
+    let means = spec.PredictMean(coefficients)
+    require (Array.forall2 (fun x y -> abs (x - y) <= tolerance) eta logOdds) (label + ": unexpected log odds.")
+    require (Array.map spec.InverseLink eta = means) (label + ": the inverse link differs.")
     let expected = logOdds |> Array.map (fun value -> 1. / (1. + exp -value))
     require
         (means.Length = expected.Length

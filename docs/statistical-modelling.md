@@ -362,7 +362,7 @@ All of these projects are available from source.
 | `bayesian/src/Axiotypic.Bayesian.FSharp` | Bayesian, Modeling | F# computation expression and functions |
 
 Keep Regression and Bayesian independent. The common project has no reference to a fitted result, an expression
-graph or a sampler. Bayesian supplies `LinearPredictor`, `InverseLink` and the expression overloads of `Evaluate` and
+graph or a sampler. Bayesian supplies expression overloads of `Evaluate`, `LinearPredictor`, `InverseLink` and
 `PredictMean` as extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
 [least-squares and multiple regression APIs](../numerics/Least-squares.md). Regression uses those
 results for Gaussian models and adds term metadata, contrast tests and schema-based predictions.
@@ -690,10 +690,10 @@ var counts = new RegressionSpec(design, Response.Poisson(events), Link.Log,
 ```
 
 A schema binds a finite `ReadOnlySpan<double>` of exactly `ColumnCount` values to an owned `CoefficientVector`.
-For numeric coefficients, `contrast.Evaluate(beta)` returns one `double` per contrast row and
-`spec.PredictMean(rows, beta, offset)` returns one per prediction row. Both return arrays even for a single
-row. Validate the schema before multiplying. A fit delegates prediction to the same operation with its
-estimated vector. The Bayesian extension builds the corresponding expressions for a symbolic vector.
+`contrast.Evaluate(beta)` returns one `double` per contrast row. For predictions, `spec.LinearPredictor(rows, beta, offset)`
+returns one η per row and `spec.PredictMean(rows, beta, offset)` applies the inverse link. Both return arrays even
+for a single row. To transform one value, call `spec.InverseLink(eta[i])`. The Bayesian extensions build the
+corresponding expressions for symbolic coefficients.
 
 For prediction, supply new offsets or exposures exactly when the original specification used them. Never recycle training
 offsets by position. For grouped binomial data, multiply the predicted probability by the new trial count for
@@ -774,23 +774,24 @@ public Bayesian graph owns the group dimension, gather and observation operation
 can construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable
 components a name prefix within that graph. The C# example compares direct methods, delegates and query syntax.
 
-Use
-[SamplePrior, PredictExpected and Simulate](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
-on the model or compiled graph. `PredictExpected` returns conditional means of outcomes and named calculations.
-`Simulate` generates replicated outcomes at the same chain and draw indices. Declare `Outcome`
-for new rows without adding evidence. This makes the distinction between
+Use the [prediction methods](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
+on the model or compiled graph. `PredictExpectedResponse` returns conditional means of outcomes and named calculations.
+`Simulate` generates replicated outcomes at the same chain and draw indices. Declare `Outcome` for new rows without
+adding evidence. This makes the distinction between
 [predicting and simulating](https://mc-stan.org/docs/stan-users-guide/posterior-prediction.html)
-visible. `PredictMean` applies the inverse link. For grouped binomial data `PredictExpected` multiplies that
-probability by trials. An update conditions on new evidence. To use saved draws with new predictor data, restore
-the schema and check its compatibility first.
-Keep raw observations out of the saved schema. Record the link, family and offset convention in the model
-description. A saved coefficient vector alone cannot reconstruct the design.
+visible. `PredictMean` applies the inverse link. For grouped binomial data `PredictExpectedResponse` multiplies that
+probability by trials. An update conditions on new evidence.
+
+To use saved draws with new predictor data, restore the schema and check its compatibility first. Keep raw observations
+out of the saved schema. Record the link, family and offset convention in the model description. A saved coefficient
+vector alone cannot reconstruct the design.
 
 ### Which prediction do you need?
 
-With symbolic coefficients, `spec.LinearPredictor(beta)` gives η and `spec.InverseLink(eta)` applies the inverse link.
-Use `spec.PredictMean(beta)` to do both in one call. The numeric and symbolic versions of `PredictMean` return the same
-units. In a binomial regression, η is the log odds and the inverse link gives the probability of success per trial.
+With numeric coefficients, `spec.LinearPredictor(beta)` returns an array of values. With symbolic coefficients it
+returns an expression, and `spec.InverseLink(eta)` transforms the entire expression. Use `spec.PredictMean(beta)` to
+do both in one call with either kind of coefficient. In a binomial regression, η is the log odds and the inverse
+link gives the probability of success per trial.
 
 Suppose the probability of success at zero dose is known to be 0.3. Fix the baseline log odds at log(3/7) and estimate
 the change in log odds per unit of dose. The first two rows both have dose zero. They differ in their numbers of trials.
@@ -820,7 +821,7 @@ model.Deterministic("change", Functions.Gather(p, [2]) - Functions.Gather(p, [0]
 model.Observe("y", spec, beta);
 
 var draws = model.SamplePrior(16, 42);
-var expected = model.PredictExpected(draws)["y"];
+var expected = model.PredictExpectedResponse(draws)["y"];
 var counts = model.Simulate(draws, 43)["y"];
 ```
 
@@ -846,13 +847,14 @@ let program =
     }
 let model = build program
 let draws = model.SamplePrior(16, 42UL)
-let expected = model.PredictExpected(draws)["y"]
+let expected = model.PredictExpectedResponse(draws)["y"]
 let counts = model.Simulate(draws, 43UL)["y"]
 ```
 
 Each expected count is conditional on one joint draw. Here `expected.Summary(2).Mean` averages over **prior** draws
 at dose one. To average over the **posterior**, fit the model and use
-`model.PredictExpected(fit)["y"].Summary(2).Mean` in C# or `model.PredictExpected(fit).["y"].Summary(2).Mean` in F#.
+`model.PredictExpectedResponse(fit)["y"].Summary(2).Mean` in C# or
+`model.PredictExpectedResponse(fit).["y"].Summary(2).Mean` in F#.
 The summary uses the draw weights. Pass the fit to `Simulate` to replicate counts from the posterior predictive
 distribution. To compare probabilities, apply the inverse link to each predictor before subtracting, as in `change`.
 

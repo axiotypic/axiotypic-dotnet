@@ -1,1 +1,4 @@
 #nullable enable
+Axiotypic.Modeling.RegressionSpec.InverseLink(double linearPredictor) -> double
+Axiotypic.Modeling.RegressionSpec.LinearPredictor(Axiotypic.Modeling.CoefficientVector! coefficients) -> double[]!
+Axiotypic.Modeling.RegressionSpec.LinearPredictor(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.CoefficientVector! coefficients, Axiotypic.Modeling.Offset? offset = null) -> double[]!

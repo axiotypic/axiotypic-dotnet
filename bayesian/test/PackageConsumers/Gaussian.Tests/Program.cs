@@ -93,7 +93,7 @@ void CheckDraws(RegressionSpec spec)
 
     var intercept = fit["beta"].ByChain(0);
     var slope = fit["beta"].ByChain(1);
-    var mean = model.PredictExpected(fit)["future"].ByChain();
+    var mean = model.PredictExpectedResponse(fit)["future"].ByChain();
     var observation = model.Simulate(fit, SimulationSeed)["future"].ByChain();
 
     // Each prediction must use the two coefficients of its own draw.

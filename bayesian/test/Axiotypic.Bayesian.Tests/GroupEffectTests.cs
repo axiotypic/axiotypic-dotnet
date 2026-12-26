@@ -32,7 +32,7 @@ public sealed class GroupEffectTests
         next.Outcome("next", new Normal(selected, 1), 3);
         next.Observe("extra", new Normal(selected, 1), [0d, 0, 0]);
         var draws = next.Update(1, 14, cancellationToken: token);
-        var predicted = next.PredictExpected(draws, token);
+        var predicted = next.PredictExpectedResponse(draws, token);
         Assert.Equal(prior["effect"].Draws(2), predicted["next"].Draws(0));
         Assert.Equal(prior["effect"].Draws(0), predicted["next"].Draws(1));
         Assert.Equal(prior["effect"].Draws(2), predicted["next"].Draws(2));
@@ -61,7 +61,7 @@ public sealed class GroupEffectTests
 
         var target = model.Compile();
         var fit = target.Sample(new NutsOptions(175) { Warmup = 150, Draws = 80, Chains = 2 }, cancellationToken: token);
-        var predicted = target.PredictExpected(fit, token);
+        var predicted = target.PredictExpectedResponse(fit, token);
         var simulated = target.Simulate(fit, 532, token);
         var terms = target.LogLikelihood(fit, "score", token).AsTensorSpan();
         Assert.Equal(predicted["future"].Draws(0), predicted["future"].Draws(2));
@@ -105,7 +105,7 @@ public sealed class GroupEffectTests
         model.Observe("y", spec, beta, varying: [a, b]);
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(50, 392, token);
-        var predictions = model.PredictExpected(draws, token);
+        var predictions = model.PredictExpectedResponse(draws, token);
         for (var d = 0; d < draws.Draws; d++)
         {
             var sample = draws.GetDraw(0, d);
@@ -138,7 +138,7 @@ public sealed class GroupEffectTests
         model.Outcome("future", spec, rows, beta, varying: [mapped], standardDeviation: 1);
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(10, 491, token);
-        var expected = model.PredictExpected(draws, token);
+        var expected = model.PredictExpectedResponse(draws, token);
         Assert.Equal(draws["mean"].Draws(0), expected["future"].Draws(0));
         Assert.Equal(expected["y"].Draws(2), expected["future"].Draws(0));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [u]));
@@ -169,7 +169,7 @@ public sealed class GroupEffectTests
         }
 
         var token = TestContext.Current.CancellationToken;
-        var means = together.PredictExpected(together.SamplePrior(10, 3, token), token);
+        var means = together.PredictExpectedResponse(together.SamplePrior(10, 3, token), token);
         for (var i = 0; i < 3; i++)
         {
             Assert.Equal(means["y"].Draws(i), means["next"].Draws(i));
@@ -258,7 +258,7 @@ public sealed class GroupEffectTests
 
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(20, 7, token);
-        var responses = model.PredictExpected(draws, token);
+        var responses = model.PredictExpectedResponse(draws, token);
         for (var d = 0; d < draws.Draws; d++)
         {
             var recorded = draws.GetDraw(0, d);

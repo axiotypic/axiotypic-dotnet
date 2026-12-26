@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="CodingWithoutInterceptTests.fs" />
+    <Compile Include="PredictionTests.fs" />
     <Compile Include="SchemaExchangeTests.fs" />
   </ItemGroup>
   <ItemGroup>
