@@ -1,0 +1,117 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+// A new child joins a study. What do the first three tests tell us about their expected score at 60 months?
+open System
+open System.IO
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open Axiotypic.Modeling
+
+type Test = { Child: int; Age: int; Score: int }
+
+let questions = 40
+let children = 60
+let random = Random 1
+let share age standing = 1. / (1. + exp (2. - 0.06 * float (age - 24) - 0.8 * standing))
+
+let simulate child age standing =
+    let p = share age standing
+    let mutable score = 0
+    for _ in 1..questions do
+        if random.NextDouble() < p then
+            score <- score + 1
+    { Child = child; Age = age; Score = score }
+
+let study =
+    [| for child in 0 .. children - 1 do
+           let standing = sqrt (-2. * log (1. - random.NextDouble())) * cos (2. * Math.PI * random.NextDouble())
+           let first = random.Next(24, 49)
+           for visit in 0..2 do
+               simulate child (first + 12 * visit) standing |]
+
+let probability (start: Expr) (growth: Expr) (level: Expr) (tests: Test array) =
+    let elapsed = tests |> Array.map (fun test -> float (test.Age - 24))
+    Functions.Logistic(start + growth * Expr.Constant(ReadOnlySpan<float> elapsed) + level)
+
+let counts (tests: Test array) =
+    let scores = tests |> Array.map _.Score
+    Response.Binomial(ReadOnlySpan<int> scores, questions)
+
+let fit (tests: Test array) (count: int) seed =
+    let model =
+        bayes {
+            let! start = parameter "start" (Normal(-1., 1.5))
+            let! growth = parameter "growth" (HalfNormal 0.1)
+            let! spread = parameter "spread" (HalfNormal 1.)
+
+            // All visits to the same child share one standing. Growth per month is common to all children.
+            let! standing = parameterOn "standing" (Dimension("child", count)) (Normal(0., 1.))
+            let child = tests |> Array.map _.Child
+            let byVisit = Functions.Gather(standing, ReadOnlySpan<int> child)
+            let p = probability start growth (spread * byVisit) tests
+            do! observeSuccesses "score" (Binomial p) (counts tests)
+            let at60 = float questions * Functions.Logistic(start + growth * 36. + spread * standing)
+            let! _ = deterministic "at60" at60
+            return ()
+        }
+        |> build
+    model.Sample(NutsOptions(seed, Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.9))
+
+let predict (population: Posterior) (tests: Test array) =
+    let next = population.BeginUpdate()
+    let start = next.Fitted "start"
+    let growth = next.Fitted "growth"
+    let standing = next.Parameter("newStanding", Normal(0., 1.))
+    let level = next.Fitted "spread" * standing
+    if tests.Length > 0 then
+        next.Observe("score", Binomial(probability start growth level tests), counts tests)
+
+    // Draw ten possible standings per population draw. The observed scores give more weight to plausible ones.
+    let at60 = float questions * Functions.Logistic(start + growth * 36. + level)
+    next.Deterministic("at60", at60) |> ignore
+    next.Update(drawsEach = 10, seed = Nullable 1UL)
+
+// Large Pareto k warns that too few proposals carry the weight. Compare with a joint fit using all the data.
+let print label (row: ElementSummary) paretoK =
+    printfn
+        "%-7s %9.4f %9.4f %9.4f %9.4f %9.0f %10.2f"
+        label
+        row.Mean
+        row.StandardDeviation
+        row.Lower
+        row.Upper
+        row.EffectiveSampleSize
+        paretoK
+
+// A later analysis needs the joint population draws, without the 60 individual standings.
+let original = fit study children 1UL
+let population = original.Keep("start", "growth", "spread")
+
+let loaded =
+    use file = new MemoryStream()
+    population.Save file
+    file.Position <- 0L
+    ParameterDraws.Load<Posterior> file
+
+let visits = [| 30; 42; 54 |] |> Array.map (fun age -> simulate children age 1.2)
+let truth = float questions * share 60 1.2
+printfn "New scores: %d %d %d. True mean at 60 months: %.1f" visits[0].Score visits[1].Score visits[2].Score truth
+printfn "tests        mean        sd        5%%       95%%       ESS   Pareto k"
+
+let rows (draws: DrawSet) = List.ofSeq (draws.Summary())
+let mutable same = rows population = rows loaded
+
+for count in 0 .. visits.Length do
+    // Each row uses all tests so far, starting from the same population. No test is counted twice.
+    let observed = Array.take count visits
+    let before = predict population observed
+    let updated = predict loaded observed
+    same <- same && rows before = rows updated && before.UpdateDiagnostics = updated.UpdateDiagnostics
+    let k = if count = 0 then nan else updated.UpdateDiagnostics.WeightCheck.ParetoK
+    print (string count) (updated["at60"].Summary()) k
+
+let refit = fit (Array.append study visits) (children + 1) 2UL
+print "refit" (refit["at60"].Summary children) nan
+printfn "Divergences in study and refit: %d %d" original.Divergences refit.Divergences
+printfn $"Same answers from the saved file: {same}"

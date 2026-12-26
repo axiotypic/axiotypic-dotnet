@@ -6,6 +6,8 @@
     <Project Path="bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Axiotypic.Bayesian.Samples.QuickStart.FSharp.fsproj" />
     <Project Path="bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve/Axiotypic.Bayesian.Samples.GrowthCurve.csproj" />
     <Project Path="bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp.fsproj" />
+    <Project Path="bayesian/samples/Axiotypic.Bayesian.Samples.Updating/Axiotypic.Bayesian.Samples.Updating.csproj" />
+    <Project Path="bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Axiotypic.Bayesian.Samples.Updating.FSharp.fsproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.Samples.Tests/Axiotypic.Bayesian.Samples.Tests.csproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj" />

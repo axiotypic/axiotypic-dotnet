@@ -40,6 +40,9 @@ draws. The posterior mean probability is 7/11. The expected counts in `expected`
 both average 63/11 in theory. Replication adds observation noise. See the
 [executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/GlobeTests.fs) and the
 [multilevel QuickStart](../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs).
+[GrowthCurve](../../samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs) fits a smooth curve to test
+scores. [Updating](../../samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs) predicts a new child's score
+after each visit and compares the last update with a joint refit.
 
 ## Compose model fragments
 

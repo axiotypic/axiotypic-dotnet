@@ -60,6 +60,17 @@ dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c R
 dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp -c Release
 ```
 
+Two more programs follow children's scores on a test. Both use synthetic data and repeat their predictions from
+saved draws. Run either as above, replacing `QuickStart` with the name of the sample.
+
+- **GrowthCurve** ([C#](../../samples/Axiotypic.Bayesian.Samples.GrowthCurve/Program.cs),
+  [F#](../../samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs)) fits a straight line plus a smooth
+  departure. Compare the log odds, the expected score and one child's score at each age. The file keeps the curve
+  at the seven reporting ages, so it can answer the same questions after loading.
+- **Updating** ([C#](../../samples/Axiotypic.Bayesian.Samples.Updating/Program.cs),
+  [F#](../../samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs)) predicts for a new child before any
+  tests and again after each of three tests. Compare the last prediction with a fit that includes all the children.
+
 ## Compile Gaussian regression
 
 ```csharp
