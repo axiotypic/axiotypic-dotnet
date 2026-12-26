@@ -256,7 +256,7 @@ let ``Trial counts scale expected successes while the probability stays fixed`` 
     let expected = model.PredictExpected(draws)["y"]
     let counts = model.Simulate(draws, 43UL)["y"]
 
-    for row in 0 .. 1 do
+    for row in 0..1 do
         let trials = if row = 0 then 20. else 5.
         Assert.All(draws["eta"].Draws(row), (fun x -> Assert.Equal(-0.8472978604, x, 1e-10)))
         Assert.All(draws["p"].Draws(row), (fun p -> Assert.Equal(0.3, p, 1e-12)))
