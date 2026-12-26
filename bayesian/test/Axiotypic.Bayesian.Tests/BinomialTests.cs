@@ -453,7 +453,7 @@ public sealed class BinomialTests
         Assert.Throws<ArgumentException>(() => model.Outcome("hits", foreign, [3]));
         Assert.Throws<ArgumentException>(() => model.Outcome("hits", three, [3, 4]));
         Assert.Throws<ArgumentException>("trials", () => model.Outcome("hits", valid, []));
-        Assert.Throws<ArgumentException>("trials", () => model.Outcome("hits", valid, [3, 0]));
+        Assert.Throws<ArgumentException>("trials", () => model.Outcome("hits", valid, [3, -1]));
         Assert.Equal(before, Evaluate(model, [0.2]));
         model.Scope("study").Observe("hits", valid, counts);
         model.Observe("hits", valid, counts);

@@ -19,7 +19,7 @@ public closed partial class Response
     public static BinomialResponse Bernoulli<T>(IReadOnlySeries<T> outcomes) where T : struct, INumberBase<T>
         => new(Counts.Read("successes", outcomes), 1);
 
-    /// <summary>Copies successes and a positive trial count per row.</summary>
+    /// <summary>Copies successes and a trial count per row. A row without trials has a count of zero for both.</summary>
     public static BinomialResponse Binomial(ReadOnlySpan<int> successes, ReadOnlySpan<int> trials)
         => Binomial<int, int>(successes, trials);
 
@@ -27,7 +27,7 @@ public closed partial class Response
     public static BinomialResponse Binomial(ReadOnlySpan<int> successes, int trials)
         => Binomial<int>(successes, trials);
 
-    /// <summary>Copies exact integer counts with one denominator per row.</summary>
+    /// <summary>Copies exact integer counts with one denominator per row, which can be zero.</summary>
     public static BinomialResponse Binomial<T, TTrials>(ReadOnlySpan<T> successes, ReadOnlySpan<TTrials> trials)
         where T : struct, INumberBase<T> where TTrials : struct, INumberBase<TTrials>
         => new(Counts.Read("successes", successes), Counts.Read("trials", trials));
@@ -81,7 +81,7 @@ public sealed class BinomialResponse : Response
     public string? TrialsName { get; }
     /// <summary>Gets success counts. Check MissingSuccesses before using an entry.</summary>
     public ReadOnlySpan<int> Successes => _successes.Values;
-    /// <summary>Gets denominators. Check MissingTrials before using an entry.</summary>
+    /// <summary>Gets denominators, which can be zero. Check MissingTrials before using an entry.</summary>
     public ReadOnlySpan<int> Trials => _trials;
     /// <summary>Gets the missing-success mask in row order.</summary>
     public ReadOnlySpan<bool> MissingSuccesses => _successes.Missing;
@@ -92,9 +92,9 @@ public sealed class BinomialResponse : Response
     {
         for (var i = 0; i < Count; i++)
         {
-            if (!MissingTrials[i] && (Trials[i] == 0 || Successes[i] > Trials[i]))
+            if (!MissingTrials[i] && Successes[i] > Trials[i])
             {
-                throw new ArgumentException($"Require 0 ≤ '{Name}' ≤ positive '{TrialsName ?? "trials"}' at row {i}.");
+                throw new ArgumentException($"Require 0 ≤ '{Name}' ≤ '{TrialsName ?? "trials"}' at row {i}.");
             }
         }
     }

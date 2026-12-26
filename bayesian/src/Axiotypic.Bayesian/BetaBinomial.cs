@@ -51,7 +51,7 @@ public sealed class BetaBinomial : SuccessDistribution
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] > 0 && inputs[1] > 0;
 
     internal override int Draw(ReadOnlySpan<double> inputs, int trials, IRandomSource rng) =>
-        rng.NextBinomial(trials, VariableDraws.Logistic(rng.NextBetaLogit(inputs[0], inputs[1])));
+        trials == 0 ? 0 : rng.NextBinomial(trials, VariableDraws.Logistic(rng.NextBetaLogit(inputs[0], inputs[1])));
 }
 
 /// <summary>Checks shared by every distribution. They run before a name is reserved.</summary>

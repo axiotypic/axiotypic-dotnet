@@ -47,7 +47,7 @@ public abstract class SuccessDistribution
     /// <summary>Returns whether a count can be drawn with these finite inputs.</summary>
     internal abstract bool Accepts(ReadOnlySpan<double> inputs);
 
-    /// <summary>Draws the number of successes in a positive number of trials.</summary>
+    /// <summary>Draws the number of successes in a number of trials, which can be zero.</summary>
     internal abstract int Draw(ReadOnlySpan<double> inputs, int trials, IRandomSource rng);
 
     internal void Validate(object owner, int count, string parameter) =>

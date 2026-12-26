@@ -99,7 +99,7 @@ public sealed partial class ModelScope
     public void Outcome(string name, RealDistribution distribution, int count) =>
         _model.Outcome(Qualify(name), distribution, count);
 
-    /// <summary>Declares a prediction of successes in this scope. Copies one positive trial count per row.</summary>
+    /// <summary>Declares a prediction of successes in this scope. Each row can have zero or more trials.</summary>
     public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
 

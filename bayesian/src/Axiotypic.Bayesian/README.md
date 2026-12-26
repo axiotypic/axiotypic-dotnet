@@ -835,6 +835,10 @@ let screening =
 - A sum that should be exactly 1 can round to a slightly larger value, which is also rejected. Use the log odds, or
   rewrite the expression, if your data favor probabilities that close to 1.
 - The probability has one value for all rows or one per row. A missing count is an error.
+- **Rows without trials.** A row can have 0 successes in 0 trials, such as a clinic that nobody visited in a week. Its log
+  probability is exactly 0, so it changes neither the density nor the gradient. Its probability must still be between 0
+  and 1. This also holds for `BetaBinomial`, a logistic regression and the `trials` of `Outcome`, where the simulated
+  count is 0.
 - The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the binomial
   regression with the same log odds.
 
@@ -2009,6 +2013,8 @@ This sums the log likelihoods within each draw before scoring. Group keys follow
   A positive difference favors the candidate. The [paired standard error](https://mc-stan.org/loo/reference/loo_compare.html)
   is the sample standard deviation of the unit differences times the square root of the unit count.
   It is undefined for one unit and can be imprecise in very small examples like this one.
+- A row [without trials](#fit-counts-with-any-probability) scores 0 with no warning, so it does not change the ELPD. It
+  still counts as a unit in the standard errors. To keep it out of them, leave the row out of the data.
 
 Compare the same criterion, response name, observations, trial counts and grouping. The distributions can differ. For
 example, you can compare a binomial and a beta-binomial model of the same counts. Both models must give probabilities,
