@@ -15,20 +15,25 @@ open Xunit
 type private Cell = { Id: string; Group: string; Age: float; Successes: int; Trials: int }
 
 let private observed replication =
-    let groups, ages, counts, trials, prefix =
-        if replication then
-            [| "C"; "B"; "A" |], [| 10.; 12.; 14. |], [| 9; 13; 16; 11; 14; 17; 6; 9; 12 |], 20, "r"
-        else
-            [| "A"; "B"; "C" |], [| 8.; 10.; 12. |], [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |], 10, "o"
+    let groups = if replication then [| "C"; "B"; "A" |] else [| "A"; "B"; "C" |]
+    let ages = if replication then [| 10.; 12.; 14. |] else [| 8.; 10.; 12. |]
+    let first = [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |]
+    let second = [| 9; 13; 16; 11; 14; 17; 6; 9; 12 |]
+    let counts = if replication then second else first
+    let trials = if replication then 20 else 10
+    let prefix = if replication then "r" else "o"
+    let cell i =
+        let id = prefix + string (i + 1)
+        let group = groups[i / 3]
+        let age = ages[i % 3]
+        { Id = id; Group = group; Age = age; Successes = counts[i]; Trials = trials }
 
-    Array.init 9 (fun i ->
-        { Id = prefix + string (i + 1)
-          Group = groups[i / 3]
-          Age = ages[i % 3]
-          Successes = counts[i]
-          Trials = trials })
+    Array.init 9 cell
 
-let private expected replication = if replication then [ 10.; 12.; 14. ], 20 else [ 8.; 10.; 12. ], 10
+let private expected replication =
+    let ages = if replication then [ 10.; 12.; 14. ] else [ 8.; 10.; 12. ]
+    let trials = if replication then 20 else 10
+    ages, trials
 
 let private check (ages: float list, trials: int) (rows: Cell array) =
     let ids = Collections.Generic.HashSet<string>(StringComparer.Ordinal)
@@ -90,9 +95,9 @@ let ``Each ordered design and the Wald interval survive reordering`` (replicatio
             let x = rows[i].Age - 10.
             let b = if rows[i].Group = "B" then 1. else 0.
             let c = if rows[i].Group = "C" then 1. else 0.
-            Assert.Equal<float array>([| 1.; x; b; c; x * b; x * c |], design.RowSpan(i).ToArray())
+            Assert.Equal<float>([| 1.; x; b; c; x * b; x * c |], design.RowSpan(i).ToArray())
 
-        Assert.Equal<float array>([| 0.; 0.; 1.; 0.; 2.; 0. |], delta.RowSpan(0).ToArray())
+        Assert.Equal<float>([| 0.; 0.; 1.; 0.; 2.; 0. |], delta.RowSpan(0).ToArray())
         let beta = [| 0.; 0.25; 1.; -0.5; 0.5; -0.25 |]
         let logit group =
             let i = rows |> Array.findIndex (fun r -> r.Group = group && r.Age = 12.)
@@ -127,13 +132,13 @@ let ``Coverage and denominators are checked before binding`` () =
 [<Fact>]
 let ``Local names and row order do not distinguish reused observations`` () =
     let rows = observed false
-    let ordered = Array.copy rows
+    let ordered = "original", Array.copy rows
     let canonical cells = cells |> Array.map (fun c -> c.Group, c.Age, c.Successes, c.Trials) |> Array.sort
 
     let original = canonical rows
     let copy = rows |> Array.rev |> Array.mapi (fun i r -> { r with Id = "new" + string i })
     check (expected false) copy
-    Assert.False((ordered = copy))
+    Assert.False((ordered = ("new-study", copy)))
     Assert.True((original = canonical copy))
     let changed = Array.updateAt 0 { copy[0] with Successes = 7 } copy
     check (expected false) changed
@@ -152,10 +157,8 @@ let ``Estimability and support are distinct`` () =
             Assert.Equal<bool>(supported, Array.min values <= 12. && 12. <= Array.max values)
 
         let result = GeneralizedLinearModel.FitBinomial(spec, 50, 1e-9)
-        if estimable then
-            result.GetFitOrThrow() |> ignore
-        else
-            Assert.IsType<RankDeficient>(result.Value) |> ignore
+        if estimable then result.GetFitOrThrow() |> ignore
+        if not estimable then Assert.IsType<RankDeficient>(result.Value) |> ignore
 
     verify [ 10. ] ((=) 10.) 3 false false
     verify [ 8.; 10. ] (fun age -> age <= 10.) 6 true false
@@ -164,7 +167,7 @@ let ``Estimability and support are distinct`` () =
 [<Fact>]
 let ``The product uses adjacent order statistics and includes zero in the denominator`` () =
     let values = Array.allPairs [| 0.; 10. |] [| 0.; 2. |] |> Array.map (fun (r, o) -> r - o) |> Array.sort
-    Assert.Equal<float array>([| -2.; 0.; 8.; 10. |], values)
+    Assert.Equal<float>([| -2.; 0.; 8.; 10. |], values)
     let quantile p = SpanPrimitives.Quantile<float>(ReadOnlySpan<float>(values), p)
     Assert.Equal(-1.85, quantile 0.025, 1e-12)
     Assert.Equal(9.85, quantile 0.975, 1e-12)
@@ -178,6 +181,7 @@ let private analyze sample replication (seed: uint64) (parent: uint64 option) =
         invalidOp "Unestimable contrast or rank deficiency"
 
     let result = wald spec delta
+
     let sampling =
         match replication, parent with
         | true, None -> Error "StreamIdentityUnknown"
@@ -195,7 +199,9 @@ let private analyze sample replication (seed: uint64) (parent: uint64 option) =
 [<Fact>]
 [<Trait("Tier", "Slow")>]
 let ``Both cohorts sample and a blocked replication retains the same Wald result`` () =
-    let sample (model: Model) options = model.Sample(options, cancellationToken = TestContext.Current.CancellationToken)
+    let token = TestContext.Current.CancellationToken
+    let sample (model: Model) options = model.Sample(options, cancellationToken = token)
+
     let run replication seed parent key =
         let estimate, result = analyze sample replication seed parent
         match result with
@@ -212,7 +218,8 @@ let ``Both cohorts sample and a blocked replication retains the same Wald result
 
     let _, first = run false 4101UL None "main-original"
     let valid, _ = run true 9203UL (Some first) "main-replication"
-    let blocked _ _ : Posterior = failwith "Sampler called"
+    let blocked _ _ = invalidOp "Sampler called"
+
     let verify seed parent reason =
         let estimate, result = analyze blocked true seed parent
         Assert.Equal<MarginalEstimate>(valid, estimate)

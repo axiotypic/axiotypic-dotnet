@@ -106,7 +106,7 @@ internal static class ReplicationSimulation
         }
 
         if (fit.Divergences != 0 || fit.DepthHits != 0 || fit.Energy.Length != 4 ||
-            fit.Energy.Any(e => !(e >= 0.3)) || fit.Diagnostics.Length != 7 ||
+            fit.Energy.Any(e => !double.IsFinite(e) || e < 0.3) || fit.Diagnostics.Length != 7 ||
             fit.Diagnostics.Any(d => !(d.RankNormalizedRHat is > 0 and <= 1.02 &&
                 d.BulkEffectiveSampleSize >= 400 && d.TailEffectiveSampleSize >= 400)))
         {
@@ -114,7 +114,7 @@ internal static class ReplicationSimulation
         }
 
         return fit.Values.Length != 4 || fit.Values.Any(x => !double.IsFinite(x)) ||
-            Math.Min(fit.Values[1], 1 - fit.Values[1]) * DrawCount < 4.5 ? "Insufficient event information" : null;
+            Math.Round(Math.Min(fit.Values[1], 1 - fit.Values[1]) * DrawCount) < 5 ? "Insufficient event information" : null;
     }
 
     internal static Repeat Run(Pair pair, Func<Model, NutsOptions, Posterior> sample)
@@ -143,27 +143,35 @@ internal static class ReplicationSimulation
         var first = Collect(false, pair.Original);
         var second = Collect(true, pair.Replication);
         var failure = Problem(first.Record) ?? Problem(second.Record);
-        var change = first.Values.Length == 0 || second.Values.Length == 0 ? [] : Product(first.Values, second.Values);
+        double[] change = first.Values.Length == 0 || second.Values.Length == 0 ? [] : Product(first.Values, second.Values);
         return new(first.Record, second.Record, change, failure);
     }
 
     internal static CheckResult[] Screen(Repeat[] runs)
     {
-        if (runs.Any(r => r.Failure is not null || r.Values.Length != 12 || r.Values.Any(v => !double.IsFinite(v))) ||
+        if (runs.Any(r => r.Failure is not null || Problem(r.Original) is not null || Problem(r.Replication) is not null) ||
             !Disjoint([.. runs.Select(r => new Pair(r.Original.Seed, r.Replication.Seed))]))
         {
             return [];
         }
 
-        var reference = Reference("main");
-        var sensitivity = Sensitivity();
+        return Compare([.. runs.Select(r => r.Values)], Reference("main"), Sensitivity());
+    }
+
+    internal static CheckResult[] Compare(double[][] rows, double[] reference, double[] sensitivity)
+    {
+        if (rows.Length != Repeats || rows.Any(r => r.Length != 12 || r.Any(v => !double.IsFinite(v))))
+        {
+            return [];
+        }
+
         var checks = new List<CheckResult>();
         string[] cohorts = ["original", "replication", "change"];
         string[] statistics = ["mean", "positive", "lower", "upper"];
         var critical = Critical;
         for (var i = 0; i < 12; i++)
         {
-            var series = runs.Select(r => r.Values[i]).ToArray();
+            var series = rows.Select(r => r[i]).ToArray();
             var (mean, spread, error) = Statistics(series);
             var name = cohorts[i / 4] + "-" + statistics[i % 4];
             var maximum = (i % 4) switch { 0 => 0.012, 1 => 0.006, _ => 0.035 };
