@@ -37,16 +37,17 @@ public sealed record AttributeValue
     private readonly ReadOnlyValueCollection<CharSequence> _values;
 
     /// <summary>
-    /// Initializes a new <see cref="AttributeValue"/> with the specified name and values.
+    /// Initializes a new <see cref="AttributeValue"/> with the specified name and a snapshot of the values.
     /// </summary>
     /// <param name="name">The name. It cannot be empty, start with white space, or contain <c>=</c>,
     /// <c>|</c>, a tab or a line break.</param>
     /// <param name="values">The values, or an empty sequence for a flag. No value can contain <c>|</c>, a tab or
     /// a line break. A value that contains a comma is read back as more than one value.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The name or a value is not valid or contains half of a surrogate pair, or
     /// the attribute is a flag named <c>_</c>, which CoNLL-U reads as an empty column.</exception>
     public AttributeValue(CharSequence name, IEnumerable<CharSequence> values)
-        : this(name, new FixedValueCollection<CharSequence>([.. values]))
+        : this(name, FixedValueCollection<CharSequence>.CopyOf(values))
     {
     }
 

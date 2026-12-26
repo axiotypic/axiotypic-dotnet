@@ -128,6 +128,46 @@ public class StoredCollectionTests
         Assert.Equal("Gloss=a", attribute.ToString());
     }
 
+    [Fact]
+    public void AnEditBehindAReadOnlyViewDoesNotChangeStoredValues()
+    {
+        var codes = new List<AlphaNumericCode> { new("Acc") };
+        var feature = new WordFeature(new("Case"), new ReadOnlyView<AlphaNumericCode>(codes));
+        var token = Token.ParseInvariant(Row);
+        var tokens = new List<Token> { token };
+        var sentence = new Sentence { Text = "a", Tokens = new ReadOnlyView<Token>(tokens), Comments = [] };
+        var words = sentence.Words;
+
+        codes.Clear();
+        tokens.Clear();
+
+        Assert.Equal("Case=Acc", feature.ToString());
+        Assert.Equal([token], sentence.Tokens);
+        Assert.Equal(words, sentence.Tokens.SelectMany(t => t.Words));
+    }
+
+    [Fact]
+    public void NullValueSequencesNameTheParameter()
+    {
+        var name = new AlphaNumericCode("Case");
+        IEnumerable<AlphaNumericCode> codes = null!;
+        IEnumerable<CharSequence> texts = null!;
+
+        Assert.Throws<ArgumentNullException>("values", () => new WordFeature(name, codes));
+        Assert.Throws<ArgumentNullException>("values", () => new WordFeature(name, null, codes));
+        Assert.Throws<ArgumentNullException>("values", () => new AttributeValue("Gloss", texts));
+    }
+
+    // The view refuses edits through ICollection<T>, but the owner can still change the list.
+    private sealed class ReadOnlyView<T>(List<T> items)
+        : ReadOnlyValueCollection<T>(items, noCopy: true), ICollection<T>
+    {
+        bool ICollection<T>.IsReadOnly => true;
+        void ICollection<T>.Add(T item) => throw new NotSupportedException();
+        void ICollection<T>.Clear() => throw new NotSupportedException();
+        bool ICollection<T>.Remove(T item) => throw new NotSupportedException();
+    }
+
     private static Sentence CopyThroughJson(Sentence sentence)
     {
         return JsonSerializer.Deserialize<Sentence>(JsonSerializer.Serialize(sentence))!;

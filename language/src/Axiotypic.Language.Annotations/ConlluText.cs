@@ -69,7 +69,7 @@ internal static class ConlluText
     /// <summary>
     /// Returns the items as a string, with <c>|</c> between them.
     /// </summary>
-    public static string JoinItems<T>(IEnumerable<T> items)
+    public static string JoinItems<T>(IEnumerable<T> items, [CallerArgumentExpression(nameof(items))] string? paramName = null)
         where T : ISpanFormattable
     {
         var text = new DefaultInterpolatedStringHandler(0, 0, CultureInfo.InvariantCulture);
@@ -77,6 +77,8 @@ internal static class ConlluText
 
         foreach (var item in items)
         {
+            NonNullItems.ThrowIfNull(item, paramName);
+
             if (!isFirst)
             {
                 text.AppendLiteral("|");

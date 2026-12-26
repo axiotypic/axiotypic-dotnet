@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
@@ -53,7 +55,7 @@ internal ref struct ConlluWriter(Span<char> destination)
     /// Writes the items with <paramref name="separator"/> between them.
     /// </summary>
     public bool TryWriteItems<T>(IReadOnlyList<T> items, char separator, ReadOnlySpan<char> format = default)
-        where T : ISpanFormattable
+        where T : struct, ISpanFormattable
     {
         for (var i = 0; i < items.Count; i++)
         {
@@ -67,13 +69,19 @@ internal ref struct ConlluWriter(Span<char> destination)
     }
 
     /// <inheritdoc cref="TryWriteItems{T}(IReadOnlyList{T}, char, ReadOnlySpan{char})"/>
-    public bool TryWriteItems<T>(IEnumerable<T> items, char separator, ReadOnlySpan<char> format = default)
+    public bool TryWriteItems<T>(
+        IEnumerable<T> items,
+        char separator,
+        ReadOnlySpan<char> format = default,
+        [CallerArgumentExpression(nameof(items))] string? paramName = null)
         where T : ISpanFormattable
     {
         var isFirst = true;
 
         foreach (var item in items)
         {
+            NonNullItems.ThrowIfNull(item, paramName);
+
             if ((!isFirst && !TryWrite(separator)) || !TryWrite(item, format))
             {
                 return false;
