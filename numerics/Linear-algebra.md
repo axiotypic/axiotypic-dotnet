@@ -144,12 +144,27 @@ applies the pseudoinverse directly. Use [`LeastSquares.SolveMinimumNorm`](Least-
 to obtain residuals and fitted values as well. Truncation solves the problem in the
 retained subspace, so discarding a positive singular value can change the fitted values.
 
-The one-sided Jacobi iteration orthogonalizes columns by plane rotations. It works on the transpose for wide
-input and avoids forming AᵀA, which would square the condition number. Separate powers of two keep column
-norms in range. Zero singular directions and full bases use two passes of modified Gram–Schmidt. For values
-alone, `SvdFactorization.ComputeSingularValues(matrix)` skips accumulating the right basis and forming the left
-basis. A sweep costs O(m n k) and the thin factors use O(m n) storage. Requesting a full basis also requires
-space for its square output.
+The one-sided Jacobi iteration orthogonalizes columns by plane rotations. It works on the transpose for wide input. A
+sweep rotates each pair of columns in turn. Separate powers of two keep column norms in range. Zero singular directions
+and full bases use two passes of modified Gram–Schmidt. For values alone,
+`SvdFactorization.ComputeSingularValues(matrix)` skips accumulating the right basis and forming the left basis. A sweep
+costs O(m n k) and the thin factors use O(m n) storage. Requesting a full basis also requires space for its square
+output.
+
+If one dimension is at least twice the other, the smaller is at least 8 and the matrix has at least 4,096 entries, the
+iteration first [rotates in blocks](https://doi.org/10.1137/140952429). A round uses matrix products to compute the
+correlation of each pair of columns. It then finds the rotations for a small square matrix whose columns have the same
+correlations, and applies them to the tall columns with one more matrix product. A round also costs O(m n k), but it
+takes much less time than a sweep because it uses the cache and vector instructions better. After at most five rounds,
+the columns must pass the same test as after a sweep. If they do not, sweeps finish the work.
+
+The products AᵀA square the condition number, so a round uses them only to choose the rotations. Their rounding errors
+can cost another round or sweep, but the rotations act on the columns themselves. The error in each singular value is
+therefore relative to that value and not to the largest one. It
+[grows with the condition number](https://doi.org/10.1137/0613074) that the columns would have if they had the same
+length, so the units of a column do not matter. If long columns nearly cancel, a matrix product can lose digits of a
+much shorter column, so the iteration then uses sweeps alone. Tests on random matrices found errors of up to about 1e-12
+of the length of a column in U diag(σ) Vᵀ.
 
 Within each column the entries still share the precision and exponent range of a double. Very small components can
 disappear during scaling or cancellation. The solver uses compensated products and sums for projections and can
@@ -267,6 +282,11 @@ Run `uv run --locked spectral.py` in the same directory to regenerate `svd.json`
 supplies singular and eigenvectors. SciPy checks the spectra and supplies minimum-norm solutions and pseudoinverses,
 cross-checked against NumPy. The tests compare subspace projectors to allow sign changes and rotations within repeated
 spaces. They also check reconstruction, orthogonality, the pseudoinverse identities and truncated solves.
+
+Run `uv run --locked tall_svd.py` to regenerate `tall_svd.json`. mpmath calculates the singular values and minimum-norm
+solutions of matrices that rotate in blocks, with at least 60 digits. They include columns in very different units, rows
+of very different sizes, and dependent and nearly dependent columns. The tests compare each singular value relative to
+itself. Other tests compare rotation in blocks with sweeps alone.
 
 The [linear algebra benchmarks](benchmarks/Linear-algebra-performance.md) cover factorization, reuse and allocation
 costs. The [spectral benchmarks](benchmarks/Spectral-performance.md) measure values, factors, fits and reuse.

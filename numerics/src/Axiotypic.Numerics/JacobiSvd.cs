@@ -6,11 +6,14 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Numerics;
 
 /// <summary>One-sided Jacobi iteration on a tall matrix in column-major order.</summary>
-internal static class JacobiSvd
+internal static partial class JacobiSvd
 {
     // Each column is stored times a separate power of two. A common matrix
     // scale could erase a small, independent column before the first sweep.
     public static Scaled[] Decompose(double[] work, int rows, int count, double[]? right)
+        => Decompose(work, rows, count, right, inBlocks: IsFasterInBlocks(rows, count));
+
+    internal static Scaled[] Decompose(double[] work, int rows, int count, double[]? right, bool inBlocks)
     {
         var norms = new Scaled[count];
         for (var j = 0; j < count; j++)
@@ -18,7 +21,24 @@ internal static class JacobiSvd
             norms[j] = Measure(work.AsSpan(j * rows, rows), 0);
         }
 
-        var tolerance = DoubleConstants.MachineEpsilon * Math.Sqrt(rows);
+        var tolerance = Tolerance(rows);
+        if (!(inBlocks && RotateInBlocks(work, rows, norms, right, tolerance)) &&
+            !Sweep(work, rows, norms, right, tolerance))
+        {
+            throw new InvalidOperationException("The singular value decomposition did not converge.");
+        }
+
+        Sort(work, rows, norms, right);
+        return norms;
+    }
+
+    private static double Tolerance(int rows) => DoubleConstants.MachineEpsilon * Math.Sqrt(rows);
+
+    // Rotates each pair of columns in turn until none has a correlation above the tolerance.
+    // Returns false if that takes too many sweeps.
+    private static bool Sweep(Span<double> work, int rows, Scaled[] norms, Span<double> right, double tolerance)
+    {
+        var count = norms.Length;
         for (var sweep = 0; sweep < Jacobi.MaxSweeps; sweep++)
         {
             var changed = false;
@@ -31,8 +51,8 @@ internal static class JacobiSvd
                         continue;
                     }
 
-                    var x = work.AsSpan(p * rows, rows);
-                    var y = work.AsSpan(q * rows, rows);
+                    var x = work.Slice(p * rows, rows);
+                    var y = work.Slice(q * rows, rows);
                     var correlation = TensorPrimitives.Dot<double>(x, y) / (norms[p].Value * norms[q].Value);
                     if (Math.Abs(correlation) <= tolerance)
                     {
@@ -46,15 +66,14 @@ internal static class JacobiSvd
 
             if (!changed)
             {
-                Sort(work, rows, norms, right);
-                return norms;
+                return true;
             }
         }
 
-        throw new InvalidOperationException("The singular value decomposition did not converge.");
+        return false;
     }
 
-    private static Scaled Measure(Span<double> column, int exponent)
+    internal static Scaled Measure(Span<double> column, int exponent)
     {
         var square = TensorPrimitives.Dot<double>(column, column);
         if (square is >= 1e-16 and <= 1e16)
@@ -79,7 +98,7 @@ internal static class JacobiSvd
     }
 
     private static void Rotate(Span<double> x, Span<double> y, Scaled[] norms,
-        int p, int q, double correlation, double[]? right)
+        int p, int q, double correlation, Span<double> right)
     {
         var a = norms[p];
         var b = norms[q];
@@ -115,14 +134,14 @@ internal static class JacobiSvd
 
         norms[p] = Measure(x, a.Exponent);
         norms[q] = Measure(y, b.Exponent);
-        if (right is not null)
+        if (!right.IsEmpty)
         {
             var n = norms.Length;
-            Jacobi.Rotate(right.AsSpan(p * n, n), right.AsSpan(q * n, n), c, t);
+            Jacobi.Rotate(right.Slice(p * n, n), right.Slice(q * n, n), c, t);
         }
     }
 
-    private static void Sort(double[] work, int rows, Scaled[] norms, double[]? right)
+    private static void Sort(Span<double> work, int rows, Scaled[] norms, Span<double> right)
     {
         for (var i = 0; i < norms.Length; i++)
         {
@@ -138,7 +157,7 @@ internal static class JacobiSvd
             if (index != i)
             {
                 (norms[index], norms[i]) = (norms[i], norms[index]);
-                if (right is not null)
+                if (!right.IsEmpty)
                 {
                     Jacobi.SwapColumns(work, rows, i, index);
                     Jacobi.SwapColumns(right, norms.Length, i, index);
