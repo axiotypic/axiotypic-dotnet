@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -322,6 +323,47 @@ public sealed partial class GaussianFit
         }
 
         double Standardize(double value) => new Scaled(value, 0).Ratio(sigma);
+    }
+
+    internal override void CorrectRemainders(Span<double> remainders)
+    {
+        if (State.Slopes is not { } slopes)
+        {
+            // Every leverage is 1 / n.
+            return;
+        }
+
+        // The leverages add up to the number of columns, so only a few can be near one.
+        var rows = new List<int>();
+        for (var i = 0; i < remainders.Length; i++)
+        {
+            // The limit settles nearly every row, as in RequireDigits.
+            if (LosesDigits(RoundingLimit.Factor, remainders[i]) && LosesDigits(Rounding.Factor, remainders[i]))
+            {
+                rows.Add(i);
+            }
+        }
+
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        // The factorization of the fit is gone. This makes the same one again, and the residuals only give it the row count.
+        var intercept = slopes.Predictor.HasIntercept;
+        var design = Specification.Design.AsTensorSpan();
+        var corrected = LeastSquares
+            .CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, Residuals, intercept)
+            .GetRemainders(CollectionsMarshal.AsSpan(rows));
+        for (var k = 0; k < corrected.Length; k++)
+        {
+            remainders[rows[k]] = corrected[k];
+        }
+
+        // A leverage is a squared length, so its relative error is about twice that of the covariance factor. The largest error
+        // in simulations was 2.7 times the factor.
+        static bool LosesDigits(double factor, double remainder) =>
+            !(4 * factor * (1 - remainder) <= LargestMovement * remainder);
     }
 
     internal override void MeasureTerms(Contrast contrast, ReadOnlySpan<double> scales, Span<Scaled> sizes)

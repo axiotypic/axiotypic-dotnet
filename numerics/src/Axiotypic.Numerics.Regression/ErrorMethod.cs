@@ -103,18 +103,20 @@ public abstract class ErrorMethod
 
     private sealed class UnequalVarianceErrors(LeverageCorrection correction) : ErrorMethod(correction.ToString())
     {
-        // sandwich warns from this leverage. Beyond it, half the digits of 1 - h are lost to rounding.
-        private const double LargestLeverage = 1 - 1.4901161193847656e-8;
+        // sandwich warns from this value of 1 - h. Half of its digits are then lost to rounding even in a leverage that is
+        // right to the last digit of a double.
+        private const double SmallestRemainder = 1.4901161193847656e-8;
 
         internal override ErrorParts GetParts(FitScores scores)
         {
             var parts = scores.GetProducts();
             var factors = new double[scores.Rows];
             var largest = 0.0;
+            var remainders = correction >= LeverageCorrection.HC2 ? scores.GetRemainders() : [];
             for (var i = 0; i < scores.Rows; i++)
             {
                 var leverage = scores.Leverage[i];
-                if (correction >= LeverageCorrection.HC2 && leverage > LargestLeverage)
+                if (correction >= LeverageCorrection.HC2 && remainders[i] < SmallestRemainder)
                 {
                     throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
                         $"{Name} divides by zero at row {i}, because its leverage is 1. The fit always passes through this row, so its error cannot be estimated. Remove the row and the coefficient that only it determines."));
@@ -124,8 +126,8 @@ public abstract class ErrorMethod
                 {
                     LeverageCorrection.HC0 => 1,
                     LeverageCorrection.HC1 => Math.Sqrt((double)scores.Rows / scores.DegreesOfFreedom),
-                    LeverageCorrection.HC2 => 1 / Math.Sqrt(1 - leverage),
-                    _ => 1 / (1 - leverage),
+                    LeverageCorrection.HC2 => 1 / Math.Sqrt(remainders[i]),
+                    _ => 1 / remainders[i],
                 };
                 var part = parts.AsSpan(i * scores.Rank, scores.Rank);
                 TensorPrimitives.Multiply(part, factors[i], part);
@@ -203,9 +205,11 @@ internal sealed class FitScores
     private readonly double[] _scores;
     private readonly double[] _sizes;
     private readonly double[] _leverage;
+    private readonly RegressionFit _fit;
 
     internal FitScores(RegressionFit fit)
     {
+        _fit = fit;
         Rows = fit.ObservationCount;
         Rank = fit.Rank;
         IsGaussian = fit is GaussianFit;
@@ -227,6 +231,14 @@ internal sealed class FitScores
     internal bool IsGaussian { get; }
 
     internal ReadOnlySpan<double> Leverage => _leverage;
+
+    /// <summary>Gets 1 − h for each row, where h is its leverage. It is right to about 1%, or zero.</summary>
+    internal double[] GetRemainders()
+    {
+        var remainders = Array.ConvertAll(_leverage, h => 1 - h);
+        _fit.CorrectRemainders(remainders);
+        return remainders;
+    }
 
     /// <summary>Multiplies each row by its score.</summary>
     internal double[] GetProducts() => Multiply(_scores);
