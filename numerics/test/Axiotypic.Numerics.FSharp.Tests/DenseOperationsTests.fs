@@ -44,6 +44,15 @@ let ``rolling statistics take their result type from the destination`` () =
     Assert.Equal<single>([| nanf; -1.f; -1.f; nanf |], correlation)
 
 [<Fact>]
+let ``estimate how close a matrix is to a singular one`` () =
+    // The diagonal is 4 and 1, so the reciprocal condition number is 1/4.
+    let matrix = ReadOnlyTensorSpan<double>([| 4.; 0.; 0.; 1. |], ReadOnlySpan [| 2n; 2n |])
+    let lu = LuFactorization.Create &matrix
+    let cholesky = CholeskyFactorization.Create &matrix
+    Assert.Equal(0.25, lu.EstimateReciprocalConditionNumber(), 1e-15)
+    Assert.Equal(0.25, cholesky.EstimateReciprocalConditionNumber(), 1e-15)
+
+[<Fact>]
 let ``factor a matrix through its tensor view`` () =
     let covariances = NumericMatrix [| [| 4.; 2. |]; [| 2.; 5. |] |]
     let view = covariances.AsReadOnlyTensorSpan()

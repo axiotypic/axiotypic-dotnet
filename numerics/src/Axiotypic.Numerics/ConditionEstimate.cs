@@ -83,7 +83,11 @@ internal static class ConditionEstimate
         return norm;
     }
 
-    /// <summary>Returns the estimate, or zero if the condition number exceeds the range of double.</summary>
+    /// <summary>Returns the estimate, or zero if the condition number would exceed the range of double.</summary>
+    /// <remarks>
+    /// If ‖A‖₁ is below two to the power <see cref="MinExponent"/>, the solves can overflow at a lower condition number.
+    /// The lowest is 2⁸⁵⁰ (about 7e255), for the smallest ‖A‖₁. The result is then also zero.
+    /// </remarks>
     /// <param name="factors">
     /// For LU, U with the multipliers of L below its diagonal. For Cholesky, L with its mirror image above the diagonal.
     /// No diagonal entry is zero.
@@ -101,8 +105,9 @@ internal static class ConditionEstimate
             return 0;
         }
 
+        // A smaller reciprocal can still be a subnormal number, but whether the solves reach it depends on the units.
         var reciprocal = new Scaled(1, exponent - norm.Exponent).Ratio(new Scaled(inverse, 0)) / norm.Value;
-        return Math.Min(reciprocal, 1);
+        return reciprocal < 1 / double.MaxValue ? 0 : Math.Min(reciprocal, 1);
     }
 
     // Returns the estimate of ‖A⁻¹‖₁ times the unit. It is not finite if a solve overflows. The row permutation of an LU
@@ -155,15 +160,16 @@ internal static class ConditionEstimate
             estimate = sum;
         }
 
-        // Entries of the inverse can cancel in every step above. A vector with alternating signs guards against that.
+        // Entries of the inverse can cancel in every step above. A vector with alternating signs guards against that. Its
+        // magnitudes add up to the unit, so that the solution overflows only if the condition number does.
         for (var i = 0; i < order; i++)
         {
-            var value = unit * (1 + (double)i / (order - 1));
+            var value = unit / (1.5 * order) * (1 + (double)i / (order - 1));
             x[i] = i % 2 == 0 ? value : -value;
         }
 
         Solve(factors, x, isSymmetric);
-        return Math.Max(estimate, TensorPrimitives.SumOfMagnitudes<double>(x) / (1.5 * order));
+        return Math.Max(estimate, TensorPrimitives.SumOfMagnitudes<double>(x));
     }
 
     // Returns whether any sign changed. A zero counts as positive.
@@ -184,18 +190,54 @@ internal static class ConditionEstimate
     // An estimate needs only a few correct digits.
     private static void Solve(ReadOnlySpan<double> factors, Span<double> x, bool isSymmetric)
     {
+        if (!isSymmetric)
+        {
+            SolveInOrder(factors, x);
+            return;
+        }
+
         var order = x.Length;
         for (var i = 0; i < order; i++)
         {
             var row = factors.Slice(i * order, order);
-            var sum = x[i] - TensorPrimitives.Dot(row[..i], x[..i]);
-            x[i] = isSymmetric ? sum / row[i] : sum;
+            x[i] = (x[i] - TensorPrimitives.Dot(row[..i], x[..i])) / row[i];
         }
 
         for (var i = order - 1; i >= 0; i--)
         {
             var row = factors.Slice(i * order, order);
             x[i] = (x[i] - TensorPrimitives.Dot(row[(i + 1)..], x[(i + 1)..])) / row[i];
+        }
+    }
+
+    // Solves L U x = b. Entries of U can be far larger than those of A, and then large terms cancel. The small ones that
+    // decide the result survive in this order, which LAPACK also uses. A vector sum has another order and can lose them.
+    // Entries of a Cholesky factor are never larger than the square root of the largest entry of A.
+    private static void SolveInOrder(ReadOnlySpan<double> factors, Span<double> x)
+    {
+        var order = x.Length;
+        for (var i = 0; i < order; i++)
+        {
+            var row = factors.Slice(i * order, order);
+            var sum = x[i];
+            for (var j = 0; j < i; j++)
+            {
+                sum = Math.FusedMultiplyAdd(-row[j], x[j], sum);
+            }
+
+            x[i] = sum;
+        }
+
+        for (var i = order - 1; i >= 0; i--)
+        {
+            var row = factors.Slice(i * order, order);
+            var sum = x[i];
+            for (var j = order - 1; j > i; j--)
+            {
+                sum = Math.FusedMultiplyAdd(-row[j], x[j], sum);
+            }
+
+            x[i] = sum / row[i];
         }
     }
 

@@ -76,10 +76,10 @@ operations to predict a mean and joint covariance without materializing L or com
 
 ## Nearly singular systems
 
-`LuFactorization` and `CholeskyFactorization` estimate how much a solution can be trusted.
-`EstimateReciprocalConditionNumber()` returns 1 / (‖A‖₁ ‖A⁻¹‖₁), a number from 0 to 1. The norm ‖A‖₁ is the largest sum
-of the absolute values in a column. A result near 1 is safe. A result near 0 means that A is singular, or that a small
-change could make it so.
+`LuFactorization` and `CholeskyFactorization` can warn that a solution cannot be trusted.
+`EstimateReciprocalConditionNumber()` returns an estimate of 1 / (‖A‖₁ ‖A⁻¹‖₁), a number from 0 to 1. The norm ‖A‖₁ is
+the largest sum of the absolute values in a column. A result near 0 means that A is singular, or that a small change
+could make it so. A result near 1 does not prove the opposite.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -99,20 +99,27 @@ open System
 open System.Numerics.Tensors
 
 let values = [| 1.0; 2.0; 3.0; 4.0; 5.0; 6.0; 7.0; 8.0; 9.0 |]
-let a = ReadOnlyTensorSpan<float>(values, ReadOnlySpan [| 3n; 3n |])
-let lu = LuFactorization.Create &a
-let rcond = lu.EstimateReciprocalConditionNumber() // about 2e-18
+
+let rcond =
+    let a = ReadOnlyTensorSpan<float>(values, ReadOnlySpan [| 3n; 3n |])
+    let lu = LuFactorization.Create &a
+    lu.EstimateReciprocalConditionNumber() // about 2e-18
 ```
 
-Divide the relative error of the input by the result to see how large the relative error of the solution can be. A
-`double` has a relative rounding error near 2⁻⁵² (2.2e-16). At a result of 1e-6, rounding can therefore change the
-solution by about 2e-10 of its size. At 2⁻⁵² or less, it can change every digit.
+To judge roughly how large the relative error of a solution can be, divide the relative error of the input by the
+result. A `double` has a relative rounding error near 2⁻⁵² (2.2e-16). At a result of 1e-6, expect rounding to change the
+solution by up to about 2e-10 of its size. At 2⁻⁵² or less, it can change every digit.
 
 - **`Solve` does not check it.** The result depends on the units of the rows and columns. With very different units, it
   can be small when the solution is accurate. Decide on a limit that suits the data.
-- **It is an estimate.** It is not below the true value, except by rounding, and is seldom more than three times as
-  large. The method is the one that LAPACK uses, by [Higham](https://doi.org/10.1145/50063.214386).
-- **It costs about as much as a few solves.** The factorization does not store it.
+- **It can miss a nearly singular matrix.** The method is the one that LAPACK uses, by
+  [Higham](https://doi.org/10.1145/50063.214386). It tries a few directions, and the bad one may not be among them. The
+  result is seldom more than three times the true value, but nothing limits it. For one positive definite matrix of
+  order 5, this library and LAPACK both return 0.997, and the true value is 2e-13. The result is not below the true
+  value, except by rounding.
+- **LU can lose accuracy for a matrix far from singular.** This is rare. It happens if entries of U are much larger than
+  those of A. To check a solution x of A x = b, compute b − A x.
+- **It takes as long as several solves.** The factorization does not store it.
 - **LU needs a square matrix.** For a rectangular matrix the method throws `InvalidOperationException`.
 
 A QR solve rejects a matrix that is numerically rank deficient, by the rule in the next section. Use the
