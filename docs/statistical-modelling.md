@@ -884,7 +884,8 @@ interpreting the comparison. See the [worked example and diagnostics](../bayesia
 The [implementation plan](statistical-modelling-plan.md) covers the remaining
 work and the migration of NetMC. Both inference packages are checked on the
 [same Gaussian model](statistical-modelling-plan.md#shared-gaussian-acceptance-test). Use the examples below for
-generalized models. Splines, sparse matrices and a formula parser need separate designs.
+generalized models. Splines, sparse matrices and a formula parser need separate designs. The design for
+[smoothing splines](smoothing-splines.md) covers one curve on its own, not a curve inside a model.
 
 ### Acceptance examples
 
