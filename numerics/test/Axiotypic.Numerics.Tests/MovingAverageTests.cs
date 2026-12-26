@@ -74,6 +74,19 @@ public sealed class MovingAverageTests
     }
 
     [Fact]
+    public void Exponential_KeepsTheRemainderWhenOppositeSignsNearlyCancel()
+    {
+        // The next value above 1 differs by 2^-52. Above 3 the gap is 2^-51.
+        var remainder = double.ScaleB(1, -53);
+        Assert.Equal(remainder, MovingAverage.Exponential([-1, double.BitIncrement(1)], 0.5)[1]);
+        Assert.Equal(remainder, MovingAverage.Exponential([-1, double.BitIncrement(3)], 0.25)[1]);
+        double[] values = [double.BitIncrement(3), -1, 0];
+        MovingAverage.Exponential(values, 0.75, values);
+        Assert.Equal(remainder, values[1]);
+        Assert.Equal(remainder / 4, values[2]);
+    }
+
+    [Fact]
     public void Exponential_FirstObservationSeedsTheRecurrence()
     {
         Assert.Empty(MovingAverage.Exponential([], 0.25));
