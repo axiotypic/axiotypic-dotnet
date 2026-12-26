@@ -92,7 +92,8 @@ public sealed class CountRotationTests
     [Fact]
     public void ProductsAtTheSmallestNumberRoundToEven()
     {
-        // Half of the smallest number is a tie, which rounds to zero. Anything larger rounds to the smallest number.
+        // Multiplying double.Epsilon by 0.5 gives a tie that rounds to zero. The next double above 0.5
+        // puts the product just above the tie, so it rounds to double.Epsilon.
         for (var count = 1; count <= 19; count++)
         {
             var row = new double[count];
