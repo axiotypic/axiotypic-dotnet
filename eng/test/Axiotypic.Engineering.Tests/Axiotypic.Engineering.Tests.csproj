@@ -8,6 +8,7 @@
        project to reference. -->
   <ItemGroup>
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
+    <Compile Include="../../../docs/TutoringExample.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/ApiReference.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/Bibliography.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/MethodPages.cs" LinkBase="Scripts" />
@@ -20,5 +21,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Engineering/Axiotypic.Engineering.csproj" />
+    <ProjectReference Include="../../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
+    <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
   </ItemGroup>
 </Project>

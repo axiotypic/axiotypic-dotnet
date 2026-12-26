@@ -21,6 +21,7 @@ rules that the streams share.
 | Area | Start with | Then |
 | --- | --- | --- |
 | Statistical models | [Common API for regression and Bayesian models](statistical-modelling.md) and [F# guide](statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](statistical-modelling-plan.md), Bayesian models in [C#](bayesian-csharp-api.md) and [F#](bayesian-fsharp-api.md), [hierarchical formulas](hierarchical-formulas.md), [correlated effects](bayesian-correlated-effects.md) and [multiple slopes](multiple-varying-slopes.md) |
+| Causal modeling | [Graph and model checks](causal-modeling.md) | [One comparison with both fitters and Plot](causal-modeling-reference.cs) |
 | Machine learning | [Plan](machine-learning-plan.md) | [C# and F# API](machine-learning-api.md), [CPU execution, ML.NET and ONNX](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
 | Forecasting and financial planning | [Plan](forecasting-plan.md) | |
 | Curves through noisy data | [Smoothing splines](smoothing-splines.md) | |
