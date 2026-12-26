@@ -13,6 +13,8 @@ public class InterpolationBenchmarks
     private double[] _points = [];
     private double[] _shuffled = [];
     private double[] _midpoints = [];
+    private double[] _distant = [];
+    private double[] _closed = [];
     private double[] _results = [];
     private Interpolation _linear = null!;
     private Interpolation _spline = null!;
@@ -20,6 +22,8 @@ public class InterpolationBenchmarks
     private SavitzkyGolay _smooth = null!;
     private SavitzkyGolay _derivative = null!;
     private Interpolation _alternating = null!;
+    private Interpolation _periodic = null!;
+    private Interpolation _rising = null!;
     private double[] _signal = [];
     private readonly int _windowLength = 31;
 
@@ -52,6 +56,10 @@ public class InterpolationBenchmarks
         _alternating = Interpolation.Linear([.. Enumerable.Range(0, Length + 1).Select(i => (double)i)],
             [.. Enumerable.Range(0, Length + 1).Select(i => i % 2 == 0 ? 1.0 : -1)]);
         _midpoints = [.. Enumerable.Range(0, Length).Select(i => i + 0.5)];
+        _closed = [.. _y[..^1], _y[0]];
+        _periodic = FitPeriodicSpline();
+        _distant = [.. _points.Select(x => x + 100 * Length)];
+        _rising = Interpolation.Pchip(_x, [.. _x.Select(x => x / (x + Length))]);
         _smooth = CreateSavitzkyGolay();
         _derivative = SavitzkyGolay.Create(_windowLength, 3, derivative: 1, delta: 0.125);
     }
@@ -64,6 +72,13 @@ public class InterpolationBenchmarks
 
     [Benchmark]
     public Interpolation FitPchip() => Interpolation.Pchip(_x, _y);
+
+    [Benchmark]
+    public Interpolation FitPeriodicSpline() =>
+        Interpolation.CubicSpline(_x, _closed, SplineBoundaryCondition.Periodic);
+
+    [Benchmark]
+    public Interpolation FitAkima() => Interpolation.Akima(_x, _y);
 
     [Benchmark]
     public void EvaluateLinear() => _linear.Evaluate(_points, _results);
@@ -85,6 +100,12 @@ public class InterpolationBenchmarks
 
     [Benchmark]
     public double IntegrateSpline() => _spline.Integral(_spline.Start, _spline.End);
+
+    [Benchmark]
+    public void EvaluatePeriodicSpline() => _periodic.Evaluate(_distant, _results, Extrapolation.Periodic);
+
+    [Benchmark]
+    public Range<double>[] SolvePchip() => _rising.Solve(0.3);
 
     [Benchmark]
     public void SimpleMovingAverage() => MovingAverage.Simple(_signal, _windowLength, _results);

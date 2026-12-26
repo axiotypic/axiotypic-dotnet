@@ -576,8 +576,10 @@ needed, use `SvdFactorization.ComputeSingularValues(a)` or `SymmetricEigenDecomp
 ## Interpolation and smoothing
 
 Use `Interpolation.Linear` for straight segments, `Interpolation.CubicSpline` for a twice continuously differentiable
-curve, or `Interpolation.Pchip` to preserve monotone intervals and plateaus. Supply at least two finite pairs with
-strictly increasing knots. Each curve owns its samples and accepts queries in any order.
+curve, or `Interpolation.Pchip` to preserve monotone intervals and plateaus. `Interpolation.Step` holds each value until
+the next knot, `Interpolation.Akima` bends little beside an outlier and `Interpolation.CubicHermite` takes a known slope
+at each knot. Supply at least two finite pairs with strictly increasing knots. Each curve owns its samples and accepts
+queries in any order.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -587,12 +589,15 @@ double plateau = curve.Evaluate(3.5); // 5
 double[] estimates = curve.Evaluate([3.5, 0, 7], Extrapolation.Clamp); // [5, 1, 7]
 double slope = curve.Derivative(3.5); // 0
 double area = curve.Integral(3, 4); // 5
+double start = curve.Solve(2)[0].Start; // 1, where the curve reaches 2
 ```
 
 The default result outside the samples is NaN, unlike SciPy's cubic interpolators, which continue the end polynomial.
 Use `Extrapolation.Extend` for that, `Extrapolation.Clamp` to hold the nearest endpoint or `Extrapolation.Tangent` for a
 straight line with the slope at the nearest endpoint. `Start` and `End` give the first and last knots. Cubic splines use
-not-a-knot conditions by default. Pass `SplineBoundaryCondition.Natural` for zero curvature at both ends.
+not-a-knot conditions by default. Pass `SplineBoundaryCondition.Natural` for zero curvature at both ends, or two numbers
+for the slopes there. For data that repeat, such as those by time of day, use `SplineBoundaryCondition.Periodic` with
+`Extrapolation.Periodic`. `Solve` lists each range of points where the curve has a value.
 
 For equally spaced data, choose a moving average or fit a polynomial in a sliding window.
 
