@@ -1,7 +1,7 @@
 # Reference values
 
-The Regression tests compare their results with the JSON files in this directory. R scripts write them. The .NET build
-and tests only read the files, so they do not need R. The F# examples
+The Regression tests compare their results with the JSON files in this directory. R and Julia scripts write them. The
+.NET build and tests only read the files, so they need neither R nor Julia. The F# examples
 [`logistic-regression.fsx`](../../../../docs/logistic-regression.fsx) and
 [`poisson-regression.fsx`](../../../../docs/poisson-regression.fsx) read `linear_models.json` too.
 
@@ -12,6 +12,8 @@ and tests only read the files, so they do not need R. The F# examples
 | `robust_errors.R` | `robust_errors.json` | Standard errors for unequal variance and for groups, from [sandwich](https://zeileis.codeberg.page/sandwich/), with t, F, normal and chi-squared tests, for a Gaussian fit, one with an offset and no intercept, a logistic and a Poisson fit. |
 | `real_data.R` | `real_data.json` | Six [published datasets](#published-datasets), with logistic and Poisson regressions from `glm`. |
 | `check_real_data.py` | Nothing | Compares `real_data.json` with fits that mpmath makes to 50 digits. |
+| `binary_mixed.R` | `binary_mixed.json` | Two [binary mixed models](#binary-mixed-models) from `glmmTMB`, with a numerical integral for the smaller groups. |
+| `Binary/fit.jl` | `binary_mixed_julia.json` | Independent fits from MixedModels.jl and a second calculation of the integral. |
 
 The data in the first three files are synthetic, and each script makes its own. The C# tests repeat the same numbers or
 formulas, except that those of `robust_errors.json` read the data from the file. lme4, lmerTest, pbkrtest and sandwich
@@ -131,6 +133,78 @@ of cells, not a row for each square. The years in India count from 1887, and the
 calendar years. The .NET tests use the 1,600 rows and the calendar years. With OpenBLAS, MKL, BLIS and the reference
 BLAS on Linux, every result was within 1.1e-13 of the exact one.
 
+## Binary mixed models
+
+[BinaryMixedModelTests](../BinaryMixedModelTests.cs) fits a logistic regression to individual decisions. Each
+participant has a random intercept, so their baseline probability can differ from that of other participants.
+The models check the fitting method and do not attempt to reproduce the authors' analyses.
+
+| Dataset | File from the authors | Participants | Trials each | Response of 1 | Predictor of 1 |
+| --- | --- | ---: | ---: | --- | --- |
+| `factory` | [Active avoidance](https://doi.org/10.5281/zenodo.13745011), `extractedData.csv` | 279 | 4 | Chose the active option | The possible loss exceeded the cost of acting |
+| `faces` | [Attention to emotional faces](https://doi.org/10.5281/zenodo.20373275), `Master_Accuracy_Trials.csv` | 35 | 390 | Correct answer | Main task, with the control task as the reference |
+
+Both deposits use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each entry in `binary_mixed.json` credits
+the authors, identifies the version and records the download date, SHA-256 checksum and changes. The script checks
+the checksum before it reads the file.
+
+The first fit uses factory trials 0 through 3. After dropping five rows marked `noResponse`, each participant has one
+decision per trial. The second fit uses all 120 control and 270 main trials per person, across all emotions. R fits
+the original rows. For each participant, in order of first appearance, the file records the number of zeros and ones
+at each predictor value. Julia and .NET expand the counts into individual trials. Treating them as grouped counts
+would change the log likelihood.
+
+### Precision and approximation error
+
+The likelihood averages the probability of each participant's responses over their possible intercepts. The Laplace
+method replaces the curve under that integral with a scaled normal curve that matches its height and curvature at the
+peak. With few observations per person, the shape away from the peak can matter.
+
+Both engines maximize the Laplace approximation to the log likelihood. R takes a final Newton step using the gradient
+from `glmmTMB`. Julia estimates the fixed effects and the group standard deviation together (`fast=false`, `nAGQ=1`).
+The tests compare both coefficients, the variance of the intercepts, the first participant's fitted deviation from
+the population intercept and the log likelihood.
+
+With two Julia optimizers (`LN_BOBYQA` and `LN_NEWUOA`) and stopping tolerances of 1e-10 and 1e-11 on the deviance,
+the largest differences from R were below 3e-7 for the parameters and fitted deviation and 4e-10 for the log
+likelihood. We set these absolute limits before comparing with .NET. Both the Julia script and the tests check
+agreement between engines first.
+
+| Comparison | Parameters and fitted deviation | Log likelihood |
+| --- | ---: | ---: |
+| R against its file | 1e-8 | 1e-9 |
+| Julia against its file or R | 1e-6 | 1e-9 |
+| .NET against each engine | 1e-5 | 1e-8 |
+
+For the four factory choices per person, the Laplace approximation **underestimates the log likelihood by 0.096341**
+at the parameters that R fitted.
+
+| Calculation at the same parameters | Log likelihood |
+| --- | ---: |
+| Laplace | -576.363004770 |
+| R integration | -576.266663875 |
+| Julia quadrature | -576.266663875 |
+
+For each person, R multiplies the four probabilities of the observed choices and integrates over the normal
+distribution of the random intercept. It requests a relative error of 1e-13 for each integral and adds their logs.
+Julia uses adaptive Gauss-Hermite quadrature. The sums with 21 and 41 points must agree within 1e-10, and the
+41-point result must agree with R within 1e-9. Keeping the parameters fixed isolates the error in the likelihood.
+This comparison does not measure how far the estimates would move if we maximized the integral.
+
+### Check the binary fits
+
+Restore the [R packages](#check-the-values) and install the Julia version in [the manifest](Binary/Manifest.toml).
+Download the two CSV files linked above into one directory outside the repository. Keep their original names and line
+endings. Run these commands from `ReferenceValues`, with `BINARY_DATA` set to the directory of the downloads.
+
+```shell
+Rscript binary_mixed.R --check
+julia --project=Binary -e 'using Pkg; Pkg.instantiate()'
+julia --project=Binary Binary/fit.jl --check
+```
+
+Julia needs only the committed JSON file from R. To regenerate both files, omit `--check` and run R first.
+
 ## Update the values
 
 Edit a script and run it without `--check`. With nothing changed, it should leave its file as it was, apart from the
@@ -140,7 +214,7 @@ To move to newer packages, change the date in the repository URL in `renv.lock`,
 
 ```shell
 Rscript -e 'renv::load()' -e 'renv::update(prompt = FALSE)' -e 'options(renv.lockfile.version = 1)' \
-  -e 'renv::snapshot(packages = c("jsonlite", "lmerTest", "pbkrtest", "renv", "sandwich"), prompt = FALSE)'
+  -e 'renv::snapshot(packages = c("codetools", "glmmTMB", "jsonlite", "lmerTest", "pbkrtest", "renv", "sandwich"), prompt = FALSE)'
 ```
 
 Run the checks next, and explain any value that moved before you write the files. Commit `renv.lock` and the JSON
