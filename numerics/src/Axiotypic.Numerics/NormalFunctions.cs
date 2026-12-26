@@ -9,6 +9,9 @@ internal static partial class NormalFunctions
     /// <summary>The square root of 2π.</summary>
     public const double SqrtTwoPi = 2.5066282746310005;
 
+    /// <summary>The natural logarithm of the square root of 2π.</summary>
+    public const double LogSqrtTwoPi = 0.91893853320467274;
+
     // The quantile has one series within 0.375 of a probability of 1/2, by the square of that distance, and more in the
     // tails, by r = √(-ln p). The first of those runs from √(ln 8), where the center ends, to 4.
     private const double CenterWidth = 0.375;

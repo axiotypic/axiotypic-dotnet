@@ -260,6 +260,89 @@ public sealed class DistributionTests
     }
 
     [Fact]
+    public void LogDensity_IsTheLogarithmOfTheDensity()
+    {
+        var compared = 0;
+
+        foreach (var (name, distribution) in All)
+        {
+            foreach (var x in new[] { -1e300, -3.0, -0.1, 1e-300, 1e-9, 0.1, 0.9, 1.0, 1.1, 7.0, 90.0, 1e5, 1e300 })
+            {
+                var density = distribution.Density(x);
+                var logDensity = distribution.LogDensity(x);
+
+                if (double.IsNormal(density))
+                {
+                    // The density's own error is up to about 6e-13.
+                    Assert.Equal(Math.Log(density), logDensity, 1e-12 * (1.0 + Math.Abs(logDensity)));
+                    compared++;
+                }
+                else
+                {
+                    Assert.True(density < 1e-300 ? logDensity < -700.0 : logDensity > 700.0, $"{name} at {x:R}");
+                }
+            }
+        }
+
+        Assert.True(compared > 1_000, $"Only {compared} densities are in range.");
+    }
+
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(-39.0)]
+    [InlineData(1e6)]
+    [InlineData(1.5e154)]
+    public void NormalLogDensity_MatchesItsClosedForm(double z)
+    {
+        const double LogSqrtTwoPi = 0.91893853320467274;
+        var expected = (-0.5 * z * z) - LogSqrtTwoPi;
+
+        AssertLogarithm(expected, NormalDistribution.Standard.LogDensity(z));
+        AssertLogarithm(expected - Math.Log(15), new NormalDistribution(0, 15).LogDensity(15 * z));
+
+        // A tiny spread makes the density large, and a wide one makes it small.
+        AssertLogarithm(-LogSqrtTwoPi - Math.Log(1e-320), new NormalDistribution(z, 1e-320).LogDensity(z));
+        AssertLogarithm(-LogSqrtTwoPi - Math.Log(1e308), new NormalDistribution(z, 1e308).LogDensity(z));
+    }
+
+    [Fact]
+    public void LogDensity_BelowTheRangeOfADouble_IsMinusInfinity()
+    {
+        // Half the square of the first is just inside the range, although the square is not.
+        Assert.Equal(-1.7e308, NormalDistribution.Standard.LogDensity(Math.Sqrt(2.0) * Math.Sqrt(1.7e308)), 1e294);
+        Assert.Equal(double.NegativeInfinity, NormalDistribution.Standard.LogDensity(1e155));
+    }
+
+    [Fact]
+    public void LogDensity_NearZeroWithTwoDegreesOfFreedom_DoesNotCancel()
+    {
+        // The density is a half, and one, but the logarithm of x is about -700.
+        foreach (var x in new[] { double.Epsilon, 1e-300, 1e-100, 1e-20 })
+        {
+            Assert.Equal(-Math.Log(2.0), new ChiSquaredDistribution(2).LogDensity(x), 1e-15);
+
+            foreach (var d in new[] { 0.01, 1.0, 9.0, 1e6, 1e15 })
+            {
+                Assert.Equal(0.0, new FDistribution(2, d).LogDensity(x), 1e-14);
+            }
+        }
+    }
+
+    [Fact]
+    public void LogLikelihood_OfAValueFarOut_IsFinite()
+    {
+        // The README has this example. The values are mpmath's.
+        double[] changes = [0.1, -0.4, 0.7, 45];
+
+        var normal = changes.Sum(NormalDistribution.Standard.LogDensity);
+        var t = changes.Sum(new StudentTDistribution(degreesOfFreedom: 3).LogDensity);
+
+        AssertLogarithm(-1016.5057541328187, normal);
+        AssertLogarithm(-17.449095503719192, t);
+        Assert.Equal(double.NegativeInfinity, changes.Sum(x => Math.Log(NormalDistribution.Standard.Density(x))));
+    }
+
+    [Fact]
     public void ManyDegreesOfFreedom_ApproachTheLimit()
     {
         // At 1e15 degrees of freedom the tails still differ from the limit by a few parts in 1e13.
@@ -309,6 +392,7 @@ public sealed class DistributionTests
             {
                 Assert.Equal(distribution.UpperProbability(x), distribution.CumulativeProbability(-x));
                 Assert.Equal(distribution.Density(x), distribution.Density(-x));
+                Assert.Equal(distribution.LogDensity(x), distribution.LogDensity(-x));
             }
 
             foreach (var probability in new[] { 1e-200, 0.001, 0.3 })
@@ -422,6 +506,8 @@ public sealed class DistributionTests
             Assert.Equal(0.0, distribution.UpperProbability(double.PositiveInfinity));
             Assert.True(distribution.Density(double.NegativeInfinity) == 0.0, name);
             Assert.True(distribution.Density(double.PositiveInfinity) == 0.0, name);
+            Assert.True(distribution.LogDensity(double.NegativeInfinity) == double.NegativeInfinity, name);
+            Assert.True(distribution.LogDensity(double.PositiveInfinity) == double.NegativeInfinity, name);
             Assert.True(distribution.Quantile(0.0) == lowest, name);
             Assert.True(distribution.UpperQuantile(1.0) == lowest, name);
             Assert.Equal(double.PositiveInfinity, distribution.Quantile(1.0));
@@ -438,7 +524,15 @@ public sealed class DistributionTests
         Assert.Equal(expected, new ChiSquaredDistribution(degreesOfFreedom).Density(0.0));
 
         // F has the same shape there, but a density of one for two degrees of freedom.
-        Assert.Equal(degreesOfFreedom == 2.0 ? 1.0 : expected, new FDistribution(degreesOfFreedom, 9).Density(0.0));
+        var ratio = new FDistribution(degreesOfFreedom, 9);
+        Assert.Equal(degreesOfFreedom == 2.0 ? 1.0 : expected, ratio.Density(0.0));
+
+        Assert.Equal(Math.Log(expected), new ChiSquaredDistribution(degreesOfFreedom).LogDensity(0.0), 1e-15);
+        Assert.Equal(degreesOfFreedom == 2.0 ? 0.0 : Math.Log(expected), ratio.LogDensity(0.0));
+
+        // Neither can be negative.
+        Assert.Equal(double.NegativeInfinity, new ChiSquaredDistribution(degreesOfFreedom).LogDensity(-1e-300));
+        Assert.Equal(double.NegativeInfinity, ratio.LogDensity(-1e-300));
     }
 
     [Fact]
@@ -447,6 +541,7 @@ public sealed class DistributionTests
         foreach (var (_, distribution) in All)
         {
             Assert.Equal(double.NaN, distribution.Density(double.NaN));
+            Assert.Equal(double.NaN, distribution.LogDensity(double.NaN));
             Assert.Equal(double.NaN, distribution.CumulativeProbability(double.NaN));
             Assert.Equal(double.NaN, distribution.UpperProbability(double.NaN));
             Assert.Equal(double.NaN, distribution.Quantile(double.NaN));
@@ -497,6 +592,12 @@ public sealed class DistributionTests
     public void NormalParameters_ThatAreImpossible_Throw(double mean, double standardDeviation)
     {
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new NormalDistribution(mean, standardDeviation));
+    }
+
+    /// <summary>Allows 32 roundings of the logarithm, or of one if that is larger.</summary>
+    private static void AssertLogarithm(double expected, double actual)
+    {
+        Assert.Equal(expected, actual, 3.6e-15 * (1.0 + Math.Abs(expected)));
     }
 
     private static void AssertRelative(double expected, double actual, double tolerance = 5e-14)

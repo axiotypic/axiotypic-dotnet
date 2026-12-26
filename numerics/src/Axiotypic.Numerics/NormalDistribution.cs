@@ -43,6 +43,12 @@ public sealed class NormalDistribution : ContinuousDistribution
         return NormalFunctions.Density(Standardize(x), StandardDeviation);
     }
 
+    private protected override double GetLogDensity(double x)
+    {
+        var z = Standardize(x);
+        return (-0.5 * z * z) - Math.Log(StandardDeviation) - NormalFunctions.LogSqrtTwoPi;
+    }
+
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
     {
         var z = Standardize(x);

@@ -122,11 +122,13 @@ public sealed class LogNormalDistributionTests
             foreach (var x in new[] { double.NegativeInfinity, -1.0, -double.Epsilon, -0.0, 0.0 })
             {
                 Assert.Equal(0.0, distribution.Density(x));
+                Assert.Equal(double.NegativeInfinity, distribution.LogDensity(x));
                 Assert.Equal(0.0, distribution.CumulativeProbability(x));
                 Assert.Equal(1.0, distribution.UpperProbability(x));
             }
 
             Assert.Equal(0.0, distribution.Density(double.PositiveInfinity));
+            Assert.Equal(double.NegativeInfinity, distribution.LogDensity(double.PositiveInfinity));
             Assert.Equal(1.0, distribution.CumulativeProbability(double.PositiveInfinity));
             Assert.Equal(0.0, distribution.UpperProbability(double.PositiveInfinity));
 
@@ -194,6 +196,7 @@ public sealed class LogNormalDistributionTests
         foreach (var x in new[] { double.Epsilon, 1e-300, 0.5, 1.0, 2.0, 1e300, double.MaxValue })
         {
             Assert.True(distribution.Density(x) >= 0.0, $"Density at {x:R}.");
+            Assert.False(double.IsNaN(distribution.LogDensity(x)), $"Log density at {x:R}.");
             var (lower, upper) = (distribution.CumulativeProbability(x), distribution.UpperProbability(x));
             Assert.Equal(1.0, lower + upper, 1e-15);
         }
@@ -237,6 +240,7 @@ public sealed class LogNormalDistributionTests
         var distribution = new LogNormalDistribution(0, 1);
 
         Assert.Equal(double.NaN, distribution.Density(double.NaN));
+        Assert.Equal(double.NaN, distribution.LogDensity(double.NaN));
         Assert.Equal(double.NaN, distribution.CumulativeProbability(double.NaN));
         Assert.Equal(double.NaN, distribution.UpperProbability(double.NaN));
         Assert.Equal(double.NaN, distribution.Quantile(double.NaN));

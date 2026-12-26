@@ -1,6 +1,7 @@
 #nullable enable
 Axiotypic.Numerics.ColumnStatistics
 Axiotypic.Numerics.ContingencyTableStatistics
+Axiotypic.Numerics.ContinuousDistribution.LogDensity(double x) -> double
 Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Pearson = 0 -> Axiotypic.Numerics.CorrelationMethod

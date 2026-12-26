@@ -96,6 +96,7 @@ public sealed class TriangularAndLogNormalReferenceTests
         foreach (var entry in entries)
         {
             Assert.Equal(expected, Values(entry).Select(v => (v.Upper, v.Probability)));
+            Assert.True(entry.GetProperty("logDensities").GetArrayLength() >= 7);
         }
     }
 
@@ -118,6 +119,20 @@ public sealed class TriangularAndLogNormalReferenceTests
                 ? distribution.UpperQuantile(value.Probability)
                 : distribution.Quantile(value.Probability);
             AssertClose(value.Quantile, actual, allowed, $"{value}, quantile");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(TriangularCases))]
+    public void TriangularLogDensity_MatchesTheReference(int index)
+    {
+        var distribution = CreateTriangular(index);
+
+        foreach (var (x, expected) in LogDensities(FindTriangular(index)))
+        {
+            // An error in the density is an absolute one in its logarithm.
+            var allowed = Step * TriangularSteps * (1.0 + Math.Abs(expected));
+            AssertLogDensity(expected, distribution.LogDensity(x), allowed, FormattableString.Invariant($"At {x:R}"));
         }
     }
 
@@ -156,6 +171,19 @@ public sealed class TriangularAndLogNormalReferenceTests
             var steps = (GetLimit(value.Probability) / slope) + 16.0;
             Assert.True(steps * Step < 1e-12, $"The limit of {value} is {steps} steps.");
             AssertRelative(value.Quantile, actual, steps, $"{value}, quantile");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(LogNormalCases))]
+    public void LogNormalLogDensity_MatchesTheReference(int index)
+    {
+        var distribution = CreateLogNormal(index);
+
+        foreach (var (x, expected) in LogDensities(FindLogNormal(index)))
+        {
+            var allowed = GetAllowedInLogDensity(distribution, x, expected, LogNormalSteps);
+            AssertLogDensity(expected, distribution.LogDensity(x), allowed, FormattableString.Invariant($"At {x:R}"));
         }
     }
 
@@ -201,6 +229,10 @@ public sealed class TriangularAndLogNormalReferenceTests
             AssertRelative(
                 point.GetProperty("upperTail").GetDouble(), distribution.UpperProbability(amount), steps, what);
             AssertRelative(Number(point.GetProperty("density")), distribution.Density(amount), steps, what);
+
+            var logDensity = Logarithm(point.GetProperty("logDensity"));
+            var allowed = GetAllowedInLogDensity(distribution, amount, logDensity, steps);
+            AssertLogDensity(logDensity, distribution.LogDensity(amount), allowed, what);
         }
     }
 
@@ -256,6 +288,26 @@ public sealed class TriangularAndLogNormalReferenceTests
         AssertRelative(
             value.UpperTail, distribution.UpperProbability(value.Argument), steps, $"{value}, upper tail");
         AssertRelative(value.Density, distribution.Density(value.Argument), steps, $"{value}, density");
+    }
+
+    /// <summary>
+    /// Gets the error to allow in a log-normal log density. It takes the logarithms of the amount and of the spread from
+    /// half the square of the standardized value, so it rounds in proportion to the size of all three.
+    /// </summary>
+    private static double GetAllowedInLogDensity(
+        LogNormalDistribution distribution, double amount, double expected, double steps)
+    {
+        var logOfAmount = Math.Log(amount);
+        var logOfSpread = Math.Log(distribution.LogStandardDeviation);
+        var halfSquare = Math.Abs(expected + logOfAmount + logOfSpread);
+        return Step * steps * (1.0 + Math.Abs(logOfAmount) + Math.Abs(logOfSpread) + halfSquare);
+    }
+
+    private static void AssertLogDensity(double expected, double actual, double allowed, string what)
+    {
+        Assert.True(
+            double.IsInfinity(expected) ? actual == expected : Math.Abs(actual - expected) <= allowed,
+            $"{what}: expected a log density of {expected:R}, got {actual:R}, {(actual - expected) / Step:F1} steps out.");
     }
 
     private static void AssertRelative(double expected, double actual, double steps, string what)
@@ -319,6 +371,19 @@ public sealed class TriangularAndLogNormalReferenceTests
             Number(v.GetProperty("density")),
             v.GetProperty("lowerTail").GetDouble(),
             v.GetProperty("upperTail").GetDouble()));
+    }
+
+    /// <summary>Reads every log density of a case, at its quantiles and at the arguments for it alone.</summary>
+    private static IEnumerable<(double Argument, double LogDensity)> LogDensities(JsonElement entry)
+    {
+        return entry.GetProperty("values").EnumerateArray().Concat(entry.GetProperty("logDensities").EnumerateArray())
+            .Select(v => (v.GetProperty("argument").GetDouble(), Logarithm(v.GetProperty("logDensity"))));
+    }
+
+    /// <summary>Reads a logarithm, or null for that of zero.</summary>
+    private static double Logarithm(JsonElement element)
+    {
+        return element.ValueKind == JsonValueKind.Null ? double.NegativeInfinity : element.GetDouble();
     }
 
     /// <summary>Reads a number, or null for one that is too large for a double.</summary>

@@ -180,6 +180,17 @@ public sealed class LogNormalDistribution : ContinuousDistribution
         }
     }
 
+    private protected override double GetLogDensity(double x)
+    {
+        if (x <= 0.0 || double.IsInfinity(x))
+        {
+            return double.NegativeInfinity;
+        }
+
+        var (z, _) = Standardize(x);
+        return (-0.5 * z * z) - Math.Log(x) - Math.Log(LogStandardDeviation) - NormalFunctions.LogSqrtTwoPi;
+    }
+
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
     {
         if (x <= 0.0)

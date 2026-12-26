@@ -65,6 +65,8 @@ public sealed class TriangularDistributionTests
 
         Assert.Equal((0.5, 0.25, 0.0), (falling.Density(2), falling.Density(4), falling.Density(6)));
         Assert.Equal((0.0, 0.25, 0.5), (rising.Density(2), rising.Density(4), rising.Density(6)));
+        Assert.Equal((Math.Log(0.5), double.NegativeInfinity), (falling.LogDensity(2), falling.LogDensity(6)));
+        Assert.Equal((double.NegativeInfinity, Math.Log(0.5)), (rising.LogDensity(2), rising.LogDensity(6)));
         Assert.Equal((0.75, 0.25), (falling.CumulativeProbability(4), falling.UpperProbability(4)));
         Assert.Equal((0.25, 0.75), (rising.CumulativeProbability(4), rising.UpperProbability(4)));
         Assert.Equal((0.0, 1.0), (falling.CumulativeProbability(2), falling.UpperProbability(2)));
@@ -79,6 +81,7 @@ public sealed class TriangularDistributionTests
             foreach (var x in new[] { double.NegativeInfinity, Math.BitDecrement(distribution.Low) })
             {
                 Assert.Equal(0.0, distribution.Density(x));
+                Assert.Equal(double.NegativeInfinity, distribution.LogDensity(x));
                 Assert.Equal(0.0, distribution.CumulativeProbability(x));
                 Assert.Equal(1.0, distribution.UpperProbability(x));
             }
@@ -86,6 +89,7 @@ public sealed class TriangularDistributionTests
             foreach (var x in new[] { double.PositiveInfinity, Math.BitIncrement(distribution.High) })
             {
                 Assert.Equal(0.0, distribution.Density(x));
+                Assert.Equal(double.NegativeInfinity, distribution.LogDensity(x));
                 Assert.Equal(1.0, distribution.CumulativeProbability(x));
                 Assert.Equal(0.0, distribution.UpperProbability(x));
             }
@@ -260,6 +264,7 @@ public sealed class TriangularDistributionTests
         var distribution = new TriangularDistribution(0, 1, 4);
 
         Assert.Equal(double.NaN, distribution.Density(double.NaN));
+        Assert.Equal(double.NaN, distribution.LogDensity(double.NaN));
         Assert.Equal(double.NaN, distribution.CumulativeProbability(double.NaN));
         Assert.Equal(double.NaN, distribution.UpperProbability(double.NaN));
         Assert.Equal(double.NaN, distribution.Quantile(double.NaN));

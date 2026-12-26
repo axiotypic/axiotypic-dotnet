@@ -67,6 +67,38 @@ public sealed class FDistribution : ContinuousDistribution
         return double.IsInfinity(x) ? 0.0 : GetFront(x, 1.0, x);
     }
 
+    private protected override double GetLogDensity(double x)
+    {
+        if (x <= 0.0 || double.IsInfinity(x))
+        {
+            // The density is zero, one or infinite here.
+            return Math.Log(GetDensity(x));
+        }
+
+        var ratio = _unit * x;
+
+        if (NumeratorDegreesOfFreedom < 8.0 && ratio < 0.1)
+        {
+            // Near zero the exponent below is close to a multiple of ln(x). With few degrees of freedom that multiple
+            // is near one, and dividing by x cancels most of it. So collect the two first.
+            var power = (0.5 * NumeratorDegreesOfFreedom) - 1.0;
+            var total = 0.5 * (NumeratorDegreesOfFreedom + DenominatorDegreesOfFreedom);
+            return _beta.LogScale
+                + (power * Math.Log(x))
+                + (total * (GammaFunctions.LogOnePlus(_unit) - GammaFunctions.LogOnePlus(ratio)));
+        }
+
+        if (IsAtEnd(ratio))
+        {
+            return _beta.LogScale
+                + _beta.FrontExponentAtEnd(GetLogOfSmallerShare(x, ratio), isLower: ratio < 1.0)
+                - Math.Log(x);
+        }
+
+        var rest = 1.0 / (1.0 + ratio);
+        return _beta.LogScale + _beta.FrontExponent(ratio / (1.0 + ratio), rest, GetExcess(x, rest)) - Math.Log(x);
+    }
+
     private protected override double GetScaledDensity(double x, double whole)
     {
         return GetFront(x, whole, 1.0);

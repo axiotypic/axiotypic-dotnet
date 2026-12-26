@@ -48,6 +48,31 @@ public sealed class DistributionReferenceTests
 
     [Theory]
     [MemberData(nameof(Names))]
+    public void LogDensity_MatchesTheReference(string name)
+    {
+        var distribution = Create(name);
+        var wide = ReferenceFile.Find(s_distributions, name).GetProperty("logDensities").EnumerateArray()
+            .Select(p => (p.GetProperty("argument").GetDouble(), p.GetProperty("logDensity").GetDouble()))
+            .ToArray();
+
+        // These arguments run from the smallest number to near the largest, so that the density is out of range at some.
+        Assert.True(wide.Length >= 17, $"{name} has {wide.Length} arguments for the log density alone.");
+
+        foreach (var (x, expected) in Points(name).Select(p => (p.Argument, p.LogDensity)).Concat(wide))
+        {
+            var actual = distribution.LogDensity(x);
+            var steps = Math.Abs(actual - expected) / Step;
+
+            // An error here is a relative error in the density. The parts that the logarithm adds up are not much larger
+            // than the result, or than one, and each carries a few roundings.
+            Assert.True(
+                steps <= 32.0 * (1.0 + Math.Abs(expected)),
+                $"{name} at {x:R}: expected {expected:R}, got {actual:R}, {steps:F1} steps out.");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
     public void Quantiles_MatchTheReference(string name)
     {
         var distribution = Create(name);
@@ -137,6 +162,7 @@ public sealed class DistributionReferenceTests
         return ReferenceFile.Find(s_distributions, name).GetProperty("points").EnumerateArray().Select(p => new Point(
             p.GetProperty("argument").GetDouble(),
             p.GetProperty("density").GetDouble(),
+            p.GetProperty("logDensity").GetDouble(),
             p.GetProperty("lower").GetDouble(),
             p.GetProperty("upper").GetDouble()));
     }
@@ -157,7 +183,7 @@ public sealed class DistributionReferenceTests
         };
     }
 
-    private sealed record Point(double Argument, double Density, double Lower, double Upper)
+    private sealed record Point(double Argument, double Density, double LogDensity, double Lower, double Upper)
     {
         public double SmallerTail => Math.Min(Lower, Upper);
     }
