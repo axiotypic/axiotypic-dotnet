@@ -13,13 +13,13 @@ orders 16 and 8. The adaptive rule uses absolute and relative tolerances of 1e-1
 
 | Method and integrand | Calls | Estimated absolute error | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Trapezoid, sine | 65 | 4.02e-4 | 7,853.9 ns | 473.25 ns | 0 B |
-| Simpson, sine | 65 | 6.46e-8 | 7,988.9 ns | 360.61 ns | 0 B |
-| Gauss–Legendre, sine | 16 | — | 149.3 ns | 9.48 ns | 0 B |
-| Paired Gauss–Legendre, sine | 24 | 4.89e-15 | 143.9 ns | 6.41 ns | 0 B |
-| Gauss–Kronrod, sine | 15 | 2.22e-14 | 2,097.5 ns | 42.49 ns | 0 B |
-| Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 3,804.4 ns | 91.36 ns | 1,712 B |
-| Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 63,155.5 ns | 1,051.67 ns | 1,712 B |
+| Trapezoid, sine | 65 | 4.02e-4 | 928.1 ns | 2.63 ns | 0 B |
+| Simpson, sine | 65 | 6.46e-8 | 939.3 ns | 5.35 ns | 0 B |
+| Gauss–Legendre, sine | 16 | — | 198.5 ns | 7.20 ns | 0 B |
+| Paired Gauss–Legendre, sine | 24 | 4.89e-15 | 274.1 ns | 0.35 ns | 0 B |
+| Gauss–Kronrod, sine | 15 | 2.22e-14 | 258.7 ns | 0.13 ns | 0 B |
+| Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 6,009.4 ns | 8.30 ns | 1,712 B |
+| Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 8,551.0 ns | 8.55 ns | 1,712 B |
 
 Evaluation counts and estimates come from separate calls to the same benchmark
 methods. The actual absolute errors for the composite rules on sine were about
@@ -32,6 +32,27 @@ started with one interval and split 13 times. The Gaussian started with two tail
 and split 12 times. The priority queue accounts for the extra managed allocation
 when one interval is insufficient.
 
+### Integrands that call native code
+
+On Linux, `Math.Exp` runs native code that includes SSE instructions. On the
+processor used here, a call to it takes about 160 ns longer if earlier code used
+256-bit registers and no `vzeroupper` instruction followed. The JIT in .NET 11.0.1
+leaves out that instruction in two cases:
+
+- A method uses 256-bit registers only to clear memory and then calls `Math.Exp`.
+  The adaptive rule did this once profile-guided optimization (PGO) had inlined
+  the Gaussian.
+- A method calls a delegate made directly from `Math.Exp`.
+
+The adaptive and composite rules now reset the registers before they call the
+integrand. On the same machine, that took the Gaussian row from 73,466.0 ns to
+8,551.0 ns. With PGO off, the row took 12,744.9 ns before and 12,385.6 ns after.
+
+An earlier version of this table came from Windows 11 on an Intel Core Ultra 9
+285H. It showed a similar extra cost per call for the Gaussian and for the
+composite and adaptive rules on sine. The cause there has not been checked, and
+the change has not been measured on Windows.
+
 ## Samples
 
 [Sample benchmarks](Axiotypic.Numerics.Benchmarks/SampleIntegrationBenchmarks.cs)
@@ -41,21 +62,27 @@ destination span, including the initial zero.
 
 | Method | Samples | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
-| Trapezoid | 129 | 262.5 ns | 1.33 ns | 0 B |
-| Simpson | 129 | 187.0 ns | 0.34 ns | 0 B |
-| Cumulative trapezoid | 129 | 345.2 ns | 4.00 ns | 0 B |
-| Cumulative Simpson | 129 | 520.5 ns | 6.05 ns | 0 B |
-| Trapezoid | 4,097 | 8,491.3 ns | 31.07 ns | 0 B |
-| Simpson | 4,097 | 6,097.4 ns | 89.31 ns | 0 B |
-| Cumulative trapezoid | 4,097 | 10,742.9 ns | 125.02 ns | 0 B |
-| Cumulative Simpson | 4,097 | 16,277.7 ns | 209.20 ns | 0 B |
+| Trapezoid | 129 | 469.7 ns | 2.34 ns | 0 B |
+| Simpson | 129 | 463.2 ns | 1.27 ns | 0 B |
+| Cumulative trapezoid | 129 | 733.8 ns | 0.68 ns | 0 B |
+| Cumulative Simpson | 129 | 1,182.3 ns | 20.48 ns | 0 B |
+| Trapezoid | 4,097 | 14,971.6 ns | 40.50 ns | 0 B |
+| Simpson | 4,097 | 16,718.0 ns | 14.70 ns | 0 B |
+| Cumulative trapezoid | 4,097 | 26,879.7 ns | 1,919.03 ns | 0 B |
+| Cumulative Simpson | 4,097 | 38,861.1 ns | 141.16 ns | 0 B |
 
 ## Reproduce
 
 Run from the repository root. BenchmarkDotNet 0.16.0-preview.2 measured five
-iterations after three warmups on an Intel Core Ultra 9 285H with Windows 11,
-.NET 11.0.1 x64 and SDK 11.0.101. These short runs give a local baseline.
+iterations after three warmups on a virtual machine with four cores of an Intel
+Xeon at 2.10 GHz with AVX-512, Ubuntu 24.04, .NET 11.0.1 x64 and SDK 11.0.101.
+PGO was on, which is the default. These short runs give a local baseline.
 Integrand cost, runtime and hardware affect the measurements.
+
+BenchmarkDotNet turns off on-stack replacement, which .NET leaves on by default.
+This changes how .NET compiles the adaptive rule, so its rows can differ from the
+times in an application. In a separate program with default settings, those three
+rows took about 0.35 µs, 8.8 µs and 11.4 µs.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `

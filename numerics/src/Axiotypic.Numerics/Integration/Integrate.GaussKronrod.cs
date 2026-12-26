@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
+
 namespace Axiotypic.Numerics.Integration;
 
 /// <summary>Double-precision integration of sampled data and real functions.</summary>
@@ -268,6 +271,7 @@ public static partial class Integrate
         }
 
         Span<double> samples = stackalloc double[NodesPerPanel];
+        ClearUpperVectorState(mid);
         var magnitude = 0.0;
         for (var i = 0; i < samples.Length; i++)
         {
@@ -331,6 +335,17 @@ public static partial class Integrate
         return double.IsFinite(panel.Value) && double.IsFinite(panel.Error)
             ? IntegrationStatus.Converged : IntegrationStatus.NonFiniteValue;
     }
+
+    // Code that clears or copies memory with 256-bit registers leaves the processor marking their upper halves as in
+    // use. On some Intel processors, a call into native code that uses SSE instructions, such as Math.Exp on Linux, then
+    // costs about 160 ns more until a VZEROUPPER instruction resets the mark. .NET has no method for that instruction.
+    // The .NET 11 JIT leaves it out before a native math call if the method only clears memory. It also leaves it out
+    // before a delegate call, although a delegate made from Math.Exp runs the native code directly. It does add one at
+    // the end of a method that uses Vector256, so this method uses Vector256 and must not be inlined.
+    // Call it after the last struct or buffer is cleared and before the first sample.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool ClearUpperVectorState(double value) =>
+        Vector256.IsHardwareAccelerated && Vector256.EqualsAll(Vector256.Create(value), Vector256<double>.Zero);
 
     private static FloatingPointSummation<double> NewSum() => new(SummationCompensation.KahanBabushkaNeumaier);
 
