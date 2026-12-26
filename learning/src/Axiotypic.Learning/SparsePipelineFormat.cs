@@ -48,7 +48,7 @@ internal static class SparsePipelineFormat
             {
                 json.WriteStartObject();
                 json.WriteString("kind", ScalerKind);
-                writer.WriteArray("scales", "scales", scaler.Scales.ToArray());
+                writer.WriteArray("scales", "scales", scaler.State);
                 json.WriteEndObject();
             }
 

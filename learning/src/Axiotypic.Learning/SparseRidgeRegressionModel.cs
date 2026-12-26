@@ -19,16 +19,21 @@ public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
     private readonly double _scaledIntercept;
     private readonly int _interceptExponent;
 
+    // Takes over the array of slopes, so the caller must not change it later.
     internal SparseRidgeRegressionModel(double scaledIntercept, int interceptExponent, double[] scaledSlopes,
         int slopeExponent, double penalty, int iterations, double errorBound)
     {
         Intercept = Math.ScaleB(scaledIntercept, interceptExponent);
         var rounded = Math.ScaleB(Intercept, -interceptExponent) != scaledIntercept;
-        _slopes = new double[scaledSlopes.Length];
-        for (var j = 0; j < _slopes.Length; j++)
+        _slopes = scaledSlopes;
+        if (slopeExponent != 0)
         {
-            _slopes[j] = Math.ScaleB(scaledSlopes[j], slopeExponent);
-            rounded |= Math.ScaleB(_slopes[j], -slopeExponent) != scaledSlopes[j];
+            _slopes = new double[scaledSlopes.Length];
+            for (var j = 0; j < _slopes.Length; j++)
+            {
+                _slopes[j] = Math.ScaleB(scaledSlopes[j], slopeExponent);
+                rounded |= Math.ScaleB(_slopes[j], -slopeExponent) != scaledSlopes[j];
+            }
         }
 
         if (!double.IsFinite(Intercept) || !TensorPrimitives.IsFiniteAll<double>(_slopes))

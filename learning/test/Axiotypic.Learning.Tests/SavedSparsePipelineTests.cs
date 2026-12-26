@@ -163,6 +163,28 @@ public sealed class SavedSparsePipelineTests
     }
 
     [Fact]
+    public void SavingCopiesNoArrayAndLoadingKeepsOnlyOne()
+    {
+        const int columns = 100_000;
+        const long array = columns * sizeof(double);
+        double[] ones = [.. Enumerable.Repeat(1.0, columns)];
+        var pipeline = new FittedSparsePipeline<SparseRidgeRegressionModel>(new(ones), new(1, 0, ones, 0, 1, 1, 0));
+        Assert.InRange(AllocationCounter.Allocated(() => Saved(SavedFileLimits.Default)), 0, array / 4);
+        Assert.InRange(AllocationCounter.Allocated(() => Assert.Throws<NotSupportedException>(
+            () => Saved(new() { MaxFileBytes = 1 }))), 0, array / 4);
+
+        // The reader makes one array from the bytes, and the format copies it into the model.
+        var bytes = Save(pipeline.Model);
+        Assert.InRange(AllocationCounter.Allocated(() => LoadModel(bytes)), 2 * array, (2 * array) + (array / 4));
+
+        object Saved(SavedFileLimits limits)
+        {
+            pipeline.Save(Stream.Null, limits);
+            return pipeline;
+        }
+    }
+
+    [Fact]
     public void LoadChecksWhatTheFileHolds()
     {
         var pipeline = SmallPipeline();
@@ -177,13 +199,20 @@ public sealed class SavedSparsePipelineTests
         AssertNames("SparsePipeline.Load", () => LoadModel(bytes));
         AssertNames("SparseRidgeRegressionModel.Load", () => LoadPipeline<ISparseRegressionModel>(Save(pipeline.Model)));
 
-        // A dense pipeline has another format.
+        // A dense pipeline has another format. A ridge or least squares file also has arrays of integers.
         AssertWord("UnknownFormat", () => Pipeline.Load<IRegressionModel>(new MemoryStream(bytes)));
-        using var dense = new MemoryStream();
-        Pipeline.Start(Transforms.Standardize()).Then(Regressors.Mean())
-            .Fit(Tensor.Create<double>([1, 2], [2, 1]), [1, 2], cancellationToken: Token).Save(dense);
-        AssertWord("UnknownFormat", () => LoadPipeline<ISparseRegressionModel>(dense.ToArray()));
-        AssertWord("UnknownFormat", () => LoadModel(dense.ToArray()));
+        AssertOtherFormat(Regressors.Mean());
+        AssertOtherFormat(Regressors.Ridge(1));
+        AssertOtherFormat(Regressors.OrdinaryLeastSquares());
+
+        static void AssertOtherFormat<TModel>(IRegressor<TModel> regressor) where TModel : IRegressionModel
+        {
+            using var dense = new MemoryStream();
+            Pipeline.Start(Transforms.Standardize()).Then(regressor)
+                .Fit(Tensor.Create<double>([1, 2, 4], [3, 1]), [1, 2, 6], cancellationToken: Token).Save(dense);
+            AssertWord("UnknownFormat", () => LoadPipeline<ISparseRegressionModel>(dense.ToArray()));
+            AssertWord("UnknownFormat", () => LoadModel(dense.ToArray()));
+        }
 
         static void AssertNames(string method, Action action)
         {

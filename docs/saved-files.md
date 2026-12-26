@@ -182,8 +182,8 @@ it.
   the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its version
   1 can change in place, because no stable release has written one. Version 2 of `axiotypic.regression-fit` also changed
   in place once, before any release had written it. From its first release, it follows the rule.
-- **A reader rejects an unknown format or version.** It checks these before the other fields, so a file from a newer
-  library gives that error and not "unknown field".
+- **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
+  the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed.
 - **A newer library must read every version that a stable release has written.** Previews carry no promise.
@@ -262,7 +262,8 @@ An array also cannot have more elements than a .NET array allows, which is 2,147
 1. Check the header length, then read the header. Check the layout version first.
 2. Check every name, type, shape and position. Multiply shapes without overflow. Reject gaps and overlaps.
 3. Compare the exact length that the header implies with the limit, and with the stream if it knows its length.
-4. Read and check the manifest, including every reference to an array.
+4. Read and check the manifest, including every reference to an array. Then check that the format uses the type of each
+   array. A file of another format therefore fails with `UnknownFormat`, whatever its arrays hold.
 5. Read the arrays. If the stream does not know its length, enlarge each array only as bytes arrive.
 6. Check the checksum, then each format's own rules. Only then return an object.
 
