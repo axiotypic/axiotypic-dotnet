@@ -102,7 +102,8 @@ public sealed record AttributeValue
 
     internal int GetCharCount()
     {
-        return Name.Length + _values.Sum(v => v.Length + 1); // no -1 to accommodate = sign
+        // Each value follows either the equals sign or a comma.
+        return Name.Length + _values.Sum(v => v.Length + 1);
     }
 
     /// <inheritdoc/>

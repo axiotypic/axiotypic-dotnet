@@ -5,9 +5,6 @@ namespace Axiotypic.Language.Annotations;
 
 internal static class ExampleSentenceDefinitions
 {
-    /// <summary>
-    /// Example sentence with 3 multiple modal verbs.
-    /// </summary>
     public const string HeCanSwimAndMustPracticeEveryDay = """
         # text = He can swim and must practice every day, but he might rest tomorrow.
         #
