@@ -175,7 +175,8 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
         IFormatProvider? provider,
         out AgeInMonths result)
     {
-        if (s.Length < 3)
+        // Integer parsing otherwise ignores trailing nulls in either component.
+        if (s.Length < 3 || s.Contains('\0'))
         {
             result = default;
             return false;

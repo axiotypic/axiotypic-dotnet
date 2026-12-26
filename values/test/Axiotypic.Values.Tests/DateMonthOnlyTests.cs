@@ -157,6 +157,13 @@ public class DateMonthOnlyTests
     }
 
     [Fact]
+    public void Parse_rejects_null_characters()
+    {
+        Assert.False(DateMonthOnly.TryParse("2024-05\0", CultureInfo.InvariantCulture, out _));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DateMonthOnly>("\"2024-05\\u0000\""));
+    }
+
+    [Fact]
     public void TryFormat_WithShortBuffer_ShouldReturnFalse()
     {
         var month = DateMonthOnly.Parse("2024-02", CultureInfo.InvariantCulture);

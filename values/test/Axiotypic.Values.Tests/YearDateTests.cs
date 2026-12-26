@@ -261,7 +261,7 @@ public class YearDateTests
     [InlineData(" 999")]
     [InlineData("999 ")]
     [InlineData("+999")]
-    public void TryParse_out_of_range_year_returns_false(string input)
+    public void TryParse_invalid_year_returns_false(string input)
     {
         Assert.False(YearDate.TryParse(input, out _));
         Assert.False(YearDate.TryParse(input.AsSpan(), null, out _));
@@ -397,6 +397,8 @@ public class YearDateTests
     [InlineData("2020-05-17T00:00:00Z")]
     [InlineData("2020-05-17 00:00")]
     [InlineData("05/17/2020")]
+    [InlineData("05.17.2020")]
+    [InlineData("12:34:56.2020 05/17/2020")]
     public void TryParse_retains_invariant_date_and_timestamp_compatibility(string input)
     {
         Assert.True(YearDate.TryParse(input, CultureInfo.GetCultureInfo("en-GB"), out var result));
@@ -434,6 +436,17 @@ public class YearDateTests
     public void TryParse_date_without_four_digit_year_or_day_returns_false(string input)
     {
         Assert.False(YearDate.TryParse(input, out _));
+    }
+
+    [Theory]
+    [InlineData("123\0")]
+    [InlineData("2024-05-17\0")]
+    [InlineData("05/17/24 12:34:56.2024")]
+    [InlineData("05/17/24 12:34:56.20242024")]
+    public void Malformed_dates_are_rejected_in_text_and_json(string text)
+    {
+        Assert.False(YearDate.TryParse(text, out _));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<YearDate>(JsonSerializer.Serialize(text)));
     }
 
     [Theory]
