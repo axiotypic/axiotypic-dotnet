@@ -58,6 +58,20 @@ public class NaValueJsonConverterTests
     }
 
     [Fact]
+    public void AContextWithoutTheValueType_UsesTheCallersConvertersAndNumberHandling()
+    {
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = NaValueJsonContext.Default,
+            Converters = { new YesNoConverter() },
+            NumberHandling = JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString
+        };
+
+        AssertRoundTrip<NaValue<bool>>(true, "\"yes\"", options);
+        AssertRoundTrip<NaValue<int>>(42, "\"42\"", options);
+    }
+
+    [Fact]
     public void AContextWithoutTheValueType_RoundTripsProperties()
     {
         var options = NaValueJsonContext.Default.Options;

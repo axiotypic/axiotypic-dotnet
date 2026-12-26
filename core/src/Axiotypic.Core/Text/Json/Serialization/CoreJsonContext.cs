@@ -1,7 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Axiotypic.Text.Json.Serialization;
 
@@ -26,4 +29,23 @@ namespace Axiotypic.Text.Json.Serialization;
 [JsonSerializable(typeof(uint))]
 [JsonSerializable(typeof(ulong))]
 [JsonSerializable(typeof(ushort))]
-internal sealed partial class CoreJsonContext : JsonSerializerContext;
+internal sealed partial class CoreJsonContext : JsonSerializerContext
+{
+    private static readonly ConditionalWeakTable<JsonSerializerOptions, JsonSerializerOptions> s_fallbacks = new();
+
+    internal static JsonSerializerOptions GetFallback(JsonSerializerOptions options)
+    {
+        // Keep the caller's converters and formatting rules. Reuse the metadata for each set of options
+        // without keeping the caller's options alive.
+        return s_fallbacks.GetValue(options, static source =>
+        {
+            var fallback = new JsonSerializerOptions(source)
+            {
+                TypeInfoResolver = JsonTypeInfoResolver.Combine(source.TypeInfoResolver, Default),
+                NumberHandling = source.NumberHandling | JsonNumberHandling.AllowNamedFloatingPointLiterals
+            };
+            fallback.MakeReadOnly();
+            return fallback;
+        });
+    }
+}
