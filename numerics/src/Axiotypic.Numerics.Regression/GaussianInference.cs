@@ -116,13 +116,29 @@ public sealed partial class GaussianFit
             return new(movement, 0);
         }
 
+        return MeasureColumns(slopes) is { } lengths ? Measure(slopes, lengths)
+            : new(double.PositiveInfinity, double.PositiveInfinity);
+    }
+
+    /// <summary>Gets the factor of <see cref="Rounding"/> from the design alone.</summary>
+    /// <remarks>An exact fit has no rounding, but fits of the same design to other responses can have it.</remarks>
+    internal double GetDesignFactor()
+    {
+        return State.Slopes is not { } slopes ? UnitRoundoff
+            : MeasureColumns(slopes) is { } lengths ? RegressionRounding.GetFactorChange(lengths, slopes.Factor.Span)
+            : double.PositiveInfinity;
+    }
+
+    // Gets the length of each column of the design that the solver used, or null if the covariance factor is singular.
+    private Scaled[]? MeasureColumns(GaussianSlopes slopes)
+    {
         // The covariance factor is P R⁻¹ for the QR factorization A P = Q R of the design that the solver used. Its inverse is
         // R Pᵀ, whose columns have the lengths of those of A. A loaded fit has no rows, and this gives it the same result.
         var p = Rank;
         var factor = LuFactorization.Create(new ReadOnlyTensorSpan<double>(slopes.Factor.Span, [p, p]));
         if (factor.HasZeroPivot)
         {
-            return new(double.PositiveInfinity, double.PositiveInfinity);
+            return null;
         }
 
         var inverse = new double[checked(p * p)];
@@ -144,7 +160,7 @@ public sealed partial class GaussianFit
             lengths[j] = norm.Length;
         }
 
-        return Measure(slopes, lengths);
+        return lengths;
     }
 
     private RegressionRounding Measure(GaussianSlopes slopes, Scaled[] lengths) => RegressionRounding.Measure(
@@ -864,28 +880,46 @@ public sealed partial class GaussianFit
 
     /// <summary>Refuses a test that rounding could change.</summary>
     /// <param name="reduced">A nested fit, if the test compares it with this one.</param>
-    /// <param name="statistic">The root of the statistic, if only a change relative to it matters.</param>
-    internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1)
+    private void RequireDigits(GaussianFit? reduced = null)
     {
-        if (!HasDigits(reduced, statistic))
+        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
+        if (!(Add(RoundingLimit, reduced?.RoundingLimit) <= LargestMovement) &&
+            !(Add(Rounding, reduced?.Rounding) <= LargestMovement))
         {
             throw new InvalidOperationException(LostGaussianDigits);
         }
+
+        double Add(RegressionRounding own, RegressionRounding? nested) =>
+            nested is { } other ? own.Movement + reduced!.GetNestedMovement(other, Sigma) : own.Movement;
     }
 
-    /// <summary>Whether rounding is too small to change a test.</summary>
-    /// <inheritdoc cref="RequireDigits"/>
-    internal bool HasDigits(GaussianFit? reduced = null, double statistic = 1)
+    /// <summary>Gets how far rounding can move the fitted values of this model when a test compares it with a larger one.</summary>
+    /// <param name="rounding">The rounding of this fit, or its limit.</param>
+    /// <param name="unit">The residual standard deviation of the larger model.</param>
+    internal double GetNestedMovement(RegressionRounding rounding, Scaled unit)
     {
-        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
-        var largest = LargestMovement * Math.Max(1, statistic);
-        return Add(RoundingLimit, reduced?.RoundingLimit) <= largest || Add(Rounding, reduced?.Rounding) <= largest;
+        // If the model has only an intercept, its movement is the rounding of that. The residuals do not have this error if an
+        // origin was subtracted first, and the comparison needs only them.
+        return State.Slopes is null && KeepsOffsets ? 0 : rounding.Movement * Sigma.Ratio(unit);
+    }
 
-        // The movement of the nested fit has other units. If it has only an intercept, its movement is the rounding of that. The
-        // residuals do not have this error if an origin was subtracted first, and the comparison needs only them.
-        double Add(RegressionRounding own, RegressionRounding? nested) =>
-            nested is { } other && !(reduced!.State.Slopes is null && reduced.KeepsOffsets)
-                ? own.Movement + other.Movement * reduced.Sigma.Ratio(Sigma)
-                : own.Movement;
+    /// <summary>Whether the residuals of this fit are no longer than the rounding error of the original data and of this fit.</summary>
+    /// <param name="original">The specification before its means were subtracted from the responses.</param>
+    /// <remarks>
+    /// Decimal numbers on a straight line have such residuals, because each number is rounded once. An F test of these residuals has
+    /// no meaning. Whole numbers near 4.5e15 can have real residuals of this length, but nothing tells them apart.
+    /// </remarks>
+    internal bool HasOnlyRounding(RegressionSpec original)
+    {
+        var length = GetLength(((GaussianResponse)original.Response).Values, Sigma);
+        // If all offsets are equal, so is their rounding error, and that adds no noise.
+        if (original.Offset is { } offset && offset.Values.IndexOfAnyExcept(offset.Values[0]) >= 0)
+        {
+            length += GetLength(offset.Values, Sigma);
+        }
+
+        // The data can also be exact. The residuals are then the rounding of this fit, and the 10 is a margin.
+        var own = GetLength(((GaussianResponse)Specification.Response).Values, Sigma);
+        return !(Math.Sqrt(DegreesOfFreedom) > UnitRoundoff * length + 10 * Rounding.Factor * own);
     }
 }
