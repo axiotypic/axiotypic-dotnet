@@ -66,11 +66,10 @@ The design has two columns, the intercept and age. `designColumn` takes a column
 and returns its encoded values as a constant expression. The slope therefore uses exactly the age values
 in the population design, even if a later model learns its centering or scaling from the training data.
 
-`GroupIndex.Create` is a **Modeling** operation over a categorical `IReadOnlySeries<'Key>`.
-It uses the [same category rules](statistical-modelling.md#coding-categorical-inputs) as the formula.
-Here the unordered string keys resolve to A, B, C. No school serves as a reference level. Each school gets
-one deviation for each varying coefficient. Adding `Effect school` to the formula would also fit fixed
-school differences and would change the model.
+`GroupIndex.Create` is a **Modeling** operation over a categorical `IReadOnlySeries<'Key>`. It uses the
+[same category rules](statistical-modelling.md#coding-categorical-inputs) as the formula. Here the unordered string keys
+resolve to A, B, C. No school serves as a reference level. Each school gets one deviation for each varying coefficient.
+Adding `Effect school` to the formula would also fit fixed school differences and would change the model.
 
 | Row | School | Index | Age minus ten | Successes | Trials |
 | --- | --- | --- | --- | --- | --- |
@@ -165,10 +164,9 @@ let posterior = model.Sample(NutsOptions(1UL))
 let intercepts = posterior["school.intercept.effect"]
 ```
 
-`intercepts` holds deviations from the population intercept. For the age-ten log odds in B, add element 1
-of this variable to element 0 of `beta` **within each joint draw**. Apply the inverse link to that sum
-to get the probability. Preserve chain, draw and weight alignment. Sampling and diagnostics use the
-ordinary Bayesian package.
+`intercepts` holds deviations from the population intercept. For the age-ten log odds in B, add element 1 of this
+variable to element 0 of `beta` **within each joint draw**. Apply the inverse link to that sum to get the probability.
+Preserve chain, draw and weight alignment. Sampling and diagnostics use the ordinary Bayesian package.
 
 ## Sharing and independence
 
@@ -202,11 +200,10 @@ let twoFactors firstIndex secondIndex =
     }
 ```
 
-For schools and examiners who work across schools, construct one index per factor in the same observation
-order. The same examiner key shares a deviation wherever it occurs. For classes nested in schools, use
-the school index and an index with a distinct key for each *(school, class)* pair. Class 1 in school A
-and class 1 in B must have different keys. A name scope alone cannot establish nesting. This example
-uses a single class scale across all schools.
+For schools and examiners who work across schools, construct one index per factor in the same observation order. The
+same examiner key shares a deviation wherever it occurs. For classes nested in schools, use the school index and an
+index with a distinct key for each *(school, class)* pair. Class 1 in school A and class 1 in B must have different
+keys. A name scope alone cannot establish nesting. This example uses a single class scale across all schools.
 
 ### Change the parameterization
 
@@ -225,20 +222,18 @@ let centered groups (priorScale: float) =
 Here `effect` is a parameter. In the non-centered version it is a deterministic transformation of `z`.
 Both specify the same conditional distribution for the deviations. Compare predictions and diagnostics
 across fits. Unconstrained coordinates, gradients and seed-by-seed trajectories can differ. Keep the
-[choice of parameterization](https://mc-stan.org/docs/stan-users-guide/efficiency-tuning.html)
-explicit. For a correlated pair, see the
-[formula with scale and correlation priors](bayesian-correlated-effects.md#f-formula) and the
-[explicit joint component](bayesian-correlated-effects.md#f-component). The companion
-functions delegate to the core, which differentiates the joint transformation.
+[choice of parameterization](https://mc-stan.org/docs/stan-users-guide/efficiency-tuning.html) explicit. For a
+correlated pair, see the [formula with scale and correlation priors](bayesian-correlated-effects.md#f-formula) and the
+[explicit joint component](bayesian-correlated-effects.md#f-component). The companion functions delegate to the core,
+which differentiates the joint transformation.
 
 ## Public surface
 
 Open the namespace `Axiotypic.Bayesian.FSharp` so a single `open` brings the functions into scope.
-See the signatures for [model declarations](../bayesian/src/Axiotypic.Bayesian.FSharp/Bayes.fsi)
-and [curves](../bayesian/src/Axiotypic.Bayesian.FSharp/Curves.fsi).
-Generic group keys follow the constraints of
-`IReadOnlySeries<'Key>`. `Step<'T>` and `BayesBuilder` live in the companion. The remaining domain types
-are public .NET types shared with C#.
+See the signatures for [model declarations](../bayesian/src/Axiotypic.Bayesian.FSharp/Bayes.fsi) and
+[curves](../bayesian/src/Axiotypic.Bayesian.FSharp/Curves.fsi). Generic group keys follow the constraints of
+`IReadOnlySeries<'Key>`. `Step<'T>` and `BayesBuilder` live in the companion. The remaining domain types are
+public .NET types shared with C#.
 
 ```text
 bayes                     : BayesBuilder
@@ -270,10 +265,9 @@ observeGaussian           : string -> RegressionSpec -> CoefficientExpr -> Expr 
 observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr -> Expr -> Step<unit>
 ```
 
-- `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy`
-  takes that dimension from the group's ordered keys. A scalar prior on a vector means a separate
-  variate per coordinate. Validate vector priors against the dimension.
-  For a learned Gaussian scale use `Normal(Expr.FromDouble 0., scale)`.
+- `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy` takes that
+  dimension from the group's ordered keys. A scalar prior on a vector means a separate variate per coordinate. Validate
+  vector priors against the dimension. For a learned Gaussian scale use `Normal(Expr.FromDouble 0., scale)`.
 - These functions take any `RealDistribution`: `Normal`, `HalfNormal`, `LogNormal` or `Beta`. The model chooses the
   [coordinate](../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-prior) from the values that the distribution allows.
   Each input of a distribution is one value for all elements, or one for each. The core README gives the [mean and
@@ -361,9 +355,8 @@ ordered keys, equality policy and zero-based codes. It exposes `Name`, `Keys`, `
 no direct likelihood contribution. Use `GroupIndex.Create(series, levels)` when metadata is absent.
 It rejects missing keys, ambiguous levels and values outside the declared set.
 
-A group index has no dependency on the graph. In Bayesian, construct a named dimension with the fitted
-key order and retain it through scalar multiplication and `Deterministic`. Both languages use the
-following public operations.
+A group index has no dependency on the graph. In Bayesian, construct a named dimension with the fitted key order and
+retain it through scalar multiplication and `Deterministic`. Both languages use the following public operations.
 
 | Companion call | Core operation |
 | --- | --- |
@@ -383,18 +376,16 @@ Apply filtering and resampling to every row input together.
 
 [Saved draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) include the ordered group keys, how
 to compare them, the design schema and the named dimensions. They leave out the training row codes and the F# closure.
-Given new rows, the caller must supply the
-prediction calculation or reuse application code that constructs it. A model built again by that code accepts reloaded
-draws if its parameters, designs and groups match the file. A saved design alone cannot
-reconstruct arbitrary F# computations.
+Given new rows, the caller must supply the prediction calculation or reuse application code that constructs it. A model
+built again by that code accepts reloaded draws if its parameters, designs and groups match the file. A saved design
+alone cannot reconstruct arbitrary F# computations.
 
 1. Transform predictors with the training schema. Map school keys to the saved dimension, even for a subset
    in a different order. Use the same posterior draw for `beta` and both sets of school deviations.
-2. Reject unknown keys by default. A declared but unused level already has a coordinate. For a genuinely
-   new school, use `GroupEffect.ForPrediction` and register `ModelScope.OutcomeWithNewGroups`
-   via `Step.ofFunc`. [Seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups)
-   reuses the same pair of deviations for each distinct new key and joint draw, using that draw's
-   scales and correlation factor.
+2. Reject unknown keys by default. A declared but unused level already has a coordinate. For a genuinely new
+   school, use `GroupEffect.ForPrediction` and register `ModelScope.OutcomeWithNewGroups` via `Step.ofFunc`.
+   [Seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups) reuses the
+   same pair of deviations for each distinct new key and joint draw, using that draw's scales and correlation factor.
 3. Return probabilities for expected proportions. Multiply by the new trial counts for expected counts.
    Draw binomial counts only when simulating observations. Learning from new counts requires an update
    or refit. Prediction alone leaves the posterior unchanged.

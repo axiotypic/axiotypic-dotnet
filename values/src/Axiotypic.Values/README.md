@@ -12,20 +12,17 @@ if (EmailAddress.TryParse("reader@example.org", out var address))
 }
 ```
 
-`EmailAddress` accepts ASCII addresses with a dotted domain. It rejects quoted local parts,
-domain literals and domain labels longer than 63 characters. Parsing checks syntax only.
-`TryParse` trims whitespace and maps blank input to `EmailAddress.Empty`. For a required
-address, check that the result differs from `EmailAddress.Empty`.
+`EmailAddress` accepts ASCII addresses with a dotted domain. It rejects quoted local parts, domain literals and domain
+labels longer than 63 characters. Parsing checks syntax only. `TryParse` trims whitespace and maps blank input to
+`EmailAddress.Empty`. For a required address, check that the result differs from `EmailAddress.Empty`.
 
-To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer.
-This package supplies the runtime converters and references `Axiotypic.Values.Abstractions`
-and `Axiotypic.Core`.
+To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer. This package supplies the runtime
+converters and references `Axiotypic.Values.Abstractions` and `Axiotypic.Core`.
 
 ## Decimal quantities
 
-Use `DecimalQuantity` when a value must carry an explicit unit and conversions must preserve
-decimal precision. Equality compares the stored amount and unit. Convert both quantities to
-the same unit before comparing their magnitudes.
+Use `DecimalQuantity` when a value must carry an explicit unit and conversions must preserve decimal precision. Equality
+compares the stored amount and unit. Convert both quantities to the same unit before comparing their magnitudes.
 
 ```csharp
 using System;
@@ -44,14 +41,12 @@ if (!UnitConverter.TryConvertExact(tick, KnownUnits.Minute, out var result, out 
 }
 ```
 
-Exact conversion uses integer ratios. A repeating decimal or a result needing more precision
-than a `decimal` can hold gives `Inexact`. A magnitude outside its range gives `Overflow`.
-The other failure reasons are `WrongKind` and `UnsupportedConversion`. On failure the Try
-method returns false and a null result. Invalid arguments still throw.
+Exact conversion uses integer ratios. A repeating decimal or a result needing more precision than a `decimal` can
+hold gives `Inexact`. A magnitude outside its range gives `Overflow`. The other failure reasons are `WrongKind` and
+`UnsupportedConversion`. On failure the Try method returns false and a null result. Invalid arguments still throw.
 
-`ConvertRounded` rounds once to 0–28 decimal places using the specified mode. It throws
-if the result would require further rounding to fit a decimal. Keep the original quantity
-if later calculations need its full precision.
+`ConvertRounded` rounds once to 0–28 decimal places using the specified mode. It throws if the result would require
+further rounding to fit a decimal. Keep the original quantity if later calculations need its full precision.
 
 ### Resolve an input unit
 

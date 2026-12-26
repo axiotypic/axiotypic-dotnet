@@ -48,15 +48,13 @@ code, path and definition ID. Messages omit submitted values. For untyped inspec
 | `Variable.Quantity` | Interval, ratio or absolute with a compatible unit | Decimal bounds in the storage unit |
 | `Variable.Custom` | Any declared scale | Immutable application domain implementing `IValueDomain<T>` with kind `Custom` |
 
-The protocol determines the strongest justified interpretation. Use `ScaleRules.CanAnalyzeAs`
-to check a weaker interpretation. Order, differences, ratios and a fixed reference become
-available at ordinal, interval, ratio and absolute scales respectively. Combining results across
-cases also needs an aggregation rule.
+The protocol determines the strongest justified interpretation. Use `ScaleRules.CanAnalyzeAs` to check a weaker
+interpretation. Order, differences, ratios and a fixed reference become available at ordinal, interval, ratio and
+absolute scales respectively. Combining results across cases also needs an aggregation rule.
 
-Celsius readings require an interval scale. Absolute quantities use `KnownUnits.One` for counts
-or `KnownUnits.Fraction` for fractions. Specify the permitted range explicitly. A score between
-zero and one has no implied scale or unit. Custom domains and category codes must have stable
-semantics throughout the lifetime of a definition.
+Celsius readings require an interval scale. Absolute quantities use `KnownUnits.One` for counts or `KnownUnits.Fraction`
+for fractions. Specify the permitted range explicitly. A score between zero and one has no implied scale or unit. Custom
+domains and category codes must have stable semantics throughout the lifetime of a definition.
 
 ## Use quantities from F#
 
@@ -88,16 +86,14 @@ binding. Handle inexact conversions explicitly with the Values conversion API.
 
 ## Manage revisions
 
-A definition ID pairs an ordinal, case-sensitive key with a positive revision. Resolution
-requires both and the exact stored type. `TryResolve<T>` reports `UnknownDefinition` or
-`ValueTypeMismatch`. `WithDefinitions` returns a new snapshot, retaining the original display
-metadata on equivalent registrations. A conflict rejects the whole addition.
+A definition ID pairs an ordinal, case-sensitive key with a positive revision. Resolution requires both and the exact
+stored type. `TryResolve<T>` reports `UnknownDefinition` or `ValueTypeMismatch`. `WithDefinitions` returns a new
+snapshot, retaining the original display metadata on equivalent registrations. A conflict rejects the whole addition.
 
-`DefinitionCompatibility.Compare` separates identity from representation. It compares type,
-scale, quantity kind, storage unit, bounds, category meanings and codes, ordinal order,
-property and population. Translation and nominal display order may vary. Map different
-identifiers explicitly before combining their values. Distinct custom definitions require
-application knowledge and report `UnsupportedDomain`.
+`DefinitionCompatibility.Compare` separates identity from representation. It compares type, scale, quantity kind,
+storage unit, bounds, category meanings and codes, ordinal order, property and population. Translation and nominal
+display order may vary. Map different identifiers explicitly before combining their values. Distinct custom definitions
+require application knowledge and report `UnsupportedDomain`.
 
 ## Exchange a catalog
 
@@ -112,10 +108,9 @@ var limits = new CatalogJsonLimits(
 var restored = CatalogJson.Read(stream, limits);
 ```
 
-The UTF-8 document contains `format` (currently 1) and `definitions` in registration order.
-Every definition contains `key`, `revision`, `scale`, `valueType` and `domain`. Quantities include
-both `quantityKind` and the case-sensitive `unit` code. Optional `metadata` contains
-`propertyKey`, `populationKey`, `label` and `description` when supplied.
+The UTF-8 document contains `format` (currently 1) and `definitions` in registration order. Every definition contains
+`key`, `revision`, `scale`, `valueType` and `domain`. Quantities include both `quantityKind` and the case-sensitive
+`unit` code. Optional `metadata` contains `propertyKey`, `populationKey`, `label` and `description` when supplied.
 
 | Domain kind | Fields | Portable value types |
 | --- | --- | --- |
@@ -134,11 +129,9 @@ rejects unknown fields, duplicate fields, nulls, trailing data, unsupported form
 units and decimals that would need rounding. It rejects observation batches. The writer checks
 that every definition is portable before writing. Both operations leave the stream open.
 
-When embedding the version 1 definitions array in another document, call
-`CatalogJson.CheckPortable(catalog)` before starting the document. Write the property
-name and call `CatalogJson.WriteDefinitions(writer, catalog)` to write its array value.
-Parse the enclosing document with its own byte and depth limits. Pass the array element
-to `CatalogJson.ReadDefinitions(element, maxDefinitions, maxCategories)`. The path of an error
-starts with `$.definitions`, whatever your document calls the array. Use
-`catalog.TryGetDefinition(id, out var definition)` to inspect the stored type before
-choosing a typed reader.
+When embedding the version 1 definitions array in another document, call `CatalogJson.CheckPortable(catalog)`
+before starting the document. Write the property name and call `CatalogJson.WriteDefinitions(writer, catalog)` to
+write its array value. Parse the enclosing document with its own byte and depth limits. Pass the array element to
+`CatalogJson.ReadDefinitions(element, maxDefinitions, maxCategories)`. The path of an error starts with `$.definitions`,
+whatever your document calls the array. Use `catalog.TryGetDefinition(id, out var definition)` to inspect the stored
+type before choosing a typed reader.

@@ -1,9 +1,8 @@
 # Implementing statistical models in Axiotypic
 
-The [API proposal](statistical-modelling.md) defines the types, examples and statistical conventions.
-This plan lists what exists, what remains and the checks that each part must pass.
-[NetMC](https://github.com/frankbuckley/netmc) remains the executable reference for Bayesian work until
-[all migration checks pass](#when-to-switch-development).
+The [API proposal](statistical-modelling.md) defines the types, examples and statistical conventions. This plan lists
+what exists, what remains and the checks that each part must pass. [NetMC](https://github.com/frankbuckley/netmc)
+remains the executable reference for Bayesian work until [all migration checks pass](#when-to-switch-development).
 
 ## Verify the starting point
 
@@ -20,10 +19,9 @@ dotnet fsi --warnaserror+ --exec docs/logistic-regression.fsx
 dotnet fsi --warnaserror+ --exec docs/poisson-regression.fsx
 ```
 
-The [F# consumer](design-graph.fsx) builds a design from series and checks formulas against the builder,
-contrasts, the compiled density, NUTS, a named posterior, prediction and model comparison. The
-[F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) provides the Bayesian
-computation expression.
+The [F# consumer](design-graph.fsx) builds a design from series and checks formulas against the
+builder, contrasts, the compiled density, NUTS, a named posterior, prediction and model comparison. The
+[F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) provides the Bayesian computation expression.
 
 ## What exists and what remains
 
@@ -111,13 +109,12 @@ outside the package graph.
 The NetMC reference library is pinned at `5859ac41f027f04081db76aabda1aac4aa32887555ee343d5b816071c159c9ca`.
 The NetMC baseline commit `c73a1b9884f2` adds the checks and records SDK 11.0.101, sample settings,
 platform, timings and expected results in `docs/migration-baseline.md`. The original, weighted, trimmed
-and two moved files remain in that repository.
-The ten-move case deliberately retains poor mixing. Check that the importer preserves this warning as
-well as the better mixed 256-move result. Consult the
-[NetMC design and checks](https://github.com/frankbuckley/netmc/blob/main/docs/design.md).
-Update the manifest as each operation gains a replacement, example and test. Distinguish the baseline from
-extensions such as [rank-normalized R-hat and bulk and tail ESS](../bayesian/src/Axiotypic.Bayesian/RankDiagnostics.cs),
-which now accompany the original-scale diagnostics.
+and two moved files remain in that repository. The ten-move case deliberately retains poor mixing.
+Check that the importer preserves this warning as well as the better mixed 256-move result. Consult the
+[NetMC design and checks](https://github.com/frankbuckley/netmc/blob/main/docs/design.md). Update the manifest
+as each operation gains a replacement, example and test. Distinguish the baseline from extensions such as
+[rank-normalized R-hat and bulk and tail ESS](../bayesian/src/Axiotypic.Bayesian/RankDiagnostics.cs), which now
+accompany the original-scale diagnostics.
 
 ### Remaining Bayesian work
 
@@ -143,12 +140,11 @@ which now accompany the original-scale diagnostics.
 
    R-hat does not replace the other checks. It can miss a poor step size that divergences and the number of distinct
    parents show.
-2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and
-   beta-binomial models, custom densities and the Hilbert space Gaussian process approximation. Convert
-   QuickStart and GrowthCurve. Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group),
-   a curve reconstructed from saved draws and the same examples after reloading a result. Keep each curve's
-   interval and coefficient order with its draws, so that an update or a saved file can rebuild it. Publish the
-   old-to-new API guide with the candidate package.
+2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and beta-binomial
+   models, custom densities and the Hilbert space Gaussian process approximation. Convert QuickStart and GrowthCurve.
+   Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group), a curve reconstructed from
+   saved draws and the same examples after reloading a result. Keep each curve's interval and coefficient order with its
+   draws, so that an update or a saved file can rebuild it. Publish the old-to-new API guide with the candidate package.
 3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
    expressions in Bayesian. As in NetMC, a binomial likelihood accepts [any probability
    expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
@@ -179,14 +175,13 @@ which now accompany the original-scale diagnostics.
   with 32-bit child indices. NetMC puts the update number in the high 32 bits of its stream identifier.
   Narrowing that identifier would reuse the same stream on successive updates.
 - For new fits use a versioned `IRandomSource` scheme with [Philox](../numerics/src/Axiotypic.Numerics/Philox.cs).
-  Keep the 64-bit user seed in the low word of the 128-bit seed, the update index in the next 32 bits and
-  a stable operation ID in the high 32 bits. Use the chain number as the child index. Assign different IDs
-  to fitting, updating, moving, prior draws and prediction. Reject overflow. Record the generator and mapping
+  Keep the 64-bit user seed in the low word of the 128-bit seed, the update index in the next 32 bits and a
+  stable operation ID in the high 32 bits. Use the chain number as the child index. Assign different IDs to
+  fitting, updating, moving, prior draws and prediction. Reject overflow. Record the generator and mapping
   version. [Version one](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) lists the operation IDs.
-  [Reference vectors and parallel replay](../bayesian/test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs)
-  check the mapping.
-  Expect matching distributions across generators. Require repeatability within the same recorded scheme
-  and numerical environment.
+  [Reference vectors and parallel replay](../bayesian/test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs) check
+  the mapping. Expect matching distributions across generators. Require repeatability within the same recorded
+  scheme and numerical environment.
 - Import NetMC format 1 explicitly. Preserve draws, seed, update count, raw log weights, move count, sampler
   statistics and curve intervals. Mark absent schema and diagnostic history as unknown. Reject malformed
   lengths, unsupported versions and incompatible metadata. Write new files in a versioned Axiotypic format
@@ -217,9 +212,8 @@ inference engine as C#. Add F# examples and consumer tests alongside the feature
 functions available for operations that rely on C# extension operators.
 
 1. **Bayesian composition.** The [F# Bayesian computation expression](statistical-modelling-fsharp.md#bayesian-model)
-   builds a core model using public graph operations. The tests exercise reusable priors, grouped
-   likelihoods and delegates shared with C#. The expression is optional for callers. A separate `glm`
-   expression remains deferred.
+   builds a core model using public graph operations. The tests exercise reusable priors, grouped likelihoods and
+   delegates shared with C#. The expression is optional for callers. A separate `glm` expression remains deferred.
 2. **Hierarchical models.** [Available from source](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models)
    in the core graph. [C#](../bayesian/test/Axiotypic.Bayesian.Tests/GroupEffectTests.cs) checks fitted
    group prediction, crossed effects, NUTS, offsets and pointwise likelihoods. [F#](design-graph.fsx)
@@ -247,9 +241,8 @@ The general LKJ transform is independent of the NetMC migration.
 
 ### Bayesian family layout
 
-The family takes the [shared version](versioning.md). The
-[companion assembly](statistical-modelling.md#f-assembly) and core build together. Both remain
-unpublished. Keep the F# companion in its own package when publishing begins.
+The family takes the [shared version](versioning.md). The [companion assembly](statistical-modelling.md#f-assembly) and
+core build together. Both remain unpublished. Keep the F# companion in its own package when publishing begins.
 
 ```text
 bayesian/
@@ -262,11 +255,10 @@ bayesian/
     Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj
 ```
 
-- The [F# test project](../bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs) checks reusable
-  components, scope, formula likelihoods, gradients and seeded draws. Keep the core-only script. Test shared
-  formulas and regression in the Numerics family.
-  Use a module such as `Axiotypic.Bayesian.FSharp.Tests.Composition` inside the test project. The test
-  platform already uses the project name as a generated namespace.
+- The [F# test project](../bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs) checks reusable components,
+  scope, formula likelihoods, gradients and seeded draws. Keep the core-only script. Test shared formulas and regression
+  in the Numerics family. Use a module such as `Axiotypic.Bayesian.FSharp.Tests.Composition` inside the test project.
+  The test platform already uses the project name as a generated namespace.
 - Include both languages in `Axiotypic.slnx` and the applicable family filters. With
   [central package management](../Directory.Packages.props), use the existing central version of
   `FSharp.Core`. Keep F# types out of the core signatures.

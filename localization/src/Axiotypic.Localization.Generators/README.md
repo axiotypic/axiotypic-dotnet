@@ -19,10 +19,9 @@ In a .NET 11 project named `Example`, add both packages and the resource files t
 
 Embed every language. Pass only the neutral file to the generator as an additional file.
 
-In `Resources/Strings.cs`, use the project's root namespace followed by the folder name.
-The marker class must be top-level, have the same name as the neutral file and live beside it. The build
-does not check that its full name matches the embedded file. A mismatch makes each generated method throw
-`MissingManifestResourceException`.
+In `Resources/Strings.cs`, use the project's root namespace followed by the folder name. The marker class must be
+top-level, have the same name as the neutral file and live beside it. The build does not check that its full name
+matches the embedded file. A mismatch makes each generated method throw `MissingManifestResourceException`.
 
 ```csharp
 using Axiotypic.Localization.Resources;
@@ -62,27 +61,23 @@ var score = Messages.Default.Score("Ada", 12, french);
 
 ## Provider and key names
 
-Use a non-generic partial class that can be instantiated with `new()`. Records, abstract classes,
-static classes, file-local classes and classes inside a file-local type cannot serve as providers.
-You can escape a keyword in C# with `@`. For example, the resource type `@string` reads
-`string.restext`.
+Use a non-generic partial class that can be instantiated with `new()`. Records, abstract classes, static classes,
+file-local classes and classes inside a file-local type cannot serve as providers. You can escape a keyword in C# with
+`@`. For example, the resource type `@string` reads `string.restext`.
 
-Each key becomes a method. Choose a valid C# identifier distinct from the provider's name. Keys that
-differ only by case are duplicates. Start the key at the beginning of the line and put at most one
-space before the `=`: the build skips an indented line and keeps extra spaces as part of the key.
-The first `=` ends the key, and any other `=` is part of the value.
-The provider reserves `Default`, `ResourceManager`, `s_stringsResourceManager`, `LookupCulture`,
+Each key becomes a method. Choose a valid C# identifier distinct from the provider's name. Keys that differ only by
+case are duplicates. Start the key at the beginning of the line and put at most one space before the `=`: the build
+skips an indented line and keeps extra spaces as part of the key. The first `=` ends the key, and any other `=` is
+part of the value. The provider reserves `Default`, `ResourceManager`, `s_stringsResourceManager`, `LookupCulture`,
 `PresentationCulture`, `SetLookupCulture`, `GetString`, `GetStream` and `GetFormattedString`.
 
 ## Placeholders and cultures
 
-- `{name}` takes a `ReadOnlySpan<char>`. To format a value, add its type, such as `{points:int}` or
-  `{day:DateOnly}`. Spaces around the type are ignored. A numbered placeholder such as `{0}` becomes
-  the parameter `arg0`.
-- Type names that work alone are the C# keywords, `Guid`, `Uri`, `DateTime`, `DateTimeOffset`,
-  `DateOnly`, `TimeOnly` and `TimeSpan`. Give any other type its full name, such as
-  `{version:System.Version}`. The text after `:` is always a type, so .NET format strings and
-  alignment, such as `{0:N2}` and `{0,10}`, do not work.
+- `{name}` takes a `ReadOnlySpan<char>`. To format a value, add its type, such as `{points:int}` or `{day:DateOnly}`.
+  Spaces around the type are ignored. A numbered placeholder such as `{0}` becomes the parameter `arg0`.
+- Type names that work alone are the C# keywords, `Guid`, `Uri`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`
+  and `TimeSpan`. Give any other type its full name, such as `{version:System.Version}`. The text after `:` is always a
+  type, so .NET format strings and alignment, such as `{0:N2}` and `{0,10}`, do not work.
 - A translation can repeat or move a placeholder. Keep its original name and case. Omit the type or
   keep the original type. Write `{{` and `}}` for literal braces. The build decodes `\u007b` to a single
   brace, which would start a placeholder. Braces inside an argument stay literal.
@@ -115,9 +110,8 @@ AXRG0002 is retired. It reported a line with more than one `=`, which is now acc
 
 ## Use existing provider types
 
-The package exposes three MSBuild properties. Leave them unset for the types in
-`Axiotypic.Localization.Resources` and the `AXRG` prefix. To use your own types, set their full
-metadata names. Use `+` for nested types.
+The package exposes three MSBuild properties. Leave them unset for the types in `Axiotypic.Localization.Resources` and
+the `AXRG` prefix. To use your own types, set their full metadata names. Use `+` for nested types.
 
 ```xml
 <PropertyGroup>

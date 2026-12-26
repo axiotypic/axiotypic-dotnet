@@ -3,10 +3,9 @@
 This repository is public. Never add a private feed, package, workflow, URL, issue link or internal
 identifier, and never commit a secret.
 
-- **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the
-  SDK that `global.json` names. While you work, run the
-  [fast tests](CONTRIBUTING.md#run-the-fast-tests-while-you-work) of a family, and mark a test that is slow or needs a
-  server or another program.
+- **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the SDK that
+  `global.json` names. While you work, run the [fast tests](CONTRIBUTING.md#run-the-fast-tests-while-you-work) of a
+  family, and mark a test that is slow or needs a server or another program.
 - **Allocation tests:** to assert that code allocates nothing, start the measurement with `AllocationCounter.Start()`
   from `eng/test`. A background garbage collection can change a count that starts any other way. If the code rents from
   `ArrayPool<T>.Shared`, use `AllocationCounter.Allocated` instead. It takes the median of several counts, because a

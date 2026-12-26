@@ -2,8 +2,7 @@
 
 A Roslyn incremental source generator for value types that wrap a single value.
 
-The generator targets `netstandard2.0` (`IsRoslynComponent=true`).
-`Axiotypic.Values` references it as an analyzer
+The generator targets `netstandard2.0` (`IsRoslynComponent=true`). `Axiotypic.Values` references it as an analyzer
 (`ReferenceOutputAssembly="false"`). It is also packaged under `analyzers/dotnet/cs` for NuGet consumers.
 
 ## What it generates
@@ -86,8 +85,7 @@ These are defined on the `ValueAttribute` base class:
 - `RejectDefault` guards against uninitialized instances when `true`. Generated members that read the value then throw
   `InvalidOperationException` for an instance created with `default`, if `IsValidValue` rejects the default underlying
   value. See [Default guard](#default-guard). Defaults to `false`.
-- `Json` attaches a generated `[JsonConverter]`. See [JSON converters](#json-converters). Defaults to
-  `ValueJson.None`.
+- `Json` attaches a generated `[JsonConverter]`. See [JSON converters](#json-converters). Defaults to `ValueJson.None`.
 
 ### Arithmetic operators
 

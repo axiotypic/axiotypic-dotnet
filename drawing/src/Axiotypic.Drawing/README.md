@@ -1,8 +1,7 @@
 # Axiotypic.Drawing
 
-This library records a 2D picture once and writes it as SVG, with no native library.
-The project is in development and has packaging disabled. To draw text, add
-[Axiotypic.Drawing.Text](../Axiotypic.Drawing.Text/README.md).
+This library records a 2D picture once and writes it as SVG, with no native library. The project is in development and
+has packaging disabled. To draw text, add [Axiotypic.Drawing.Text](../Axiotypic.Drawing.Text/README.md).
 
 ## Describe a shape and where it goes
 
@@ -138,8 +137,7 @@ let save () =
 - **Pens.** The defaults are those of SVG: pointed corners up to a limit of 4, ends that stop at the last point, and
   solid lines. A transform that enlarges a picture widens its strokes too.
 - **Pictures.** A picture never changes once it is built, and the builder copies the arrays that it is given. Later
-  marks cover earlier ones. Marks that plainly paint nothing are left out, such as a fill whose points are all in
-  line.
+  marks cover earlier ones. Marks that plainly paint nothing are left out, such as a fill whose points are all in line.
 - **Rectangles that touch.** Fill them in one `FillRectangles` call. Filled one at a time, a viewer can show a faint
   line between them.
 - **Nested pictures.** A clip is in the coordinates of the picture that it cuts. With no clip, everything shows, even

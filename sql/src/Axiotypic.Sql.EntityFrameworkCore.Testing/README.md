@@ -43,8 +43,7 @@ To build the DACPAC with the tests, reference the SQL project from the test proj
 For each table that the model maps: that it and its columns exist, each column's type, length, precision, nullability
 and identity, the primary key, and the foreign keys with the columns that they reference. A column that the project
 computes must be one that EF Core never writes, and the reverse. An alias type counts as the type it stands for. A
-`check ([column] is not null)` constraint counts as nullability.
-For a view, only that it and its columns exist.
+`check ([column] is not null)` constraint counts as nullability. For a view, only that it and its columns exist.
 
 Four rules are reported and do not fail the test by default:
 

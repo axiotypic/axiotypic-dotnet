@@ -95,12 +95,10 @@ var since = new UnboundedRange<DateOnly>(new DateOnly(2026, 1, 1), null);
 Console.WriteLine(since.Includes(new DateOnly(2026, 2, 1))); // True
 ```
 
-`default(Range<int>)` is empty. `new Range<int>(0, 0)` contains zero.
-`default(UnboundedRange<int>)` has no bounds.
+`default(Range<int>)` is empty. `new Range<int>(0, 0)` contains zero. `default(UnboundedRange<int>)` has no bounds.
 
-System.Text.Json writes a range of 8 to 64-bit integers as a string such as `"3:5"`, and an empty
-range as `""`. Add a converter for any other element type. Without one, serialization throws
-`NotSupportedException`.
+System.Text.Json writes a range of 8 to 64-bit integers as a string such as `"3:5"`, and an empty range as `""`. Add a
+converter for any other element type. Without one, serialization throws `NotSupportedException`.
 
 ```csharp
 using System.Text.Json;
@@ -133,10 +131,9 @@ if (AsciiString.TryParse("ABC-123", out var code))
 }
 ```
 
-`BinaryValue` holds bytes and converts them to and from hexadecimal, Base64 and Base62 text.
-Base62 preserves leading zero bytes. Use it for short values: encoding time grows with the square of
-the length, and decoding accepts up to `Base62Converter.MaxDecodeLength` characters. Check the encoded
-length before relying on a round trip for large inputs.
+`BinaryValue` holds bytes and converts them to and from hexadecimal, Base64 and Base62 text. Base62 preserves leading
+zero bytes. Use it for short values: encoding time grows with the square of the length, and decoding accepts up to
+`Base62Converter.MaxDecodeLength` characters. Check the encoded length before relying on a round trip for large inputs.
 
 A type that implements `ISpanSerializable<T>` parses and formats itself in spans of characters, and reports the most
 characters that it needs. `IUtf8SpanSerializable<T>` does the same for UTF-8 bytes. To write such a type as a JSON

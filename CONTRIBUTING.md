@@ -184,10 +184,13 @@ pnpm lint
 | `pnpm lint:yaml` | [yamllint](https://yamllint.readthedocs.io/) | `.yamllint.yaml` |
 | `pnpm lint:powershell` | [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer) | `PSScriptAnalyzerSettings.psd1` |
 
-Add `--fix` to the Markdown, Python and R commands to correct what the tool can. To format F#, run
-`dotnet fantomas .` after `pnpm lint:fsharp` or `dotnet tool restore` has installed it. Use US English in
-documentation, comments and names. Put a correct word that the dictionaries lack in the `words` list in
-`cspell.config.yaml`.
+Add `--fix` to the Markdown, Python and R commands to correct what the tool can. To format F#, run `dotnet fantomas .`
+after `pnpm lint:fsharp` or `dotnet tool restore` has installed it. Use US English in documentation, comments and names.
+Put a correct word that the dictionaries lack in the `words` list in `cspell.config.yaml`.
+
+The Markdown rule [`no-redundant-wrap`](eng/lint/no-redundant-wrap.mjs) flags prose that fits on fewer lines at 120
+columns. Rewrap the paragraph by hand, keeping links and inline code together. The rule respects explicit line breaks
+and leaves the choice of where to wrap to you. It does not apply fixes.
 
 ## Rules
 
@@ -200,8 +203,7 @@ documentation, comments and names. Put a correct word that the dictionaries lack
   `dotnet format Axiotypic.slnx`. Without the source generators that the build makes, `dotnet format` adds methods
   that throw `NotImplementedException`. To format F#, run `dotnet tool restore`, then `dotnet fantomas .`.
   `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
-- **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
-  `dotnet-tools.json`.
+- **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in `dotnet-tools.json`.
 - **Coding standards.** [This page](docs/coding-standards.md) covers what the build and the linters cannot check, such as
   limits on input, tests that can fail and evidence for speed.
 - **`main` is protected.** Every change needs a pull request and passing checks: the five builds in

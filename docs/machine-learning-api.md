@@ -2,12 +2,11 @@
 
 [Plan and workstreams](machine-learning-plan.md) · [Execution](machine-learning-execution.md) · [Gaussian processes](gaussian-processes.md)
 
-The [core implementation](../learning/src/Axiotypic.Learning/README.md) supports the dense
-regression and K-fold examples below. The [numerical reference](machine-learning-reference.fsx)
-checks their arithmetic independently. Named data, search and the later extensions remain proposals.
-Keep the public vocabulary small. Configure an estimator, fit it, inspect the result and predict.
-A fitted transform can change the features. A fitted predictor answers a task-specific question.
-Training a neural network step by step and sampling a posterior need their own stateful APIs.
+The [core implementation](../learning/src/Axiotypic.Learning/README.md) supports the dense regression and K-fold
+examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic independently. Named
+data, search and the later extensions remain proposals. Keep the public vocabulary small. Configure an estimator,
+fit it, inspect the result and predict. A fitted transform can change the features. A fitted predictor answers a
+task-specific question. Training a neural network step by step and sampling a posterior need their own stateful APIs.
 
 ## The same fit in both languages
 
@@ -94,59 +93,49 @@ transform contract for selectors depending on `y`. An immutable `Then` appends a
 Only an estimator may terminate a prediction pipeline. Reject a second estimator or incompatible
 input type at compile time where possible. Check dimensionality and names before allocation.
 
-* **Shapes.** Use `[observation, feature]`, `[observation]` targets and scalar predictions,
-  `[observation, class]` probabilities and `[observation, output]` multi-output predictions.
-  Preserve the batch axis for one row. Reject empty training data, wrong rank and inconsistent lengths.
-  Accept zero prediction rows with the fitted width. Require an exact logical output shape and
-  reject overlapping writes. Leave padding untouched.
-* **Ownership.** `Tensor.Create` can wrap mutable storage. Borrow through the call only.
-  A fitted value owns all state needed after return. Snapshot arrays in options, coefficients,
-  training inputs needed for prediction, vocabularies and class order. A read-only view alone
-  cannot guarantee immutability. Simultaneous predictions use separate workspaces.
+* **Shapes.** Use `[observation, feature]`, `[observation]` targets and scalar predictions, `[observation, class]`
+  probabilities and `[observation, output]` multi-output predictions. Preserve the batch axis for one row. Reject empty
+  training data, wrong rank and inconsistent lengths. Accept zero prediction rows with the fitted width. Require an
+  exact logical output shape and reject overlapping writes. Leave padding untouched.
+* **Ownership.** `Tensor.Create` can wrap mutable storage. Borrow through the call only. A fitted value owns all state
+  needed after return. Snapshot arrays in options, coefficients, training inputs needed for prediction, vocabularies and
+  class order. A read-only view alone cannot guarantee immutability. Simultaneous predictions use separate workspaces.
 * **Failures.** Throw argument exceptions with the parameter and offending coordinate for bad data.
   Use `OperationCanceledException` on cancellation. Record solver, tolerance, iterations, stopping
   reason and warnings. A failed fit cannot silently produce a usable predictor. Provide a separate
   diagnostic result for iterative runs whose best iterate may still be worth inspecting.
-* **Task capabilities.** A classifier exposes labels and class order. Raw scores, calibrated
-  probabilities, intervals, marginal distributions and joint draws are opt-in capabilities.
-  Distinguish a logit from a probability. For binary classification record the positive label,
-  threshold and tie rule. A clustering result can expose assignments alone.
+* **Task capabilities.** A classifier exposes labels and class order. Raw scores, calibrated probabilities, intervals,
+  marginal distributions and joint draws are opt-in capabilities. Distinguish a logit from a probability. For binary
+  classification record the positive label, threshold and tie rule. A clustering result can expose assignments alone.
 * **Weights.** Introduce explicit sample weights when the estimator and all relevant steps
   support them. Specify loss normalization, finite nonnegative weights and positive total weight.
   Reject unsupported weighted fits. Preserve group IDs, offsets, trial counts and exposure separately.
 
 ### Numerical choices that change the answer
 
-Standardization learns each training column's mean and **population** standard deviation.
-The scaler and mean regressor use compensated arithmetic to preserve small variations
-around a large offset. For example, an equal mix of 10¹² and 10¹² + 1 centers at
-10¹² + 0.5 and standardizes to −1 and 1. For shifted columns, preserve the center's
-rounding remainder alongside the reported mean when saving a fitted transform.
-For a constant feature use scale one after centering and record it. Exclude a declared intercept.
-Fit numeric mean imputation before standardization when requested. Compute that mean from observed
-training values and fail on an all-missing column. Default training rejects missing values and
-infinities. Never discard a row implicitly.
+Standardization learns each training column's mean and **population** standard deviation. The scaler and mean
+regressor use compensated arithmetic to preserve small variations around a large offset. For example, an equal mix
+of 10¹² and 10¹² + 1 centers at 10¹² + 0.5 and standardizes to −1 and 1. For shifted columns, preserve the center's
+rounding remainder alongside the reported mean when saving a fitted transform. For a constant feature use scale one
+after centering and record it. Exclude a declared intercept. Fit numeric mean imputation before standardization when
+requested. Compute that mean from observed training values and fail on an all-missing column. Default training rejects
+missing values and infinities. Never discard a row implicitly.
 
-With intercept `b` and transformed features `Z`, minimize
-`||y − b − Zw||² + λ||w||²`. Use a finite positive `λ` for ridge. By default the intercept
-is unpenalized, so it absorbs constant training columns. Omit those columns from the
-solve and return zero for their slopes in the original feature order. If all columns
-are constant, predict the training target mean. Otherwise, shift large offsets in
-the features and responses for the provisional QR solve. Apply
-the shifts only to observations. Each slope penalty row has a zero intercept entry
-and a zero response.
+With intercept `b` and transformed features `Z`, minimize `||y − b − Zw||² + λ||w||²`. Use a finite positive `λ` for
+ridge. By default the intercept is unpenalized, so it absorbs constant training columns. Omit those columns from the
+solve and return zero for their slopes in the original feature order. If all columns are constant, predict the training
+target mean. Otherwise, shift large offsets in the features and responses for the provisional QR solve. Apply the shifts
+only to observations. Each slope penalty row has a zero intercept entry and a zero response.
 
 Exactly proportional varying columns share one effect. Write the columns in a group as `sⱼ x` and let
 `S = Σsⱼ²`. For an aggregate slope `w` on `x`, column `j` gets slope `sⱼ w/S`, which minimizes the
 squared norm. For example, `x` and `2x` receive slopes `w/5` and `2w/5`. The test for proportionality
 compares cross products exactly, because a rounded ratio can merge distinct features.
 
-With `penalizeIntercept: true`, combine the intercept and constant columns into one
-effect. For `c = (1, constant feature values)` and `D = cᵀc`, the coefficients of
-minimum squared norm giving a constant effect `b` are `bc/D`. Fit this effect with
-penalty `λb²/D` and recover each coefficient for prediction. Equal constant columns
-then receive identical slopes. If there are no varying columns, the coefficient
-vector is `c Σy / (nD + λ)`.
+With `penalizeIntercept: true`, combine the intercept and constant columns into one effect. For
+`c = (1, constant feature values)` and `D = cᵀc`, the coefficients of minimum squared norm giving a constant effect `b`
+are `bc/D`. Fit this effect with penalty `λb²/D` and recover each coefficient for prediction. Equal constant columns
+then receive identical slopes. If there are no varying columns, the coefficient vector is `c Σy / (nD + λ)`.
 
 Write `W = n` and `D = 1` for an unpenalized intercept, or `W = nD + λ` when penalized. Eliminating the
 intercept gives cross terms `C(x,z) = W Σxz − D (Σx)(Σz)`. If every `C(x,y)` vanishes, the varying slopes
@@ -159,17 +148,15 @@ is near the limits of the double range. It refines an affected group together wi
 through nonzero cross terms. Blocks of fewer than 32 groups use fraction-free elimination. Wider blocks first
 try a scaled Cholesky solve with an exact residual bound, because the exact integers grow with the block.
 Until every block is solved exactly, a model with `p` varying groups keeps O(p²) sums and products. It never
-keeps training rows. The comments in
-[RidgeRefinement](../learning/src/Axiotypic.Learning/RidgeRefinement.cs),
+keeps training rows. The comments in [RidgeRefinement](../learning/src/Axiotypic.Learning/RidgeRefinement.cs),
 [RidgeNormalEquations](../learning/src/Axiotypic.Learning/RidgeNormalEquations.cs) and
 [RidgeCoefficients](../learning/src/Axiotypic.Learning/RidgeCoefficients.cs) give the tests and error bounds.
 
-Use `Regressors.OrdinaryLeastSquares()` for an unpenalized fit. It requires full column rank.
-For a [minimum-norm solution](../numerics/Least-squares.md#minimum-norm-solutions), call
-`LeastSquares.SolveMinimumNorm` directly with the full design, including any intercept column.
-Check memory for the augmented matrix, especially for wide problems. A later dual or iterative solver
-must agree on the intercept and loss convention.
-Keep inferential tests for unpenalized models out of the ridge result.
+Use `Regressors.OrdinaryLeastSquares()` for an unpenalized fit. It requires full column rank. For a
+[minimum-norm solution](../numerics/Least-squares.md#minimum-norm-solutions), call `LeastSquares.SolveMinimumNorm`
+directly with the full design, including any intercept column. Check memory for the augmented matrix, especially for
+wide problems. A later dual or iterative solver must agree on the intercept and loss convention. Keep inferential tests
+for unpenalized models out of the ridge result.
 
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.
@@ -199,11 +186,10 @@ scaling, apply the fitted design schema directly. Reject two scaling requests fo
 Check both paths with `[0, 2]` (scales 1 and √2), `[3, 3]` and a single training row.
 Persist the choice and learned values with the model. Never switch policies to recover a failed fold.
 
-Retain declared category keys, order, equality and unused levels. Learn undeclared vocabularies
-from training rows alone. Treat missing, unseen and reference levels distinctly. Default to an
-error on unseen keys. An explicit unknown bucket must be present in the fitted schema.
-Reordering input columns should preserve scores. Replacing a key comparer or changing an input
-type should fail. A portable model must reject a comparer it cannot serialize faithfully.
+Retain declared category keys, order, equality and unused levels. Learn undeclared vocabularies from training rows
+alone. Treat missing, unseen and reference levels distinctly. Default to an error on unseen keys. An explicit unknown
+bucket must be present in the fitted schema. Reordering input columns should preserve scores. Replacing a key comparer
+or changing an input type should fail. A portable model must reject a comparer it cannot serialize faithfully.
 
 ## Evaluation and search
 
@@ -214,10 +200,9 @@ var report = Validation.CrossValidate(plan, x, y, folds, Metrics.RootMeanSquared
 var outOfFold = report.Predictions;
 ```
 
-1. `KFold` describes the split. Validation uses the run seed to split row indices once.
-   Apply each selection to every aligned input. Keep stable row IDs.
-   Reuse the same splits across candidates. Keep groups intact and use forward splits with a gap
-   where time order matters.
+1. `KFold` describes the split. Validation uses the run seed to split row indices once. Apply each selection to every
+   aligned input. Keep stable row IDs. Reuse the same splits across candidates. Keep groups intact and use forward
+   splits with a gap where time order matters.
 2. Fit the whole pipeline on the training partition. Use held-out data only for scoring.
    Generate cross-fitted encodings for target-dependent preprocessing. Reserve inner validation
    for early stopping, calibration, threshold selection and search.
@@ -269,8 +254,7 @@ let fit =
 let estimates = column [| 2. |] |> Regression.predict fit
 ```
 
-Build core-only C# and F# consumers plus a companion consumer. Exchange a custom estimator and
-a fitted predictor between languages. Test generic inference for `float32` and `float` in F#,
-named arguments, invalid schemas, cancellation, GP composition and a custom neural step.
-Compile examples against packages, including a C# application with no `FSharp.Core` dependency.
-Only introduce computation expressions if they simplify a demonstrated workflow.
+Build core-only C# and F# consumers plus a companion consumer. Exchange a custom estimator and a fitted predictor
+between languages. Test generic inference for `float32` and `float` in F#, named arguments, invalid schemas,
+cancellation, GP composition and a custom neural step. Compile examples against packages, including a C# application
+with no `FSharp.Core` dependency. Only introduce computation expressions if they simplify a demonstrated workflow.
