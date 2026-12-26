@@ -1,0 +1,58 @@
+{
+  "versions": {
+    "Julia": "1.13.5",
+    "MixedModels": "5.15.4",
+    "JSON": "1.14.0"
+  },
+  "cases": [
+    {
+      "name": "calibration",
+      "coefficients": [
+        0.0308105595569505
+      ],
+      "standardErrors": [
+        0.005696940639287141
+      ],
+      "groupVariances": [
+        0.00025969112839174905,
+        0.0001298987139012334
+      ],
+      "dispersion": 0.0009328695654676521,
+      "logLikelihood": 430.4567605989352,
+      "firstFittedValue": 0.013099495800974196
+    },
+    {
+      "name": "probes",
+      "coefficients": [
+        -2.830860666493925,
+        0.048828666666665854
+      ],
+      "standardErrors": [
+        1.3016190861211923,
+        0.005548977784529706
+      ],
+      "groupVariances": [
+        8.470509413601219,
+        0.000474835908491377
+      ],
+      "dispersion": 0.0023093365839903157,
+      "logLikelihood": 446.9095898948177,
+      "firstFittedValue": -4.858280777498283
+    },
+    {
+      "name": "instruments",
+      "coefficients": [
+        0.18915599999999996
+      ],
+      "standardErrors": [
+        0.020699094534785828
+      ],
+      "groupVariances": [
+        0.0
+      ],
+      "dispersion": 0.010711312864000011,
+      "logLikelihood": 21.232221907741,
+      "firstFittedValue": 0.18915599999999996
+    }
+  ]
+}
