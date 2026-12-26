@@ -18,7 +18,7 @@ public readonly record struct FittedInterval(double Mean, double Lower, double U
 public sealed partial class GaussianFit
 {
     // The predictors are the usual cause. The last sentences are for a fit in which they are not.
-    private const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
+    internal const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
         "If the response is not far from zero either, the model fits it almost exactly.";
 
     // An overall test with a smaller p-value than this rejects at any level in use.
@@ -681,12 +681,19 @@ public sealed partial class GaussianFit
     /// <param name="statistic">The root of the statistic, if only a change relative to it matters.</param>
     internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1)
     {
-        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
-        var largest = LargestMovement * Math.Max(1, statistic);
-        if (!(Add(RoundingLimit, reduced?.RoundingLimit) <= largest) && !(Add(Rounding, reduced?.Rounding) <= largest))
+        if (!HasDigits(reduced, statistic))
         {
             throw new InvalidOperationException(LostGaussianDigits);
         }
+    }
+
+    /// <summary>Whether rounding is too small to change a test.</summary>
+    /// <inheritdoc cref="RequireDigits"/>
+    internal bool HasDigits(GaussianFit? reduced = null, double statistic = 1)
+    {
+        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
+        var largest = LargestMovement * Math.Max(1, statistic);
+        return Add(RoundingLimit, reduced?.RoundingLimit) <= largest || Add(Rounding, reduced?.Rounding) <= largest;
 
         // The movement of the nested fit has other units. If it has only an intercept, its movement is the rounding of that. The
         // residuals do not have this error if an origin was subtracted first, and the comparison needs only them.

@@ -9,6 +9,14 @@ internal static partial class NormalFunctions
     /// <summary>The square root of 2π.</summary>
     public const double SqrtTwoPi = 2.5066282746310005;
 
+    /// <summary>The natural logarithm of the square root of 2π.</summary>
+    public const double LogSqrtTwoPi = 0.91893853320467274;
+
+    /// <summary>
+    /// Above this, half the square of a quotient needs <see cref="LargeHalfSquare"/>. It overflows at about 1.9e154.
+    /// </summary>
+    public const double LargeQuotient = 1e154;
+
     // The quantile has one series within 0.375 of a probability of 1/2, by the square of that distance, and more in the
     // tails, by r = √(-ln p). The first of those runs from √(ln 8), where the center ends, to 4.
     private const double CenterWidth = 0.375;
@@ -56,6 +64,31 @@ internal static partial class NormalFunctions
     }
 
     /// <summary>
+    /// Gets <c>(d / s)² / 2</c> for a quotient over <see cref="LargeQuotient"/> in size. The result is near the end of
+    /// the range of a <see cref="double"/>, where the rounding of the quotient could carry it over.
+    /// </summary>
+    /// <param name="difference">The number d, rounded.</param>
+    /// <param name="remainder">What the rounding of d leaves out.</param>
+    /// <param name="scale">The positive number s.</param>
+    public static double LargeHalfSquare(double difference, double remainder, double scale)
+    {
+        var z = difference / scale;
+
+        // Half the square of this is out of range, and the steps below need a finite product.
+        if (Math.Abs(z) >= 2e154)
+        {
+            return double.PositiveInfinity;
+        }
+
+        // Work with a sixteenth of the result, so that only the last step can overflow.
+        var rest = (Math.FusedMultiplyAdd(-z, scale, difference) + remainder) / scale;
+        var (half, sixteenth) = (0.5 * z, 0.0625 * z);
+        var product = half * sixteenth;
+        var error = Math.FusedMultiplyAdd(half, sixteenth, -product) + (sixteenth * rest);
+        return 16.0 * (product + error);
+    }
+
+    /// <summary>
     /// Gets <c>-y² / 2</c>, and a factor that corrects its exponential for the rounding of the square.
     /// </summary>
     private static (double Exponent, double Correction) HalfSquare(double y)
@@ -73,22 +106,81 @@ internal static partial class NormalFunctions
 
         if (Math.Abs(fromCenter) <= CenterWidth)
         {
-            var scaled = ((fromCenter * fromCenter) - MiddleSquare) / MiddleSquare;
-            return fromCenter * Chebyshev(DistributionCoefficients.CentralNormalQuantile, scaled);
+            return CentralQuantile(fromCenter);
         }
 
         // 1 - p is exact for a p over 0.5.
         return fromCenter < 0.0 ? -TailQuantile(1.0 - probability) : TailQuantile(probability);
     }
 
+    /// <summary>
+    /// Gets the probabilities that a standard normal value is within a distance of zero, and beyond it, times
+    /// <paramref name="whole"/>. The distance is not negative.
+    /// </summary>
+    public static (double Within, double Beyond) MagnitudeTails(double y, double whole)
+    {
+        if (y > 0.7)
+        {
+            var beyond = 2.0 * Tail(y) * whole;
+            return (whole - beyond, beyond);
+        }
+
+        // Near zero 1 minus the tails would lose digits. This is √(2 / π) y exp(-y² / 2) (1 + y² / 3 + y⁴ / 15 + …),
+        // DLMF 7.6.2, https://dlmf.nist.gov/7.6.E2.
+        var square = y * y;
+        var sum = 1.0;
+        var term = 1.0;
+
+        for (var odd = 3.0; term > sum * GammaFunctions.Negligible; odd += 2.0)
+        {
+            term *= square / odd;
+            sum += term;
+        }
+
+        var within = 2.0 / SqrtTwoPi * y * Math.Exp(-0.5 * square) * sum * whole;
+        return (within, whole - within);
+    }
+
+    /// <summary>
+    /// Gets the distance from zero that a standard normal value is beyond with <paramref name="probability"/>, from 0 to
+    /// 0.5.
+    /// </summary>
+    public static double MagnitudeBeyond(double probability)
+    {
+        // Half of a subnormal number can round.
+        return probability < 1e-300
+            ? TailQuantileOfLogarithm(Math.Log(probability) - Math.Log(2.0))
+            : UpperQuantile(0.5 * probability);
+    }
+
+    /// <summary>
+    /// Gets the distance from zero that a standard normal value is within with <paramref name="probability"/>. This keeps
+    /// the digits of a small probability, which a tail close to a half loses.
+    /// </summary>
+    public static double MagnitudeWithin(double probability)
+    {
+        return probability <= 0.5 ? CentralQuantile(0.5 * probability) : MagnitudeBeyond(1.0 - probability);
+    }
+
+    private static double CentralQuantile(double fromCenter)
+    {
+        var scaled = ((fromCenter * fromCenter) - MiddleSquare) / MiddleSquare;
+        return fromCenter * Chebyshev(DistributionCoefficients.CentralNormalQuantile, scaled);
+    }
+
     private static double TailQuantile(double probability)
     {
-        if (probability == 0.0)
+        return TailQuantileOfLogarithm(Math.Log(probability));
+    }
+
+    private static double TailQuantileOfLogarithm(double logProbability)
+    {
+        if (double.IsNegativeInfinity(logProbability))
         {
             return double.PositiveInfinity;
         }
 
-        var r = Math.Sqrt(-Math.Log(probability));
+        var r = Math.Sqrt(-logProbability);
 
         return r switch
         {

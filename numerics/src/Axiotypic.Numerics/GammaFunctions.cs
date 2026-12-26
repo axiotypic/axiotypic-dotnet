@@ -24,8 +24,6 @@ internal static class GammaFunctions
     /// </summary>
     public const double Negligible = 1.0 / (1L << 54);
 
-    private const double LogSqrtTwoPi = 0.91893853320467274;
-
     // From this shape up, the first ten terms of Temme's expansion are accurate.
     private const double SmallestExpandedShape = 60.0;
     private const double LargestExpandedEta = 0.8;
@@ -61,7 +59,7 @@ internal static class GammaFunctions
     /// </summary>
     public static double LogGammaRemainder(double z)
     {
-        return StirlingError(z) - (0.5 * Math.Log(z)) + LogSqrtTwoPi;
+        return StirlingError(z) - (0.5 * Math.Log(z)) + NormalFunctions.LogSqrtTwoPi;
     }
 
     /// <summary>Gets <c>ln Γ(z)</c> for a positive argument, or NaN for any other.</summary>
@@ -132,6 +130,26 @@ internal static class GammaFunctions
         return s * (mu - (2.0 * square * AtanhTail(square)));
     }
 
+    /// <summary>
+    /// Gets half of <paramref name="mean"/> times the <see cref="Deviance"/> of <paramref name="x"/> from it. The
+    /// product stays in range when the ratio of the two does not.
+    /// </summary>
+    /// <param name="x">A positive finite number.</param>
+    /// <param name="mean">A positive finite number.</param>
+    public static double HalfScaledDeviance(double x, double mean)
+    {
+        var difference = x - mean;
+        var ratio = x / mean;
+
+        if (Math.Abs(difference) <= 0.5 * mean)
+        {
+            return 0.5 * mean * Deviance(difference / mean, ratio);
+        }
+
+        var logRatio = ratio is > 1e-290 and < double.PositiveInfinity ? Math.Log(ratio) : Math.Log(x) - Math.Log(mean);
+        return 0.5 * (difference - (mean * logRatio));
+    }
+
     /// <summary>Gets <c>ln(1 + x)</c>, with full accuracy for an <paramref name="x"/> near zero.</summary>
     public static double LogOnePlus(double x)
     {
@@ -156,6 +174,60 @@ internal static class GammaFunctions
             -(a * DevianceOf(x, degreesOfFreedom)) - stirlingError,
             factor / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a)),
             divisor);
+    }
+
+    /// <summary>
+    /// Gets <see cref="Front"/> for an argument so near zero that its exponential is one. The argument can be too small
+    /// for a <see cref="double"/>, so this takes its logarithm.
+    /// </summary>
+    /// <param name="degreesOfFreedom">Twice the shape.</param>
+    /// <param name="logX">The natural logarithm of twice the argument.</param>
+    /// <param name="stirlingError">The <see cref="StirlingError"/> of the shape.</param>
+    /// <param name="factor">The factor.</param>
+    /// <param name="divisor">The divisor.</param>
+    public static double FrontNearZero(
+        double degreesOfFreedom, double logX, double stirlingError, double factor, double divisor)
+    {
+        var a = 0.5 * degreesOfFreedom;
+
+        return ScaledExp(
+            (a * (1.0 + logX - Math.Log(degreesOfFreedom))) - stirlingError,
+            factor / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a)),
+            divisor);
+    }
+
+    /// <summary>
+    /// Estimates the natural logarithm of the chi-squared value with <paramref name="probability"/> in one tail.
+    /// </summary>
+    /// <param name="degreesOfFreedom">Twice the shape.</param>
+    /// <param name="stirlingError">The <see cref="StirlingError"/> of the shape.</param>
+    /// <param name="probability">The probability in the tail, from 0 to 0.5.</param>
+    /// <param name="upper">Whether the tail is the upper one.</param>
+    public static double EstimateLogQuantile(
+        double degreesOfFreedom, double stirlingError, double probability, bool upper)
+    {
+        // Wilson and Hilferty's cube of a normal value is close unless it is near or below zero.
+        var z = NormalFunctions.UpperQuantile(probability);
+        var spread = 2.0 / (9.0 * degreesOfFreedom);
+        var root = 1.0 - spread + ((upper ? z : -z) * Math.Sqrt(spread));
+
+        if (root > 0.3)
+        {
+            return Math.Log(degreesOfFreedom) + (3.0 * Math.Log(root));
+        }
+
+        if (upper)
+        {
+            return 0.0;
+        }
+
+        // Near zero the lower tail is (x / 2)ᵃ / Γ(a + 1), and ln Γ(a + 1) comes from Stirling's formula.
+        var a = 0.5 * degreesOfFreedom;
+        var logGamma = (a * (Math.Log(a) - 1.0))
+            + Math.Log(NormalFunctions.SqrtTwoPi * Math.Sqrt(a))
+            + stirlingError;
+
+        return ((Math.Log(probability) + logGamma) / a) + Math.Log(2.0);
     }
 
     /// <summary>

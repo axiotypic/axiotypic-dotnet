@@ -29,6 +29,12 @@ public sealed class ChiSquaredDistribution : ContinuousDistribution
     /// <inheritdoc/>
     public override double Variance => 2.0 * DegreesOfFreedom;
 
+    /// <inheritdoc/>
+    public override double Minimum => 0.0;
+
+    /// <inheritdoc/>
+    public override double Maximum => double.PositiveInfinity;
+
     private protected override double GetDensity(double x)
     {
         if (x <= 0.0)
@@ -37,6 +43,36 @@ public sealed class ChiSquaredDistribution : ContinuousDistribution
         }
 
         return double.IsInfinity(x) ? 0.0 : GammaFunctions.Front(DegreesOfFreedom, x, _stirlingError, _shape, x);
+    }
+
+    private protected override double GetLogDensity(double x)
+    {
+        if (x <= 0.0 || double.IsInfinity(x))
+        {
+            // The density is zero, a half or infinite here.
+            return Math.Log(GetDensity(x));
+        }
+
+        const double LogTwo = 0.69314718055994531;
+
+        if (_shape <= 1.0)
+        {
+            // Halving the smallest x would round it.
+            return ((_shape - 1.0) * Math.Log(x)) - (0.5 * x) - (_shape * LogTwo) - GammaFunctions.LogGamma(_shape);
+        }
+
+        // With a shape a and s = a - 1, this is (x / 2)ˢ exp(-x / 2) / (2 Γ(a)). For a large shape the logarithms of
+        // those parts are large and nearly cancel. So start from the peak at x = 2s, whose logarithm comes from
+        // Stirling's formula for Γ(a), and take off how far x is from it. The subtractions of one and two are exact.
+        var s = _shape - 1.0;
+        var logPeak = 1.0
+            - (s * GammaFunctions.LogOnePlus(1.0 / s))
+            - (0.5 * Math.Log(_shape))
+            - _stirlingError
+            - NormalFunctions.LogSqrtTwoPi
+            - LogTwo;
+
+        return logPeak - GammaFunctions.HalfScaledDeviance(x, DegreesOfFreedom - 2.0);
     }
 
     private protected override double GetScaledDensity(double x, double whole)
@@ -53,25 +89,7 @@ public sealed class ChiSquaredDistribution : ContinuousDistribution
 
     private protected override double GetQuantile(double probability, bool upper)
     {
-        // Wilson and Hilferty's cube of a normal value is close unless it is near or below zero.
-        var z = NormalFunctions.UpperQuantile(probability);
-        var spread = 2.0 / (9.0 * DegreesOfFreedom);
-        var root = 1.0 - spread + ((upper ? z : -z) * Math.Sqrt(spread));
-
-        var start = root > 0.3 ? Math.Log(DegreesOfFreedom) + (3.0 * Math.Log(root))
-            : upper ? 0.0
-            : LogOfSmallValue();
-
-        return SolvePositive(probability, upper, start);
-
-        double LogOfSmallValue()
-        {
-            // Near zero the lower tail is (x / 2)ᵃ / Γ(a + 1), and ln Γ(a + 1) comes from Stirling's formula.
-            var logGamma = (_shape * (Math.Log(_shape) - 1.0))
-                + Math.Log(NormalFunctions.SqrtTwoPi * Math.Sqrt(_shape))
-                + _stirlingError;
-
-            return ((Math.Log(probability) + logGamma) / _shape) + Math.Log(2.0);
-        }
+        return SolvePositive(probability, upper,
+            GammaFunctions.EstimateLogQuantile(DegreesOfFreedom, _stirlingError, probability, upper));
     }
 }

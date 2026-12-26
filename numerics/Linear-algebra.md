@@ -31,7 +31,8 @@ Matrix.SymmetricRankK(x, square, alpha: -1, beta: 1); // XᵀX − XᵀX
 `Matrix.Gram` computes XᵀX by default. Set `transpose: true` for XXᵀ. `Matrix.SymmetricRankK` scales the
 same product by α and adds β times the old symmetric matrix. It reads only the selected triangle of the old
 values (lower by default) and writes both triangles with identical off-diagonal entries. For general AᵀB use
-`Matrix.Multiply(a, b, c, 1, 0, transposeLeft: true)`.
+`Matrix.Multiply(a, b, c, 1, 0, transposeLeft: true)`. If most entries of the left operand are zero, use a
+[sparse matrix](Sparse-matrices.md).
 
 Products use the input floating-point precision. Ordinary IEEE arithmetic applies, including propagation of nonfinite
 values and possible overflow before scaling. An empty inner dimension or α = 0 skips the product. A zero β ignores the
@@ -73,6 +74,57 @@ destination. A batch with zero columns is valid. The solver processes up to 32 c
 `LogDeterminant()` evaluates 2 Σ log Lᵢᵢ for A. It separates powers of two and compensates the sum, avoiding overflow in
 a product of diagonal entries. The [F# Gaussian process example](../docs/machine-learning-reference.fsx) combines these
 operations to predict a mean and joint covariance without materializing L or computing an inverse.
+
+## Nearly singular systems
+
+`LuFactorization` and `CholeskyFactorization` can warn that a solution cannot be trusted.
+`EstimateReciprocalConditionNumber()` returns an estimate of 1 / (‖A‖₁ ‖A⁻¹‖₁), a number from 0 to 1. The norm ‖A‖₁ is
+the largest sum of the absolute values in a column. A result near 0 means that A is singular, or that a small change
+could make it so. A result near 1 does not prove the opposite.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+// The second row is the mean of the other two, so the matrix is singular.
+var a = new ReadOnlyTensorSpan<double>([1, 2, 3, 4, 5, 6, 7, 8, 9], [3, 3]);
+var lu = LuFactorization.Create(a);
+bool zeroPivot = lu.HasZeroPivot; // false, because of rounding
+double rcond = lu.EstimateReciprocalConditionNumber(); // about 2e-18
+double[] x = lu.Solve([1, 2, 4]); // entries above 1e15, though no solution exists
+```
+
+```fsharp
+open Axiotypic.Numerics
+open System
+open System.Numerics.Tensors
+
+let values = [| 1.0; 2.0; 3.0; 4.0; 5.0; 6.0; 7.0; 8.0; 9.0 |]
+
+let rcond =
+    let a = ReadOnlyTensorSpan<float>(values, ReadOnlySpan [| 3n; 3n |])
+    let lu = LuFactorization.Create &a
+    lu.EstimateReciprocalConditionNumber() // about 2e-18
+```
+
+To judge roughly how large the relative error of a solution can be, divide the relative error of the input by the
+result. A `double` has a relative rounding error near 2⁻⁵² (2.2e-16). At a result of 1e-6, expect rounding to change the
+solution by up to about 2e-10 of its size. At 2⁻⁵² or less, it can change every digit.
+
+- **`Solve` does not check it.** The result depends on the units of the rows and columns. With very different units, it
+  can be small when the solution is accurate. Decide on a limit that suits the data.
+- **It can miss a nearly singular matrix.** The method is the one that LAPACK uses, by
+  [Higham](https://doi.org/10.1145/50063.214386). It tries a few directions, and the bad one may not be among them. The
+  result is seldom more than three times the true value, but nothing limits it. For one positive definite matrix of
+  order 5, this library and LAPACK both return 0.997, and the true value is 2e-13. The result is not below the true
+  value, except by rounding.
+- **LU can lose accuracy for a matrix far from singular.** This is rare. It happens if entries of U are much larger than
+  those of A. To check a solution x of A x = b, compute b − A x.
+- **It takes as long as several solves.** The factorization does not store it.
+- **LU needs a square matrix.** For a rectangular matrix the method throws `InvalidOperationException`.
+
+A QR solve rejects a matrix that is numerically rank deficient, by the rule in the next section. Use the
+[singular value decomposition](#singular-value-decomposition) to solve such a system.
 
 ## Householder QR
 
@@ -197,8 +249,9 @@ orthonormal bases for the same space.
 | Triangular | `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)` | Use `Triangle.Upper` for upper triangular input. `transpose` and `unitDiagonal` are independent optional flags. |
 
 `GetL()` and `GetU()` return row-major copies. LU can factor a matrix with an exact zero pivot, reported by
-`HasZeroPivot`. Its solve requires a square matrix with no zero pivot. Cholesky rejects a nonpositive pivot. Standalone
-triangular solves ignore the unselected triangle and any implicit unit diagonal.
+`HasZeroPivot`. Its solve requires a square matrix with no zero pivot. Rounding can hide a zero pivot, so also check for
+a [nearly singular system](#nearly-singular-systems). Cholesky rejects a nonpositive pivot. Standalone triangular solves
+ignore the unselected triangle and any implicit unit diagonal.
 
 The last digits of a Cholesky factor can differ slightly between processors. If rounding
 error alone decides the sign of a pivot, so can whether `Create` accepts the matrix.
@@ -274,6 +327,9 @@ From `numerics/test/Axiotypic.Numerics.Tests/ReferenceValues`, run `uv run --loc
 `linear_algebra.json`. NumPy supplies reduced QR, Cholesky, least-squares and square solves. SciPy supplies pivoted QR,
 LU, triangular solves and independent checks. The .NET suite also checks orthogonality, reconstruction, permutations,
 source ownership, vector overlap, nonfinite input and extreme scales.
+
+Run `uv run --locked reciprocal_condition.py` for the reciprocal condition numbers. The script computes each one
+exactly, in whole-number arithmetic, and records LAPACK's estimates beside it.
 
 Run `uv run --locked dense_operations.py` for matrix products, symmetric updates,
 batched solves and log determinants. NumPy and SciPy check each other before

@@ -510,18 +510,39 @@ full factors. QR can factor wide and rank-deficient matrices, but `Solve` reject
 
 For square systems use `LuFactorization.Create(matrix)` with partial row pivoting or
 `CholeskyFactorization.Create(matrix)` for symmetric positive definite input. Each factorization owns a double-precision
-copy and supports repeated `Solve(rhs, destination)` calls. On a Cholesky factor, `GetLDiagonal(i)` reads one diagonal
-entry directly. Use `factor.SolveScaled(rhs).Dot(vector)` when a solution entry can underflow or overflow before
-multiplication by the corresponding vector entry. `CholeskyFactorization.CreatePivoted(matrix, relativeTolerance)` uses
-scaled diagonal pivoting. It returns a factor and a permutation. Its solves expect the right-hand side and produce the
-solution in permutation order. For triangular systems, `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)`
-reads only the selected triangle and supports transpose and unit-diagonal options.
+copy and supports repeated `Solve(rhs, destination)` calls. Both have `EstimateReciprocalConditionNumber()`, which
+warns of most nearly singular matrices with a value near 0. `Solve` does not check it, so check it yourself where the
+input can be
+[nearly singular](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#nearly-singular-systems).
+On a Cholesky factor, `GetLDiagonal(i)` reads one diagonal entry directly. Use `factor.SolveScaled(rhs).Dot(vector)`
+when a solution entry can underflow or overflow before multiplication by the corresponding vector entry.
+`CholeskyFactorization.CreatePivoted(matrix, relativeTolerance)` uses scaled diagonal pivoting. It returns a factor and
+a permutation. Its solves expect the right-hand side and produce the solution in permutation order. For triangular
+systems, `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)` reads only the selected triangle and supports
+transpose and unit-diagonal options.
 
 Use `SolveMany` to solve several columns at once with QR, LU, Cholesky or a
 triangular matrix. Cholesky also provides `SolveLower`, `SolveLowerMany` and
 `LogDeterminant()` without copying the lower factor. See
 [matrix products and batched solves](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#matrix-products)
 for the scaling, shape and overlap rules.
+
+### Sparse matrices
+
+Use `SparseMatrix<T>` for a matrix whose entries are mostly zero, such as word counts. It stores only some entries and
+works with `Matrix.MultiplyVector` and `Matrix.Multiply`.
+
+```csharp
+using Axiotypic.Numerics;
+
+// Two documents and four words. Document 0 contains word 3 twice, so its two entries are added.
+var counts = SparseMatrix.FromCoordinates<double>(2, 4, [0, 1, 0, 0], [3, 1, 0, 3], [1, 2, 5, 1]);
+var scores = new double[2];
+Matrix.MultiplyVector(counts, [1, 10, 100, 1000], scores); // [2005, 20]
+```
+
+See [sparse matrices](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md)
+for other ways to create one, how zeros and NaN behave, and when a dense matrix is faster.
 
 ### Singular values and symmetric eigenproblems
 
@@ -556,11 +577,14 @@ using Axiotypic.Numerics;
 var curve = Interpolation.Pchip([0, 1, 3, 4, 6], [1, 2, 5, 5, 7]);
 double plateau = curve.Evaluate(3.5); // 5
 double[] estimates = curve.Evaluate([3.5, 0, 7], Extrapolation.Clamp); // [5, 1, 7]
+double slope = curve.Derivative(3.5); // 0
+double area = curve.Integral(3, 4); // 5
 ```
 
-The default result outside the domain is NaN. Use `Extrapolation.Clamp` to hold the nearest endpoint or
-`Extrapolation.Extend` to continue the end polynomial. Cubic splines use not-a-knot conditions by default. Pass
-`SplineBoundaryCondition.Natural` for zero curvature at both ends.
+The default result outside the samples is NaN, unlike SciPy's cubic interpolators, which continue the end polynomial.
+Use `Extrapolation.Extend` for that, `Extrapolation.Clamp` to hold the nearest endpoint or `Extrapolation.Tangent` for a
+straight line with the slope at the nearest endpoint. `Start` and `End` give the first and last knots. Cubic splines use
+not-a-knot conditions by default. Pass `SplineBoundaryCondition.Natural` for zero curvature at both ends.
 
 For equally spaced data, choose a moving average or fit a polynomial in a sliding window.
 
@@ -817,8 +841,9 @@ frozen blocks, global norm clipping, per-step learning rates and independent cop
 
 ## Distributions
 
-`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution`, `FDistribution`, `TriangularDistribution` and
-`LogNormalDistribution` calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
+`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` serve tests and confidence
+intervals. [More distributions](#uncertain-amounts) describe amounts, shares and spreads that are not known. All of them
+calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -827,6 +852,10 @@ frozen blocks, global norm clipping, per-step learning rates and independent cop
 | `UpperProbability(x)` | `sf` | The probability of a value above `x` |
 | `Quantile(p)` | `ppf` | The value with probability `p` below it |
 | `UpperQuantile(p)` | `isf` | The value with probability `p` above it |
+| `LogDensity(x)` | `logpdf` | The natural logarithm of the density at `x` |
+| `ProbabilityBetween(a, b)` | | The probability of a value from `a` to `b` |
+| `GetInterval(level)` | `interval` | The range that holds a value with probability `level`, with the same probability on each side |
+| `Minimum`, `Maximum` | `support` | The limits of the values, which can be infinite |
 
 ```csharp
 using Axiotypic.Numerics.Distributions;
@@ -846,14 +875,76 @@ Compared with exact values, the largest relative error found for the normal dist
 it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It reaches 6e-13 for a probability of
 1e-300 or less than one degree of freedom. These checks go up to a million degrees of freedom, or 1e9 for t.
 
+`ProbabilityBetween` keeps digits that a difference of two cumulative probabilities loses. Here that difference is zero:
+
+```csharp
+var small = NormalDistribution.Standard.ProbabilityBetween(9, 10);  // 1.13e-19
+```
+
+```fsharp
+let small = NormalDistribution.Standard.ProbabilityBetween(9., 10.) // 1.13e-19
+```
+
+### Log densities
+
+The likelihood of independent values is the product of their densities. It says how well a distribution fits them. The
+product is often too small for a `double`, so add the logarithms instead:
+
+```csharp
+double[] changes = [0.1, -0.4, 0.7, 45];
+var normal = changes.Sum(NormalDistribution.Standard.LogDensity);                 // -1016.5
+var t = changes.Sum(new StudentTDistribution(degreesOfFreedom: 3).LogDensity);    // -17.4
+```
+
+```fsharp
+let changes = [| 0.1; -0.4; 0.7; 45. |]
+let normal = changes |> Array.sumBy NormalDistribution.Standard.LogDensity              // -1016.5
+let t = changes |> Array.sumBy (StudentTDistribution(degreesOfFreedom = 3.).LogDensity) // -17.4
+```
+
+The higher sum is the better fit. Here that is the t distribution, because it makes a value as far out as 45 much less
+unlikely. The sums can be compared because `LogDensity` includes every constant.
+
+Do not use `Math.Log(Density(x))`. The normal density at 45 is too small for a `double`, so `Density` gives zero, and the
+logarithm of zero makes the whole sum minus infinity. `LogDensity` is minus infinity only where the density is exactly
+zero, such as outside the limits of a triangular distribution, or where the logarithm itself is below the range of a
+`double`. It is infinite where the density is, such as at zero for a chi-squared distribution with one degree of freedom.
+
+Compared with exact values, the largest error found for the chi-squared, t, F and triangular distributions is 4e-15
+times one plus the size of the logarithm. The normal and log-normal distributions can lose more digits, because they add
+large logarithms that can nearly cancel. The largest error found for them is 2e-14 with a standard deviation and an
+amount from 1e-10 to 1e10. It is about 3e-13 near the smallest and the largest numbers that a `double` can hold. A
+log-normal `logStandardDeviation` below 1e-16 loses more digits. Below about 1e-40, the log density of an amount next to
+1 can be wrong.
+
+For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search of
+45,000 random cases found no error above 4e-15 times one plus the size of the logarithm, with a rate or a scale and a
+value from 1e-10 to 1e10. Outside that range the largest was 5e-14, because the logarithm of a very small or large scale
+can also nearly cancel the rest.
+
 ### Uncertain amounts
 
-Two distributions describe an amount that is not known yet, such as next year's cost.
+These distributions describe an amount that is not known yet, such as next year's cost, or what you believe about a
+number before you see the data.
 
 | Distribution | Use it for | Parameters |
 | --- | --- | --- |
 | `TriangularDistribution` | A low, a likely and a high estimate | `low`, `mode` and `high`, in rising order. The mode is the most likely value |
+| `NormalDistribution` | A value that is as likely to be above its mean as below it, and seldom far from it | `mean` and `standardDeviation` |
+| `StudentTDistribution` | The same, if values far from the center are more likely | `degreesOfFreedom`, and `location` and `scale`, which are 0 and 1 if you leave them out |
 | `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
+| `GammaDistribution` | A positive amount that is less likely to be far above its median, such as a waiting time | `shape` and `rate`. The mean is the shape over the rate |
+| `ExponentialDistribution` | The time until the next event, if events come at a constant average rate | `rate`, which is one over the mean |
+| `BetaDistribution` | A share or a probability, between 0 and 1 | `alpha` and `beta`. The mean is `alpha` over their sum |
+| `HalfNormalDistribution` | A spread or another size that is zero or more | `scale`. The size is below about twice the scale in 95% of cases |
+| `HalfStudentTDistribution` | The same, if large sizes are more likely. With one degree of freedom it is the half-Cauchy distribution | `degreesOfFreedom` and `scale` |
+
+The shapes of the gamma and beta distributions can be from 0.005 to 5e14. SciPy takes a scale for the gamma and
+exponential distributions, which is one over the rate. The scale of a t distribution is not its standard deviation.
+
+At a limit the density can be infinite. For a gamma distribution the density at 0 is infinite for a shape below 1, the
+rate for a shape of 1, and otherwise 0. For a beta distribution it is the same with `alpha`, and is `beta` for an `alpha`
+of 1. At 1 the two shapes swap.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -877,33 +968,81 @@ let ninetieth = cost.Quantile 0.9           // 131.3
 let costs = cost.Sample(10_000, Philox(seed = 42))
 ```
 
+You can look at a prior before you use it in a model. Here `Beta(2, 8)` is the prior for the rate of an event:
+
+```csharp
+var prior = new BetaDistribution(alpha: 2, beta: 8);
+var (low, high) = prior.GetInterval(0.9);     // 0.041 and 0.429
+var median = prior.Quantile(0.5);             // 0.180
+var overHalf = prior.UpperProbability(0.5);   // 0.020
+```
+
+```fsharp
+let prior = BetaDistribution(alpha = 2., beta = 8.)
+let struct (low, high) = prior.GetInterval 0.9 // 0.041 and 0.429
+let median = prior.Quantile 0.5                // 0.180
+let overHalf = prior.UpperProbability 0.5      // 0.020
+```
+
+`Sample` applies `Quantile` to a uniform draw. The distributions in `Axiotypic.Bayesian` can draw in another way, so the
+same seed gives other values there.
+
 No value of a triangular distribution is below `low` or above `high`. If the estimates are values that the amount can
 pass, such as the limits of a 90% range, it understates the risk. The mode can equal either limit. The limits must be
 finite and differ, because an amount that is known has no density.
 
 The parameters of a log-normal distribution are not the mean and standard deviation of the amount.
-`FromMeanAndStandardDeviation` starts from those. A range takes a short calculation:
+`FromMeanAndStandardDeviation` starts from those.
 
 ```csharp
 var income = LogNormalDistribution.FromMeanAndStandardDeviation(mean: 200, standardDeviation: 50);
 var good = income.UpperProbability(250); // 0.152
-
-// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
-var z = NormalDistribution.Standard.Quantile(0.95);
-var demand = new LogNormalDistribution(
-    (Math.Log(80) + Math.Log(150)) / 2, (Math.Log(150) - Math.Log(80)) / (2 * z));
-var middle = demand.Quantile(0.5); // 109.5
 ```
 
 ```fsharp
 let income = LogNormalDistribution.FromMeanAndStandardDeviation(mean = 200., standardDeviation = 50.)
 let good = income.UpperProbability 250. // 0.152
-
-// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
-let z = NormalDistribution.Standard.Quantile 0.95
-let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80.) / (2. * z))
-let middle = demand.Quantile 0.5 // 109.5
 ```
+
+#### From a range
+
+It is often easier to say that an amount is between two values in 90% of cases than to name its parameters.
+`FromInterval` finds the parameters. The normal, t, log-normal, gamma and beta distributions have it.
+
+```csharp
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+var demand = LogNormalDistribution.FromInterval(lower: 80, upper: 150, level: 0.9);
+var middle = demand.Quantile(0.5);                             // 109.5
+
+var wait = GammaDistribution.FromInterval(1, 8, 0.9);          // Shape 2.90 and rate 0.769.
+var share = BetaDistribution.FromInterval(0.1, 0.4, 0.9);      // Shapes 4.78 and 15.56.
+var change = StudentTDistribution.FromInterval(4, -5, 5, 0.9); // Four degrees of freedom.
+var (low, high) = wait.GetInterval(0.9);                       // 1 and 8.
+```
+
+```fsharp
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+let demand = LogNormalDistribution.FromInterval(lower = 80., upper = 150., level = 0.9)
+let middle = demand.Quantile 0.5                                // 109.5
+
+let wait = GammaDistribution.FromInterval(1., 8., 0.9)          // Shape 2.90 and rate 0.769.
+let share = BetaDistribution.FromInterval(0.1, 0.4, 0.9)        // Shapes 4.78 and 15.56.
+let change = StudentTDistribution.FromInterval(4., -5., 5., 0.9) // Four degrees of freedom.
+let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
+```
+
+- **The two sides are equal.** The probability that is left is always split in half. PreliZ's `maxent` splits it in
+  another way for a distribution that leans to one side, so its parameters differ.
+- **The range does not choose the distribution.** Between 1 and 8 in 90% of cases, a value above 15 has a probability of
+  0.4% for a log-normal distribution, 0.07% for a gamma and 0.00004% for a normal one. The normal distribution also gives
+  a value below zero 1.7%. Compare the parts that matter to you.
+- **A range can have no fit.** Ends that are very close together or far apart can need a gamma or beta shape out of
+  range. `FromInterval` then throws `ArgumentOutOfRangeException`.
+
+Of 9,000 random ranges for the log-normal, gamma and beta distributions, with levels from 0.01 to 0.999999, 318 had no
+fit. For the others, the largest relative difference between an end and what `GetInterval` gives back was 2e-13.
+
+#### Accuracy
 
 Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
 large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is
@@ -912,10 +1051,16 @@ positive. Its error can reach about 5e-16 of the larger limit.
 For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
 chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
 for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
-next to 1 can give a wrong probability or density. The search covered probabilities down to 1e-300.
+next to 1 can give a wrong probability, density or log density. The search covered probabilities down to 1e-300.
 
 A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
 largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.
+
+For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search
+compared about 50,000 random cases with exact values. The shapes and degrees of freedom were up to 100,000. No
+probability or density had a relative error above 1e-12. None was above 2e-13 for probabilities from 1e-8 and at least one
+degree of freedom or a shape of a half. The largest errors come from the product of the value and the rate, or its ratio
+to the scale. The rounding of either is like a change in the last digit of the value.
 
 ### Priors for correlation matrices
 

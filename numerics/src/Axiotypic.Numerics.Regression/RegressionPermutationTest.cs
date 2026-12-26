@@ -125,27 +125,55 @@ public sealed class RegressionPermutationTest
             (small, large) = (small.IsCorrected ? Uncorrected(small.Specification) : small,
                 large.IsCorrected ? Uncorrected(large.Specification) : large);
             observed = GaussianStatistic(small.Solution, large.Solution);
-            if (double.IsFinite(observed))
-            {
-                // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
-                large.RequireDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)));
-            }
-
-            if ((residuals || full.Offset is not null) && !double.IsNaN(observed) &&
-                !(small.GetMeanRounding(large.Sigma) <= StatisticTies.LargestPermutationError))
+            // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
+            var restrictions = large.Rank - small.Rank;
+            var lost = double.IsFinite(observed) && !large.HasDigits(small, Math.Sqrt(observed * restrictions));
+            var undefined = double.NegativeInfinity;
+            if (!double.IsNaN(observed) && (lost || ((residuals || full.Offset is not null) &&
+                !(small.GetMeanRounding(large.Sigma) <= StatisticTies.LargestPermutationError))))
             {
                 // A sum of these means and a residual loses digits of the means, and a response less its offset can lose digits of
                 // the offset. That can break ties between orders, or look like the tested term. Both models contain the means, so
                 // the residuals alone give the same statistics. If the test permutes responses, the means and the offsets are the
                 // same in each block. The original order must tie with itself, so the observed fits also use the residuals.
+                // They have much smaller coefficients too, so this also helps if the original fits lost too many digits.
                 var response = RegressionFit.SubtractMeans(small.Specification, small.Coefficients);
+                if (lost)
+                {
+                    // The rounding of such coefficients can leave a part of the means that is many times as large as the residuals.
+                    // The permuted residuals would lose digits to it, so subtract that part too.
+                    var rest = Uncorrected(small.Specification.WithResponse(response, offset: null));
+                    response = RegressionFit.SubtractMeans(rest.Specification, rest.Coefficients);
+                }
+
                 (small, large) = (Uncorrected(small.Specification.WithResponse(response, offset: null)),
                     Uncorrected(large.Specification.WithResponse(response, offset: null)));
                 full = large.Specification;
                 observed = GaussianStatistic(small.Solution, large.Solution);
+                if (lost)
+                {
+                    // A large statistic gets no allowance here. If the larger model fits some orders exactly, the statistics of
+                    // those orders are only rounding, and so is their order.
+                    large.RequireDigits(small);
+                    // The other orders can have far larger coefficients than this one. Their rounding moves the fitted values by about
+                    // the factor of the design times their length. Nearly all of that is in the columns of the smaller model, at
+                    // right angles to the tested term, so the error of F grows with the square. The 10 is a margin, because ties
+                    // broke in 6 of 26,330 random designs of 5 to 10 rows in which the square of the factor was at most 1e-12. An
+                    // infinite F fails this check too.
+                    var factor = Math.Max(small.Rounding.Factor, large.Rounding.Factor);
+                    var square = factor * factor * Math.Max(1, observed * restrictions);
+                    if (!(10 * square <= StatisticTies.LargestPermutationError))
+                    {
+                        throw new InvalidOperationException(GaussianFit.LostGaussianDigits);
+                    }
+
+                    // The smaller model can fit some orders exactly, which makes F 0/0. Rounding then leaves residuals of up to about
+                    // the factor times the length of the response, which here is the length of the observed residuals.
+                    undefined = small.Solution.LogResidualNorm + Math.Log(10 * factor);
+                }
             }
 
-            evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
+            evaluate = new GaussianPermutations(small, full, residuals, undefined).Evaluate;
         }
 
         if (double.IsNaN(observed) || (reduced is CountFit && !double.IsFinite(observed)))
@@ -304,15 +332,17 @@ public sealed class RegressionPermutationTest
         private readonly GaussianResponse _original;
         private readonly Offset? _offset;
         private readonly bool _residuals;
+        private readonly double _undefined;
         private readonly FixedDesign _reduced;
         private readonly FixedDesign _full;
 
-        internal GaussianPermutations(GaussianFit small, RegressionSpec full, bool residuals)
+        internal GaussianPermutations(GaussianFit small, RegressionSpec full, bool residuals, double undefined)
         {
             _small = small;
             _original = (GaussianResponse)full.Response;
             _offset = full.Offset;
             _residuals = residuals;
+            _undefined = undefined;
             _reduced = new(small.Specification.Design);
             _full = new(full.Design);
         }
@@ -344,8 +374,9 @@ public sealed class RegressionPermutationTest
                 Shift(shifted);
             }
 
-            return GaussianStatistic(_reduced.Solve(_reduced.Shifts ? shifted : values),
-                _full.Solve(_full.Shifts ? shifted : values));
+            var reduced = _reduced.Solve(_reduced.Shifts ? shifted : values);
+            return reduced.LogResidualNorm <= _undefined ? double.NaN
+                : GaussianStatistic(reduced, _full.Solve(_full.Shifts ? shifted : values));
         }
     }
 
