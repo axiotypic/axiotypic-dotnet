@@ -56,10 +56,7 @@ public sealed class ReadOnlyWordFeatureCollection
             return Empty;
         }
 
-        var list = new List<WordFeature>(items.Length);
-
-        list.AddRange(items);
-        return new(list);
+        return new(WordFeatureCollection.Create(items));
     }
 
     /// <summary>

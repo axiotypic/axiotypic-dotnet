@@ -99,13 +99,19 @@ internal static class ConlluText
         where T : ISpanParsable<T>
     {
         var results = new List<T>();
-        items = results;
+        var success = TryFillItems(text, trimEnd, results);
+        items = success ? results : [];
+        return success;
+    }
 
+    // Only fill a list that the caller can discard on failure.
+    public static bool TryFillItems<T>(ReadOnlySpan<char> text, bool trimEnd, List<T> results)
+        where T : ISpanParsable<T>
+    {
         while (TryReadItem(ref text, trimEnd, out var item))
         {
             if (!T.TryParse(item, CultureInfo.InvariantCulture, out var value))
             {
-                items = [];
                 return false;
             }
 
