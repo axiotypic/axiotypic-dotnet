@@ -1,8 +1,8 @@
 {
   // Compare each package's API with this release. It did not publish either package, so there is nothing to compare yet.
+  // Advance it once a release that has them is on the feed.
   "baseline": "v0.22.0",
 
-  // Both projects still set IsPackable to false. The checks pack them anyway, and the release leaves them out.
   "releaseOrder": ["Axiotypic.Bayesian", "Axiotypic.Bayesian.FSharp"],
 
   // The SDK promotes these centrally pinned dependencies into each manifest.
