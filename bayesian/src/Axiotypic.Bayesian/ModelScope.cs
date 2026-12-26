@@ -29,7 +29,8 @@ public sealed partial class ModelScope
     public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
 
     /// <summary>Declares unconstrained real coordinates in this scope. Supply their log density explicitly.</summary>
-    // F# would otherwise take an argument without a type for a dimension.
+    // Preview F# would otherwise take an argument without a type for a dimension. The same overload of Model has no lower
+    // priority, because C# calls such as model.Parameter("x", new("site", 2)) would then not compile.
     [OverloadResolutionPriority(-1)]
     public Expr Parameter(string name, Dimension? dimension = null) => _model.Parameter(Qualify(name), dimension);
 

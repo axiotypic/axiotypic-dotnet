@@ -238,8 +238,8 @@ Use `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelSc
 
 If you call `ModelScope.Parameter` or `Model.Parameter` yourself, give the type of a prior that you pass on, as in
 `let spread (scope: ModelScope) (prior: RealDistribution) = scope.Parameter("spread", prior)`. Without the type, F# takes
-the argument for a `Dimension`, and the caller gets error FS0193. The preview version of the F# language does not need
-the type, and neither does `parameter`.
+the argument for a `Dimension`, and the caller gets error FS0193. With the preview version of the F# language,
+`ModelScope.Parameter` does not need the type, but `Model.Parameter` does. The function `parameter` never needs it.
 
 ## Check the sampler
 

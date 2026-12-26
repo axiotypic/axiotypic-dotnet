@@ -86,6 +86,16 @@ public sealed class ModelScopeTests
         Assert.Throws<ArgumentException>("segment", () => scope.Scope("x.y"));
     }
 
+    // The overload with a prior also accepts these calls, so a lower priority would stop the first from compiling and
+    // would make the second throw.
+    [Fact]
+    public void AModelTakesAnArgumentWithoutATypeForADimension()
+    {
+        var model = new Model();
+        Assert.Equal(2, model.Parameter("sites", new("site", 2)).Length);
+        Assert.Equal(1, model.Parameter("one", null).Length);
+    }
+
     // Every argument differs from its default, so that a scope cannot drop or swap one without a different result.
     [Fact]
     public void EachNewMemberDoesWhatTheModelDoes()

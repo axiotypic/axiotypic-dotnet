@@ -214,8 +214,6 @@ public sealed partial class Model
     private readonly List<ObservedFactor> _observations = [];
 
     /// <summary>Declares unconstrained real coordinates. Supply their log density explicitly.</summary>
-    // F# would otherwise take an argument without a type for a dimension.
-    [OverloadResolutionPriority(-1)]
     public Expr Parameter(string name, Dimension? dimension = null) => Declare(name, dimension, ParameterTransform.Identity, default);
 
     /// <summary>Declares independent values with any continuous prior.</summary>

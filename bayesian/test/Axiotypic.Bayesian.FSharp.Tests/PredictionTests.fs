@@ -277,6 +277,11 @@ let ``A scope takes an argument without a type for a prior and not for a dimensi
     )
 
 [<Fact>]
+let ``A model takes an argument without a type for a dimension`` () =
+    let declare (model: Model) name size = model.Parameter(name, size)
+    Assert.Equal(2, (declare (Model()) "sites" (Dimension("site", 2))).Length)
+
+[<Fact>]
 let ``Predictions for new groups match the core and keep a copy of the groups`` () =
     let groups = GroupIndex.Create(Series.Create([| "a"; "b"; "a" |], name = "school"), [| "a"; "b" |])
     let x = Series.Create([| -1.; 0.; 1. |], name = "x")
