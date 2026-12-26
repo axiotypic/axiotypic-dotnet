@@ -17,30 +17,42 @@ internal static partial class JacobiSvd
 {
     private const int MaxRounds = 5;
 
-    // The entries of the tall matrix to multiply at a time, so that they stay in the second level of cache.
-    private const int BlockEntries = 1 << 15;
-    private const int MinBlockRows = 128;
+    // The fewest rows to multiply at a time. See MultiplyBlocks.
+    private const int MinBlockRows = 64;
 
-    // If long columns nearly cancel, the product can lose digits of a much shorter one. Relative to the length of each
-    // column, the error is at most about the rounding error times the smaller of two numbers: the ratio of the longest
-    // column to the shortest, and the reciprocal of the smallest pivot in Factor. Above this limit, use sweeps, which
-    // apply each rotation to the columns as they are at that moment and do not lose those digits.
+    // The square matrices that a round needs at once, which share one array.
+    private const int SquareCount = 3;
+
+    // The most that a round may multiply the relative rounding error by. Above this limit, use sweeps, which apply each
+    // rotation to the columns as they are at that moment. The error grows in two ways:
+    // - If long columns nearly cancel, the product can lose digits of a much shorter one. Relative to the length of
+    //   each column, the error grows by at most about the smaller of two numbers: the ratio of the longest column to
+    //   the shortest, and the reciprocal of the smallest pivot in Factor.
+    // - If columns of any length nearly cancel, the part that is left loses digits, and a solution can depend on that
+    //   part alone. Relative to the columns, its length is the square root of the pivot. A sweep can keep this part
+    //   exactly, because a 45-degree rotation cancels equal entries.
     private const double MaxGrowth = 1000;
+    private const double MinPivot = 1 / (MaxGrowth * MaxGrowth);
 
-    // A smaller or squarer matrix takes less time in ordinary sweeps.
+    // A smaller or squarer matrix takes less time in ordinary sweeps. The count leaves out columns of zeros.
     internal static bool IsFasterInBlocks(int rows, int count)
-        => count >= 8 && rows / 2 >= count && (long)rows * count >= 4096;
+        => count >= 8 && rows / 2 >= count && (long)rows * count >= 4096
+            && (long)SquareCount * count * count <= Array.MaxLength;
 
     // Returns whether the columns pass the convergence test. If they do not, the ordinary sweeps can go on from here.
-    internal static bool RotateInBlocks(double[] work, int rows, Scaled[] norms, double[]? right, double tolerance)
+    internal static bool RotateInBlocks(double[] work, int rows, Scaled[] allNorms, double[]? right, double tolerance)
     {
-        var count = norms.Length;
+        // No rotation changes a column of zeros, so the products leave them out.
+        var width = allNorms.Length;
+        var count = MoveZerosLast(work, rows, allNorms, right);
+        var norms = allNorms.AsSpan(0, count);
         var square = checked(count * count);
-        using var scratch = new PooledBuffer<double>(checked(4 * square));
+        using var scratch = new PooledBuffer<double>(checked(SquareCount * square));
+        using var vectors = new PooledBuffer<double>(right is null ? 0 : checked(count * width));
         var products = scratch.Values[..square];
         var small = scratch.Values.Slice(square, square);
         var rotations = scratch.Values.Slice(2 * square, square);
-        var previous = scratch.Values.Slice(3 * square, square);
+        var previous = vectors.Values;
         var smallNorms = new Scaled[count];
         var nearlyOrthogonal = false;
         MultiplyBlocks(work, rows, count, [], products);
@@ -52,15 +64,16 @@ internal static partial class JacobiSvd
                 return true;
             }
 
-            // The matrix of correlations of nearly orthogonal columns is close to the identity, so one round leaves only
-            // rounding errors. More rounds would not remove those, but a sweep does.
+            // The matrix of correlations of nearly orthogonal columns is close to the identity, so one round leaves
+            // only rounding errors. More rounds would not remove those, but a sweep does.
             if (nearlyOrthogonal || round == MaxRounds)
             {
                 return false;
             }
 
             nearlyOrthogonal = largest * count < 0.5;
-            if (Factor(products, small, count) < 1 / MaxGrowth && RatioOfLengths(norms) > MaxGrowth)
+            var pivot = Factor(products, small, count);
+            if (pivot < MinPivot || (pivot < 1 / MaxGrowth && RatioOfLengths(norms) > MaxGrowth))
             {
                 return false;
             }
@@ -100,10 +113,10 @@ internal static partial class JacobiSvd
 
             if (right is not null)
             {
-                right.CopyTo(previous);
+                right.AsSpan(0, previous.Length).CopyTo(previous);
                 Matrix.MultiplyDisjoint(new ReadOnlyTensorSpan<double>(rotations, [count, count]),
-                    new ReadOnlyTensorSpan<double>(previous, [count, count]),
-                    new TensorSpan<double>(right, [count, count]), count, count, count, 1, 0);
+                    new ReadOnlyTensorSpan<double>(previous, [count, width]),
+                    new TensorSpan<double>(right, [count, width]), count, width, count, 1, 0);
             }
 
             MultiplyBlocks(work, rows, count, multipliers, products);
@@ -115,12 +128,44 @@ internal static partial class JacobiSvd
         }
     }
 
+    // Moves the columns of zeros behind the others, which keep their order. Returns the number of other columns.
+    private static int MoveZerosLast(double[] work, int rows, Scaled[] norms, double[]? right)
+    {
+        var count = 0;
+        for (var j = 0; j < norms.Length; j++)
+        {
+            if (norms[j].Value == 0)
+            {
+                continue;
+            }
+
+            if (j != count)
+            {
+                (norms[count], norms[j]) = (norms[j], norms[count]);
+                Jacobi.SwapColumns(work, rows, count, j);
+                if (right is not null)
+                {
+                    Jacobi.SwapColumns(right, norms.Length, count, j);
+                }
+            }
+
+            count++;
+        }
+
+        return count;
+    }
+
     // Replaces the columns by their products with the multipliers, if there are any, and writes the products of each
     // pair of the resulting columns.
+    //
+    // The error of a sum grows with the number of terms, and could hide a correlation far above the tolerance. So add
+    // up b rows at a time, and then those sums. For n rows, the error of a correlation is at most about
+    // (b + n / b) ε / 2. That is least if b is √n, when it equals the tolerance. Fewer than 64 rows at a time take
+    // longer, so a short column can have an error of three or four times its tolerance.
     private static void MultiplyBlocks(double[] work, int rows, int count, ReadOnlySpan<double> multipliers,
         Span<double> products)
     {
-        var most = Math.Min(rows, Math.Max(MinBlockRows, BlockEntries / count));
+        var most = Math.Min(rows, Math.Max(MinBlockRows, (int)Math.Ceiling(Math.Sqrt(rows))));
         using var scratch = new PooledBuffer<double>(checked(2 * most * count));
         products.Clear();
         for (var first = 0; first < rows; first += most)
@@ -157,7 +202,7 @@ internal static partial class JacobiSvd
     }
 
     // Divides the products by the lengths of their columns, and returns the largest correlation of two columns.
-    private static double Correlate(Span<double> products, Scaled[] norms)
+    private static double Correlate(Span<double> products, ReadOnlySpan<Scaled> norms)
     {
         var count = norms.Length;
         var lengths = new double[count];
@@ -182,11 +227,9 @@ internal static partial class JacobiSvd
     // Writes a square matrix in column-major order whose columns have unit length and these correlations. This is the
     // Cholesky factorization with the largest remaining pivot first, except that the columns keep their places. Returns
     // the smallest pivot: the part of the squared length of that column that the columns before it do not explain.
+    // Stops at a pivot below MinPivot, because the caller then uses sweeps.
     private static double Factor(ReadOnlySpan<double> correlations, Span<double> factor, int count)
     {
-        // Rounding hides anything smaller. Give the columns that are left a direction each. The next round then finds
-        // how they are related, because it measures them again at their new lengths.
-        var limit = 16 * count * DoubleConstants.MachineEpsilon;
         var remaining = new double[count];
         Array.Fill(remaining, 1);
         factor.Clear();
@@ -202,20 +245,12 @@ internal static partial class JacobiSvd
                 }
             }
 
-            if (remaining[pivot] <= limit)
+            smallest = remaining[pivot];
+            if (smallest < MinPivot)
             {
-                for (var j = 0; j < count; j++)
-                {
-                    if (!double.IsNegativeInfinity(remaining[j]))
-                    {
-                        factor[j * count + k++] = Math.Sqrt(limit);
-                    }
-                }
-
-                return limit;
+                return smallest;
             }
 
-            smallest = remaining[pivot];
             remaining[pivot] = double.NegativeInfinity;
             var root = Math.Sqrt(smallest);
             var row = correlations.Slice(pivot * count, count);
@@ -237,7 +272,7 @@ internal static partial class JacobiSvd
     }
 
     // Leaves out columns of zeros, which no rotation changes.
-    private static double RatioOfLengths(Scaled[] norms)
+    private static double RatioOfLengths(ReadOnlySpan<Scaled> norms)
     {
         Scaled shortest = default, longest = default;
         foreach (var norm in norms)
