@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
@@ -10,6 +11,36 @@ namespace Axiotypic.Bayesian;
 public sealed class GaussianProcessTests
 {
     private static double Scale => 1 / Math.Sqrt(2 * Math.Log(2));
+
+    [Fact]
+    public void BothSignsOfZeroReferToTheSameTrainingPoint()
+    {
+        double[] inputs = [1, -0.0, 0.0, 1];
+        var model = new Model();
+        var curve = model.GaussianProcess("trend", inputs, 1, 1);
+        model.Deterministic("pair", curve.At([0.0, -0.0]));
+        var draws = model.SamplePrior(4, 23, TestContext.Current.CancellationToken);
+        Assert.Equal(2, draws["trend.z"].Length);
+        Assert.Equal(draws["trend"].Draws(1), draws["pair"].Draws(0));
+        Assert.Equal(draws["trend"].Draws(2), draws["pair"].Draws(1));
+        Assert.Throws<ArgumentException>("inputs", () => GaussianProcess.Condition([0.0, -0.0], [1, 1], 1, 1, 0));
+        Assert.Throws<ArgumentException>("inputs", () => model.ObserveGaussianProcess("y", [0.0, -0.0], [1, 1], 1, 1, 0));
+    }
+
+    [Fact]
+    public void ATrainingPointBetweenNewQueriesKeepsBothCrossCovariances()
+    {
+        // With one noisy training point, the covariance correction is k(x, 0) k(0, y) / 1.5.
+        var fit = GaussianProcess.Condition([0], [1], Scale, 1, 0.5);
+        var ordinary = fit.PredictJointLatent([-1, 1]);
+        var mixed = fit.PredictJointLatent([-1, 0, 1, 0]);
+        const double Tolerance = 1e-15;
+        Assert.Equal(1.0 / 16 - 0.25 / 1.5, ordinary.Covariance[0, 1], Tolerance);
+        Assert.Equal(ordinary.Covariance[0, 1], mixed.Covariance[0, 2]);
+        Assert.Equal(1.0 / 6, mixed.Covariance[0, 1], Tolerance);
+        Assert.Equal(mixed.Covariance[0, 1], mixed.Covariance[1, 2]);
+        Assert.Equal(mixed.Variance[1], mixed.Covariance[1, 3]);
+    }
 
     [Fact]
     public void TwoPointConditioningSeparatesNoiseAndJitter()
@@ -62,10 +93,10 @@ public sealed class GaussianProcessTests
         Assert.Equal(joint.Mean.ToArray(), fit.Predict(q));
 
         var model = new Model();
-        var length = Functions.Exp(model.Parameter("logLength"));
-        var magnitude = Functions.Exp(model.Parameter("logVariance"));
-        var noise = model.Parameter("noise");
-        var mean = model.Parameter("mean");
+        var length = Functions.Exp(model.FreeParameter("logLength"));
+        var magnitude = Functions.Exp(model.FreeParameter("logVariance"));
+        var noise = model.FreeParameter("noise");
+        var mean = model.FreeParameter("mean");
         model.ObserveGaussianProcess("y", x, y, length, magnitude, noise, mean, kernel);
         var compiled = model.Compile();
         x[0] = y[1] = double.NaN;
@@ -114,8 +145,8 @@ public sealed class GaussianProcessTests
         var x = Enumerable.Range(0, Points).Select(i => 0.11 * i).ToArray();
         var y = x.Select(Math.Sin).ToArray();
         var marginal = new Model();
-        marginal.ObserveGaussianProcess("y", x, y, Functions.Exp(marginal.Parameter("logLength")),
-            Functions.Exp(marginal.Parameter("logVariance")), marginal.Parameter("noise"), marginal.Parameter("mean"), kernel);
+        marginal.ObserveGaussianProcess("y", x, y, Functions.Exp(marginal.FreeParameter("logLength")),
+            Functions.Exp(marginal.FreeParameter("logVariance")), marginal.FreeParameter("noise"), marginal.FreeParameter("mean"), kernel);
         GraphTests.CheckGradient(marginal.Compile(), [Math.Log(0.8), Math.Log(1.4), 0.15, 0.3], 2e-7);
 
         // Points further apart keep the covariance of a curve without noise away from a singular matrix.
@@ -341,7 +372,7 @@ public sealed class GaussianProcessTests
             intercept + Expr.Constant([0, 2]), jitter: 0.25);
         model.Observe("z", new Normal(intercept, 1), [3]);
         var prior = model.SamplePrior(12, 123, token);
-        var means = model.Predict(prior, token);
+        var means = model.PredictExpected(prior, token);
         var replicas = model.Simulate(prior, 81, token);
 
         // Reconstruct the lower factor of [[1.5, 0.5], [0.5, 1.5]] and replay the chain stream.
@@ -533,6 +564,110 @@ public sealed class GaussianProcessTests
     }
 
     [Fact]
+    public void SmallObservationNoiseSurvivesConditioningAtATrainingPoint()
+    {
+        // With one training point, kernel variance V and noise variance 1, the latent variance there is
+        // V / (V + 1). Its covariance with a point one unit away is half as large. V + 1 rounds to V here.
+        var fit = GaussianProcess.Condition([0], [0], Scale, Math.ScaleB(1, 100), 1);
+        double[] query = [0, 1, 0];
+        var latent = fit.PredictJointLatent(query);
+        var observed = fit.PredictJointObservations(query);
+        Assert.Equal(1, latent.Variance[0]);
+        Assert.Equal(2, observed.Variance[2]);
+        Assert.Equal(1, observed.Covariance[0, 2]);
+        Assert.Equal(0.5, latent.Covariance[0, 1], 1e-14);
+        Assert.Equal(0.5, observed.Covariance[1, 2], 1e-14);
+        Assert.Equal(latent.Variance.ToArray(), fit.PredictLatent(query).Variance.ToArray());
+        Assert.Equal(observed.Variance.ToArray(), fit.PredictObservations(query).Variance.ToArray());
+    }
+
+    [Fact]
+    public void RepeatedTrainingRowsHaveThePrecisionOfTheirAverage()
+    {
+        // Five independent measurements of the same value are equivalent to one with variance d / 5.
+        // The point at 100 is independent. At 1 the correlation with the repeated point is one half.
+        const double D = 1e-12;
+        var fit = GaussianProcess.Condition([100, 0, 0, -0.0, 0, 0], new double[6], Scale, 1, D / 4, jitter: 3 * D / 4);
+        double[] query = [1, 0, 100, -0.0, 1];
+        var latent = fit.PredictJointLatent(query);
+        var observed = fit.PredictJointObservations(query);
+        var expected = D / (5 + D);
+        Assert.Equal(expected, latent.Variance[1], 2e-14 * expected);
+        Assert.Equal(expected + D / 4, observed.Variance[3], 2e-14 * expected);
+        Assert.Equal(expected / 2, latent.Covariance[0, 1], 2e-14 * expected);
+        Assert.Equal(latent.Covariance[0, 1], observed.Covariance[3, 4]);
+        Assert.Equal(latent.Variance[1], observed.Covariance[1, 3]);
+        Assert.Equal(latent.Variance.ToArray(), fit.PredictLatent(query).Variance.ToArray());
+        Assert.Equal(observed.Variance.ToArray(), fit.PredictObservations(query).Variance.ToArray());
+    }
+
+    [Fact]
+    public void SmallNoisePreservesCovarianceBetweenDistinctTrainingPoints()
+    {
+        // For a two-point kernel with variance V, correlation 1/2 and noise 1, the posterior covariance
+        // is (V / 2) / ((V + 1)^2 - V^2 / 4). Here V + 1 rounds to V.
+        var variance = Math.ScaleB(1, 100);
+        var fit = GaussianProcess.Condition([0, 1], [0, 0], Scale, variance, 1);
+        double[] query = [1, 0, 1];
+        var joint = fit.PredictJointLatent(query);
+        var expected = (2.0 / 3) / variance;
+        Assert.Equal(expected, joint.Covariance[0, 1], 2e-14 * expected);
+        Assert.Equal(joint.Covariance[0, 1], joint.Covariance[1, 2]);
+        Assert.Equal(joint.Variance.ToArray(), fit.PredictLatent(query).Variance.ToArray());
+    }
+
+    [Theory]
+    [InlineData(1e-14)]
+    [InlineData(1e-12)]
+    [InlineData(4e-12)]
+    public void IdenticalKernelColumnsHaveTheSameCovariance(double noise)
+    {
+        // The correlation rounds to 1. The two training rows therefore measure the same latent
+        // value, with posterior precision 1 + 2 / d. The factor loses digits in its second pivot.
+        double[] inputs = [0, 1e-15];
+        var fit = GaussianProcess.Condition(inputs, [0, 0], 1, 1, noise);
+        var joint = fit.PredictJointLatent(inputs);
+        var expected = noise / (2 + noise);
+        Assert.Equal(expected, joint.Variance[0], 2e-14 * expected);
+        Assert.Equal(joint.Variance[0], joint.Variance[1]);
+        Assert.Equal(joint.Variance[0], joint.Covariance[0, 1]);
+        Assert.Equal(joint.Covariance[0, 1], fit.PredictJointObservations(inputs).Covariance[0, 1]);
+        Assert.Equal(joint.Variance.ToArray(), fit.PredictLatent(inputs).Variance.ToArray());
+    }
+
+    [Fact]
+    public void UnitCorrelationDoesNotMakeDifferentColumnsInterchangeable()
+    {
+        // The first two points have correlation one after rounding, but the second is
+        // closer to the third. Their covariances with that point must remain distinct.
+        double[] inputs = [0, 1e-9, 1];
+        var fit = GaussianProcess.Condition(inputs, new double[3], 1, 1, 0.25);
+        Assert.Equal(1, fit.Covariance.Evaluate(inputs[0], inputs[1]));
+        var joint = fit.PredictJointLatent(inputs);
+        Assert.True(joint.Covariance[1, 2] > joint.Covariance[0, 2]);
+        Assert.Equal(joint.Variance.ToArray(), fit.PredictLatent(inputs).Variance.ToArray());
+    }
+
+    [Fact]
+    public void AHighlyUncertainQueryCannotSuppressNoiseAtAnotherPoint()
+    {
+        // The distant point is independent of the training point and has variance 10^15. At the training
+        // point the variance is about 1, so a cutoff relative to the distant point would erase its draw.
+        var fit = GaussianProcess.Condition([0], [0], 1, 1e15, 1);
+        foreach (var joint in new[] { fit.PredictJointLatent([0, 100]), fit.PredictJointObservations([0, 100]) })
+        {
+            Assert.Equal(0, joint.Covariance[0, 1]);
+            Assert.InRange(joint.Variance[0], 0.5, 2.5);
+            var random = new Philox(42);
+            var distant = Math.Sqrt(joint.Variance[1]) * NormalDistribution.Standard.Sample(random);
+            var near = Math.Sqrt(joint.Variance[0]) * NormalDistribution.Standard.Sample(random);
+            var sample = joint.Sample(new Philox(42));
+            Assert.Equal(distant, sample[1], 1e-7);
+            Assert.Equal(near, sample[0], 1e-12);
+        }
+    }
+
+    [Fact]
     public void ValidationAndKernelDestinations()
     {
         var kernel = new StationaryCovariance(Scale, 2);
@@ -553,7 +688,7 @@ public sealed class GaussianProcessTests
         Assert.Throws<ArgumentOutOfRangeException>(() => GaussianProcess.Condition([0], [1], 1, 1, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new StationaryCovariance(0, 1));
         var model = new Model();
-        var other = new Model().Parameter("other");
+        var other = new Model().FreeParameter("other");
         Assert.Throws<ArgumentException>(() => model.GaussianProcess("f", [0, 1], other, 1));
         Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1], [0], 1, 1, 1, other));
         Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1, 1], [0, 0], 1, 1, 0));

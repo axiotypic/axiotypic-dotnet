@@ -20,6 +20,8 @@ public sealed class DistributionReferenceTests
     public static TheoryData<string> BetaBinomial => ReferenceFile.Names(s_data.GetProperty("betaBinomial"));
     public static TheoryData<string> BinomialProbability => ReferenceFile.Names(s_data.GetProperty("binomialProbability"));
     public static TheoryData<string> BinomialLogit => ReferenceFile.Names(s_data.GetProperty("binomialLogit"));
+    public static TheoryData<string> PoissonRate => ReferenceFile.Names(s_data.GetProperty("poissonRate"));
+    public static TheoryData<string> PoissonLog => ReferenceFile.Names(s_data.GetProperty("poissonLog"));
     public static TheoryData<string> LogNormal => ReferenceFile.Names(s_data.GetProperty("logNormal"));
 
     public static TheoryData<string> HalfNormalData => ReferenceFile.Names(s_data.GetProperty("halfNormalData"));
@@ -32,7 +34,7 @@ public sealed class DistributionReferenceTests
     {
         var test = Find("logGamma", name);
         var model = new Model();
-        model.AddLogDensity(Functions.LogGamma(model.Parameter("z")));
+        model.AddLogDensity(Functions.LogGamma(model.FreeParameter("z")));
         Check(test, model, ReferenceFile.Doubles(test.GetProperty("inputs")));
     }
 
@@ -43,7 +45,7 @@ public sealed class DistributionReferenceTests
         var test = Find("beta", name);
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
-        model.Parameter("x", new Beta(model.Parameter("alpha"), model.Parameter("beta")));
+        model.Parameter("x", new Beta(model.FreeParameter("alpha"), model.FreeParameter("beta")));
         CheckJacobian(test, Check(test, model, inputs));
 
         // Fixed shapes take a path that skips their derivatives.
@@ -62,27 +64,45 @@ public sealed class DistributionReferenceTests
         var test = Find("betaBinomial", name);
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
-        var likelihood = new BetaBinomial(model.Parameter("alpha"), model.Parameter("beta"));
-        model.Observe("hits", likelihood, Response.Binomial([(int)inputs[0]], (int)inputs[1]));
+        var distribution = new BetaBinomial(model.FreeParameter("alpha"), model.FreeParameter("beta"));
+        model.Observe("hits", distribution, Response.Binomial([(int)inputs[0]], (int)inputs[1]));
         Check(test, model, inputs[2..]);
     }
 
     [Theory]
     [MemberData(nameof(BinomialProbability))]
     public void TheBinomialLikelihoodOfAProbabilityMatches(string name) =>
-        CheckBinomial(Find("binomialProbability", name), BinomialLikelihood.FromProbability);
+        CheckBinomial(Find("binomialProbability", name), p => new Binomial(p));
 
     [Theory]
     [MemberData(nameof(BinomialLogit))]
     public void TheBinomialLikelihoodOfALogitMatches(string name) =>
-        CheckBinomial(Find("binomialLogit", name), BinomialLikelihood.FromLogit);
+        CheckBinomial(Find("binomialLogit", name), logit => new Binomial(Functions.Logistic(logit)));
 
-    private static void CheckBinomial(JsonElement test, Func<Expr, BinomialLikelihood> create)
+    private static void CheckBinomial(JsonElement test, Func<Expr, Binomial> create)
     {
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
-        model.Observe("hits", create(model.Parameter("x")), Response.Binomial([(int)inputs[0]], (int)inputs[1]));
+        model.Observe("hits", create(model.FreeParameter("x")), Response.Binomial([(int)inputs[0]], (int)inputs[1]));
         Check(test, model, inputs[2..]);
+    }
+
+    [Theory]
+    [MemberData(nameof(PoissonRate))]
+    public void ThePoissonLikelihoodOfARateMatches(string name) =>
+        CheckPoisson(Find("poissonRate", name), rate => new Poisson(rate));
+
+    [Theory]
+    [MemberData(nameof(PoissonLog))]
+    public void ThePoissonLikelihoodOfALogarithmMatches(string name) =>
+        CheckPoisson(Find("poissonLog", name), log => new Poisson(Functions.Exp(log)));
+
+    private static void CheckPoisson(JsonElement test, Func<Expr, Poisson> create)
+    {
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        model.Observe("events", create(model.FreeParameter("x")), Response.Poisson([(int)inputs[0]]));
+        Check(test, model, inputs[1..]);
     }
 
     [Theory]
@@ -91,14 +111,14 @@ public sealed class DistributionReferenceTests
     {
         var test = Find("logNormal", name);
         var model = new Model();
-        model.Parameter("x", new LogNormal(model.Parameter("logMean"), model.Parameter("logSd")));
+        model.Parameter("x", new LogNormal(model.FreeParameter("logMean"), model.FreeParameter("logSd")));
         CheckJacobian(test, Check(test, model, ReferenceFile.Doubles(test.GetProperty("inputs"))));
     }
 
     [Theory]
     [MemberData(nameof(HalfNormalData))]
     public void HalfNormalDataMatch(string name) =>
-        CheckData(Find("halfNormalData", name), model => new HalfNormal(model.Parameter("scale")));
+        CheckData(Find("halfNormalData", name), model => new HalfNormal(model.FreeParameter("scale")));
 
     [Theory]
     [MemberData(nameof(LogNormalData))]
@@ -106,7 +126,7 @@ public sealed class DistributionReferenceTests
     {
         var test = Find("logNormalData", name);
         CheckJacobian(test, CheckData(test,
-            model => new LogNormal(model.Parameter("logMean"), model.Parameter("logSd"))));
+            model => new LogNormal(model.FreeParameter("logMean"), model.FreeParameter("logSd"))));
     }
 
     [Theory]
@@ -114,7 +134,7 @@ public sealed class DistributionReferenceTests
     public void BetaDataMatch(string name)
     {
         var test = Find("betaData", name);
-        CheckJacobian(test, CheckData(test, model => new Beta(model.Parameter("alpha"), model.Parameter("beta"))));
+        CheckJacobian(test, CheckData(test, model => new Beta(model.FreeParameter("alpha"), model.FreeParameter("beta"))));
     }
 
     // The last input is the observed value.

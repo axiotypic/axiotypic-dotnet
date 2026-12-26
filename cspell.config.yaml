@@ -130,11 +130,15 @@ words:
   - dendrograms
   - densification
   - derivs
+  - dgecon
+  - dgetrf
   - diag
   - docfx
   - dois
   - dormand
   - doublings
+  - dpocon
+  - dpotrf
   - drit
   - dxsm
   - ebfmi
@@ -143,7 +147,9 @@ words:
   - efron
   - eigenpairs
   - eigenproblems
+  - eigensolver
   - eigh
+  - eigsy
   - eigvals
   - elementwise
   - elpd
@@ -156,6 +162,7 @@ words:
   - estimand
   - exchangeability
   - expit
+  - expon
   - exponentials
   - exponentiate
   - exponentiating
@@ -199,13 +206,16 @@ words:
   - haemacytometer
   - halekoh
   - halfnorm
+  - Hamiltonians
   - harfbuzz
   - harfbuzzjs
   - hazen
   - hbopen
+  - Higham
   - Hillstrom
   - hinkley
   - hmean
+  - hybr
   - højsgaard
   - hsgp
   - hyndman
@@ -217,6 +227,7 @@ words:
   - iinfo
   - ILGPU
   - indelvi
+  - indptr
   - inlines
   - inspectable
   - interp
@@ -366,6 +377,7 @@ words:
   - posteriori
   - Potra
   - precomposed
+  - PreliZ
   - printfn
   - Pryce
   - pscustomobject
@@ -469,7 +481,9 @@ words:
   - temme
   - tetrachoric
   - tibshirani
+  - toarray
   - tobytes
+  - tocsr
   - toeplitz
   - treebank
   - triang
@@ -495,6 +509,7 @@ words:
   - unprofiled
   - unsmoothed
   - upem
+  - uplo
   - vander
   - vehtari
   - volterra

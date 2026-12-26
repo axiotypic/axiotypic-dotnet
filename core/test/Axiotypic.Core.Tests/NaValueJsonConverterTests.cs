@@ -58,6 +58,39 @@ public class NaValueJsonConverterTests
     }
 
     [Fact]
+    public void AContextWithoutTheValueType_UsesTheCallersConvertersAndNumberHandling()
+    {
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = NaValueJsonContext.Default,
+            Converters = { new YesNoConverter() },
+            NumberHandling = JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString
+        };
+
+        AssertRoundTrip<NaValue<bool>>(true, "\"yes\"", options);
+        AssertRoundTrip<NaValue<int>>(42, "\"42\"", options);
+    }
+
+    [Fact]
+    public void ADirectRead_RespectsLaterChangesToNumberHandling()
+    {
+        // A separate context prevents the serializer from sharing metadata with other tests.
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = new NaValueJsonContext(),
+            NumberHandling = JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString
+        };
+        var converter = new NaValueJsonConverter<int>();
+        var reader = new Utf8JsonReader("\"42\""u8);
+        Assert.True(reader.Read());
+        Assert.Equal(42, converter.Read(ref reader, typeof(NaValue<int>), options).Value);
+
+        options.NumberHandling = JsonNumberHandling.Strict;
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<NaValue<int>>("\"42\"", options));
+        AssertRoundTrip<NaValue<int>>(42, "42", options);
+    }
+
+    [Fact]
     public void AContextWithoutTheValueType_RoundTripsProperties()
     {
         var options = NaValueJsonContext.Default.Options;

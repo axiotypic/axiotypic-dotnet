@@ -87,16 +87,7 @@ public sealed class PredictiveScore
     internal static double Total(ReadOnlySpan<double> values)
     {
         // Model differences often have canceling terms. Accumulate their rounding errors too.
-        var result = 0.0;
-        var correction = 0.0;
-        foreach (var x in values)
-        {
-            var next = result + x;
-            correction += Math.Abs(result) >= Math.Abs(x) ? (result - next) + x : (x - next) + result;
-            result = next;
-        }
-
-        result += correction;
+        var result = SpanPrimitives.SumChecked<double, double>(values, SummationCompensation.KahanBabushkaNeumaier);
         return double.IsFinite(result) ? result : throw new OverflowException("The predictive score overflowed.");
     }
 }

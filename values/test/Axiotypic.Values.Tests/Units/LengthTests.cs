@@ -95,6 +95,13 @@ public class LengthTests
     };
 
     [Fact]
+    public void TryParse_rejects_a_null_character_before_the_unit()
+    {
+        Assert.False(Length.TryParse("12\0 mm", CultureInfo.InvariantCulture, out var length));
+        Assert.Equal(default, length);
+    }
+
+    [Fact]
     public void ToString_And_TryParse_And_Json_RoundTrip_UnderCommaDecimalCulture()
     {
         var originalCulture = CultureInfo.CurrentCulture;
@@ -122,12 +129,13 @@ public class LengthTests
     [Fact]
     public void NonFinite_is_rejected_and_NegativeZero_normalizes_hash_and_bits()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Length.FromMillimeters(double.NaN));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Length.FromCentimeters(double.NaN));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Length.FromMeters(double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("mm", () => Length.FromMillimeters(double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("cm", () => Length.FromCentimeters(double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("m", () => Length.FromMeters(double.NaN));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Length.FromMillimeters(double.PositiveInfinity));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Length.FromMillimeters(double.NegativeInfinity));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Length.FromMeters(1e308));
+        var overflow = Assert.Throws<ArgumentOutOfRangeException>("m", () => Length.FromMeters(1e308));
+        Assert.Equal(1e308, overflow.ActualValue);
         Assert.False(Length.TryParse("NaN mm", CultureInfo.InvariantCulture, out _));
         Assert.False(Length.TryParse("Infinity mm", CultureInfo.InvariantCulture, out _));
         Assert.False(Length.TryParse("-Infinity mm", CultureInfo.InvariantCulture, out _));

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -100,6 +101,18 @@ public sealed class SamplerEnergyTests
         // The difference of these two is larger than a double can hold.
         Assert.Equal(2, Diagnostics([double.MaxValue, -double.MaxValue]).Ebfmi(0));
         Assert.Equal(2, Diagnostics([0, double.Epsilon]).Ebfmi(0));
+    }
+
+    [Fact]
+    public void ComputingTheFractionAllocatesNothing()
+    {
+        var sampler = Diagnostics(Enumerable.Range(0, 4096).Select(i => (double)i).ToArray());
+        var expected = sampler.Ebfmi(0);
+        var before = AllocationCounter.Start();
+        var actual = sampler.Ebfmi(0);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(expected, actual);
+        Assert.Equal(0, allocated);
     }
 
     [Theory]

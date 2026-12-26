@@ -45,8 +45,7 @@ This applies to text, JSON, files and messages that a caller may have received f
   sender can choose. It is easy to choose numbers that share a hash code.
 - **Limit recursion.** A stack overflow ends the process, and no caller can catch it.
 - **Refuse malformed text.** If text can have two meanings, refuse it, or document which one you read.
-- **Keep data as data.** Quote names in SQL. Escape control characters before you write a value to a terminal or a
-  log.
+- **Keep data as data.** Quote names in SQL. Escape control characters before you write a value to a terminal or a log.
 - **Keep secrets out of messages.** If an error or a log can still repeat one, say so in the documentation.
 
 ### Numbers
@@ -101,8 +100,7 @@ but [document each one](versioning.md#breaking-changes-before-100).
   system or the word size of the machine. If a test needs a platform feature, skip it elsewhere with
   `Assert.SkipUnless` and a reason.
 - **Wait for a condition, not for a length of time.** Give the wait a limit, so that a failure ends.
-- **Mark slow tests.** The contributor guide lists the
-  [marks](../CONTRIBUTING.md#run-the-fast-tests-while-you-work).
+- **Mark slow tests.** The contributor guide lists the [marks](../CONTRIBUTING.md#run-the-fast-tests-while-you-work).
 
 ### Name a test
 

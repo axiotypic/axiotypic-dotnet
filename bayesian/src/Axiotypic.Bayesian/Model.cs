@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Bayesian;
 
@@ -156,21 +158,24 @@ public sealed class CoefficientExpr
 public sealed class Normal : RealDistribution
 {
     private readonly Expr _mean;
-    private readonly Expr _sd;
+    private readonly Expr _standardDeviation;
 
     /// <summary>Specifies a fixed mean and positive standard deviation.</summary>
-    public Normal(double mean, double sd) : this(DistributionInputs.Constant(mean, nameof(mean)), DistributionInputs.Constant(sd, nameof(sd)))
+    public Normal(double mean, double standardDeviation)
+        : this(DistributionInputs.Constant(mean, nameof(mean)),
+            DistributionInputs.Constant(standardDeviation, nameof(standardDeviation)))
     {
     }
 
     /// <summary>Specifies a mean and standard deviation that can depend on other parameters.</summary>
-    public Normal(Expr mean, Expr sd) : base((nameof(mean), mean), (nameof(sd), sd))
+    public Normal(Expr mean, Expr standardDeviation)
+        : base((nameof(mean), mean), (nameof(standardDeviation), standardDeviation))
     {
         ArgumentNullException.ThrowIfNull(mean);
-        ArgumentNullException.ThrowIfNull(sd);
-        DistributionInputs.CheckPositive(sd, nameof(sd));
+        ArgumentNullException.ThrowIfNull(standardDeviation);
+        DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
         _mean = mean;
-        _sd = sd;
+        _standardDeviation = standardDeviation;
     }
 
     internal override string Name => "Normal";
@@ -192,9 +197,9 @@ public sealed class Normal : RealDistribution
 
     internal Expr LogTerms(Expr values)
     {
-        var z = (values - _mean) / _sd;
+        var z = (values - _mean) / _standardDeviation;
         // Halve before squaring, because a density that fits can have a square that overflows.
-        return ((-0.5 * z) * z) - Functions.Log(_sd) - (0.5 * Math.Log(2 * Math.PI));
+        return ((-0.5 * z) * z) - Functions.Log(_standardDeviation) - (0.5 * Math.Log(2 * Math.PI));
     }
 }
 
@@ -213,8 +218,18 @@ public sealed partial class Model
     private object _densityId = new();
     private readonly List<ObservedFactor> _observations = [];
 
-    /// <summary>Declares unconstrained real coordinates. Supply their log density explicitly.</summary>
-    public Expr Parameter(string name, Dimension? dimension = null) => Declare(name, dimension, ParameterTransform.Identity, default);
+    /// <summary>Declares real numbers without a prior.</summary>
+    /// <param name="name">The name of the parameter.</param>
+    /// <param name="dimension">The elements, or null for one value.</param>
+    /// <returns>The values.</returns>
+    /// <remarks>
+    /// Their prior density is flat unless you add one with <see cref="AddLogDensity"/>. <see cref="SamplePrior"/> cannot
+    /// draw from a model that has such a parameter. Use
+    /// <see cref="Parameter(string, RealDistribution, Dimension?)"/> to declare a parameter with a prior.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The name is blank or in use.</exception>
+    public Expr FreeParameter(string name, Dimension? dimension = null) =>
+        Declare(name, dimension, ParameterTransform.Identity, default);
 
     /// <summary>Declares independent values with any continuous prior.</summary>
     /// <param name="name">The name of the parameter.</param>
@@ -257,8 +272,17 @@ public sealed partial class Model
         _ => throw new InvalidOperationException("Unknown support."),
     };
 
-    /// <summary>Declares a Gaussian coefficient vector in schema order.</summary>
-    public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior)
+    /// <summary>Declares one coefficient for each column of a design, with any continuous prior.</summary>
+    /// <param name="name">The name of the coefficients.</param>
+    /// <param name="schema">The design. The coefficients have the order of its columns.</param>
+    /// <param name="prior">
+    /// The distribution. Each input is one value for all coefficients or one for each. Inputs pair with the columns by
+    /// position, even if they have names. A positive distribution, such as <see cref="LogNormal"/>, makes every
+    /// coefficient positive, and this includes the intercept.
+    /// </param>
+    /// <returns>The coefficients, on the scale of the prior.</returns>
+    /// <exception cref="ArgumentException">The name is blank or in use, or an input of the prior does not fit.</exception>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior)
     {
         ArgumentNullException.ThrowIfNull(schema);
         var values = DeclarePrior(name, prior, new Dimension("coefficient", schema.ColumnCount), schema);
@@ -271,16 +295,17 @@ public sealed partial class Model
     /// <see cref="LogNormal"/> value is more than 0, and a <see cref="Beta"/> value is more than 0 and less than 1.
     /// </remarks>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
-    public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed)
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed)
     {
-        ArgumentNullException.ThrowIfNull(likelihood);
-        likelihood.Validate(_owner, observed.Length, nameof(likelihood));
+        ArgumentNullException.ThrowIfNull(distribution);
+        distribution.Validate(_owner, observed.Length, nameof(distribution));
         var data = Expr.Constant(observed, nameof(observed));
-        likelihood.CheckObserved(data.Data!, nameof(observed));
-        var terms = likelihood.ObservedTerms(data);
+        distribution.CheckObserved(data.Data!, nameof(observed));
+        var terms = distribution.ObservedTerms(data);
         Reserve(name);
-        _outcomes.Add(new(name, observed.Length, likelihood.Mean, null, Distribution: likelihood));
-        _observations.Add(new(name, likelihood.Name, LikelihoodKind.Density, terms, data.Data!, null, Likelihood: likelihood));
+        _outcomes.Add(new(name, observed.Length, distribution.Mean, Distribution: distribution));
+        _observations.Add(new(name, distribution.Name, LikelihoodKind.Density, terms, data.Data!, null,
+            Continuous: distribution));
         AddFactor(Functions.Sum(terms));
     }
 
@@ -290,37 +315,48 @@ public sealed partial class Model
     /// A value is missing, not finite or out of range for a double, or the distribution cannot give it.
     /// </exception>
     [OverloadResolutionPriority(-1)]
-    public void Observe<T>(string name, RealDistribution likelihood, ReadOnlySpan<T> observed)
+    public void Observe<T>(string name, RealDistribution distribution, ReadOnlySpan<T> observed)
         where T : struct, INumberBase<T> =>
-        Observe(name, likelihood, NumericValues.ToDoubles(observed, nameof(observed)));
+        Observe(name, distribution, NumericValues.ToDoubles(observed, nameof(observed)));
 
-    /// <summary>Copies counts and adds their independent beta-binomial log likelihoods, with every constant.</summary>
+    /// <summary>Copies counts of successes and adds their independent log likelihoods, with every constant.</summary>
     /// <remarks>
-    /// One count is one observation whatever its number of trials. The same <paramref name="counts"/> in a binomial
-    /// regression give a model that <see cref="ModelComparison"/> can compare with this one.
+    /// One count is one observation whatever its number of trials. The same <paramref name="counts"/> with another
+    /// distribution, or in a binomial regression, give a model that <see cref="ModelComparison"/> can compare with this
+    /// one. A <see cref="Binomial"/> of the logit of a logistic regression gives the same density as the overload
+    /// that takes a <see cref="RegressionSpec"/>.
     /// </remarks>
-    public void Observe(string name, BetaBinomial likelihood, BinomialResponse counts)
+    /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
+    public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts)
     {
-        ArgumentNullException.ThrowIfNull(likelihood);
+        ArgumentNullException.ThrowIfNull(distribution);
         ArgumentNullException.ThrowIfNull(counts);
-        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
+        distribution.Validate(_owner, counts.Count, nameof(distribution));
         CheckComplete(counts);
-        var outcome = OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray());
-        AddCounts(likelihood, likelihood.LogTerms(counts), counts, outcome);
+        AddSuccesses(name, distribution, counts);
     }
 
-    /// <summary>Copies counts and adds their independent binomial log likelihoods, with every constant.</summary>
+    /// <summary>
+    /// Copies counts with no known upper limit and adds their independent log likelihoods, with every constant.
+    /// </summary>
     /// <remarks>
-    /// With the logit of a logistic regression this gives the same density as the overload that takes a
-    /// <see cref="RegressionSpec"/>. One count is one observation whatever its number of trials.
+    /// The same <paramref name="counts"/> with another distribution, or in a Poisson regression, give a model that
+    /// <see cref="ModelComparison"/> can compare with this one. A <see cref="Poisson"/> of the log mean of a
+    /// Poisson regression gives the same density as the overload that takes a <see cref="RegressionSpec"/>.
     /// </remarks>
-    public void Observe(string name, BinomialLikelihood likelihood, BinomialResponse counts)
+    /// <exception cref="ArgumentException">A count is missing.</exception>
+    public void Observe(string name, CountDistribution distribution, PoissonResponse counts)
     {
-        ArgumentNullException.ThrowIfNull(likelihood);
+        ArgumentNullException.ThrowIfNull(distribution);
         ArgumentNullException.ThrowIfNull(counts);
-        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
-        CheckComplete(counts);
-        AddBinomial(name, likelihood, counts);
+        distribution.Validate(_owner, counts.Count, nameof(distribution));
+        var missing = counts.Missing.IndexOf(true);
+        if (missing >= 0)
+        {
+            throw new ArgumentException($"Missing count at row {missing}.", nameof(counts));
+        }
+
+        AddCounts(name, distribution, counts);
     }
 
     private static void CheckComplete(BinomialResponse counts)
@@ -334,49 +370,33 @@ public sealed partial class Model
         }
     }
 
-    private void AddBinomial(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
-        AddCounts(likelihood, likelihood.LogTerms(counts), counts,
-            OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray()));
-
-    private void AddCounts(CountDistribution likelihood, Expr terms, BinomialResponse counts, OutcomeSpec outcome)
+    private void AddSuccesses(string name, SuccessDistribution distribution, BinomialResponse counts)
     {
-        Reserve(outcome.Name);
-        var hits = Array.ConvertAll(counts.Successes.ToArray(), x => (double)x);
-        _outcomes.Add(outcome);
-        _observations.Add(new(outcome.Name, likelihood.Name, LikelihoodKind.Probability, terms, hits, outcome.Trials));
+        var terms = distribution.LogTerms(counts);
+        SuccessOutcome(name, distribution, counts.Trials, useDrawStream: false);
+        AddProbabilities(name, distribution.Name, terms, counts.Successes, counts.Trials.ToArray());
+    }
+
+    private void AddCounts(string name, CountDistribution distribution, PoissonResponse counts)
+    {
+        var terms = distribution.LogTerms(counts);
+        CountOutcome(name, distribution, counts.Count, useDrawStream: false);
+        AddProbabilities(name, distribution.Name, terms, counts.Counts, null);
+    }
+
+    private void AddProbabilities(string name, string distribution, Expr terms, ReadOnlySpan<int> counts, int[]? trials)
+    {
+        var data = Array.ConvertAll(counts.ToArray(), x => (double)x);
+        _observations.Add(new(name, distribution, LikelihoodKind.Probability, terms, data, trials));
         AddFactor(Functions.Sum(terms));
     }
 
-    /// <summary>Adds a binomial or Poisson likelihood with its normalizing constants.</summary>
-    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients)
-        => ObserveCounts(name, spec, coefficients, null);
-
-    /// <summary>Adds a hierarchical likelihood. Supply a residual standard deviation for Gaussian observations.</summary>
-    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients,
-        ReadOnlySpan<GroupEffect> varying, Expr? standardDeviation = null)
-    {
-        ArgumentNullException.ThrowIfNull(spec);
-        if (varying.IsEmpty)
-        {
-            throw new ArgumentException("Supply the declared group effects.", nameof(varying));
-        }
-
-        ObserveRegression(name, spec, coefficients, standardDeviation, null, varying);
-    }
-
     private void ObserveCounts(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? additionalPredictor,
-        ReadOnlySpan<GroupEffect> varying = default)
+        ReadOnlySpan<GroupEffect> varying)
     {
-        ArgumentNullException.ThrowIfNull(spec);
-        ArgumentNullException.ThrowIfNull(coefficients);
         if (spec.Response is not (BinomialResponse or PoissonResponse))
         {
             throw new ArgumentException("Expected a binomial or Poisson response.", nameof(spec));
-        }
-
-        if (coefficients.Values.Owner != _owner)
-        {
-            throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
         }
 
         Functions.CheckMissing(spec.Missing, nameof(spec));
@@ -384,34 +404,42 @@ public sealed partial class Model
         var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
         if (spec.Response is PoissonResponse events)
         {
-            var y = new double[events.Count];
-            var factorials = new double[events.Count];
-            for (var i = 0; i < events.Count; i++)
-            {
-                y[i] = events.Counts[i];
-                factorials[i] = events.LogFactorial(i);
-            }
-
-            var terms = Expr.Constant(y) * eta - Functions.Exp(eta) - Expr.Constant(factorials);
-            Reserve(name);
-            _outcomes.Add(new(name, events.Count, Functions.Exp(eta), null));
-            _observations.Add(new(name, "Poisson", LikelihoodKind.Probability, terms, y, null));
-            AddFactor(Functions.Sum(terms));
+            AddCounts(name, new Poisson(Functions.Exp(eta)), events);
             return;
         }
 
-        AddBinomial(name, BinomialLikelihood.FromLogit(eta), (BinomialResponse)spec.Response);
+        AddSuccesses(name, new Binomial(Functions.Logistic(eta)), (BinomialResponse)spec.Response);
     }
 
-    /// <summary>Adds a regression likelihood with optional hand-built deviations. Only Gaussian data use a scale.</summary>
+    /// <summary>Adds the likelihood of a regression, with every constant.</summary>
+    /// <param name="name">The name of the observations.</param>
+    /// <param name="spec">The design, response, link and offset.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="standardDeviation">
+    /// The standard deviation of Gaussian observations, common to all rows or with one value per row. Omit it for counts.
+    /// </param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <param name="varying">
+    /// One group effect for each varying block of the specification, in the same order. Omit it if there are no blocks.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Gaussian observations have no standard deviation.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, a value is missing, or an argument does not fit the specification or this model.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
-        Expr? additionalPredictor = null) =>
-        ObserveRegression(name, spec, coefficients, standardDeviation, additionalPredictor, default);
-
-    private void ObserveRegression(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation,
-        Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying)
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(coefficients);
+        if (coefficients.Values.Owner != _owner)
+        {
+            throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
+        }
+
+        GroupEffect[] effects = [.. varying ?? []];
         if (spec.Response is not GaussianResponse response)
         {
             if (standardDeviation is not null)
@@ -419,41 +447,35 @@ public sealed partial class Model
                 throw new ArgumentException("Only Gaussian observations use a standard deviation.", nameof(standardDeviation));
             }
 
-            ObserveCounts(name, spec, coefficients, additionalPredictor, varying);
+            ObserveCounts(name, spec, coefficients, additionalPredictor, effects);
             return;
         }
 
         Functions.CheckMissing(spec.Missing, nameof(spec));
 
-        ArgumentNullException.ThrowIfNull(standardDeviation);
-        DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
-        var mean = spec.PredictMean(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
+        CheckScale(standardDeviation);
+        var mean = spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, effects, training: true);
 
         Observe(name, RegressionResponse(mean, standardDeviation, response.Count), response.Values);
     }
 
-    // Checks the inputs of a Gaussian regression here, so that an error names what the caller passed.
-    private Normal RegressionResponse(Expr mean, Expr standardDeviation, int rows)
+    private static void CheckScale([NotNull] Expr? standardDeviation)
     {
-        DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
-        DistributionInputs.Validate(_owner, rows, null, "coefficients", (nameof(mean), mean));
-        DistributionInputs.Validate(_owner, rows, null, nameof(standardDeviation), (nameof(mean), mean),
-            (nameof(standardDeviation), standardDeviation));
-        return new Normal(mean, standardDeviation);
-    }
-
-    /// <summary>Adds a Gaussian likelihood using a design and coefficients from the same schema.</summary>
-    public void Observe(string name, DesignMatrix design, CoefficientExpr coefficients,
-        ReadOnlySpan<double> observed, Expr standardDeviation)
-    {
-        ArgumentNullException.ThrowIfNull(design);
-        if (observed.Length != design.RowCount)
+        if (standardDeviation is null)
         {
-            throw new ArgumentException("Supply one observation per design row.", nameof(observed));
+            throw new ArgumentNullException(nameof(standardDeviation), "Supply a standard deviation for a Gaussian response.");
         }
 
         DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
-        Observe(name, RegressionResponse(Functions.Dot(design, coefficients), standardDeviation, design.RowCount), observed);
+    }
+
+    // Checks both inputs of a Gaussian regression here, so that an error names what the caller passed. The mean and the
+    // sign of the scale are checked already.
+    private Normal RegressionResponse(Expr mean, Expr standardDeviation, int rows)
+    {
+        DistributionInputs.Validate(_owner, rows, null, nameof(standardDeviation), (nameof(mean), mean),
+            (nameof(standardDeviation), standardDeviation));
+        return new Normal(mean, standardDeviation);
     }
 
     /// <summary>Adds one scalar log factor. Use <see cref="Functions.Sum"/> for vector contributions.</summary>

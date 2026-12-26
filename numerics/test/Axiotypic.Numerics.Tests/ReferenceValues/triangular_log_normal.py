@@ -6,6 +6,7 @@ stops if SciPy disagrees by more than SciPy's own rounding explains.
 """
 
 import json
+import math
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -51,6 +52,9 @@ POINTS = [
     (709.7, 0.01, LARGEST), (-744.4, 1e-3, 5e-324), (-600, 2.5, 1e-300), (600, 3, 1e300),
 ]  # fmt: skip
 
+# Amounts for the log density alone. At many of them the density is too small or too large for a double.
+WIDE = [SMALLEST, 1e-300, 1e-100, 1e-10, 0.5, 1, 40, 1e10, 1e30, 1e100, 1e300, LARGEST]
+
 # A mean and a standard deviation of the amount.
 MOMENTS = [
     (200, 50), (1e8, 1), (1e16, 1), (1, 1e-300), (1e250, 1e-50), (3, 3), (1, 7e7), (1, 2e8), (1e-250, 1e-90),
@@ -90,6 +94,17 @@ class Triangular:
             return 2 * (x - self.low) / (self.width * (self.mode - self.low))
         return 2 * (self.high - x) / (self.width * (self.high - self.mode))
 
+    def wide(self):
+        # The first double inside each limit, and one near the middle of each side.
+        low, mode, high = float(self.low), float(self.mode), float(self.high)
+        inside = [math.nextafter(low, math.inf), 0.5 * low + 0.5 * mode, mode]
+        inside += [0.5 * mode + 0.5 * high, math.nextafter(high, -math.inf)]
+        return [low, *inside, high]
+
+    def log_density(self, x):
+        density = self.density(x)
+        return log(density) if density else -mpf(inf)
+
     def quantile(self, p, upper):
         lower = 1 - mpf(p) if upper else mpf(p)
         if lower * self.width <= self.mode - self.low:
@@ -122,6 +137,13 @@ class LogNormal:
         z = (log(x) - self.mu) / self.sigma
         return exp(-z * z / 2) / (x * self.sigma * sqrt(2 * pi))
 
+    def log_density(self, x):
+        z = (log(x) - self.mu) / self.sigma
+        return -z * z / 2 - log(x) - log(self.sigma) - log(2 * pi) / 2
+
+    def wide(self):
+        return WIDE
+
     def quantile(self, p, upper):
         z = NORMAL_QUANTILES[p]
         return exp(self.mu + self.sigma * (z if upper else -z))
@@ -150,6 +172,11 @@ def number(value):
     return None if value > LARGEST else float(value)
 
 
+def logarithm(value):
+    """The nearest double, or None for minus infinity, which is the logarithm of zero."""
+    return None if value < -LARGEST else float(value)
+
+
 class Agreement:
     """Compares values with SciPy's, and keeps the largest difference."""
 
@@ -165,6 +192,13 @@ class Agreement:
         if ours != 0:
             self.largest = max(self.largest, float(difference / abs(ours)))
 
+    def check_log(self, ours, theirs, tolerance, what):
+        # An absolute difference in a logarithm is a relative one in the density.
+        difference = abs(ours - mpf(float(theirs)))
+        if not difference <= tolerance * max(1, abs(ours)):
+            raise ValueError(f"{what}: {float(ours)!r}, but SciPy gives {theirs!r}, allowing {float(tolerance):.3g}")
+        self.count += 1
+
 
 def entry(name, distribution, agreement):
     values = []
@@ -179,6 +213,7 @@ def entry(name, distribution, agreement):
             exact = mpf(argument)
             lower, upper_tail = distribution.tails(exact)
             density = distribution.density(exact)
+            log_density = distribution.log_density(exact)
             values.append(
                 {
                     "probability": p,
@@ -186,6 +221,7 @@ def entry(name, distribution, agreement):
                     "quantile": quantile,
                     "argument": argument,
                     "density": number(density),
+                    "logDensity": logarithm(log_density),
                     "lowerTail": float(lower),
                     "upperTail": float(upper_tail),
                 }
@@ -201,6 +237,9 @@ def entry(name, distribution, agreement):
                 agreement.check(lower, distribution.scipy.cdf(argument), tolerance, f"{what}, lower")
                 agreement.check(upper_tail, distribution.scipy.sf(argument), tolerance, f"{what}, upper")
                 agreement.check(density, distribution.scipy.pdf(argument), tolerance, f"{what}, density")
+                if density:
+                    theirs = distribution.scipy.logpdf(argument)
+                    agreement.check_log(log_density, theirs, tolerance, f"{what}, log density")
                 theirs = distribution.scipy.isf(p) if upper else distribution.scipy.ppf(p)
                 # An error in the probability moves the quantile by the inverse of the density.
                 moved = p * tolerance / density if density else mpf(inf)
@@ -212,6 +251,9 @@ def entry(name, distribution, agreement):
         "variance": number(distribution.variance),
         "standardDeviation": number(sqrt(distribution.variance)),
         "values": values,
+        "logDensities": [
+            {"argument": x, "logDensity": logarithm(distribution.log_density(mpf(x)))} for x in distribution.wide()
+        ],
     }
 
 
@@ -226,6 +268,7 @@ def point(log_mean, log_deviation, amount):
         "logStandardDeviation": log_deviation,
         "argument": float(amount),
         "density": number(distribution.density(mpf(amount))),
+        "logDensity": logarithm(distribution.log_density(mpf(amount))),
         "lowerTail": float(lower),
         "upperTail": float(upper),
     }

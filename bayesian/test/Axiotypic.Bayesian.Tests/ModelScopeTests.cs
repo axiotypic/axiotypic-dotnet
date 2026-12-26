@@ -18,12 +18,11 @@ public sealed class ModelScopeTests
     private static readonly Dictionary<string, string> s_left = new(StringComparer.Ordinal)
     {
         ["get_Root()"] = "A scope is already a place in the model.",
-        ["Observe(String, RegressionSpec, CoefficientExpr)"] = "The overload with optional arguments accepts the same call.",
         ["Compile()"] = "It uses the whole model.",
         ["Sample(NutsOptions, IReadOnlyList<Double[]>, CancellationToken)"] = "It uses the whole model.",
         ["SamplePrior(Int32, UInt64, CancellationToken)"] = "It uses the whole model.",
-        ["Predict(ParameterDraws, CancellationToken)"] = "It uses the whole model.",
-        ["PredictWithNewGroups(ParameterDraws, UInt64, CancellationToken)"] = "It uses the whole model.",
+        ["PredictExpected(ParameterDraws, CancellationToken)"] = "It uses the whole model.",
+        ["PredictExpectedWithNewGroups(ParameterDraws, UInt64, CancellationToken)"] = "It uses the whole model.",
         ["PredictGaussianProcess(String, ParameterDraws, ReadOnlySpan<Double>, Expr, Nullable<UInt64>, CancellationToken)"] =
             "It uses the draws of the whole model.",
         ["PredictGaussianProcess`1(String, ParameterDraws, ReadOnlySpan<T>, Expr, Nullable<UInt64>, CancellationToken)"] =
@@ -62,7 +61,7 @@ public sealed class ModelScopeTests
         Component(model.Scope("first"), [0.2, 0.4]);
         Component(model.Scope("second"), [-1.5, -1.1, -0.9]);
         var fit = model.Sample(s_settings, cancellationToken: token);
-        var means = model.Predict(fit, token);
+        var means = model.PredictExpected(fit, token);
         var simulated = model.Simulate(fit, 3, token);
         Assert.Equal(["first.y", "first.next", "second.y", "second.next"], simulated.Variables.Select(v => v.Name));
         foreach (var name in new[] { "first", "second" })
@@ -80,20 +79,26 @@ public sealed class ModelScopeTests
         var scope = new Model().Scope("a").Scope("b");
         var error = Assert.Throws<ArgumentException>("name", () => scope.Outcome("x.y", new Normal(0, 1), 1));
         Assert.Contains("'a.b.x.y'", error.Message, StringComparison.Ordinal);
-        error = Assert.Throws<ArgumentException>("name", () => scope.Parameter("x\ny"));
+        error = Assert.Throws<ArgumentException>("name", () => scope.FreeParameter("x\ny"));
         Assert.Contains("'a.b.x?y'", error.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>("name", () => scope.GaussianProcess(" ", [0d], 1, 1));
         Assert.Throws<ArgumentException>("segment", () => scope.Scope("x.y"));
     }
 
-    // The overload with a prior also accepts these calls, so a lower priority would stop the first from compiling and
-    // would make the second throw.
     [Fact]
-    public void AModelTakesAnArgumentWithoutATypeForADimension()
+    public void APredictionInAScopeDoesNotChangeTheDensity()
     {
         var model = new Model();
-        Assert.Equal(2, model.Parameter("sites", new("site", 2)).Length);
-        Assert.Equal(1, model.Parameter("one", null).Length);
+        var scope = model.Scope("part");
+        var mean = scope.Parameter("mean", new Normal(0, 1));
+        scope.Observe("y", new Normal(mean, 0.5), [0.2, 0.4]);
+        double[] point = [0.3];
+        var before = new double[1];
+        var after = new double[1];
+        var density = model.Compile().Evaluate(point, before);
+        scope.Outcome("next", new Normal(mean, 0.5), 2);
+        Assert.Equal(density, model.Compile().Evaluate(point, after));
+        Assert.Equal(before, after);
     }
 
     // Every argument differs from its default, so that a scope cannot drop or swap one without a different result.
@@ -124,7 +129,7 @@ public sealed class ModelScopeTests
         var again = actual.Sample(settings, cancellationToken: token);
         foreach (var (left, right) in new[]
         {
-            (expected.Predict(fit, token), actual.Predict(again, token)),
+            (expected.PredictExpected(fit, token), actual.PredictExpected(again, token)),
             (expected.Simulate(fit, 5, token), actual.Simulate(again, 5, token)),
         })
         {
@@ -157,15 +162,16 @@ public sealed class ModelScopeTests
 
     private static void Declare(Model at, string p)
     {
-        var free = at.Parameter(p + "free");
-        var several = at.Parameter(p + "several", new Dimension("site", 2));
+        var free = at.FreeParameter(p + "free");
+        var several = at.FreeParameter(p + "several", new Dimension("site", 2));
         at.AddLogDensity((-0.5 * free * free) - Functions.Sum(several * several));
         var beta = at.Coefficients(p + "beta", s_design.Schema, new Normal(0, 1));
-        at.Observe(p + "design", s_design, beta, [1, 2, 3], 1.5);
         at.Outcome(p + "values", new HalfNormal(Functions.Exp(free)), 2);
         at.Outcome(p + "clumped", new BetaBinomial(Functions.Exp(free), 2), [7, 9]);
-        at.Outcome(p + "counts", BinomialLikelihood.FromLogit(free), [7, 9]);
-        at.Outcome(p + "rows", s_gaussian, s_design, beta, Offset.Fixed([3d, 2, 1]), standardDeviation: 0.7);
+        at.Outcome(p + "counts", new Binomial(Functions.Logistic(free)), [7, 9]);
+        at.Outcome(p + "events", new Poisson(Functions.Exp(free)), 3);
+        at.Outcome(p + "rows", s_gaussian, s_design, beta, Offset.Fixed([3d, 2, 1]), standardDeviation: 0.7,
+            additionalPredictor: free);
         var u = at.GroupEffects(p + "u", s_mixed.Varying[0], s_spreads);
         at.Outcome(p + "mixed", s_mixed, s_design, beta, varying: [u], trials: [4, 5, 6]);
         var curve = at.GaussianProcess(p + "curve", [0, 1, 1.5], 0.8, 1.2, GaussianProcessKernel.Matern32, 1e-3);
@@ -179,15 +185,16 @@ public sealed class ModelScopeTests
 
     private static void Declare(ModelScope at)
     {
-        var free = at.Parameter("free");
-        var several = at.Parameter("several", new Dimension("site", 2));
+        var free = at.FreeParameter("free");
+        var several = at.FreeParameter("several", new Dimension("site", 2));
         at.AddLogDensity((-0.5 * free * free) - Functions.Sum(several * several));
         var beta = at.Coefficients("beta", s_design.Schema, new Normal(0, 1));
-        at.Observe("design", s_design, beta, [1, 2, 3], 1.5);
         at.Outcome("values", new HalfNormal(Functions.Exp(free)), 2);
         at.Outcome("clumped", new BetaBinomial(Functions.Exp(free), 2), [7, 9]);
-        at.Outcome("counts", BinomialLikelihood.FromLogit(free), [7, 9]);
-        at.Outcome("rows", s_gaussian, s_design, beta, Offset.Fixed([3d, 2, 1]), standardDeviation: 0.7);
+        at.Outcome("counts", new Binomial(Functions.Logistic(free)), [7, 9]);
+        at.Outcome("events", new Poisson(Functions.Exp(free)), 3);
+        at.Outcome("rows", s_gaussian, s_design, beta, Offset.Fixed([3d, 2, 1]), standardDeviation: 0.7,
+            additionalPredictor: free);
         var u = at.GroupEffects("u", s_mixed.Varying[0], s_spreads);
         at.Outcome("mixed", s_mixed, s_design, beta, varying: [u], trials: [4, 5, 6]);
         var curve = at.GaussianProcess("curve", [0, 1, 1.5], 0.8, 1.2, GaussianProcessKernel.Matern32, 1e-3);

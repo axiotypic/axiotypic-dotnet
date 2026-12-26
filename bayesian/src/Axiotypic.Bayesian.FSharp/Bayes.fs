@@ -48,24 +48,24 @@ module ModelProgram =
 
     let scope name (program: Step<'T>) = Step(fun context -> program.Run(context.Scope(name)))
 
-    let parameter name (prior: RealDistribution) = Step(fun context -> context.Parameter(name, prior))
+    let parameter name prior = Step(fun context -> context.Parameter(name, prior))
     let parameterOn name dimension prior = Step(fun context -> context.Parameter(name, prior, dimension))
     let parameterBy name groups prior = Step(fun context -> context.Parameter(name, prior, Dimension.ForGroups(groups)))
     let deterministic name value = Step(fun context -> context.Deterministic(name, value))
 
-    let observeValues name (likelihood: RealDistribution) (observed: float array) =
+    let observeValues name (distribution: RealDistribution) (observed: float array) =
         let data = Array.copy observed
-        Step(fun context -> context.Observe(name, likelihood, ReadOnlySpan<float>(data)))
+        Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<float>(data)))
 
-    let observeNumeric name (likelihood: RealDistribution) (observed: 'T array) =
+    let observeNumeric name (distribution: RealDistribution) (observed: 'T array) =
         let data = Array.copy observed
-        Step(fun context -> context.Observe<'T>(name, likelihood, ReadOnlySpan<'T>(data)))
+        Step(fun context -> context.Observe<'T>(name, distribution, ReadOnlySpan<'T>(data)))
 
-    let observeBetaBinomial name (likelihood: BetaBinomial) (counts: BinomialResponse) =
-        Step(fun context -> context.Observe(name, likelihood, counts))
+    let observeSuccesses name (distribution: SuccessDistribution) (counts: BinomialResponse) =
+        Step(fun context -> context.Observe(name, distribution, counts))
 
-    let observeBinomial name (likelihood: BinomialLikelihood) (counts: BinomialResponse) =
-        Step(fun context -> context.Observe(name, likelihood, counts))
+    let observeCounts name (distribution: CountDistribution) (counts: PoissonResponse) =
+        Step(fun context -> context.Observe(name, distribution, counts))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
     let designColumn design column = Functions.DesignColumn(design, column)
@@ -86,9 +86,8 @@ module ModelProgram =
 
     let observeMixed name spec beta (varying: GroupEffect array) =
         let effects = Array.copy varying
-        Step(fun context -> context.Observe(name, spec, beta, varying = ReadOnlySpan<GroupEffect>(effects)))
+        Step(fun context -> context.Observe(name, spec, beta, varying = effects))
 
     let observeGaussianMixed name spec beta sd (varying: GroupEffect array) =
         let effects = Array.copy varying
-        Step(fun context ->
-            context.Observe(name, spec, beta, varying = ReadOnlySpan<GroupEffect>(effects), standardDeviation = sd))
+        Step(fun context -> context.Observe(name, spec, beta, varying = effects, standardDeviation = sd))

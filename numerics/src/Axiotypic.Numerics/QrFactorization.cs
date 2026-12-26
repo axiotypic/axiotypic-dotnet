@@ -316,7 +316,7 @@ public sealed class QrFactorization
         // can overflow even when the final diagonal itself fits. Choose the sign to avoid cancellation.
         var exponent = Math.ILogB(VectorKernels.MaxAbs(x));
         Scale(x, -exponent);
-        var beta = -Math.CopySign(Math.Sqrt(TensorPrimitives.Dot<double>(x, x)), x[0]);
+        var beta = -Math.CopySign(Math.Sqrt(CompensatedLanes.Dot(x, x)), x[0]);
         var tau = 1 - x[0] / beta;
         TensorPrimitives.Divide<double>(x[1..], x[0] - beta, x[1..]);
         x[0] = DenseMatrix.CheckResult(Math.ScaleB(beta, exponent));
@@ -338,7 +338,7 @@ public sealed class QrFactorization
             Scale(x, -exponent);
         }
 
-        var projection = tau * (x[0] + TensorPrimitives.Dot(tail, x[1..]));
+        var projection = tau * (x[0] + CompensatedLanes.Dot(tail, x[1..]));
         if (maximum > 1e280)
         {
             // Scaling the entire vector down could erase small, unrelated coordinates.
@@ -348,13 +348,14 @@ public sealed class QrFactorization
             {
                 // ||tail|| <= 1 and tau <= 2, so 20 bits suffice even for int.MaxValue entries.
                 multiplier = 1 << 20;
-                projection = x[0] / multiplier;
+                var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+                sum.Add(x[0] / multiplier);
                 for (var i = 0; i < tail.Length; i++)
                 {
-                    projection = Math.FusedMultiplyAdd(tail[i], x[i + 1] / multiplier, projection);
+                    sum.Add(tail[i] * (x[i + 1] / multiplier));
                 }
 
-                projection *= tau;
+                projection = tau * sum.GetSum();
             }
 
             x[0] = DenseMatrix.CheckResult(Math.FusedMultiplyAdd(-multiplier, projection, x[0]));

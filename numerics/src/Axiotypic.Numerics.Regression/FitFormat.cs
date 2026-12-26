@@ -6,6 +6,7 @@ using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;
 

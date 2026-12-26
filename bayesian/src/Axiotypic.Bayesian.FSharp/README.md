@@ -1,8 +1,7 @@
 # Axiotypic.Bayesian.FSharp
 
-Use `bayes` to compose reusable F# model fragments over the
-[Bayesian graph](../Axiotypic.Bayesian/README.md). Reference this project from source.
-Packaging remains disabled. The core has no dependency on F#.
+Use `bayes` to compose reusable F# model fragments over the [Bayesian graph](../Axiotypic.Bayesian/README.md). Reference
+this project from source. Packaging remains disabled. The core has no dependency on F#.
 
 ```fsharp
 open Axiotypic.Bayesian
@@ -27,15 +26,14 @@ let posterior = model.Sample(NutsOptions(42UL))
 let means = posterior["sensor.mu"].Draws()
 ```
 
-A `Step<'T>` runs in a `ModelScope`. Each `build` creates a fresh model. Bind once with
-`let!` to share a parameter. Run the same step under different scopes to declare
-independent parameters with qualified names. Use `return!` to delegate to another
-component and `do!` to register a likelihood. A construction-time `if` can control an
-optional declaration. Symbolic expressions belong to one graph.
+A `Step<'T>` runs in a `ModelScope`. Each `build` creates a fresh model. Bind once with `let!` to share a parameter. Run
+the same step under different scopes to declare independent parameters with qualified names. Use `return!` to delegate
+to another component and `do!` to register a likelihood. A construction-time `if` can control an optional declaration.
+Symbolic expressions belong to one graph.
 
-`observeValues` copies the input array when the step is created. Inside a delayed
-`bayes` body this happens at build time. Copy mutable data before creating the program
-if subsequent builds should see the same values. Sampling is always explicit.
+A function that takes an array, such as `observeValues` or `outcomeSuccesses`, copies it when the step is created.
+Inside a delayed `bayes` body this happens at build time. Copy mutable data before creating the program if subsequent
+builds should see the same values. Sampling is always explicit.
 
 `observeValues` takes any continuous distribution and an array of floats. Each value must be one that the distribution can
 give. For example, a `Beta` value is more than 0 and less than 1. See the
@@ -73,7 +71,8 @@ shows the group keys. See
 [Name the elements in a summary](../Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary).
 
 - If an input has the same element names as the new parameter in another order, building the model throws an
-  `ArgumentException`. Group keys count as names. To change the order, use `Functions.Gather`. See
+  `ArgumentException`. Group keys count as names. To change the order, use `Functions.Gather`. `coefficients` pairs
+  inputs with the columns by position and compares no names. See
   [Pair the inputs of a distribution](../Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution).
 - Give the type of an argument that you pass on to a distribution, as in `let spread (scale: float) = ...`. `HalfNormal`
   takes a float or an `Expr`, and F# cannot choose between them without the type (FS0041).
@@ -84,7 +83,7 @@ shows the group keys. See
 ## Log-normal and beta priors
 
 `LogNormal` takes the mean and standard deviation of the logarithm. `Beta` takes the shapes α and β. In this example
-`observeBetaBinomial` fits counts of successes that vary more than a binomial allows.
+`observeSuccesses` fits counts of successes that vary more than a binomial allows.
 
 ```fsharp
 open Axiotypic.Modeling
@@ -93,7 +92,7 @@ let passes (counts: BinomialResponse) =
     bayes {
         let! rate = parameter "rate" (Beta(2., 2.))
         let! size = parameter "size" (LogNormal(1., 1.))
-        do! observeBetaBinomial "passes" (BetaBinomial(rate * size, (Expr.FromDouble 1. - rate) * size)) counts
+        do! observeSuccesses "passes" (BetaBinomial(rate * size, (1. - rate) * size)) counts
     }
 ```
 
@@ -103,20 +102,43 @@ See the core README for the
 
 ## Binomial counts with any probability
 
-`observe` takes the probability of a count from a regression specification. `observeBinomial` takes it from any
-expression. Pass the log odds if you have them, because they stay accurate near 0 and 1.
+`observe` takes the probability of a success from a regression specification. `observeSuccesses` with a `Binomial` takes
+it from any expression. If you have the log odds, pass `Functions.Logistic` of them, because they stay accurate near 0
+and 1.
 
 ```fsharp
 let cures (doses: Expr) (counts: BinomialResponse) =
     bayes {
         let! middle = parameter "middle" (Normal(2., 1.))
         let! slope = parameter "slope" (LogNormal(0., 0.5))
-        do! observeBinomial "cured" (BinomialLikelihood.FromLogit(slope * (doses - middle))) counts
+        do! observeSuccesses "cured" (Binomial(Functions.Logistic(slope * (doses - middle)))) counts
     }
 ```
 
-Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
-[limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+The core README explains the [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+
+The [formula factories](../../../numerics/src/Axiotypic.Modeling/README.md) `Formula` and `SeriesFormula` also have a
+`Binomial` and a `Poisson`, which make a response from counts. F# uses the ones that you open last:
+
+- If you open the factory last, write `new Binomial(p)` or `new Poisson(rate)` for the distribution.
+- If you open `Axiotypic.Bayesian` last, write `SeriesFormula.Binomial(successes, trials)` or
+  `SeriesFormula.Poisson(counts)` for the response.
+
+## Counts with any rate
+
+`observeCounts` fits counts that have no known upper limit. The expected number of a row is any expression. If you
+have its logarithm, pass `Functions.Exp` of it.
+
+```fsharp
+let detections (strength: Expr) (counts: PoissonResponse) =
+    bayes {
+        let! background = parameter "background" (HalfNormal 5.)
+        let! gain = parameter "gain" (HalfNormal 5.)
+        do! observeCounts "events" (Poisson(background + gain * strength)) counts
+    }
+```
+
+The core README explains [rates of 0 and below](../Axiotypic.Bayesian/README.md#fit-counts-with-any-rate).
 
 ## Smooth curves
 
@@ -170,9 +192,8 @@ name the type `RealDistribution array`, as above. An array written inside a call
 `Diagonal` takes the priors as separate arguments, as in `GaussianGroupPrior.Diagonal(HalfNormal 1., HalfNormal 0.5)`.
 
 For Gaussian responses bind an observation scale with `parameter` and call
-`observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution,
-use a population-only specification and `observeWithEffects` or
-`observeGaussianWithEffects`. The core adds any fixed offset once.
+`observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution, use a population-only specification
+and `observeWithEffects` or `observeGaussianWithEffects`. The core adds any fixed offset once.
 
 ## Predictions and custom densities
 
@@ -197,9 +218,33 @@ let sensors =
 let north = sensors.Simulate(sensors.Sample(NutsOptions(1UL)), 2UL).["north.next"].Summary()
 ```
 
-For new rows of a regression, use `outcome`, `outcomeGaussian`, `outcomeMixed` or `outcomeGaussianMixed`. For groups that
-the data do not have, use `outcomeWithNewGroups` or `outcomeGaussianWithNewGroups`. Put the design
-of the rows, their trials and their offset in a `PredictionRows`, such as `PredictionRows(rows, trials = [| 20 |])`.
+`outcomeSuccesses` predicts successes and takes the trials of each new row. `outcomeCounts` predicts counts with no known
+upper limit and takes the number of rows.
+
+For new rows of a regression, use `outcome`. A `PredictionRows` holds the design of the rows and what else they need:
+
+| Argument | When to give it |
+| --- | --- |
+| `trials` | Binomial data |
+| `offset` | The training data have an offset |
+| `standardDeviation` | Gaussian data |
+| `additionalPredictor` | Your own deviations, to add to the linear predictor |
+| `varying` | The specification has varying blocks. Map each fitted effect to the new rows with `ForRows` |
+
+```fsharp
+open Axiotypic.Modeling
+
+let forecast (spec: RegressionSpec) (rows: DesignMatrix) =
+    bayes {
+        let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
+        let! sd = parameter "sd" (HalfNormal 1.)
+        do! observeGaussian "y" spec beta sd
+        do! outcome "next" spec (PredictionRows(rows, standardDeviation = sd)) beta
+    }
+```
+
+For groups that the data do not have, use `outcomeWithNewGroups`. It takes the effects as its last argument. Map them with
+`ForPrediction`.
 
 If no distribution fits, declare a value with `freeParameter` and add its log density yourself.
 
@@ -214,7 +259,9 @@ let custom =
     |> build
 ```
 
-Such a model can be fitted but cannot draw from its prior. `gaussianProcess` and `observeGaussianProcess` declare
+Such a model can be fitted but cannot draw from its prior.
+
+`gaussianProcess` and `observeGaussianProcess` declare
 [exact Gaussian processes](../Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes) in a program. Both take a
 `CurvePrior`, as an [approximate curve](#smooth-curves) does. It can also hold a mean, a kernel and jitter. A latent curve
 has a mean of zero, so `gaussianProcess` refuses a mean.
@@ -231,15 +278,10 @@ let trend (days: float array) (levels: float array) =
     }
 ```
 
-See the [full school example](../../../docs/bayesian-fsharp-api.md),
-public signatures of [models](Bayes.fsi), [curves](Curves.fsi) and [predictions](Predictions.fsi), and
+See the [full school example](../../../docs/bayesian-fsharp-api.md), public signatures of [models](Bayes.fsi),
+[curves](Curves.fsi) and [predictions](Predictions.fsi), and
 [executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs).
 Use `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.
-
-If you call `ModelScope.Parameter` or `Model.Parameter` yourself, give the type of a prior that you pass on, as in
-`let spread (scope: ModelScope) (prior: RealDistribution) = scope.Parameter("spread", prior)`. Without the type, F# takes
-the argument for a `Dimension`, and the caller gets error FS0193. With the preview version of the F# language,
-`ModelScope.Parameter` does not need the type, but `Model.Parameter` does. The function `parameter` never needs it.
 
 ## Check the sampler
 
@@ -259,6 +301,8 @@ The core README says
 F# saves and loads draws with the same members as C#, and each language can read the files of the other:
 
 ```fsharp
+open System.IO
+
 let save (path: string) (draws: ParameterDraws) =
     use file = File.Create path
     draws.Save file
@@ -284,6 +328,8 @@ Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to
 with the reloaded draws. It must match the file:
 
 ```fsharp
+open System
+
 let predict (build: unit -> Model) (loaded: Posterior) =
     let model = build ()
     model.PredictGaussianProcess("y", loaded, ReadOnlySpan [| 0.25; 3. |], seed = Nullable 5UL)

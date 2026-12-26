@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
@@ -12,7 +13,7 @@ namespace Axiotypic.Bayesian;
 // that curve and evaluates the joint density of the observed residual vector.
 internal sealed class GaussianProcessNode(string name, double[] inputs, GaussianProcessKernel kernel, double jitter, bool latent)
 {
-    internal bool Repeated { get; } = !latent && inputs.Distinct().Count() != inputs.Length;
+    internal bool Repeated { get; } = !latent && CurveInputs.HasRepeats(inputs);
     internal double[] Inputs => inputs;
     internal GaussianProcessKernel Kernel => kernel;
     internal double Jitter => jitter;

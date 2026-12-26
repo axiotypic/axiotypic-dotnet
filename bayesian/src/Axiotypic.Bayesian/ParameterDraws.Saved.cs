@@ -25,12 +25,12 @@ public closed partial class ParameterDraws
 
     /// <summary>Gets what a saved file keeps from the training rows.</summary>
     /// <remarks>
-    /// This is <see cref="SavedTrainingData.Derived"/> if the draws include a latent curve or a log likelihood, which has
-    /// a value for each training row, and <see cref="SavedTrainingData.None"/> otherwise. A curve counts under any name if you
-    /// record its <c>Values</c>. A curve from <c>At</c> does not count, and neither does a calculation of your own with a
-    /// value for each row, such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not
-    /// anonymous. Group keys can be names, and a group effect describes one group. An imported variable always counts as
-    /// <see cref="SavedTrainingData.Derived"/>, because its file does not say what it is.
+    /// This is <see cref="SavedTrainingData.Derived"/> for a latent curve, a log likelihood by row or group, or an
+    /// imported variable, and <see cref="SavedTrainingData.None"/> otherwise. Imported variables count because their
+    /// file does not say what they represent. A curve counts under any name if you record its <c>Values</c>.
+    /// A curve from <c>At</c> does not count, and neither does a calculation of your own with a value for each row,
+    /// such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not anonymous. Group keys
+    /// can be names, and a group effect describes one group.
     /// </remarks>
     public SavedTrainingData TrainingData => this is Posterior { LogLikelihoods.Count: > 0 } ||
         Variables.Any(variable => variable.IsImported || variable.Dimension is { HasTrainingRows: true })
@@ -68,7 +68,7 @@ public closed partial class ParameterDraws
 }
 
 /// <summary>The checked parts of a file that every kind of draws has.</summary>
-internal sealed record SavedDraws(ulong Seed, PosteriorVariable[] Variables, ParameterBlock[] Parameters, int MoveCount,
+internal sealed record SavedDraws(ulong Seed, VariableDraws[] Variables, ParameterBlock[] Parameters, int MoveCount,
     SamplerDiagnostics? Sampler = null, ImportanceWeights? Importance = null, ParticleLineage? Lineage = null,
     int[]? RowIds = null, ImportedRun? Import = null, bool SeparateChains = false);
 
@@ -97,10 +97,10 @@ public sealed partial class ResampledPosterior
     }
 }
 
-public sealed partial class PosteriorVariable
+public sealed partial class VariableDraws
 {
     /// <summary>Restores a variable from arrays in [chain, draw, element] order.</summary>
-    internal PosteriorVariable(int chains, int draws, ParameterBlock block, bool derived, ReadOnlySpan<double> values,
+    internal VariableDraws(int chains, int draws, ParameterBlock block, bool derived, ReadOnlySpan<double> values,
         ReadOnlySpan<double> coordinates)
         : this(draws, block, derived, Split(values, chains),
             block.Transform == ParameterTransform.Identity ? null : Split(coordinates, chains))
@@ -108,7 +108,7 @@ public sealed partial class PosteriorVariable
     }
 
     /// <summary>Restores a variable from one array in [draw, element] order for each chain, and keeps the arrays.</summary>
-    internal PosteriorVariable(int draws, ParameterBlock block, bool derived, double[][] values, double[][]? coordinates)
+    internal VariableDraws(int draws, ParameterBlock block, bool derived, double[][] values, double[][]? coordinates)
     {
         Name = block.Name;
         Length = block.Length;

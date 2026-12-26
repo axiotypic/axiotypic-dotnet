@@ -15,6 +15,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axiotypic.Bayesian;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
@@ -73,7 +74,7 @@ static Model Mixed()
     var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
     var scale = model.Parameter("scale", new HalfNormal(1));
     model.Parameter("rate", new Beta(2, 3), new Dimension("site", ["Leeds", "Köln"]));
-    model.Observe("y", design, beta, [0.5, 1.5, 1.0], scale);
+    model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.5, 1.5, 1.0]), Link.Identity), beta, scale);
     model.Deterministic("double", 2 * beta.Values);
     return model;
 }

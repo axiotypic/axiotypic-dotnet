@@ -45,10 +45,9 @@ public sealed class NaValueJsonConverter<T> : JsonConverter<NaValue<T>>
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        // A source-generated context does not look inside this converter, so it can lack T. This library's own context
-        // has the common types. For any other type, the options say what is missing.
+        // A source-generated context may know NaValue<T> without knowing T.
         return options.TryGetTypeInfo<T>(out var typeInfo)
             ? typeInfo
-            : (JsonTypeInfo<T>?)CoreJsonContext.Default.GetTypeInfo(typeof(T)) ?? options.GetTypeInfo<T>();
+            : CoreJsonContext.GetFallback(options).GetTypeInfo<T>();
     }
 }

@@ -8,6 +8,7 @@ For time buckets such as monthly means, see the [time-series resampler](src/Axio
 
 ```csharp
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
 var interval = Bootstrap.ConfidenceInterval(
@@ -24,10 +25,9 @@ uniformly with replacement. Use independent observations as the units of resampl
 data, a single observation can be a pair. `Bootstrap.Mean` returns just the means.
 `Replicates` returns a new array in draw order. Zero iterations return an empty array.
 
-`ConfidenceInterval` requires at least two replicates. It reports the original statistic, the sample
-standard deviation of the replicates, limits, confidence level, alternative, method and iteration count.
-The level must be strictly between zero and one and defaults to 0.95. All methods interpolate
-quantiles linearly.
+`ConfidenceInterval` requires at least two replicates. It reports the original statistic, the sample standard deviation
+of the replicates, limits, confidence level, alternative, method and iteration count. The level must be strictly between
+zero and one and defaults to 0.95. All methods interpolate quantiles linearly.
 
 | `BootstrapIntervalMethod` | How the limits are obtained |
 | --- | --- |
@@ -49,11 +49,10 @@ var bound = Bootstrap.ConfidenceInterval(
 For BCa, a replicate ties with the observed statistic only if the two are exactly equal. Rounding can break such ties, so
 a change of units can move the limits. The move is usually much smaller than the change from another seed.
 
-BCa requires at least two observations and a statistic defined on samples one element shorter.
-Constant or nonfinite jackknife estimates, an extreme rank of zero or one, or a singular
-adjustment give NaN limits. The bootstrap standard error is still available. For a constant statistic the
-two-sided percentile and basic methods both return a point interval. To compare interval
-methods on identical resamples, pass a fresh generator with the same seed and stream to
+BCa requires at least two observations and a statistic defined on samples one element shorter. Constant or nonfinite
+jackknife estimates, an extreme rank of zero or one, or a singular adjustment give NaN limits. The bootstrap standard
+error is still available. For a constant statistic the two-sided percentile and basic methods both return a point
+interval. To compare interval methods on identical resamples, pass a fresh generator with the same seed and stream to
 each call. Passing the same instance continues the stream.
 
 When estimates are already available, reuse them without drawing a new sample. For example,
@@ -72,6 +71,9 @@ use this API for each coefficient or contrast.
 ## Jackknife estimates
 
 ```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
 double[] sample = [2, 2, 1, 5, 3, 8, 1, 2];
 var variance = Jackknife.Estimate(sample, x => SpanPrimitives.PopulationVariance(x));
 // Estimate 5. The bias-corrected estimate is 40 / 7.
@@ -87,6 +89,9 @@ Deleting one observation can give a misleadingly small change for statistics suc
 ## Permutation tests
 
 ```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
 double[] x = [4, 9, 1, 5];
 double[] y = [2, 2, 1, 3];
 static double Difference(ReadOnlySpan<double> a, ReadOnlySpan<double> b) =>
@@ -112,44 +117,39 @@ Choose the test according to the study design.
   count, even when different assignments give the same values. This matches passing just
   the second sample to SciPy with `permutation_type="pairings"` and closing over the first.
 
-The iteration count is a positive budget. If every assignment fits, the test enumerates all of
-them and uses no random draws. Otherwise it draws assignments independently with replacement.
-In the example the independent test makes 49 draws from 70 possible assignments. The paired
-test evaluates all 16, and the association test evaluates all 24. The result reports
-`IsExact`, `Permutations`, the observed `Statistic`, the `Alternative` and the `PValue`.
+The iteration count is a positive budget. If every assignment fits, the test enumerates all of them and uses no random
+draws. Otherwise it draws assignments independently with replacement. In the example the independent test makes 49 draws
+from 70 possible assignments. The paired test evaluates all 16, and the association test evaluates all 24. The result
+reports `IsExact`, `Permutations`, the observed `Statistic`, the `Alternative` and the `PValue`.
 
 Each one-sided p-value counts statistics at least as extreme in that direction. Ties count in
 both tails. The randomized test adds one to both the count and the denominator to include the observed
 assignment. The default two-sided p-value is twice the smaller tail probability, capped at one.
 
-Two assignments can have the same statistic on paper, and slightly different ones after rounding,
-because a `double` cannot hold a value such as 1000.2 exactly. As in SciPy, a difference of up to
-about 2e-14 times the absolute observed statistic always counts as a tie. Unless both statistics are
-whole numbers, the test also counts differences up to 1e-10 times the smaller of that absolute value
-and the range of all the statistics, including the observed one. The range matters for a statistic
-that is large itself, such as a sum of products.
+Two assignments can have the same statistic on paper, and slightly different ones after rounding, because a `double`
+cannot hold a value such as 1000.2 exactly. As in SciPy, a difference of up to about 2e-14 times the absolute observed
+statistic always counts as a tie. Unless both statistics are whole numbers, the test also counts differences up to 1e-10
+times the smaller of that absolute value and the range of all the statistics, including the observed one. The range
+matters for a statistic that is large itself, such as a sum of products.
 
 For decimals, SciPy can miss ties and give a smaller p-value. The wider allowance suits values up to about
 100,000 times their smallest step, such as 10,000.1. Four cases need care:
 
 - For larger values, the test can miss ties, and the p-value is then too small.
 - The same can happen if the observed statistic is zero on paper.
-- It can also happen for a difference of very large numbers, such as 6.022e23. A `double` above about
-  4.5e15 is always a whole number, even after rounding. The wider allowance does not apply between two
-  whole numbers.
-- If both samples of an association have an outlier more than about 10,000 times the smallest step,
-  most pairings differ only slightly. The test can count different statistics as ties, and the
-  p-value is then too large. For example, let both samples be 0, 1, 2, 3, 4 and 10,000,000, and test
-  for a positive correlation. Only one of the 720 pairings, the observed one, has a correlation that
-  high. The test counts all 120 pairings that keep the outliers together, so the p-value is 1/6
-  instead of 1/720. If the other values are further apart, the test counts fewer pairings.
+- It can also happen for a difference of very large numbers, such as 6.022e23. A `double` above about 4.5e15 is always a
+  whole number, even after rounding. The wider allowance does not apply between two whole numbers.
+- If both samples of an association have an outlier more than about 10,000 times the smallest step, most pairings differ
+  only slightly. The test can count different statistics as ties, and the p-value is then too large. For example, let
+  both samples be 0, 1, 2, 3, 4 and 10,000,000, and test for a positive correlation. Only one of the 720 pairings, the
+  observed one, has a correlation that high. The test counts all 120 pairings that keep the outliers together, so the
+  p-value is 1/6 instead of 1/720. If the other values are further apart, the test counts fewer pairings.
 
-To avoid the first two, test integers. For values recorded to one decimal place, test tenths. For the
-third, use a larger unit, so that the numbers are smaller. To avoid the last, test integers with a
-statistic that is a whole number below about 4e13. The test does not count different whole numbers of
-that size as ties. For example, use the sum of products of the integers, which orders the pairings as
-their Pearson correlation does. If the sum is larger, subtract the observed sum in the callback, in
-integer arithmetic.
+To avoid the first two, test integers. For values recorded to one decimal place, test tenths. For the third, use a
+larger unit, so that the numbers are smaller. To avoid the last, test integers with a statistic that is a whole number
+below about 4e13. The test does not count different whole numbers of that size as ties. For example, use the sum of
+products of the integers, which orders the pairings as their Pearson correlation does. If the sum is larger, subtract
+the observed sum in the callback, in integer arithmetic.
 
 ```csharp
 int[] first = [10002, 10005, 10007, 10004, 10003, 10005]; // Tenths: 1000.2, 1000.5, ...
@@ -166,6 +166,9 @@ To share the work among threads, pass a seed and a number of workers in place of
 that takes a while to compute, or a large sample.
 
 ```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
 var interval = Bootstrap.ConfidenceInterval(
     sample, x => SpanPrimitives.Median(x), iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1);
@@ -185,6 +188,7 @@ In F#, give the element type of the statistic.
 ```fsharp
 open System
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
 
 let sample = [| 3.0; 1.0; -5.0; 3.0; 12.0; 2.0; 9.0; 17.0; 39.0 |]
 
@@ -222,49 +226,41 @@ its stream. The [measurements](benchmarks/Statistical-resampling-performance.md#
 
 ## Inputs and reproducibility
 
-Methods that take observations accept a span, a rank-one tensor (including strided views) or a
-series. `ConfidenceIntervalFromReplicates` takes spans. A statistic takes one or two read-only
-spans of the original element type and returns a `double`. Choose a floating-point result for
-integer means, for example `SpanPrimitives.Mean<int, double>`. Supply a deterministic callback
-that leaves the observations unchanged. Temporary buffers are reused between calls to the
-statistic. Individual replicates retain nonfinite results.
+Methods that take observations accept a span, a rank-one tensor (including strided views) or a series.
+`ConfidenceIntervalFromReplicates` takes spans. A statistic takes one or two read-only spans of the
+original element type and returns a `double`. Choose a floating-point result for integer means, for example
+`SpanPrimitives.Mean<int, double>`. Supply a deterministic callback that leaves the observations unchanged. Temporary
+buffers are reused between calls to the statistic. Individual replicates retain nonfinite results.
 
-The callback decides how to handle missing observations. If the original statistic or a
-replicate is nonfinite, bootstrap limits and standard error, jackknife bias and standard
-error, or the permutation p-value are NaN as applicable. Randomized calls still consume
-the full set of draws. Exceptions thrown by the callback propagate.
+The callback decides how to handle missing observations. If the original statistic or a replicate is nonfinite,
+bootstrap limits and standard error, jackknife bias and standard error, or the permutation p-value are NaN as
+applicable. Randomized calls still consume the full set of draws. Exceptions thrown by the callback propagate.
 
-Reuse an `IRandomSource` to continue a stream. Recreate it with the same algorithm, seed and
-stream and repeat the calls to replay a run. All interval methods draw the same bootstrap
-indices as `Bootstrap.Mean` for the same stream and sample length. A randomized independent
-test shuffles a fresh copy of the pooled data per assignment. A randomized paired test
-uses one 32-bit word per pair, swapping on a zero low bit. A randomized association test
-shuffles a fresh copy of the second sample. Jackknife estimates are deterministic.
-Use a separate child stream per independent run for parallel simulations, for example
-`new Philox(seed: 292, stream: 37)`. A child index of zero differs from the root stream.
-The [forms that take a seed](#use-several-processor-cores) do this for each replicate.
+Reuse an `IRandomSource` to continue a stream. Recreate it with the same algorithm, seed and stream and repeat the calls
+to replay a run. All interval methods draw the same bootstrap indices as `Bootstrap.Mean` for the same stream and sample
+length. A randomized independent test shuffles a fresh copy of the pooled data per assignment. A randomized paired
+test uses one 32-bit word per pair, swapping on a zero low bit. A randomized association test shuffles a fresh copy of
+the second sample. Jackknife estimates are deterministic. Use a separate child stream per independent run for parallel
+simulations, for example `new Philox(seed: 292, stream: 37)`. A child index of zero differs from the root stream. The
+[forms that take a seed](#use-several-processor-cores) do this for each replicate.
 
 ## Choosing a budget
 
-For `B` bootstrap replicates of `n` observations, an interval stores `B` results in total and one
-sample of size `n` per worker. It takes `B` evaluations of the statistic in addition to the original estimate,
-then sorts the `B` replicate values. BCa adds up to `n` jackknife evaluations. A statistic
-such as the mean that scans the whole sample makes the delete-one jackknife quadratic in
-`n`. With a generator, each subsequent omission changes one element of the scratch sample.
-With a seed, workers copy the retained observations for each omission.
+For `B` bootstrap replicates of `n` observations, an interval stores `B` results in total and one sample of size `n`
+per worker. It takes `B` evaluations of the statistic in addition to the original estimate, then sorts the `B` replicate
+values. BCa adds up to `n` jackknife evaluations. A statistic such as the mean that scans the whole sample makes the
+delete-one jackknife quadratic in `n`. With a generator, each subsequent omission changes one element of the scratch
+sample. With a seed, workers copy the retained observations for each omission.
 
-Permutation tests keep running tail counts and sample buffers per worker. They also store one
-difference per possible tie that depends on the final range, up to one per assignment.
-Exact enumeration can be expensive even for small samples. For example, two groups
-of 15 have 155,117,520 possible assignments. A randomized test with 9,999 draws limits the
-work and has a minimum one-sided p-value of 0.0001.
+Permutation tests keep running tail counts and sample buffers per worker. They also store one difference per possible
+tie that depends on the final range, up to one per assignment. Exact enumeration can be expensive even for small
+samples. For example, two groups of 15 have 155,117,520 possible assignments. A randomized test with 9,999 draws limits
+the work and has a minimum one-sided p-value of 0.0001.
 
-The interval calculation sorts its own buffer in place. It measures each quantile
-from the nearer end of the distribution so a small tail probability stays available.
-If interpolation or reflection nearly cancels, the calculation uses integer arithmetic
-before rounding the result to a double. Jackknife bias also uses integer storage for
-subnormal sums or when the running sum and its correction cannot retain every term.
-These cases can allocate.
+The interval calculation sorts its own buffer in place. It measures each quantile from the nearer end of the
+distribution so a small tail probability stays available. If interpolation or reflection nearly cancels, the calculation
+uses integer arithmetic before rounding the result to a double. Jackknife bias also uses integer storage for subnormal
+sums or when the running sum and its correction cannot retain every term. These cases can allocate.
 
 ## Verification
 

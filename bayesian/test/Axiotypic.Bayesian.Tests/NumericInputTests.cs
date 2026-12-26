@@ -136,7 +136,7 @@ public sealed class NumericInputTests
     {
         // [0, float.NaN] fits both methods, and only the generic one reports an index.
         var model = new Model();
-        var likelihood = new Normal(model.Parameter("mean", new Normal(0, 1)), 1);
+        var distribution = new Normal(model.Parameter("mean", new Normal(0, 1)), 1);
         var curve = model.GaussianProcess("curve", [0, 1], 1, 1);
         model.ObserveGaussianProcess("process", [0, 1], [1, 2.5], 1, 1, 0.1);
         var token = TestContext.Current.CancellationToken;
@@ -144,8 +144,8 @@ public sealed class NumericInputTests
         var update = draws.BeginUpdate();
         var fit = GaussianProcess.Condition([0, 1], [1, 2.5], 1, 1, 0.1);
         CheckDouble(() => Expr.Constant([0, float.NaN]));
-        CheckDouble(() => model.Observe("y", likelihood, [0, float.NaN]));
-        CheckDouble(() => model.Root.Observe("y", likelihood, [0, float.NaN]));
+        CheckDouble(() => model.Observe("y", distribution, [0, float.NaN]));
+        CheckDouble(() => model.Root.Observe("y", distribution, [0, float.NaN]));
         CheckDouble(() => update.Observe("y", new Normal(0, 1), [0, float.NaN]));
         CheckDouble(() => curve.At([0, float.NaN]));
         CheckDouble(() => model.GaussianProcess("y", [0, float.NaN], 1, 1));
@@ -203,12 +203,12 @@ public sealed class NumericInputTests
             var token = TestContext.Current.CancellationToken;
             var draws = model.SamplePrior(2, 1, token);
             var before = Density(model);
-            var likelihood = new Normal(mean, 1);
+            var distribution = new Normal(mean, 1);
 
             // A name that a failed call used stays free.
-            var error = Assert.Throws<ArgumentException>("observed", () => model.Observe("y", likelihood, values));
+            var error = Assert.Throws<ArgumentException>("observed", () => model.Observe("y", distribution, values));
             Assert.Contains("index 1", error.Message, StringComparison.Ordinal);
-            Assert.Throws<ArgumentException>("observed", () => model.Root.Observe("y", likelihood, values));
+            Assert.Throws<ArgumentException>("observed", () => model.Root.Observe("y", distribution, values));
             Assert.Throws<ArgumentException>("inputs", () => model.GaussianProcess("y", values, 1, 1));
             Assert.Throws<ArgumentException>("inputs", () => model.ObserveGaussianProcess("y", values, good, 1, 1, 1));
             Assert.Throws<ArgumentException>("observed", () => model.ObserveGaussianProcess("y", good, values, 1, 1, 1));
@@ -216,7 +216,7 @@ public sealed class NumericInputTests
                 cancellationToken: token));
             Assert.Throws<ArgumentException>("inputs", () => curve.At(values));
             Assert.Equal(before, Density(model));
-            model.Observe("y", likelihood, good);
+            model.Observe("y", distribution, good);
             Assert.NotEqual(before, Density(model));
 
             Assert.Throws<ArgumentException>("values", () => Expr.Constant(values));

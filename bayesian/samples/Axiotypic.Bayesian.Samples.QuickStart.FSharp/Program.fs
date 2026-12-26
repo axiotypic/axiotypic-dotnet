@@ -26,7 +26,7 @@ let model =
         let! deviation = parameterOn "deviation" (Dimension("group", trials.Length)) (Normal(0., 1.))
         let! rate = deterministic "rate" (Functions.Logistic(average + spread * deviation))
         let counts = Response.Binomial(ReadOnlySpan<int> successes, ReadOnlySpan<int> trials)
-        do! observeBinomial "successes" (BinomialLikelihood.FromProbability rate) counts
+        do! observeSuccesses "successes" (Binomial rate) counts
     }
     |> build
 
@@ -62,20 +62,14 @@ for row in rows fit @ [ prediction["newRate"].Summary() ] do
 
 printfn $"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences"
 
-// Save the draws, so that another program can use them without fitting again.
-let path = Path.GetTempFileName()
-
-let save () =
-    use file = File.Create path
+// Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
+let loaded =
+    let path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
+    use file =
+        new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose)
     fit.Save file
-
-let load () =
-    use file = File.OpenRead path
+    file.Position <- 0L
     ParameterDraws.Load<Posterior> file
-
-save ()
-let loaded = load ()
-File.Delete path
 
 let same = rows loaded = rows fit && rows (predictNewGroup loaded) = rows prediction
 printfn $"Same answers from the saved file: {same}"

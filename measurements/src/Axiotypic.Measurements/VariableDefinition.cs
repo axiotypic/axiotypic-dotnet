@@ -49,6 +49,7 @@ public sealed class VariableDefinition<T> : ICatalogEntry where T : notnull
     public DomainDescription DescribeDomain() => description;
 
     /// <summary>Checks a stored value, reporting the affected definition on failure.</summary>
+    /// <remarks>Exceptions from a custom domain's membership test propagate to the caller.</remarks>
     public bool TryValidate(T value, [NotNullWhen(false)] out ValidationIssue? issue)
     {
         issue = value is not null && Domain.Contains(value)
@@ -58,6 +59,7 @@ public sealed class VariableDefinition<T> : ICatalogEntry where T : notnull
     }
 
     /// <summary>Checks a stored value. Convert quantities to the storage unit first.</summary>
+    /// <remarks>Exceptions from a custom domain's membership test propagate to the caller.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is outside the domain.</exception>
     public void Validate(T value)
     {

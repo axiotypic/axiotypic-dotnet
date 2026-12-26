@@ -3,6 +3,8 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -16,7 +18,7 @@ public readonly record struct FittedInterval(double Mean, double Lower, double U
 public sealed partial class GaussianFit
 {
     // The predictors are the usual cause. The last sentences are for a fit in which they are not.
-    private const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
+    internal const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
         "If the response is not far from zero either, the model fits it almost exactly.";
 
     // An overall test with a smaller p-value than this rejects at any level in use.
@@ -29,6 +31,42 @@ public sealed partial class GaussianFit
 
     /// <summary>Whether the solver keeps a second number for each weight, because one lost too many digits.</summary>
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
+
+    /// <summary>Whether the residuals have the digits that the response lost when the offsets were subtracted.</summary>
+    internal bool KeepsOffsets => Specification.Offset is not null && Solution.IsComplete;
+
+    /// <summary>Whether a response that is made from the fitted means could lose too many of their digits.</summary>
+    /// <remarks>
+    /// <para>
+    /// Rounding each mean to a double adds an error to the model that the response comes from. The error is the same in every
+    /// such response, and part of it can look like a term of a larger model. Its length, in residual standard deviations,
+    /// limits what it does to a test. At <see cref="RegressionFit.LargestMovement"/>, no p-value of an F test with normal noise
+    /// changes by more than 2.5e-5. A permutation test has no such bound, because far smaller errors can break its ties. It
+    /// uses <see cref="StatisticTies.LargestPermutationError"/>.
+    /// </para>
+    /// <para>
+    /// <see cref="Movement"/> does not measure this. With an intercept, the solver subtracts an origin from the response, so the
+    /// weights stay small however large the response is. It does not count the offsets either.
+    /// </para>
+    /// </remarks>
+    internal bool LosesMeans => !(GetMeanRounding(Sigma) <= LargestMovement);
+
+    /// <summary>Gets a length that the rounding error of the fitted means cannot exceed in a response that is made from them.</summary>
+    /// <param name="unit">The residual standard deviation in which to measure it.</param>
+    internal double GetMeanRounding(Scaled unit)
+    {
+        // The solver rounds each fitted value once. An offset adds two roundings, in the mean and in the response less the
+        // offset. The rounding of the response itself has no fixed sign, so it only adds noise, which is far smaller.
+        var length = GetLength(Solution.FittedValues, unit);
+        if (Specification.Offset is not null)
+        {
+            length = 2 * length + GetLength(FittedValues, unit);
+        }
+
+        return length * UnitRoundoff;
+    }
+
+    private static double GetLength(ReadOnlySpan<double> values, Scaled unit) => ScaledNorm.Measure(values).Ratio(unit);
 
     /// <summary>Gets numbers that those of <see cref="Rounding"/> cannot exceed, in far less time.</summary>
     internal RegressionRounding RoundingLimit => _roundingLimit.Value;
@@ -170,6 +208,18 @@ public sealed partial class GaussianFit
 
         var sigma = Sigma;
         var residuals = Solution.Residuals;
+        if (Specification.Offset is { } offset && !KeepsOffsets)
+        {
+            var response = ((GaussianResponse)Specification.Response).Values;
+            var complete = residuals.ToArray();
+            for (var i = 0; i < complete.Length; i++)
+            {
+                complete[i] += GeneralizedLinearModel.SubtractOffset(response[i], offset.Values[i]).Removed;
+            }
+
+            residuals = complete;
+        }
+
         if (State.Slopes is not { } slopes)
         {
             foreach (var residual in residuals)
@@ -317,11 +367,55 @@ public sealed partial class GaussianFit
             {
                 row[0] = design[i, 0] / Math.Sqrt(ObservationCount);
             }
-
-            leverage[i] = TensorPrimitives.Dot<double>(row, row);
         }
 
+        CorrectScores(rows, scores, leverage);
+
         double Standardize(double value) => new Scaled(value, 0).Ratio(sigma);
+    }
+
+    /// <summary>Takes the rounding of the factorization out of the rows and scores, and writes the leverages.</summary>
+    /// <remarks>
+    /// Let A be the design that the solver used, and F the covariance factor. If F were exact, the columns of Q = A F would have
+    /// a length of one and be at right angles, and QᵀQ would be the identity. The rounding of F grows with the condition number
+    /// of A. But whatever F is, the leverage of a row q of Q is q (QᵀQ)⁻¹ qᵀ, and the row that gives the right error with F is
+    /// q (QᵀQ)⁻¹. The residuals e are at right angles to the columns, so any part Q (QᵀQ)⁻¹ Qᵀe is a step that the solver left
+    /// out. HC3 can multiply it by up to 2²⁶. Each row of Q is right to the last digit or so, because its products are added up
+    /// with compensation.
+    /// </remarks>
+    private void CorrectScores(Span<double> rows, Span<double> scores, Span<double> leverage)
+    {
+        var p = Rank;
+        var products = new double[checked(p * p)];
+        Matrix.Gram<double>(new ReadOnlyTensorSpan<double>(rows, [scores.Length, p]), new TensorSpan<double>(products, [p, p]));
+        var inverse = new double[products.Length];
+        for (var j = 0; j < p; j++)
+        {
+            inverse[j * p + j] = 1;
+        }
+
+        CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(products, [p, p]))
+            .SolveMany(new ReadOnlyTensorSpan<double>(inverse, [p, p]), new TensorSpan<double>(inverse, [p, p]));
+        var remaining = new double[p];
+        var corrected = new double[p];
+        for (var i = 0; i < scores.Length; i++)
+        {
+            var row = rows.Slice(i * p, p);
+            TensorPrimitives.MultiplyAdd(row, scores[i], remaining, remaining);
+            Array.Clear(corrected);
+            for (var j = 0; j < p; j++)
+            {
+                TensorPrimitives.MultiplyAdd(inverse.AsSpan(j * p, p), row[j], corrected, corrected);
+            }
+
+            leverage[i] = TensorPrimitives.Dot<double>(row, corrected);
+            corrected.CopyTo(row);
+        }
+
+        for (var i = 0; i < scores.Length; i++)
+        {
+            scores[i] -= TensorPrimitives.Dot<double>(rows.Slice(i * p, p), remaining);
+        }
     }
 
     internal override void MeasureTerms(Contrast contrast, ReadOnlySpan<double> scales, Span<Scaled> sizes)
@@ -356,7 +450,7 @@ public sealed partial class GaussianFit
     }
 
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
-    private Scaled Sigma =>
+    internal Scaled Sigma =>
         new(State.ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), State.ResidualNorm.Exponent);
 
     // Repeats the solver's own formula for its covariance. ApplyFactor rounds each term before it adds them, so its
@@ -465,9 +559,20 @@ public sealed partial class GaussianFit
         RequireTrainingData();
         RequireFTest();
         var omitted = CheckNested(reduced);
-        RequireDigits(reduced);
-        return Compare(reduced, omitted);
+        // Each fit decides by its own residuals whether it needs the digits that the offsets take. The statistic compares the
+        // residuals of both, so they need the same response.
+        var full = this;
+        if (full.KeepsOffsets != reduced.KeepsOffsets)
+        {
+            (full, reduced) = (full.KeepOffsets(), reduced.KeepOffsets());
+        }
+
+        full.RequireDigits(reduced);
+        return full.Compare(reduced, omitted);
     }
+
+    private GaussianFit KeepOffsets() => KeepsOffsets ? this
+        : (GaussianFit)GeneralizedLinearModel.FitCore(Specification, correct: true, restore: true).GetFitOrThrow();
 
     /// <summary>Makes the same comparison without a check for rounding.</summary>
     /// <remarks>
@@ -576,15 +681,25 @@ public sealed partial class GaussianFit
     /// <param name="statistic">The root of the statistic, if only a change relative to it matters.</param>
     internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1)
     {
-        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
-        var largest = LargestMovement * Math.Max(1, statistic);
-        if (!(Add(RoundingLimit, reduced?.RoundingLimit) <= largest) && !(Add(Rounding, reduced?.Rounding) <= largest))
+        if (!HasDigits(reduced, statistic))
         {
             throw new InvalidOperationException(LostGaussianDigits);
         }
+    }
 
-        // The movement of the nested fit has other units.
+    /// <summary>Whether rounding is too small to change a test.</summary>
+    /// <inheritdoc cref="RequireDigits"/>
+    internal bool HasDigits(GaussianFit? reduced = null, double statistic = 1)
+    {
+        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
+        var largest = LargestMovement * Math.Max(1, statistic);
+        return Add(RoundingLimit, reduced?.RoundingLimit) <= largest || Add(Rounding, reduced?.Rounding) <= largest;
+
+        // The movement of the nested fit has other units. If it has only an intercept, its movement is the rounding of that. The
+        // residuals do not have this error if an origin was subtracted first, and the comparison needs only them.
         double Add(RegressionRounding own, RegressionRounding? nested) =>
-            nested is { } other ? own.Movement + other.Movement * reduced!.Sigma.Ratio(Sigma) : own.Movement;
+            nested is { } other && !(reduced!.State.Slopes is null && reduced.KeepsOffsets)
+                ? own.Movement + other.Movement * reduced.Sigma.Ratio(Sigma)
+                : own.Movement;
     }
 }

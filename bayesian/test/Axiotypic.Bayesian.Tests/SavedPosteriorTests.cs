@@ -77,7 +77,7 @@ public sealed class SavedPosteriorTests
             AssertSame(Move((batch, expected)), Move((loadedBatch, actual)));
         }
 
-        AssertSameValues(batch.Predict(expected, Token), loadedBatch.Predict(actual, Token));
+        AssertSameValues(batch.PredictExpected(expected, Token), loadedBatch.PredictExpected(actual, Token));
         AssertSameValues(batch.Simulate(expected, 71, Token), loadedBatch.Simulate(actual, 71, Token));
 
         // A prediction from the draws alone needs no new evidence.
@@ -93,7 +93,7 @@ public sealed class SavedPosteriorTests
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
         var scale = model.Parameter("scale", new HalfNormal(1));
         var effect = model.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
-        model.Observe("y", design, beta, [0.5, 1.5], 1);
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.5, 1.5]), Link.Identity), beta, 1);
         model.Deterministic("shifted", effect + 1);
         model.Parameter("site", new Normal(0, 1), new Dimension("place", ["Leeds", "Köln"]));
         var fit = model.Sample(new NutsOptions(18446744073709551615) { Chains = 2, Warmup = 5, Draws = 3 },
@@ -410,6 +410,20 @@ public sealed class SavedPosteriorTests
     }
 
     [Fact]
+    public void LoadingDiagnosticsDoesNotCopyEveryColumn()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var options = new NutsOptions(7) { Chains = 1, Warmup = 5, Draws = 8192, MaxDepth = 1 };
+        var bytes = Save(model.Sample(options, cancellationToken: Token));
+
+        // Each draw takes 49 bytes in the file and 56 in the result. Allow space for the header and manifest,
+        // but not another 41 bytes per draw for a second copy of the diagnostic columns.
+        var allocated = AllocationCounter.Allocated(() => Load<Posterior>(bytes));
+        Assert.InRange(allocated, 0, 5L * bytes.Length / 2);
+    }
+
+    [Fact]
     public void AnEnergyForEachOriginalDrawIsRequired()
     {
         // The file has 20 original draws for each chain and 80 later ones.
@@ -513,7 +527,7 @@ public sealed class SavedPosteriorTests
                 + (Functions.ByRow(rows, next.Fitted("school.slope.effect")) * Functions.DesignColumn(design, schema.Columns[1]));
             next.Deterministic("eta", eta);
             next.Outcome("next", new Normal(eta, 1), rows.RowCount);
-            return next.Predict(draws, Token);
+            return next.PredictExpected(draws, Token);
         }
     }
 
@@ -575,7 +589,7 @@ public sealed class SavedPosteriorTests
             var batch = draws.BeginUpdate();
             batch.Deterministic("eta", batch.Fitted("beta") + Functions.ByRow(schools, batch.Fitted("school.intercept.effect")) +
                 (Functions.ByRow(schools, batch.Fitted("school.slope.effect")) * Functions.DesignColumn(design, slope.EffectColumn!)));
-            return batch.Predict(draws, Token);
+            return batch.PredictExpected(draws, Token);
         }
     }
 
@@ -1295,7 +1309,8 @@ public sealed class SavedPosteriorTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 2, 4]).Build();
         var model = new Model();
         var beta = model.Coefficients("β", design.Schema, new Normal(0, 2));
-        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.Parameter("sigma", new HalfNormal(1)));
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta,
+            model.Parameter("sigma", new HalfNormal(1)));
         return model;
     }
 

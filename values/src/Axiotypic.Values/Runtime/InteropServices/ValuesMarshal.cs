@@ -30,13 +30,4 @@ internal static class ValuesMarshal
             return MemoryMarshal.AsBytes(span);
         }
     }
-
-    public static Span<byte> AsBytes(Span<AsciiChar> span)
-    {
-        // SAFETY: as above, and every byte written through the view is a valid AsciiChar representation.
-        unsafe
-        {
-            return MemoryMarshal.AsBytes(span);
-        }
-    }
 }

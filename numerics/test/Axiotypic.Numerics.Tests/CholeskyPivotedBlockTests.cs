@@ -302,21 +302,72 @@ public class CholeskyPivotedBlockTests
     public void AFailedConversionIsReportedOnlyWhenAPivotNeedsTheEntry()
     {
         // The conversion of this number to double throws for 2, and declines 3. No type in .NET does either.
-        static Exception? Factor(int[] entries) => Record.Exception(() => CholeskyFactorization.CreatePivoted(
-            new ReadOnlyTensorSpan<UnconvertibleNumber>(
-                Array.ConvertAll(entries, value => new UnconvertibleNumber(value)), [3, 3]), 0));
+        static Exception? Factor(int[] entries, Triangle? triangle = null) => Record.Exception(() =>
+        {
+            var matrix = new ReadOnlyTensorSpan<UnconvertibleNumber>(
+                Array.ConvertAll(entries, value => new UnconvertibleNumber(value)), [3, 3]);
+            return triangle is Triangle source
+                ? CholeskyFactorization.CreatePivoted(matrix, 0, source)
+                : CholeskyFactorization.CreatePivoted(matrix, 0);
+        });
 
-        Assert.IsType<OverflowException>(Factor([1, 0, 0, 0, 1, 2, 0, 2, 1]));
-        Assert.IsType<NotSupportedException>(Factor([1, 0, 0, 0, 1, 3, 0, 3, 1]));
+        foreach (var triangle in new Triangle?[] { null, Triangle.Lower, Triangle.Upper })
+        {
+            Assert.IsType<OverflowException>(Factor([1, 0, 0, 0, 1, 2, 0, 2, 1], triangle));
+            Assert.IsType<NotSupportedException>(Factor([1, 0, 0, 0, 1, 3, 0, 3, 1], triangle));
 
-        // The rows are equal, so nothing is left after the first pivot, and the entry that they share is not needed.
-        var error = Assert.IsType<NumericsArgumentException>(Factor([1, 1, 1, 1, 1, 2, 1, 2, 1]));
-        Assert.StartsWith("No remaining diagonal exceeds the relative tolerance at pivot 1.", error.Message,
-            StringComparison.Ordinal);
+            // The rows are equal, so nothing is left after the first pivot, and the entry that they share is not needed.
+            AssertNothingLeft(Factor([1, 1, 1, 1, 1, 2, 1, 2, 1], triangle));
+        }
 
         // The first column is not symmetric.
-        error = Assert.IsType<NumericsArgumentException>(Factor([1, 0, 1, 0, 1, 2, 0, 2, 1]));
+        var error = Assert.IsType<NumericsArgumentException>(Factor([1, 0, 1, 0, 1, 2, 0, 2, 1]));
         Assert.StartsWith(NotSymmetric, error.Message, StringComparison.Ordinal);
+
+        // The first column comes from the given triangle, and the conversion of the other one would throw.
+        AssertNothingLeft(Factor([1, 2, 2, 1, 1, 2, 1, 2, 1], Triangle.Lower));
+        AssertNothingLeft(Factor([1, 1, 1, 2, 1, 2, 2, 2, 1], Triangle.Upper));
+
+        static void AssertNothingLeft(Exception? exception)
+        {
+            var error = Assert.IsType<NumericsArgumentException>(exception);
+            Assert.StartsWith("No remaining diagonal exceeds the relative tolerance at pivot 1.", error.Message,
+                StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(-0.5)]
+    [InlineData(1)]
+    public void AnInvalidToleranceIsRejectedBeforeAnyEntryIsRead(double relativeTolerance)
+    {
+        var reads = 0;
+        var entries = new UnconvertibleNumber[9];
+        Array.Fill(entries, new UnconvertibleNumber(2, () => reads++)); // The conversion of 2 throws.
+        ReadOnlyTensorSpan<UnconvertibleNumber> View() => new(entries, [3, 3]);
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(relativeTolerance),
+            () => CholeskyFactorization.CreatePivoted(View(), relativeTolerance));
+        foreach (var triangle in Enum.GetValues<Triangle>())
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(nameof(relativeTolerance),
+                () => CholeskyFactorization.CreatePivoted(View(), relativeTolerance, triangle));
+        }
+
+        Assert.Equal(0, reads);
+    }
+
+    [Theory]
+    [InlineData(Triangle.Lower)]
+    [InlineData(Triangle.Upper)]
+    public void ATriangleNeedsOneCopyOfTheMatrix(Triangle triangle)
+    {
+        const int Order = 256;
+        var matrix = CreateIdentity(Order);
+        var bytes = AllocationCounter.Allocated(() => CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<double>(matrix, [Order, Order]), 0, triangle));
+        const int OneCopy = sizeof(double) * Order * Order;
+        Assert.InRange(bytes, OneCopy, OneCopy + OneCopy / 2);
     }
 
     [Fact]
@@ -326,7 +377,7 @@ public class CholeskyPivotedBlockTests
         var matrix = CreateIdentity(Order);
         var canceled = new CancellationToken(canceled: true);
         CholeskyFactorization Factor() => CholeskyFactorization.CreatePivoted(
-            new ReadOnlyTensorSpan<double>(matrix, [Order, Order]), 0, canceled).Factor;
+            new ReadOnlyTensorSpan<double>(matrix, [Order, Order]), 0, null, canceled).Factor;
 
         // A copy takes eight bytes for each entry.
         var bytes = AllocationCounter.Allocated(() => Assert.Throws<OperationCanceledException>(Factor));
@@ -349,8 +400,11 @@ public class CholeskyPivotedBlockTests
         return matrix;
     }
 
-    [Fact]
-    public void ACallCanBeCanceledWhileItReadsTheMatrix()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(Triangle.Lower)]
+    [InlineData(Triangle.Upper)]
+    public void ACallCanBeCanceledWhileItReadsTheMatrix(Triangle? triangle)
     {
         const int Order = 256;
         using var source = new CancellationTokenSource();
@@ -362,7 +416,7 @@ public class CholeskyPivotedBlockTests
         });
 
         Assert.Throws<OperationCanceledException>(() => CholeskyFactorization.CreatePivoted(
-            new ReadOnlyTensorSpan<UnconvertibleNumber>(matrix, [Order, Order]), 0, source.Token));
+            new ReadOnlyTensorSpan<UnconvertibleNumber>(matrix, [Order, Order]), 0, triangle, source.Token));
         Assert.InRange(conversions, 1, Order * Order / 4);
     }
 
@@ -375,6 +429,13 @@ public class CholeskyPivotedBlockTests
         var matrix = CreateObservedIdentity(Order, () => conversions++);
         CholeskyFactorization.CreatePivoted(new ReadOnlyTensorSpan<UnconvertibleNumber>(matrix, [Order, Order]), 0);
         Assert.Equal(Order * (Order - 1), conversions);
+        foreach (var triangle in Enum.GetValues<Triangle>())
+        {
+            conversions = 0;
+            CholeskyFactorization.CreatePivoted(
+                new ReadOnlyTensorSpan<UnconvertibleNumber>(matrix, [Order, Order]), 0, triangle);
+            Assert.Equal(Order * (Order - 1) / 2, conversions);
+        }
     }
 
     [Fact]

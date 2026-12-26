@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -49,11 +50,11 @@ public sealed partial class UpdateModel
         var draws = updated.UpdateDiagnostics.OriginalDraws;
         var destination = updated.Variables.ToDictionary(v => v.Name, v => v.EmptyCopy(draws), StringComparer.Ordinal);
         var retained = plan.Retained.Where(v => destination.ContainsKey(v.Name)).ToArray();
-        var fresh = new PosteriorVariable[plan.Parameters.Length];
+        var fresh = new VariableDraws[plan.Parameters.Length];
         for (var j = 0; j < fresh.Length; j++)
         {
             var name = plan.Parameters[j].Name;
-            fresh[j] = updated.Variables.FirstOrDefault(v => v.Name == name)
+            fresh[j] = updated.FindVariable(name)
                 ?? throw new ArgumentException($"Keep '{name}' to initialize the moves.", nameof(updated));
         }
 

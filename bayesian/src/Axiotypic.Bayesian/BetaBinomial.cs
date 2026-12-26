@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -11,25 +12,23 @@ namespace Axiotypic.Bayesian;
 /// mean times (α + β + n) / (α + β + 1). To set the mean probability m and the concentration k = α + β, pass m k and
 /// (1 − m) k.
 /// </remarks>
-public sealed class BetaBinomial : CountDistribution
+public sealed class BetaBinomial : SuccessDistribution
 {
     /// <summary>Specifies the two positive shapes, each common to all rows or with one value per row.</summary>
     /// <param name="alpha">The first shape α. Raising it raises the probability of success.</param>
     /// <param name="beta">The second shape β. Raising it lowers the probability of success.</param>
-    public BetaBinomial(Expr alpha, Expr beta)
+    public BetaBinomial(Expr alpha, Expr beta) : base((nameof(alpha), alpha), (nameof(beta), beta))
     {
         DistributionInputs.CheckPositive(alpha, nameof(alpha));
         DistributionInputs.CheckPositive(beta, nameof(beta));
-        Shapes = new BetaShapes(alpha, beta);
+        Probability = alpha / (alpha + beta);
     }
 
     internal override string Name => "BetaBinomial";
-    internal BetaShapes Shapes { get; }
+    internal override Expr Probability { get; }
+    internal override string InputName => "shape";
 
-    internal void Validate(object owner, int count, string parameter) =>
-        DistributionInputs.Validate(owner, count, null, parameter, ("alpha", Shapes.Alpha), ("beta", Shapes.Beta));
-
-    internal Expr LogTerms(BinomialResponse counts)
+    internal override Expr LogTerms(BinomialResponse counts)
     {
         // Successes, failures and the part of the log probability that depends on neither shape, each in row order.
         var rows = counts.Count;
@@ -41,12 +40,14 @@ public sealed class BetaBinomial : CountDistribution
             data[(2 * rows) + i] = BetaKernels.CountTerm(data[i], data[rows + i]);
         }
 
-        return new Expr(Operation.BetaBinomial, rows, Shapes.Alpha, Shapes.Beta, data: data);
+        return new Expr(Operation.BetaBinomial, rows, Inputs[0], Inputs[1], data: data);
     }
-}
 
-/// <summary>The shapes of a beta distribution for each value of a block or row of a response.</summary>
-internal sealed record BetaShapes(Expr Alpha, Expr Beta);
+    internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] > 0 && inputs[1] > 0;
+
+    internal override int Draw(ReadOnlySpan<double> inputs, int trials, IRandomSource rng) =>
+        rng.NextBinomial(trials, VariableDraws.Logistic(rng.NextBetaLogit(inputs[0], inputs[1])));
+}
 
 /// <summary>Checks shared by every distribution. They run before a name is reserved.</summary>
 internal static class DistributionInputs

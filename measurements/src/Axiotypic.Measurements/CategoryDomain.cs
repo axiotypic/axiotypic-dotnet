@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Measurements;
 
@@ -30,7 +31,8 @@ public sealed class CategoryDomain<T> : IValueDomain<T> where T : notnull
             }
         }
 
-        Categories = Array.AsReadOnly(snapshot);
+        // Only the domain owns this copy. A read-only wrapper would expose it through ICollection.SyncRoot.
+        Categories = ImmutableCollectionsMarshal.AsImmutableArray(snapshot);
         IsOrdered = isOrdered;
     }
 
@@ -45,6 +47,9 @@ public sealed class CategoryDomain<T> : IValueDomain<T> where T : notnull
 
     /// <inheritdoc/>
     public bool Contains(T value) => value is not null && indices.ContainsKey(value);
+
+    // A code's declaration position is defined even if the categories have no ordinal ranks.
+    internal int PositionOf(T code) => indices[code];
 
     /// <summary>Looks up a category by its stored code.</summary>
     public bool TryGetCategory(T code, [NotNullWhen(true)] out Category<T>? category)

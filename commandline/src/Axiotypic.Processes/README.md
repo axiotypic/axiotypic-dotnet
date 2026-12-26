@@ -171,7 +171,8 @@ is still running after that, `IsStopIncomplete` is `true` and the message says s
 
 Nothing limits the time that the kill itself takes, so a run can last longer than `Timeout` and `StopTimeout`
 together. On macOS it can take seconds if there are many programs, because .NET looks through every process on the
-system for each one that it kills.
+system for each one that it kills. On Linux it can take seconds on a busy machine, because the run waits until none of
+the programs can start another one.
 
 What the run can reach depends on the system:
 

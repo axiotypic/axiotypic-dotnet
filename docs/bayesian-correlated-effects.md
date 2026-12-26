@@ -4,12 +4,11 @@
 work in C# and F#. The [F# computation expression](bayesian-fsharp-api.md) is available from source.
 Draws can be [saved and reloaded](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws).
 
-Use the [hierarchical formula](hierarchical-formulas.md#one-line-per-school)
-to declare a pair of coefficients that vary together. Give `GaussianGroupPrior.Correlated` two
-standard-deviation priors and one prior for their correlation matrix. The formula supplies the
-coefficient order and the matrix dimension. Both languages use the same prior objects. The
-[multiple-slope extension](multiple-varying-slopes.md) uses the same API and generalizes the
-two-coefficient transform to an arbitrary block size.
+Use the [hierarchical formula](hierarchical-formulas.md#one-line-per-school) to declare a pair of coefficients that
+vary together. Give `GaussianGroupPrior.Correlated` two standard-deviation priors and one prior for their correlation
+matrix. The formula supplies the coefficient order and the matrix dimension. Both languages use the same prior objects.
+The [multiple-slope extension](multiple-varying-slopes.md) uses the same API and generalizes the two-coefficient
+transform to an arbitrary block size.
 
 In the [six-row school example](bayesian-fsharp-api.md#bind-the-school-data), a positive correlation
 means schools with higher log odds at age ten tend to have more positive age slopes on the log-odds scale.

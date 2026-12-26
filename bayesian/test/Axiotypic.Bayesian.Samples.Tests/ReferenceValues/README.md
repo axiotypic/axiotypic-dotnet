@@ -8,9 +8,8 @@ with `quickstart.json`. The .NET build and tests only read the file, so they do 
 
 The model and the data come from the NetMC sample
 [QuickStart](https://github.com/frankbuckley/netmc/blob/8ab0ff35f58d/samples/QuickStart/Program.cs) at commit
-`8ab0ff35f58d`. NetMC has another license. Its author
-[agreed](https://github.com/axiotypic/axiotypic-dotnet/issues/52) that this repository can use its samples under the MIT
-license.
+`8ab0ff35f58d`. NetMC has another license. Its author [agreed](https://github.com/axiotypic/axiotypic-dotnet/issues/52)
+that this repository can use its samples under the MIT license.
 
 NetMC wrote the file at the same commit, on 24 December 2026, with SDK 11.0.101 on Linux x64. It fitted the model 200
 times, with the settings of the sample: four chains, 1,000 warm-up steps, 1,000 draws per chain and a target acceptance

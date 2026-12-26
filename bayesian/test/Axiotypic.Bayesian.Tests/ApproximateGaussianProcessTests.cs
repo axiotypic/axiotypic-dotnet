@@ -259,7 +259,7 @@ public sealed class ApproximateGaussianProcessTests
     public void AnInvalidDeclarationLeavesTheModelUnchanged()
     {
         var model = new Model();
-        var other = new Model().Parameter("other");
+        var other = new Model().FreeParameter("other");
         Assert.Throws<ArgumentException>("inputs", () => model.ApproximateGaussianProcess("trend", ReadOnlySpan<double>.Empty, Basis(), 1, 1));
         Assert.Throws<ArgumentNullException>("basis", () => model.ApproximateGaussianProcess("trend", [0.0], null!, 1, 1));
         Assert.Throws<ArgumentException>("lengthScale", () => model.ApproximateGaussianProcess("trend", [0.0], Basis(), other, 1));
@@ -285,8 +285,8 @@ public sealed class ApproximateGaussianProcessTests
     public void AParameterOutOfRangeRejectsThePosition(double logLengthScale, double logVariance)
     {
         var model = new Model();
-        var length = Functions.Exp(model.Parameter("length"));
-        var variance = Functions.Exp(model.Parameter("variance"));
+        var length = Functions.Exp(model.FreeParameter("length"));
+        var variance = Functions.Exp(model.FreeParameter("variance"));
         var curve = model.ApproximateGaussianProcess("trend", [0.0], Basis(), length, variance);
         var graph = Finish(model, curve);
         var gradient = new double[graph.CoordinateCount];
@@ -334,8 +334,8 @@ public sealed class ApproximateGaussianProcessTests
         static CompiledModel Declare(double observed)
         {
             var model = new Model();
-            var length = Functions.Exp(model.Parameter("length"));
-            var variance = Functions.Exp(model.Parameter("variance"));
+            var length = Functions.Exp(model.FreeParameter("length"));
+            var variance = Functions.Exp(model.FreeParameter("variance"));
             var curve = model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 1, 1), length, variance);
             model.Observe("y", new Normal(curve.Values, 1), [observed]);
             return model.Compile();
@@ -426,7 +426,7 @@ public sealed class ApproximateGaussianProcessTests
 
         // A model that is declared again finds no coordinates, so it cannot predict from another curve.
         var again = Declare("normal", s_inputs).Model;
-        var missing = Assert.Throws<ArgumentException>(() => again.Predict(loaded, Token));
+        var missing = Assert.Throws<ArgumentException>(() => again.PredictExpected(loaded, Token));
         Assert.Contains("'trend.z'", missing.Message, StringComparison.Ordinal);
 
         static ParameterDraws Copies(Posterior posterior) =>
@@ -442,8 +442,8 @@ public sealed class ApproximateGaussianProcessTests
         var model = new Model();
         model.Deterministic("values", model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 2, 3), 1, 1).Values);
         var draws = plain.SamplePrior(5, 1, Token);
-        Assert.Throws<ArgumentException>(() => model.Predict(draws, Token));
-        var error = Assert.Throws<ArgumentException>(() => model.Predict(Reload(draws), Token));
+        Assert.Throws<ArgumentException>(() => model.PredictExpected(draws, Token));
+        var error = Assert.Throws<ArgumentException>(() => model.PredictExpected(Reload(draws), Token));
         Assert.Contains("'trend.z'", error.Message, StringComparison.Ordinal);
         Assert.Contains("interval", error.Message, StringComparison.Ordinal);
     }
@@ -547,7 +547,7 @@ public sealed class ApproximateGaussianProcessTests
                 model.Observe("y", new Normal(curve.Values, Noise), Observed(inputs.Length));
                 break;
             case "binomial":
-                model.Observe("y", BinomialLikelihood.FromLogit(curve.Values), Response.Binomial(successes, trials));
+                model.Observe("y", new Binomial(Functions.Logistic(curve.Values)), Response.Binomial(successes, trials));
                 break;
             default:
                 var probability = Functions.Logistic(curve.Values);

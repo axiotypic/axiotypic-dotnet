@@ -43,16 +43,14 @@ var posterior = model.Sample(new NutsOptions(1));
 var intercepts = posterior["school.intercept.effect"];
 ```
 
-The [builder](statistical-modelling.md#build-once-and-reuse-the-schema) can supply the same `spec`.
-The second design column contains age in years relative to ten. Use the encoded column from that
-design so the population and school slopes use identical units. Select the column by its schema
-identity if the order varies across specifications.
+The [builder](statistical-modelling.md#build-once-and-reuse-the-schema) can supply the same `spec`. The second design
+column contains age in years relative to ten. Use the encoded column from that design so the population and school
+slopes use identical units. Select the column by its schema identity if the order varies across specifications.
 
-The school index maps the six rows to `[1, 0, 2, 1, 2, 0]` in key order A, B, C. Each row contributes
-one binomial count. Schools B and A share the same population intercept but have different deviations.
-For the age-ten probability in B, add element 0 of the saved `beta` to element 1 of `intercepts`
-within each draw and apply the inverse logit. The core adds any fixed offset and `delta` once, then
-evaluates the likelihood using the specification's link.
+The school index maps the six rows to `[1, 0, 2, 1, 2, 0]` in key order A, B, C. Each row contributes one binomial
+count. Schools B and A share the same population intercept but have different deviations. For the age-ten probability in
+B, add element 0 of the saved `beta` to element 1 of `intercepts` within each draw and apply the inverse logit. The core
+adds any fixed offset and `delta` once, then evaluates the likelihood using the specification's link.
 
 ## Declare a component with a method
 
@@ -94,10 +92,9 @@ The result record makes each dimension explicit. `ByGroup` has three values, rec
 deviation. Their derivatives accumulate at the same coordinate. Recording the group vector avoids
 saving a second copy of the effect for every row belonging to the same school.
 
-This is the [non-centered version](bayesian-fsharp-api.md#change-the-parameterization).
-`School` runs the component twice. The two `z` vectors and the two scales have independent priors.
-The hierarchy comes from sharing a scale across schools and applying the same deviation to each
-school's rows. The name prefixes only identify the declarations.
+This is the [non-centered version](bayesian-fsharp-api.md#change-the-parameterization). `School` runs the component
+twice. The two `z` vectors and the two scales have independent priors. The hierarchy comes from sharing a scale across
+schools and applying the same deviation to each school's rows. The name prefixes only identify the declarations.
 
 ## Compose a model with functions
 
@@ -146,9 +143,8 @@ permutations. A component that captures a parameter from a particular graph can 
 
 ### Change the parameterization
 
-Keep the result type and the likelihood unchanged. This alternative puts a normal prior directly on
-each school deviation, conditional on the scale. It represents the same statistical model in centered
-coordinates.
+Keep the result type and the likelihood unchanged. This alternative puts a normal prior directly on each school
+deviation, conditional on the scale. It represents the same statistical model in centered coordinates.
 
 ```csharp
 static VaryingEffect Centered(ModelScope scope, GroupIndex<string> groups, double priorScale)
@@ -216,11 +212,12 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `model.Root` | Obtain a `ModelScope` over this model with an empty prefix. |
 | `model.Scope(segment)` | Shorthand for `model.Root.Scope(segment)`. |
 | `scope.Scope(segment)` | Return a child over the same graph. The parent remains usable. |
-| `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. `Parameter` takes any `RealDistribution`, or no prior for a custom density. |
-| `scope.Deterministic`, `Observe`, `Outcome` | Apply the same qualification to saved values, likelihoods and predictions. `Observe` and `Outcome` take any `RealDistribution` for continuous data. |
+| `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. Both take any `RealDistribution`. |
+| `scope.FreeParameter`, `AddLogDensity` | Declare a parameter without a prior, and add a scalar factor to the density. A factor has no name, so the scope does not change it. |
+| `scope.Deterministic`, `Observe`, `Outcome` | Apply the same qualification to saved values, likelihoods and predictions. `Observe` and `Outcome` take any `RealDistribution` for continuous data, any `SuccessDistribution` for successes in known numbers of trials and any `CountDistribution` for other counts. |
+| `scope.CorrelationMatrix`, `GroupEffects` | Declare a joint correlation prior or a complete varying block. |
 | `scope.GaussianProcess`, `ObserveGaussianProcess` | Declare a latent curve, or observations of a curve that the model integrates out. |
-| `scope.CorrelationMatrix`, `GroupEffects`, `OutcomeWithNewGroups` | Declare a joint correlation prior, a complete varying block or a prediction for new groups. |
-| `scope.AddLogDensity` | Add a scalar factor to the density. It has no name, so the scope does not change it. |
+| `scope.OutcomeWithNewGroups` | Declare a prediction for rows that can have unseen groups. |
 
 A scope only declares parts of a model. Compilation, sampling, updating and diagnostics are on `Model` and the inference
 types. A test compares the members of `Model` and `ModelScope`, and fails if a scope lacks one without a stated reason.
@@ -289,9 +286,8 @@ let forCSharp = schoolEffects schools x |> Step.toFunc
 delegate that runs the step in the caller's scope. A C# caller can pass `forCSharp` to `Build`.
 Each side adds the `school` prefix exactly once. Neither adapter constructs a model or starts inference.
 
-Use a shared result type such as `Expr` across this boundary. A component library implemented in F# still
-brings its own runtime dependencies. A C# application using only the core can build the entire model
-without the F# companion.
+Use a shared result type such as `Expr` across this boundary. A component library implemented in F# still brings its own
+runtime dependencies. A C# application using only the core can build the entire model without the F# companion.
 
 ## Why there is no query syntax
 

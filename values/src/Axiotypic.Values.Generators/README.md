@@ -2,8 +2,7 @@
 
 A Roslyn incremental source generator for value types that wrap a single value.
 
-The generator targets `netstandard2.0` (`IsRoslynComponent=true`).
-`Axiotypic.Values` references it as an analyzer
+The generator targets `netstandard2.0` (`IsRoslynComponent=true`). `Axiotypic.Values` references it as an analyzer
 (`ReferenceOutputAssembly="false"`). It is also packaged under `analyzers/dotnet/cs` for NuGet consumers.
 
 ## What it generates
@@ -40,10 +39,10 @@ See [customization hooks](#customization-hooks) for the members you can supply.
 
 ## How to use it
 
-Reference `Axiotypic.Values.Generators` as an analyzer and `Axiotypic.Values` for the generated
-type converter and JSON converters. The latter brings in the marker attributes and interfaces
-from `Axiotypic.Values.Abstractions`. Add a marker attribute to a `readonly partial struct`
-and declare the matching interface. The struct cannot be a record, generic or file-local.
+Reference `Axiotypic.Values.Generators` as an analyzer and `Axiotypic.Values` for the generated type converter and JSON
+converters. The latter brings in the marker attributes and interfaces from `Axiotypic.Values.Abstractions`. Add a marker
+attribute to a `readonly partial struct` and declare the matching interface. The struct cannot be a record or generic.
+Every containing type must also be `partial`, and the outermost declaration cannot be file-local.
 
 ```csharp
 using Axiotypic.Values;
@@ -86,15 +85,14 @@ These are defined on the `ValueAttribute` base class:
 - `RejectDefault` guards against uninitialized instances when `true`. Generated members that read the value then throw
   `InvalidOperationException` for an instance created with `default`, if `IsValidValue` rejects the default underlying
   value. See [Default guard](#default-guard). Defaults to `false`.
-- `Json` attaches a generated `[JsonConverter]`. See [JSON converters](#json-converters). Defaults to
-  `ValueJson.None`.
+- `Json` attaches a generated `[JsonConverter]`. See [JSON converters](#json-converters). Defaults to `ValueJson.None`.
 
 ### Arithmetic operators
 
-Generated arithmetic is checked, whether or not the calling code is: an operation that overflows the underlying type
-throws `OverflowException`. Types that do not overflow, such as `double` and `BigInteger`, give their usual result. An
-underlying type of your own is checked only if it defines `checked` operators. The result is then validated, and one that
-`IsValidValue` rejects throws `ArgumentOutOfRangeException`.
+Generated arithmetic runs in a checked context, even in an `unchecked` block. Overflow of a built-in integer or
+`decimal` throws `OverflowException`. Floating-point operations can still return infinity or NaN. A custom type
+controls overflow through its own operators. If `IsValidValue` rejects the result, the wrapper throws
+`ArgumentOutOfRangeException`.
 
 For `*`, `/` and `%`, a public operator taking and returning the underlying type takes precedence over an explicit
 generic-math implementation. Other arithmetic operators use generic math. Negating a value that wraps an unsigned type
@@ -171,8 +169,8 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 | `AXVG0003` | Error    | `Json` asks for a converter the underlying type cannot use, or the type is nested in a generic type. |
 | `AXVG0004` | Warning  | `Json` is set on a type that already declares `[JsonConverter]` or an attribute derived from it. The hand-written one is kept. |
 | `AXVG0005` | Warning  | `Json` is set and the same project declares a `[JsonSerializable]` context, which cannot see the generated attribute. |
-| `AXVG0006` | Error    | `[EfCoreValueConverter<TValue, TStore>]` is on a record, or on a class the generator cannot complete, such as one that is file-local, or that is not partial or sits in a containing type that is not. |
-| `AXVG0007` | Error    | A value type is a record struct, generic or file-local, or sits in a file-local type.    |
+| `AXVG0006` | Error    | The generator cannot complete the EF Core converter, for example because the class or a containing type lacks `partial`, or the store type has no suitable conversion. |
+| `AXVG0007` | Error    | The struct is generic or a record, the outermost type is file-local, or the struct or a containing type lacks `partial`. |
 
 ### Customization hooks
 
@@ -182,7 +180,10 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
   struct to opt out of generating that member. The generator matches by signature, not just name, and an alias, a
   qualified name or a nullable annotation makes no difference. An `Equals(object)` override is kept too.
 - Implement `IEquatable<TSelf>.Equals` or `IComparable<TSelf>.CompareTo` explicitly and the generator emits a public
-  member that calls it, so the operators use your implementation.
+  member that calls it, so the operators use your implementation. If you change equality, override `GetHashCode()`
+  so that equal values have the same hash code.
+- Explicit implementations for other types, such as `IEquatable<object>.Equals` and `IParsable<int>.Parse`, leave
+  the wrapper's own members in place.
 - Generated convenience overloads also call explicit implementations of `IFormattable.ToString`,
   `ISpanFormattable.TryFormat` and `ISpanParsable<TSelf>.TryParse`.
 

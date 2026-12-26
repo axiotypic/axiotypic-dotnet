@@ -17,8 +17,8 @@ namespace Axiotypic.Values;
 /// </para>
 /// <para>
 /// Parsing accepts an empty string, a four-digit year, or any date that the invariant culture reads, with or without a
-/// time. The text must state the day and all four digits of the year. The format provider is not used. The time and
-/// offset are ignored: <c>2020-05-17T01:00:00+05:00</c> is 17 May 2020.
+/// time. A full date must state the day and all four digits of the year. The format provider is ignored.
+/// A time and offset do not change the written date. For example, <c>2020-05-17T01:00:00+05:00</c> is 17 May 2020.
 /// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
@@ -258,7 +258,8 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
             case 0:
                 result = Empty;
                 return true;
-            case 4 when int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var year) && year is >= 1 and <= 9999:
+            case 4 when !s.ContainsAnyExceptInRange('0', '9')
+                && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var year) && year > 0:
                 result = new(year);
                 return true;
             case 4:
@@ -274,13 +275,13 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
             return true;
         }
 
-        if (DateText.TryParseInvariant(s, out var time)
-            && DateText.ContainsYear(s, time.Year)
-            && (time.Day != 1 || DateText.ContainsFirstDay(s, DateOnly.FromDateTime(time.DateTime)))
+        if (!s.Contains('\0') && DateText.TryParseInvariant(s, out date)
+            && DateText.ContainsYear(s, date.Year)
+            && (date.Day != 1 || DateText.ContainsFirstDay(s, date))
             && (!TimeOnly.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
                 || DateOnly.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)))
         {
-            result = new(time.DateTime);
+            result = new(date);
             return true;
         }
 

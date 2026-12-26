@@ -13,19 +13,52 @@ public static class Functions
     public static Expr Exp(Expr value) => Expr.Unary(Operation.Exp, value);
 
     /// <summary>Applies the natural logarithm on the positive real line.</summary>
+    /// <remarks>
+    /// For an exponential, an inverse logit or the complement of an inverse logit, the logarithm uses the original
+    /// argument, even through <see cref="Gather"/>. This keeps a finite logarithm where a probability rounds to zero.
+    /// </remarks>
     public static Expr Log(Expr value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        // Fuse before compilation so rounded probabilities and intermediate exponentials
-        // cannot lose a finite log value or overflow its reverse pass.
-        return value.Operation switch
+        var (logit, logarithm) = ProbabilityInputs(value);
+        if (logit is not null)
         {
-            Operation.Exp => value.Left!.WithNamesOf(value),
-            Operation.Logistic => LogLogistic(value.Left!).WithNamesOf(value),
-            Operation.Subtract when value.Left is { Operation: Operation.Constant, Data: [1.0] }
-                && value.Right?.Operation == Operation.Logistic => Log1mLogistic(value.Right.Left!).WithNamesOf(value),
-            _ => Expr.Unary(Operation.Log, value),
-        };
+            return LogLogistic(logit).WithNamesOf(value);
+        }
+
+        return logarithm?.WithNamesOf(value) ?? Expr.Unary(Operation.Log, value);
+    }
+
+    // Log and the likelihoods of counts can use the argument before an exponential or inverse logit rounds.
+    // Walk a chain of lookups and complements iteratively, then apply them to the argument in their original order.
+    internal static (Expr? Logit, Expr? Logarithm) ProbabilityInputs(Expr value)
+    {
+        Stack<Expr>? path = null;
+        var hasComplement = false;
+        while (value.Operation == Operation.Gather ||
+            (value.Operation == Operation.Subtract && value.Left is { Operation: Operation.Constant, Data: [1.0] }))
+        {
+            (path ??= new()).Push(value);
+            hasComplement |= value.Operation == Operation.Subtract;
+            value = value.Operation == Operation.Gather ? value.Left! : value.Right!;
+        }
+
+        // Only a logit changes sign under a complement.
+        if (value.Operation != Operation.Logistic && (value.Operation != Operation.Exp || hasComplement))
+        {
+            return default;
+        }
+
+        var input = value.Left!;
+        while (path is not null && path.TryPop(out var step))
+        {
+            // The original lookup already checked and copied the indices.
+            input = step.Operation == Operation.Gather
+                ? new Expr(Operation.Gather, step.Length, input, indices: step.Indices)
+                : -input;
+        }
+
+        return value.Operation == Operation.Logistic ? (input, null) : (null, input);
     }
 
     /// <summary>Computes the log probability of success from a logit, including in both tails.</summary>
@@ -71,7 +104,7 @@ public static class Functions
     /// and then add the next one to the result.
     /// <para>
     /// A fit normally rejects a position where any value is infinite. It allows minus infinity in the operands of this
-    /// function and of <see cref="LogSumExp"/> if it comes from <see cref="Log"/> of zero or from a binomial likelihood.
+    /// function and of <see cref="LogSumExp"/> if it comes from <see cref="Log"/> of zero or from the likelihood of a count.
     /// It can pass through <see cref="Sum"/>, <see cref="Gather"/>, an addition, or a subtraction of a finite value on
     /// the way. A sum of finite values that overflows is not a probability of zero, and rejects the position.
     /// Any other use of the same expression in the density rejects the position, and so do plus infinity and

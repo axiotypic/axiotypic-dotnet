@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Reflection;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Plot.Tests;
 

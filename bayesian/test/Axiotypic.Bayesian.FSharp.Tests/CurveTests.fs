@@ -23,7 +23,7 @@ let ``A program declares the same curve as the shared graph`` () =
             let! length = parameter "length" (LogNormal(0., 0.5))
             let! sd = parameter "sd" (HalfNormal 1.)
             let! trend = scope "clinic" (approximateGaussianProcess "trend" inputs basis (CurvePrior(length, sd * sd)))
-            do! observeBinomial "y" (BinomialLikelihood.FromLogit trend.Values) counts
+            do! observeSuccesses "y" (new Binomial(Functions.Logistic trend.Values)) counts
             let! _ = deterministic "next" (trend.At [| 0.; 3. |])
             return ()
         }
@@ -35,7 +35,7 @@ let ``A program declares the same curve as the shared graph`` () =
         model
             .Scope("clinic")
             .ApproximateGaussianProcess("trend", inputs, basis, lengthScale = length, variance = sd * sd)
-    model.Observe("y", BinomialLikelihood.FromLogit trend.Values, counts)
+    model.Observe("y", new Binomial(Functions.Logistic trend.Values), counts)
     model.Deterministic("next", trend.At [| 0.; 3. |]) |> ignore
 
     let evaluate (model: Model) =

@@ -123,7 +123,7 @@ let ``process declarations accept floats and other numbers`` () =
     model.ObserveGaussianProcess("c", x, floats, one, one, one, jitter = 1e-9)
     model.ObserveGaussianProcess("d", ReadOnlySpan xs, ReadOnlySpan singles, one, one, one, jitter = 1e-9)
     let draws = model.SamplePrior(4, 9UL)
-    let means = model.Predict(draws)
+    let means = model.PredictExpected(draws)
     Assert.Equal<float>(means["c"].Draws(1), means["d"].Draws(1))
     let expected = model.PredictGaussianProcess("c", draws, x)
     let actual = model.PredictGaussianProcess("c", draws, ReadOnlySpan xs)

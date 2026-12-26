@@ -5,18 +5,13 @@ using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>How to draw the rows of a response. The distribution is set only for a continuous one.</summary>
-internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, int[]? Trials,
-    bool UseDrawStream = false, Expr? ProcessTerms = null, BetaShapes? Shapes = null, RealDistribution? Distribution = null)
+/// <summary>How to draw the rows of a response.</summary>
+/// <remarks>One distribution is set, except for a Gaussian process. Successes also need their trials.</remarks>
+internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
+    RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
+    CountDistribution? Counts = null)
 {
-    internal static OutcomeSpec Counts(string name, BetaBinomial distribution, int[] trials)
-    {
-        var (alpha, beta) = distribution.Shapes;
-        return new(name, trials.Length, alpha / (alpha + beta), trials, Shapes: distribution.Shapes);
-    }
-
-    internal static OutcomeSpec Counts(string name, BinomialLikelihood distribution, int[] trials) =>
-        new(name, trials.Length, distribution.Probability, trials);
+    internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? [];
 }
 
 public sealed partial class Model
@@ -26,8 +21,8 @@ public sealed partial class Model
         => Compile().SamplePrior(draws, seed, cancellationToken);
 
     /// <summary>Evaluates named calculations and expected responses, including expected success counts.</summary>
-    public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
-        => Compile().Predict(source, cancellationToken);
+    public Predictions PredictExpected(ParameterDraws source, CancellationToken cancellationToken = default)
+        => Compile().PredictExpected(source, cancellationToken);
 
     /// <summary>Replicates observations and future outcomes once per joint parameter draw.</summary>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
@@ -40,30 +35,41 @@ public sealed partial class Model
     public void Outcome(string name, RealDistribution distribution, int count)
         => ContinuousOutcome(name, distribution, count, useDrawStream: false);
 
-    /// <summary>Declares beta-binomial prediction rows without adding evidence to the model.</summary>
+    /// <summary>Declares prediction rows of successes in known trials, without adding evidence to the model.</summary>
     /// <param name="name">The name of the outcome.</param>
-    /// <param name="distribution">The shapes, each common to all rows or with one value per row.</param>
+    /// <param name="distribution">The distribution. Each input is common to all rows or has one value per row.</param>
     /// <param name="trials">The positive number of trials in each row.</param>
-    public void Outcome(string name, BetaBinomial distribution, ReadOnlySpan<int> trials)
+    public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials)
     {
         ArgumentNullException.ThrowIfNull(distribution);
         CheckTrials(trials);
         distribution.Validate(_owner, trials.Length, nameof(distribution));
-        Reserve(name);
-        _outcomes.Add(OutcomeSpec.Counts(name, distribution, trials.ToArray()));
+        SuccessOutcome(name, distribution, trials, useDrawStream: false);
     }
 
-    /// <summary>Declares binomial prediction rows without adding evidence to the model.</summary>
+    /// <summary>Declares prediction rows of counts with no known upper limit, without adding evidence to the model.</summary>
     /// <param name="name">The name of the outcome.</param>
-    /// <param name="distribution">The logit or probability, common to all rows or with one value per row.</param>
-    /// <param name="trials">The positive number of trials in each row.</param>
-    public void Outcome(string name, BinomialLikelihood distribution, ReadOnlySpan<int> trials)
+    /// <param name="distribution">The distribution. Each input is common to all rows or has one value per row.</param>
+    /// <param name="count">The positive number of rows.</param>
+    public void Outcome(string name, CountDistribution distribution, int count)
     {
         ArgumentNullException.ThrowIfNull(distribution);
-        CheckTrials(trials);
-        distribution.Validate(_owner, trials.Length, nameof(distribution));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        distribution.Validate(_owner, count, nameof(distribution));
+        CountOutcome(name, distribution, count, useDrawStream: false);
+    }
+
+    private void SuccessOutcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials, bool useDrawStream)
+    {
         Reserve(name);
-        _outcomes.Add(OutcomeSpec.Counts(name, distribution, trials.ToArray()));
+        _outcomes.Add(new(name, trials.Length, distribution.Probability, useDrawStream, Successes: distribution,
+            Trials: trials.ToArray()));
+    }
+
+    private void CountOutcome(string name, CountDistribution distribution, int count, bool useDrawStream)
+    {
+        Reserve(name);
+        _outcomes.Add(new(name, count, distribution.Mean, useDrawStream, Counts: distribution));
     }
 
     private static void CheckTrials(ReadOnlySpan<int> trials)
@@ -80,23 +86,36 @@ public sealed partial class Model
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         distribution.Validate(_owner, count, nameof(distribution));
         Reserve(name);
-        _outcomes.Add(new(name, count, distribution.Mean, null, useDrawStream, Distribution: distribution));
+        _outcomes.Add(new(name, count, distribution.Mean, useDrawStream, Distribution: distribution));
     }
 
     /// <summary>Declares prediction rows using a training specification and new inputs, without adding evidence.</summary>
-    /// <remarks>
-    /// Supply new trial counts only for binomial data and a scale only for Gaussian data.
-    /// The fixed predictor uses the training schema and requires the same kind of offset as the original.
-    /// </remarks>
+    /// <param name="name">The name of the outcome.</param>
+    /// <param name="spec">The training specification, which gives the kind of response and the link.</param>
+    /// <param name="rows">The new rows, encoded with the training schema.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="offset">The offsets of the new rows. Supply them only if training used the same kind of offset.</param>
+    /// <param name="trials">The positive number of trials in each row. Supply it only for binomial data.</param>
+    /// <param name="standardDeviation">
+    /// The standard deviation, common to all rows or with one value per row. Supply it only for Gaussian data.
+    /// </param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <param name="varying">
+    /// One fitted group effect for each varying block of the specification, in the same order. Map each to the new rows
+    /// with <see cref="GroupEffect.ForRows"/>. Omit it if there are no blocks.
+    /// </param>
+    /// <exception cref="ArgumentNullException">A Gaussian outcome has no standard deviation.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, or an argument does not fit the specification, the rows or this model.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
     public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null)
-        => RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, null);
-
-    /// <summary>Declares future observations conditioned on fitted group effects for the supplied rows.</summary>
-    public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        ReadOnlySpan<GroupEffect> varying, Offset? offset = null, ReadOnlySpan<int> trials = default,
-        Expr? standardDeviation = null) =>
-        RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, null, varying);
+        Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor,
+            [.. varying ?? []]);
 
     internal void RegressionOutcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset, ReadOnlySpan<int> trials, Expr? standardDeviation, Expr? additionalPredictor,
@@ -110,7 +129,7 @@ public sealed partial class Model
             throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
         }
 
-        var mean = spec.PredictMean(rows, coefficients, offset, additionalPredictor, varying);
+        var mean = spec.Mean(rows, coefficients, offset, additionalPredictor, varying);
         if (spec.Response is BinomialResponse)
         {
             if (trials.Length != rows.RowCount || trials.ContainsAnyExceptInRange(1, int.MaxValue))
@@ -125,7 +144,7 @@ public sealed partial class Model
 
         if (spec.Response is GaussianResponse)
         {
-            ArgumentNullException.ThrowIfNull(standardDeviation);
+            CheckScale(standardDeviation);
             ContinuousOutcome(name, RegressionResponse(mean, standardDeviation, rows.RowCount), rows.RowCount, useDrawStream);
             return;
         }
@@ -135,7 +154,13 @@ public sealed partial class Model
             throw new ArgumentException("Only Gaussian outcomes use a standard deviation.", nameof(standardDeviation));
         }
 
-        Reserve(name);
-        _outcomes.Add(new(name, rows.RowCount, mean, trials.IsEmpty ? null : trials.ToArray(), useDrawStream));
+        if (spec.Response is BinomialResponse)
+        {
+            SuccessOutcome(name, new Binomial(mean), trials, useDrawStream);
+        }
+        else
+        {
+            CountOutcome(name, new Poisson(mean), rows.RowCount, useDrawStream);
+        }
     }
 }

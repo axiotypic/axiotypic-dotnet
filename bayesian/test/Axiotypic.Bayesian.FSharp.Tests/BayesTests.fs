@@ -231,9 +231,39 @@ let ``A shared scale and Gaussian mixed likelihood use the same coordinates as t
     let sd = direct.Parameter("sd", HalfNormal(1.))
     let beta = direct.Coefficients("beta", spec.Design.Schema, Normal(Expr.FromDouble 0., sd))
     let effects = direct.GroupEffects("school", spec.Varying[0], varying)
-    direct.Observe("y", spec, beta, ReadOnlySpan<GroupEffect>([| effects |]), sd)
+    direct.Observe("y", spec, beta, standardDeviation = sd, varying = [| effects |])
     let q = [| log 0.6; 0.25; 0.5; log 0.5; 1.; -1.; 0.; log 0.25; -1.; 0.; 1. |]
     Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
+
+[<Fact>]
+let ``A recorded probability takes group effects and your own deviations`` () =
+    let spec = counts.On(line + Varying(line, school, Covariance.Diagonal))
+    let model = Model()
+    let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
+    let shift = model.Parameter("shift", Normal(0., 1.))
+    let u = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(scales))
+    model.Observe("y", spec, beta, additionalPredictor = shift, varying = [| u |])
+    model.Deterministic("short", spec.PredictMean(beta, shift, [| u |])) |> ignore
+
+    let rows =
+        spec.PredictMean(
+            spec.Design,
+            beta,
+            ?offset = Option.ofObj spec.Offset,
+            additionalPredictor = shift,
+            varying = [ u ]
+        )
+    model.Deterministic("rows", rows) |> ignore
+
+    let draws = model.SamplePrior(10, 3UL)
+    let expected = model.PredictExpected(draws)["y"]
+    let trials = (spec.Response :?> BinomialResponse).Trials
+
+    for row in 0 .. spec.Design.RowCount - 1 do
+        Assert.Equal<float>(draws["short"].Draws(row), draws["rows"].Draws(row))
+
+        for expected, probability in Seq.zip (expected.Draws(row)) (draws["short"].Draws(row)) do
+            Assert.Equal(expected, probability * float trials[row], 12)
 
 [<Fact>]
 let ``A prior refuses an input with the same names in another order`` () =
@@ -388,7 +418,7 @@ let ``A scoped prediction draws one deviation per new school in the same graph``
         }
     let model = build program
     let draws = model.SamplePrior(20, 12UL)
-    let means = model.PredictWithNewGroups(draws, 42UL)
+    let means = model.PredictExpectedWithNewGroups(draws, 42UL)
     Assert.Equal<float>(means["future.counts"].Draws(0), means["future.counts"].Draws(1))
     Assert.Equal<float>(means["y"].Draws(1), means["future.counts"].Draws(2))
 
@@ -404,7 +434,7 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
             let! rate = parameter "rate" (Beta(2., 3.))
             let! share = parameter "share" (Beta(size, spread))
             let! shares = parameterOn "shares" groups (Beta(widths, Expr.FromDouble 2.))
-            do! observeBetaBinomial "hits" (BetaBinomial(rate * size, share * shares)) hits
+            do! observeSuccesses "hits" (BetaBinomial(rate * size, share * shares)) hits
         }
     let actual = build program
     let expected = Model()
@@ -447,8 +477,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
             let! sensitivity = parameter "sensitivity" (Beta(8., 2.))
             let! shift = parameter "shift" prior
             let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
-            do! observeBinomial "tests" (BinomialLikelihood.FromProbability(prevalence * sensitivity)) hits
-            do! observeBinomial "cases" (BinomialLikelihood.FromLogit(logit + shift)) hits
+            do! observeSuccesses "tests" (new Binomial(prevalence * sensitivity)) hits
+            do! observeSuccesses "cases" (new Binomial(Functions.Logistic(logit + shift))) hits
         }
     let actual = build program
     let expected = Model()
@@ -456,8 +486,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     let sensitivity = expected.Parameter("sensitivity", Beta(8., 2.))
     let shift = expected.Parameter("shift", prior)
     let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
-    expected.Observe("tests", BinomialLikelihood.FromProbability(prevalence * sensitivity), hits)
-    expected.Observe("cases", BinomialLikelihood.FromLogit(logit + shift), hits)
+    expected.Observe("tests", new Binomial(prevalence * sensitivity), hits)
+    expected.Observe("cases", new Binomial(Functions.Logistic(logit + shift)), hits)
     let point = [| 0.4; -0.2; 0.3 |]
     let density, gradient = evaluate actual point
     let coreDensity, coreGradient = evaluate expected point
@@ -473,12 +503,75 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     let batch = fit.BeginUpdate()
     let chance = batch.Retain "prevalence"
     let more = Response.Binomial(ReadOnlySpan<int>([| 4 |]), 10)
-    batch.Observe("more", BinomialLikelihood.FromProbability(chance * batch.Retain "sensitivity"), more)
-    batch.Outcome("next", BinomialLikelihood.FromProbability chance, ReadOnlySpan<int>([| 20 |]))
+    batch.Observe("more", new Binomial(chance * batch.Retain "sensitivity"), more)
+    batch.Outcome("next", new Binomial(chance), ReadOnlySpan<int>([| 20 |]))
     let updated = batch.Update()
     Assert.True(Double.IsFinite(updated["prevalence"].Summary().Mean))
-    let means = batch.Predict(updated).["next"].Draws()
+    let means = batch.PredictExpected(updated).["next"].Draws()
     Assert.Equal(20. * updated["prevalence"].Draws()[3], means[3], 12)
+
+[<Fact>]
+let ``A program can choose between two distributions of successes`` () =
+    let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
+    let choose varies (rate: Expr) : SuccessDistribution =
+        if varies then BetaBinomial(rate * 4., (1. - rate) * 4.) else new Binomial(rate)
+    let densities =
+        [
+            for varies in [ true; false ] do
+                let actual =
+                    bayes {
+                        let! rate = parameter "rate" (Beta(2., 3.))
+                        do! observeSuccesses "hits" (choose varies rate) hits
+                    }
+                    |> build
+                let expected = Model()
+                let rate = expected.Parameter("rate", Beta(2., 3.))
+                expected.Observe("hits", choose varies rate, hits)
+                let point = [| 0.4 |]
+                Assert.Equal<float * float array>(evaluate expected point, evaluate actual point)
+                fst (evaluate actual point)
+        ]
+    Assert.NotEqual(densities[0], densities[1])
+
+[<Fact>]
+let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
+    let events = Response.Poisson(ReadOnlySpan<int>([| 3; 0 |]))
+    let hours = ReadOnlyMemory<float>([| 1.; 2.5 |])
+    let program =
+        bayes {
+            let! background = parameter "background" (HalfNormal 2.)
+            let! slope = parameter "slope" prior
+            let x = Expr.Constant hours.Span
+            do! observeCounts "sources" (new Poisson(background + Functions.Exp slope * x)) events
+            do! observeCounts "visits" (new Poisson(Functions.Exp(slope * x))) events
+        }
+    let actual = build program
+    let expected = Model()
+    let background = expected.Parameter("background", HalfNormal 2.)
+    let slope = expected.Parameter("slope", prior)
+    let x = Expr.Constant hours.Span
+    expected.Observe("sources", new Poisson(background + Functions.Exp slope * x), events)
+    expected.Observe("visits", new Poisson(Functions.Exp(slope * x)), events)
+    let point = [| 0.4; -0.2 |]
+    let density, gradient = evaluate actual point
+    let coreDensity, coreGradient = evaluate expected point
+    Assert.Equal(coreDensity, density)
+    Assert.Equal<float>(coreGradient, gradient)
+
+    let fit = actual.Sample(NutsOptions(11UL, Chains = 2, Warmup = 200, Draws = 100))
+    let likelihood = actual.LogLikelihood(fit, "sources")
+    Assert.Equal("Poisson", likelihood.Distribution)
+    Assert.True(Double.IsFinite(likelihood.Loo().Elpd))
+    Assert.All(actual.Simulate(fit, 12UL).["sources"].Draws(1), (fun k -> Assert.True(k >= 0. && k = floor k)))
+
+    let batch = fit.BeginUpdate()
+    let rate = batch.Retain "background"
+    batch.Observe("more", new Poisson(rate), Response.Poisson(ReadOnlySpan<int>([| 4 |])))
+    batch.Outcome("next", new Poisson(rate * 2.), 1)
+    let updated = batch.Update()
+    Assert.True(Double.IsFinite(updated["background"].Summary().Mean))
+    let means = batch.PredictExpected(updated).["next"].Draws()
+    Assert.Equal(2. * updated["background"].Draws()[3], means[3], 12)
 
 [<Fact>]
 let ``A prior can be an argument, a piped value or a choice between two kinds`` () =
@@ -530,7 +623,7 @@ let ``Any continuous distribution describes data, outcomes and scores in a fit a
     batch.Outcome("next", HalfNormal(known), 2)
     let updated = batch.Update()
     Assert.All(batch.Simulate(updated, 13UL).["next"].Draws(), (fun x -> Assert.True(x >= 0.)))
-    let means = batch.Predict(updated).["next"].Draws()
+    let means = batch.PredictExpected(updated).["next"].Draws()
     Assert.Equal(sqrt (2. / Math.PI) * updated["size"].Draws()[3], means[3], 12)
 
     let outside = observeValues "shares" (Beta(2., 2.)) [| 0.5; 1. |]
@@ -539,7 +632,7 @@ let ``Any continuous distribution describes data, outcomes and scores in a fit a
 [<Fact>]
 let ``sums of logarithms take terms whose exponentials round to zero`` () =
     let model = Model()
-    let x = model.Parameter "x"
+    let x = model.FreeParameter "x"
     let terms = x - Expr.Constant [| 800.; 801. |]
     model.AddLogDensity(Functions.LogSumExp terms + Functions.Sum(Functions.LogAddExp(terms, x - Expr.FromDouble 800.)))
     let gradient = Array.zeroCreate<float> 1
@@ -548,3 +641,47 @@ let ``sums of logarithms take terms whose exponentials round to zero`` () =
     let expected = -2400. + 2. * log (1. + exp -1.) + log 2.
     Assert.Equal(expected, value, 11)
     Assert.Equal(3., gradient[0], 12)
+
+[<Fact>]
+let ``Numbers and expressions mix without a conversion`` () =
+    let model = Model()
+    let x = model.Parameter("x", Normal(0., 1.))
+    let number = Expr.FromDouble
+
+    let pairs =
+        [
+            "sum", x + 2.5, x + number 2.5
+            "sum of a number", 2.5 + x, number 2.5 + x
+            "difference", x - 2.5, x - number 2.5
+            "difference from a number", 2.5 - x, number 2.5 - x
+            "product", x * 2.5, x * number 2.5
+            "product of a number", 2.5 * x, number 2.5 * x
+            "quotient", x / 2.5, x / number 2.5
+            "quotient of a number", 2.5 / x, number 2.5 / x
+        ]
+
+    for name, short, long in pairs do
+        model.Deterministic(name, short) |> ignore
+        model.Deterministic(name + " converted", long) |> ignore
+
+    let draws = model.SamplePrior(10, 3UL)
+
+    for name, _, _ in pairs do
+        Assert.Equal<float>(draws[name + " converted"].Draws(), draws[name].Draws())
+
+[<Fact>]
+let ``Coefficients take any continuous prior`` () =
+    let spec = counts.On line
+    let positive = LogNormal(0., 0.5)
+
+    let program =
+        bayes {
+            let! beta = coefficients "beta" spec.Design.Schema positive
+            do! observe "y" spec beta
+        }
+
+    let direct = Model()
+    direct.Observe("y", spec, direct.Coefficients("beta", spec.Design.Schema, positive))
+    let q = [| 0.25; -0.5 |]
+    Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
+    Assert.Equal(ParameterTransform.Log, direct.Compile().Parameters[0].Transform)

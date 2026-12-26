@@ -82,6 +82,13 @@ public class ValueJsonTests
     }
 
     [Fact]
+    public void Number_form_rejects_overflow_to_infinity()
+    {
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SingleValue>("1e39"));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DoubleValue>("-1e309"));
+    }
+
+    [Fact]
     public void String_values_are_read_from_segmented_input()
     {
         Check(new UriSlug("a/b-c"), "\"a\\u002fb-c\"");
@@ -117,7 +124,42 @@ public class ValueJsonTests
         Assert.Equal(json, JsonSerializer.Serialize(values));
     }
 
-    // Each name reads as 0 or 1 under a lenient number style, so it could collide with another key.
+    [Fact]
+    public void UInt64_property_name_accepts_escaped_digits_across_segments()
+    {
+        var escaped = string.Concat("18446744073709551615".Select(c => $"\\u003{c}"));
+        var reader = new Utf8JsonReader(Segment.CreateSequence(Encoding.UTF8.GetBytes($"{{\"{escaped}\":1}}")));
+        Assert.True(reader.Read());
+        Assert.True(reader.Read());
+        Assert.True(reader.HasValueSequence);
+
+        var converter = new JsonUInt64ValueConverter<UInt64Value>();
+        Assert.Equal((UInt64Value)ulong.MaxValue,
+            converter.ReadAsPropertyName(ref reader, typeof(UInt64Value), JsonSerializerOptions.Default));
+    }
+
+    [Fact]
+    public void UInt64_property_name_is_read_without_allocating_strings()
+    {
+        var converter = new JsonUInt64ValueConverter<UInt64Value>();
+        _ = ReadKey();
+        var start = AllocationCounter.Start();
+        var key = ReadKey();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+
+        Assert.Equal((UInt64Value)1234, key);
+        Assert.Equal(0, allocated);
+
+        UInt64Value ReadKey()
+        {
+            var reader = new Utf8JsonReader("{\"1234\":1}"u8);
+            _ = reader.Read();
+            _ = reader.Read();
+            return converter.ReadAsPropertyName(ref reader, typeof(UInt64Value), JsonSerializerOptions.Default);
+        }
+    }
+
+    // Reject alternate spellings, overflow and the one number that UInt64Value excludes.
     [Theory]
     [InlineData(" 1")]
     [InlineData("1 ")]
@@ -125,8 +167,11 @@ public class ValueJsonTests
     [InlineData("-0")]
     [InlineData("01")]
     [InlineData("1\\u0000")]
+    [InlineData("18446744073709551616")]
+    [InlineData("123456789012345678901")]
+    [InlineData("7")]
     [InlineData("")]
-    public void UInt64_property_name_in_another_form_is_rejected(string name)
+    public void Invalid_UInt64_property_name_is_rejected(string name)
     {
         _ = Assert.Throws<JsonException>(
             () => JsonSerializer.Deserialize<Dictionary<UInt64Value, int>>($"{{\"{name}\":1}}"));

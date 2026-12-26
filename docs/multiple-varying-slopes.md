@@ -5,15 +5,13 @@ supports multiple slopes, including prior simulation and saved pairwise correlat
 [transform, its inverse, the density and a sampler](../numerics/src/Axiotypic.Numerics/README.md#priors-for-correlation-matrices)
 as separate operations. The graph does not call them.
 
-Keep the [correlated pair API](bayesian-correlated-effects.md). A varying block
-determines its dimension from the number of encoded local columns. Give it one prior per scale and
-one LKJ prior for the whole correlation matrix. The same computation handles an intercept and any
-number of continuous slopes, or slopes alone.
+Keep the [correlated pair API](bayesian-correlated-effects.md). A varying block determines its dimension from the number
+of encoded local columns. Give it one prior per scale and one LKJ prior for the whole correlation matrix. The same
+computation handles an intercept and any number of continuous slopes, or slopes alone.
 
-The [runnable numerical reference](lkj-reference.fsx) uses the current Numerics library. The model
-declarations below use the graph and [F# companion](bayesian-fsharp-api.md).
-The [implementation checks](#run-the-reference) include
-a complete binomial example with known logits, density and gradients.
+The [runnable numerical reference](lkj-reference.fsx) uses the current Numerics library. The model declarations below
+use the graph and [F# companion](bayesian-fsharp-api.md). The [implementation checks](#run-the-reference) include a
+complete binomial example with known logits, density and gradients.
 
 ## Add a second slope
 
@@ -72,11 +70,10 @@ let program =
 let model = build program
 ```
 
-`spec.Varying[0].Design.Schema.Columns` gives the scale order. Here the three half-normal priors
-describe between-school variation in log odds, log odds per year and log odds per weekly study hour.
-The numerical choices are illustrative. When generating a formula at runtime, first match priors
-by local column identity, then produce the ordered array. Reject missing and duplicate assignments.
-Reuse the training centers and units for prediction.
+`spec.Varying[0].Design.Schema.Columns` gives the scale order. Here the three half-normal priors describe between-school
+variation in log odds, log odds per year and log odds per weekly study hour. The numerical choices are illustrative.
+When generating a formula at runtime, first match priors by local column identity, then produce the ordered array.
+Reject missing and duplicate assignments. Reuse the training centers and units for prediction.
 
 A single `Varying` term declares a **joint block**. Moving `study` into a separate
 `Varying(Effect(study), school)` term leaves the intercept and age slope correlated but removes
@@ -106,17 +103,15 @@ u_g = D L z_g               u_g | D, Ω ~ Normal(0, Σ)
 logit(p_i) = X[i,:] β + offset_i + W[i,:] u_{group[i]}
 ```
 
-For *G* groups store **Z** as `[group, local column]`. With group vectors in rows, compute
-**U = Z (D L)ᵀ**. Scale the rows of **L** before multiplying. **W** is the local design, and **X**
-the population design. Both happen to be identical in the example. Add the contributions of multiple
-blocks before applying the link once. This extends the
+For *G* groups store **Z** as `[group, local column]`. With group vectors in rows, compute **U = Z (D L)ᵀ**. Scale
+the rows of **L** before multiplying. **W** is the local design, and **X** the population design. Both happen to be
+identical in the example. Add the contributions of multiple blocks before applying the link once. This extends the
 [non-centered multivariate model](https://mc-stan.org/docs/stan-users-guide/regression.html).
 
-A custom component can use `scope.CorrelationMatrix("correlation", q, prior).Cholesky` or the
-F# `correlationMatrix` step, allocate one vector of standard normals per local column on the same
-group dimension, and compute each effect vector with a triangular sum. For column *i* the sum uses
-`L[i,j] * z[j]` for `j = 0..i`, multiplied by `scale[i]`. The formula adapter should compile to
-these operations. Neither implementation needs an inverse or a dense indicator matrix.
+A custom component can use `scope.CorrelationMatrix("correlation", q, prior).Cholesky` or the F# `correlationMatrix`
+step, allocate one vector of standard normals per local column on the same group dimension, and compute each effect
+vector with a triangular sum. For column *i* the sum uses `L[i,j] * z[j]` for `j = 0..i`, multiplied by `scale[i]`. The
+formula adapter should compile to these operations. Neither implementation needs an inverse or a dense indicator matrix.
 
 ## Implement the LKJ prior
 
@@ -169,10 +164,9 @@ for importing or validating a user-supplied Ω. It need not run during each dens
 - Compute `log s = log 2 − |t|/2 − log1p(exp(−|t|))` in the tails. Near zero use
   `−log1p(sinh²(t/2))/2`. Compute `s` from this value even if `tanh` rounds to ±1. Subtracting a
   rounded square from one can turn a valid diagonal into zero.
-- For the inverse, validate the shape, finite values, lower triangle, positive diagonal and unit row
-  norms. Walk each row right to left starting with `tail = L[i,i]`. Recover
-  `t[i,j] = 2 asinh(L[i,j] / tail)` and update `tail = hypot(tail, L[i,j])`. When the ratio is large
-  use the signed difference of logarithms in the reference script.
+- For the inverse, validate the shape, finite values, lower triangle, positive diagonal and unit row norms. Walk
+  each row right to left starting with `tail = L[i,i]`. Recover `t[i,j] = 2 asinh(L[i,j] / tail)` and update
+  `tail = hypot(tail, L[i,j])`. When the ratio is large use the signed difference of logarithms in the reference script.
 - If a diagonal underflows, report an unrepresentable factor. A sampler can reject an invalid proposal
   with a diagnostic. Clipping correlations or adding jitter would change the target. Keep unconstrained coordinates
   for exact replay when rounded correlations alone lose information.
@@ -275,11 +269,10 @@ The graph covers the first two steps, and Numerics the third.
 2. **Build the graph from existing operations.** A scalar beta per partial correlation and a vector
    per standard-normal coefficient suffice. Exercise the pair and the three-column fixture in both
    languages. Keep auxiliary partials out of the public correlation draws.
-3. **Add numerical kernels.** Implement the forward transform, inverse, normalized densities and
-   `IRandomSource` sampler. Draw independent symmetric beta values by column shape using the assigned
-   simulation stream. For independent gamma draws with shape α and equal rate, their log difference
-   gives the logit directly. Keep the draws in log space to avoid rounding to a beta endpoint.
-   Verify the prior moments and permutation symmetry of Ω.
+3. **Add numerical kernels.** Implement the forward transform, inverse, normalized densities and `IRandomSource`
+   sampler. Draw independent symmetric beta values by column shape using the assigned simulation stream. For independent
+   gamma draws with shape α and equal rate, their log difference gives the logit directly. Keep the draws in log space
+   to avoid rounding to a beta endpoint. Verify the prior moments and permutation symmetry of Ω.
 4. **Measure before fusing.** Benchmark time, allocations and gradient accuracy against the graph of
    scalar operations. A specialized factor node can reuse per-evaluator work buffers. Target
    O(q² + Gq² + Nq) work per block for *N* observations, excluding posterior export. Avoid building
@@ -288,11 +281,10 @@ The graph covers the first two steps, and Numerics the third.
 
 ### Posterior and prediction
 
-Save the actual correlations `Ω[i,j] = Σ_{k≤j} L[i,k] L[j,k]` for `i > j`. Use row order and preserve
-both column identities per pair. In this example the elements of `school.correlation` correspond to
-age with intercept, study with intercept, then study with age. Attach group and local column identities
-to effects and scale draws. Treat a change in column order as a schema change. Keep the coordinate
-convention and packing version with saved states used for updates.
+Save the actual correlations `Ω[i,j] = Σ_{k≤j} L[i,k] L[j,k]` for `i > j`. Use row order and preserve both column
+identities per pair. In this example the elements of `school.correlation` correspond to age with intercept, study with
+intercept, then study with age. Attach group and local column identities to effects and scale draws. Treat a change in
+column order as a schema change. Keep the coordinate convention and packing version with saved states used for updates.
 
 Follow the [prediction rules for a pair](bayesian-correlated-effects.md#posterior-and-prediction). For a
 new school apply that draw's **D L** to one *q*-vector of fresh standard normals. Multiplying separate
@@ -307,7 +299,7 @@ dotnet build numerics/numerics.slnf -c Release
 dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
 ```
 
-The script uses the current [Student's t distribution](../numerics/src/Axiotypic.Numerics/StudentTDistribution.cs)
+The script uses the current [Student's t distribution](../numerics/src/Axiotypic.Numerics/Distributions/StudentTDistribution.cs)
 as a reference. For `ν = 2α`, `sqrt(ν) f_T(0) = 1/B(1/2, α)`. Drawing `x` from that t distribution and
 setting `t = 2 asinh(x/√ν)` gives the required logit because `x / sqrt(ν + x²)` has the partial
 correlation density. This reference inherits the current distribution's degrees-of-freedom limits.
@@ -323,9 +315,8 @@ L = [  1    0     0    ]          Ω = [  1     0.6   −0.8   ]
     [ −0.8  0.36  0.48 ]              [ −0.8  −0.192  1     ]
 ```
 
-The correlation between the two slopes is `0.6 × (−0.8) + 0.8 × 0.36 = −0.192`. Reporting the
-partial `+0.6` would reverse its sign. Require `det(Ω) = 0.147456` and log density in *t* of
-approximately `−7.257344960465`.
+The correlation between the two slopes is `0.6 × (−0.8) + 0.8 × 0.36 = −0.192`. Reporting the partial `+0.6` would
+reverse its sign. Require `det(Ω) = 0.147456` and log density in *t* of approximately `−7.257344960465`.
 
 Use population coefficients `[0.25, 0.5, −0.25]`, scales `[0.5, 0.25, 0.4]` and the following rows.
 
@@ -335,13 +326,11 @@ Use population coefficients `[0.25, 0.5, −0.25]`, scales `[0.5, 0.25, 0.4]` an
 | B | `[−1, 0, −1]` | `[−0.5, −0.15, 0.128]` |
 | C | `[0, 1, 1]` | `[0, 0.2, 0.336]` |
 
-Pack the population coefficients, log scales, partial logits and standard normals in that order.
-For the standard normals vary school fastest within each local column. Require six logits
-`[−0.478, −0.318, 0.336, −0.022, 0.864, 1.368]` and joint log density `−36.065291882163` including
-all constants, binomial coefficients and transforms. The script checks all 18 derivatives at three
-positions, tests orders 2, 3, 4 and 8, and checks all three pairwise correlations from 10,000 seeded
-[Philox](../numerics/src/Axiotypic.Numerics/Philox.cs) draws. For order three and η = 2,
-each marginal has mean zero, second moment 1/6 and fourth moment 1/16. Check the sample mean and
-second moment separately for each pair, allowing four standard errors around each target. The
-second-moment standard error is √((1/16 − 1/36) / 10000). This checks both the column-dependent
-beta shapes and the permutation symmetry of the resulting correlations.
+Pack the population coefficients, log scales, partial logits and standard normals in that order. For the standard
+normals vary school fastest within each local column. Require six logits `[−0.478, −0.318, 0.336, −0.022, 0.864, 1.368]`
+and joint log density `−36.065291882163` including all constants, binomial coefficients and transforms. The script
+checks all 18 derivatives at three positions, tests orders 2, 3, 4 and 8, and checks all three pairwise correlations
+from 10,000 seeded [Philox](../numerics/src/Axiotypic.Numerics/Philox.cs) draws. For order three and η = 2, each
+marginal has mean zero, second moment 1/6 and fourth moment 1/16. Check the sample mean and second moment separately
+for each pair, allowing four standard errors around each target. The second-moment standard error is √((1/16 − 1/36) /
+10000). This checks both the column-dependent beta shapes and the permutation symmetry of the resulting correlations.

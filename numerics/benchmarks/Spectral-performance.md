@@ -1,32 +1,29 @@
 # SVD, symmetric eigenproblems and minimum-norm benchmarks
 
-The [benchmarks](Axiotypic.Numerics.Benchmarks/SpectralBenchmarks.cs) use a
-PCG64-DXSM stream seeded with 11003. For order n the design has 4n rows and n
-columns. The wide input is its strided transpose. A separate symmetric n by n
+The [benchmarks](Axiotypic.Numerics.Benchmarks/SpectralBenchmarks.cs) use a PCG64-DXSM stream seeded with 11003. For
+order n the design has 4n rows and n columns. The wide input is its strided transpose. A separate symmetric n by n
 matrix uses independent draws in the lower triangle mirrored into the upper triangle.
 
 - `SingularValues` and `Eigenvalues` compute only the spectrum. `TallSvd`,
   `WideSvd` and `Eigenpairs` also compute and store the vectors.
-- `QrFit` and `SvdFit` include factorization, coefficients, fitted values and
-  residuals for the same full-rank design. `DeficientFit` repeats the SVD fit
-  with the last column replaced by a copy of the first.
-- `ReuseQr` and `ReuseSvd` solve for coefficients with a caller-supplied destination
-  and previously computed factors. `PseudoInverse` builds the entire inverse from
-  a previously computed SVD.
+- `QrFit` and `SvdFit` include factorization, coefficients, fitted values and residuals for the same full-rank design.
+  `DeficientFit` repeats the SVD fit with the last column replaced by a copy of the first.
+- `ReuseQr` and `ReuseSvd` solve for coefficients with a caller-supplied destination and previously computed factors.
+  `PseudoInverse` builds the entire inverse from a previously computed SVD.
 
 ## Measurements
 
-On the 128 by 32 design, a full QR fit took 115 µs and allocated 70,336 bytes. The
-minimum-norm fit took 352 µs and allocated 44,616 bytes. For a new response,
-computing just the coefficients from the existing SVD took 7.1 µs and had no
-measured managed allocations. Forming the pseudoinverse separately took 75 µs
-before applying it to any response. It rents its workspace, so the 32 by 128
-result was its only allocation.
+On the 128 by 32 design, a full QR fit took 115 µs and allocated 70,336 bytes. The minimum-norm fit took 352 µs and
+allocated 44,616 bytes. For a new response, computing just the coefficients from the existing SVD took 7.1 µs and had
+no measured managed allocations. Forming the pseudoinverse separately took 75 µs before applying it to any response. It
+rents its workspace, so the 32 by 128 result was its only allocation.
 
-For a symmetric matrix of order 32, computing eigenvalues took 144 µs and
-computing eigenpairs took 159 µs. The values-only path used about half the
-managed memory. Treat small timing differences cautiously given the variation
+For a symmetric matrix of order 32, computing eigenvalues took 144 µs and computing eigenpairs took 159 µs. The
+values-only path used about half the managed memory. Treat small timing differences cautiously given the variation
 between iterations in these short runs.
+
+The order 32 times that include an SVD come from sweeps alone. The library now
+[rotates](../Linear-algebra.md#singular-value-decomposition) a 128 by 32 matrix in blocks first, which takes less time.
 
 | Method | Order | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
@@ -55,13 +52,11 @@ between iterations in these short runs.
 
 ## Reproduce
 
-These short local measurements used an Intel Core Ultra 9 285H on Windows 11, .NET
-11.0.1 x64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. The run used one
-process on two performance cores, which `--affinity 12288` selects on that
-processor. Leave that option out on another. Means, standard deviations and
-managed allocations are per call after warmup. The seeded inputs exercise ordinary
-finite arithmetic. Exceptional projections or sums can allocate additional storage
-for exact products.
+These short local measurements used an Intel Core Ultra 9 285H on Windows 11, .NET 11.0.1 x64, SDK 11.0.101 and
+BenchmarkDotNet 0.16.0-preview.2. The run used one process on two performance cores, which `--affinity 12288` selects
+on that processor. Leave that option out on another. Means, standard deviations and managed allocations are per call
+after warmup. The seeded inputs exercise ordinary finite arithmetic. Exceptional projections or sums can allocate
+additional storage for exact products.
 
 Run from the repository root.
 

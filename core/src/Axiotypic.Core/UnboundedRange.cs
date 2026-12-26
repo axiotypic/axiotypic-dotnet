@@ -24,25 +24,34 @@ public readonly record struct UnboundedRange<T>
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="start"/> is greater than <paramref name="end"/>, or either bound is a floating-point NaN.</exception>
     [JsonConstructor]
-    public UnboundedRange(T? start, T? end)
+    public UnboundedRange(T? start, T? end) : this(start, end, nameof(start), nameof(end))
+    {
+    }
+
+    private UnboundedRange(T? start, T? end, string startName, string endName)
     {
         if (start is not null && IsFloatingPointNaN(start.Value))
         {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(start), "Range start cannot be NaN.");
+            ThrowHelper.ThrowArgumentOutOfRangeException(startName, "Range start cannot be NaN.");
         }
 
         if (end is not null && IsFloatingPointNaN(end.Value))
         {
-            ThrowHelper.ThrowArgumentOutOfRangeException(nameof(end), "Range end cannot be NaN.");
+            ThrowHelper.ThrowArgumentOutOfRangeException(endName, "Range end cannot be NaN.");
         }
 
         if (start is not null && end is not null)
         {
-            Guard.IsLessThanOrEqualTo(start.Value, end.Value, nameof(start));
+            Guard.IsLessThanOrEqualTo(start.Value, end.Value, startName);
         }
 
         Start = start;
         End = end;
+    }
+
+    internal static UnboundedRange<T> Create(T? minimum, T? maximum)
+    {
+        return new(minimum, maximum, nameof(minimum), nameof(maximum));
     }
 
     /// <summary>
@@ -74,7 +83,10 @@ public readonly record struct UnboundedRange<T>
             || (value is float f && float.IsNaN(f))
             || (value is Half h && Half.IsNaN(h))
             || (value is BFloat16 b && BFloat16.IsNaN(b))
-            || (value is NFloat nf && NFloat.IsNaN(nf));
+            || (value is NFloat nf && NFloat.IsNaN(nf))
+            || (value is Decimal32 d32 && Decimal32.IsNaN(d32))
+            || (value is Decimal64 d64 && Decimal64.IsNaN(d64))
+            || (value is Decimal128 d128 && Decimal128.IsNaN(d128));
     }
 }
 
@@ -91,7 +103,7 @@ public static class UnboundedRange
     public static UnboundedRange<T> Between<T>(T minimum, T maximum)
         where T : struct, IComparable<T>
     {
-        return new(minimum, maximum);
+        return UnboundedRange<T>.Create(minimum, maximum);
     }
 
     /// <summary>
@@ -102,7 +114,7 @@ public static class UnboundedRange
     public static UnboundedRange<T> GreaterThanOrEqual<T>(T minimum)
         where T : struct, IComparable<T>
     {
-        return new(minimum, default);
+        return UnboundedRange<T>.Create(minimum, null);
     }
 
     /// <summary>
@@ -113,6 +125,6 @@ public static class UnboundedRange
     public static UnboundedRange<T> LessThanOrEqual<T>(T maximum)
         where T : struct, IComparable<T>
     {
-        return new(default, maximum);
+        return UnboundedRange<T>.Create(null, maximum);
     }
 }

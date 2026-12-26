@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -98,6 +99,7 @@ public sealed class PairsBootstrap
         cancellationToken.ThrowIfCancellationRequested();
         // A fit without its training rows fails here, before any parallel work can wrap the error.
         var spec = fit.Specification;
+        var restore = fit is GaussianFit { KeepsOffsets: true };
         var n = fit.ObservationCount;
         var bca = method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated;
         if (bca && n < 2)
@@ -122,7 +124,7 @@ public sealed class PairsBootstrap
                 indices[j] = rng.NextInt32(n);
             }
 
-            (samples[i], samplesAgain[i]) = Refit(spec, indices, contrast);
+            (samples[i], samplesAgain[i]) = Refit(spec, indices, contrast, restore);
         });
 
         Parallel.For(0, jackknife.Length, options, omitted =>
@@ -133,7 +135,7 @@ public sealed class PairsBootstrap
                 indices[j] = j < omitted ? j : j + 1;
             }
 
-            (jackknife[omitted], jackknifeAgain[omitted]) = Refit(spec, indices, contrast);
+            (jackknife[omitted], jackknifeAgain[omitted]) = Refit(spec, indices, contrast, restore);
         });
 
         var intervals = new BootstrapResult[estimates.Length];
@@ -226,14 +228,14 @@ public sealed class PairsBootstrap
     }
 
     private static (PairsBootstrapReplicate Replicate, double[]? Again) Refit(RegressionSpec spec, ReadOnlySpan<int> indices,
-        Contrast? contrast)
+        Contrast? contrast, bool restore)
     {
         FitStatus? status = null;
         try
         {
             // The coefficients keep one number each, whether or not the fit to all the rows has a correction. The interval
-            // is refused if that matters.
-            var fit = GeneralizedLinearModel.FitCore(spec.SelectRows(indices), correct: false);
+            // is refused if that matters. If that fit keeps the digits that the offsets take from the response, these do too.
+            var fit = GeneralizedLinearModel.FitCore(spec.SelectRows(indices), correct: false, restore);
             status = fit.Status;
             return fit.Value is RegressionFit refit
                 ? (new(status, Evaluate(refit, contrast)), refit.EstimateAgain(contrast)) : (new(status, null), null);

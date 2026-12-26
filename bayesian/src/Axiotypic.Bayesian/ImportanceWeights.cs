@@ -48,7 +48,7 @@ public closed partial class ParameterDraws
 
     /// <summary>Applies an incremental log likelihood or log importance ratio to each joint draw.</summary>
     /// <remarks>Supply only the increment. Negative infinity excludes a draw. NaN and positive infinity are invalid.</remarks>
-    public UpdatedPosterior Reweight(Func<PosteriorDraw, double> logRatio, bool smooth = true,
+    public UpdatedPosterior Reweight(Func<JointDraw, double> logRatio, bool smooth = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(logRatio);
@@ -60,7 +60,7 @@ public closed partial class ParameterDraws
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 raw[c * Draws + d] = IsExcluded(c, d) ? double.NegativeInfinity
-                    : Accumulate(c, d, logRatio(new PosteriorDraw(this, c, d)));
+                    : Accumulate(c, d, logRatio(new JointDraw(this, c, d)));
             }
         }
 
@@ -114,7 +114,7 @@ public closed partial class ParameterDraws
 /// <summary>Reweighted joint draws. Original sampler statistics stay on the original fit.</summary>
 public sealed partial class UpdatedPosterior : ParameterDraws
 {
-    internal UpdatedPosterior(ParameterDraws source, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters,
+    internal UpdatedPosterior(ParameterDraws source, VariableDraws[] variables, IReadOnlyList<ParameterBlock> parameters,
         double[] raw, ulong seed, bool smooth, CancellationToken token, object? updateId = null)
         : base(source.Seed, variables, parameters, new ImportanceWeights(raw, source, smooth, token), source)
     {
@@ -139,7 +139,7 @@ public sealed partial class UpdatedPosterior : ParameterDraws
         };
     }
 
-    private UpdatedPosterior(UpdatedPosterior source, PosteriorVariable[] variables)
+    private UpdatedPosterior(UpdatedPosterior source, VariableDraws[] variables)
         : base(source.Seed, variables, source.Parameters, source.Importance, source)
     {
         UpdateId = source.UpdateId;
@@ -159,6 +159,59 @@ public sealed partial class UpdatedPosterior : ParameterDraws
     /// <summary>Keeps selected variables with unchanged weights and joint draw indices.</summary>
     public UpdatedPosterior Keep(params string[] names)
         => new(this, Select(names));
+}
+
+// Track whether the event covers the whole support, since even the exact sum of
+// the rounded weights can be less than one. Zero weights do not count as misses.
+internal struct EventMass(int draws)
+{
+    // Skip exact zeros for rare events. After draws / 32 matches, adding a masked weight
+    // avoids branching on every predicate result for common events.
+    private int _matchesUntilSwitch = draws / 32;
+    private CompensatedSum _mass;
+
+    internal bool HasMiss { readonly get; private set; }
+
+    internal readonly bool IsSparse => _matchesUntilSwitch > 0;
+
+    internal void StartAfterMiss(ReadOnlySpan<double> prefix)
+    {
+        HasMiss = true;
+        foreach (var weight in prefix)
+        {
+            if (weight > 0)
+            {
+                AddMatch(weight);
+            }
+        }
+    }
+
+    internal void Add(double weight, bool included)
+    {
+        HasMiss |= !included;
+        if (IsSparse)
+        {
+            if (included)
+            {
+                AddMatch(weight);
+            }
+        }
+        else
+        {
+            AddMasked(weight, included);
+        }
+    }
+
+    internal void AddMatch(double weight)
+    {
+        _mass.Add(weight);
+        _matchesUntilSwitch--;
+    }
+
+    internal void AddMasked(double weight, bool included)
+        => _mass.Add(weight * (included ? 1 : 0));
+
+    internal readonly double Probability => HasMiss ? Math.Min(_mass.Value, 1) : 1;
 }
 
 // Vehtari et al. (2024), Algorithm 1, https://jmlr.org/papers/v25/19-556.html.
@@ -243,7 +296,7 @@ internal sealed class ImportanceWeights
             }
         }
 
-        var mass = weights.Sum();
+        var mass = SpanPrimitives.SumChecked<double, double>(weights, SummationCompensation.KahanBabushkaNeumaier);
         var squares = 0.0;
         for (var i = 0; i < n; i++)
         {
@@ -316,10 +369,9 @@ internal sealed class ImportanceWeights
     }
 
     // The weighted empirical distribution is discrete. Zero-mass extremes do not define its endpoints.
-    internal static (double Lower, double Upper) Quantiles(double[] values, double[] weights, double lower, double upper)
+    internal static (double Lower, double Upper) Quantiles(double[] values, double[] sortedWeights, double lower, double upper)
     {
-        // The values are a private export. Sort the corresponding weights in the same pass.
-        var sortedWeights = weights.ToArray();
+        // Both arrays are private copies. Keep each weight with its draw.
         Array.Sort(values, sortedWeights);
         var mass = 0.0;
         var correction = 0.0;
@@ -353,88 +405,68 @@ internal sealed class ImportanceWeights
 
     internal static (double Mean, double StandardDeviation) Moments(double[] values, double[] weights)
     {
-        // Scale before subtracting and squaring, including for nearly constant large values.
-        var scale = 0.0;
+        var minimum = double.PositiveInfinity;
+        var maximum = double.NegativeInfinity;
         var support = 0;
-        var last = 0.0;
+        var total = new CompensatedSum();
         for (var i = 0; i < values.Length; i++)
         {
             if (weights[i] > 0)
             {
                 support++;
-                last = values[i];
-                scale = Math.Max(scale, Math.Abs(values[i]));
+                total.Add(weights[i]);
+                minimum = Math.Min(minimum, values[i]);
+                maximum = Math.Max(maximum, values[i]);
             }
         }
 
-        if (support == 1)
+        if (minimum == maximum)
         {
-            return (last, double.NaN);
+            return (minimum, support == 1 ? double.NaN : 0);
         }
 
-        if (scale == 0)
+        var magnitude = Math.Max(Math.Abs(minimum), Math.Abs(maximum));
+        // At 2^53 even a one-step difference has magnitude at least one, so multiplying it by a
+        // tiny weight need not underflow. Limit the multiplier itself to a finite power of two.
+        var scale = Math.ScaleB(1, Math.Min(1023, 53 - Math.ILogB(magnitude)));
+        var (center, variance) = CenteredMoments(values, weights, total.Value, scale, 0);
+        // The squared rounding error of a mean between adjacent doubles can affect the variance
+        // when the spread is below about sqrt(epsilon) times the mean. Recenter on that mean,
+        // even if a distant draw of negligible weight makes the overall range large.
+        if (variance <= DoubleConstants.MachineEpsilon * center * center)
         {
-            return (0, 0);
+            var (offset, corrected) = CenteredMoments(values, weights, total.Value, scale, center);
+            center += offset;
+            variance = corrected;
         }
 
-        var center = 0.0;
-        var mass = 0.0;
-        var sum = 0.0;
-        for (var i = 0; i < values.Length; i++)
-        {
-            var w = weights[i];
-            if (w > 0)
-            {
-                var value = values[i] / scale;
-                var delta = value - center;
-                mass += w;
-                center += (w / mass) * delta;
-                sum += w * delta * (value - center);
-            }
-        }
-
-        // Each step above rounds the center.
-        var mean = center * scale;
-        var deviation = Math.Sqrt(Math.Max(0, sum / mass)) * scale;
-        return (CorrectMean(mean, deviation, values, weights, mass), deviation);
+        return (Math.Clamp(center / scale, minimum, maximum), Math.Sqrt(variance) / scale);
     }
 
-    /// <summary>Adds the average deviation from a rounded mean to it, which puts back what rounding lost.</summary>
-    /// <param name="mean">The rounded mean.</param>
-    /// <param name="standardDeviation">The standard deviation, or NaN for a single draw.</param>
-    /// <param name="values">The draws.</param>
-    /// <param name="weights">The weights, or null if all are equal.</param>
-    /// <param name="mass">The sum of the weights, or the number of draws.</param>
-    internal static double CorrectMean(double mean, double standardDeviation, double[] values, double[]? weights, double mass)
+    private static (double Center, double Variance) CenteredMoments(double[] values, double[] weights,
+        double mass, double scale, double origin)
     {
-        // The deviations round too. If they are larger than the mean, that can add more error than it removes.
-        // The comparison is false for NaN.
-        if (!(Math.Abs(mean) >= standardDeviation))
+        var sum = new CompensatedSum();
+        for (var i = 0; i < values.Length; i++)
         {
-            return mean;
-        }
-
-        // A power of two near the mean keeps the sum in range for very large draws, and the products with the weights
-        // for very small ones. It changes no digits otherwise. The limits keep the unit and its reciprocal finite.
-        var unit = Math.ScaleB(1, -Math.Clamp(Math.ILogB(mean), -1000, 1000));
-        var sum = 0.0;
-        if (weights is null)
-        {
-            sum = InterleavedSums.Deviations(values, mean, unit).Sum;
-        }
-        else
-        {
-            for (var i = 0; i < values.Length; i++)
+            if (weights[i] > 0)
             {
-                if (weights[i] > 0)
-                {
-                    sum += weights[i] * ((values[i] - mean) * unit);
-                }
+                sum.Add(weights[i] * (values[i] * scale - origin));
             }
         }
 
-        // A single deviation can still overflow, if draws near the largest double have both signs.
-        var corrected = mean + sum / mass / unit;
-        return double.IsFinite(corrected) ? corrected : mean;
+        // A running mean can round to the last draw and erase all earlier contributions to the spread.
+        var center = sum.Value / mass;
+        var squares = new CompensatedSum();
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (weights[i] > 0)
+            {
+                var delta = values[i] * scale - origin - center;
+                squares.Add(weights[i] * delta * delta);
+            }
+        }
+
+        return (center, squares.Value / mass);
     }
 }

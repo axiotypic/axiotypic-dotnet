@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Text.Json;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Learning;
 

@@ -4,13 +4,14 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Axiotypic.Runtime.Helpers;
 using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Text.Json.Serialization;
 
 /// <summary>
-/// Base implementation for a <see cref="JsonConverter"/> that reads and writes values from <see cref="byte"/> buffers.
+/// Reads and writes JSON strings as UTF-8. Malformed UTF-8 raises a <see cref="JsonException"/>.
 /// </summary>
 public abstract class ByteWritingJsonConverter<TValue> : JsonConverter<TValue>
     where TValue : IUtf8SpanFormattable, IUtf8SpanParsable<TValue>
@@ -50,7 +51,8 @@ public abstract class ByteWritingJsonConverter<TValue> : JsonConverter<TValue>
 
         if (!reader.ValueIsEscaped && !reader.HasValueSequence)
         {
-            if (TryParse(reader.ValueSpan, out var direct))
+            // CopyString checks UTF-8 on the segmented and escaped paths below.
+            if (Utf8.IsValid(reader.ValueSpan) && TryParse(reader.ValueSpan, out var direct))
             {
                 return direct;
             }
@@ -110,7 +112,13 @@ public abstract class ByteWritingJsonConverter<TValue> : JsonConverter<TValue>
         {
             if (TryFormat(value, output, out var bytesWritten))
             {
-                writer.WriteStringValue(output[..bytesWritten]);
+                var text = output[..bytesWritten];
+                if (!Utf8.IsValid(text))
+                {
+                    throw new JsonException("The formatted value contains invalid UTF-8.");
+                }
+
+                writer.WriteStringValue(text);
             }
             else
             {

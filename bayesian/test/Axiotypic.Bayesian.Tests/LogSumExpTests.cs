@@ -244,7 +244,9 @@ public sealed class LogSumExpTests
         Assert.True(Rejects(x => LogAddExp(x - Expr.Constant(1e308), 0), [-1e308]));
         Assert.True(Rejects(x => LogSumExp(Gather(x + x, [1, 0, 1])), [-1e308, 0]));
         var ten = Response.Binomial([10], 10);
-        Assert.True(Rejects(x => LogAddExp(BinomialLikelihood.FromProbability(Exp(x)).LogTerms(ten), 0), [-1e308]));
+        Assert.True(Rejects(x => LogAddExp(new Binomial(Exp(x)).LogTerms(ten), 0), [-1e308]));
+        var events = Response.Poisson([10]);
+        Assert.True(Rejects(x => LogAddExp(new Poisson(Exp(x)).LogTerms(events), 0), [-1e308]));
 
         var (value, gradient) = Evaluate(x => LogAddExp(Sum(x), 0), [-1e308, 1e308, -1e308, 1e308]);
         Assert.Equal(Math.Log(2), value);
@@ -264,7 +266,7 @@ public sealed class LogSumExpTests
         var last = new double[Rows];
         last[^1] = 1;
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         var terms = x * Expr.Constant(last);
         model.AddLogDensity(Sum(LogAddExp(terms + terms, 0)));
         var target = model.Compile();
@@ -296,7 +298,7 @@ public sealed class LogSumExpTests
         model.Observe("y", new Normal(mean, 1e-9), [0.0]);
         var draws = model.SamplePrior(20, 1, token);
         var expected = draws["x"].Draws();
-        Assert.Equal(expected, model.Predict(draws, token)["y"].Draws());
+        Assert.Equal(expected, model.PredictExpected(draws, token)["y"].Draws());
         var simulated = model.Simulate(draws, 2, token)["y"].Draws();
         var next = draws["next"].Draws();
         for (var i = 0; i < expected.Length; i++)
@@ -310,7 +312,7 @@ public sealed class LogSumExpTests
         var z = impossible.Parameter("z", new Normal(0, 1));
         impossible.Outcome("y", new Normal(LogAddExp(Log(0), LogOf(z - 1000)), 1), 1);
         var positions = impossible.SamplePrior(2, 1, token);
-        Assert.Throws<ArithmeticException>(() => impossible.Predict(positions, token));
+        Assert.Throws<ArithmeticException>(() => impossible.PredictExpected(positions, token));
         Assert.Throws<ArithmeticException>(() => impossible.Simulate(positions, 1, token));
     }
 
@@ -350,8 +352,8 @@ public sealed class LogSumExpTests
         CompiledModel Compile(Func<Expr, Expr, Expr> terms)
         {
             var model = new Model();
-            var variance = model.Parameter("variance");
-            var x = model.Parameter("x");
+            var variance = model.FreeParameter("variance");
+            var x = model.FreeParameter("x");
             var curve = model.ApproximateGaussianProcess("curve", inputs, new HilbertSpaceBasis(5, 12, 8), 2, variance);
             model.AddLogDensity(Sum(terms(curve.Values, x)));
             return model.Compile();
@@ -370,7 +372,7 @@ public sealed class LogSumExpTests
         model.Deterministic("values", curve.Values);
         model.Outcome("y", new Normal(LogAddExp(Log(0), curve.Values), 1), 3);
         var draws = model.SamplePrior(10, 3, token);
-        var means = model.Predict(draws, token)["y"];
+        var means = model.PredictExpected(draws, token)["y"];
         for (var i = 0; i < 3; i++)
         {
             Assert.Equal(draws["values"].Draws(i), means.Draws(i));
@@ -393,7 +395,7 @@ public sealed class LogSumExpTests
         var outcome = new Model();
         outcome.Outcome("next", new Normal(Overflow(outcome.Parameter("x", new Normal(-1, 0.01))), 1), 1);
         var draws = outcome.SamplePrior(2, 1, token);
-        Assert.Throws<ArithmeticException>(() => outcome.Predict(draws, token));
+        Assert.Throws<ArithmeticException>(() => outcome.PredictExpected(draws, token));
 
         var update = fit.BeginUpdate();
         update.AddLogLikelihood(Overflow(update.Retain("x")));
@@ -510,13 +512,13 @@ public sealed class LogSumExpTests
     {
         var one = Response.Binomial([1], 1);
         var (value, gradient) = Evaluate(
-            x => Sum(LogAddExp(BinomialLikelihood.FromProbability(x).LogTerms(one), 0)), [1e-320]);
+            x => Sum(LogAddExp(new Binomial(x).LogTerms(one), 0)), [1e-320]);
         Assert.Equal(1e-320, value, 1e-322);
         // A number this small has only about four digits.
         Assert.Equal(1, gradient[0], 0.01);
         var none = Response.Binomial([0], 1);
         (value, gradient) = Evaluate(
-            x => Sum(LogAddExp(BinomialLikelihood.FromProbability(1 - x).LogTerms(none), 0)), [1e-300]);
+            x => Sum(LogAddExp(new Binomial(1 - x).LogTerms(none), 0)), [1e-300]);
         Assert.Equal(0, value);
         Assert.Equal(0, gradient[0]);
     }
@@ -527,11 +529,11 @@ public sealed class LogSumExpTests
         // With a probability of zero, only the last count is possible. The other part has a probability of 1/2.
         var counts = Response.Binomial([1, 2, 0], 2);
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         // Subtracting this gives a probability of exactly 0 that depends on the parameter.
-        var zero = BinomialLikelihood.FromProbability(x - 0.25).LogTerms(counts);
-        var zeroOfLog = BinomialLikelihood.FromProbability(Exp(-1000 - x)).LogTerms(counts);
-        var half = BinomialLikelihood.FromProbability(2 * x).LogTerms(counts);
+        var zero = new Binomial(x - 0.25).LogTerms(counts);
+        var zeroOfLog = new Binomial(Exp(-1000 - x)).LogTerms(counts);
+        var half = new Binomial(2 * x).LogTerms(counts);
         model.AddLogDensity(Sum(LogAddExp(LogAddExp(zero, zeroOfLog), half)));
         var gradient = new double[1];
         var value = model.Compile().Evaluate([0.25], gradient);
@@ -548,10 +550,44 @@ public sealed class LogSumExpTests
     {
         var counts = Response.Binomial([1], 2);
         var (value, gradient) = Evaluate(
-            x => Sum(0 * BinomialLikelihood.FromProbability(x).LogTerms(counts)) + (3 * x), [1e-320]);
+            x => Sum(0 * new Binomial(x).LogTerms(counts)) + (3 * x), [1e-320]);
         Assert.Equal(3e-320, value);
         Assert.Equal([3], gradient);
-        Assert.True(Rejects(x => Sum(BinomialLikelihood.FromProbability(x).LogTerms(counts)), [1e-320]));
+        Assert.True(Rejects(x => Sum(new Binomial(x).LogTerms(counts)), [1e-320]));
+    }
+
+    [Fact]
+    public void ATinyRateKeepsTheSlopeOfItsCount()
+    {
+        // One event has the probability x to within its square, so this is ln(1 + x). The slope 1 / x of the count overflows.
+        var one = Response.Poisson([1]);
+        var (value, gradient) = Evaluate(
+            x => Sum(LogAddExp(new Poisson(x).LogTerms(one), 0)), [1e-320]);
+        Assert.Equal(1e-320, value, 1e-322);
+        // A number this small has only about four digits.
+        Assert.Equal(1, gradient[0], 0.01);
+
+        (value, gradient) = Evaluate(
+            x => Sum(0 * new Poisson(x).LogTerms(one)) + (3 * x), [1e-320]);
+        Assert.Equal(3e-320, value);
+        Assert.Equal([3], gradient);
+        Assert.True(Rejects(x => Sum(new Poisson(x).LogTerms(one)), [1e-320]));
+    }
+
+    [Fact]
+    public void ARateOfZeroHasAShareOfOnlyACountOfZero()
+    {
+        // The first part has a rate of exactly 0 that depends on the parameter. The other has a rate of 1/2.
+        var counts = Response.Poisson([1, 2, 0]);
+        var (value, gradient) = Evaluate(x => Sum(LogAddExp(new Poisson(x - 0.25).LogTerms(counts),
+            new Poisson(2 * x).LogTerms(counts))), [0.25]);
+        var none = Math.Exp(-0.5);
+        Assert.Equal(Math.Log(0.5 * none) + Math.Log(0.125 * none) + Math.Log(1 + none), value, 14);
+        // The derivatives of the possible terms for x are 2 (1 / 0.5 − 1), 2 (2 / 0.5 − 1) and the shares of −1 and −2.
+        Assert.Equal(2 + 6 - ((1 + (2 * none)) / (1 + none)), gradient[0], 14);
+
+        Assert.True(Rejects(x => Sum(LogAddExp(new Poisson(x).LogTerms(counts), 0)), [-1e-9]));
+        Assert.True(Rejects(x => LogAddExp(new Poisson(Exp(x) + 1).LogTerms(Response.Poisson([0])), 0), [800]));
     }
 
     // The outer logarithm has a slope of 1e320, which overflows. Infinity times a share of zero is NaN, not zero.
@@ -572,7 +608,7 @@ public sealed class LogSumExpTests
         var shifts = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => i % 3 == 0 ? -1000.0 : -1)]);
         var other = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => -(i % 5) / 4.0)]);
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(Sum(LogAddExp(LogOf(x + shifts), other)));
         var target = model.Compile();
         Assert.True(target.WorkspaceLength < Rows);
@@ -595,7 +631,7 @@ public sealed class LogSumExpTests
         var values = Enumerable.Repeat(-1000.0, Rows).ToArray();
         values[0] = 0;
         var impossible = new Model();
-        var y = impossible.Parameter("y");
+        var y = impossible.FreeParameter("y");
         impossible.AddLogDensity(Sum(LogAddExp(LogOf(y + shifts), LogOf(y - Expr.Constant(values)))));
         Assert.Equal(double.NegativeInfinity, impossible.Compile().Evaluate([0], gradient, workers, out var rejection));
         Assert.False(rejection.FiniteDensity);
@@ -607,7 +643,7 @@ public sealed class LogSumExpTests
     public void AnEvaluationAllocatesNothing(int rows)
     {
         var model = new Model();
-        var x = model.Parameter("x", new Dimension("row", rows));
+        var x = model.FreeParameter("x", new Dimension("row", rows));
         model.AddLogDensity(LogSumExp(x) + Sum(LogAddExp(x, 0.5)));
         var target = model.Compile();
         var position = Enumerable.Range(0, rows).Select(i => i * 0.01).ToArray();
@@ -625,7 +661,7 @@ public sealed class LogSumExpTests
     private static CompiledModel Compile(Func<Expr, Expr> density, int count)
     {
         var model = new Model();
-        model.AddLogDensity(density(model.Parameter("x", new Dimension("element", count))));
+        model.AddLogDensity(density(model.FreeParameter("x", new Dimension("element", count))));
         return model.Compile();
     }
 

@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Bayesian;
 
@@ -92,7 +93,7 @@ public sealed class PositiveAndUnitPriorTests
         var prior = model.SamplePrior(400, 5, token);
         Assert.Contains(0, prior["p"].Draws());
         Assert.Contains(1, prior["p"].Draws());
-        var again = model.Predict(prior, token);
+        var again = model.PredictExpected(prior, token);
         Assert.Equal(prior["logP"].Draws(), again["logP"].Draws());
         Assert.Equal(prior["logQ"].Draws(), again["logQ"].Draws());
         Assert.Contains(prior["logP"].Draws(), x => x < -800);
@@ -120,8 +121,8 @@ public sealed class PositiveAndUnitPriorTests
 
         // The same densities without the change of variables, on the same coordinates.
         var wrong = new Model();
-        var logit = wrong.Parameter("u");
-        var log = wrong.Parameter("v");
+        var logit = wrong.FreeParameter("u");
+        var log = wrong.FreeParameter("v");
         wrong.AddLogDensity((1.0 * Functions.LogLogistic(logit)) + (2.0 * Functions.Log1mLogistic(logit)));
         wrong.AddLogDensity(Functions.Sum(new Normal(0.4, 0.6).LogTerms(log)) - log);
         wrong.Deterministic("x", Functions.Logistic(logit));
@@ -205,7 +206,7 @@ public sealed class PositiveAndUnitPriorTests
         var expected = source["rate"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
         Assert.Equal(expected, updated["rate"].Summary().Mean, 11);
         Assert.Equal(source["logQ"].Draws(), updated["again"].Draws());
-        Assert.Equal(source["logQ"].Draws(), batch.Predict(updated, token)["again"].Draws());
+        Assert.Equal(source["logQ"].Draws(), batch.PredictExpected(updated, token)["again"].Draws());
 
         // Copies of the rows keep the log odds, through a resample, repeated rows and moves.
         var next = updated.Resample(3, token).BeginUpdate();
@@ -235,15 +236,18 @@ public sealed class PositiveAndUnitPriorTests
         }
     }
 
-    [Fact]
-    public void ALogarithmTakenBeforeTheLookupKeepsTheLogOdds()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALogarithmBeforeOrAfterTheLookupKeepsTheLogOdds(bool logFirst)
     {
         var groups = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "school"), ["a", "b"]);
         var model = new Model();
         var rate = model.Parameter("rate", new Beta(2, 2), Dimension.ForGroups(groups));
         var before = new Model();
         before.Parameter("rate", new Beta(2, 2), Dimension.ForGroups(groups));
-        model.AddLogDensity(Functions.Sum(Functions.ByRow(groups, Functions.Log(1 - rate))));
+        var logs = logFirst ? Functions.ByRow(groups, Functions.Log(1 - rate)) : Functions.Log(1 - Functions.ByRow(groups, rate));
+        model.AddLogDensity(Functions.Sum(logs));
         double[] point = [50, 0.3];
         var expected = before.Compile().Evaluate(point, new double[2]) - (2 * 50) - Math.Log(1 + Math.Exp(0.3));
         Assert.Equal(expected, model.Compile().Evaluate(point, new double[2]), 11);
@@ -260,14 +264,14 @@ public sealed class PositiveAndUnitPriorTests
         var foreign = new Model().Parameter("x", new LogNormal(0, 1));
         foreach (var bad in new[] { 0, -1.0 })
         {
-            Assert.Throws<ArgumentOutOfRangeException>("logSd", () => model.Parameter("x", new LogNormal(0, bad)));
+            Assert.Throws<ArgumentOutOfRangeException>("logStandardDeviation", () => model.Parameter("x", new LogNormal(0, bad)));
             Assert.Throws<ArgumentOutOfRangeException>("alpha", () => model.Parameter("x", new Beta(bad, 1)));
             Assert.Throws<ArgumentOutOfRangeException>("beta", () => model.Parameter("x", new Beta(1, bad)));
         }
 
         Assert.Throws<ArgumentOutOfRangeException>(() => model.Parameter("x", new Beta(double.NaN, 1)));
         Assert.Throws<ArgumentNullException>("logMean", () => model.Parameter("x", new LogNormal(null!, 1)));
-        Assert.Throws<ArgumentNullException>("logSd", () => model.Parameter("x", new LogNormal(1, null!)));
+        Assert.Throws<ArgumentNullException>("logStandardDeviation", () => model.Parameter("x", new LogNormal(1, null!)));
         Assert.Throws<ArgumentNullException>("alpha", () => model.Parameter("x", new Beta(null!, 1)));
         Assert.Throws<ArgumentNullException>("beta", () => model.Parameter("x", new Beta(1, null!)));
         Assert.Throws<ArgumentException>(() => model.Parameter("x", new LogNormal(Expr.Constant([1, 2]), 1), s_site));
@@ -312,7 +316,7 @@ public sealed class PositiveAndUnitPriorTests
         }
 
         var custom = new Model();
-        custom.AddLogDensity(Functions.LogGamma(custom.Parameter("z")));
+        custom.AddLogDensity(Functions.LogGamma(custom.FreeParameter("z")));
         Assert.Equal(double.NegativeInfinity, custom.Compile().Evaluate([-0.5], new double[1]));
     }
 

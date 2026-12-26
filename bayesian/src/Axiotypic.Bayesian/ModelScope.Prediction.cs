@@ -9,31 +9,26 @@ namespace Axiotypic.Bayesian;
 public sealed partial class ModelScope
 {
     /// <summary>Declares prediction rows in this scope with any continuous distribution, without adding evidence.</summary>
+    /// <inheritdoc cref="Model.Outcome(string, RealDistribution, int)"/>
     public void Outcome(string name, RealDistribution distribution, int count) =>
         _model.Outcome(Qualify(name), distribution, count);
 
-    /// <summary>Declares beta-binomial prediction rows in this scope, without adding evidence.</summary>
-    public void Outcome(string name, BetaBinomial distribution, ReadOnlySpan<int> trials) =>
+    /// <summary>Declares prediction rows of successes in known trials in this scope, without adding evidence.</summary>
+    /// <inheritdoc cref="Model.Outcome(string, SuccessDistribution, ReadOnlySpan{int})"/>
+    public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
 
-    /// <summary>Declares binomial prediction rows in this scope, without adding evidence.</summary>
-    public void Outcome(string name, BinomialLikelihood distribution, ReadOnlySpan<int> trials) =>
-        _model.Outcome(Qualify(name), distribution, trials);
+    /// <summary>Declares prediction rows of counts with no known upper limit in this scope, without adding evidence.</summary>
+    /// <inheritdoc cref="Model.Outcome(string, CountDistribution, int)"/>
+    public void Outcome(string name, CountDistribution distribution, int count) =>
+        _model.Outcome(Qualify(name), distribution, count);
 
     /// <summary>Declares prediction rows in this scope from a training specification and new inputs.</summary>
-    /// <remarks>
-    /// Supply new trial counts only for binomial data and a scale only for Gaussian data.
-    /// The fixed predictor uses the training schema and requires the same kind of offset as the original.
-    /// </remarks>
+    /// <inheritdoc cref="Model.Outcome(string, RegressionSpec, DesignMatrix, CoefficientExpr, Offset?, ReadOnlySpan{int}, Expr?, Expr?, IReadOnlyList{GroupEffect}?)"/>
     public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null) =>
-        _model.Outcome(Qualify(name), spec, rows, coefficients, offset, trials, standardDeviation);
-
-    /// <summary>Declares prediction rows in this scope, conditioned on fitted group effects for these rows.</summary>
-    public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        ReadOnlySpan<GroupEffect> varying, Offset? offset = null, ReadOnlySpan<int> trials = default,
-        Expr? standardDeviation = null) =>
-        _model.Outcome(Qualify(name), spec, rows, coefficients, varying, offset, trials, standardDeviation);
+        Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        _model.Outcome(Qualify(name), spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor, varying);
 
     /// <summary>Declares an exact latent curve in this scope, with one standard normal per distinct input.</summary>
     /// <inheritdoc cref="Model.GaussianProcess(string, ReadOnlySpan{double}, Expr, Expr, GaussianProcessKernel, double)" path="/remarks"/>

@@ -369,6 +369,8 @@ public class AsciiStringTests
         var haystack = AsciiString.Parse(h, CultureInfo.InvariantCulture);
         var needle = AsciiString.Parse(n, CultureInfo.InvariantCulture);
         Assert.True(haystack.Contains(needle));
+        Assert.True(haystack.Contains(needle.AsSpan()));
+        Assert.True(haystack.Contains(needle.AsBytes()));
     }
 
     [Theory]
@@ -387,6 +389,9 @@ public class AsciiStringTests
 
         // Assert
         Assert.False(haystack.Contains(needle));
+        Assert.False(haystack.Contains(needle.AsSpan()));
+        Assert.False(haystack.Contains(needle.AsBytes()));
+        Assert.False(haystack.Contains((ReadOnlySpan<byte>)[0xff]));
     }
 
     [Fact]

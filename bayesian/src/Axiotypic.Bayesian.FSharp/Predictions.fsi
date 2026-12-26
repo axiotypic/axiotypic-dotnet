@@ -6,12 +6,22 @@ namespace Axiotypic.Bayesian.FSharp
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 
-/// The rows of a regression prediction. They use the schema of the training design.
+/// The new rows of a regression prediction. The design uses the schema of the training design.
 [<Sealed>]
 type PredictionRows =
-    /// Copy the trial counts. Supply them only for binomial data.
+    /// Supply trials only for binomial data, and a standard deviation only for Gaussian data.
     /// Supply an offset if the training data have one, such as a new exposure.
-    new: design: DesignMatrix * ?trials: int array * ?offset: Offset -> PredictionRows
+    /// The additional predictor is a deviation of your own, with one value or one per row.
+    /// Varying holds one fitted group effect for each varying block. Map each to the new rows with ForRows first.
+    /// The arrays are copied.
+    new:
+        design: DesignMatrix *
+        ?trials: int array *
+        ?offset: Offset *
+        ?standardDeviation: Expr *
+        ?additionalPredictor: Expr *
+        ?varying: GroupEffect array ->
+            PredictionRows
 
 /// Declare predictions and custom densities in a model program.
 [<AutoOpen>]
@@ -26,53 +36,20 @@ module PredictionProgram =
 
     /// Predict a number of new values with any continuous distribution.
     val outcomeValues: name: string -> distribution: RealDistribution -> count: int -> Step<unit>
-    /// Predict binomial counts, with the trials of each new row.
-    val outcomeBinomial: name: string -> distribution: BinomialLikelihood -> trials: int array -> Step<unit>
-    /// Predict beta-binomial counts, with the trials of each new row.
-    val outcomeBetaBinomial: name: string -> distribution: BetaBinomial -> trials: int array -> Step<unit>
+    /// Predict successes, with the known number of trials in each new row.
+    val outcomeSuccesses: name: string -> distribution: SuccessDistribution -> trials: int array -> Step<unit>
+    /// Predict a number of new counts with no known upper limit.
+    val outcomeCounts: name: string -> distribution: CountDistribution -> count: int -> Step<unit>
 
-    /// Predict new rows of a binomial or Poisson regression.
+    /// Predict new rows of a regression.
     val outcome: name: string -> spec: RegressionSpec -> rows: PredictionRows -> beta: CoefficientExpr -> Step<unit>
-    /// Predict new rows of a Gaussian regression with a residual standard deviation.
-    val outcomeGaussian:
-        name: string -> spec: RegressionSpec -> rows: PredictionRows -> beta: CoefficientExpr -> sd: Expr -> Step<unit>
-    /// Predict new binomial or Poisson rows for fitted groups. Map each effect to the rows with ForRows first.
-    val outcomeMixed:
-        name: string ->
-        spec: RegressionSpec ->
-        rows: PredictionRows ->
-        beta: CoefficientExpr ->
-        varying: GroupEffect array ->
-            Step<unit>
-    /// Predict new Gaussian rows for fitted groups. Map each effect to the rows with ForRows first.
-    val outcomeGaussianMixed:
-        name: string ->
-        spec: RegressionSpec ->
-        rows: PredictionRows ->
-        beta: CoefficientExpr ->
-        sd: Expr ->
-        varying: GroupEffect array ->
-            Step<unit>
-
-    /// Predict binomial or Poisson rows for fitted and new groups. Map each effect to the rows with ForPrediction first.
-    /// Each new group gets one deviation per draw. Simulate, or call PredictWithNewGroups on the model for the means.
+    /// Predict new rows of a regression for fitted and new groups. Map each effect to the rows with ForPrediction first.
+    /// Each new group gets one deviation per draw. Simulate, or call PredictExpectedWithNewGroups on the model for the
+    /// means. The rows cannot hold an additional predictor or fitted group effects.
     val outcomeWithNewGroups:
         name: string ->
         spec: RegressionSpec ->
         rows: PredictionRows ->
         beta: CoefficientExpr ->
-        varying: PredictiveGroup array ->
+        groups: PredictiveGroup array ->
             Step<unit>
-    /// Predict Gaussian rows for fitted and new groups. Map each effect to the rows with ForPrediction first.
-    val outcomeGaussianWithNewGroups:
-        name: string ->
-        spec: RegressionSpec ->
-        rows: PredictionRows ->
-        beta: CoefficientExpr ->
-        sd: Expr ->
-        varying: PredictiveGroup array ->
-            Step<unit>
-
-    /// Register a Gaussian likelihood for a design matrix, without a regression specification.
-    val observeDesign:
-        name: string -> design: DesignMatrix -> beta: CoefficientExpr -> sd: Expr -> observed: float array -> Step<unit>

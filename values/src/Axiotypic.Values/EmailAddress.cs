@@ -23,7 +23,9 @@ namespace Axiotypic.Values;
 /// </list>
 /// </summary>
 /// <remarks>
-/// Comparison is case-sensitive, including in the domain: <c>a@example.org</c> and <c>a@Example.org</c> are not equal.
+/// Comparison is case-sensitive even in the domain. Parsing trims whitespace and maps blank text to
+/// <see cref="Empty"/>. The constructors reject blank text. <see cref="IsValid(ReadOnlySpan{char})"/>
+/// checks the supplied text without trimming.
 /// </remarks>
 [JsonConverter(typeof(JsonStringEmailAddressConverter))]
 [StructLayout(LayoutKind.Sequential)]
@@ -91,7 +93,6 @@ public readonly record struct EmailAddress
             ArgumentException.ThrowIfNullOrWhiteSpace(string.Empty, nameof(email));
         }
 
-        // Checks the span before it copies it, so long invalid text is never copied.
         this = Parse(email, null);
     }
 
@@ -103,16 +104,7 @@ public readonly record struct EmailAddress
     public EmailAddress(string email)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
-
-        email = email.Trim();
-
-        if (!IsValid(email.AsSpan(), out var splitIndex))
-        {
-            ThrowHelper.ThrowFormatException($"Invalid {nameof(EmailAddress)} value.");
-        }
-
-        _value = email;
-        _splitIndex = splitIndex;
+        this = Parse(email, null);
     }
 
     /// <summary>

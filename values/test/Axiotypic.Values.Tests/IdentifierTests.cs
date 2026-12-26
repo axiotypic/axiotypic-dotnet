@@ -27,6 +27,40 @@ public class IdentifierTests
     }
 
     [Fact]
+    public void Factory_errors_name_the_callers_argument()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>("length", () => Identifier.New(1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("idLength", () => Identifier.New(1, "ab"));
+        _ = Assert.Throws<ArgumentException>("prefix", () => Identifier.New("_bad"));
+        _ = Assert.Throws<ArgumentException>("prefix", () => Identifier.FromUuid("_bad", Guid.Empty));
+        _ = Assert.Throws<ArgumentException>("utf8Prefix", () => Identifier.New(20, "_bad"u8));
+        _ = Assert.Throws<ArgumentException>("utf8Prefix", () => Identifier.FromUuid("_bad"u8, Guid.Empty));
+    }
+
+    [Fact]
+    public void Factories_allocate_only_the_result_storage()
+    {
+        _ = Identifier.New(Identifier.UuidIdLength, "book"u8);
+        var encoded = Identifier.FromUuid("book", Guid.Empty);
+
+        var before = AllocationCounter.Start();
+        var storage = AsciiString.Parse(encoded.AsBytes(), CultureInfo.InvariantCulture);
+        var expected = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        before = AllocationCounter.Start();
+        var random = Identifier.New(Identifier.UuidIdLength, "book"u8);
+        var randomBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = AllocationCounter.Start();
+        encoded = Identifier.FromUuid("book", Guid.Empty);
+        var encodedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(storage.Length, random.Length);
+        Assert.Equal(storage.Length, encoded.Length);
+        Assert.Equal(expected, randomBytes);
+        Assert.Equal(expected, encodedBytes);
+    }
+
+    [Fact]
     public void New_ShouldReturnDistinctValidIdentifiersOfDefaultLength()
     {
         var ids = Enumerable.Range(0, 50).Select(_ => Identifier.New()).ToList();

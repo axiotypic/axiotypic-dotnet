@@ -45,7 +45,7 @@ let program (spec: RegressionSpec) =
         do! observeGaussian "y" spec beta (Expr.FromDouble 1.)
         let rows = spec.Design.Schema.Transform future
         let! _ = deterministic "mean" (spec.PredictMean(rows, beta))
-        do! outcomeGaussian "future" spec (PredictionRows rows) beta (Expr.FromDouble 1.)
+        do! outcome "future" spec (PredictionRows(rows, standardDeviation = Expr.FromDouble 1.)) beta
     }
 
 let evaluate (target: CompiledModel) (position: float array) =
@@ -133,7 +133,7 @@ let checkDraws spec =
         let hits = fit.MaximumDepthHits.ToString CultureInfo.InvariantCulture
         failwith ("sampler: found " + divergences + " divergences and " + hits + " trajectories at the depth limit.")
 
-    let byChain (variable: PosteriorVariable) element = variable.ByChain element |> Array.ofSeq
+    let byChain (variable: VariableDraws) element = variable.ByChain element |> Array.ofSeq
     let intercept = byChain fit["beta"] 0
     let slope = byChain fit["beta"] 1
     let mean = byChain fit["mean"] 0

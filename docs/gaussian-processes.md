@@ -9,12 +9,11 @@ turn off hyperparameter optimization and target normalization, match the kernel 
 diagonal adjustment to the observation variance. Compare latent variances before adding query noise.
 
 The [Bayesian implementation](../bayesian/src/Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes)
-supports exact one-dimensional conditioning, differentiable marginal likelihoods,
-latent curves and predictions over posterior draws. Its squared exponential and Matérn
-kernels live in [Numerics.GaussianProcesses](../numerics/src/Axiotypic.Numerics.GaussianProcesses/StationaryCovariance.cs).
-The Learning and Bayesian projects share this assembly. Learning uses the composable
-`Kernel` API for feature matrices. Bayesian models use `StationaryCovariance` for
-one-dimensional inputs and derivatives with respect to kernel parameters.
+supports exact one-dimensional conditioning, differentiable marginal likelihoods, latent
+curves and predictions over posterior draws. Its squared exponential and Matérn kernels live in
+[Numerics.GaussianProcesses](../numerics/src/Axiotypic.Numerics.GaussianProcesses/StationaryCovariance.cs). The Learning
+and Bayesian projects share this assembly. Learning uses the composable `Kernel` API for feature matrices. Bayesian
+models use `StationaryCovariance` for one-dimensional inputs and derivatives with respect to kernel parameters.
 
 ## One model, several questions
 
@@ -51,12 +50,11 @@ let latent = fit.PredictLatent(query)
 let observed = fit.PredictObservations(query)
 ```
 
-The zero mean and uncentered linear term give `k(a,b) = 1 + ab`. Both marginal means equal
-`4.25`. `latent.Variance[0]` is `19/12`. `observed.Variance[0]` is `31/12`.
-Return `[q]` means and variances for `q` queries. A joint request returns a `[q,q]` covariance.
-Expose draws in `[draw,query]` order with an explicit random source. A sampled curve must
-preserve correlation across query points. Independent marginal draws would give the wrong
-uncertainty for a difference or integral.
+The zero mean and uncentered linear term give `k(a,b) = 1 + ab`. Both marginal means equal `4.25`. `latent.Variance[0]`
+is `19/12`. `observed.Variance[0]` is `31/12`. Return `[q]` means and variances for `q` queries. A joint request
+returns a `[q,q]` covariance. Expose draws in `[draw,query]` order with an explicit random source. A sampled
+curve must preserve correlation across query points. Independent marginal draws would give the wrong uncertainty
+for a difference or integral.
 
 ### Components
 
@@ -75,12 +73,11 @@ Validate combinations at construction. Use a trained predictor to own reusable s
 | Likelihood | Gaussian with scalar noise variance | Known per-row variances with explicit query noise variance, then Bernoulli, Poisson, negative binomial and Student t with suitable inference |
 | Inference | Exact conditioning and log marginal likelihood | Optimization, posterior sampling, finite basis and inducing-variable approximations |
 
-Kernels need three operations that write into destinations. Fill a symmetric training matrix,
-a rectangular cross-covariance and a diagonal without materializing a square matrix. Use
-`Distances.Cross` on scaled inputs where appropriate, or fill tiles directly. For the squared
-exponential use `variance × exp(−½ Σ ((xⱼ − x′ⱼ)/ℓⱼ)²)`. Validate finite parameters, positive
-length scales and distinct in-range active columns. A categorical equality kernel operates on keys.
-Integer positions alone do not define distances between unordered categories.
+Kernels need three operations that write into destinations. Fill a symmetric training matrix, a rectangular
+cross-covariance and a diagonal without materializing a square matrix. Use `Distances.Cross` on scaled inputs where
+appropriate, or fill tiles directly. For the squared exponential use `variance × exp(−½ Σ ((xⱼ − x′ⱼ)/ℓⱼ)²)`. Validate
+finite parameters, positive length scales and distinct in-range active columns. A categorical equality kernel operates
+on keys. Integer positions alone do not define distances between unordered categories.
 
 Use variance units for kernel magnitude, observation noise and jitter throughout the GP API.
 Pass `noiseVariance: 0.5` for the two-point example below. NetMC's amplitude is a standard
@@ -124,22 +121,21 @@ kernel operation. Compute the full covariance only on explicit request.
   precision. This can add O(n³) work. A smooth kernel with little noise gives a covariance close to singular, so
   every variance near the training rows needs it, and with still less noise every mean. Evaluating the training
   covariances takes most of the time. The fitted model keeps up to 64 MiB of them for later predictions, which
-  covers every pair of about 750 rows for one squared exponential. Distant queries are almost independent, so a
-  joint prediction refines most of its pairs. Each pair adds O(n) products at high precision. See the
-  [timings](../learning/benchmarks/Learning-performance.md#little-noise).
-  With a squared exponential alone and values near one, the covariances of a query more than about 24 length scales
-  from every training row can lose digits or round to zero. Its mean then comes from covariances scaled by 2⁵¹²,
-  and rounds to zero from about 39 length scales. A variance equals the prior variance once a bound proves that the
-  training data change it by less than rounding does, which holds beyond about 9 length scales. So the variance of a
-  distant query needs no higher precision, and its mean needs it only where nearby means would: when the terms nearly
-  cancel or there is too little noise. The mean can also need it when the responses and the prior variance differ by more
-  than about 120 orders of magnitude. The covariance between a distant query and another query can need it up to
-  about 67 length scales, where the training covariances are treated as zero.
-  In a sum with a linear kernel, a mean also needs it where the terms of a covariance nearly cancel, and a distant
-  variance wherever the covariances lose digits. A sum of other kernels can need it for the variance from
-  about 47 to 67 length scales, if the exact prior variance lies halfway between two doubles.
-  A noiseless observation has zero posterior variance at its input.
-  The comments in [GaussianProcessRegressors](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessRegressors.cs),
+  covers every pair of about 750 rows for one squared exponential. Distant queries are almost independent,
+  so a joint prediction refines most of its pairs. Each pair adds O(n) products at high precision. See the
+  [timings](../learning/benchmarks/Learning-performance.md#little-noise). With a squared exponential alone and
+  values near one, the covariances of a query more than about 24 length scales from every training row can lose
+  digits or round to zero. Its mean then comes from covariances scaled by 2⁵¹², and rounds to zero from about 39
+  length scales. A variance equals the prior variance once a bound proves that the training data change it by less
+  than rounding does, which holds beyond about 9 length scales. So the variance of a distant query needs no higher
+  precision, and its mean needs it only where nearby means would: when the terms nearly cancel or there is too
+  little noise. The mean can also need it when the responses and the prior variance differ by more than about 120
+  orders of magnitude. The covariance between a distant query and another query can need it up to about 67 length
+  scales, where the training covariances are treated as zero. In a sum with a linear kernel, a mean also needs it
+  where the terms of a covariance nearly cancel, and a distant variance wherever the covariances lose digits. A sum
+  of other kernels can need it for the variance from about 47 to 67 length scales, if the exact prior variance lies
+  halfway between two doubles. A noiseless observation has zero posterior variance at its input. The comments in
+  [GaussianProcessRegressors](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessRegressors.cs),
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
   [ExactGaussianProcessModel](../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs),
   [TrainingSystem](../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs),
@@ -148,9 +144,8 @@ kernel operation. Compute the full covariance only on explicit request.
 * **Failures.** A result outside the double range throws `OverflowException`. A result within rounding error
   of the largest double can be returned or can throw. Refinement that does not converge in 256 steps throws
   `InvalidOperationException`.
-* **Variances.** `ClampedVarianceCount` counts negative variances of round-off size that were set to zero. A
-  materially negative variance throws `InvalidOperationException`. Joint prediction clears a row and column whose
-  variance is zero.
+* **Variances.** `ClampedVarianceCount` counts negative variances of round-off size that were set to zero. A materially
+  negative variance throws `InvalidOperationException`. Joint prediction clears a row and column whose variance is zero.
 * **Cost.** Exact factorization takes O(n³) time and O(n²) storage. At 10,000 rows one full double matrix
   occupies about 763 MiB, and a fit needs the covariance and the factor.
   `GaussianProcessRegressors.EstimateExactFitBytes(observationCount, featureCount)` estimates the array storage,
@@ -163,37 +158,33 @@ kernel operation. Compute the full covariance only on explicit request.
 
 ### A two-point check
 
-Take `X = [0,1]`, `y = [1,−1]`, zero mean, squared exponential variance 1, length scale
-`1/√(2 log 2)` and noise **variance** 1/2. With no jitter the off-diagonal is 1/2 and the
-training diagonal including noise is 3/2. The determinant is 2 and `α = [1,−1]`.
-At the training points the posterior means are `[1/2,−1/2]`, latent variances `5/16`,
-latent cross-covariance `1/16` and new observation variances `13/16`.
-The log marginal likelihood is `−1 − (log 2)/2 − log(2π)`. The [reference script](machine-learning-reference.fsx)
-checks the off-diagonal entry and detects confusion between noise standard deviation and variance.
+Take `X = [0,1]`, `y = [1,−1]`, zero mean, squared exponential variance 1, length scale `1/√(2 log 2)` and noise
+**variance** 1/2. With no jitter the off-diagonal is 1/2 and the training diagonal including noise is 3/2. The
+determinant is 2 and `α = [1,−1]`. At the training points the posterior means are `[1/2,−1/2]`, latent variances
+`5/16`, latent cross-covariance `1/16` and new observation variances `13/16`. The log marginal likelihood is
+`−1 − (log 2)/2 − log(2π)`. The [reference script](machine-learning-reference.fsx) checks the off-diagonal entry and
+detects confusion between noise standard deviation and variance.
 
 ## Learning parameters
 
-Add an explicit optimization request after fixed conditioning. Report parameter names, units,
-initial and final values, bounds, objective components, gradient norm, convergence, number of
-factorizations and jitter. Keep the default `Fit` reproducible with supplied parameters.
-Separate maximum marginal likelihood, maximum a posteriori (MAP) estimates and integration over
-hyperparameter draws. Plug-in predictions condition on a single parameter vector.
+Add an explicit optimization request after fixed conditioning. Report parameter names, units, initial and final values,
+bounds, objective components, gradient norm, convergence, number of factorizations and jitter. Keep the default `Fit`
+reproducible with supplied parameters. Separate maximum marginal likelihood, maximum a posteriori (MAP) estimates and
+integration over hyperparameter draws. Plug-in predictions condition on a single parameter vector.
 
 1. Differentiate the [log marginal likelihood](https://gaussianprocess.org/gpml/chapters/RW5.pdf).
    For a parameter θ, use `½(αᵀ A′ α − tr(solve(A,A′))) + m′ᵀα`. Reuse factors, solve in blocks,
    and benchmark the cost per parameter. Hold jitter fixed during a derivative check. Compare
    each derivative to central differences on the two-point and multi-feature examples.
-2. Optimize positive parameters in log coordinates. Apply the chain rule. For MAP specify the
-   coordinate system of the target density. Optimization of a physical-scale density through
-   log coordinates differs from sampling a transformed density, which needs the change-of-variable
-   Jacobian. Start with full-batch [L-BFGS](../numerics/Optimization.md#l-bfgs), then bounded
-   [L-BFGS-B](../numerics/Optimization.md#l-bfgs-b), fixed parameter groups and seeded
-   restarts. A failed line search must leave a diagnostic result.
-3. For Bayesian inference expose the marginal likelihood as a density contribution and bind priors
-   in Bayesian. With draws of hyperparameters, average conditional variances and add the variance
-   of conditional means, respecting weights. Preserve draw identity across predictions.
-   Add [Cholesky derivatives](https://arxiv.org/abs/1602.07527) when models genuinely need the
-   factor itself differentiated. Validate them separately from correlation-factor transforms.
+2. Optimize positive parameters in log coordinates. Apply the chain rule. For MAP specify the coordinate
+   system of the target density. Optimization of a physical-scale density through log coordinates differs
+   from sampling a transformed density, which needs the change-of-variable Jacobian. Start with full-batch
+   [L-BFGS](../numerics/Optimization.md#l-bfgs), then bounded [L-BFGS-B](../numerics/Optimization.md#l-bfgs-b), fixed
+   parameter groups and seeded restarts. A failed line search must leave a diagnostic result.
+3. For Bayesian inference expose the marginal likelihood as a density contribution and bind priors in Bayesian. With
+   draws of hyperparameters, average conditional variances and add the variance of conditional means, respecting
+   weights. Preserve draw identity across predictions. Add [Cholesky derivatives](https://arxiv.org/abs/1602.07527) when
+   models genuinely need the factor itself differentiated. Validate them separately from correlation-factor transforms.
 
 ## Bayesian curves
 
@@ -202,21 +193,18 @@ A [Hilbert space approximation](https://arxiv.org/abs/2004.11408) represents a l
 fixed basis functions and parameter-dependent spectral weights. It can supply a latent predictor
 for a non-Gaussian likelihood before a general variational GP trainer exists.
 
-* Record center, half-width, basis count, kernel, length-scale range and coefficient order.
-  Evaluate each unique age once, gather back to rows and sum adjoints for repeated ages.
-  Keep one likelihood contribution per observation. Check domain boundaries and refuse unsupported
-  extrapolation. Reconstruct predictions at new ages from saved joint draws.
+* Record center, half-width, basis count, kernel, length-scale range and coefficient order. Evaluate each unique age
+  once, gather back to rows and sum adjoints for repeated ages. Keep one likelihood contribution per observation. Check
+  domain boundaries and refuse unsupported extrapolation. Reconstruct predictions at new ages from saved joint draws.
 * Exercise a trend plus latent departure, logistic link and beta-binomial observations as in
-  [GrowthCurve](https://github.com/frankbuckley/netmc/blob/main/samples/GrowthCurve/Program.cs).
-  Compare latent curves, expected scores and simulated outcomes separately. Vary the domain
-  extension and basis count and compare implied covariance with the exact kernel across the
-  stated length-scale range.
-* `Axiotypic.Numerics.GaussianProcesses` owns the kernel, spectral density, basis evaluation and
-  spectral scaling. Bayesian supplies the curve, priors, likelihood and posterior state directly
-  over that numerical library. Compare the implied covariance against the shared exact kernel
-  before Learning ships. The optional `Axiotypic.Learning.Bayesian` bridge exposes the resulting
-  predictive distributions to pipelines. A finite Hilbert basis and variational Fourier inducing
-  variables have different objectives and persistence requirements.
+  [GrowthCurve](https://github.com/frankbuckley/netmc/blob/main/samples/GrowthCurve/Program.cs). Compare latent curves,
+  expected scores and simulated outcomes separately. Vary the domain extension and basis count and compare implied
+  covariance with the exact kernel across the stated length-scale range.
+* `Axiotypic.Numerics.GaussianProcesses` owns the kernel, spectral density, basis evaluation and spectral scaling.
+  Bayesian supplies the curve, priors, likelihood and posterior state directly over that numerical library. Compare the
+  implied covariance against the shared exact kernel before Learning ships. The optional `Axiotypic.Learning.Bayesian`
+  bridge exposes the resulting predictive distributions to pipelines. A finite Hilbert basis and variational Fourier
+  inducing variables have different objectives and persistence requirements.
 
 ### Basis functions for a curve
 
@@ -234,6 +222,7 @@ L is the half-width of the interval, m the number of functions and ℓ the lengt
 ```csharp
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.GaussianProcesses;
 
 var basis = new HilbertSpaceBasis(center: 5, halfWidth: 9, count: 18);
@@ -258,6 +247,7 @@ for (var i = 0; i < x.Length; i++)
 open System
 open System.Numerics.Tensors
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Numerics.GaussianProcesses
 
 let basis = HilbertSpaceBasis(center = 5., halfWidth = 9., count = 18)
@@ -274,10 +264,9 @@ let curve =
         Seq.sum (seq { for j in 0 .. basis.Count - 1 -> functions[i * basis.Count + j] * weights[j] * z[j] }))
 ```
 
-* **Order.** Coefficient j belongs to ωⱼ, so frequencies rise from the lowest. Every function is zero at the lower
-  end and rises from there. A saved draw of z or w × z needs this order, the center, the half-width and the count.
-  A draw of z also needs the length scale and variance of the same draw, or the weights. The product w × z already
-  includes them.
+* **Order.** Coefficient j belongs to ωⱼ, so frequencies rise from the lowest. Every function is zero at the lower end
+  and rises from there. A saved draw of z or w × z needs this order, the center, the half-width and the count. A draw of
+  z also needs the length scale and variance of the same draw, or the weights. The product w × z already includes them.
 * **Accuracy.** Let r be the largest distance from the center to an input, now or in a later prediction. The implied
   covariance differs from the exact kernel by at most the error in this table, at any length scale that meets both
   conditions.
@@ -311,8 +300,7 @@ let curve =
 | Non-Gaussian responses | Follow [PTGP likelihood operations](https://github.com/pymc-devs/ptgp/tree/main/ptgp/likelihoods). Implement expected log likelihood, predictive moments and predictive log density separately. Use analytic expectations or checked quadrature. | Validate Bernoulli calibration and Poisson moments first. Test tails and dispersion for negative binomial and Student t. Compare small fits with high-accuracy integration or posterior simulation. |
 | [Variational Fourier features](https://www.jmlr.org/papers/v18/16-579.html) | Generalize inducing variables to covariance and cross-covariance operations. Start with [one-dimensional Matérn features](https://github.com/pymc-devs/ptgp/blob/main/ptgp/inducing_fourier.py) and explicit domain checks. | Compare structured solves and determinants against dense small matrices. Measure error near boundaries and the cost of increasing frequencies. |
 
-Choose between exact, basis and inducing methods using predictive log score, interval coverage,
-RMSE, wall time and peak memory on the same splits. Add staged tuning, inducing-point initialization
-by k-means and trainable locations once fixed locations work. Investigate Kronecker or Toeplitz
-structure, state-space methods, matrix-free iterative solves and correlated outputs only with a
-specific workload and an independent accuracy reference.
+Choose between exact, basis and inducing methods using predictive log score, interval coverage, RMSE, wall time and
+peak memory on the same splits. Add staged tuning, inducing-point initialization by k-means and trainable locations once
+fixed locations work. Investigate Kronecker or Toeplitz structure, state-space methods, matrix-free iterative solves and
+correlated outputs only with a specific workload and an independent accuracy reference.

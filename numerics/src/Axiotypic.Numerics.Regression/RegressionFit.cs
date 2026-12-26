@@ -72,6 +72,26 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     /// <summary>Predicts means using the training schema and fresh offsets if required.</summary>
     public abstract double[] PredictMean(DesignMatrix rows, Offset? offset = null);
 
+    /// <summary>Subtracts the offsets and Xb from a Gaussian response, and rounds only the result.</summary>
+    /// <remarks>
+    /// A model with the columns of X has the same F or likelihood ratio for this response as for the original one without its
+    /// offsets, whatever b is. So the rounding of b does not matter. The residuals of a fit are not enough, because not every
+    /// fit keeps the fractions of the offsets if the response is very large.
+    /// </remarks>
+    /// <param name="spec">The specification of a Gaussian model, which gives X.</param>
+    /// <param name="coefficients">The numbers b, one for each column of X.</param>
+    internal static GaussianResponse SubtractMeans(RegressionSpec spec, CoefficientVector coefficients)
+    {
+        var values = ((GaussianResponse)spec.Response).Values;
+        var residuals = new double[values.Length];
+        for (var i = 0; i < residuals.Length; i++)
+        {
+            residuals[i] = LeastSquares.Difference(values[i], spec.Design.RowSpan(i), coefficients.AsReadOnlySpan(), -spec.OffsetAt(i));
+        }
+
+        return Response.Gaussian(Series.Create(residuals, name: spec.Response.Name));
+    }
+
     internal abstract double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor);
 
     /// <summary>Estimates each coefficient, or each row of a contrast, with other rounding.</summary>

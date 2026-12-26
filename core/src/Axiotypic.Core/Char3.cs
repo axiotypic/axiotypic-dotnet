@@ -13,6 +13,7 @@ namespace Axiotypic;
 /// <summary>
 /// An immutable sequence of three UTF-16 code units.
 /// </summary>
+/// <remarks>Case conversion treats a surrogate pair as one character.</remarks>
 [JsonConverter(typeof(JsonStringCharNConverter<Char3>))]
 public readonly struct Char3
     : IEquatable<Char3>,
@@ -106,7 +107,9 @@ public readonly struct Char3
     /// <exception cref="ArgumentOutOfRangeException">Thrown if <paramref name="value"/> is not exactly 3 characters long.</exception>
     public static Char3 FromString(string value)
     {
-        return new(value.AsSpan());
+        return TryParse(value, null, out var result)
+            ? result
+            : throw new ArgumentOutOfRangeException(nameof(value));
     }
 
     /// <summary>Creates a <see cref="Char3"/> from a span of exactly three characters.</summary>
@@ -139,43 +142,45 @@ public readonly struct Char3
         return FromString(value);
     }
 
-    /// <summary>Returns a new value with all three characters uppercased using the current culture.</summary>
+    /// <summary>Converts the text to uppercase using the current culture.</summary>
     public Char3 ToUpper()
     {
         return ToUpper(CultureInfo.CurrentCulture);
     }
 
-    /// <summary>Returns a new value with all three characters uppercased using the specified culture.</summary>
+    /// <summary>Converts the text to uppercase using the specified culture.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="cultureInfo"/> is null.</exception>
     public Char3 ToUpper(CultureInfo cultureInfo)
     {
-        return new(
-            char.ToUpper(_chars[0], cultureInfo),
-            char.ToUpper(_chars[1], cultureInfo),
-            char.ToUpper(_chars[2], cultureInfo));
+        ArgumentNullException.ThrowIfNull(cultureInfo);
+        Span<char> result = stackalloc char[CharCount];
+        var written = AsSpan().ToUpper(result, cultureInfo);
+        return new(result[..written]);
     }
 
-    /// <summary>Returns a new value with all three characters uppercased using the invariant culture.</summary>
+    /// <summary>Converts the text to uppercase using the invariant culture.</summary>
     public Char3 ToUpperInvariant()
     {
         return ToUpper(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Returns a new value with all three characters lowercased using the current culture.</summary>
+    /// <summary>Converts the text to lowercase using the current culture.</summary>
     public Char3 ToLower()
     {
         return ToLower(CultureInfo.CurrentCulture);
     }
 
-    /// <summary>Returns a new value with all three characters lowercased using the specified culture.</summary>
+    /// <summary>Converts the text to lowercase using the specified culture.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="cultureInfo"/> is null.</exception>
     public Char3 ToLower(CultureInfo cultureInfo)
     {
-        return new(
-            char.ToLower(_chars[0], cultureInfo),
-            char.ToLower(_chars[1], cultureInfo),
-            char.ToLower(_chars[2], cultureInfo));
+        ArgumentNullException.ThrowIfNull(cultureInfo);
+        Span<char> result = stackalloc char[CharCount];
+        var written = AsSpan().ToLower(result, cultureInfo);
+        return new(result[..written]);
     }
 
-    /// <summary>Returns a new value with all three characters lowercased using the invariant culture.</summary>
+    /// <summary>Converts the text to lowercase using the invariant culture.</summary>
     public Char3 ToLowerInvariant()
     {
         return ToLower(CultureInfo.InvariantCulture);

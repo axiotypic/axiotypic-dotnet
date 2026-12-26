@@ -4,6 +4,7 @@
 module Axiotypic.Numerics.FSharp.Tests.DistributionTests
 
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Xunit
 
 [<Fact>]
@@ -24,15 +25,64 @@ let ``a log-normal distribution comes from a mean and a spread, or from a range`
     Assert.Equal(200., income.Mean, 1e-11)
     Assert.Equal(50., income.StandardDeviation, 1e-11)
 
-    let z = NormalDistribution.Standard.Quantile 0.95
-    let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80.) / (2. * z))
+    let demand = LogNormalDistribution.FromInterval(lower = 80., upper = 150., level = 0.9)
     Assert.Equal(0.05, demand.CumulativeProbability 80., 1e-14)
     Assert.Equal(0.05, demand.UpperProbability 150., 1e-14)
     Assert.Equal(sqrt (80. * 150.), demand.Quantile 0.5, 1e-11)
 
 [<Fact>]
-let ``both distributions can be used through their base type`` () =
-    let inputs: ContinuousDistribution list = [ TriangularDistribution(0., 1., 2.); LogNormalDistribution(0., 1.) ]
+let ``a range with a known probability gives other distributions too`` () =
+    let wait = GammaDistribution.FromInterval(1., 8., 0.9)
+    Assert.Equal(2.904320645906003, wait.Shape, 1e-12)
+    let struct (low, high) = wait.GetInterval 0.9
+    Assert.Equal(1., low, 1e-13)
+    Assert.Equal(8., high, 1e-12)
+
+    let share = BetaDistribution.FromInterval(0.1, 0.4, 0.9)
+    Assert.Equal(0.9, share.ProbabilityBetween(0.1, 0.4), 1e-14)
+
+    let change = StudentTDistribution.FromInterval(4., -5., 5., 0.9)
+    Assert.Equal(0., change.Location)
+    Assert.Equal(0.05, change.UpperProbability 5., 1e-15)
+
+[<Fact>]
+let ``a prior can be checked before a model uses it`` () =
+    let prior = BetaDistribution(alpha = 2., beta = 8.)
+    let struct (low, high) = prior.GetInterval 0.9
+    Assert.Equal(0.041, low, 5e-4)
+    Assert.Equal(0.429, high, 5e-4)
+    Assert.Equal(0.180, prior.Quantile 0.5, 5e-4)
+    Assert.Equal(0.020, prior.UpperProbability 0.5, 5e-4)
+
+[<Fact>]
+let ``small probabilities and densities keep their digits`` () =
+    let normal = NormalDistribution.Standard
+    Assert.Equal(0., normal.Density 40.)
+    Assert.Equal(-800.9189385332047, normal.LogDensity 40., 1e-12)
+    Assert.Equal(1.1285122074235991e-19, normal.ProbabilityBetween(9., 10.), 1e-33)
+
+[<Fact>]
+let ``every distribution can be used through its base type`` () =
+    let inputs: ContinuousDistribution list =
+        [
+            TriangularDistribution(0., 1., 2.)
+            LogNormalDistribution(0., 1.)
+            NormalDistribution(1., 2.)
+            StudentTDistribution(degreesOfFreedom = 3., location = 1., scale = 2.)
+            ExponentialDistribution(rate = log 2.)
+            GammaDistribution(shape = 1., rate = log 2.)
+            HalfStudentTDistribution(degreesOfFreedom = 1., scale = 1.)
+            HalfNormalDistribution(scale = 1. / NormalDistribution.Standard.Quantile 0.75)
+        ]
 
     for input in inputs do
-        Assert.Equal(1., input.Quantile 0.5)
+        Assert.Equal(1., input.Quantile 0.5, 1e-14)
+        Assert.Equal(0.5, input.ProbabilityBetween(input.Minimum, 1.), 1e-14)
+
+[<Fact>]
+let ``log densities compare two distributions on the same values`` () =
+    let changes = [| 0.1; -0.4; 0.7; 45. |]
+    let normal = changes |> Array.sumBy NormalDistribution.Standard.LogDensity
+    let t = changes |> Array.sumBy (StudentTDistribution(degreesOfFreedom = 3.).LogDensity)
+    Assert.Equal(-1016.5057541328187, normal, 1e-11)
+    Assert.Equal(-17.449095503719192, t, 1e-13)

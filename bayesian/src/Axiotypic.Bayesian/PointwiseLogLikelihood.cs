@@ -1,7 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -16,7 +19,7 @@ public enum LikelihoodKind
 }
 
 internal sealed record ObservedFactor(string Name, string Distribution, LikelihoodKind Kind, Expr Terms, double[] Data,
-    int[]? Trials, Expr? ProcessMean = null, RealDistribution? Likelihood = null);
+    int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null);
 
 public sealed partial class Model
 {
@@ -132,7 +135,7 @@ public sealed partial class PointwiseLogLikelihood
     /// <summary>Copies the log likelihood into caller-owned storage, including strided views.</summary>
     public void CopyTo(TensorSpan<double> destination)
     {
-        PosteriorVariable.ValidateDestination(destination, [Source.Chains, Source.Draws, Units.Count]);
+        VariableDraws.ValidateDestination(destination, [Source.Chains, Source.Draws, Units.Count]);
         AsTensorSpan().CopyTo(destination);
     }
 
@@ -149,30 +152,224 @@ public sealed partial class PointwiseLogLikelihood
         var map = new int[groups.Length];
         for (var i = 0; i < groups.Length; i++)
         {
-            if (lookup.TryAdd(groups[i], keys.Count))
+            ref var index = ref CollectionsMarshal.GetValueRefOrAddDefault(lookup, groups[i], out var found);
+            if (!found)
             {
+                index = keys.Count;
                 keys.Add(groups[i]);
             }
 
-            map[i] = lookup[groups[i]];
+            map[i] = index;
+        }
+
+        // With one row per group only the labels change. The values are immutable.
+        if (keys.Count == map.Length)
+        {
+            return new PointwiseLogLikelihood(this, _values, map, keys.ToArray());
         }
 
         var draws = Source.Chains * Source.Draws;
         var result = new double[draws * keys.Count];
+
+        var processed = 0;
+        if (keys.Count >= map.Length - keys.Count && TrySumPairs(map, keys.Count, draws, result))
+        {
+            processed = draws;
+        }
+        else if (map.Length <= 1024 - keys.Count)
+        {
+            // Keep up to 4 KiB of links on the stack. For larger inputs, scanning the
+            // observations in order avoids chasing indices across distant cache lines.
+            SumLinked(map, keys.Count, draws, result);
+            processed = draws;
+        }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            processed = SumInOrder(map, keys.Count, draws, result);
+        }
+
+        // TwoSum can overflow when reconstructing a large addend even if the sum is finite.
+        // Retry with the magnitude-ordered scalar formula before reporting an overflow.
+        if (!VectorKernels.AllFinite(result.AsSpan(0, processed * keys.Count)))
+        {
+            processed = 0;
+        }
+
+        if (processed < draws)
+        {
+            SumInOrderScalar(map, keys.Count, processed, draws, result);
+        }
+
+        // Compare the partition in first-appearance order and retain the original keys for display.
+        return new PointwiseLogLikelihood(this, result, map, keys.ToArray());
+    }
+
+    private bool TrySumPairs(int[] map, int groups, int draws, double[] result)
+    {
+        // Count in the first output row. The compensated path overwrites it if any group has a third term.
+        var counts = result.AsSpan(0, groups);
+        foreach (var group in map)
+        {
+            if (++counts[group] > 2)
+            {
+                return false;
+            }
+        }
+
+        counts.Clear();
+        // A single addition already gives the correctly rounded sum of two terms.
         for (var d = 0; d < draws; d++)
         {
+            var terms = _values.AsSpan(d * map.Length, map.Length);
+            var totals = result.AsSpan(d * groups, groups);
             for (var i = 0; i < map.Length; i++)
             {
-                ref var value = ref result[d * keys.Count + map[i]];
-                value += _values[d * map.Length + i];
-                if (!double.IsFinite(value))
+                totals[map[i]] += terms[i];
+            }
+        }
+
+        return true;
+    }
+
+    private void SumLinked(int[] map, int groups, int draws, Span<double> result)
+    {
+        // Walking backwards links each group in observation order.
+        Span<int> next = stackalloc int[map.Length];
+        Span<int> starts = stackalloc int[groups];
+        starts.Fill(-1);
+        for (var i = map.Length - 1; i >= 0; i--)
+        {
+            ref var head = ref starts[map[i]];
+            next[i] = head;
+            head = i;
+        }
+
+        var processed = Vector128.IsHardwareAccelerated ? SumLinkedBatches(next, starts, draws, result) : 0;
+        for (var d = processed; d < draws; d++)
+        {
+            var terms = _values.AsSpan(d * next.Length, next.Length);
+            for (var g = 0; g < groups; g++)
+            {
+                var first = starts[g];
+                var sum = new CompensatedSum(terms[first]);
+                for (var i = next[first]; i >= 0; i = next[i])
+                {
+                    sum.Add(terms[i]);
+                }
+
+                result[d * groups + g] = sum.Value;
+            }
+        }
+    }
+
+    // Each lane sums one draw. On 128-bit hardware the runtime can split the
+    // four draws into two vectors that share the same index lookups.
+    private int SumLinkedBatches(ReadOnlySpan<int> next, ReadOnlySpan<int> starts, int draws, Span<double> result)
+    {
+        var groups = starts.Length;
+        var d = 0;
+        for (; d <= draws - Lanes256.Count; d += Lanes256.Count)
+        {
+            var values = _values.AsSpan(d * next.Length, Lanes256.Count * next.Length);
+            for (var g = 0; g < groups; g++)
+            {
+                var first = starts[g];
+                var sum = Lanes256.Gather(values, first, next.Length);
+                var lost = Lanes256.Zero;
+                for (var i = next[first]; i >= 0; i = next[i])
+                {
+                    var term = Lanes256.Gather(values, i, next.Length);
+                    CompensatedLanes.Add<Vector256<double>, Lanes256>(ref sum, ref lost, term);
+                }
+
+                StoreDraws(sum + lost, result, d * groups + g, groups);
+            }
+        }
+
+        return d;
+    }
+
+    private void SumInOrderScalar(int[] map, int groups, int first, int draws, double[] result)
+    {
+        Span<CompensatedSum> sums = groups <= 64 ? stackalloc CompensatedSum[groups] : new CompensatedSum[groups];
+        sums.Clear();
+        for (var d = first; d < draws; d++)
+        {
+            var terms = _values.AsSpan(d * map.Length, map.Length);
+            for (var i = 0; i < map.Length; i++)
+            {
+                sums[map[i]].Add(terms[i]);
+            }
+
+            var totals = result.AsSpan(d * sums.Length, sums.Length);
+            for (var i = 0; i < sums.Length; i++)
+            {
+                totals[i] = sums[i].Value;
+                sums[i] = default;
+                if (!double.IsFinite(totals[i]))
                 {
                     throw new OverflowException("The joint log likelihood overflowed.");
                 }
             }
         }
+    }
 
-        // Compare the partition in first-appearance order and retain the original keys for display.
-        return new PointwiseLogLikelihood(this, result, map, keys.ToArray());
+    private int SumInOrder(int[] map, int groups, int draws, Span<double> result)
+    {
+        if (draws < Lanes256.Count)
+        {
+            return 0;
+        }
+
+        // Bound stack use to 4 KiB regardless of the number of groups.
+        if (groups <= 64)
+        {
+            return SumInOrder(map, draws, result, stackalloc (Vector256<double>, Vector256<double>)[groups]);
+        }
+
+        var pool = ArrayPool<(Vector256<double>, Vector256<double>)>.Shared;
+        var buffer = pool.Rent(groups);
+        try
+        {
+            return SumInOrder(map, draws, result, buffer.AsSpan(0, groups));
+        }
+        finally
+        {
+            pool.Return(buffer);
+        }
+    }
+
+    private int SumInOrder(int[] map, int draws, Span<double> result,
+        Span<(Vector256<double> Sum, Vector256<double> Lost)> sums)
+    {
+        var groups = sums.Length;
+        sums.Clear();
+        var d = 0;
+        for (; d <= draws - Lanes256.Count; d += Lanes256.Count)
+        {
+            var values = _values.AsSpan(d * map.Length, Lanes256.Count * map.Length);
+            for (var i = 0; i < map.Length; i++)
+            {
+                ref var group = ref sums[map[i]];
+                var term = Lanes256.Gather(values, i, map.Length);
+                CompensatedLanes.Add<Vector256<double>, Lanes256>(ref group.Sum, ref group.Lost, term);
+            }
+
+            for (var i = 0; i < groups; i++)
+            {
+                StoreDraws(sums[i].Sum + sums[i].Lost, result, d * groups + i, groups);
+                sums[i] = default;
+            }
+        }
+
+        return d;
+    }
+
+    private static void StoreDraws(Vector256<double> totals, Span<double> result, int index, int groups)
+    {
+        for (var j = 0; j < Lanes256.Count; j++)
+        {
+            result[index + j * groups] = totals[j];
+        }
     }
 }

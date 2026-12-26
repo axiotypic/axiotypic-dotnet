@@ -1,14 +1,13 @@
 # A plan for machine learning in Axiotypic
 
-The [Learning family](../learning/src/Axiotypic.Learning/README.md) provides managed .NET training
-and prediction on CPUs. The first implementation covers standardization, mean, ordinary least
-squares and ridge regression, K-fold validation and fixed-parameter exact Gaussian process (GP)
-regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
-[F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs.
-A fitted pipeline can be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline).
-`Axiotypic.Learning` is a package. GP regression is in a
-[second package](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md). Adapters and trainable GP
-parameters are future work.
+The [Learning family](../learning/src/Axiotypic.Learning/README.md) provides managed .NET
+training and prediction on CPUs. The first implementation covers standardization, mean,
+ordinary least squares and ridge regression, K-fold validation and fixed-parameter exact
+Gaussian process (GP) regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
+[F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs. A fitted pipeline
+can be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline). `Axiotypic.Learning`
+is a package. GP regression is in a [second package](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md).
+Adapters and trainable GP parameters are future work.
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
 Reserve a separate milestone for a trainable multilayer network. Making a general graph compiler a
@@ -60,16 +59,16 @@ Check the modeling APIs again before adding project references.
 | In this tree | [L-BFGS, L-BFGS-B and Levenberg–Marquardt](../numerics/Optimization.md), [interpolation and smoothing](../numerics/Interpolation.md) and [resampling](../numerics/Statistical-resampling.md) | Use the optimizers for penalized logistic regression and GP parameters. Coordinate row selection with resampling. Use separate validation rules for splits and bootstrap replicates. |
 | Development assemblies in this tree | [Modeling](../numerics/src/Axiotypic.Modeling/README.md) builds immutable designs, training schemas, coding, offsets and contrasts. [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) owns schema-bound fits and term tests. [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) has a differentiable scalar log density, NUTS and named posterior draws. | Fit designs inside folds. Keep the Bayesian density API and compare derivatives before sharing internals. The first dense fit requires none of these assemblies. |
 | In this tree | [Matrix products, symmetric updates, batched solves and log determinants](../numerics/Linear-algebra.md#matrix-products) | Reuse the same Cholesky factor for log likelihood and batched GP predictions. |
+| In this tree | [Sparse matrices](../numerics/Sparse-matrices.md) with products, row selection and column scaling | Accept them in linear models for text and other wide input. Do not center the columns. |
 | In this tree | [SGD and Adam](../numerics/Optimization.md#stochastic-gradient-updates) | Accumulate one gradient per parameter, then apply one update per mini-batch. |
 | In this tree | [Half-squared error and binary and multiclass cross-entropy](../numerics/Optimization.md#batch-losses) | Propagate the score gradients through the design or layer. Use the actual batch size for the mean. |
 | Development assembly | [Reverse-mode differentiation](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Compile fixed-shape matrix operations and feed the resulting parameter derivatives to SGD or Adam. |
 
 ### NetMC migration
 
-The [statistical modeling plan](statistical-modelling-plan.md#netmc-migration)
-owns the [NetMC](https://github.com/frankbuckley/netmc) compatibility cases, provenance checks,
-posterior formats and migration milestones. Learning uses independently derived reference
-calculations and has no dependency on NetMC.
+The [statistical modeling plan](statistical-modelling-plan.md#netmc-migration) owns the
+[NetMC](https://github.com/frankbuckley/netmc) compatibility cases, provenance checks, posterior formats and migration
+milestones. Learning uses independently derived reference calculations and has no dependency on NetMC.
 
 Bayesian owns the curve model, priors, posterior files and updates. It uses the same Numerics
 kernel and basis functions as Learning. The optional Learning bridge exposes predictive
@@ -149,12 +148,11 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
 1. **Before the first core release.** B + C + I keep the [saved pipeline format](saved-files.md) and its
    exchange tests between C# and F# working. The [package checks](../learning/eng/README.md) train, save, load and
    predict from packages in both languages, also trimmed and with Native AOT. Refresh the CPU measurements in A.
-2. **Parallel follow-ups.** D + I can check fixed GP means, latent and observation variances,
-   joint covariances and log marginal likelihoods against independent fixtures before enabling
-   the GP packages. H can test [ML.NET](machine-learning-execution.md#mlnet) cursor scoring and
-   [ONNX](machine-learning-execution.md#onnx) export against the same fitted ridge pipeline.
-   E + F can use the existing batch losses, SGD and Adam to train and resume a small dense model.
-   G can continue the [Bayesian curve checks](gaussian-processes.md#bayesian-curves) independently.
+2. **Parallel follow-ups.** D + I can check fixed GP means, latent and observation variances, joint covariances
+   and log marginal likelihoods against independent fixtures before enabling the GP packages. H can test
+   [ML.NET](machine-learning-execution.md#mlnet) cursor scoring and [ONNX](machine-learning-execution.md#onnx) export
+   against the same fitted ridge pipeline. E + F can use the existing batch losses, SGD and Adam to train and resume a
+   small dense model. G can continue the [Bayesian curve checks](gaussian-processes.md#bayesian-curves) independently.
 3. **Second set.** Integrate the named schema adapter. Add classification,
    k-means, a tree and grouped validation. D + E add [GP parameter fitting](gaussian-processes.md#learning-parameters).
    G continues on its own compatibility criteria. Share the derivative engine only after equivalence.
@@ -175,17 +173,15 @@ Follow the [family layout](development.md#layout-of-a-family) with `learning/lea
 `test/*.Tests/` and `benchmarks/*.Benchmarks/`. Add projects and dependencies to the filter and
 [solution](../Axiotypic.slnx). Put versions in [Directory.Packages.props](../Directory.Packages.props).
 
-All Learning projects, including adapters, take the [shared version](versioning.md), and each
-release [publishes every packable project](../.github/workflows/publish.yml) in the repository.
-`Axiotypic.Learning` and `Axiotypic.Learning.GaussianProcesses` are packable. Keep `IsPackable` set to
-`false` on unfinished projects.
-Enable each package once its prerequisites have shipped and its acceptance checks pass. Each release
-republishes every package at the new version, so an adapter fix also advances core.
+All Learning projects, including adapters, take the [shared version](versioning.md), and each release
+[publishes every packable project](../.github/workflows/publish.yml) in the repository. `Axiotypic.Learning` and
+`Axiotypic.Learning.GaussianProcesses` are packable. Keep `IsPackable` set to `false` on unfinished projects. Enable
+each package once its prerequisites have shipped and its acceptance checks pass. Each release republishes every package
+at the new version, so an adapter fix also advances core.
 
-A package can ship only when the Axiotypic packages it needs are packable too. The bridge therefore
-waits for Bayesian. Include unfinished projects in build and test checks, but keep them out of the
-dependency graph of packable projects. Inspect the package IDs and versions and restore clean consumers
-before tagging.
+A package can ship only when the Axiotypic packages it needs are packable too. The bridge therefore waits for Bayesian.
+Include unfinished projects in build and test checks, but keep them out of the dependency graph of packable projects.
+Inspect the package IDs and versions and restore clean consumers before tagging.
 
 Run the [repository build and tests](../CONTRIBUTING.md#build-and-test) and the corresponding family checks,
 with warnings as errors. Require independently derived cases, public XML documentation, clean C# and F#

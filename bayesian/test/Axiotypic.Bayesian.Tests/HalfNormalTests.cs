@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Bayesian;
 
@@ -55,7 +56,7 @@ public sealed class HalfNormalTests
     {
         // The same prior, written by hand.
         var original = new Model();
-        var u = original.Parameter("s");
+        var u = original.FreeParameter("s");
         original.AddLogDensity(Functions.Sum(new Normal(0, 0.7).LogTerms(Functions.Exp(u))) + Math.Log(2) + u);
         var number = new Model();
         number.Parameter("s", new HalfNormal(0.7));

@@ -6,6 +6,7 @@ using System.Globalization;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
+using Axiotypic.Numerics.Statistics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 // The package checks also publish this program for the browser, where it must print the same lines. The last bits of a

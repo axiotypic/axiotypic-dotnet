@@ -28,11 +28,9 @@ public sealed partial class ModelScope
     /// <summary>Creates a child scope without registering any parameters.</summary>
     public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
 
-    /// <summary>Declares unconstrained real coordinates in this scope. Supply their log density explicitly.</summary>
-    // Preview F# would otherwise take an argument without a type for a dimension. The same overload of Model has no lower
-    // priority, because C# calls such as model.Parameter("x", new("site", 2)) would then not compile.
-    [OverloadResolutionPriority(-1)]
-    public Expr Parameter(string name, Dimension? dimension = null) => _model.Parameter(Qualify(name), dimension);
+    /// <summary>Declares real numbers without a prior in this scope.</summary>
+    /// <inheritdoc cref="Model.FreeParameter(string, Dimension?)"/>
+    public Expr FreeParameter(string name, Dimension? dimension = null) => _model.FreeParameter(Qualify(name), dimension);
 
     /// <summary>Adds one scalar log factor. It has no name, so the scope does not change it.</summary>
     /// <remarks>
@@ -44,8 +42,8 @@ public sealed partial class ModelScope
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         _model.Parameter(Qualify(name), prior, dimension);
 
-    /// <summary>Declares population coefficients in this scope.</summary>
-    public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
+    /// <summary>Declares one coefficient for each column of a design in this scope, with any continuous prior.</summary>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
 
     /// <summary>Records an expression in this scope.</summary>
@@ -62,8 +60,8 @@ public sealed partial class ModelScope
 
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
-    public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed) =>
-        _model.Observe(Qualify(name), likelihood, observed);
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
+        _model.Observe(Qualify(name), distribution, observed);
 
     /// <summary>Converts observations of any number type to doubles and adds them in this scope.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
@@ -71,32 +69,33 @@ public sealed partial class ModelScope
     /// A value is missing, not finite or out of range for a double, or the distribution cannot give it.
     /// </exception>
     [OverloadResolutionPriority(-1)]
-    public void Observe<T>(string name, RealDistribution likelihood, ReadOnlySpan<T> observed)
+    public void Observe<T>(string name, RealDistribution distribution, ReadOnlySpan<T> observed)
         where T : struct, INumberBase<T> =>
-        _model.Observe(Qualify(name), likelihood, observed);
+        _model.Observe(Qualify(name), distribution, observed);
 
-    /// <summary>Adds independent beta-binomial counts in this scope.</summary>
-    public void Observe(string name, BetaBinomial likelihood, BinomialResponse counts) =>
-        _model.Observe(Qualify(name), likelihood, counts);
+    /// <summary>Adds independent counts of successes in known trials in this scope.</summary>
+    /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
+    public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
 
-    /// <summary>Adds independent binomial counts in this scope.</summary>
-    public void Observe(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
-        _model.Observe(Qualify(name), likelihood, counts);
+    /// <summary>Adds independent counts with no known upper limit in this scope.</summary>
+    /// <exception cref="ArgumentException">A count is missing.</exception>
+    public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
 
-    /// <summary>Adds a regression likelihood with optional hand-built deviations.</summary>
+    /// <summary>Adds the likelihood of a regression in this scope.</summary>
+    /// <param name="name">The name of the observations.</param>
+    /// <param name="spec">The design, response, link and offset.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="standardDeviation">The standard deviation of Gaussian observations. Omit it for counts.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
+    /// <exception cref="ArgumentNullException">Gaussian observations have no standard deviation.</exception>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
-        Expr? additionalPredictor = null) =>
-        _model.Observe(Qualify(name), spec, coefficients, standardDeviation, additionalPredictor);
-
-    /// <summary>Adds a likelihood for a specification with varying blocks.</summary>
-    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients,
-        ReadOnlySpan<GroupEffect> varying, Expr? standardDeviation = null) =>
-        _model.Observe(Qualify(name), spec, coefficients, varying, standardDeviation);
-
-    /// <summary>Adds a Gaussian likelihood using a design and coefficients from the same schema.</summary>
-    public void Observe(string name, DesignMatrix design, CoefficientExpr coefficients,
-        ReadOnlySpan<double> observed, Expr standardDeviation) =>
-        _model.Observe(Qualify(name), design, coefficients, observed, standardDeviation);
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        _model.Observe(Qualify(name), spec, coefficients, standardDeviation, additionalPredictor, varying);
 
     /// <summary>Declares a scoped prediction that can simulate deviations for previously unseen groups.</summary>
     public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,

@@ -202,7 +202,29 @@ public sealed partial class MixedModelFit
     /// standard deviation, the length of that movement limits the change in any t statistic. The solver leaves errors of
     /// about the same size in the residuals. Both matter for a steep trend whose predictor is far from zero.
     /// </remarks>
-    internal bool LosesDigits()
+    internal bool LosesDigits() => !(GetTermLength() * RegressionFit.UnitRoundoff <= RegressionFit.LargestMovement);
+
+    /// <summary>Whether a Gaussian response that is made from the population means and the offsets could lose too many of their digits.</summary>
+    /// <remarks>
+    /// <see cref="GaussianFit.LosesMeans"/> has the reason. A mean here is a plain sum, so it has more roundings than one of
+    /// that fit. If the means are this large, the solver can also leave too much rounding in the likelihood ratio.
+    /// </remarks>
+    internal bool LosesMeans()
+    {
+        var offsets = 0.0;
+        for (var i = 0; Specification.Offset is not null && i < ObservationCount; i++)
+        {
+            offsets = double.Hypot(offsets, Specification.OffsetAt(i) / Math.Sqrt(Dispersion));
+        }
+
+        // Each term has one rounding, in its product or its sum. Three more come from the group effects, the offset and the
+        // response less the offset.
+        var length = (Rank + 3) * GetTermLength() + offsets;
+        return !(length * RegressionFit.UnitRoundoff <= RegressionFit.LargestMovement);
+    }
+
+    // Adds up the lengths of the terms X_j β_j, in residual standard deviations.
+    private double GetTermLength()
     {
         var design = Specification.Design;
         var terms = 0.0;
@@ -219,7 +241,7 @@ public sealed partial class MixedModelFit
             terms += Math.Sqrt(squares);
         }
 
-        return !(terms * RegressionFit.UnitRoundoff <= RegressionFit.LargestMovement);
+        return terms;
     }
 
     /// <summary>Gets conditional fitted means, probabilities per trial for binomial data.</summary>

@@ -25,11 +25,6 @@ public readonly record struct Length
 {
     private Length(double valueInMillimeters)
     {
-        if (!double.IsFinite(valueInMillimeters))
-        {
-            throw new ArgumentOutOfRangeException(nameof(valueInMillimeters), valueInMillimeters, "Length must be a finite number.");
-        }
-
         Amount = valueInMillimeters == 0d ? 0d : valueInMillimeters;
     }
 
@@ -87,25 +82,28 @@ public readonly record struct Length
     /// <summary>
     /// Creates a <see cref="Length"/> from a value in millimeters.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite.</exception>
     public static Length FromMillimeters(double mm)
     {
-        return new Length(mm);
+        return new Length(QuantityAmount.ToBaseUnits(mm, 1));
     }
 
     /// <summary>
     /// Creates a <see cref="Length"/> from a value in centimeters.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in millimeters.</exception>
     public static Length FromCentimeters(double cm)
     {
-        return new Length(cm * UnitOfLength.Centimeter.BaseUnits);
+        return new Length(QuantityAmount.ToBaseUnits(cm, UnitOfLength.Centimeter.BaseUnits));
     }
 
     /// <summary>
     /// Creates a <see cref="Length"/> from a value in meters.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in millimeters.</exception>
     public static Length FromMeters(double m)
     {
-        return new Length(m * UnitOfLength.Meter.BaseUnits);
+        return new Length(QuantityAmount.ToBaseUnits(m, UnitOfLength.Meter.BaseUnits));
     }
 
     /// <summary>

@@ -32,7 +32,7 @@ public sealed class GroupEffectTests
         next.Outcome("next", new Normal(selected, 1), 3);
         next.Observe("extra", new Normal(selected, 1), [0d, 0, 0]);
         var draws = next.Update(1, 14, cancellationToken: token);
-        var predicted = next.Predict(draws, token);
+        var predicted = next.PredictExpected(draws, token);
         Assert.Equal(prior["effect"].Draws(2), predicted["next"].Draws(0));
         Assert.Equal(prior["effect"].Draws(0), predicted["next"].Draws(1));
         Assert.Equal(prior["effect"].Draws(2), predicted["next"].Draws(2));
@@ -61,7 +61,7 @@ public sealed class GroupEffectTests
 
         var target = model.Compile();
         var fit = target.Sample(new NutsOptions(175) { Warmup = 150, Draws = 80, Chains = 2 }, cancellationToken: token);
-        var predicted = target.Predict(fit, token);
+        var predicted = target.PredictExpected(fit, token);
         var simulated = target.Simulate(fit, 532, token);
         var terms = target.LogLikelihood(fit, "score", token).AsTensorSpan();
         Assert.Equal(predicted["future"].Draws(0), predicted["future"].Draws(2));
@@ -74,11 +74,14 @@ public sealed class GroupEffectTests
                 var draw = fit.GetDraw(c, d);
                 var b0 = draw["beta", 0];
                 var b1 = draw["beta", 1];
-                var future = 1 + b0 + draw["school.intercept.effect", 0] + 2 * (b1 + draw["school.slope.effect", 0]);
-                Assert.Equal(future, predicted.GetDraw(c, d)["future", 0], 12);
-                var mean = 2 + b0 + draw["school.intercept.effect", 1] - b1 - draw["school.slope.effect", 1];
-                Assert.Equal(mean, predicted.GetDraw(c, d)["score", 0], 12);
-                Assert.Equal(-0.5 * (Math.Log(2 * Math.PI) + mean * mean), terms[c, d, 0], 11);
+                // Evaluate the population and school terms separately, then add the offset last.
+                var schoolA = draw["school.intercept.effect", 0] + 2 * draw["school.slope.effect", 0];
+                var future = b0 + 2 * b1 + schoolA + 1;
+                Assert.Equal(future, predicted.GetDraw(c, d)["future", 0]);
+                var schoolB = draw["school.intercept.effect", 1] - draw["school.slope.effect", 1];
+                var mean = b0 - b1 + schoolB + 2;
+                Assert.Equal(mean, predicted.GetDraw(c, d)["score", 0]);
+                Assert.Equal(-0.5 * (Math.Log(2 * Math.PI) + mean * mean), terms[c, d, 0]);
             }
         }
     }
@@ -102,7 +105,7 @@ public sealed class GroupEffectTests
         model.Observe("y", spec, beta, varying: [a, b]);
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(50, 392, token);
-        var predictions = model.Predict(draws, token);
+        var predictions = model.PredictExpected(draws, token);
         for (var d = 0; d < draws.Draws; d++)
         {
             var sample = draws.GetDraw(0, d);
@@ -135,10 +138,209 @@ public sealed class GroupEffectTests
         model.Outcome("future", spec, rows, beta, varying: [mapped], standardDeviation: 1);
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(10, 491, token);
-        var expected = model.Predict(draws, token);
+        var expected = model.PredictExpected(draws, token);
         Assert.Equal(draws["mean"].Draws(0), expected["future"].Draws(0));
         Assert.Equal(expected["y"].Draws(2), expected["future"].Draws(0));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [u]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GroupEffectsAndYourOwnDeviationsBothEnterThePredictor(bool counts)
+    {
+        var groups = Groups();
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var population = counts
+            ? new RegressionSpec(design, Response.Binomial([1, 2, 3], 5), Link.Logit, Offset.Fixed([0.5, 0, -0.25]))
+            : new RegressionSpec(design, Response.Gaussian([0d, 1, 2]), Link.Identity, Offset.Fixed([0.5, 0, -0.25]));
+        var spec = population.WithVarying(groups, design);
+        Expr? sd = counts ? null : 1;
+        int[] trials = counts ? [5, 5, 5] : [];
+        var together = Build(true);
+        var byHand = Build(false);
+        double[] point = [.. Enumerable.Range(0, together.CoordinateCount).Select(i => 0.3 * Math.Sin(i + 1))];
+        var gradient = new double[point.Length];
+        var expected = new double[point.Length];
+        Assert.Equal(byHand.Evaluate(point, expected), together.Evaluate(point, gradient), 12);
+        for (var i = 0; i < point.Length; i++)
+        {
+            Assert.Equal(expected[i], gradient[i], 12);
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        var means = together.PredictExpected(together.SamplePrior(10, 3, token), token);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(means["y"].Draws(i), means["next"].Draws(i));
+        }
+
+        CompiledModel Build(bool one)
+        {
+            var model = new Model();
+            var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+            var shift = model.Parameter("shift", new Normal(0, 1), new Dimension("row", 3));
+            var u = model.GroupEffects("school", spec.Varying[0],
+                GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
+            if (one)
+            {
+                // A list works as well as a collection expression.
+                List<GroupEffect> effects = [u];
+                model.Observe("y", spec, beta, sd, additionalPredictor: shift, varying: effects);
+                model.Outcome("next", spec, design, beta, spec.Offset, trials, sd, additionalPredictor: shift, varying: effects);
+            }
+            else
+            {
+                model.Observe("y", population, beta, sd, additionalPredictor: u.Contribution + shift);
+            }
+
+            return model.Compile();
+        }
+    }
+
+    [Theory]
+    [InlineData("binomial", false)]
+    [InlineData("binomial", true)]
+    [InlineData("Poisson", false)]
+    [InlineData("Poisson", true)]
+    [InlineData("Gaussian", false)]
+    [InlineData("Gaussian", true)]
+    public void ARecordedMeanIncludesTheSameDeviationsAsTheResponse(string response, bool grouped)
+    {
+        var groups = Groups();
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var spec = response switch
+        {
+            "binomial" => new RegressionSpec(design, Response.Binomial([1, 2, 3], 5), Link.Logit, Offset.Fixed([0.5, 0, -0.25])),
+            "Poisson" => new RegressionSpec(design, Response.Poisson([1, 2, 3]), Link.Log, Offset.LogExposure([1d, 2, 3])),
+            _ => new RegressionSpec(design, Response.Gaussian([0d, 1, 2]), Link.Identity),
+        };
+        var newOffset = response switch
+        {
+            "binomial" => Offset.Fixed([0.1, -0.2]),
+            "Poisson" => Offset.LogExposure([2d, 5]),
+            _ => null,
+        };
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([2d, -3], name: "x")];
+        var rows = design.Schema.Transform(frame);
+        Expr? sd = response == "Gaussian" ? 1 : null;
+        int[] trials = response == "binomial" ? [10, 20] : [];
+
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var common = model.Parameter("common", new Normal(1, 1));
+        var byRow = model.Parameter("byRow", new Normal(0, 1), new Dimension("row", 3));
+        var shift = common + byRow;
+        if (grouped)
+        {
+            spec = spec.WithVarying(groups, design);
+            var u = model.GroupEffects("school", spec.Varying[0],
+                GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
+            var next = u.ForRows(rows, groups.Map(["C", "A"]));
+            model.Observe("y", spec, beta, sd, shift, [u]);
+            model.Outcome("next", spec, rows, beta, newOffset, trials, sd, common, [next]);
+            model.Deterministic("yMean", spec.PredictMean(beta, shift, [u]));
+            model.Deterministic("nextMean", spec.PredictMean(rows, beta, newOffset, common, [next]));
+        }
+        else
+        {
+            model.Observe("y", spec, beta, sd, shift);
+            model.Outcome("next", spec, rows, beta, newOffset, trials, sd, common);
+            model.Deterministic("yMean", spec.PredictMean(beta, additionalPredictor: shift));
+            model.Deterministic("nextMean", spec.PredictMean(rows, beta, newOffset, additionalPredictor: common));
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        var draws = model.SamplePrior(20, 7, token);
+        var responses = model.PredictExpected(draws, token);
+        for (var d = 0; d < draws.Draws; d++)
+        {
+            var recorded = draws.GetDraw(0, d);
+            var expected = responses.GetDraw(0, d);
+            for (var i = 0; i < 3; i++)
+            {
+                Close(expected["y", i], recorded["yMean", i] * (response == "binomial" ? 5 : 1));
+            }
+
+            for (var i = 0; i < 2; i++)
+            {
+                Close(expected["next", i], recorded["nextMean", i] * (response == "binomial" ? trials[i] : 1));
+            }
+        }
+
+        static void Close(double expected, double actual) =>
+            Assert.InRange(actual, expected - 1e-12 * Math.Abs(expected), expected + 1e-12 * Math.Abs(expected));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnExpressionFromAnotherModelNamesTheArgument(bool counts)
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var population = counts
+            ? new RegressionSpec(design, Response.Binomial([1, 2, 3], 5), Link.Logit)
+            : new RegressionSpec(design, Response.Gaussian([0d, 1, 2]), Link.Identity);
+        var spec = population.WithVarying(Groups(), new DesignMatrixBuilder(3).Intercept().Build());
+        Expr? sd = counts ? null : 1;
+        int[] trials = counts ? [5, 5, 5] : [];
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var shift = model.Parameter("shift", new Normal(0, 1));
+        var u = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+        var other = new Model();
+        var foreign = other.Parameter("shift", new Normal(0, 1));
+        var foreignBeta = other.Coefficients("beta", design.Schema, new Normal(0, 1));
+
+        foreach (var action in new Action[]
+        {
+            () => model.Observe("y", population, beta, sd, foreign),
+            () => model.Observe("y", spec, beta, sd, foreign, [u]),
+            () => model.Outcome("y", population, design, beta, null, trials, sd, foreign),
+            () => model.Outcome("y", spec, design, beta, null, trials, sd, foreign, [u]),
+            () => population.PredictMean(beta, foreign),
+            () => spec.PredictMean(beta, foreign, [u]),
+            () => spec.PredictMean(design, beta, null, foreign, [u]),
+        })
+        {
+            Assert.Throws<ArgumentException>("additionalPredictor", action);
+        }
+
+        // The deviation is right here, so the error must name the coefficients.
+        Assert.Throws<ArgumentException>("coefficients", () => model.Observe("y", population, foreignBeta, sd, shift));
+        Assert.Throws<ArgumentException>("coefficients", () => model.Observe("y", spec, foreignBeta, sd, shift, [u]));
+        Assert.Throws<ArgumentException>("coefficients",
+            () => model.Outcome("y", population, design, foreignBeta, null, trials, sd, shift));
+
+        // A constant belongs to no model.
+        model.Observe("y", spec, beta, sd, 0.5, [u]);
+        model.Outcome("next", spec, design, beta, null, trials, sd, Expr.Constant([1, 2, 3]), [u]);
+    }
+
+    [Fact]
+    public void GroupEffectsMustMatchTheBlocksOfTheSpecification()
+    {
+        var groups = Groups();
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var population = new RegressionSpec(design, Response.Gaussian([0d, 1, 2]), Link.Identity);
+        var spec = population.WithVarying(groups, new DesignMatrixBuilder(3).Intercept().Build());
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var u = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+        var tooLong = Expr.Constant([1, 2, 3, 4]);
+
+        // The specification has a block, so its effects are not optional.
+        Assert.Throws<InvalidOperationException>(() => model.Observe("y", spec, beta, 1));
+        Assert.Throws<InvalidOperationException>(() => model.Observe("y", spec, beta, 1, varying: []));
+        Assert.Throws<InvalidOperationException>(() => model.Outcome("y", spec, design, beta, standardDeviation: 1));
+        Assert.Throws<InvalidOperationException>(() => spec.PredictMean(design, beta));
+        Assert.Throws<ArgumentException>("varying", () => model.Observe("y", population, beta, 1, varying: [u]));
+        Assert.Throws<ArgumentException>("varying", () => model.Root.Observe("y", spec, beta, 1, varying: [u, u]));
+        Assert.Throws<ArgumentException>("varying", () => model.Observe("y", spec, beta, 1, varying: [null!]));
+        Assert.Throws<ArgumentException>("additionalPredictor",
+            () => model.Observe("y", spec, beta, 1, additionalPredictor: tooLong, varying: [u]));
+        model.Observe("y", population, beta, 1, varying: []);
+        model.Observe("z", spec, beta, 1, varying: [u]);
     }
 
     [Fact]

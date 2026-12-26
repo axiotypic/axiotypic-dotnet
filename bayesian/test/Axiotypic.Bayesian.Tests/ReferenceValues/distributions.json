@@ -2178,6 +2178,400 @@
       ]
     }
   ],
+  "poissonRate": [
+    {
+      "name": "events=3 rate=2.5",
+      "inputs": [
+        3,
+        2.5
+      ],
+      "value": -1.5428872736055899,
+      "tolerance": 2.856606210191089e-14,
+      "gradient": [
+        0.2
+      ],
+      "gradientTolerance": [
+        7.815970093361103e-15
+      ]
+    },
+    {
+      "name": "events=0 rate=2.5",
+      "inputs": [
+        0,
+        2.5
+      ],
+      "value": -2.5,
+      "tolerance": 1.2434497875801753e-14,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "events=1 rate=1.0",
+      "inputs": [
+        1,
+        1.0
+      ],
+      "value": -1.0,
+      "tolerance": 7.105427357601002e-15,
+      "gradient": [
+        0.0
+      ],
+      "gradientTolerance": [
+        7.105427357601002e-15
+      ]
+    },
+    {
+      "name": "events=0 rate=1e-300",
+      "inputs": [
+        0,
+        1e-300
+      ],
+      "value": -1e-300,
+      "tolerance": 3.552713678800501e-15,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "events=3 rate=1e-300",
+      "inputs": [
+        3,
+        1e-300
+      ],
+      "value": -2074.118343163869,
+      "tolerance": 7.37230132288811e-12,
+      "gradient": [
+        3e+300
+      ],
+      "gradientTolerance": [
+        1.0658141036401503e+286
+      ]
+    },
+    {
+      "name": "events=2 rate=1e-200",
+      "inputs": [
+        2,
+        1e-200
+      ],
+      "value": -921.7271843781782,
+      "tolerance": 3.2781854897414256e-12,
+      "gradient": [
+        2e+200
+      ],
+      "gradientTolerance": [
+        7.105427357601002e+185
+      ]
+    },
+    {
+      "name": "events=40 rate=37.5",
+      "inputs": [
+        40,
+        37.5
+      ],
+      "value": -2.8470023957027903,
+      "tolerance": 1.0437669467713278e-12,
+      "gradient": [
+        0.06666666666666667
+      ],
+      "gradientTolerance": [
+        7.342274936187703e-15
+      ]
+    },
+    {
+      "name": "events=1000 rate=950.0",
+      "inputs": [
+        1000,
+        950.0
+      ],
+      "value": -5.66619389357683,
+      "tolerance": 4.874177563992088e-11,
+      "gradient": [
+        0.05263157894736842
+      ],
+      "gradientTolerance": [
+        7.292412288064187e-15
+      ]
+    },
+    {
+      "name": "events=3 rate=700.0",
+      "inputs": [
+        3,
+        700.0
+      ],
+      "value": -682.1385184640978,
+      "tolerance": 2.566640235366287e-12,
+      "gradient": [
+        -0.9957142857142857
+      ],
+      "gradientTolerance": [
+        3.5679395945667886e-15
+      ]
+    },
+    {
+      "name": "events=1000000 rate=1001000.0",
+      "inputs": [
+        1000000,
+        1001000.0
+      ],
+      "value": -8.326360811986977,
+      "tolerance": 9.817224168868509e-08,
+      "gradient": [
+        -0.000999000999000999
+      ],
+      "gradientTolerance": [
+        7.101878193086715e-15
+      ]
+    },
+    {
+      "name": "events=2147483647 rate=2147480000.0",
+      "inputs": [
+        2147483647,
+        2147480000.0
+      ],
+      "value": -11.665816624551821,
+      "tolerance": 0.0003278741591120537,
+      "gradient": [
+        1.6982695997168775e-06
+      ],
+      "gradientTolerance": [
+        7.105433391066639e-15
+      ]
+    },
+    {
+      "name": "events=0 rate=1000000000.0",
+      "inputs": [
+        0,
+        1000000000.0
+      ],
+      "value": -1000000000.0,
+      "tolerance": 3.5527136823532146e-06,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "events=2147483647 rate=1.0",
+      "inputs": [
+        2147483647,
+        1.0
+      ],
+      "value": -43996705656.378525,
+      "tolerance": 0.00015630769801112807,
+      "gradient": [
+        2147483646.0
+      ],
+      "gradientTolerance": [
+        7.62939453125e-06
+      ]
+    },
+    {
+      "name": "events=5 rate=1e+300",
+      "inputs": [
+        5,
+        1e+300
+      ],
+      "value": -1e+300,
+      "tolerance": 3.552713678800501e+285,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    }
+  ],
+  "poissonLog": [
+    {
+      "name": "events=3 log=0.9",
+      "inputs": [
+        3,
+        0.9
+      ],
+      "value": -1.5513625803850046,
+      "tolerance": 2.8248914604436253e-14,
+      "gradient": [
+        0.5403968888430503
+      ],
+      "gradientTolerance": [
+        1.9396406653829068e-14
+      ]
+    },
+    {
+      "name": "events=0 log=0.9",
+      "inputs": [
+        0,
+        0.9
+      ],
+      "value": -2.45960311115695,
+      "tolerance": 1.2290979296228066e-14,
+      "gradient": [
+        -2.45960311115695
+      ],
+      "gradientTolerance": [
+        8.738265617427565e-15
+      ]
+    },
+    {
+      "name": "events=1 log=0.0",
+      "inputs": [
+        1,
+        0.0
+      ],
+      "value": -1.0,
+      "tolerance": 7.105427357601002e-15,
+      "gradient": [
+        0.0
+      ],
+      "gradientTolerance": [
+        7.105427357601002e-15
+      ]
+    },
+    {
+      "name": "events=0 log=-1000.0",
+      "inputs": [
+        0,
+        -1000.0
+      ],
+      "value": -0.0,
+      "tolerance": 3.552713678800501e-15,
+      "gradient": [
+        -0.0
+      ],
+      "gradientTolerance": [
+        0.0
+      ]
+    },
+    {
+      "name": "events=3 log=-1000.0",
+      "inputs": [
+        3,
+        -1000.0
+      ],
+      "value": -3001.791759469228,
+      "tolerance": 1.066805935845575e-11,
+      "gradient": [
+        3.0
+      ],
+      "gradientTolerance": [
+        1.0658141036401503e-14
+      ]
+    },
+    {
+      "name": "events=40 log=3.6",
+      "inputs": [
+        40,
+        3.6
+      ],
+      "value": -2.918874158435383,
+      "tolerance": 1.0371041773227156e-12,
+      "gradient": [
+        3.401765556322009
+      ],
+      "gradientTolerance": [
+        2.721315952800225e-13
+      ]
+    },
+    {
+      "name": "events=1000 log=6.85",
+      "inputs": [
+        1000,
+        6.85
+      ],
+      "value": -6.0090851597417965,
+      "tolerance": 4.8697078672289754e-11,
+      "gradient": [
+        56.11909332842191
+      ],
+      "gradientTolerance": [
+        6.906052287091235e-12
+      ]
+    },
+    {
+      "name": "events=1000000 log=13.816",
+      "inputs": [
+        1000000,
+        13.816
+      ],
+      "value": -7.946490192338866,
+      "tolerance": 9.816861615693353e-08,
+      "gradient": [
+        -489.56183202343937
+      ],
+      "gradientTolerance": [
+        7.1071666306182506e-09
+      ]
+    },
+    {
+      "name": "events=2147483647 log=21.4875",
+      "inputs": [
+        2147483647,
+        21.4875
+      ],
+      "value": -15.869950833578464,
+      "tolerance": 0.00032787322988772497,
+      "gradient": [
+        134421.59607198328
+      ],
+      "gradientTolerance": [
+        1.525831149395148e-05
+      ]
+    },
+    {
+      "name": "events=2147483647 log=-700.0",
+      "inputs": [
+        2147483647,
+        -700.0
+      ],
+      "value": -1547235258555.3784,
+      "tolerance": 0.005496883867395675,
+      "gradient": [
+        2147483647.0
+      ],
+      "gradientTolerance": [
+        7.629394527697286e-06
+      ]
+    },
+    {
+      "name": "events=0 log=700.0",
+      "inputs": [
+        0,
+        700.0
+      ],
+      "value": -1.0142320547350045e+304,
+      "tolerance": 3.603276094334989e+289,
+      "gradient": [
+        -1.0142320547350045e+304
+      ],
+      "gradientTolerance": [
+        3.603276094334989e+289
+      ]
+    },
+    {
+      "name": "events=7 log=700.0",
+      "inputs": [
+        7,
+        700.0
+      ],
+      "value": -1.0142320547350045e+304,
+      "tolerance": 3.603276094334989e+289,
+      "gradient": [
+        -1.0142320547350045e+304
+      ],
+      "gradientTolerance": [
+        3.603276094334989e+289
+      ]
+    }
+  ],
   "logNormal": [
     {
       "name": "logMean=0.0 logSd=1.0 logValue=0.0",

@@ -3,9 +3,44 @@
 
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
+
+// Exact and approximate curves use first-appearance order. Many distinct doubles can have the same default hash,
+// so use the seeded comparer both to index a curve and to check for repeats before conditioning.
+internal static class CurveInputs
+{
+    internal static (Dictionary<double, int> Index, double[] Points, int[] Rows) Group(ReadOnlySpan<double> inputs)
+    {
+        if (inputs.IsEmpty)
+        {
+            throw new ArgumentException("Supply one or more inputs.", nameof(inputs));
+        }
+
+        var index = new Dictionary<double, int>(SeededEqualityComparer<double>.Instance);
+        var rows = new int[inputs.Length];
+        var points = new List<double>();
+        for (var i = 0; i < inputs.Length; i++)
+        {
+            if (index.TryAdd(inputs[i], points.Count))
+            {
+                rows[i] = points.Count;
+                points.Add(inputs[i]);
+            }
+            else
+            {
+                rows[i] = index[inputs[i]];
+            }
+        }
+
+        return (index, points.ToArray(), rows);
+    }
+
+    internal static bool HasRepeats(double[] inputs) =>
+        inputs.Distinct(SeededEqualityComparer<double>.Instance).Count() != inputs.Length;
+}
 
 /// <summary>An exact, zero-mean latent Gaussian process on a finite set of real inputs.</summary>
 public sealed class GaussianProcess
@@ -75,27 +110,11 @@ public sealed partial class Model
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var parameters = ProcessParameters(inputs, lengthScale, variance, kernel, jitter);
-        if (_names.Contains(name))
-        {
-            throw new ArgumentException($"Duplicate declaration '{name}'.", nameof(name));
-        }
-
-        var index = new Dictionary<double, int>();
-        var map = new int[inputs.Length];
-        var points = new List<double>();
-        for (var i = 0; i < inputs.Length; i++)
-        {
-            if (index.TryAdd(inputs[i], points.Count))
-            {
-                points.Add(inputs[i]);
-            }
-
-            map[i] = index[inputs[i]];
-        }
-
-        var node = new GaussianProcessNode(name, points.ToArray(), kernel, jitter, latent: true);
-        var z = Parameter(name + ".z", new Normal(0, 1), new Dimension("input", points.Count));
-        var unique = new Expr(Operation.GaussianProcess, points.Count, z, parameters) { Process = node };
+        CheckAvailable(name);
+        var (index, points, map) = CurveInputs.Group(inputs);
+        var node = new GaussianProcessNode(name, points, kernel, jitter, latent: true);
+        var z = Parameter(name + ".z", new Normal(0, 1), new Dimension("input", points.Length));
+        var unique = new Expr(Operation.GaussianProcess, points.Length, z, parameters) { Process = node };
         var rows = new Expr(Operation.Gather, map.Length, unique, indices: map,
             dimension: new Dimension("input", inputs.Length) { HasTrainingRows = true });
         var values = Deterministic(name, rows);
@@ -129,7 +148,7 @@ public sealed partial class Model
         var all = new Expr(Operation.Concat, 3, parameters, noiseVariance);
         var terms = new Expr(Operation.GaussianProcess, 1, data - mean, all) { Process = node };
         Reserve(name);
-        _outcomes.Add(new(name, inputs.Length, mean, null, ProcessTerms: terms));
+        _outcomes.Add(new(name, inputs.Length, mean, ProcessTerms: terms));
         _observations.Add(new(name, "GaussianProcess", LikelihoodKind.Density, terms, data.Data!, null, mean));
         AddFactor(terms);
     }

@@ -126,7 +126,7 @@ Each method page has the same sections.
 Label the role of each source. The paper that introduced a method is often not the one that describes the algorithm we
 implement, and neither need be the source of the test values. For example, a page on the Shapiro–Wilk test would cite
 the original test and, separately, the Royston approximation that
-[the code](../numerics/src/Axiotypic.Numerics/ShapiroWilkTest.cs) follows.
+[the code](../numerics/src/Axiotypic.Numerics/Statistics/ShapiroWilkTest.cs) follows.
 
 Read the part of a work that you cite. If you cannot get the work, you can still cite it in two cases:
 
@@ -142,7 +142,7 @@ A method page lists the APIs it documents in its front matter:
 ```yaml
 title: Shapiro–Wilk test
 apis:
-  - Axiotypic.Numerics.ShapiroWilkTest
+  - Axiotypic.Numerics.Statistics.ShapiroWilkTest
 ```
 
 A script reads these lists and the `xrefmap.yml` file that docfx generates. It adds API links to each method page and

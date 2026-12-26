@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
@@ -78,6 +79,10 @@ public sealed class PosteriorTests
         Assert.Throws<KeyNotFoundException>(() => subset["z"]);
         Assert.Throws<ArgumentException>(() => subset.Keep("sigma", "sigma"));
         Assert.Throws<ArgumentException>(() => posterior.GetDraw(0, 0)["z"]);
+        var interior = posterior.GetDraw(1, 17);
+        Assert.Throws<IndexOutOfRangeException>(() => interior["z", -1]);
+        Assert.Throws<IndexOutOfRangeException>(() => interior["z", 2]);
+        Assert.Throws<IndexOutOfRangeException>(() => interior["sigma", 1]);
     }
 
     [Fact]
@@ -160,7 +165,7 @@ public sealed class PosteriorTests
     [InlineData(3, 20, 4)]
     public void CopiesFillOnlyTheirCellsInEveryLayout(int chains, int draws, int length)
     {
-        var variable = new PosteriorVariable(chains, draws, "v", length, null, null, derived: false);
+        var variable = new VariableDraws(chains, draws, "v", length, null, null, derived: false);
         double Value(int c, int d, int e) => 10000 * c + 10 * d + e;
         for (var c = 0; c < chains; c++)
         {
@@ -247,7 +252,7 @@ public sealed class PosteriorTests
     {
         var model = new Model();
         var x = model.Parameter("x", new Normal(0, 1));
-        var other = new Model().Parameter("y");
+        var other = new Model().FreeParameter("y");
         Assert.Throws<ArgumentException>(() => model.Deterministic("bad", other));
         Assert.Throws<ArgumentException>(() => model.Deterministic("bad", x, new Dimension("pair", 2)));
         Assert.Throws<ArgumentException>(() => model.Deterministic("x", x));

@@ -45,7 +45,7 @@ let ``A program with a custom density and a prediction needs only bayes and buil
     let rates = fit["logRate"].Draws() |> Array.map exp
     // The mean is 1 with a standard deviation of 1, so this allows more than four standard errors for 1,000 draws.
     Assert.InRange(Array.average rates, 0.85, 1.15)
-    let means = model.Predict(fit).["next"].Draws(1)
+    let means = model.PredictExpected(fit).["next"].Draws(1)
     Assert.Equal(sqrt (2. / Math.PI) * rates[5], means[5], 12)
     Assert.All(model.Simulate(fit, 12UL).["next"].Draws(), (fun x -> Assert.True(x >= 0.)))
 
@@ -66,9 +66,19 @@ let ``One component predicts under its own name in each scope`` () =
             }
         )
     let fit = model.Sample settings
-    let means = model.Predict fit
+    let means = model.PredictExpected fit
     for name in [ "first"; "second" ] do
         Assert.Equal<float>(fit[$"{name}.mean"].Draws(), means[$"{name}.next"].Draws())
+
+[<Fact>]
+let ``Predictions do not change the density`` () =
+    let program predict =
+        bayes {
+            let! mean = parameter "mean" (Normal(0., 1.))
+            do! observeValues "y" (Normal(mean, Expr.FromDouble 0.5)) [| 0.2; 0.4 |]
+            if predict then do! outcomeValues "next" (Normal(mean, Expr.FromDouble 0.5)) 2
+        }
+    Assert.Equal<float * float array>(evaluate (build (program false)), evaluate (build (program true)))
 
 [<Fact>]
 let ``Count and regression predictions match the core`` () =
@@ -99,50 +109,51 @@ let ``Count and regression predictions match the core`` () =
                 let! several = freeParameterOn "several" (Dimension("site", 2))
                 do! addLogDensity (Functions.Sum(-(several * several)) - free * free)
                 let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
-                do! observeDesign "design" design beta sd [| 1.; 2.; 3. |]
-                do! outcomeBinomial "binomial" (BinomialLikelihood.FromLogit free) [| 7; 9 |]
-                do! outcomeBetaBinomial "clumped" (BetaBinomial(Functions.Exp free, Expr.FromDouble 2.)) [| 7; 9 |]
+                do! outcomeSuccesses "binomial" (Binomial(Functions.Logistic free)) [| 7; 9 |]
+                do! outcomeSuccesses "clumped" (BetaBinomial(Functions.Exp free, Expr.FromDouble 2.)) [| 7; 9 |]
+                do! outcomeCounts "events" (Poisson(Functions.Exp free)) 3
                 do! outcome "counts" counts countRows beta
-                do! outcomeGaussian "scores" gaussian (PredictionRows(design, offset = later)) beta sd
+                let scoreRows =
+                    PredictionRows(design, offset = later, standardDeviation = sd, additionalPredictor = free)
+                do! outcome "scores" gaussian scoreRows beta
                 let! u = groupEffects "u" mixedCounts.Varying[0] spreads
-                do! outcomeMixed "mixedCounts" mixedCounts (PredictionRows(design, trials = trials)) beta [| u |]
+                do! outcome "mixedCounts" mixedCounts (PredictionRows(design, trials = trials, varying = [| u |])) beta
                 let! v = groupEffects "v" mixedGaussian.Varying[0] spreads
-                let rows = PredictionRows(design, offset = later)
-                do! outcomeGaussianMixed "mixedScores" mixedGaussian rows beta sd [| v |]
+                let rows = PredictionRows(design, offset = later, standardDeviation = sd, varying = [| v |])
+                do! outcome "mixedScores" mixedGaussian rows beta
             }
         )
 
     let expected = Model()
-    let free = expected.Parameter("free")
-    let several = expected.Parameter("several", Dimension("site", 2))
+    let free = expected.FreeParameter("free")
+    let several = expected.FreeParameter("several", Dimension("site", 2))
     expected.AddLogDensity(Functions.Sum(-(several * several)) - free * free)
     let beta = expected.Coefficients("beta", design.Schema, Normal(0., 1.))
-    expected.Observe("design", design, beta, ReadOnlySpan<float>([| 1.; 2.; 3. |]), sd)
     let pair = [| 7; 9 |]
-    expected.Outcome("binomial", BinomialLikelihood.FromLogit free, ReadOnlySpan<int>(pair))
+    expected.Outcome("binomial", Binomial(Functions.Logistic free), ReadOnlySpan<int>(pair))
     expected.Outcome("clumped", BetaBinomial(Functions.Exp free, 2.), ReadOnlySpan<int>(pair))
+    expected.Outcome("events", Poisson(Functions.Exp free), 3)
     expected.Outcome("counts", counts, design, beta, trials = ReadOnlySpan<int>(trials))
-    expected.Outcome("scores", gaussian, design, beta, offset = later, standardDeviation = sd)
-    let u = expected.GroupEffects("u", mixedCounts.Varying[0], spreads)
-    let first = [| u |]
     expected.Outcome(
-        "mixedCounts",
-        mixedCounts,
+        "scores",
+        gaussian,
         design,
         beta,
-        ReadOnlySpan<GroupEffect>(first),
-        trials = ReadOnlySpan<int>(trials)
+        offset = later,
+        standardDeviation = sd,
+        additionalPredictor = free
     )
+    let u = expected.GroupEffects("u", mixedCounts.Varying[0], spreads)
+    expected.Outcome("mixedCounts", mixedCounts, design, beta, trials = ReadOnlySpan<int>(trials), varying = [| u |])
     let v = expected.GroupEffects("v", mixedGaussian.Varying[0], spreads)
-    let second = [| v |]
     expected.Outcome(
         "mixedScores",
         mixedGaussian,
         design,
         beta,
-        ReadOnlySpan<GroupEffect>(second),
         offset = later,
-        standardDeviation = sd
+        standardDeviation = sd,
+        varying = [| v |]
     )
     same expected actual
 
@@ -183,7 +194,7 @@ let ``Curves match the core and keep a copy of their data`` () =
 
     let before = evaluate actual
     let trials = [| 5 |]
-    let step = outcomeBinomial "k" (BinomialLikelihood.FromProbability(Expr.FromDouble 1.)) trials
+    let step = outcomeSuccesses "k" (Binomial(Expr.FromDouble 1.)) trials
     inputs[0] <- 0.7
     trials[0] <- 99
     let again =
@@ -197,7 +208,7 @@ let ``Curves match the core and keep a copy of their data`` () =
             }
         )
     Assert.Equal<float * float array>(before, evaluate again)
-    Assert.Equal(5., again.Predict(again.SamplePrior(1, 1UL)).["k"].Draws()[0])
+    Assert.Equal(5., again.PredictExpected(again.SamplePrior(1, 1UL)).["k"].Draws()[0])
 
 [<Fact>]
 let ``The settings of a curve have the defaults of the core`` () =
@@ -247,39 +258,19 @@ let ``Each step keeps a copy of its arrays`` () =
             let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
             let! u = groupEffects "u" mixed.Varying[0] spreads
             let! other = groupEffects "other" mixed.Varying[0] spreads
-            let designData, curveData, trials, effects = [| 1.; 2.; 3. |], [| 0.5; 1.; 2. |], [| 5 |], [| u |]
-            let observedDesign = observeDesign "design" design beta one designData
+            let curveData, trials, effects = [| 0.5; 1.; 2. |], [| 5 |], [| u |]
             let curve = observeGaussianProcess "curve" [| 0.; 1.; 2. |] curveData (CurvePrior(one, one)) one
-            let clumped = outcomeBetaBinomial "clumped" (BetaBinomial(one, one)) trials
-            let rows = outcomeGaussianMixed "rows" mixed (PredictionRows design) beta one effects
+            let clumped = outcomeSuccesses "clumped" (BetaBinomial(one, one)) trials
+            let rows = outcome "rows" mixed (PredictionRows(design, standardDeviation = one, varying = effects)) beta
             if change then
-                designData[0] <- 9.
                 curveData[0] <- 9.
                 trials[0] <- 99
                 effects[0] <- other
-            do! observedDesign
             do! curve
             do! clumped
             do! rows
         }
     same (build (program false)) (build (program true))
-
-[<Fact>]
-let ``A scope takes an argument without a type for a prior and not for a dimension`` () =
-    let declare (scope: ModelScope) name prior = scope.Parameter(name, prior)
-    let model = Model()
-    declare model.Root "x" (Normal(0., 1.)) |> ignore
-    declare (model.Scope "part") "x" (HalfNormal 1.) |> ignore
-    let blocks = model.Compile().Parameters |> Seq.map (fun p -> p.Name, p.Transform)
-    Assert.Equal<(string * ParameterTransform) seq>(
-        [ "x", ParameterTransform.Identity; "part.x", ParameterTransform.Log ],
-        blocks
-    )
-
-[<Fact>]
-let ``A model takes an argument without a type for a dimension`` () =
-    let declare (model: Model) name size = model.Parameter(name, size)
-    Assert.Equal(2, (declare (Model()) "sites" (Dimension("site", 2))).Length)
 
 [<Fact>]
 let ``Predictions for new groups match the core and keep a copy of the groups`` () =
@@ -309,15 +300,15 @@ let ``Predictions for new groups match the core and keep a copy of the groups`` 
                 do! step
                 let! v = groupEffects "v" gaussian.Varying[0] spreads
                 do! observeGaussianMixed "z" gaussian beta sd [| v |]
-                let rows = PredictionRows(design, offset = later)
-                do! outcomeGaussianWithNewGroups "scores" gaussian rows beta sd [| mapped v |]
+                let rows = PredictionRows(design, offset = later, standardDeviation = sd)
+                do! outcomeWithNewGroups "scores" gaussian rows beta [| mapped v |]
             }
         )
 
     let expected = Model()
     let beta = expected.Coefficients("beta", design.Schema, Normal(0., 1.))
     let u = expected.GroupEffects("u", counts.Varying[0], spreads)
-    expected.Observe("y", counts, beta, ReadOnlySpan<GroupEffect>([| u |]))
+    expected.Observe("y", counts, beta, varying = [| u |])
     let first = [| mapped u |]
     expected.OutcomeWithNewGroups(
         "counts",
@@ -328,7 +319,7 @@ let ``Predictions for new groups match the core and keep a copy of the groups`` 
         trials = ReadOnlySpan<int>(trials)
     )
     let v = expected.GroupEffects("v", gaussian.Varying[0], spreads)
-    expected.Observe("z", gaussian, beta, ReadOnlySpan<GroupEffect>([| v |]), sd)
+    expected.Observe("z", gaussian, beta, standardDeviation = sd, varying = [| v |])
     let second = [| mapped v |]
     expected.OutcomeWithNewGroups(
         "scores",
@@ -340,3 +331,11 @@ let ``Predictions for new groups match the core and keep a copy of the groups`` 
         standardDeviation = sd
     )
     same expected actual
+
+    // The last argument holds every group effect, so these rows are refused and not ignored.
+    for wrong in [ PredictionRows(design, varying = [| u |]); PredictionRows(design, additionalPredictor = sd) ] do
+        Assert.Throws<ArgumentException>(
+            "rows",
+            (fun () -> outcomeWithNewGroups "wrong" counts wrong beta first |> ignore)
+        )
+        |> ignore

@@ -111,8 +111,9 @@ public sealed class ProcessRunner : IProcessRunner
         RunningProgram program, Task reading, Task readingEnd, TimeSpan timeout, TimeProvider clock)
     {
         // On macOS, .NET looks through every process on the system for each one that it kills in a tree. That can take
-        // seconds, so it does not count as time to end, and a caller that cancels does not wait for it.
-        var (isInReach, hadLeftOther) = await Task.Run(program.Kill).ConfigureAwait(false);
+        // seconds, so it does not count as time to end, and a caller that cancels does not wait for it. If the kill is over
+        // before the await, yielding still keeps the search for what is left off the caller's thread.
+        var (isInReach, hadLeftOther) = await Task.Run(program.Kill).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         using var limit = new CancellationTokenSource(timeout, clock);
         var isStopped = await program.HasStoppedAsync(limit.Token).ConfigureAwait(false) && isInReach;
         await readingEnd.WaitAsync(limit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);

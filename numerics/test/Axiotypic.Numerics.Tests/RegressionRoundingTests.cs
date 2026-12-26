@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics;
 
@@ -139,6 +140,78 @@ public sealed class RegressionRoundingTests
         var half = Fit([3, 6, 12, 21], [1.5, 3, 6, 10.5], intercept: false);
         Assert.Equal(double.PositiveInfinity, half.FStatistic);
         Assert.Equal(0, half.GetCoefficientTest(0).PValue);
+    }
+
+    [Theory]
+    [InlineData(300, 39, 1.25)]
+    [InlineData(1000, 37, 1.25)]
+    [InlineData(5000, 33, 1.25)]
+    [InlineData(5000, 33, 37.5)]
+    [InlineData(100_000, 27, 37.5)]
+    public void ALongColumnThatRepeatsAValueKeepsItsTests(int n, int power, double first)
+    {
+        // Every rounding of a repeated value goes the same way, so a plain sum over a column loses digits with each row. The
+        // standard errors were wrong by up to 4.5%, and the estimates by up to 0.35 standard errors.
+        var gap = Math.ScaleB(1, -power);
+        double[] y = [first, .. Enumerable.Range(1, n - 1).Select(i => (double)(i / 2 % 2))];
+        var fit = Fit([.. Enumerable.Range(0, n).SelectMany(i => new[] { 1, i == 0 ? 1 - gap : 1 })], y, intercept: false);
+
+        // The first row has a value of its own, so its residual is zero. The slope is the difference from the other rows.
+        var mean = y.Skip(1).Average();
+        var deviation = Math.Sqrt(y.Skip(1).Sum(value => (value - mean) * (value - mean)) / (n - 2));
+        var error = deviation * Math.Sqrt(1 + 1.0 / (n - 1)) / gap;
+        var test = fit.GetCoefficientTest(1);
+
+        // This is twice the part that the fit reports for the rounding of its covariance factor, which is at most 0.0021 here.
+        Relative(error, test.StandardError, 4 * Math.Sqrt(n) / gap * RegressionRounding.UnitRoundoff);
+        Assert.Equal((mean - first) / gap / error, test.Estimate / error, 0.002);
+    }
+
+    [Theory]
+    [InlineData(103, 1.625, 41, 1.49, 0.05267037)]
+    [InlineData(60, 66.10414903941756, 36, 1.25, double.NaN)]
+    [InlineData(100, 51.83736937485513, 36, 1.25, double.NaN)]
+    public void AShortColumnThatRepeatsAValueKeepsItsTests(int n, double value, int power, double first, double probability)
+    {
+        // Each product of a repeated value rounds the same way in every row, so the standard error was wrong by up to 4.6%. The
+        // design is close to the limit of what a fit accepts.
+        var other = value - Math.ScaleB(1, -power);
+        double[] y = [first, .. Enumerable.Range(1, n - 1).Select(i => (double)(i / 2 % 2))];
+        var fit = Fit([.. Enumerable.Range(0, n).SelectMany(i => new[] { value, i == 0 ? other : value })], y, intercept: false);
+
+        // The first row has a value of its own, so its residual is zero.
+        var mean = y.Skip(1).Average();
+        var deviation = Math.Sqrt(y.Skip(1).Sum(value => (value - mean) * (value - mean)) / (n - 2));
+        var error = deviation * Math.Sqrt(1 + 1.0 / (n - 1)) / (value - other);
+        var test = fit.GetCoefficientTest(1);
+        Relative(error, test.StandardError);
+        Assert.Equal((mean - first) / (value - other) / error, test.Statistic, 0.006);
+        if (!double.IsNaN(probability))
+        {
+            Assert.Equal(probability, test.PValue, 1e-3);
+        }
+    }
+
+    [Theory]
+    [InlineData(300, 38)]
+    [InlineData(5000, 32)]
+    [InlineData(100_000, 24)]
+    public void PredictorsThatDifferInOneOfManyRowsKeepTheirTests(int n, int power)
+    {
+        // The model with the difference of the predictors in place of the second one has the same last coefficient, and its
+        // columns do not nearly depend on each other.
+        var expected = Fit(Rows(0), Response(), intercept: true).GetCoefficientTest(2);
+        var actual = Fit(Rows(1), Response(), intercept: true).GetCoefficientTest(2);
+        Relative(expected.StandardError, actual.StandardError, 8 * Math.Sqrt(n) * Math.ScaleB(1, power) * RegressionRounding.UnitRoundoff);
+        Assert.Equal(expected.Statistic, actual.Statistic, 0.002 + 0.005 * Math.Abs(expected.Statistic));
+
+        double[] Rows(double repeat) => [.. Enumerable.Range(0, n).SelectMany(i =>
+        {
+            var x = 1.0 + i / 3 % 2;
+            return new[] { x, repeat * x - (i == 0 ? Math.ScaleB(1, -power) : 0) };
+        })];
+
+        double[] Response() => [2.25, .. Enumerable.Range(1, n - 1).Select(i => (double)(i / 2 % 2))];
     }
 
     private static void IsRefused(MultipleLinearRegressionResult fit, string reason)

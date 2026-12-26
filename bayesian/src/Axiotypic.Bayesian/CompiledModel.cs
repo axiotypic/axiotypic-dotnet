@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Numerics.Tensors;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -113,7 +114,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             var isLogSum = node.Operation is Operation.LogSumExp or Operation.LogAddExp;
             var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather;
             if (!refused.Contains(node)
-                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Binomial or Operation.BinomialOfLog))
+                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Binomial or Operation.BinomialOfLog
+                    // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
+                    || node is { Operation: Operation.Poisson, Right: null }))
             {
                 allowed.Add(node);
             }
@@ -206,7 +209,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     internal IReadOnlyList<NamedOutput> Outputs { get; }
     internal int OutputWorkspaceLength { get; }
 
-    internal void EvaluateOutputs(ReadOnlySpan<double> position, Span<double> workspace, PosteriorVariable[] variables,
+    internal void EvaluateOutputs(ReadOnlySpan<double> position, Span<double> workspace, VariableDraws[] variables,
         int chain, int draw, int start)
     {
         foreach (var step in _outputSteps)
@@ -347,8 +350,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         return values[^1];
     }
 
-    // Returns the density without the reverse pass, and does not reject the position. A factor in blocks still runs its
-    // own rows backward. The workspace needs its full length, and its derivatives mean nothing afterward.
+    // Check the same forward values as EvaluateCore. A later step can turn an infinity back into a finite
+    // total. Only factors in blocks run their rows backward, so the workspace holds no usable gradient.
     private double EvaluateDensity(ReadOnlySpan<double> position, Span<double> workspace)
     {
         var values = workspace[.._size];
@@ -357,10 +360,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             if (step.Blocks is { } blocks)
             {
                 values[step.Start] = blocks.Evaluate(values, workspace.Slice(_size, _size), workspace[(2 * _size)..]);
+                if (!double.IsFinite(values[step.Start]))
+                {
+                    return double.NegativeInfinity;
+                }
             }
-            else
+            else if (!TryForward(step, position, values))
             {
-                step.Forward(position, values, values.Slice(step.Start, step.Node.Length));
+                return double.NegativeInfinity;
             }
         }
 
@@ -578,6 +585,18 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.BinomialOfLog:
                     BinomialKernels.LogProbability(node.Data, x, isLog: true, output);
                     return;
+                case Operation.BinomialOfLogit:
+                    BinomialKernels.LogitTerms(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), output);
+                    return;
+                case Operation.Poisson when node.Right is not null:
+                    PoissonKernels.LogProbabilityOfLog(Rows(node, 0, first, output.Length),
+                        Rows(node, 1, first, output.Length), x, y, output);
+                    return;
+                case Operation.Poisson:
+                    PoissonKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        x, output);
+                    return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");
             }
@@ -732,6 +751,11 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     BetaKernels.AccumulateProbabilityDerivatives(upstream, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), x, y, dx, dy);
                     return;
+                case Operation.Poisson when node.Right is not null:
+                    // The rate is the exponential of the right operand, so both depend on the same parameters.
+                    VectorKernels.AccumulateNegated(dx, upstream);
+                    VectorKernels.AccumulateProduct(dy, upstream, Rows(node, 0, first, upstream.Length));
+                    return;
                 case Operation.Divide:
                     DivideReverse(upstream, output, dx, dy, x, y, sameOperand: ReferenceEquals(node.Left, node.Right));
                     return;
@@ -763,6 +787,13 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.BinomialOfLog:
                     BinomialKernels.AccumulateDerivatives(upstream, node.Data, x, isLog: true, dx);
+                    return;
+                case Operation.BinomialOfLogit:
+                    BinomialKernels.AccumulateLogitDerivatives(x, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 1, first, upstream.Length), upstream, dx);
+                    return;
+                case Operation.Poisson:
+                    PoissonKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, dx);
                     return;
                 case Operation.PartialCorrelation:
                     for (var i = 0; i < dx.Length; i++)

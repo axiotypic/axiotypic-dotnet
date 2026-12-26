@@ -29,7 +29,7 @@ public sealed class InterpolationTests
             Interpolation.CubicSpline([1, 2], [3, 4], (SplineBoundaryCondition)2));
         var curve = Interpolation.Linear([1, 2], [3, 4]);
         Assert.Throws<ArgumentOutOfRangeException>(() => curve.Evaluate(1, (Extrapolation)(-1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => curve.Evaluate([], [], (Extrapolation)3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => curve.Evaluate([], [], (Extrapolation)4));
     }
 
     [Fact]
@@ -114,6 +114,76 @@ public sealed class InterpolationTests
     }
 
     [Fact]
+    public void Linear_ReadsAnExactZeroWithoutAllocating()
+    {
+        // Between samples of 1 and -1 at whole numbers, every midpoint is exactly zero.
+        var x = Enumerable.Range(0, 200).Select(i => (double)i).ToArray();
+        var curve = Interpolation.Linear(x, x.Select(i => i % 2 == 0 ? 1.0 : -1).ToArray());
+        var queries = x[..^1].Select(i => i + 0.5).ToArray();
+        var result = new double[queries.Length];
+        result.AsSpan().Fill(9);
+        curve.Evaluate(queries, result);
+        var before = AllocationCounter.Start();
+        curve.Evaluate(queries, result);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.All(result, value => Assert.Equal(0, value));
+    }
+
+    // Python's fractions module gives the expected values. The usual formula in doubles gets few of their digits.
+    [Theory]
+    [InlineData(0.1, 0.2, 1, -1, 0.15000000000000002, -2.7755575615628914e-16)]
+    [InlineData(0.1, 0.4, 0.3, -0.6, 0.2, 0)]
+    [InlineData(1, 2, -0.7, 0.1, 1.875, 1.0408340855860843e-17)]
+    [InlineData(0.3, 0.7, -1e-3, 3e-3, 0.4, 4.1633363423443374e-19)]
+    public void Linear_IsRoundedOnceNearAZeroCrossing(double x0, double x1, double y0, double y1, double query,
+        double expected)
+    {
+        Assert.Equal(expected, Interpolation.Linear([x0, x1], [y0, y1]).Evaluate(query));
+        Assert.Equal(-expected, Interpolation.Linear([-x1, -x0], [-y1, -y0]).Evaluate(-query));
+    }
+
+    [Fact]
+    public void Linear_DoesNotTakeAnUnderflowForAnExactFraction()
+    {
+        // In units of the smallest double the query is k = 2^40 and the end is 3k + 1. The value is 1 - 3k / (3k + 1).
+        var k = Math.ScaleB(1, 40);
+        var curve = Interpolation.Linear([0, (3 * k + 1) * double.Epsilon], [1, -2]);
+        Assert.Equal(1 / (3 * k + 1), curve.Evaluate(k * double.Epsilon));
+    }
+
+    [Fact]
+    public void Queries_FindTheirIntervalInAnyOrderAndForAnyLength()
+    {
+        var rng = new Pcg64Dxsm(947);
+        for (var length = 2; length <= 70; length++)
+        {
+            var x = new double[length];
+            var y = new double[length];
+            for (var i = 1; i < length; i++)
+            {
+                // The slope of each segment is the number of the segment.
+                x[i] = x[i - 1] + 0.1 + rng.NextDouble();
+                y[i] = y[i - 1] + (x[i] - x[i - 1]) * i;
+            }
+
+            var curve = Interpolation.Linear(x, y);
+            double[] queries = [.. x, .. Enumerable.Range(0, 200).Select(_ => x[^1] * rng.NextDouble())];
+            double[] random = [.. queries.Reverse(), .. queries];
+            double[] sorted = [.. queries.Order()];
+            double[] descending = [.. queries.OrderDescending()];
+            foreach (var points in new[] { random, sorted, descending })
+            {
+                var slopes = curve.Derivative(points);
+                for (var i = 0; i < points.Length; i++)
+                {
+                    var segment = Math.Min(x.Count(knot => knot <= points[i]), length - 1);
+                    Assert.Equal(segment, slopes[i], 1e-9);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void CubicQueriesDoNotRoundToAZeroKnotWhenScalingDown()
     {
         double[] knots = [0, 1e300, 2e300, 3e300, 4e300];
@@ -128,6 +198,18 @@ public sealed class InterpolationTests
         {
             Assert.Equal(points, curve.Evaluate(points, Extrapolation.Extend));
         }
+    }
+
+    [Fact]
+    public void Pchip_KeepsValuesOnBothSidesOfAKnotAtZeroWhenScalingDown()
+    {
+        // The curve is a line. Scaled down, each query rounds to the knot at zero, but it must not take the range of the
+        // interval on the other side.
+        var width = Math.ScaleB(1, 664);
+        var curve = Interpolation.Pchip([-width, 0, width], [-width, 0, width]);
+        double[] points = [0.5 * width, -1e-125, -0.5 * width, 1e-125, -1e-130];
+        Assert.Equal(points, curve.Evaluate(points));
+        Assert.All(points, point => Assert.Equal(point, curve.Evaluate(point)));
     }
 
     [Fact]
@@ -154,7 +236,9 @@ public sealed class InterpolationTests
         double[] knots = [0, 1e-100, 2e-100, 3e-100];
         double[] values = [0, 1e-200, 2e-200, 3e-200];
         double[] points = [1e209, -1e209, 1e-100, double.MaxValue];
-        var expected = Interpolation.Linear(knots, values).Evaluate(points, Extrapolation.Extend);
+        var line = Interpolation.Linear(knots, values);
+        var expected = line.Evaluate(points, Extrapolation.Extend);
+        Assert.Equal(expected, line.Evaluate(points, Extrapolation.Tangent));
         Assert.Equal(1e109, expected[0], 1e94);
         foreach (var curve in new[]
         {
