@@ -72,17 +72,17 @@ public readonly partial struct UriAsciiPath
     /// <paramref name="path"/> is ASCII but is not a valid <see cref="UriAsciiPath"/>.
     /// </exception>
     /// <exception cref="FormatException"><paramref name="path"/> contains a non-ASCII character.</exception>
-    public UriAsciiPath(string path) : this(AsciiString.Parse(path, null), false)
+    public UriAsciiPath(string path) : this(UriPathHelper.ParseAscii(path, MaxLength))
     {
     }
 
     /// <summary>
-    /// Initializes a new <see cref="UriAsciiPath"/> from the supplied ASCII memory region, validating its contents.
+    /// Initializes a new <see cref="UriAsciiPath"/> with a copy of the supplied ASCII characters.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriAsciiPath"/>.
     /// </exception>
-    public UriAsciiPath(ReadOnlyMemory<AsciiChar> path) : this(new(path), false)
+    public UriAsciiPath(ReadOnlyMemory<AsciiChar> path) : this(new AsciiString(UriPathHelper.CheckLength(path, MaxLength)))
     {
     }
 
@@ -408,25 +408,6 @@ public readonly partial struct UriAsciiPath
     public UriAsciiPath Append(UriAsciiPath path)
     {
         return new(UriPathHelper.Join(MaxLength, _value, path._value), skipValidation: true);
-    }
-
-    /// <inheritdoc/>
-    public bool TryFormat(
-        Span<byte> utf8Destination,
-        out int bytesWritten,
-        ReadOnlySpan<char> format,
-        IFormatProvider? provider)
-    {
-        if (utf8Destination.Length >= _value.Length)
-        {
-            var bytes = _value.AsBytes();
-            bytes.CopyTo(utf8Destination);
-            bytesWritten = bytes.Length;
-            return true;
-        }
-
-        bytesWritten = 0;
-        return false;
     }
 
     /// <inheritdoc/>

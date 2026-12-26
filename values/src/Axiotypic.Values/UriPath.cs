@@ -12,10 +12,7 @@ namespace Axiotypic.Values;
 /// The path can be empty, but individual segments cannot.
 /// </summary>
 /// <remarks>
-/// This type has been renamed to <see cref="UriSlug"/>. The two types are
-/// behaviorally identical; <see cref="UriPath"/> is retained as an obsolete
-/// alias to avoid breaking existing consumers and will be removed in a future
-/// release.
+/// Use <see cref="UriSlug"/> for new code. It accepts the same paths and stores them as ASCII.
 /// </remarks>
 [Obsolete("UriPath has been renamed to UriSlug. Use UriSlug instead.")]
 [ComparableValue]
@@ -58,9 +55,9 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
     }
 
     /// <summary>
-    /// Initializes a new <see cref="UriPath"/> from the supplied character memory region, validating its contents.
+    /// Initializes a new <see cref="UriPath"/> with a copy of the supplied characters.
     /// </summary>
-    public UriPath(ReadOnlyMemory<char> path) : this(new(path), false)
+    public UriPath(ReadOnlyMemory<char> path) : this(new CharSequence(UriPathHelper.CheckLength(path, MaxLength)))
     {
     }
 
@@ -291,13 +288,7 @@ public readonly partial struct UriPath : IComparableValue<UriPath, CharSequence>
             return this;
         }
 
-        var combined = new char[_value.Length + path.Length + 1];
-
-        _value.Span.CopyTo(combined);
-        combined[_value.Length] = Separator;
-        path._value.Span.CopyTo(combined.AsSpan(_value.Length + 1));
-
-        return new(combined);
+        return new(string.Concat(_value.Span, "/", path._value.Span));
     }
 
     /// <summary>
