@@ -246,7 +246,7 @@ for term in [ "intercept"; "slope" ] do
 passed "labels of a fit from C#"
 
 // The likelihood has the name successes. Its mean must use the effects of the school of each row, draw by draw.
-let means = model.PredictExpected(posterior)["successes"]
+let means = model.PredictExpectedResponse(posterior)["successes"]
 same "rows" 6 means.Length
 
 // Draws copies every draw, so get each array once.
@@ -385,7 +385,7 @@ let eta =
     + designColumn newDesign newDesign.Schema.Columns[1] * byRow rowSchools (next.Fitted "school.slope.effect")
 
 next.Deterministic("eta", eta) |> ignore
-let predicted = (next.PredictExpected loaded)["eta"]
+let predicted = (next.PredictExpectedResponse loaded)["eta"]
 same "new rows" newKeys.Length predicted.Length
 
 for row in 0 .. newKeys.Length - 1 do
@@ -420,7 +420,7 @@ let declareAgain (keys: string array) =
     |> build
 
 let again = declareAgain [| "A"; "B"; "C" |]
-sameDraws "means after a reload" (model.PredictExpected posterior) (again.PredictExpected loaded)
+sameDraws "means after a reload" (model.PredictExpectedResponse posterior) (again.PredictExpectedResponse loaded)
 sameDraws "simulated counts after a reload" (model.Simulate(posterior, 5UL)) (again.Simulate(loaded, 5UL))
 passed "the model declared again"
 
@@ -431,7 +431,7 @@ for name, keys in
     ] do
     let error =
         try
-            (declareAgain keys).PredictExpected loaded |> ignore
+            (declareAgain keys).PredictExpectedResponse loaded |> ignore
             "no error"
         with :? ArgumentException as error ->
             error.Message

@@ -78,7 +78,7 @@ static (Predictions Expected, Predictions Simulated) Predict(Posterior draws)
     var share = Functions.Logistic(curve);
     next.Deterministic("variance", Questions * share * (1 - share) * (Questions + size) / (1 + size));
     next.Outcome("score", Scores(curve, size), [.. Enumerable.Repeat(Questions, curve.Length)]);
-    return (next.PredictExpected(draws), next.Simulate(draws, seed: 2));
+    return (next.PredictExpectedResponse(draws), next.Simulate(draws, seed: 2));
 }
 
 static BetaBinomial Scores(Expr logOdds, Expr size) =>

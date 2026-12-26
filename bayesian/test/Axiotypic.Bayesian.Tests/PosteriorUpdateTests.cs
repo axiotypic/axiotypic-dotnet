@@ -70,7 +70,7 @@ public sealed class PosteriorUpdateTests
 
         Assert.Equal(joint.Weights(), second.Weights());
 
-        var expected = model.PredictExpected(second, token);
+        var expected = model.PredictExpectedResponse(second, token);
         var replicated = model.Simulate(second, 33, token);
         Assert.Equal(second.Weights(), expected.Weights());
         Assert.Equal(second.Weights(), replicated.Weights());

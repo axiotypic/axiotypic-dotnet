@@ -33,10 +33,14 @@ public sealed class PoissonResponseTests
             var beta = spec.Design.Schema.BindCoefficients([Math.Log(2), Math.Log(3)]);
             var expected = new[] { 2.0 / 3, 4, 18 };
             var means = spec.PredictMean(beta);
-            var doubled = spec.PredictMean(spec.Design, beta, Offset.LogExposure([2d, 4, 6]));
+            var exposure = Offset.LogExposure([2d, 4, 6]);
+            var doubled = spec.PredictMean(spec.Design, beta, exposure);
+            var eta = spec.LinearPredictor(spec.Design, beta, exposure);
             for (var i = 0; i < 3; i++)
             {
                 Assert.Equal(expected[i], means[i], 12);
+                Assert.Equal(Math.Log(2 * expected[i]), eta[i], 12);
+                Assert.Equal(doubled[i], spec.InverseLink(eta[i]));
                 Assert.Equal(2 * expected[i], doubled[i], 12);
             }
 
@@ -85,7 +89,10 @@ public sealed class PoissonResponseTests
         Assert.Throws<ArgumentException>(() => new RegressionSpec(design, Response.Gaussian([1]), Link.Identity, Offset.LogExposure([1d])));
         Assert.Throws<ArgumentException>(() => new RegressionSpec(design, Response.Poisson([1]), Link.Identity));
         var spec = new RegressionSpec(design, Response.Poisson([1]), Link.Log);
-        Assert.Throws<OverflowException>(() => spec.PredictMean(design.Schema.BindCoefficients([1000])));
+        var beta = design.Schema.BindCoefficients([1000]);
+        Assert.Equal(1000, spec.LinearPredictor(beta)[0]);
+        Assert.Equal(double.PositiveInfinity, spec.InverseLink(1000));
+        Assert.Throws<OverflowException>(() => spec.PredictMean(beta));
         Assert.Equal(0, spec.PredictMean(design.Schema.BindCoefficients([-1000]))[0]);
     }
 }

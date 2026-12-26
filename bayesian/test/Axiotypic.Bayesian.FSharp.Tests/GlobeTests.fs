@@ -24,7 +24,7 @@ let ``Six of nine updates the water probability and the predictive counts`` () =
     let options = NutsOptions(3UL, Chains = 4, Draws = 2000, TargetAcceptance = 0.9)
     let fit = model.Sample(options)
     let summary = fit["p"].Summary()
-    let expected = model.PredictExpected(fit).["water"].Draws()
+    let expected = model.PredictExpectedResponse(fit).["water"].Draws()
     let after = model.Simulate(fit, 4UL).["water"].Draws()
 
     for k in 0..9 do

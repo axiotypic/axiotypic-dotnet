@@ -32,7 +32,7 @@ let before = model.Simulate(prior, 2UL).["water"].Draws()
 let options = NutsOptions(3UL, Chains = 4, Draws = 2000, TargetAcceptance = 0.9)
 let fit = model.Sample(options)
 let summary = fit["p"].Summary()
-let expected = model.PredictExpected(fit).["water"].Draws()
+let expected = model.PredictExpectedResponse(fit).["water"].Draws()
 let after = model.Simulate(fit, 4UL).["water"].Draws()
 printfn "Divergences %d, R-hat %f, mean p %f" fit.Divergences summary.RankNormalizedRHat summary.Mean
 printfn "Mean hits before observing the data %.2f" (Array.average before)

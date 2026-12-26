@@ -23,7 +23,7 @@ public sealed class BetaBinomialTests
         model.Outcome("future", new BetaBinomial(alpha, beta), [trials]);
         var draws = model.SamplePrior(50_000, 41, token);
         var mean = trials * alpha / (alpha + beta);
-        Assert.Equal(mean, model.PredictExpected(draws, token)["future"].Draws()[0], 12);
+        Assert.Equal(mean, model.PredictExpectedResponse(draws, token)["future"].Draws()[0], 12);
         var counts = model.Simulate(draws, 42, token)["future"].Draws();
         Assert.All(counts, k => Assert.True(k >= 0 && k <= trials && k == Math.Floor(k)));
         var variance = mean * (beta / (alpha + beta)) * ((alpha + beta + trials) / (alpha + beta + 1));
@@ -148,7 +148,7 @@ public sealed class BetaBinomialTests
         var expected = source["shape"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
         Assert.Equal(expected, updated["shape"].Summary().Mean, 11);
         var a = source["shape"].Draws()[9];
-        Assert.Equal(20 * a / (a + 2), batch.PredictExpected(updated, token)["future"].Draws()[9], 12);
+        Assert.Equal(20 * a / (a + 2), batch.PredictExpectedResponse(updated, token)["future"].Draws()[9], 12);
         Assert.All(batch.Simulate(updated, 4, token)["future"].Draws(), k => Assert.InRange(k, 0, 20));
     }
 

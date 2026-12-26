@@ -188,11 +188,11 @@ let ``A fitted snapshot still predicts after another observation changes the mod
     let original = model.Compile()
     let fit = original.Sample(NutsOptions(12UL, Chains = 2, Warmup = 100, Draws = 50))
     model.Outcome("future", response, 1)
-    Assert.Equal<float>(fit["mu"].Draws(), model.PredictExpected(fit).["future"].Draws())
+    Assert.Equal<float>(fit["mu"].Draws(), model.PredictExpectedResponse(fit).["future"].Draws())
 
     model.Observe("second", response, ReadOnlySpan<float>([| 9. |]))
-    Assert.Throws<ArgumentException>("source", (fun () -> model.PredictExpected(fit) |> ignore)) |> ignore
-    Assert.Equal<float>(fit["mu"].Draws(), original.PredictExpected(fit).["first"].Draws())
+    Assert.Throws<ArgumentException>("source", (fun () -> model.PredictExpectedResponse(fit) |> ignore)) |> ignore
+    Assert.Equal<float>(fit["mu"].Draws(), original.PredictExpectedResponse(fit).["first"].Draws())
 
 let private age = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age")
 let private school =
@@ -291,7 +291,7 @@ let ``Trial counts scale expected successes while the probability stays fixed`` 
         }
     let model = build program
     let draws = model.SamplePrior(16, 42UL)
-    let expected = model.PredictExpected(draws)["y"]
+    let expected = model.PredictExpectedResponse(draws)["y"]
     let simulated = model.Simulate(draws, 43UL)["y"]
 
     for row in 0..1 do
@@ -305,8 +305,12 @@ let ``Trial counts scale expected successes while the probability stays fixed`` 
     for d in 0 .. draws.Draws - 1 do
         let draw = draws.GetDraw(0, d)
         let beta = draw["beta"]
-        let numeric = spec.PredictMean(design.Schema.BindCoefficients(ReadOnlySpan<float>([| beta |])))
+        let coefficients = design.Schema.BindCoefficients(ReadOnlySpan<float>([| beta |]))
+        let numeric = spec.PredictMean(coefficients)
+        let logOdds = spec.LinearPredictor(coefficients)
         for i in 0..2 do
+            Assert.Equal(logOdds[i], draw["eta", i], 1e-12)
+            Assert.Equal(spec.InverseLink(logOdds[i]), draw["p", i], 1e-12)
             Assert.Equal(numeric[i], draw["p", i], 1e-12)
             Assert.Equal(numeric[i], draw["direct", i], 1e-12)
         let odds = 3. / 7. * exp beta
@@ -424,7 +428,7 @@ let ``A recorded probability takes group effects and your own deviations`` () =
     model.Deterministic("rows", rows) |> ignore
 
     let draws = model.SamplePrior(10, 3UL)
-    let expected = model.PredictExpected(draws)["y"]
+    let expected = model.PredictExpectedResponse(draws)["y"]
     let trials = (spec.Response :?> BinomialResponse).Trials
 
     for row in 0 .. spec.Design.RowCount - 1 do
@@ -588,7 +592,7 @@ let ``A scoped prediction draws one deviation per new school in the same graph``
         }
     let model = build program
     let draws = model.SamplePrior(20, 12UL)
-    let means = model.PredictExpectedWithNewGroups(draws, 42UL)
+    let means = model.PredictExpectedResponseWithNewGroups(draws, 42UL)
     Assert.Equal<float>(means["future.counts"].Draws(0), means["future.counts"].Draws(1))
     Assert.Equal<float>(means["y"].Draws(1), means["future.counts"].Draws(2))
 
@@ -702,7 +706,7 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     batch.Outcome("next", new Binomial(chance), ReadOnlySpan<int>([| 20 |]))
     let updated = batch.Update()
     Assert.True(Double.IsFinite(updated["prevalence"].Summary().Mean))
-    let means = batch.PredictExpected(updated).["next"].Draws()
+    let means = batch.PredictExpectedResponse(updated).["next"].Draws()
     Assert.Equal(20. * updated["prevalence"].Draws()[3], means[3], 12)
 
 [<Fact>]
@@ -772,7 +776,7 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
     batch.Outcome("next", new Poisson(nextRate), 1)
     let updated = batch.Update()
     Assert.True(Double.IsFinite(updated["background"].Summary().Mean))
-    let means = batch.PredictExpected(updated).["next"].Draws()
+    let means = batch.PredictExpectedResponse(updated).["next"].Draws()
     Assert.Equal(2. * updated["background"].Draws()[3], means[3], 12)
 
 [<Fact>]
@@ -825,7 +829,7 @@ let ``Any continuous distribution describes data, outcomes and scores in a fit a
     batch.Outcome("next", HalfNormal(known), 2)
     let updated = batch.Update()
     Assert.All(batch.Simulate(updated, 13UL).["next"].Draws(), (fun x -> Assert.True(x >= 0.)))
-    let means = batch.PredictExpected(updated).["next"].Draws()
+    let means = batch.PredictExpectedResponse(updated).["next"].Draws()
     Assert.Equal(sqrt (2. / Math.PI) * updated["size"].Draws()[3], means[3], 12)
 
     let outside = observeValues "shares" (Beta(2., 2.)) [| 0.5; 1. |]
