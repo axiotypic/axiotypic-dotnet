@@ -125,24 +125,32 @@ public sealed class RegressionPermutationTest
             (small, large) = (small.IsCorrected ? Uncorrected(small.Specification) : small,
                 large.IsCorrected ? Uncorrected(large.Specification) : large);
             observed = GaussianStatistic(small.Solution, large.Solution);
-            if (double.IsFinite(observed))
-            {
-                // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
-                large.RequireDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)));
-            }
-
-            if ((residuals || full.Offset is not null) && !double.IsNaN(observed) &&
-                !(small.GetMeanRounding(large.Sigma) <= StatisticTies.LargestPermutationError))
+            // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
+            var lost = double.IsFinite(observed) &&
+                !large.HasDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)));
+            if (!double.IsNaN(observed) && (lost || ((residuals || full.Offset is not null) &&
+                !(small.GetMeanRounding(large.Sigma) <= StatisticTies.LargestPermutationError))))
             {
                 // A sum of these means and a residual loses digits of the means, and a response less its offset can lose digits of
                 // the offset. That can break ties between orders, or look like the tested term. Both models contain the means, so
                 // the residuals alone give the same statistics. If the test permutes responses, the means and the offsets are the
                 // same in each block. The original order must tie with itself, so the observed fits also use the residuals.
+                // They have much smaller coefficients too, so this also helps if the original fits lost too many digits.
                 var response = RegressionFit.SubtractMeans(small.Specification, small.Coefficients);
                 (small, large) = (Uncorrected(small.Specification.WithResponse(response, offset: null)),
                     Uncorrected(large.Specification.WithResponse(response, offset: null)));
                 full = large.Specification;
                 observed = GaussianStatistic(small.Solution, large.Solution);
+                if (lost)
+                {
+                    // A large statistic gets no allowance here. If the larger model fits some orders exactly, the statistics of
+                    // those orders are only rounding, and so is their order.
+                    large.RequireDigits(small);
+                    if (double.IsInfinity(observed))
+                    {
+                        throw new InvalidOperationException(GaussianFit.LostGaussianDigits);
+                    }
+                }
             }
 
             evaluate = new GaussianPermutations(small, full, residuals).Evaluate;

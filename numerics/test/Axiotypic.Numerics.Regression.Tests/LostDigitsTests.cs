@@ -380,23 +380,18 @@ public sealed class LostDigitsTests
     }
 
     [Theory]
-    [InlineData(100, false)]
-    [InlineData(1e6, true)]
-    [InlineData(1e9, true)]
-    public void APermutationTestChecksItsFits(double slope, bool refused)
+    [InlineData(100)]
+    [InlineData(1e6)]
+    [InlineData(1e9)]
+    public void APermutationTestLeavesOutASteepSlope(double slope)
     {
+        // The smaller model has the slope. The coefficients of the steeper two need a second number, which the permutations do
+        // not have, so the test subtracts the means of that model.
         var y = Steep(slope);
-        if (refused)
-        {
-            IsRefused(() => Compare(Origin));
-        }
-        else
-        {
-            Assert.Equal(Compare(0).Statistic, Compare(Origin).Statistic, 0.01);
-            Assert.Equal(Compare(0).PValue, Compare(Origin).PValue);
-        }
-
-        Assert.True(Compare(0).PValue > 0);
+        var expected = Compare(0);
+        var actual = Compare(Origin);
+        Assert.Equal(expected.Statistic, actual.Statistic, 1e-6 * expected.Statistic);
+        Assert.Equal(expected.PValue, actual.PValue);
 
         RegressionPermutationTest Compare(double origin)
         {
@@ -404,6 +399,36 @@ public sealed class LostDigitsTests
             var spec = new RegressionSpec(Groups(origin, extra: extra), Response.Gaussian(y), Link.Identity);
             var small = GeneralizedLinearModel.Fit(spec.Without(spec.Design.Schema.Term("extra"))).GetFitOrThrow();
             return RegressionPermutationTest.Compare(small, spec, 99, 5, scheme: PermutationScheme.FreedmanLane,
+                cancellationToken: TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData(PermutationScheme.ExchangeableResponses, true)]
+    [InlineData(PermutationScheme.ExchangeableResponses, false)]
+    [InlineData(PermutationScheme.FreedmanLane, true)]
+    [InlineData(PermutationScheme.FreedmanLane, false)]
+    public void APermutationTestLeavesOutALargeMean(PermutationScheme scheme, bool intercept)
+    {
+        // The smaller model is only a mean. A double near 2⁵² is a whole number, so the mean loses its fraction.
+        double[] y = [3, 1, 2, 5, 4, 3];
+        double[] x = [0, 0, 1, 1, 2, 2];
+        var expected = Compare(0);
+        Assert.True(expected.IsExact);
+        foreach (var origin in (double[])[1L << 48, 1L << 52, -(1L << 52)])
+        {
+            var actual = Compare(origin);
+            Assert.Equal(expected.Statistic, actual.Statistic, 1e-12);
+            Assert.Equal(expected.Extreme, actual.Extreme);
+        }
+
+        RegressionPermutationTest Compare(double origin)
+        {
+            var builder = new DesignMatrixBuilder();
+            var design = (intercept ? builder.Intercept() : builder.Continuous("constant", [1, 1, 1, 1, 1, 1])).Continuous("x", x).Build();
+            var spec = new RegressionSpec(design, Response.Gaussian(Array.ConvertAll(y, value => origin + value)), Link.Identity);
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+            return RegressionPermutationTest.Compare(small, spec, 720, 5, scheme: scheme,
                 cancellationToken: TestContext.Current.CancellationToken);
         }
     }
@@ -437,7 +462,8 @@ public sealed class LostDigitsTests
     public void APermutationTestChecksTheFitsThatItRepeats()
     {
         // The larger model fits almost exactly. With a second number for each coefficient, F is infinite. The permutations have no
-        // second number, and with these times their rounding gives an F of about 1389 for the original order.
+        // second number, and with these times their rounding gives an F of about 1389 for the original order. Without the means of
+        // the smaller model, F is still only rounding.
         double[] y = [4.0000039999999996e-15, 1000001, 2000002, 3000005.000002, 4000004, 5000005];
         var test = Compare(0);
         Assert.True(test.Statistic > 1e29);

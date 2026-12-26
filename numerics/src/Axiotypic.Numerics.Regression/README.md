@@ -166,8 +166,9 @@ neither.
 - `CompareNested` checks both fits. It measures the rounding of the smaller model in residual standard deviations of the
   larger one, so it can refuse a smaller model that fits far worse.
 - `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
-  coefficient, so it refuses a fit that needs two. The exception is a statistic so large that rounding cannot change
-  which permutations exceed it.
+  coefficient. If a fit needs two, the test [leaves out the means](#resampling-tests-with-large-means) of the smaller
+  model and checks the new fits. It throws if they also need two, or if the larger model fits exactly. If the statistic
+  is so large that rounding cannot change which permutations exceed it, the test uses the first fits.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
   and the same noise, so rounding changes their statistics as little as the observed one. It also has a limit of its own
   for [large means](#resampling-tests-with-large-means).
@@ -217,7 +218,8 @@ also count. Each test has its own limit:
   and each counts as at least as large as the observed one. Even a small rounding error could break these ties.
 
 The other scheme of `RegressionPermutationTest` permutes the responses themselves. Without an offset, that rounds nothing.
-With an offset, it also uses the residuals, above the same limit as Freedman–Lane.
+With an offset, it also uses the residuals, above the same limit as Freedman–Lane. Both schemes also use them if a fit
+[needs a second number](#when-rounding-could-change-a-test).
 
 ## Choose standard errors
 
