@@ -10,19 +10,21 @@ internal static partial class JacobiSvd
 {
     // Each column is stored times a separate power of two. A common matrix
     // scale could erase a small, independent column before the first sweep.
-    public static Scaled[] Decompose(double[] work, int rows, int count, double[]? right)
-        => Decompose(work, rows, count, right, inBlocks: IsFasterInBlocks(rows, count));
-
-    internal static Scaled[] Decompose(double[] work, int rows, int count, double[]? right, bool inBlocks)
+    //
+    // Only tests say whether to rotate in blocks. Otherwise the number of rows
+    // and nonzero columns decides.
+    public static Scaled[] Decompose(double[] work, int rows, int count, double[]? right, bool? inBlocks = null)
     {
         var norms = new Scaled[count];
+        var nonzero = 0;
         for (var j = 0; j < count; j++)
         {
             norms[j] = Measure(work.AsSpan(j * rows, rows), 0);
+            nonzero += norms[j].Value == 0 ? 0 : 1;
         }
 
         var tolerance = Tolerance(rows);
-        if (!(inBlocks && RotateInBlocks(work, rows, norms, right, tolerance)) &&
+        if (!((inBlocks ?? IsFasterInBlocks(rows, nonzero)) && RotateInBlocks(work, rows, norms, right, tolerance)) &&
             !Sweep(work, rows, norms, right, tolerance))
         {
             throw new InvalidOperationException("The singular value decomposition did not converge.");
