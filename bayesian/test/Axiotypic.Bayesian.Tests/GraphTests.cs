@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Modeling.Reference;
 using static Axiotypic.Bayesian.Functions;

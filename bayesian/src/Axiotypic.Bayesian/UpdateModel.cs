@@ -78,8 +78,8 @@ public sealed partial class UpdateModel
 
     /// <summary>Adds new observations with any continuous distribution.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
-    public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed) =>
-        _graph.Observe(name, likelihood, observed);
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
+        _graph.Observe(name, distribution, observed);
 
     /// <summary>Converts new observations of any number type to doubles and adds them.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
@@ -87,19 +87,19 @@ public sealed partial class UpdateModel
     /// A value is missing, not finite or out of range for a double, or the distribution cannot give it.
     /// </exception>
     [OverloadResolutionPriority(-1)]
-    public void Observe<T>(string name, RealDistribution likelihood, ReadOnlySpan<T> observed)
+    public void Observe<T>(string name, RealDistribution distribution, ReadOnlySpan<T> observed)
         where T : struct, INumberBase<T> =>
-        _graph.Observe(name, likelihood, observed);
+        _graph.Observe(name, distribution, observed);
 
     /// <summary>Adds new counts of successes in known trials.</summary>
     /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
-    public void Observe(string name, SuccessDistribution likelihood, BinomialResponse counts) =>
-        _graph.Observe(name, likelihood, counts);
+    public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
+        _graph.Observe(name, distribution, counts);
 
     /// <summary>Adds new counts with no known upper limit.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
-    public void Observe(string name, CountDistribution likelihood, PoissonResponse counts) =>
-        _graph.Observe(name, likelihood, counts);
+    public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
+        _graph.Observe(name, distribution, counts);
 
     /// <summary>Adds a batch of regression rows, with optional deviations on the linear predictor.</summary>
     /// <param name="name">The name of the observations.</param>
@@ -138,7 +138,7 @@ public sealed partial class UpdateModel
         => _graph.RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor);
 
     /// <summary>Evaluates this batch's derived quantities and conditional response means.</summary>
-    public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
+    public Predictions PredictExpected(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
     /// <summary>Simulates observations and future outcomes declared in this batch in joint draw order.</summary>
@@ -178,8 +178,8 @@ public sealed partial class UpdateModel
     }
 }
 
-internal sealed record UpdatePlan(int CoordinateCount, (PosteriorVariable Variable, int Offset)[] Inputs,
-    PosteriorVariable[] Retained, ParameterBlock[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
+internal sealed record UpdatePlan(int CoordinateCount, (VariableDraws Variable, int Offset)[] Inputs,
+    VariableDraws[] Retained, ParameterBlock[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
     ObservedFactor[] Continuous, OutcomeSpec[] Outcomes, Expr? Target, object DensityId);
 
 public sealed partial class Model
@@ -199,10 +199,10 @@ public sealed partial class Model
         return input;
     }
 
-    internal UpdatePlan PrepareUpdate((PosteriorVariable, int)[] inputs, PosteriorVariable[] retained, List<Expr> custom)
+    internal UpdatePlan PrepareUpdate((VariableDraws, int)[] inputs, VariableDraws[] retained, List<Expr> custom)
         => new(_count, inputs, retained, [.. _parameters], [.. _priors], [.. _outputs],
             [.. _observations.Select(o => Functions.Sum(o.Terms)), .. custom],
-            [.. _observations.Where(o => o.Likelihood is not null)], [.. _outcomes], _target, _densityId);
+            [.. _observations.Where(o => o.Continuous is not null)], [.. _outcomes], _target, _densityId);
 }
 
 public sealed partial class CompiledModel
@@ -214,7 +214,7 @@ public sealed partial class CompiledModel
         var copies = plan.Parameters.Length == 0 ? 1 : drawsEach;
         var draws = checked(source.Draws * copies);
         var raw = new double[checked(draws * source.Chains)];
-        var variables = new PosteriorVariable[plan.Retained.Length + plan.Parameters.Length + plan.Outputs.Length];
+        var variables = new VariableDraws[plan.Retained.Length + plan.Parameters.Length + plan.Outputs.Length];
         if (variables.Length == 0)
         {
             throw new InvalidOperationException("Retain a fitted variable or declare a new parameter or output.");
@@ -231,16 +231,16 @@ public sealed partial class CompiledModel
         {
             var block = plan.Parameters[i];
             laws[i] = PriorLaw(block, plan.Priors[i]);
-            variables[start + i] = new PosteriorVariable(source.Chains, draws, block.Name, block.Length, block.Dimension, block.Schema, false);
+            variables[start + i] = new VariableDraws(source.Chains, draws, block.Name, block.Length, block.Dimension, block.Schema, false);
         }
 
         var outputStart = start + laws.Length;
         AllocateOutputs(plan.Outputs, variables, outputStart, source.Chains, draws);
 
         // Only the new likelihoods enter the ratio. Shared subexpressions are evaluated once per proposal.
-        // The inputs of each continuous likelihood come last. They are already part of the evidence.
+        // The inputs of each continuous distribution come last. They are already part of the evidence.
         var roots = plan.Outputs.Select(o => o.Expression).Concat(plan.Evidence)
-            .Concat(plan.Continuous.SelectMany(o => o.Likelihood!.Inputs)).ToArray();
+            .Concat(plan.Continuous.SelectMany(o => o.Continuous!.Inputs)).ToArray();
         var firstInput = plan.Outputs.Length + plan.Evidence.Length;
         var steps = CompileSteps(roots, out var length, out _, out var offsets);
         var workspace = new double[laws.Aggregate(length, (size, law) => Math.Max(size, law.Size))];

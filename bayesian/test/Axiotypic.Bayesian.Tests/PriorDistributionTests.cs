@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -50,7 +51,7 @@ public sealed class PriorDistributionTests
             Func<double, double> value = name switch
             {
                 "Normal" => u => u,
-                "Beta" => PosteriorVariable.Logistic,
+                "Beta" => VariableDraws.Logistic,
                 _ => Math.Exp,
             };
             for (var j = 0; j < (dimension?.Length ?? 1); j++)
@@ -117,8 +118,8 @@ public sealed class PriorDistributionTests
                 Assert.Empty(Errors(type, prior));
             }
 
-            foreach (var prior in new[] { "new BetaBinomial(x, 2)", "BinomialLikelihood.FromLogit(x)", "successes",
-                "PoissonLikelihood.FromRate(x)", "counts" })
+            foreach (var prior in new[] { "new BetaBinomial(x, 2)", "new Binomial(Functions.Logistic(x))", "successes",
+                "new Poisson(x)", "counts" })
             {
                 Assert.Equal(["CS1503"], Errors(type, prior));
             }
@@ -130,9 +131,9 @@ public sealed class PriorDistributionTests
     {
         foreach (var bad in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0, -1 })
         {
-            Assert.Throws<ArgumentOutOfRangeException>("sd", () => new Normal(0, bad));
+            Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () => new Normal(0, bad));
             Assert.Throws<ArgumentOutOfRangeException>("scale", () => new HalfNormal(bad));
-            Assert.Throws<ArgumentOutOfRangeException>("logSd", () => new LogNormal(0, bad));
+            Assert.Throws<ArgumentOutOfRangeException>("logStandardDeviation", () => new LogNormal(0, bad));
             Assert.Throws<ArgumentOutOfRangeException>("alpha", () => new Beta(bad, 1));
             Assert.Throws<ArgumentOutOfRangeException>("beta", () => new Beta(1, bad));
         }
@@ -164,11 +165,11 @@ public sealed class PriorDistributionTests
         foreach (var (parameter, declare) in new (string, Action)[]
         {
             ("prior", () => model.Parameter("x", foreign)),
-            ("likelihood", () => model.Observe("x", foreign, [0.5])),
+            ("distribution", () => model.Observe("x", foreign, [0.5])),
             ("distribution", () => model.Outcome("x", foreign, 1)),
             ("prior", () => model.Scope("part").Parameter("x", foreign)),
             ("prior", () => batch.Parameter("x", foreign)),
-            ("likelihood", () => batch.Observe("x", foreign, [0.5])),
+            ("distribution", () => batch.Observe("x", foreign, [0.5])),
         })
         {
             var error = Assert.Throws<ArgumentException>(parameter, declare);
@@ -197,15 +198,15 @@ public sealed class PriorDistributionTests
         Assert.Throws<ArgumentException>("prior", () => model.Parameter("x", new HalfNormal(pair)));
         Assert.Throws<ArgumentException>("prior",
             () => model.Parameter("x", new HalfNormal(bySchool), Dimension.ForGroups(second)));
-        Assert.Throws<ArgumentException>("likelihood", () => model.Observe("x", new HalfNormal(pair), [1d, 2, 3]));
+        Assert.Throws<ArgumentException>("distribution", () => model.Observe("x", new HalfNormal(pair), [1d, 2, 3]));
         Assert.Throws<ArgumentException>("distribution", () => model.Outcome("x", new HalfNormal(pair), 3));
         foreach (var bad in new[] { foreign, pair })
         {
-            Assert.Throws<ArgumentException>("likelihood", () => model.Observe("x", new BetaBinomial(bad, 1), counts));
-            Assert.Throws<ArgumentException>("likelihood", () => model.Observe("x", BinomialLikelihood.FromLogit(bad), counts));
+            Assert.Throws<ArgumentException>("distribution", () => model.Observe("x", new BetaBinomial(bad, 1), counts));
+            Assert.Throws<ArgumentException>("distribution", () => model.Observe("x", new Binomial(Functions.Logistic(bad)), counts));
             Assert.Throws<ArgumentException>("distribution", () => model.Outcome("x", new BetaBinomial(bad, 1), [5, 5, 5]));
             Assert.Throws<ArgumentException>("distribution",
-                () => model.Outcome("x", BinomialLikelihood.FromLogit(bad), [5, 5, 5]));
+                () => model.Outcome("x", new Binomial(Functions.Logistic(bad)), [5, 5, 5]));
 
             // A regression builds its own distribution, which the caller never sees.
             Assert.Throws<ArgumentException>("standardDeviation", () => model.Observe("x", spec, beta, standardDeviation: bad));

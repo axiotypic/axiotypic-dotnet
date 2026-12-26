@@ -46,7 +46,7 @@ public sealed class HierarchicalTests
     private static Dictionary<string, double[]> At(CompiledModel model, double[] position)
     {
         var variables = model.Outputs.Select(o =>
-            new PosteriorVariable(1, 1, o.Name, o.Expression.Length, o.Dimension, null, true)).ToArray();
+            new VariableDraws(1, 1, o.Name, o.Expression.Length, o.Dimension, null, true)).ToArray();
         model.EvaluateOutputs(position, new double[model.OutputWorkspaceLength], variables, 0, 0, 0);
         return variables.ToDictionary(v => v.Name, v => Enumerable.Range(0, v.Length).Select(i => v.Draws(i)[0]).ToArray());
     }

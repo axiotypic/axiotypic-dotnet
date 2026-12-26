@@ -25,7 +25,7 @@ public sealed class ImportedPosterior : ParameterDraws
     {
     }
 
-    private ImportedPosterior(ImportedPosterior source, PosteriorVariable[] variables)
+    private ImportedPosterior(ImportedPosterior source, VariableDraws[] variables)
         : base(source.Seed, variables, source.Parameters, source.Importance, source)
     {
     }
@@ -142,7 +142,7 @@ public closed partial class ParameterDraws
     internal int OriginalDraws => Importance?.OriginalDraws ?? Import?.SourceDraws(Draws) ?? Draws;
 }
 
-public sealed partial class PosteriorVariable
+public sealed partial class VariableDraws
 {
     /// <summary>Whether the variable came from another program, which does not say if it is a parameter or a calculation.</summary>
     /// <remarks><see cref="IsDeterministic"/> is then false. The file also has no dimension or design for it.</remarks>

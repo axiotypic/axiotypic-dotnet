@@ -15,6 +15,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axiotypic.Bayesian;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;

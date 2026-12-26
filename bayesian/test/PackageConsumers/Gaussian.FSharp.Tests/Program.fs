@@ -132,7 +132,7 @@ let checkDraws spec =
         let hits = fit.MaximumDepthHits.ToString CultureInfo.InvariantCulture
         failwith ("sampler: found " + divergences + " divergences and " + hits + " trajectories at the depth limit.")
 
-    let byChain (variable: PosteriorVariable) element = variable.ByChain element |> Array.ofSeq
+    let byChain (variable: VariableDraws) element = variable.ByChain element |> Array.ofSeq
     let intercept = byChain fit["beta"] 0
     let slope = byChain fit["beta"] 1
     let mean = byChain fit["mean"] 0

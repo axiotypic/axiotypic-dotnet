@@ -22,7 +22,7 @@ var spread = model.Parameter("spread", new HalfNormal(1));
 // The sampler finds this form easier than a prior on the effect itself when the spread is small.
 var deviation = model.Parameter("deviation", new Normal(0, 1), new Dimension("group", trials.Length));
 var rate = model.Deterministic("rate", Functions.Logistic(average + (spread * deviation)));
-model.Observe("successes", BinomialLikelihood.FromProbability(rate), Response.Binomial(successes, trials));
+model.Observe("successes", new Binomial(rate), Response.Binomial(successes, trials));
 
 // A higher target acceptance makes the sampler take smaller steps, which can prevent divergences.
 var fit = model.Sample(new NutsOptions(Seed: 1) { Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.95 });
