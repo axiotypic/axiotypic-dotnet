@@ -7,14 +7,11 @@ using System.Resources;
 namespace Axiotypic.Localization.Resources;
 
 /// <summary>
-/// Base class for <see cref="ILocalizedResourceProvider"/> implementations that read
-/// resources from a <see cref="System.Resources.ResourceManager"/> (typically the packaged
-/// resources that ship with an assembly).
+/// Looks up packaged resources with a <see cref="System.Resources.ResourceManager"/>.
 /// </summary>
 /// <remarks>
-/// Derived classes supply the <see cref="ResourceManager"/> over which lookups run.
-/// The source generator in <c>Axiotypic.Localization.Generators</c> uses
-/// <see cref="ResourceProviderAttribute"/> to emit concrete subclasses automatically.
+/// Supply the resource manager in a subclass or use <see cref="ResourceProviderAttribute"/>
+/// with the localization generator.
 /// </remarks>
 public abstract class PackagedLocalizedResourceProvider() : ILocalizedResourceProvider
 {
@@ -48,18 +45,20 @@ public abstract class PackagedLocalizedResourceProvider() : ILocalizedResourcePr
     }
 
     /// <summary>
-    /// Looks up the string resource with the given <paramref name="name"/> (using
-    /// <see cref="LookupCulture"/>) and formats it against <paramref name="args"/> using
-    /// <see cref="PresentationCulture"/>.
+    /// Looks up a composite format string using <see cref="LookupCulture"/> and formats
+    /// its arguments using <see cref="PresentationCulture"/>.
     /// </summary>
+    /// <param name="name">The resource key.</param>
+    /// <param name="args">The arguments to substitute into the format string.</param>
+    /// <returns>The formatted message.</returns>
+    /// <inheritdoc cref="GetFormattedString(string, CultureInfo, ReadOnlySpan{object})" path="/exception"/>
     public string GetFormattedString(string name, params ReadOnlySpan<object?> args)
     {
         return GetFormattedString(name, null, args);
     }
 
     /// <summary>
-    /// Looks up the string resource with the given <paramref name="name"/> and formats it
-    /// against <paramref name="args"/> using <paramref name="cultureInfo"/>.
+    /// Looks up a composite format string and substitutes values for numbered placeholders.
     /// </summary>
     /// <param name="name">The resource key.</param>
     /// <param name="cultureInfo">
@@ -68,9 +67,13 @@ public abstract class PackagedLocalizedResourceProvider() : ILocalizedResourcePr
     /// and arguments are formatted using <see cref="PresentationCulture"/>.
     /// </param>
     /// <param name="args">The arguments to substitute into the format string.</param>
+    /// <returns>The formatted message.</returns>
+    /// <exception cref="FormatException">The format string is invalid or an argument index is out of range.</exception>
+    /// <inheritdoc cref="ILocalizedResourceProvider.GetString" path="/exception"/>
     public string GetFormattedString(string name, CultureInfo? cultureInfo, params ReadOnlySpan<object?> args)
     {
-        return string.Format(cultureInfo ?? PresentationCulture, GetString(name, cultureInfo), args);
+        var format = GetString(name, cultureInfo);
+        return string.Format(cultureInfo ?? PresentationCulture, format, args);
     }
 
     /// <inheritdoc />
@@ -79,16 +82,7 @@ public abstract class PackagedLocalizedResourceProvider() : ILocalizedResourcePr
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         cultureInfo ??= LookupCulture;
-
-        var value = ResourceManager.GetString(name, cultureInfo);
-
-        if (value is not null)
-        {
-            return value;
-        }
-
-        ResourceNotFoundException.Throw(name);
-        return null;
+        return ResourceManager.GetString(name, cultureInfo) ?? throw new ResourceNotFoundException(name);
     }
 
     /// <inheritdoc />
@@ -97,15 +91,6 @@ public abstract class PackagedLocalizedResourceProvider() : ILocalizedResourcePr
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         cultureInfo ??= LookupCulture;
-
-        var value = ResourceManager.GetStream(name, cultureInfo);
-
-        if (value is not null)
-        {
-            return value;
-        }
-
-        ResourceNotFoundException.Throw(name);
-        return null;
+        return ResourceManager.GetStream(name, cultureInfo) ?? throw new ResourceNotFoundException(name);
     }
 }
