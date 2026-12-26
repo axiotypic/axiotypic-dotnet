@@ -305,6 +305,20 @@ public sealed class DistributionTests
         AssertLogarithm(-LogSqrtTwoPi - Math.Log(1e308), new NormalDistribution(z, 1e308).LogDensity(z));
     }
 
+    [Theory]
+    [InlineData(-3.865875368807589e-11, 3.0401493067592935e-10, 1.931812284597105e-09, -0.009878369246181816, 2e-14)]
+    [InlineData(0.0, 1.470991855595513e-253, -5.015125241039642e-252, 0.06597707823424347, 4e-13)]
+    [InlineData(
+        -1.6194438537459607e-273, 1.240543816758757e-271, 4.376889977690521e-270, -0.005291577624120111, 4e-13)]
+    public void NormalLogDensity_WhoseLargePartsCancel_KeepsTheDigitsThatTheReadmeStates(
+        double mean, double standardDeviation, double x, double expected, double limit)
+    {
+        // Half the square cancels the logarithm of the spread here. A search found these among the largest errors. The
+        // expected values are mpmath's.
+        var actual = new NormalDistribution(mean, standardDeviation).LogDensity(x);
+        Assert.Equal(expected, actual, limit * (1.0 + Math.Abs(expected)));
+    }
+
     [Fact]
     public void LogDensity_BelowTheRangeOfADouble_IsMinusInfinity()
     {

@@ -48,6 +48,19 @@ public sealed class LogNormalDistributionTests
         Assert.Equal(0.5, new LogNormalDistribution(0, 3).CumulativeProbability(1));
     }
 
+    [Theory]
+    [InlineData(-19.874538482209015, 9.533630794108406e-10, 2.3366711854426543e-09, -0.06825833025154196, 2e-14)]
+    [InlineData(-22.664648931987873, 1.177416667101499e-10, 1.4350533110313306e-10, -0.10394638512628954, 2e-14)]
+    [InlineData(-658.3962807089318, 0.059008688228806644, 9.815084840562e-286, 0.029287361405583842, 4e-13)]
+    public void LogDensity_WhoseLargePartsCancel_KeepsTheDigitsThatTheReadmeStates(
+        double logMean, double logStandardDeviation, double amount, double expected, double limit)
+    {
+        // Half the square cancels the logarithms of the amount and the spread here. A search found these among the
+        // largest errors. The expected values are mpmath's.
+        var actual = new LogNormalDistribution(logMean, logStandardDeviation).LogDensity(amount);
+        Assert.Equal(expected, actual, limit * (1.0 + Math.Abs(expected)));
+    }
+
     [Fact]
     public void Quantiles_RiseAndGiveBackTheirProbability()
     {

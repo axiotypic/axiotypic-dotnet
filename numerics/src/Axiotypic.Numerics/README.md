@@ -840,8 +840,10 @@ logarithm of zero makes the whole sum minus infinity. `LogDensity` is minus infi
 zero, such as outside the limits of a triangular distribution, or where the logarithm itself is below the range of a
 `double`. It is infinite where the density is, such as at zero for a chi-squared distribution with one degree of freedom.
 
-In 113,000 random cases compared with exact values, the error was at most 4e-15 times one plus the size of the
-logarithm. The exception is a log-normal amount below 1e-50 or above 1e50, where it reached 7e-14.
+Compared with exact values, the largest error found for the chi-squared, t, F and triangular distributions is 4e-15
+times one plus the size of the logarithm. The normal and log-normal distributions can lose more digits, because they add
+large logarithms that can nearly cancel. The largest error found for them is 2e-14 with a standard deviation and an
+amount from 1e-10 to 1e10. It is about 3e-13 near the smallest and the largest numbers that a `double` can hold.
 
 ### Uncertain amounts
 
