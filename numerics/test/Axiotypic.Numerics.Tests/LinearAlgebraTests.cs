@@ -756,7 +756,7 @@ public sealed class LinearAlgebraTests
         using var source = new CancellationTokenSource();
         source.Cancel();
         Assert.Throws<OperationCanceledException>(() => CholeskyFactorization.CreatePivoted(
-            new ReadOnlyTensorSpan<double>([1], [1, 1]), 0, source.Token));
+            new ReadOnlyTensorSpan<double>([1], [1, 1]), 0, null, source.Token));
     }
 
     [Theory]

@@ -329,5 +329,21 @@ public class CholeskyScalingTests
         Assert.StartsWith(message, exception.Message, StringComparison.Ordinal);
         exception = Assert.Throws<NumericsArgumentException>(nameof(matrix), () => CreatePivoted(matrix));
         Assert.StartsWith(pivotedMessage, exception.Message, StringComparison.Ordinal);
+
+        // Each triangle of a symmetric matrix has the same fault, whatever the other one holds.
+        var order = (int)Math.Sqrt(matrix.Length);
+        if (matrix.Where((value, i) => !value.Equals(matrix[i % order * order + i / order])).Any())
+        {
+            return;
+        }
+
+        foreach (var triangle in Enum.GetValues<Triangle>())
+        {
+            double[] half = [.. matrix.Select((value, i) => i / order == i % order
+                || i / order > i % order == (triangle == Triangle.Lower) ? value : double.NaN)];
+            exception = Assert.Throws<NumericsArgumentException>(nameof(matrix),
+                () => CholeskyFactorization.CreatePivoted(View(half), 0, triangle));
+            Assert.StartsWith(pivotedMessage, exception.Message, StringComparison.Ordinal);
+        }
     }
 }
