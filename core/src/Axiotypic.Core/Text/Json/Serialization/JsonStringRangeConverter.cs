@@ -23,9 +23,11 @@ public class JsonStringRangeConverter<T> : SpanParsableCharWritingJsonConverter<
         return 128;
     }
 
-    // Use the range only to size the retry. A derived converter can change the text or refuse the value.
-    private protected override int GetRetryCharCount(Range<T> value)
+    // A derived formatter can add text even when the plain range fits. Allow one extra buffer's
+    // worth of characters on a single retry, since false can also mean the formatter refused the value.
+    private protected override int GetRetryCharCount(Range<T> value, int initialCount)
     {
-        return value.ToString(FormatString, FormatProvider).Length;
+        long plainLength = value.ToString(FormatString, FormatProvider).Length;
+        return (int)Math.Min(Array.MaxLength, Math.Max(plainLength, initialCount) + initialCount);
     }
 }

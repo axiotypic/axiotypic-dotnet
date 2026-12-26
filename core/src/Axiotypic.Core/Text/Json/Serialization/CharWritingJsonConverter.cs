@@ -147,7 +147,7 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
             }
         }
 
-        var retryCount = GetRetryCharCount(value);
+        var retryCount = GetRetryCharCount(value, charCount);
         if (retryCount > charCount)
         {
             using var larger = SpanOwner<char>.Allocate(retryCount);
@@ -161,7 +161,7 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
         ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value.");
     }
 
-    private protected virtual int GetRetryCharCount(TValue value) => 0;
+    private protected virtual int GetRetryCharCount(TValue value, int initialCount) => 0;
 
     private protected static void WriteText(Utf8JsonWriter writer, ReadOnlySpan<char> text, bool asPropertyName)
     {

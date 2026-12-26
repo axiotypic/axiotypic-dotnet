@@ -145,6 +145,41 @@ public class RangeTests
         protected override string FormatString => "D80";
     }
 
+    [Theory]
+    [InlineData(63)]
+    [InlineData(80)]
+    [InlineData(512)]
+    public void Json_AllowsExtraCharactersAroundTheFormattedRange(int digits)
+    {
+        var options = new JsonSerializerOptions { Converters = { new BracketedRangeConverter(digits) } };
+        var range = new Range<int>(1, 2);
+        var zeros = new string('0', digits - 1);
+        var text = $"[{zeros}1:{zeros}2]";
+
+        Assert.Equal($"\"{text}\"", JsonSerializer.Serialize(range, options));
+        var keyed = new Dictionary<Range<int>, bool> { [range] = true };
+        Assert.Equal($"{{\"{text}\":true}}", JsonSerializer.Serialize(keyed, options));
+    }
+
+    private sealed class BracketedRangeConverter(int digits) : JsonStringRangeConverter<int>
+    {
+        protected override string FormatString { get; } = $"D{digits}";
+
+        protected override bool TryFormat(Range<int> value, Span<char> data, out int charsWritten)
+        {
+            charsWritten = 0;
+            if (data.Length < 2 || !base.TryFormat(value, data[1..^1], out var length))
+            {
+                return false;
+            }
+
+            data[0] = '[';
+            data[length + 1] = ']';
+            charsWritten = length + 2;
+            return true;
+        }
+    }
+
     [Fact]
     public void Json_LongRangesUseTheCustomFormatterForValuesAndKeys()
     {
