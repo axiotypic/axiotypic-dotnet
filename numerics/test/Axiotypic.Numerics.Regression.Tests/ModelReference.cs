@@ -15,6 +15,7 @@ internal sealed class ModelReference
 {
     private static readonly JsonElement s_linear = Cases("linear_models.json");
     private static readonly JsonElement s_mixed = Cases("mixed_models.json");
+    private static readonly JsonElement s_countMixed = Cases("count_mixed.json");
     private static readonly JsonElement s_robust = Cases("robust_errors.json");
 
 
@@ -32,6 +33,9 @@ internal sealed class ModelReference
 
     /// <summary>Finds a result of lme4, lmerTest or pbkrtest, which <c>mixed_models.R</c> writes.</summary>
     internal static ModelReference Mixed(string name) => new(s_mixed, name);
+
+    /// <summary>Finds a pair of Poisson fits from glmmTMB and MixedModels.jl.</summary>
+    internal static ModelReference CountMixed(string name) => new(s_countMixed, name);
 
     /// <summary>Finds a result of sandwich, which <c>robust_errors.R</c> writes.</summary>
     internal static ModelReference Robust(string name) => new(s_robust, name);
