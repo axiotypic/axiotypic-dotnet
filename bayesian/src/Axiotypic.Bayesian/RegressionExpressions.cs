@@ -7,10 +7,10 @@ namespace Axiotypic.Bayesian;
 
 /// <summary>Differentiable versions of the modeling operations for regression.</summary>
 /// <remarks>
-/// Every <c>PredictMean</c> overload applies the inverse link after adding the offset, group effects and any
-/// additional predictor. The result is a Gaussian mean, an expected Poisson count including exposure, or a binomial
-/// probability per trial. For a registered binomial response, <see cref="Model.PredictExpected"/> gives the
-/// expected number of successes at each draw and <see cref="Model.Simulate"/> draws a count.
+/// <c>LinearPredictor</c> adds the offset, group effects and any additional predictor to Xβ. <c>PredictMean</c>
+/// applies <see cref="InverseLink"/> to the result. It gives a Gaussian mean, an expected Poisson count including
+/// exposure, or a binomial probability per trial. For a binomial response, <see cref="Model.PredictExpected"/>
+/// gives the expected number of successes at each draw and <see cref="Model.Simulate"/> draws a count.
 /// </remarks>
 public static class RegressionExpressions
 {
@@ -27,13 +27,105 @@ public static class RegressionExpressions
         return Functions.Dot(contrast.AsTensorSpan(), coefficients.Values);
     }
 
-    /// <summary>Builds training means with the original offsets.</summary>
-    /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
-    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients)
+    /// <summary>Builds the linear predictor for each training row, including its original offset.</summary>
+    /// <exception cref="ArgumentException">An argument does not match the training rows or the model.</exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
+    public static Expr LinearPredictor(this RegressionSpec spec, CoefficientExpr coefficients)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        return spec.Mean(spec.Design, coefficients, spec.Offset, null, [], training: true);
+        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, null, [], training: true);
     }
+
+    /// <summary>Builds the training linear predictor with the original offsets and additional deviations.</summary>
+    /// <param name="spec">The training specification.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <exception cref="ArgumentException">An argument does not match the training rows or the model.</exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
+    public static Expr LinearPredictor(this RegressionSpec spec, CoefficientExpr coefficients, Expr additionalPredictor)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(additionalPredictor);
+        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, [], training: true);
+    }
+
+    /// <summary>Builds the training linear predictor with the original offsets and group deviations.</summary>
+    /// <param name="spec">The training specification.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
+    /// <exception cref="ArgumentException">An argument does not match the training rows or the model.</exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
+    public static Expr LinearPredictor(this RegressionSpec spec, CoefficientExpr coefficients,
+        IReadOnlyList<GroupEffect> varying)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(varying);
+        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, null, [.. varying], training: true);
+    }
+
+    /// <summary>Builds the training linear predictor with offsets, group effects and additional deviations.</summary>
+    /// <param name="spec">The training specification.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
+    /// <exception cref="ArgumentException">An argument does not match the training rows or the model.</exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
+    public static Expr LinearPredictor(this RegressionSpec spec, CoefficientExpr coefficients, Expr additionalPredictor,
+        IReadOnlyList<GroupEffect> varying)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(additionalPredictor);
+        ArgumentNullException.ThrowIfNull(varying);
+        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, [.. varying],
+            training: true);
+    }
+
+    /// <summary>Builds the linear predictor for new rows using only the supplied prediction offsets.</summary>
+    /// <param name="spec">The training specification.</param>
+    /// <param name="rows">The new rows, encoded with the training schema.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="offset">The offsets of the new rows. Supply them only if training used the same kind of offset.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <param name="varying">
+    /// One fitted group effect for each varying block of the specification, in the same order. Map each to the new rows
+    /// with <see cref="GroupEffect.ForRows"/>. Omit it if there are no blocks.
+    /// </param>
+    /// <exception cref="ArgumentException">An argument does not fit the specification or the rows.</exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
+    public static Expr LinearPredictor(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        Offset? offset = null, Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        spec.BuildLinearPredictor(rows, coefficients, offset, additionalPredictor, [.. varying ?? []], training: false);
+
+    /// <summary>Applies the inverse link to a complete linear predictor, element by element.</summary>
+    /// <param name="spec">The specification that supplies the link.</param>
+    /// <param name="linearPredictor">The predictor with any offsets and deviations already included.</param>
+    /// <returns>
+    /// The predictor itself for the identity link, its exponential for the log link, or the probability per trial
+    /// for the logit link. The result has the same length as <paramref name="linearPredictor"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static Expr InverseLink(this RegressionSpec spec, Expr linearPredictor)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(linearPredictor);
+        return spec.Link switch
+        {
+            Link.Logit => Functions.Logistic(linearPredictor),
+            Link.Log => Functions.Exp(linearPredictor),
+            _ => linearPredictor,
+        };
+    }
+
+    /// <summary>Builds training means with the original offsets.</summary>
+    /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
+    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients) =>
+        spec.InverseLink(spec.LinearPredictor(coefficients));
 
     /// <summary>Builds training means with additional deviations.</summary>
     /// <param name="spec">The training specification.</param>
@@ -42,24 +134,17 @@ public static class RegressionExpressions
     /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
     /// </param>
     /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
-    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, Expr additionalPredictor)
-    {
-        ArgumentNullException.ThrowIfNull(spec);
-        ArgumentNullException.ThrowIfNull(additionalPredictor);
-        return spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, [], training: true);
-    }
+    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, Expr additionalPredictor) =>
+        spec.InverseLink(spec.LinearPredictor(coefficients, additionalPredictor));
 
     /// <summary>Builds training means conditional on the supplied group effects.</summary>
     /// <param name="spec">The training specification.</param>
     /// <param name="coefficients">The coefficients of the design.</param>
     /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
     /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
-    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, IReadOnlyList<GroupEffect> varying)
-    {
-        ArgumentNullException.ThrowIfNull(spec);
-        ArgumentNullException.ThrowIfNull(varying);
-        return spec.Mean(spec.Design, coefficients, spec.Offset, null, [.. varying], training: true);
-    }
+    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients,
+        IReadOnlyList<GroupEffect> varying) =>
+        spec.InverseLink(spec.LinearPredictor(coefficients, varying));
 
     /// <summary>Builds training means given group effects and additional deviations.</summary>
     /// <param name="spec">The training specification.</param>
@@ -70,13 +155,8 @@ public static class RegressionExpressions
     /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
     /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
     public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, Expr additionalPredictor,
-        IReadOnlyList<GroupEffect> varying)
-    {
-        ArgumentNullException.ThrowIfNull(spec);
-        ArgumentNullException.ThrowIfNull(additionalPredictor);
-        ArgumentNullException.ThrowIfNull(varying);
-        return spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, [.. varying], training: true);
-    }
+        IReadOnlyList<GroupEffect> varying) =>
+        spec.InverseLink(spec.LinearPredictor(coefficients, additionalPredictor, varying));
 
     /// <summary>Builds means for new rows using only the supplied prediction offsets.</summary>
     /// <param name="spec">The training specification.</param>
@@ -95,25 +175,18 @@ public static class RegressionExpressions
     /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
     public static Expr PredictMean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset = null, Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
-        spec.Mean(rows, coefficients, offset, additionalPredictor, [.. varying ?? []]);
+        spec.InverseLink(spec.LinearPredictor(rows, coefficients, offset, additionalPredictor, varying));
 
     internal static Expr Mean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying = default, bool training = false)
+        Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying, bool training = false) =>
+        spec.InverseLink(spec.BuildLinearPredictor(rows, coefficients, offset, additionalPredictor, varying, training));
+
+    private static Expr BuildLinearPredictor(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying, bool training)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(rows);
-        var predictor = spec.LinearPredictor(rows, coefficients, offset, additionalPredictor, varying, training);
-        return spec.Link switch
-        {
-            Link.Logit => Functions.Logistic(predictor),
-            Link.Log => Functions.Exp(predictor),
-            _ => predictor,
-        };
-    }
-
-    internal static Expr LinearPredictor(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset, Expr? additionalPredictor = null, ReadOnlySpan<GroupEffect> varying = default, bool training = false)
-    {
+        ArgumentNullException.ThrowIfNull(coefficients);
         Expr? effects = null;
         if (varying.IsEmpty)
         {
