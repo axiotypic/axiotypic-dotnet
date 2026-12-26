@@ -24,9 +24,12 @@ public static class ArrayBuilder
 }
 
 /// <summary>
-/// Supports the construction of arrays using stack-allocated, pooled and owned buffers.
-/// Pass this struct by reference to avoid copying its buffer ownership state.
+/// Builds an array in a caller's span, an owned array or an array rented from the shared pool.
 /// </summary>
+/// <remarks>
+/// Pass the builder by reference and dispose it once. A copy can return the same rented array twice.
+/// The builder clears arrays that contain references before it returns them. It does not erase other data.
+/// </remarks>
 [Experimental(ArrayBuilder.RefStructDiagnosticId,
     UrlFormat = "https://github.com/axiotypic/axiotypic-dotnet/blob/main/collections/src/Axiotypic.Collections/Memory/ArrayBuilder.cs")]
 public ref struct ArrayBuilder<T>
@@ -53,8 +56,9 @@ public ref struct ArrayBuilder<T>
     /// <summary>
     /// Initializes the <see cref="ArrayBuilder{T}"/> with a specified capacity.
     /// </summary>
-    /// <param name="capacity">The capacity of the array to allocate.</param>
+    /// <param name="capacity">The initial capacity. The pool may provide a larger array.</param>
     /// <param name="rentFromPool">Whether the buffer should be rented from the shared ArrayPool.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is negative.</exception>
     public ArrayBuilder(int capacity, bool rentFromPool = false)
     {
         Guard.IsGreaterThanOrEqualTo(capacity, 0);
@@ -99,9 +103,9 @@ public ref struct ArrayBuilder<T>
     public readonly int Count => _count;
 
     /// <summary>
-    /// Gets the item at a certain index in the array.
+    /// Gets a written item by its zero-based index.
     /// </summary>
-    /// <param name="index">The index into the array.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The index is negative or at least <see cref="Count"/>.</exception>
     public readonly T this[int index]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -113,8 +117,7 @@ public ref struct ArrayBuilder<T>
     }
 
     /// <summary>
-    /// Indicates if a buffer has been allocated by the builder. This will be false
-    /// if an initial buffer was provided and its capacity has not been exceeded.
+    /// Gets whether the builder holds an owned or pooled array, including an empty array.
     /// </summary>
     public readonly bool BufferAllocated => _ownedBuffer is not null || _pooledBuffer is not null;
 
@@ -127,7 +130,7 @@ public ref struct ArrayBuilder<T>
     {
         if (_count == Capacity)
         {
-            EnsureCapacity(_count + 1);
+            EnsureCapacity(checked(_count + 1));
         }
 
         UncheckedAdd(item);
@@ -136,6 +139,7 @@ public ref struct ArrayBuilder<T>
     /// <summary>
     /// Adds each item in <paramref name="items"/> to the backing array, resizing it as necessary.
     /// </summary>
+    /// <remarks>If enumeration throws, the builder keeps the items already added.</remarks>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="items"/> is null.</exception>
     public void AddRange(IEnumerable<T> items)
     {
@@ -191,12 +195,10 @@ public ref struct ArrayBuilder<T>
             newCapacity = minimum;
         }
 
-        T[]? oldPooled = null;
-
+        var oldPooled = _pooledBuffer;
         T[] newBuffer;
         if (_rentFromPool)
         {
-            oldPooled = _pooledBuffer;
             newBuffer = _pooledBuffer = ArrayPool<T>.Shared.Rent(newCapacity);
         }
         else
@@ -204,17 +206,9 @@ public ref struct ArrayBuilder<T>
             newBuffer = _ownedBuffer = new T[newCapacity];
         }
 
-        if (_count > 0)
-        {
-            _buffer[.._count].CopyTo(newBuffer);
-        }
-
+        Buffer.CopyTo(newBuffer);
         _buffer = newBuffer;
-
-        if (oldPooled is not null)
-        {
-            ArrayPool<T>.Shared.Return(oldPooled, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
-        }
+        ReturnToPool(oldPooled);
     }
 
     /// <summary>
@@ -223,9 +217,7 @@ public ref struct ArrayBuilder<T>
     public readonly T[] ToArray() => Buffer.ToArray();
 
     /// <summary>
-    /// If the buffer is owned (rather than rented from the pool), returns a <see cref="Memory{T}"/>
-    /// over the owned array, otherwise returns a <see cref="Memory{T}"/> over a new array into which
-    /// the items are copied.
+    /// Returns the written items. The result shares an owned array and copies a caller's span or a rented array.
     /// </summary>
     public readonly Memory<T> ToMemory()
     {
@@ -233,9 +225,7 @@ public ref struct ArrayBuilder<T>
     }
 
     /// <summary>
-    /// If the buffer is owned (rather than rented from the pool), returns a <see cref="ReadOnlyMemory{T}"/>
-    /// over the owned array, otherwise returns a <see cref="ReadOnlyMemory{T}"/> over a new array into which
-    /// the items are copied.
+    /// Returns a read-only view of the written items, with the same sharing rules as <see cref="ToMemory"/>.
     /// </summary>
     public readonly ReadOnlyMemory<T> ToReadOnlyMemory() => ToMemory();
 
@@ -246,16 +236,22 @@ public ref struct ArrayBuilder<T>
     public readonly ReadOnlySpan<T> Buffer => _buffer[.._count];
 
     /// <summary>
-    /// Returns any pooled buffer to <see cref="ArrayPool{T}.Shared"/> and resets the builder.
+    /// Returns any rented array and resets the builder. Adding items again uses owned storage.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose()
     {
         var toReturn = _pooledBuffer;
-        this = default; // for safety, to avoid using pooled array if this instance is erroneously appended to again
-        if (toReturn != null)
+        this = default;
+        ReturnToPool(toReturn);
+    }
+
+    private static void ReturnToPool(T[]? buffer)
+    {
+        // The zero-capacity constructor uses an empty array without renting it.
+        if (buffer is { Length: > 0 })
         {
-            ArrayPool<T>.Shared.Return(toReturn, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
+            ArrayPool<T>.Shared.Return(buffer, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
         }
     }
 }
