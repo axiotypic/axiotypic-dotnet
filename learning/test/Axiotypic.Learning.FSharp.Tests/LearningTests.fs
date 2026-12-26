@@ -55,7 +55,7 @@ let ``cross validation keeps the rows of each group together`` () =
 
 [<Fact>]
 let ``every split accepts F# lists and arrays of labels`` () =
-    // This compiles only if CrossValidate has no overloads that take a KFoldSplit. F# would choose that type for the split.
+    // Leave split unannotated to check that F# infers ValidationSplit even with the KFoldSplit overloads.
     let validate split =
         let y = [| 2.; 4.; 5.; 4.; 5.; 9. |]
         let report = Validation.CrossValidate(plan, column y, y, split)

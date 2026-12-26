@@ -221,17 +221,18 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 ### Divide the rows
 
 `CrossValidate` takes any `ValidationSplit`. `KFoldSplit` derives from it and promises that every row is held out once.
-A holdout and a split from your own folds make no such promise, so they return the base type. Keep one set of
-`CrossValidate` overloads. A second set for `KFoldSplit` would make F# choose that type for a function such as
-`let validate split = ...`, and the function would then refuse a holdout. A split holds the number of the group or class
-of each row and not the label, which can identify a person.
+A holdout and a split from your own folds can leave rows out, so they return the base type. The five published
+`CrossValidate` overloads for `KFoldSplit` forward to the ones for `ValidationSplit` so compiled callers keep working.
+Their lower priority lets F# infer `ValidationSplit` in a function such as `let validate split = ...`, so the same
+function accepts a holdout. A split stores the group or class number of each row and discards the label, which can
+identify a person.
 
 | Split | Rule | Reason |
 | --- | --- | --- |
 | By group | Give out the largest groups first, each to the fold with the fewest rows. Shuffle only to decide between groups of one size. | Folds stay near the same size even if the groups do not. |
 | By class | List the rows of one class after those of another, then deal them to the folds in turn. | The counts of each class differ by at most one between folds, and so do the sizes of the folds. |
 | Holdout | Round the share to the nearest row. By class, round for each class. Keep at least one row on each side. | A class cannot be missing from the training rows or from the score. |
-| Holdout by group | Visit the groups in random order, and hold out each one that brings the number of rows nearer to the share. If none does, hold out one of the smallest. | A group that is much larger than the share stays in training. |
+| Holdout by group | Take groups in random order when they bring the count closer to the unrounded target. Keep a group for training. If none fits, take one of the smallest. Swap sides if that gets closer. | A small group chosen first can leave a better match on the other side. |
 
 Number the labels in the order in which they first appear. Strings, integers and ordered categories that match in the
 same rows then give the same folds. All kinds draw from the one split stream of the run, in the order that

@@ -19,17 +19,20 @@ internal sealed class RowLabels
     internal static RowLabels Create<T>(IReadOnlyList<T> labels, string parameter) where T : notnull, IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(labels, parameter);
-        if (labels.Count == 0)
+        var count = labels.Count;
+        if (count == 0)
         {
             throw new ArgumentException("Supply one label for each row.", parameter);
         }
 
         var numbers = CreateTable(labels, parameter);
-        var codes = new int[labels.Count];
+        var codes = new int[count];
         var sizes = new List<int>();
-        for (var row = 0; row < codes.Length; row++)
+
+        // Indexing an F# list starts at the head for every row.
+        var row = 0;
+        foreach (var label in labels)
         {
-            var label = labels[row];
             if (CategorySet.IsMissing(label))
             {
                 throw new ArgumentException($"The label of row {row} is missing.", parameter);
@@ -42,7 +45,7 @@ internal sealed class RowLabels
                 sizes.Add(0);
             }
 
-            codes[row] = code;
+            codes[row++] = code;
             sizes[code]++;
         }
 

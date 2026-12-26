@@ -71,7 +71,7 @@ internal static class FoldAssignment
 
     internal static int[] GroupHoldout(double share, RowLabels groups, Philox? random)
     {
-        var target = HoldoutSize(share, groups.Codes.Length);
+        var target = share * groups.Codes.Length;
         var order = Order(groups.Sizes.Length, random);
         var isHeldOut = new bool[order.Length];
         var rows = 0;
@@ -91,10 +91,14 @@ internal static class FoldAssignment
 
         if (rows == 0)
         {
-            isHeldOut[order.MinBy(group => groups.Sizes[group])] = true;
+            var smallest = order.MinBy(group => groups.Sizes[group]);
+            isHeldOut[smallest] = true;
+            rows = groups.Sizes[smallest];
         }
 
-        return Array.ConvertAll(groups.Codes, group => isHeldOut[group] ? 0 : NotHeldOut);
+        // A small group taken first can leave a better holdout on the training side.
+        var swap = Math.Abs(groups.Codes.Length - rows - target) < Math.Abs(rows - target);
+        return Array.ConvertAll(groups.Codes, group => isHeldOut[group] != swap ? 0 : NotHeldOut);
     }
 
     // Counts the rows that each fold holds out.

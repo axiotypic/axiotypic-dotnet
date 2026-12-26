@@ -50,7 +50,7 @@ public static class Splits
                 + $"{labels.Sizes.Length}.", nameof(groups));
         }
 
-        return new(folds, shuffle, groups.Count, (_, random) => FoldAssignment.GroupKFold(folds, labels, random));
+        return new(folds, shuffle, labels.Codes.Length, (_, random) => FoldAssignment.GroupKFold(folds, labels, random));
     }
 
     /// <summary>Divides the rows into at least two folds and spreads the rows of each class evenly over them.</summary>
@@ -75,7 +75,8 @@ public static class Splits
                 + $"'{MessageText.Describe(classes[small.Row])}' has {small.Size}.", nameof(classes));
         }
 
-        return new(folds, shuffle, classes.Count, (_, random) => FoldAssignment.StratifiedKFold(folds, labels, random));
+        return new(folds, shuffle, labels.Codes.Length,
+            (_, random) => FoldAssignment.StratifiedKFold(folds, labels, random));
     }
 
     /// <summary>Holds out one share of the rows, chosen at random, and trains once on the rest.</summary>
@@ -93,8 +94,9 @@ public static class Splits
 
     /// <summary>Holds out whole groups with about one share of the rows, and trains once on the rest.</summary>
     /// <remarks>
-    /// Takes the groups in random order and holds out each one that brings the number of rows nearer to the share. If every
-    /// group is too large for that, it holds out one of the smallest. At least one group is left to train on.
+    /// Visits the groups in random order and takes each one that brings the row count closer to the requested share,
+    /// leaving at least one group for training. If no group fits, it takes one of the smallest. It then swaps the two
+    /// sides if the training rows are closer to the requested share.
     /// </remarks>
     /// <param name="share">The share of the rows to hold out, between 0 and 1.</param>
     /// <param name="groups">The label of the group of each row, such as a person or a clinic.</param>
@@ -110,7 +112,7 @@ public static class Splits
             throw new ArgumentException("A holdout needs at least two groups, but the rows have one.", nameof(groups));
         }
 
-        return new(1, true, groups.Count, (_, random) => FoldAssignment.GroupHoldout(share, labels, random));
+        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.GroupHoldout(share, labels, random));
     }
 
     /// <summary>Holds out one share of the rows of each class, chosen at random, and trains once on the rest.</summary>
@@ -135,7 +137,7 @@ public static class Splits
                 + $"'{MessageText.Describe(classes[small.Row])}' has one.", nameof(classes));
         }
 
-        return new(1, true, classes.Count, (_, random) => FoldAssignment.StratifiedHoldout(share, labels, random));
+        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.StratifiedHoldout(share, labels, random));
     }
 
     /// <summary>

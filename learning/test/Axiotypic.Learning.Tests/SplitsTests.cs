@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
@@ -164,18 +165,27 @@ public sealed class SplitsTests
     }
 
     [Theory]
-    [InlineData(0.1, 1)] // Neither group brings the count nearer to one row, so the smaller one is held out.
-    [InlineData(0.9, 5)] // Both groups together would be nearest, but one has to train the model.
-    public void AGroupHoldoutLeavesAGroupOnEachSide(double share, int seed)
+    [InlineData(7, 0.1, 3)] // Neither group improves on zero, so take the smaller group.
+    [InlineData(7, 0.9, 7)]
+    [InlineData(9, 0.9, 9)] // Even when the single row comes first, the other side is an exact match.
+    public void AGroupHoldoutChoosesTheCloserOfTwoGroups(int firstSize, double share, int expected)
     {
-        string[] groups = ["a", "a", "a", "a", "a", "a", "a", "b", "b", "b"];
-        var folds = Run(Splits.GroupHoldout(share, groups), seed: (ulong)seed).FoldAssignments;
-        Assert.Contains(0, folds);
-        Assert.Contains(-1, folds);
-        if (share < 0.5)
+        var groups = Enumerable.Range(0, 10).Select(row => row < firstSize).ToArray();
+        var split = Splits.GroupHoldout(share, groups);
+        for (var seed = 0UL; seed < 16; seed++)
         {
-            Assert.Equal(3, folds.Count(fold => fold == 0));
+            var folds = Run(split, seed: seed).FoldAssignments;
+            Assert.Equal(expected, folds.Count(fold => fold == 0));
+            Assert.Equal(10 - expected, folds.Count(fold => fold == -1));
         }
+    }
+
+    [Fact]
+    public void AGroupHoldoutComparesWholeGroupsWithTheUnroundedShare()
+    {
+        // Four rows are closer to 3.2 than two are. Rounding to three first would make them tie.
+        var split = Splits.GroupHoldout(0.4, [1, 1, 2, 2, 3, 3, 4, 4]);
+        Assert.Equal(4, Run(split).FoldAssignments.Count(fold => fold == 0));
     }
 
     [Fact]
@@ -200,6 +210,14 @@ public sealed class SplitsTests
             // The pooled score leaves out row 1.
             Assert.Equal((12.5 + 2.75 + 5.5 + 6.6 + 25.25) / 5, report.PooledScore, 1e-12);
         }
+    }
+
+    [Fact]
+    public void NullBeforeACancellationTokenStillMeansDefaultFitOptions()
+    {
+        var report = Validation.CrossValidate(Regressors.Mean(), Column(2), [1, 3], Splits.KFold(2), null,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(2, report.PooledScore);
     }
 
     [Fact]
@@ -244,6 +262,15 @@ public sealed class SplitsTests
             .Select(seed => string.Join(' ', AllKinds()[kind].Assign(Rows, (ulong)seed))).ToArray();
         Assert.Equal(assignments[3], string.Join(' ', AllKinds()[kind].Assign(Rows, 3)));
         Assert.Equal(AllKinds()[kind].UsesSeed, assignments.Distinct().Count() > 1);
+    }
+
+    [Fact]
+    public void LabelsAreReadInOnePassWithoutIndexing()
+    {
+        var labels = new SequentialLabels([1, 2, 1, 2]);
+        var split = Splits.GroupKFold(2, labels, shuffle: false);
+        Assert.Equal([0, 1, 0, 1], split.Assign(4, 0));
+        Assert.Equal(1, labels.Passes);
     }
 
     [Fact]
@@ -377,6 +404,23 @@ public sealed class SplitsTests
         Assert.StartsWith("The split is for 3 rows, but the data have 4.", error.Message, StringComparison.Ordinal);
         _ = Assert.Throws<ArgumentException>("split", () => Run(Splits.FromAssignments([0, 1]), rows: 3));
         _ = Assert.Throws<ArgumentException>("split", () => Run(Splits.Holdout(0.5), rows: 1));
+    }
+
+    private sealed class SequentialLabels(int[] labels) : IReadOnlyList<int>
+    {
+        public int Count => labels.Length;
+
+        public int this[int index] => throw new NotSupportedException();
+
+        internal int Passes { get; private set; }
+
+        public IEnumerator<int> GetEnumerator()
+        {
+            Passes++;
+            return ((IEnumerable<int>)labels).GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private const int Rows = 40;
