@@ -94,6 +94,37 @@ public sealed class LargeMeansTests
         static int Group(int row) => row < 800 ? 0 : row < 1100 ? 1 : 2;
     }
 
+    [Fact]
+    public void TheFractionsOfAnOffsetStayInTheObservedStatistic()
+    {
+        // A double near 2⁵² cannot hold a response less 0.375, so the fits lose this offset.
+        double[] y = [3, 3, 2, 3, 5, 1];
+        double[] x = [0, 0, 0, 1, 1, 2];
+        double[] z = [0, 0, 0, 1, 1, 0];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Continuous("z", z).Build();
+        var (order, simulated) = Compare(0);
+        var (largeOrder, largeSimulated) = Compare(Large);
+
+        Assert.Equal(4.33359375, order.Statistic, 1e-12);
+        Assert.Equal(4.33359375, largeOrder.Statistic, 1e-12);
+        Assert.Equal(96, order.Extreme);
+        Assert.Equal(96, largeOrder.Extreme);
+        Assert.Equal(4.33359375, simulated.Statistic, 1e-12);
+        Assert.Equal(4.33359375, largeSimulated.Statistic, 1e-12);
+        Assert.Equal(simulated.PValue, largeSimulated.PValue);
+
+        (RegressionPermutationTest, ParametricBootstrapTest) Compare(double shift)
+        {
+            var spec = new RegressionSpec(design, Response.Gaussian(Array.ConvertAll(y, value => shift + value)), Link.Identity,
+                Offset.Fixed(Array.ConvertAll(z, value => 0.375 * value)));
+            var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(design.Schema.Term("z"))).GetFitOrThrow();
+            var full = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+            return (RegressionPermutationTest.Compare(reduced, spec, 720, 3, scheme: PermutationScheme.FreedmanLane,
+                    cancellationToken: TestContext.Current.CancellationToken),
+                ParametricBootstrapTest.Compare(reduced, full, 999, 3, cancellationToken: TestContext.Current.CancellationToken));
+        }
+    }
+
     [Theory]
     [InlineData(new double[] { 0, 1, 3, 2, 5, 4 }, false)]
     [InlineData(new double[] { 0, 0, 0, 2, 2, 1 }, true)]
@@ -175,6 +206,29 @@ public sealed class LargeMeansTests
             GeneralizedLinearMixedModel.Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
 
         static int Arm(int row) => row / 20 % 3;
+    }
+
+    [Fact]
+    public void AMixedBootstrapKeepsTheDigitsOfAStatisticWithALargeEffect()
+    {
+        // Only the means of the full model are too large. The five groups are the same, so their variance is zero and the exact
+        // ratio is 20 log(1 + M² / 2), which is 2060 log(2) for M = 2⁵².
+        var z = Enumerable.Range(0, 20).Select(i => (double)(i % 2)).ToArray();
+        var design = new DesignMatrixBuilder().Intercept().Continuous("z", z).Build();
+        var groups = GroupIndex.Create(Series.Create(Enumerable.Range(0, 20).Select(i => i / 4).ToArray(), name: "group"),
+            Enumerable.Range(0, 5).ToArray());
+        var y = Array.ConvertAll(Enumerable.Range(0, 20).ToArray(), i => i % 2 == 1 ? Large : i % 4 == 0 ? 1 : -1);
+        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
+            .WithVarying(groups, new DesignMatrixBuilder(20).Intercept().Build());
+        var reduced = GeneralizedLinearMixedModel.Fit(spec.Without(design.Schema.Term("z")), MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
+        var full = GeneralizedLinearMixedModel.Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
+        Assert.False(reduced.LosesMeans());
+        Assert.True(full.LosesMeans());
+
+        var test = ParametricBootstrapTest.Compare(reduced, full, 5, 3, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(2060 * Math.Log(2), test.Statistic, 1e-9);
+        Assert.Equal(0, test.Failed);
+        Assert.Equal(0, test.Extreme);
     }
 
     // Three groups of 400 rows. The full model gives each its own mean, and the reduced one puts the means on a line.

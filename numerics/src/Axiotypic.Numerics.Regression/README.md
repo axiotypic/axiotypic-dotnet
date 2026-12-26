@@ -191,13 +191,24 @@ These are not checked:
 means of the smaller model. A `double` near 4.5e15 is a whole number, so a mean of that size loses its fraction. The lost
 fractions can look like the term that you test, and then the p-value is wrong. An intercept does not prevent this.
 
-F does not depend on the means of the smaller model. So if rounding could matter, both tests leave out the means and the
-offsets, and use only the noise or the residuals. You need to do nothing.
+F does not depend on the means of the smaller model. So above a limit, both tests leave out the means and the offsets, and
+use only the noise or the residuals. They also calculate the observed F again, from the response less the means and the
+offsets. It can then differ from the F of the fits that you supply, which lose the fractions of the offsets.
 
 To decide, they multiply the root of the sum of the squared means by 1.1e-16, the rounding error of a `double`. The limit
 is 0.01 residual standard deviations. With 100 rows, a response reaches it at about 9e12 residual standard deviations from
-zero. With a million rows, that is about 9e10. Offsets also count. Below the limit, rounding of the means changes a p-value
-by less than 0.00003. The bootstrap also leaves out the means if an observed fit needs a second number.
+zero. With a million rows, that is about 9e10. Offsets also count. The bootstrap also leaves out the means if an observed
+fit needs a second number.
+
+Below the limit, the two tests differ:
+
+- **Bootstrap.** Its noise is continuous. Rounding of the simulated means changes the p-value that it estimates by
+  less than 0.00003.
+- **Freedman–Lane.** It has no such bound. If responses repeat, many orders have the same F, and each counts as at
+  least as large as the observed one. Rounding can break these ties. That can happen if the responses are more than
+  about a million residual standard deviations from zero. For six responses near 1e9, one test of all 720 orders gives
+  0.80, and the right p-value is 0.83. To avoid this in a model with an intercept, first subtract a value near their
+  mean from the responses.
 
 ## Choose standard errors
 
@@ -930,11 +941,11 @@ trial counts, and refits both models. Results are reproducible across worker cou
 `Failed` before reporting `PValue`. Any failed replicate makes it `NaN`. Use `LowerBound`
 and `UpperBound` to see how much the failures could affect the result.
 
-Very large Gaussian means or offsets lose digits here for the
-[same reason](#resampling-tests-with-large-means) as without groups. They also leave rounding in the likelihood of the
-fits that you supply. The test then subtracts the means and the offsets from the response, and fits both models again with
-the default solver controls. `Statistic` is the ratio of the new fits, so it can differ from the ratio of yours. For k
-coefficients, the limit is about k + 3 times lower than without groups.
+Very large Gaussian means or offsets lose digits here for the [same reason](#resampling-tests-with-large-means) as
+without groups. They also leave rounding in the likelihood of the fits that you supply. The test then fits each model
+again, to the response less the offsets and the means of that model. It uses the default solver controls. `Statistic`
+is the ratio of the new fits, so it can differ from the ratio of yours. For k coefficients, the limit is about k + 3
+times lower than without groups.
 
 For replay, replicate i uses Philox child i with the seed in the low 64 bits and
 0x4D495842 in the high 32 bits. Both refits use the default solver controls. In observed

@@ -35,8 +35,8 @@ public sealed partial class GaussianFit
     /// <para>
     /// Rounding each mean to a double adds an error to the model that the response comes from. The error is the same in every
     /// such response, and part of it can look like a term of a larger model. Its length, in residual standard deviations,
-    /// limits what it does to a test. At <see cref="RegressionFit.LargestMovement"/>, no p-value of an F test changes by more
-    /// than 2.5e-5.
+    /// limits what it does to a test. At <see cref="RegressionFit.LargestMovement"/>, no p-value of an F test with normal noise
+    /// changes by more than 2.5e-5. A permutation test has no such bound, because far smaller errors can break its ties.
     /// </para>
     /// <para>
     /// <see cref="Movement"/> does not measure this. With an intercept, the solver subtracts an origin from the response, so the

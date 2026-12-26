@@ -135,7 +135,7 @@ public sealed class RegressionPermutationTest
             {
                 // A sum of these means and a residual loses digits of the means. Both models contain the means, so the residuals
                 // alone give the same statistics. The original order must tie with itself, so the observed fits also use them.
-                var response = Response.Gaussian(Series.Create(small.Residuals.ToArray(), name: full.Response.Name));
+                var response = RegressionFit.SubtractMeans(small.Specification, small.Coefficients);
                 (small, large) = (Uncorrected(small.Specification.WithResponse(response, offset: null)),
                     Uncorrected(large.Specification.WithResponse(response, offset: null)));
                 full = large.Specification;

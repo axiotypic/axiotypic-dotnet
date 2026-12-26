@@ -57,7 +57,8 @@ public sealed partial class ParametricBootstrapTest
     /// <remarks>
     /// Fixed designs, offsets and trial counts are retained. Gaussian noise uses the reduced residual
     /// standard deviation. If the means or the offsets are so large that rounding could change the test, the simulated Gaussian
-    /// responses are the noise alone, without either. The F statistic does not depend on the means of the reduced model.
+    /// responses are the noise alone, without either. The observed F then comes from the response less both. F does not depend
+    /// on the means of the reduced model.
     /// Each replicate uses its own Philox stream. Both refits use the default controls.
     /// See Davison and Hinkley (1997), Bootstrap Methods and their Application, chapter 4.
     /// </remarks>
@@ -78,6 +79,15 @@ public sealed partial class ParametricBootstrapTest
         cancellationToken.ThrowIfCancellationRequested();
         var observed = reduced is GaussianFit small && full is GaussianFit large
             ? large.CompareNested(small).Statistic : CompareStatistic(reduced, full);
+        if (reduced is GaussianFit { LosesMeans: true })
+        {
+            // The fits subtracted the offsets from the response, and that can round as much as the means do.
+            var residuals = RegressionFit.SubtractMeans(reduced.Specification, reduced.Coefficients);
+            observed = CompareStatistic(
+                GeneralizedLinearModel.FitGaussian(reduced.Specification.WithResponse(residuals, offset: null)).GetFitOrThrow(),
+                GeneralizedLinearModel.FitGaussian(full.Specification.WithResponse(residuals, offset: null)).GetFitOrThrow());
+        }
+
         if (!double.IsFinite(observed) || (reduced is GaussianFit gaussian &&
             (!(gaussian.ResidualStandardDeviation > 0) || !double.IsFinite(gaussian.ResidualStandardDeviation))))
         {

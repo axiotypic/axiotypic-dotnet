@@ -13,7 +13,7 @@ public sealed partial class ParametricBootstrapTest
     /// Use ML for Gaussian fits or Laplace for counts. Construct the reduced specification with Without.
     /// Each replicate generates fresh random effects from the reduced covariance, then one shared
     /// response for the two refits. If the Gaussian population means or the offsets are so large that rounding could change the
-    /// test, it first subtracts both from the observed response and fits the two models again. That does not change the ratio.
+    /// test, it first fits each model again, to the observed response less both. That does not change the ratio.
     /// See Davison and Hinkley (1997), chapter 4.
     /// </remarks>
     // The other overload compares fixed-effect fits. No fit is of both types, so a call can match only one of them.
@@ -57,14 +57,9 @@ public sealed partial class ParametricBootstrapTest
 
         if (reduced.Method == MixedModelMethod.MaximumLikelihood && (reduced.LosesMeans() || full.LosesMeans()))
         {
-            var residuals = GetPopulationResiduals(reduced);
-            if (Refit(reduced, residuals, offset: null).Value is not MixedModelFit first ||
-                Refit(full, residuals, offset: null).Value is not MixedModelFit second)
-            {
-                throw new InvalidOperationException("The models could not be fitted to the residuals of the reduced means.");
-            }
-
-            (reduced, full) = (first, second);
+            // The likelihood of each model does not depend on its own means, so subtract those. If the tested terms are large, the
+            // means of the other model would leave them in the response.
+            (reduced, full) = (WithoutMeans(reduced), WithoutMeans(full));
         }
 
         var observed = MixedStatistic(reduced, full);
@@ -84,21 +79,9 @@ public sealed partial class ParametricBootstrapTest
         return new(observed, seed, results);
     }
 
-    // Subtracts X b and the offsets from the response, for the population coefficients b. Both models contain X, so any b gives
-    // the same likelihood ratio, and its own rounding does not matter. The compensated difference rounds only the small result.
-    private static GaussianResponse GetPopulationResiduals(MixedModelFit fit)
-    {
-        var spec = fit.Specification;
-        var values = ((GaussianResponse)spec.Response).Values;
-        var residuals = new double[values.Length];
-        for (var i = 0; i < residuals.Length; i++)
-        {
-            residuals[i] = LeastSquares.Difference(values[i], spec.Design.RowSpan(i), fit.Coefficients.AsReadOnlySpan(),
-                -spec.OffsetAt(i));
-        }
-
-        return Response.Gaussian(Series.Create(residuals, name: spec.Response.Name));
-    }
+    private static MixedModelFit WithoutMeans(MixedModelFit fit) =>
+        Refit(fit, RegressionFit.SubtractMeans(fit.Specification, fit.Coefficients), offset: null).Value as MixedModelFit
+            ?? throw new InvalidOperationException("A model could not be fitted to the response less its population means.");
 
     private static FitResult<MixedModelFit> Refit(MixedModelFit fit, Response response, Offset? offset) =>
         GeneralizedLinearMixedModel.Fit(fit.Specification.WithResponse(response, offset), fit.Method, factorization: fit.Factorization);
