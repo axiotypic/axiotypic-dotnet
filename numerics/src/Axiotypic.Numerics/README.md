@@ -514,8 +514,9 @@ copy and supports repeated `Solve(rhs, destination)` calls. Both have `EstimateR
 warns of most nearly singular matrices with a value near 0. `Solve` does not check it, so check it yourself where the
 input can be
 [nearly singular](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#nearly-singular-systems).
-Cholesky rejects a matrix whose triangles differ at all after conversion to `double`. If rounding can make them differ,
-use `CholeskyFactorization.Create(matrix, Triangle.Lower)`, which reads
+`CholeskyFactorization.TryCreate(matrix, out var factor)` returns false for a matrix that is not positive definite,
+where `Create` throws. Cholesky rejects a matrix whose triangles differ at all after conversion to `double`. If rounding
+can make them differ, use `CholeskyFactorization.Create(matrix, Triangle.Lower)`, which reads
 [one triangle](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#symmetric-input). On a
 Cholesky factor, `GetLDiagonal(i)` reads one diagonal entry directly. Use `factor.SolveScaled(rhs).Dot(vector)` when a
 solution entry can underflow or overflow before multiplication by the corresponding vector entry.
