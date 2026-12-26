@@ -272,8 +272,9 @@ public sealed partial class Model
     /// <param name="name">The name of the coefficients.</param>
     /// <param name="schema">The design. The coefficients have the order of its columns.</param>
     /// <param name="prior">
-    /// The distribution. Each input is one value for all coefficients or one for each. A positive distribution, such as
-    /// <see cref="LogNormal"/>, makes every coefficient positive, and this includes the intercept.
+    /// The distribution. Each input is one value for all coefficients or one for each. Inputs pair with the columns by
+    /// position, even if they have names. A positive distribution, such as <see cref="LogNormal"/>, makes every
+    /// coefficient positive, and this includes the intercept.
     /// </param>
     /// <returns>The coefficients, on the scale of the prior.</returns>
     /// <exception cref="ArgumentException">The name is blank or in use, or an input of the prior does not fit.</exception>
@@ -369,15 +370,9 @@ public sealed partial class Model
     private void ObserveCounts(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? additionalPredictor,
         ReadOnlySpan<GroupEffect> varying)
     {
-        ArgumentNullException.ThrowIfNull(coefficients);
         if (spec.Response is not (BinomialResponse or PoissonResponse))
         {
             throw new ArgumentException("Expected a binomial or Poisson response.", nameof(spec));
-        }
-
-        if (coefficients.Values.Owner != _owner)
-        {
-            throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
         }
 
         Functions.CheckMissing(spec.Missing, nameof(spec));
@@ -426,6 +421,12 @@ public sealed partial class Model
         Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(coefficients);
+        if (coefficients.Values.Owner != _owner)
+        {
+            throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
+        }
+
         GroupEffect[] effects = [.. varying ?? []];
         if (spec.Response is not GaussianResponse response)
         {
@@ -441,7 +442,7 @@ public sealed partial class Model
         Functions.CheckMissing(spec.Missing, nameof(spec));
 
         CheckScale(standardDeviation);
-        var mean = spec.PredictMean(spec.Design, coefficients, spec.Offset, additionalPredictor, effects, training: true);
+        var mean = spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, effects, training: true);
 
         Observe(name, RegressionResponse(mean, standardDeviation, response.Count), response.Values);
     }
@@ -456,11 +457,10 @@ public sealed partial class Model
         DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
     }
 
-    // Checks the inputs of a Gaussian regression here, so that an error names what the caller passed.
+    // Checks both inputs of a Gaussian regression here, so that an error names what the caller passed. The mean and the
+    // sign of the scale are checked already.
     private Normal RegressionResponse(Expr mean, Expr standardDeviation, int rows)
     {
-        DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
-        DistributionInputs.Validate(_owner, rows, null, "coefficients", (nameof(mean), mean));
         DistributionInputs.Validate(_owner, rows, null, nameof(standardDeviation), (nameof(mean), mean),
             (nameof(standardDeviation), standardDeviation));
         return new Normal(mean, standardDeviation);

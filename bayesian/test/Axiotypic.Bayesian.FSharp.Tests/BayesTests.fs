@@ -236,6 +236,36 @@ let ``A shared scale and Gaussian mixed likelihood use the same coordinates as t
     Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
 
 [<Fact>]
+let ``A recorded probability takes group effects and your own deviations`` () =
+    let spec = counts.On(line + Varying(line, school, Covariance.Diagonal))
+    let model = Model()
+    let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
+    let shift = model.Parameter("shift", Normal(0., 1.))
+    let u = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(scales))
+    model.Observe("y", spec, beta, additionalPredictor = shift, varying = [| u |])
+    model.Deterministic("short", spec.PredictMean(beta, shift, [| u |])) |> ignore
+
+    let rows =
+        spec.PredictMean(
+            spec.Design,
+            beta,
+            ?offset = Option.ofObj spec.Offset,
+            additionalPredictor = shift,
+            varying = [ u ]
+        )
+    model.Deterministic("rows", rows) |> ignore
+
+    let draws = model.SamplePrior(10, 3UL)
+    let expected = model.Predict(draws)["y"]
+    let trials = (spec.Response :?> BinomialResponse).Trials
+
+    for row in 0 .. spec.Design.RowCount - 1 do
+        Assert.Equal<float>(draws["short"].Draws(row), draws["rows"].Draws(row))
+
+        for expected, probability in Seq.zip (expected.Draws(row)) (draws["short"].Draws(row)) do
+            Assert.Equal(expected, probability * float trials[row], 12)
+
+[<Fact>]
 let ``A prior refuses an input with the same names in another order`` () =
     let site = Dimension("site", [| "Leeds"; "York"; "Hull" |])
     let reversed = Dimension("site", [| "Hull"; "York"; "Leeds" |])

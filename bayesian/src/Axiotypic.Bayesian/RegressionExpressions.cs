@@ -25,7 +25,20 @@ public static class RegressionExpressions
     public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        return spec.PredictMean(spec.Design, coefficients, spec.Offset);
+        return spec.Mean(spec.Design, coefficients, spec.Offset, null, [], training: true);
+    }
+
+    /// <summary>Builds the mean for the training rows with deviations of your own.</summary>
+    /// <param name="spec">The training specification.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, Expr additionalPredictor)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(additionalPredictor);
+        return spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, [], training: true);
     }
 
     /// <summary>Conditions training means on the declared group deviations.</summary>
@@ -36,7 +49,23 @@ public static class RegressionExpressions
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(varying);
-        return spec.PredictMean(spec.Design, coefficients, spec.Offset, null, [.. varying], training: true);
+        return spec.Mean(spec.Design, coefficients, spec.Offset, null, [.. varying], training: true);
+    }
+
+    /// <summary>Conditions training means on the declared group deviations and on deviations of your own.</summary>
+    /// <param name="spec">The training specification.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
+    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, Expr additionalPredictor,
+        IReadOnlyList<GroupEffect> varying)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(additionalPredictor);
+        ArgumentNullException.ThrowIfNull(varying);
+        return spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, [.. varying], training: true);
     }
 
     /// <summary>Builds a mean or probability for prediction rows, using only the supplied prediction offsets.</summary>
@@ -44,6 +73,9 @@ public static class RegressionExpressions
     /// <param name="rows">The new rows, encoded with the training schema.</param>
     /// <param name="coefficients">The coefficients of the design.</param>
     /// <param name="offset">The offsets of the new rows. Supply them only if training used the same kind of offset.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
     /// <param name="varying">
     /// One fitted group effect for each varying block of the specification, in the same order. Map each to the new rows
     /// with <see cref="GroupEffect.ForRows"/>. Omit it if there are no blocks.
@@ -51,10 +83,10 @@ public static class RegressionExpressions
     /// <exception cref="ArgumentException">An argument does not fit the specification or the rows.</exception>
     /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
     public static Expr PredictMean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset = null, IReadOnlyList<GroupEffect>? varying = null) =>
-        spec.PredictMean(rows, coefficients, offset, null, [.. varying ?? []]);
+        Offset? offset = null, Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        spec.Mean(rows, coefficients, offset, additionalPredictor, [.. varying ?? []]);
 
-    internal static Expr PredictMean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+    internal static Expr Mean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying = default, bool training = false)
     {
         ArgumentNullException.ThrowIfNull(spec);
@@ -90,6 +122,12 @@ public static class RegressionExpressions
 
         if (additionalPredictor is not null)
         {
+            // A constant has no owner. The caller checks the owner of the coefficients.
+            if (additionalPredictor.Owner is not null && additionalPredictor.Owner != coefficients.Values.Owner)
+            {
+                throw new ArgumentException("Use deviations from the model of the coefficients.", nameof(additionalPredictor));
+            }
+
             if (additionalPredictor.Length != 1 && additionalPredictor.Length != rows.RowCount)
             {
                 throw new ArgumentException("Supply a common deviation or one per row.", nameof(additionalPredictor));

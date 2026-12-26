@@ -123,7 +123,7 @@ public sealed partial class Model
             throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
         }
 
-        var mean = spec.PredictMean(rows, coefficients, offset, additionalPredictor, varying);
+        var mean = spec.Mean(rows, coefficients, offset, additionalPredictor, varying);
         if (spec.Response is BinomialResponse)
         {
             if (trials.Length != rows.RowCount || trials.ContainsAnyExceptInRange(1, int.MaxValue))

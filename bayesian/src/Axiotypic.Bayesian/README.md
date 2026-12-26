@@ -421,7 +421,8 @@ intercepts and slopes use `Varying(line, school, Covariance.Diagonal)` and
 nested block its own name and pass all effects to `Observe` in declaration order. Gaussian
 observations also need `standardDeviation:`. The linear predictor includes the offset and all
 deviations once, before the inverse link. A grouped binomial mean from `PredictMean` is a
-probability. `Predict` returns expected success counts.
+probability. `Predict` returns expected success counts. If `Observe` takes deviations of your own as
+`additionalPredictor`, pass them to `PredictMean` too, because adding them to its result gives another value.
 
 For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have
 independent standard normal priors. The graph gathers the relevant deviations by key and multiplies
@@ -592,6 +593,27 @@ let towns =
   the result has no order of its own, so it is not compared with another input. `new Normal(sum, sum)` and
   `new Normal(sum, Functions.Exp(sum))` are therefore accepted. A new parameter with those names still needs every
   parameter in the calculation to have its order.
+
+`Coefficients` pairs each input with the columns of the design by position and never compares names. A column name is
+only a label for display. If the names of an input are in another order, nothing throws, and each coefficient can get the
+prior of another column. Compare the order with `Schema.Columns`, and change it with `Functions.Gather`.
+
+```csharp
+var patients = new DesignMatrixBuilder().Continuous<double>("age", [-1, 0, 1]).Continuous<double>("dose", [2, 1, 4]).Build();
+var doses = new Model();
+var widths = doses.Parameter("widths", new HalfNormal(1), new Dimension("column", ["dose", "age"]));
+// The columns are age and then dose. Without Gather, the coefficient of age would use widths[dose].
+var slopes = doses.Coefficients("slopes", patients.Schema, new Normal(0, Functions.Gather(widths, [1, 0])));
+```
+
+```fsharp
+let doses =
+    bayes {
+        let! widths = parameterOn "widths" (Dimension("column", [| "dose"; "age" |])) (HalfNormal 1.)
+        let sorted = Functions.Gather(widths, ReadOnlySpan [| 1; 0 |])
+        return! coefficients "slopes" patients.Schema (Normal(Expr.FromDouble 0., sorted))
+    }
+```
 
 ### Estimate the scale of several positive values
 
@@ -1274,8 +1296,9 @@ var simulatedCounts = logistic.Simulate(fitted, seed: 124)["future"];
 
 The new outcome appears alongside the training responses. Earlier compiled snapshots remain unchanged.
 Supply fresh offsets or log exposures if training used them, and the standard deviation for Gaussian regression. As in
-`Observe`, `varying` takes group effects and `additionalPredictor` takes deviations of your own. For any other mean, use
-`Outcome(name, new Normal(mean, sd), count)`. `Outcome` takes any other continuous distribution in the same way.
+`Observe`, `varying` takes group effects and `additionalPredictor` takes deviations of your own. `PredictMean` takes both
+too, for the mean or probability of the same rows. For any other mean, use `Outcome(name, new Normal(mean, sd), count)`.
+`Outcome` takes any other continuous distribution in the same way.
 
 With a Beta(12, 12) posterior on a rate, the expected number in 20 trials has variance 4.
 The simulated count has variance 8.8 because it also includes the conditional variance, averaging 4.8.

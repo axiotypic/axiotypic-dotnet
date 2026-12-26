@@ -217,6 +217,35 @@ public sealed class PriorDistributionTests
         model.Observe("x", spec, beta, standardDeviation: 1);
     }
 
+    [Fact]
+    public void ANamedInputPairsWithTheColumnsByPosition()
+    {
+        var design = new DesignMatrixBuilder().Continuous<double>("age", [-1, 0, 1]).Continuous<double>("dose", [2, 1, 4]).Build();
+        double[] point = [0.3, -0.7, 1.1, -0.4];
+
+        // A column name is a display label, so names in another order do not throw.
+        Assert.Equal(Density(scale => scale, false), Density(scale => scale, true), 12);
+        Assert.Equal(Density(scale => Functions.Gather(scale, [1, 0]), false),
+            Density(scale => Functions.Gather(scale, [1, 0]), true), 12);
+        Assert.NotEqual(Density(scale => scale, true), Density(scale => Functions.Gather(scale, [1, 0]), true), 3);
+
+        double Density(Func<Expr, Expr> order, bool coefficients)
+        {
+            var model = new Model();
+            var scale = order(model.Parameter("scale", new HalfNormal(1), new Dimension("column", ["dose", "age"])));
+            if (coefficients)
+            {
+                model.Coefficients("beta", design.Schema, new Normal(0, scale));
+            }
+            else
+            {
+                model.Parameter("beta", new Normal(0, scale), new Dimension("column", 2));
+            }
+
+            return model.Compile().Evaluate(point, new double[4]);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Priors))]
     public void CoefficientsTakeAnyContinuousPrior(string name)

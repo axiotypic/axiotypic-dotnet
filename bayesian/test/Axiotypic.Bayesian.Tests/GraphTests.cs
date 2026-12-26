@@ -412,9 +412,16 @@ public sealed class GraphTests
             Assert.Equal(draws["x"].Draws(1).Select(expected), draws[name].Draws(1));
         }
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => x * double.NaN);
-        Assert.Throws<ArgumentOutOfRangeException>(() => double.PositiveInfinity - x);
-        Assert.Throws<ArgumentNullException>(() => (Expr)null! + 1.0);
+        // The error names the operand that is not finite.
+        Assert.Throws<ArgumentOutOfRangeException>("right", () => x + double.NaN);
+        Assert.Throws<ArgumentOutOfRangeException>("right", () => x - double.NegativeInfinity);
+        Assert.Throws<ArgumentOutOfRangeException>("right", () => x * double.NaN);
+        Assert.Throws<ArgumentOutOfRangeException>("right", () => x / double.PositiveInfinity);
+        Assert.Throws<ArgumentOutOfRangeException>("left", () => double.NaN + x);
+        Assert.Throws<ArgumentOutOfRangeException>("left", () => double.PositiveInfinity - x);
+        Assert.Throws<ArgumentOutOfRangeException>("left", () => double.NaN * x);
+        Assert.Throws<ArgumentOutOfRangeException>("left", () => double.NegativeInfinity / x);
+        Assert.Throws<ArgumentNullException>("left", () => (Expr)null! + 1.0);
     }
 
     private static DesignMatrix Design() =>

@@ -143,21 +143,29 @@ public sealed class Expr
     // F# does not convert a number for an operator, so each operator also takes one.
 
     /// <summary>Adds an expression and a finite number.</summary>
-    public static Expr operator +(Expr left, double right) => left + Constant(right);
+    public static Expr operator +(Expr left, double right) =>
+        left + DistributionInputs.Constant(right, nameof(right));
     /// <summary>Adds a finite number and an expression.</summary>
-    public static Expr operator +(double left, Expr right) => Constant(left) + right;
+    public static Expr operator +(double left, Expr right) =>
+        DistributionInputs.Constant(left, nameof(left)) + right;
     /// <summary>Subtracts a finite number from an expression.</summary>
-    public static Expr operator -(Expr left, double right) => left - Constant(right);
+    public static Expr operator -(Expr left, double right) =>
+        left - DistributionInputs.Constant(right, nameof(right));
     /// <summary>Subtracts an expression from a finite number.</summary>
-    public static Expr operator -(double left, Expr right) => Constant(left) - right;
+    public static Expr operator -(double left, Expr right) =>
+        DistributionInputs.Constant(left, nameof(left)) - right;
     /// <summary>Multiplies an expression by a finite number.</summary>
-    public static Expr operator *(Expr left, double right) => left * Constant(right);
+    public static Expr operator *(Expr left, double right) =>
+        left * DistributionInputs.Constant(right, nameof(right));
     /// <summary>Multiplies a finite number by an expression.</summary>
-    public static Expr operator *(double left, Expr right) => Constant(left) * right;
+    public static Expr operator *(double left, Expr right) =>
+        DistributionInputs.Constant(left, nameof(left)) * right;
     /// <summary>Divides an expression by a finite number.</summary>
-    public static Expr operator /(Expr left, double right) => left / Constant(right);
+    public static Expr operator /(Expr left, double right) =>
+        left / DistributionInputs.Constant(right, nameof(right));
     /// <summary>Divides a finite number by an expression.</summary>
-    public static Expr operator /(double left, Expr right) => Constant(left) / right;
+    public static Expr operator /(double left, Expr right) =>
+        DistributionInputs.Constant(left, nameof(left)) / right;
 
     /// <summary>Negates every value.</summary>
     public static Expr operator -(Expr value) => Unary(Operation.Negate, value);
