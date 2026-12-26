@@ -84,12 +84,14 @@ var bound = recipe.Bind(training);
 The response and `Formula.FixedOffset("baseline")` default to double. Specify another element type with
 `Formula.Gaussian<int>("score")` or `Formula.FixedOffset<float>("baseline")`. Gaussian formulas use the identity
 link. The intercept is explicit and always goes first. Other terms follow their first declaration, even when a product
-precedes its main effects. For example, `Formula.Interaction(a, g) + a + g` places the interaction columns before the
-columns for `a` and `g`. Use `a * g` to put the main effects first. Check the schema order before binding positional
-coefficients or priors. Identical declarations and reversed interactions occur once. Conflicting declarations, duplicate
-input roles and incompatible full-indicator terms fail at `On`. `Formula.Interaction(a, g)` adds only the product, so
-include both main effects elsewhere in the same formula. To predict, transform with the bound schema. Calling `Bind`
-again would learn different training rules.
+precedes its main effects. For example, `Formula.Intercept + Formula.Interaction(a, g) + a + g` places the interaction
+columns before the columns for `a` and `g`. Use `Formula.Intercept + a * g` to put the main effects first. Check the
+schema order before binding positional coefficients or priors.
+
+Identical declarations and reversed interactions occur once. Conflicting declarations, duplicate input roles and
+incompatible full-indicator terms fail at `On`. `Formula.Interaction(a, g)` adds only the product, so include both main
+effects elsewhere in the same formula. To predict, transform with the bound schema. Calling `Bind` again would learn
+different training rules.
 
 See the [formula tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/FormulaTests.cs)
 and the [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/design-graph.fsx)
@@ -188,10 +190,9 @@ vector belongs to the schema that made it. Unknown and missing keys behave as th
 **Privacy.** The file has no training rows, and `schema.TrainingData` is `None`. That does not make it anonymous. Category
 keys can be names or student numbers, and a center can be the mean of the training values.
 
-**Types.** A numeric input can have any built-in integer type up to 64 bits, `Half`, `float`, `double` or `decimal`.
-Category keys can be text, `bool` or one of those integers. The types that allow missing values also work:
-`NaInt<T>`, `NaFloat<T>` for numeric inputs, and `NaValue<string>` and `NaValue<bool>` for keys. A schema with any
-other type cannot be saved.
+**Types.** Numeric inputs and category keys can both use signed or unsigned integers of 8, 16, 32 or 64 bits and
+their `NaInt<T>` forms. Numeric inputs also accept `decimal`, `Half`, `float`, `double` and the `NaFloat<T>` forms of
+the last three. Keys also accept `string`, `bool`, `NaValue<string>` and `NaValue<bool>`. Other types cannot be saved.
 
 **Comparers.** `string` keys can use `StringComparer.Ordinal` or `StringComparer.OrdinalIgnoreCase`. Other keys,
 `NaValue<string>` included, use their default equality. A comparer that depends on a culture, or one of your own,
