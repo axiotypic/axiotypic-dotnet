@@ -44,7 +44,7 @@ public readonly struct TokenIndex
 
         if (end is not null)
         {
-            Guard.IsGreaterThanOrEqualTo(end.Value, start);
+            Guard.IsGreaterThanOrEqualTo(end.Value, start, nameof(end));
         }
 
         if (end is not null && emptyId is not null && end.Value != start)
@@ -55,7 +55,7 @@ public readonly struct TokenIndex
 
         if (emptyId is not null)
         {
-            Guard.IsGreaterThan(emptyId.Value, 0);
+            Guard.IsGreaterThan(emptyId.Value, 0, nameof(emptyId));
         }
 
         Start = start;
@@ -347,6 +347,7 @@ public readonly struct TokenIndex
     /// </summary>
     public static TokenIndex FromInt32(int index)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(index);
         return new(index);
     }
 

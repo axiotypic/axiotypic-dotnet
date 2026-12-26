@@ -35,8 +35,12 @@ public readonly partial struct UniversalRelationTag
     /// <summary>
     /// Initializes a new <see cref="UniversalRelationTag"/> from the specified value.
     /// </summary>
-    public UniversalRelationTag(string value) : this((AsciiString)value)
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="value"/> contains a non-ASCII character.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The ASCII text is not a valid <see cref="UniversalRelationTag"/>.</exception>
+    public UniversalRelationTag(string value)
     {
+        this = AsciiTag.Create<UniversalRelationTag>(value);
     }
 
     private UniversalRelationTag(string value, bool skipValidation) : this((AsciiString)value, skipValidation)

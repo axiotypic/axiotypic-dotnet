@@ -11,9 +11,7 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
-/// Text that represents a token - the literal surface form emitted by a
-/// tokenizer, including whitespace and punctuation, which may or may not
-/// correspond to a single word.
+/// The text of a token, including whitespace and punctuation. A token can contain several words.
 /// </summary>
 [ComparableValue]
 [StructLayout(LayoutKind.Sequential)]
@@ -24,35 +22,39 @@ public readonly partial struct TokenText
       IRepeatableHash64
 {
     /// <summary>
-    /// The maximum number of characters used to serialize a
-    /// <see cref="TokenText"/> value.
+    /// The maximum length in UTF-16 code units.
     /// </summary>
     public static int MaxSerializedCharLength => 1024;
 
     /// <summary>
-    /// Initializes a new <see cref="TokenText"/> from a <see cref="string"/>.
+    /// Uses the characters of a string without copying them.
     /// </summary>
     /// <param name="word">The characters of the token.</param>
-    /// <exception cref="ArgumentException">The text is empty, is too long, or contains half of a surrogate
-    /// pair.</exception>
-    public TokenText(string word) : this(SurrogatePairs.ThrowIfIncomplete((CharSequence)word, nameof(word)))
+    /// <exception cref="ArgumentNullException"><paramref name="word"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The text is empty or exceeds <see cref="MaxSerializedCharLength"/>.</exception>
+    /// <exception cref="ArgumentException">The text contains half of a surrogate pair.</exception>
+    public TokenText(string word)
     {
+        ArgumentNullException.ThrowIfNull(word);
+        CheckLength(word.AsMemory());
+        _value = SurrogatePairs.ThrowIfIncomplete(word);
     }
 
     /// <summary>
-    /// Initializes a new <see cref="TokenText"/> from a
-    /// <see cref="ReadOnlyMemory{T}"/> of <see cref="char"/>.
+    /// Copies the characters of a token.
     /// </summary>
     /// <param name="word">The characters of the token.</param>
-    /// <exception cref="ArgumentException">The text is empty, is too long, or contains half of a surrogate
-    /// pair.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The text is empty or exceeds <see cref="MaxSerializedCharLength"/>.</exception>
+    /// <exception cref="ArgumentException">The text contains half of a surrogate pair.</exception>
     public TokenText(ReadOnlyMemory<char> word)
-        : this(SurrogatePairs.ThrowIfIncomplete(new CharSequence(word), nameof(word)))
     {
+        CheckLength(word);
+        // Validate the copy because the caller can change the original buffer.
+        _value = SurrogatePairs.ThrowIfIncomplete(new CharSequence(word), nameof(word));
     }
 
     /// <summary>
-    /// The number of characters in the token.
+    /// The length of the token in UTF-16 code units.
     /// </summary>
     public int Length => _value.Length;
 
@@ -68,9 +70,25 @@ public readonly partial struct TokenText
     /// </summary>
     public static bool IsValidValue(CharSequence value)
     {
-        return !value.IsEmpty
-            && value.Length <= MaxSerializedCharLength
-            && Utf16.IsValid(value.Span);
+        return IsValidLength(value.Length) && Utf16.IsValid(value.Span);
+    }
+
+    private static bool IsValidLength(int length) => length > 0 && length <= MaxSerializedCharLength;
+
+    private static void CheckLength(ReadOnlyMemory<char> word)
+    {
+        if (IsValidLength(word.Length))
+        {
+            return;
+        }
+
+        // Report an incomplete pair even when the text is also too long.
+        if (!Utf16.IsValid(word.Span))
+        {
+            throw new ArgumentException(SurrogatePairs.ErrorMessage, nameof(word));
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(word));
     }
 
     /// <summary>

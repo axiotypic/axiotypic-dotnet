@@ -46,8 +46,12 @@ public readonly partial struct TreebankPosTag
     /// <summary>
     /// Initializes a new <see cref="TreebankPosTag"/> from the specified value.
     /// </summary>
-    public TreebankPosTag(string value) : this((AsciiString)value)
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="value"/> contains a non-ASCII character.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The ASCII text is not a valid <see cref="TreebankPosTag"/>.</exception>
+    public TreebankPosTag(string value)
     {
+        this = AsciiTag.Create<TreebankPosTag>(value);
     }
 
     private TreebankPosTag(string value, bool skipValidation) : this((AsciiString)value, skipValidation)
