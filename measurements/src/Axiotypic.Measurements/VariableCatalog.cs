@@ -18,7 +18,8 @@ public sealed class VariableCatalog
     {
         ArgumentNullException.ThrowIfNull(additions, parameter);
         index = previous is null ? [] : new(previous.index);
-        int capacity = checked((previous?.Definitions.Count ?? 0) + additions.Length);
+        // The first entry can fail. Reserve at most 64 references (512 bytes on a 64-bit system) for unchecked additions.
+        int capacity = checked((previous?.Definitions.Count ?? 0) + Math.Min(additions.Length, 64));
         var definitions = ImmutableArray.CreateBuilder<IVariableDefinition>(capacity);
         if (previous is not null) definitions.AddRange(previous.Definitions);
 

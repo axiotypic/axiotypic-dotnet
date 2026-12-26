@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Testing;
 using Axiotypic.Values.Units;
 
 namespace Axiotypic.Measurements.Tests;
@@ -44,6 +45,37 @@ public class CatalogTests
         var empty = VariableCatalog.Create();
         Assert.Throws<ArgumentNullException>("additions", () => empty.WithDefinitions(null!));
         Assert.Throws<ArgumentException>("additions", () => empty.WithDefinitions([null!]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnInvalidFirstDefinitionDoesNotReserveSpaceForTheRemainingEntries(bool extend)
+    {
+        var catalog = VariableCatalog.Create(Variable.Numeric(Id, MeasurementScale.Ordinal, new NumericDomain<int>(1, 5)));
+        Func<IVariableDefinition[], VariableCatalog> register = extend ? catalog.WithDefinitions : VariableCatalog.Create;
+        long RejectionCost(int length)
+        {
+            var input = new IVariableDefinition[length];
+            return AllocationCounter.Allocated(() =>
+                Assert.Throws<ArgumentException>(extend ? "additions" : "definitions", () => register(input)));
+        }
+
+        // Allow a small initial buffer, independent of the number of unchecked entries.
+        long single = RejectionCost(1);
+        Assert.InRange(RejectionCost(65_536), 0, single + 1024);
+    }
+
+    [Fact]
+    public void GrowingTheSnapshotPreservesRegistrationOrderAndSkipsRepeatedIds()
+    {
+        var domain = new NumericDomain<int>(1, 5);
+        var entries = Enumerable.Range(1, 200).Select(revision =>
+            Variable.Numeric(new DefinitionId("question", revision), MeasurementScale.Ordinal, domain)).ToArray();
+        var first = VariableCatalog.Create(entries[..100]);
+        var all = first.WithDefinitions(entries[99..]);
+        Assert.Equal(entries[..100], first.Definitions);
+        Assert.Equal(entries, all.Definitions);
     }
 
     [Fact]
