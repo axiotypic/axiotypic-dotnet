@@ -63,12 +63,14 @@ public sealed partial class ModelScope
         where T : struct, INumberBase<T> =>
         _model.Observe(Qualify(name), likelihood, observed);
 
-    /// <summary>Adds independent beta-binomial counts in this scope.</summary>
-    public void Observe(string name, BetaBinomial likelihood, BinomialResponse counts) =>
+    /// <summary>Adds independent counts of successes in known trials in this scope.</summary>
+    /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
+    public void Observe(string name, SuccessDistribution likelihood, BinomialResponse counts) =>
         _model.Observe(Qualify(name), likelihood, counts);
 
-    /// <summary>Adds independent binomial counts in this scope.</summary>
-    public void Observe(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
+    /// <summary>Adds independent counts with no known upper limit in this scope.</summary>
+    /// <exception cref="ArgumentException">A count is missing.</exception>
+    public void Observe(string name, CountDistribution likelihood, PoissonResponse counts) =>
         _model.Observe(Qualify(name), likelihood, counts);
 
     /// <summary>Adds the likelihood of a regression in this scope.</summary>
