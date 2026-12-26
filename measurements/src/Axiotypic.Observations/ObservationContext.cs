@@ -8,6 +8,7 @@ public sealed record ObservationContext
 {
     /// <summary>Creates a context. Supply nonblank opaque keys and omit unknown information.</summary>
     /// <remarks>The effective, result and recording times are independent. No clock or time zone is inferred.</remarks>
+    /// <exception cref="ArgumentException">The case key is null or a supplied key is blank.</exception>
     public ObservationContext(string caseKey, string? recordKey = null, EffectiveTime? effective = null,
         string? sourceKey = null, string? targetKey = null, string? procedureKey = null,
         DateTimeOffset? resultAt = null, DateTimeOffset? recordedAt = null)

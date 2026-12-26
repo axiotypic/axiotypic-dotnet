@@ -72,10 +72,13 @@ applying the missing policy. The exclusion report distinguishes unselected rows 
 | `Omit` | Reports the exclusion and retains the order of all remaining rows. |
 | `Preserve` | Sets the separate `Present` bit to false. Fails if the default placeholder is outside the domain. |
 
-A valid zero can have the same stored representation as a placeholder. Apply the validity
-mask before using the value series on its own. On the projection, `CategoryCounts()` skips
-missing rows and returns counts in declaration order, including zeros for unused categories.
-The adapter rejects element types with a built-in NA value and category codes that are NaN.
+A valid zero can have the same stored representation as a placeholder. Apply the validity mask before using the value
+series on its own. For a string column, the default placeholder is null, so `Preserve` fails at the first selected
+missing row. Use `Omit` to keep only the answers.
+
+Call `CategoryCounts()` on the projection to skip missing rows. It returns counts in declaration order, including zeros
+for unused categories. Calling it on `Values` alone also counts placeholders. The adapter rejects element types with a
+built-in NA value and category codes that are NaN.
 
 `TryQuantile` requires an ordered numeric or categorical definition. It returns false for an empty column or any
 retained missing row. It selects an observed value without interpolation. For example, the median of four values is the

@@ -29,7 +29,8 @@ public static class MeasuredColumn
     public static MeasuredColumn<T> Bind<T>(VariableDefinition<T> definition, ReadOnlySpan<T> values, string name)
         where T : notnull, IEquatable<T>
     {
-        CheckColumn(definition, name);
+        ArgumentNullException.ThrowIfNull(definition);
+        CheckColumn<T>(name);
         var snapshot = values.ToArray();
         for (int i = 0; i < snapshot.Length; i++)
         {
@@ -52,8 +53,8 @@ public static class MeasuredColumn
 
     /// <summary>Projects an indexed source such as an observation batch, retaining original row indices.</summary>
     /// <remarks>An optional selection is applied before the missing policy. Apply the same selection to aligned sources.</remarks>
-    /// <exception cref="ArgumentException">The name is blank, the source count is outside the array length range,
-    /// or the selection length differs from the source count.</exception>
+    /// <exception cref="ArgumentException">The name is blank, the source has no definition, its count is outside the
+    /// array length range, or the selection length differs from the source count.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
     /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
     /// a missing row.</exception>
@@ -62,9 +63,7 @@ public static class MeasuredColumn
     public static ColumnProjection<T> Project<T>(IMeasuredValues<T> source, string name, MissingPolicy policy,
         bool[]? selection = null) where T : notnull, IEquatable<T>
     {
-        ArgumentNullException.ThrowIfNull(source);
-        var definition = source.Definition;
-        CheckColumn(definition, name);
+        var definition = CheckSource(source, name);
         var (values, rows) = Read(source, definition, policy, selection, static value => value);
         return new ColumnProjection<T>(definition, SeriesFor(definition, values, name), rows, ProjectionPrecision.Exact);
     }
@@ -81,8 +80,8 @@ public static class MeasuredColumn
 
     /// <summary>Converts selected decimal measurements to double. Retain the source for exact calculations.</summary>
     /// <remarks>The storage unit is unchanged. Rounding can collapse distinct decimals, so category codes are excluded.</remarks>
-    /// <exception cref="ArgumentException">The name is blank, the source count is outside the array length range,
-    /// or the selection length differs from the source count.</exception>
+    /// <exception cref="ArgumentException">The name is blank, the source has no definition, its count is outside the
+    /// array length range, or the selection length differs from the source count.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
     /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
     /// a missing row.</exception>
@@ -90,9 +89,7 @@ public static class MeasuredColumn
     public static ColumnProjection<double> ProjectDouble(IMeasuredValues<decimal> source, string name,
         MissingPolicy policy, bool[]? selection = null)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        var definition = source.Definition;
-        CheckColumn(definition, name);
+        var definition = CheckSource(source, name);
         if (definition.DomainKind != DomainKind.Numeric)
         {
             throw new NotSupportedException("Only numeric decimal domains support approximate projection.");
@@ -153,7 +150,6 @@ public static class MeasuredColumn
         }
 
         var values = new TResult[count];
-        var indices = new List<int>(count);
         var excluded = new List<ProjectionExclusion>();
         bool[]? present = policy == MissingPolicy.Preserve ? new bool[count] : null;
         // The array overloads supply values and presence separately. Report the caller's parameter.
@@ -161,6 +157,7 @@ public static class MeasuredColumn
         string valueParameter = fromArrays ? "values" : nameof(source);
         string missingParameter = fromArrays ? "present" : nameof(source);
         int missing = 0;
+        int retained = 0;
         for (int index = 0; index < count; index++)
         {
             if (selection is not null && !selection[index])
@@ -172,8 +169,8 @@ public static class MeasuredColumn
             if (source.TryGetValue(index, out var value))
             {
                 Validate(definition, value, index, valueParameter);
-                values[indices.Count] = convert(value);
-                if (present is not null) present[indices.Count] = true;
+                values[retained] = convert(value);
+                if (present is not null) present[retained] = true;
             }
             else
             {
@@ -197,25 +194,32 @@ public static class MeasuredColumn
                 }
             }
 
-            indices.Add(index);
+            retained++;
         }
 
         // A slice avoids a second full-size copy for a handful of omissions. Compact sparse
         // selections so the result does not retain a large, mostly unused backing array.
-        if (indices.Count <= count / 2)
+        if (retained <= count / 2)
         {
-            Array.Resize(ref values, indices.Count);
-            indices.TrimExcess();
+            Array.Resize(ref values, retained);
         }
 
-        if (present is not null) Array.Resize(ref present, indices.Count);
-        var rows = new ProjectionRows(indices, excluded, present, policy, missing);
-        return (values.AsMemory(0, indices.Count), rows);
+        if (present is not null) Array.Resize(ref present, retained);
+        var rows = new ProjectionRows(excluded, present, policy, missing);
+        return (values.AsMemory(0, retained), rows);
     }
 
-    private static void CheckColumn<T>(VariableDefinition<T> definition, string name) where T : notnull, IEquatable<T>
+    private static VariableDefinition<T> CheckSource<T>(IMeasuredValues<T> source, string name)
+        where T : notnull, IEquatable<T>
     {
-        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(source);
+        var definition = source.Definition ?? throw new ArgumentException("The source has no definition.", nameof(source));
+        CheckColumn<T>(name);
+        return definition;
+    }
+
+    private static void CheckColumn<T>(string name) where T : notnull, IEquatable<T>
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (!Series<T>.IsSupported || typeof(INaValue).IsAssignableFrom(typeof(T)))
         {

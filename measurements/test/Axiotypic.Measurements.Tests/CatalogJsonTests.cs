@@ -109,6 +109,7 @@ public class CatalogJsonTests
     [Theory]
     [InlineData("""{"format":1,"definitions":[],"batches":[]}""", "$.batches")]
     [InlineData("""{"format":1,"definitions":[],"format":1}""", "$.format")]
+    [InlineData("""{"format":1,"definitions":[],"\u0066ormat":1}""", "$.format")]
     [InlineData("""{"format":2,"definitions":[]}""", "$.format")]
     [InlineData("""{"format":1}""", "$.definitions")]
     [InlineData("""{"format":1,"definitions":[null]}""", "$.definitions[0]")]
@@ -125,6 +126,8 @@ public class CatalogJsonTests
     [InlineData("\"x\"", "\"\\uD800\"", "key")]
     [InlineData("\"revision\":1", "\"revision\":0", "revision")]
     [InlineData("ratio", "other", "scale")]
+    [InlineData("\"minimum\":0", "\"minimum\":2", "domain.maximum")]
+    [InlineData("\"key\":", "\"unit\":\"Cel\",\"quantityKind\":\"temperature\",\"key\":", "scale")]
     [InlineData("\"minimum\":0", "\"minimum\":0,\"minimum\":0", "domain.minimum")]
     [InlineData("\"key\":", "\"unit\":\"min\",\"key\":", "quantityKind")]
     [InlineData("\"key\":", "\"quantityKind\":\"duration\",\"key\":", "unit")]
@@ -134,6 +137,18 @@ public class CatalogJsonTests
     {
         var json = Envelope(Numeric.Replace(original, replacement, StringComparison.Ordinal));
         Assert.Equal("$.definitions[0]." + field, Assert.Throws<JsonException>(() => Read(json)).Path);
+    }
+
+    [Fact]
+    public void DuplicateCodesPointToTheOffendingCodebook()
+    {
+        const string duplicate = """
+            {"key":"y","revision":1,"scale":"ordinal","valueType":"decimal",
+            "domain":{"kind":"categorical","categories":[
+            {"key":"a","code":1,"label":"A"},{"key":"b","code":1.0,"label":"B"}]}}
+            """;
+        var error = Assert.Throws<JsonException>(() => Read(Envelope(Numeric + "," + duplicate)));
+        Assert.Equal("$.definitions[1].domain.categories", error.Path);
     }
 
     [Fact]

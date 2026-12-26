@@ -9,6 +9,9 @@ namespace Axiotypic.Measurements;
 public sealed class NumericDomain<T> : IValueDomain<T> where T : notnull, INumber<T>
 {
     /// <summary>Creates an inclusive interval. Equal endpoints define a singleton.</summary>
+    /// <remarks>For a reference type, supply immutable endpoints. The domain retains both references.</remarks>
+    /// <exception cref="ArgumentNullException">An endpoint is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An endpoint is not finite or the maximum is below the minimum.</exception>
     public NumericDomain(T minimum, T maximum)
     {
         ArgumentNullException.ThrowIfNull(minimum);

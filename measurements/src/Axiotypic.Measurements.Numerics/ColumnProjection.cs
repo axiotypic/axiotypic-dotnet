@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Runtime.InteropServices;
+using System.Collections;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Numerics;
 
@@ -42,7 +42,7 @@ public readonly record struct ProjectionExclusion(int SourceIndex, ExclusionReas
 /// <summary>Companion schema and row mapping for one projected variable.</summary>
 public abstract class ColumnProjection
 {
-    private readonly List<int> indices;
+    private readonly RowIndices indices;
 
     internal ColumnProjection(IVariableDefinition definition, ReadOnlySeries output, ProjectionRows rows,
         ProjectionPrecision precision)
@@ -52,9 +52,8 @@ public abstract class ColumnProjection
         Precision = precision;
         MissingPolicy = rows.Policy;
         MissingCount = rows.MissingCount;
-        indices = rows.Indices;
-        // The projection owns both lists and never changes them after construction.
-        SourceIndices = ReadOnlyListCollection.CreateUnsafe(indices);
+        indices = new RowIndices(output.Length, rows.Exclusions);
+        // Only this projection owns the list and it never changes after construction.
         Exclusions = ReadOnlyListCollection.CreateUnsafe(rows.Exclusions);
         if (rows.Present is not null)
         {
@@ -72,13 +71,13 @@ public abstract class ColumnProjection
     public ReadOnlySeries<bool>? Present { get; }
 
     /// <summary>Zero-based source row index for each output position, in source order.</summary>
-    public IReadOnlyList<int> SourceIndices { get; }
+    public IReadOnlyList<int> SourceIndices => indices;
 
     /// <summary>Excluded rows in source order, including rows outside the caller's selection.</summary>
     public IReadOnlyList<ProjectionExclusion> Exclusions { get; }
 
     /// <summary>Number of source rows before selection and omission.</summary>
-    public int SourceCount => SourceIndices.Count + Exclusions.Count;
+    public int SourceCount => indices.Count + Exclusions.Count;
 
     /// <summary>Number of missing results among selected rows, whether omitted or retained.</summary>
     public int MissingCount { get; }
@@ -89,8 +88,49 @@ public abstract class ColumnProjection
     /// <summary>The requested numeric representation.</summary>
     public ProjectionPrecision Precision { get; }
 
-    internal bool HasSameRowsAs(ColumnProjection other) => SourceCount == other.SourceCount &&
-        CollectionsMarshal.AsSpan(indices).SequenceEqual(CollectionsMarshal.AsSpan(other.indices));
+    internal bool HasSameRowsAs(ColumnProjection other) => SourceCount == other.SourceCount && indices.Match(other.indices);
+
+    private sealed class RowIndices : IReadOnlyList<int>
+    {
+        private readonly int[]? selected;
+
+        public RowIndices(int count, List<ProjectionExclusion> exclusions)
+        {
+            Count = count;
+            // Keeping a prefix, including all or none of the rows, leaves the indices unchanged.
+            if (exclusions.Count == 0 || exclusions[0].SourceIndex == count) return;
+
+            // Copy each retained run between consecutive exclusions in source order.
+            selected = new int[count];
+            int source = 0;
+            int retained = 0;
+            foreach (var exclusion in exclusions)
+            {
+                while (source < exclusion.SourceIndex) selected[retained++] = source++;
+                source++;
+            }
+
+            while (retained < count) selected[retained++] = source++;
+        }
+
+        public int Count { get; }
+
+        public int this[int index]
+        {
+            get
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(index);
+                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
+                return selected is null ? index : selected[index];
+            }
+        }
+
+        public bool Match(RowIndices other) => Count == other.Count && selected.AsSpan().SequenceEqual(other.selected);
+
+        public IEnumerator<int> GetEnumerator() => (selected ?? Enumerable.Range(0, Count)).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }
 
 /// <summary>A projected column whose type parameter describes its output values.</summary>
@@ -107,7 +147,7 @@ public class ColumnProjection<T> : ColumnProjection where T : notnull, IEquatabl
 public sealed class MeasuredColumn<T> : ColumnProjection<T> where T : notnull, IEquatable<T>
 {
     internal MeasuredColumn(VariableDefinition<T> definition, ReadOnlySeries<T> series)
-        : base(definition, series, ProjectionRows.Complete(series.Length), ProjectionPrecision.Exact) =>
+        : base(definition, series, new ProjectionRows([], null, MissingPolicy.Reject, 0), ProjectionPrecision.Exact) =>
         Definition = definition;
 
     /// <summary>The definition used to validate every value.</summary>
@@ -117,9 +157,5 @@ public sealed class MeasuredColumn<T> : ColumnProjection<T> where T : notnull, I
     public IReadOnlySeries<T> Series => Values;
 }
 
-internal sealed record ProjectionRows(List<int> Indices, List<ProjectionExclusion> Exclusions,
-    bool[]? Present, MissingPolicy Policy, int MissingCount)
-{
-    internal static ProjectionRows Complete(int length) =>
-        new([.. Enumerable.Range(0, length)], [], null, MissingPolicy.Reject, 0);
-}
+internal sealed record ProjectionRows(List<ProjectionExclusion> Exclusions, bool[]? Present,
+    MissingPolicy Policy, int MissingCount);

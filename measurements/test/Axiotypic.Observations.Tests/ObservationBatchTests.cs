@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using Axiotypic.Measurements;
 using Axiotypic.Values.Units;
 
@@ -61,6 +62,45 @@ public class ObservationBatchTests
         Assert.Equal(1, visits);
         Assert.Equal(2, failure.Index);
         Assert.Contains(failure.Report!.Differences, d => d.Path == "domain.categories[0].key");
+    }
+
+    [Fact]
+    public void ADisposalErrorCannotHideTheFirstInvalidRow()
+    {
+        var row = Observation.RecordStored(Item, Context, (byte)10);
+        var cleanup = new IOException("Cleanup failed.");
+        bool disposed = false;
+
+        void DisposeRows()
+        {
+            disposed = true;
+            throw cleanup;
+        }
+
+        var invalid = new TestRows([row, null!], DisposeRows);
+        var failure = Assert.Throws<ObservationBatchException>(() => ObservationBatch.Create(Item, invalid));
+        Assert.Equal(1, failure.Index);
+        Assert.True(disposed);
+        var valid = new TestRows([row], DisposeRows);
+        Assert.Same(cleanup, Assert.Throws<IOException>(() => ObservationBatch.Create(Item, valid)));
+    }
+
+    // A yield iterator would run its finally during the last MoveNext, before the caller invokes Dispose.
+    private sealed class TestRows(Observation<byte>[] rows, Action dispose) : IEnumerable<Observation<byte>>
+    {
+        public IEnumerator<Observation<byte>> GetEnumerator() => new Enumerator(rows, dispose);
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        private sealed class Enumerator(Observation<byte>[] items, Action onDispose) : IEnumerator<Observation<byte>>
+        {
+            private int index = -1;
+
+            public Observation<byte> Current => items[index];
+            object IEnumerator.Current => Current;
+            public bool MoveNext() => ++index < items.Length;
+            public void Reset() => throw new NotSupportedException();
+            public void Dispose() => onDispose();
+        }
     }
 
     [Fact]
