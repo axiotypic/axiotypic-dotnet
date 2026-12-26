@@ -15,10 +15,10 @@ Gauss–Legendre uses orders 16 and 8. The adaptive rule uses absolute and relat
 | Simpson, sine | 65 | 6.46e-8 | 885.3 ns | 15.54 ns | 0 B |
 | Gauss–Legendre, sine | 16 | — | 175.2 ns | 5.54 ns | 0 B |
 | Paired Gauss–Legendre, sine | 24 | 4.89e-15 | 273.5 ns | 2.30 ns | 0 B |
-| Gauss–Kronrod, sine | 15 | 2.22e-14 | 253.9 ns | 4.15 ns | 0 B |
-| Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 5,819.4 ns | 154.76 ns | 2,936 B |
-| Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 8,510.9 ns | 41.86 ns | 2,936 B |
-| Gauss–Kronrod, singular limit | 1,365 | 1.68e-13 | 26,307.3 ns | 1,146.61 ns | 16,464 B |
+| Gauss–Kronrod, sine | 15 | 2.22e-14 | 262.2 ns | 2.57 ns | 0 B |
+| Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 6,126.1 ns | 137.88 ns | 3,160 B |
+| Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 8,345.0 ns | 146.43 ns | 3,160 B |
+| Gauss–Kronrod, singular limit | 1,365 | 1.68e-13 | 25,212.1 ns | 285.99 ns | 17,760 B |
 
 Evaluation counts and estimates come from separate calls to the same benchmark methods. The actual absolute errors
 for the composite rules on sine were about 4.02e-4 and 6.45e-8. The Gaussian rules and the adaptive rule returned 2 to
