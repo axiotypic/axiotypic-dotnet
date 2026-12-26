@@ -12,11 +12,11 @@ public static class QuantityExtensions
     /// Formats <paramref name="quantity"/> using the current culture, converting the amount
     /// to the specified <paramref name="units"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException">The quantity or the requested units are null.</exception>
     public static string ToString<TAmount, TUnits>(this IQuantity<TAmount, TUnits> quantity, TUnits units)
         where TAmount : IEquatable<TAmount>, IComparable<TAmount>
         where TUnits : IUnitOfMeasure<TAmount>
     {
-        ArgumentNullException.ThrowIfNull(quantity);
         return quantity.ToString(null, units);
     }
 
@@ -24,17 +24,20 @@ public static class QuantityExtensions
     /// Formats <paramref name="quantity"/> using the specified <paramref name="format"/> and
     /// the current culture, converting the amount to the specified <paramref name="units"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException">The quantity or the requested units are null.</exception>
     public static string ToString<TAmount, TUnits>(this IQuantity<TAmount, TUnits> quantity, string? format, TUnits units)
         where TAmount : IEquatable<TAmount>, IComparable<TAmount>
         where TUnits : IUnitOfMeasure<TAmount>
     {
         ArgumentNullException.ThrowIfNull(quantity);
+        ArgumentNullException.ThrowIfNull(units);
         return quantity.ToString(format, CultureInfo.CurrentCulture, units);
     }
 
     /// <summary>
     /// Formats <paramref name="quantity"/> using the invariant culture and the quantity's own units.
     /// </summary>
+    /// <exception cref="ArgumentNullException">The quantity is null.</exception>
     public static string ToStringInvariant<TAmount, TUnits>(this IQuantity<TAmount, TUnits> quantity)
         where TAmount : IEquatable<TAmount>, IComparable<TAmount>
         where TUnits : IUnitOfMeasure<TAmount>
@@ -50,11 +53,13 @@ public static class QuantityExtensions
     /// Formats <paramref name="quantity"/> using the invariant culture, converting the amount
     /// to the specified <paramref name="units"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException">The quantity or the requested units are null.</exception>
     public static string ToStringInvariant<TAmount, TUnits>(this IQuantity<TAmount, TUnits> quantity, TUnits units)
         where TAmount : IEquatable<TAmount>, IComparable<TAmount>
         where TUnits : IUnitOfMeasure<TAmount>
     {
         ArgumentNullException.ThrowIfNull(quantity);
+        ArgumentNullException.ThrowIfNull(units);
         return quantity.ToString(null, CultureInfo.InvariantCulture, units);
     }
 }

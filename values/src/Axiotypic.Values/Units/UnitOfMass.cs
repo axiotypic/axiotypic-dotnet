@@ -50,12 +50,7 @@ public sealed class UnitOfMass : UnitOfMeasure<double>, IRepeatableHash64
     /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
     public static UnitOfMass Parse(string abbreviation)
     {
-        if (TryParse(abbreviation, out var unitOfMass))
-        {
-            return unitOfMass;
-        }
-
-        throw new ArgumentOutOfRangeException(nameof(abbreviation));
+        return Parse(abbreviation.AsSpan());
     }
 
     /// <summary>
@@ -78,13 +73,7 @@ public sealed class UnitOfMass : UnitOfMeasure<double>, IRepeatableHash64
     /// <returns><see langword="true"/> if a matching unit was found; otherwise, <see langword="false"/>.</returns>
     public static bool TryParse([NotNullWhen(true)] string? abbreviation, [NotNullWhen(true)] out UnitOfMass? unitOfMass)
     {
-        if (abbreviation is not null)
-        {
-            return TryParse(abbreviation.AsSpan(), out unitOfMass);
-        }
-
-        unitOfMass = null;
-        return false;
+        return TryParse(abbreviation.AsSpan(), out unitOfMass);
     }
 
     /// <summary>
