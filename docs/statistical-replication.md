@@ -167,8 +167,9 @@ the rounded table above for scientific reporting.
 
 Two shortcuts give detectable errors. Summing only positive bins gives 0.873434257 for the original probability. Taking
 the first grid point at or above the required cumulative probability gives 0.28125 for the replication lower endpoint.
-For posterior draws, use the library’s empirical `Probability` and `Quantile` methods. The half-bin rule applies only to
-the continuous numerical reference.
+For each cohort use `Probability` and `Quantile` on retained draws. Use the
+[product quantiles](#empirical-quantiles-for-the-change) for Δ. The half-bin correction and cubic interpolation apply
+only to the continuous grid reference.
 
 **Convergence.** Compare the main fixture to N = 512 with H = 12 and to N = 1,024 with H = 15. Across the two cohorts
 and Δ, the largest absolute changes from the main fixture were below 0.000054 for endpoints and 0.0000071 for positive
@@ -213,6 +214,9 @@ BoundAnalysis Bind(StudyData data, RunRequest request);
 void Save(Stream destination);
 static AnalysisPlan Load(Stream source);
 
+// Estimand
+Estimand AllowExtrapolation();
+
 // SampleRule
 static SampleRule RequireComplete(string keyColumn);
 SampleRule RequireBinomialGrid(
@@ -227,7 +231,12 @@ static RunRequest Replicate(RunRecord original, ulong seed, string evidence);
 static RunRequest Replay(RunRecord record);
 RunRequest WithExpectedGrid(BinomialGrid grid);
 
+// RunIssue
+IssueScope Scope { get; }  // Plan, Method or Comparison
+string? MethodId { get; }
+
 // PlanCheck
+IReadOnlyList<RunIssue> Issues { get; }
 void ThrowIfInvalid();
 
 // BoundAnalysis
@@ -239,7 +248,12 @@ AnalysisRun StartRun();
 void Record(MethodOutcome outcome);
 RunRecord Finish();
 
+// MethodOutcome
+MethodStatus Status { get; }
+IReadOnlyList<RunIssue> Issues { get; }
+
 // RunRecord
+bool MethodSucceeded(string methodId);
 void Save(Stream destination);
 static RunRecord Load(Stream source);
 ReportedEffect Effect(string methodId, string estimandId);
@@ -260,12 +274,20 @@ For randomized methods the shared envelope includes a versioned description of h
 settings before drawing and records what it used. A mismatch blocks the method. Section 5 defines the comparison and
 replay rules.
 
-`Check` returns all actionable issues in deterministic order without fitting. `ThrowIfInvalid` raises a validation
-exception containing the blocking issues. `Bind` independently checks the same immutable snapshot and refuses blocking
-errors. It returns a new specification and resolved estimands tied to that schema. A run is single-use. `Record` rejects
-duplicates, foreign binding IDs and unplanned methods. `Finish` freezes the outcome, marks any unattempted methods, and
-exposes a partial or failed status when appropriate. Canceled analyses have no fabricated estimates or partial NUTS
-draws.
+`Check` returns all issues in deterministic order without fitting. A blocking issue has a scope. `ThrowIfInvalid` throws
+only for plan errors. `Bind` repeats the checks on the same immutable snapshot, refuses plan errors and carries the
+other restrictions into the binding.
+
+| Scope | Effect of a blocking issue |
+| --- | --- |
+| `Plan` | Reject the shared binding before either fit. Examples include bad trial counts, a missing required group and an unsupported primary contrast. |
+| `Method` | Identify the method by `MethodId`. Its adapter returns `MethodStatus.Blocked` with the reason before calling the engine. Other methods can run. |
+| `Comparison` | Preserve individual fits. Withhold the affected comparison and record why. A study independence concern applies to both methods. |
+
+A run is single-use. `Record` rejects duplicate, foreign or unplanned outcomes and a successful result for a blocked
+method. Record blocked outcomes explicitly. `Finish` preserves reasons, distinguishes unattempted methods and returns
+`Partial` if only some methods succeeded. With no successes the run cannot report success. `MethodSucceeded` checks the
+named method in the saved record. A blocked method has no estimate or draws.
 
 ### Method adapters and results
 
@@ -274,10 +296,10 @@ Each adapter has a static `Plan` factory returning `MethodSpec`, and a static
 verifies the method kind and version, builds the model from the bound specification and resolves each declared estimand
 once. A second overload accepts a cancellation token. Neither adapter references the other assembly.
 
-`WaldLogit.Run` exposes the original `FitResult<BinomialFit>` where fitting was attempted. `BayesianLogit.Run` returns
-an optional `Posterior` and a `SamplingRecord`. The common outcome includes a binding ID, method ID, resolved controls,
-status, effects and issues. Keep exceptions for invalid calls and corrupted input. Convert expected failure states into
-named outcomes while retaining the engine’s diagnostic detail.
+`WaldLogit.Run` exposes the original `FitResult<BinomialFit>` where fitting was attempted. `BayesianLogit.Run` exposes
+the `SamplingRecord` if sampling started and the `Posterior` if it completed. Blocked and canceled runs produce no
+partial draws. Each outcome includes binding ID, method ID, status, issues and any resolved controls and effects.
+Reserve exceptions for invalid calls and corrupted input. Preserve engine diagnostics for attempted fits.
 
 A `ReportedEffect` includes quantity ID, scale, unit, point statistic, estimate and interval kind, level and bounds. Its
 method-specific detail holds either sampling SE, reference distribution, degrees of freedom and test target, or
@@ -310,9 +332,9 @@ validated mapping for scientific variables. A unit is an assertion about a measu
 transformation, its version and its parameters. Do not infer units from a column title.
 
 `RunRequest.Original(seed)` records the first fit. `RunRequest.Replicate(originalRecord, seed, evidence)` carries the
-original plan identity, recorded stream assignments and the investigator’s independence statement. It supplies no
-coefficients or posterior draws. `RunRequest.Replay(record)` restores the original grid, seeds and resolved choices.
-Prespecify the seed schedule or its derivation before examining outcomes.
+original plan identity, private observed-cell fingerprint, recorded streams and investigator’s independence statement.
+It supplies no coefficients or posterior draws. `RunRequest.Replay(record)` restores the original grid, seeds and
+resolved choices. Prespecify the seed schedule or its derivation before examining outcomes.
 
 **Separate completeness from coverage.** `RequireComplete("cell")` checks required values and unique, nonmissing row
 IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid.
@@ -363,6 +385,9 @@ var formula = Formula.Binomial("successes", "trials")
 var at12 = Profile.Empty.With("age", 12d);
 var effect = Estimand.LogOddsRatio("B-A-at-12",
     at12.With("group", "B"), at12.With("group", "A"));
+// The age-12 effect requires support in both groups by default.
+// A protocol allowing extrapolation would use effect.AllowExtrapolation()
+// before adding the effect to the plan.
 
 var plan = AnalysisPlan.Create("task-success-v1", formula)
     .WithUnit("age", "year")
@@ -401,16 +426,20 @@ var original = StudyData.FromFrame("original", "v1", frame)
     .WithUnit("age", "year");
 var check = plan.Check(original, request);
 foreach (var issue in check.Issues)
-    Console.WriteLine($"{issue.Code} {issue.Message}");
-check.ThrowIfInvalid();
+    Console.WriteLine($"{issue.Scope} {issue.MethodId} {issue.Code} {issue.Message}");
+check.ThrowIfInvalid(); // Only plan errors prevent binding.
 
 var bound = plan.Bind(original, request);
 var run = bound.StartRun();
 run.Record(WaldLogit.Run(bound, "wald"));
 var bayes = BayesianLogit.Run(bound, "nuts");
-run.Record(bayes);
+run.Record(bayes); // Record a blocked method without starting NUTS.
+if (bayes.Status == MethodStatus.Blocked)
+    foreach (var issue in bayes.Issues)
+        Console.WriteLine($"NUTS blocked by {issue.Code}");
 var record = run.Finish();
 
+// Keep the observed-cell fingerprint in the private run record.
 using (var file = File.Create("original.run.json"))
     record.Save(file);
 
@@ -430,10 +459,10 @@ to the run.
 
 ### F# — Load the plan and run the independent study
 
-The protocol for this cohort fixes ages 10, 12 and 14 and 20 trials per cell before loading responses. The frame
-supplies groups in order C, B, A. The reference group remains A, the center remains 10, and age 12 occurs in both
-cohorts. The request uses seed 9203. Replacing it with 4101 must raise `StreamOverlap` in this example, even with a
-different study ID.
+The protocol fixes ages 10, 12 and 14 and 20 trials per cell. The frame lists groups C, B, A. The reference group
+remains A, the center remains 10 and both cohorts include age 12. The F# consumer needs the private original record and
+plan to check for possible reuse. It does not need the original frame. With seed 9203 both methods may run. Try 4101 to
+see a partial run with `StreamOverlap` on NUTS and a valid Wald comparison.
 
 ```fsharp
 open System.IO
@@ -477,14 +506,17 @@ let data =
         .WithUnit("age", "year")
 let check = plan.Check(data, request)
 for issue in check.Issues do
-    printfn "%A %s" issue.Code issue.Message
+    printfn "%A %A %A %s" issue.Scope issue.MethodId issue.Code issue.Message
 
-check.ThrowIfInvalid()
+check.ThrowIfInvalid() // Method and comparison issues remain on the binding.
 let bound = plan.Bind(data, request)
 let run = bound.StartRun()
 run.Record(WaldLogit.Run(bound, "wald"))
 let bayes = BayesianLogit.Run(bound, "nuts")
 run.Record(bayes)
+if bayes.Status = MethodStatus.Blocked then
+    for issue in bayes.Issues do
+        printfn "NUTS blocked by %A" issue.Code
 let replication = run.Finish()
 
 let saveRecord () =
@@ -504,29 +536,31 @@ let change =
 printfn "%A" change
 ```
 
-The following optional comparison runs **after both fits**. Retaining the original posterior privately permits
-comparison of the independent posterior distributions. The F# program above needs only the plan and run record to fit
-and report the replication.
+The following optional step runs only for two successful Bayesian fits with saved draws. A partial run may still support
+the Wald comparison above. Test the saved method status before opening any posterior file. A stale file from an earlier
+run cannot supply a missing result.
 
 ```fsharp
 let loadDraws path =
     use file = File.OpenRead path
     ParameterDraws.Load<Posterior>(file)
 
-let posteriorChange =
-    BayesianComparison.Independent(
-        original, loadDraws "original.posterior",
-        replication, loadDraws "replication.posterior",
-        "nuts", "B-A-at-12")
-printfn "%A" posteriorChange
+if original.MethodSucceeded("nuts") && replication.MethodSucceeded("nuts")
+   && File.Exists("original.posterior") && File.Exists("replication.posterior") then
+    let posteriorChange =
+        BayesianComparison.Independent(
+            original, loadDraws "original.posterior",
+            replication, loadDraws "replication.posterior",
+            "nuts", "B-A-at-12")
+    printfn "%A" posteriorChange
+else
+    printfn "Posterior comparison unavailable. Check the records and saved draws."
 ```
 
-`BayesianComparison.Independent` repeats the stream check from the two saved run records, even when both fits were
-accepted separately. A failure leaves the study-specific summaries available. Both comparison methods return a typed
-outcome with estimates, interval definition, warnings or a reason the comparison is unavailable. An unavailable
-posterior must not trigger an automatic approximation from two rounded interval endpoints. The code above assumes the
-two posterior files exist for this optional step. The implementation tests must run the reverse direction as well, with
-F# as producer and C# as consumer.
+`BayesianComparison.Independent` verifies the draw identities and stream assignments again after reload. Both comparison
+methods check study independence and return a typed outcome with estimates, interval definition and warnings or a reason
+the comparison is unavailable. Never reconstruct a missing posterior from two rounded endpoints. Test the reverse
+direction with F# as producer and C# as consumer.
 
 ## 5. Validation and inference contracts
 
@@ -541,13 +575,15 @@ replace a missing value with a new estimate.
 | --- | --- | --- |
 | Study ID or data revision changes | Require a new study identity and evidence for independence | Reject |
 | Missing, repeated or extra pair, or wrong trials per pair | Reject against the new cohort’s declared grid | Require the original grid and its digest |
-| NUTS stream overlap or unverifiable stream history | Require disjoint verified streams for an independent run | Require the recorded streams for exact replay |
+| Overlapping or unverifiable NUTS streams | Block NUTS only. Keep a valid Wald comparison available. | Require the recorded NUTS streams for exact sampling replay. |
 | Order changes but keyed rows align | Rebind and record the order | Reject unless restored to the saved order |
 | New units or category keys | Require an approved conversion or a new plan revision | Reject |
 | Different learned center or divisor | Allow only under the stated policy and report the change to the implied prior | Require the recorded values |
-| Missing required group, estimand outside support or rank loss | Report separately. Refuse an unsupported planned effect unless extrapolation was explicitly allowed | Require the same validation outcome |
+| Missing required group or contrast outside the design row space | Reject the binding even with permission to extrapolate. | Require the same checks. |
+| Rank loss with an estimable contrast | Enforce each method’s rank requirements. | Require the recorded rank policy and result. |
+| Estimable profile outside the observed range | Require explicit permission on the planned estimand and report the extrapolation. | Require the recorded policy and support. |
 | Changed method, prior, target, direction or level | Record as an amendment or sensitivity run and withhold unqualified comparison | Reject |
-| Same declared data under a new ID | Flag suspected reuse and require investigation before an independent comparison | Check dataset identity and private fingerprint |
+| Same observed cells under new local IDs or row order | Flag `SuspectedReuse` and hold both independent comparisons for investigation. | Require the original ordered data and study identity. |
 
 Check the declared grid against the input before applying exclusions. In this complete-cell example every row must be
 retained. Report `ExpectedGridRequired`, `MissingCell`, `DuplicateCell`, `UnexpectedCell` or `TrialCountMismatch` as
@@ -558,9 +594,31 @@ models. A different analysis sample requires explicit labeling. Preserve step or
 before filtering from one centered afterwards.
 
 Use structured issues such as `UnitMismatch`, `UnexpectedLevel`, `RowAlignmentUnknown`, `PriorScaleChanged` and
-`EstimandUnsupported`. Each includes severity, component path, expected value, observed value when safe, and remedy.
-Separate invalid plans, data incompatibility, model fitting failures and unreliable inference. Never turn missing
-diagnostics into zero.
+`EstimandUnsupported`. Each includes scope, severity, component path, expected value, observed value when safe, and
+remedy. Never turn missing diagnostics into zero.
+
+### Estimability and extrapolation
+
+Validate required groups first. Resolve the contrast through the bound profiles and test whether it lies in the design
+row space using the declared rank tolerance. In this workflow a missing required group or a primary contrast that fails
+this test blocks the plan. A proper prior can supply information about a missing slope, but it cannot establish that the
+data identify the contrast. Check each method’s rank requirements separately. For example, the declared `FitBinomial`
+path requires full rank even if a particular contrast survives rank loss.
+
+Only then check the age range within each group used in the contrast. By default each age must lie within its group’s
+observed range, including endpoints. `AllowExtrapolation()` returns a new estimand with that range restriction relaxed.
+Save the flag in the plan and report the affected profiles, observed ranges and decision. The flag never overrides
+required groups, estimability or method restrictions.
+
+| Complete A/B/C grid | Rank | B minus A at age 12 | Binding decision |
+| --- | ---: | --- | --- |
+| Age 10 only | 3 | The slope difference is unidentified. | `EstimandUnsupported` with either policy. |
+| Ages 8 and 10 | 6 | Estimable, outside both ranges. | Refuse by default. Permit with the flag and report extrapolation. |
+| Ages 8, 10 and 12 | 6 | Estimable, at the upper endpoint. | Permit under the default policy. |
+
+Use each case’s own expected grid. In the rank-3 case all three age columns vanish and `L = [0, 0, 1, 0, 2, 0]` still
+needs the age-by-B coefficient. In the tests check the original profile contrast with
+[`DesignRank.IsEstimable`][estimable] before inspecting any fit result.
 
 ### Frequentist methods
 
@@ -627,13 +685,19 @@ Record the algorithm version and initialization separately. [NutsSampler][nutssa
 operation `BayesianFit` (1), run zero and children 0 through chains − 1. Study IDs, different data, worker counts and
 custom starts do not create fresh streams.
 
-**Check the intersection twice.** `Check` and `Bind` compare resolved assignments with the parent record before
-independent sampling. `BayesianComparison.Independent` verifies recorded assignments and the matching posterior metadata
-again after reload. An identical scheme, seed, operation and run with any common child gives `StreamOverlap`. Four
-chains versus two can therefore overlap. Missing, inconsistent or incomparable stream metadata gives
-`StreamIdentityUnknown`. For either failure, block the independent operation and withhold independent MCSE. Preserve
-individual fits and allow valid deterministic comparisons. Require an explicit fresh assignment or verifiable
-provenance. Never silently change a seed.
+**Check the intersection twice.** Before an independent fit, `Check` and `Bind` compare resolved assignments with the
+parent record. The same scheme, seed, operation and run with any common child gives `StreamOverlap`. Four chains versus
+two can overlap. Missing, inconsistent or incomparable metadata gives `StreamIdentityUnknown`. Never silently change a
+seed.
+
+Both issues block only the affected randomized method. `BayesianLogit.Run` returns `Blocked` with the issue before
+initialization or sampling. Record zero sampler calls, no posterior and no Bayesian estimate. With a successful Wald
+fit, `Finish` returns `Partial`. Where study independence and Wald diagnostics hold, `FrequentistComparison.Independent`
+still returns the change and interval.
+
+After reload, `BayesianComparison.Independent` verifies both recorded assignments and posterior metadata even for
+separately successful runs. If this check fails, preserve the individual estimates and withhold the independent Bayesian
+comparison and its Monte Carlo error. Require verified history or a new run with disjoint assignments.
 
 **Handle other run purposes explicitly.** Exact replay requires the original streams. A sensitivity run may
 intentionally use common random numbers if the coupling is recorded and uncertainty calculations account for it. Exact
@@ -643,11 +707,11 @@ still needs separate evidence.
 
 ## 6. What a replication report means
 
-**Check compatibility before arithmetic.** Compare question ID and full definition, unit, target population, contrast
-direction and scale, adjustment terms, transformations, priors, inference methods and eligibility rules. List approved
-differences. Require the replication record to reference the original and both to pass the relevant diagnostics policy.
-If normal inference is unavailable, return both individual estimates and explain why the difference interval was
-withheld.
+**Check compatibility before arithmetic.** Compare question ID and definition, unit, target population, direction,
+scale, adjustment terms, transformations, eligibility rules and the relevant method settings, including priors. List
+approved differences. Require the replication record to reference the original. Check both outcomes and diagnostics for
+the requested method. A partial run can qualify. An unresolved study independence concern blocks both independent
+comparisons. Preserve each available estimate and explain any withheld interval.
 
 **Independent Wald estimates.** For the example, subtract the original estimate from the replication estimate. The
 variance is the sum of the two estimated variances. Use the standard normal critical value at the requested level. With
@@ -655,15 +719,37 @@ overlapping samples the covariance term is essential. Require an explicit joint 
 Small-sample, clustered and bootstrap comparisons need their own reference distribution. Never subtract confidence
 interval endpoints.
 
-**Independent Bayesian estimates.** Verify that the retained θ draws belong to the recorded runs. Compute the empirical
-distribution of replication minus original under the product of their two posteriors. Use all cross-pairs conceptually,
-never a pairing justified solely by matching draw indices. A sorted cumulative-weight search gives the probability of a
-difference below a specified value without materializing every pair. Invert that CDF for quantiles. In the release
-tests, repeat the full calculation with fresh, disjoint pairs of fits as described in the
+**Independent Bayesian estimates.** Verify that the retained θ draws belong to the recorded runs. Use the product of the
+two independent posteriors. Matching draw indices across studies does not create a pair. In release tests, repeat the
+calculation with fresh, disjoint fits as described in the
 [repeated-fit check](statistical-replication-plan.md#test-only-monte-carlo-error-estimates). For single-run uncertainty,
-independently resample chains or contiguous batches within each study only after disjoint streams are verified. Preserve
-the chain structure and recompute the product distribution for each resample. The effective sample size remains limited
-by the two original simulations. Defer weighted particles until their dependence and lineage are supported.
+independently resample chains or contiguous batches within each study after verifying disjoint streams. Recompute the
+product distribution for every resample. The two original simulations limit the effective sample size.
+
+### Empirical quantiles for the change
+
+For ordinary unweighted draws, use every replication draw minus every original draw, including duplicates. Let `d`
+denote these differences in ascending order, with `N = nOriginal × nReplication`. The phase 0 reference and phase 3
+adapter use the same [linear interpolation as ordinary draws][linear-quantile]. For probability `p` in [0, 1], use
+zero-based positions.
+
+```text
+h = (N − 1) p
+i = floor(h)
+j = min(i + 1, N − 1)
+Q(p) = d[i] + (h − i) (d[j] − d[i])
+Pr(Δ > 0) = 1 − count(d ≤ 0) / N
+```
+
+A sorted search can select both adjacent order statistics without storing all pairs. Count ties with their full
+multiplicity and use a wide integer for the product count. A single inverse step CDF selects only one order statistic.
+Defer weighted draws until the dependence and quantile rules for them are defined.
+
+**Acceptance case.** Original draws `[0, 2]` and replication draws `[0, 10]` give `[−2, 0, 8, 10]`. The 95% equal-tailed
+interval is `[−1.85, 9.85]`. Exactly two differences are positive, so `Pr(Δ > 0) = 0.5`. The zero contributes to the
+denominator only. The grid correction in section 2 never applies to these draws.
+
+### Interpreting a comparison
 
 **Prespecified interpretation.** Report uncertainty in each estimate and in Δ. If a meaningful difference margin m has
 been justified, support a planned two one-sided equivalence test at α = 0.05 using a 90% confidence interval for Δ, or
@@ -691,7 +777,7 @@ artifacts. Existing files remain usable without either sidecar. An old fit with 
 | Artifact | Minimum contents | Default handling |
 | --- | --- | --- |
 | `study.plan.json` | Format and version, study question, allowed inputs, eligibility, formula, transform policies, estimands, inference methods and reporting rules | Shareable after review |
-| `study.run.json` | Plan digest, purpose, study and revision, parents, expected grid and digest, observed counts and discrepancies, transforms, stream assignments and verification, settings, outcomes, diagnostics, deviations and artifact digests | Private by default |
+| `study.run.json` | Plan digest, purpose, study and revision, parents, expected grid and digest, private observed-cell fingerprint and version, ordered row digest, observed counts and discrepancies, transforms, stream assignments and verification, settings, outcomes, diagnostics, deviations and artifact digests | Private by default |
 | Fit or posterior | Existing estimates, schema, posterior draws, supported diagnostics and optional likelihoods | Explicit save with current `TrainingData` classification |
 | Restricted attachments | Source snapshots or controlled-access references, row maps, group assignments, custom starts and any sensitive calibration values | Separate access controls |
 | Publication export | Redacted summaries, methods, protocol and registry links, data access conditions, source and environment references, limitations | Preview before release. Never auto-publish |
@@ -721,13 +807,29 @@ input names, treatment reference, units, fitted model and methods live elsewhere
   SDK and runtime, OS, CPU architecture, numerical backend, JIT or AOT, worker settings and the dependency lockfile
   reference. Capture values once per run. Machine paths and user names add privacy risk and little scientific value.
 
-- **Identity.** Compute separate digests for canonical plan bytes, original input bytes when available, typed analysis
-  rows in order, and the realized design including denominators, offsets and group codes. Canonicalize the expected grid
-  in group and age order including each trial count. Preserve the actual row order separately. For private grids retain
-  the full definition in a restricted attachment and verify its digest before replay. Use a distinct scoring-target
-  digest that excludes predictors. Associate the named θ draws with a canonical quantity digest before finalizing the
-  run. File digests may be added in a later bundle inventory. Verify actual data and draws against their recorded
-  identities before replay or comparison.
+- **Identity.** Retain separate digests for canonical plan bytes, original input bytes when available, the realized
+  design including denominators, offsets and group codes, and the scoring target without predictors. Associate the named
+  θ draws with a canonical quantity digest before finalizing the run. Verify actual data and draws against their
+  recorded identities before replay or comparison. For private grids, retain the definition in a restricted attachment.
+
+- **Coverage.** Fingerprint the declared grid in group and age order, including trials per cell. Different cohorts can
+  share a design. Validate the grid independently of the observations.
+
+- **Replay.** Fingerprint the typed analysis rows in input order including their row keys. Exact replay still requires
+  the original order and identities even when a reordered copy has the same observed cells.
+
+- **Reuse.** For the complete grouped binomial study, save a separate versioned fingerprint in each private run record.
+  After validating cells and units, encode each observed `(group, age, trials, successes)` tuple with the same typed
+  representation in both languages. Sort by ordinal group label and then numeric age in years. Include every tuple.
+  Exclude row order, local cell IDs, study ID and revision. Use the same rule across studies and keep this digest out of
+  publication exports.
+
+- **Investigation.** During replication, `Check` and `Bind` compare the new fingerprint with the one in the parent
+  record. Recheck the two records before independent comparison. A match raises `SuspectedReuse` even after a reversal
+  and fresh IDs. Preserve the fits and withhold both independent comparisons pending a documented investigation.
+  Identical aggregate counts can occur by chance. A mismatch cannot establish independence. If a fingerprint is missing
+  or incompatible, report the check as unavailable and require separate evidence. Exact replay uses the ordered
+  fingerprint.
 
 - **Privacy.** Raw identifiers, custom initial positions, small-group statistics, rare categories, fingerprints and
   pointwise likelihoods can reveal information. Keep sensitive digests in the private record. Public exports should
@@ -788,16 +890,19 @@ imports and the corresponding `frame` construction block from section 4. Omit al
 calls. Reference the Numerics, Modeling, Regression and Bayesian projects from the same source revision. Run each
 language with both frames, passing `false` for the original and `true` for the replication.
 
-The helpers check the expected cells against the actual rows before fitting. Both take the same prespecified seed pair.
-In this fixture the two NUTS runs have the same generator scheme, operation, run index and chain range, so distinct
-seeds suffice. Verify the recorded `Posterior.Seed` values against that schedule before comparing separately produced
-files. An externally supplied result needs the full stream checks in section 5. Treat same-seed C# and F# runs of one
-cohort as replay checks.
+These helpers cover the two fixed frames. They check coverage and the profile contrast before fitting. The private run
+record, reuse check and independent comparison belong to the proposed layer in sections 3–7. Use the other grids from
+section 5 as separate binding tests with their own expected cells.
 
-The functions throw on invalid fixture data or failed fits. A production adapter would record validation issues, the
-full `FitResult` and sampling warnings. The code requests 95% intervals explicitly and reports the fraction of retained
-draws above zero. Count posterior draws using a strict inequality. Reserve the grid correction in section 2 for the
-continuous numerical reference.
+Pass the current cohort’s seed. For replication, also pass the verified original seed or use `null` in C# and `None` in
+F# for unknown history. In these fixtures the scheme, operation, run and chain range are fixed. Verify the recorded
+`Posterior.Seed` values against the schedule. For other settings compare full stream assignments. A language replay of a
+cohort keeps that cohort’s seed.
+
+Invalid data and failed fits throw in these short examples. A stream problem returns the Wald estimate and a reason
+without calling the sampler. Run the replication with 9203 and parent 4101 for both estimates. Repeat with 4101 or an
+unknown parent seed to exercise each blocked case. Each listing ends with the four-difference check from section 6.
+These tiny arrays are independent of the sampled data.
 
 ### C# — Shared core calculation
 
@@ -831,14 +936,11 @@ static void CheckFixture(IReadOnlyDataFrame data, bool replication)
         throw new InvalidDataException("Missing cell");
 }
 
-static (MarginalEstimate Wald, ElementSummary Summary, Posterior Draws)
+static (MarginalEstimate Wald, Posterior? Draws, string? BlockReason)
     Analyze(IReadOnlyDataFrame data, bool replication,
-        ulong originalSeed, ulong replicationSeed)
+        ulong seed, ulong? parentSeed)
 {
     CheckFixture(data, replication);
-    if (originalSeed == replicationSeed)
-        throw new ArgumentException("The study streams overlap");
-    var seed = replication ? replicationSeed : originalSeed;
 
     var x = Formula.Continuous<double>("age", Center.At(10));
     var g = Formula.Categorical<string>("group",
@@ -851,10 +953,20 @@ static (MarginalEstimate Wald, ElementSummary Summary, Posterior Draws)
     profiles.Add(Series.Create(new[] { "B", "A" }, name: "group"));
     var rows = spec.Design.Schema.Transform(profiles);
     var delta = Contrast.Difference(rows, 0, 1, "B-A-at-12");
+    var rank = DesignRank.Find(spec.Design);
+    if (!rank.IsEstimable(delta))
+        throw new InvalidDataException("The data cannot estimate this contrast");
+    if (rank.Rank != spec.Design.ColumnCount)
+        throw new InvalidDataException("This fit requires full rank");
 
     var fit = GeneralizedLinearModel.FitBinomial(spec, 50, 1e-9)
         .GetFitOrThrow();
     var wald = fit.Estimate(delta)[0];
+
+    if (replication && parentSeed is null)
+        return (wald, null, "StreamIdentityUnknown");
+    if (replication && seed == parentSeed)
+        return (wald, null, "StreamOverlap");
 
     var model = new Model();
     var beta = model.Coefficients("beta", spec.Design.Schema,
@@ -863,16 +975,37 @@ static (MarginalEstimate Wald, ElementSummary Summary, Posterior Draws)
     model.Deterministic("theta", delta.Evaluate(beta));
     var draws = model.Sample(new NutsOptions(seed)
         { Chains = 4, Warmup = 1000, Draws = 2000 });
-    return (wald, draws["theta"].Summary(level: 0.95), draws);
+    return (wald, draws, null);
 }
 
 // With the original C# frame from section 4
-var result = Analyze(frame, false, 4101UL, 9203UL);
+var result = Analyze(frame, false, 4101UL, null);
 Console.WriteLine(result.Wald.GetConfidenceInterval(0.95));
-Console.WriteLine(result.Summary);
-Console.WriteLine(result.Draws["theta"].Probability(t => t > 0));
-Console.WriteLine(result.Draws.Seed);
-Console.WriteLine(result.Draws.Divergences);
+if (result.Draws is { } posterior)
+{
+    Console.WriteLine(posterior["theta"].Summary(level: 0.95));
+    Console.WriteLine(posterior["theta"].Probability(t => t > 0));
+    Console.WriteLine(posterior.Seed);
+    Console.WriteLine(posterior.Divergences);
+}
+else
+{
+    Console.WriteLine(result.BlockReason);
+}
+
+// Check the product of two small samples separately from the fit.
+double[] first = [0, 2], second = [0, 10];
+var differences = new double[first.Length * second.Length];
+int index = 0;
+foreach (double r in second)
+    foreach (double o in first)
+        differences[index++] = r - o;
+
+ReadOnlySpan<double> sample = differences;
+Console.WriteLine(SpanPrimitives.Quantile<double>(sample, 0.025));
+Console.WriteLine(SpanPrimitives.Quantile<double>(sample, 0.975));
+double positive = Array.FindAll(differences, x => x > 0).Length;
+Console.WriteLine(positive / differences.Length);
 ```
 
 ### F# — Same calculation on the independent cohort
@@ -904,11 +1037,8 @@ let checkFixture (data: IReadOnlyDataFrame) replication =
     if pending.Count <> 0 then failwith "Missing cell"
 
 let analyze (data: IReadOnlyDataFrame) replication
-            (originalSeed: uint64) (replicationSeed: uint64) =
+            (seed: uint64) (parentSeed: uint64 option) =
     checkFixture data replication
-    if originalSeed = replicationSeed then
-        invalidArg "replicationSeed" "The study streams overlap"
-    let seed = if replication then replicationSeed else originalSeed
 
     let x = Formula.Continuous<float>("age", Center.At(10.))
     let g =
@@ -924,29 +1054,53 @@ let analyze (data: IReadOnlyDataFrame) replication
     profiles.Add(Series.Create([| "B"; "A" |], name = "group"))
     let rows = spec.Design.Schema.Transform(profiles)
     let delta = Contrast.Difference(rows, 0, 1, "B-A-at-12")
+    let rank = DesignRank.Find(spec.Design)
+    if not (rank.IsEstimable(delta)) then
+        failwith "The data cannot estimate this contrast"
+    if rank.Rank <> spec.Design.ColumnCount then
+        failwith "This fit requires full rank"
 
     let fit =
         GeneralizedLinearModel.FitBinomial(spec, 50, 1e-9)
             .GetFitOrThrow()
     let wald = fit.Estimate(delta)[0]
 
-    let model = Model()
-    let beta =
-        model.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
-    model.Observe("successes", spec, beta)
-    model.Deterministic("theta", delta.Evaluate(beta)) |> ignore
-    let draws =
-        model.Sample(NutsOptions(seed, Chains = 4,
-            Warmup = 1000, Draws = 2000))
-    wald, draws["theta"].Summary(level = 0.95), draws
+    let sampling =
+        match replication, parentSeed with
+        | true, None -> Error "StreamIdentityUnknown"
+        | true, Some first when first = seed -> Error "StreamOverlap"
+        | _ ->
+            let model = Model()
+            let beta =
+                model.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
+            model.Observe("successes", spec, beta)
+            model.Deterministic("theta", delta.Evaluate(beta)) |> ignore
+            let draws =
+                model.Sample(NutsOptions(seed, Chains = 4,
+                    Warmup = 1000, Draws = 2000))
+            Ok draws
+    wald, sampling
 
 // With the independent F# frame from section 4
-let wald, summary, draws = analyze frame true 4101UL 9203UL
+let wald, sampling = analyze frame true 9203UL (Some 4101UL)
 printfn "%A" (wald.GetConfidenceInterval(0.95))
-printfn "%A" summary
-printfn "Pr(theta > 0) %f" (draws["theta"].Probability(fun t -> t > 0.))
-printfn "Seed %A" draws.Seed
-printfn "Divergences %d" draws.Divergences
+match sampling with
+| Error reason -> printfn "%s" reason
+| Ok draws ->
+    printfn "%A" (draws["theta"].Summary(level = 0.95))
+    printfn "Pr(theta > 0) %f" (draws["theta"].Probability(fun t -> t > 0.))
+    printfn "Seed %A" draws.Seed
+    printfn "Divergences %d" draws.Divergences
+
+// Check the same product of ordinary draws.
+let differences =
+    [| for r in [| 0.; 10. |] do
+           for o in [| 0.; 2. |] do
+               yield r - o |]
+let quantile (p: float) =
+    SpanPrimitives.Quantile<float>(System.ReadOnlySpan<float>(differences), p)
+let positive = differences |> Array.filter (fun x -> x > 0.) |> Array.length
+printfn "%f %f %f" (quantile 0.025) (quantile 0.975) (float positive / float differences.Length)
 ```
 
 A real analysis must also inspect chain diagnostics, effective sample sizes, Monte Carlo errors, depth hits and
@@ -956,6 +1110,10 @@ project’s [F# graph example][f-graph-example], [logistic analysis][logistic-an
 targets above were calculated independently. Compile and execute the examples against the pinned .NET source as the
 first validation step.
 
+[estimable]:
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Numerics.Regression/DesignRank.cs#L150-L163
+[linear-quantile]:
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Numerics/SpanPrimitives.Quantiles.cs#L223-L234
 [regressionformula]:
   https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Modeling/Formula.cs#L233-L251
 [rank-tests]:
