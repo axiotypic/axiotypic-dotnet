@@ -1,1 +1,7 @@
 #nullable enable
+static Axiotypic.Learning.Splits.FromAssignments(System.Collections.Generic.IReadOnlyList<int>! assignments) -> Axiotypic.Learning.KFoldSplit!
+static Axiotypic.Learning.Splits.GroupHoldout<T>(double share, System.Collections.Generic.IReadOnlyList<T>! groups) -> Axiotypic.Learning.KFoldSplit!
+static Axiotypic.Learning.Splits.GroupKFold<T>(int folds, System.Collections.Generic.IReadOnlyList<T>! groups, bool shuffle = true) -> Axiotypic.Learning.KFoldSplit!
+static Axiotypic.Learning.Splits.Holdout(double share) -> Axiotypic.Learning.KFoldSplit!
+static Axiotypic.Learning.Splits.StratifiedHoldout<T>(double share, System.Collections.Generic.IReadOnlyList<T>! classes) -> Axiotypic.Learning.KFoldSplit!
+static Axiotypic.Learning.Splits.StratifiedKFold<T>(int folds, System.Collections.Generic.IReadOnlyList<T>! classes, bool shuffle = true) -> Axiotypic.Learning.KFoldSplit!

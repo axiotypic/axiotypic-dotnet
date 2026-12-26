@@ -141,6 +141,46 @@ exception, or that of the first such fold if several fail. A failure takes prece
 is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped. Other
 metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
 
+### Choose the rows to hold out
+
+`KFold` can train on one visit of a child and test on another. The score then says little about children that the model
+has not seen. Pass a label for each row to keep the rows of each child together.
+
+```csharp
+string[] children = ["Ann", "Ann", "Ben", "Ben", "Cat", "Cat"];
+var visits = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6 }, [6, 1]);
+double[] scores = [2, 4, 5, 4, 5, 9];
+
+var byChild = Validation.CrossValidate(plan, visits, scores, Splits.GroupKFold(3, children));
+double error = byChild.PooledScore; // 1.735
+```
+
+```fsharp
+let children = [| "Ann"; "Ann"; "Ben"; "Ben"; "Cat"; "Cat" |]
+let visits = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+let scores = [| 2.; 4.; 5.; 4.; 5.; 9. |]
+
+let byChild = Validation.CrossValidate(plan, visits, scores, Splits.GroupKFold(3, children))
+let error = byChild.PooledScore // 1.735
+```
+
+| Split | What it holds out |
+| --- | --- |
+| `KFold(folds)` | Every row once, in folds of about the same size. |
+| `GroupKFold(folds, groups)` | Every row once. Rows with the same label are in the same fold. The largest groups are given out first, each to the fold with the fewest rows. |
+| `StratifiedKFold(folds, classes)` | Every row once. The rows of each class are spread evenly, so that every fold has its share of a rare outcome. |
+| `Holdout(share)` | One share of the rows, such as 0.2, chosen at random. The model is fitted once. |
+| `GroupHoldout(share, groups)` | Whole groups that together have about that share of the rows. |
+| `StratifiedHoldout(share, classes)` | That share of the rows of each class. |
+| `FromAssignments(assignments)` | The rows that you choose. Give each row the number of its fold, or -1 to use it only for training. |
+
+A label can be a string, a number or any other value that implements `IEquatable<T>`. A series works too. If it has
+declared categories, their equality rules decide which labels match. A missing label is an error, and so is a class with
+fewer rows than folds, or fewer groups than folds. No split takes groups and classes together.
+
+Pass `report.FoldAssignments` to `Splits.FromAssignments` to give another plan the same folds. Rows that no fold holds
+out have the assignment -1 and the prediction `NaN`, and no score includes them.
+
 ## Save and load a pipeline
 
 Save a fitted pipeline to predict in another program or on another day.

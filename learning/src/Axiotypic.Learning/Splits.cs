@@ -5,7 +5,17 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
-/// <summary>Creates reusable plans for partitioning observations.</summary>
+/// <summary>Creates reusable plans for dividing rows into those that train a model and those that test it.</summary>
+/// <remarks>
+/// <para>
+/// Every random choice uses the seed of the run, so the same <see cref="FitOptions.Seed"/> gives the same split again.
+/// </para>
+/// <para>
+/// A label can be a string, a number or any other value that implements <see cref="IEquatable{T}"/>. Two rows belong
+/// together if their labels are equal. The labels of a series with declared categories are compared by the rules of its
+/// category set, and a category without rows is ignored. A split does not keep the labels, so you can change them later.
+/// </para>
+/// </remarks>
 public static class Splits
 {
     /// <summary>
@@ -15,46 +25,181 @@ public static class Splits
     public static KFoldSplit KFold(int folds, bool shuffle = true)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(folds, 2);
-        return new(folds, shuffle);
-    }
-}
-
-/// <summary>A specification for holding out every row exactly once.</summary>
-public sealed class KFoldSplit
-{
-    internal KFoldSplit(int folds, bool shuffle)
-    {
-        Folds = folds;
-        Shuffle = shuffle;
+        return new(folds, shuffle, null, (rows, random) => FoldAssignment.KFold(folds, rows, random));
     }
 
-    /// <summary>Gets the number of folds.</summary>
-    public int Folds { get; }
-
-    /// <summary>Gets whether to shuffle the row indices before assigning the folds.</summary>
-    public bool Shuffle { get; }
-
-    internal int HeldOutCount(int rows, int fold) => rows / Folds + (fold < rows % Folds ? 1 : 0);
-
-    internal int[] Assignments(int rows, ulong seed)
+    /// <summary>Divides the rows into at least two folds and keeps all rows with the same label in one fold.</summary>
+    /// <remarks>
+    /// The largest groups are given out first, each to the fold that has the fewest rows. Folds can differ in size if the
+    /// groups do. Shuffling decides between groups of the same size. Without it, they go in the order in which they first
+    /// appear.
+    /// </remarks>
+    /// <param name="folds">The number of folds.</param>
+    /// <param name="groups">The label of the group of each row, such as a person or a clinic.</param>
+    /// <param name="shuffle">Whether to shuffle the groups with the run seed.</param>
+    /// <exception cref="ArgumentException">There are fewer groups than folds, or a label is missing.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are fewer than two folds.</exception>
+    public static KFoldSplit GroupKFold<T>(int folds, IReadOnlyList<T> groups, bool shuffle = true)
+        where T : notnull, IEquatable<T>
     {
-        var indices = Enumerable.Range(0, rows).ToArray();
-        if (Shuffle)
+        ArgumentOutOfRangeException.ThrowIfLessThan(folds, 2);
+        var labels = RowLabels.Create(groups, nameof(groups));
+        if (labels.Sizes.Length < folds)
         {
-            PhiloxStreams.Create(seed, RandomStreamOperation.LearningSplit).Shuffle<int>(indices.AsSpan());
+            throw new ArgumentException($"{folds} folds need at least {folds} groups, but the rows have "
+                + $"{labels.Sizes.Length}.", nameof(groups));
         }
 
-        var assignments = new int[rows];
-        var offset = 0;
-        for (var fold = 0; fold < Folds; fold++)
+        return new(folds, shuffle, groups.Count, (_, random) => FoldAssignment.GroupKFold(folds, labels, random));
+    }
+
+    /// <summary>Divides the rows into at least two folds and spreads the rows of each class evenly over them.</summary>
+    /// <remarks>
+    /// For each class, the numbers of rows in any two folds differ by at most one. So do the sizes of the folds. Without
+    /// shuffling, the rows of a class are dealt to the folds in turn.
+    /// </remarks>
+    /// <param name="folds">The number of folds.</param>
+    /// <param name="classes">The label of the class of each row, such as whether an outcome happened.</param>
+    /// <param name="shuffle">Whether to shuffle the rows of each class with the run seed.</param>
+    /// <exception cref="ArgumentException">A class has fewer rows than there are folds, or a label is missing. The message
+    /// contains the label of the class.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are fewer than two folds.</exception>
+    public static KFoldSplit StratifiedKFold<T>(int folds, IReadOnlyList<T> classes, bool shuffle = true)
+        where T : notnull, IEquatable<T>
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(folds, 2);
+        var labels = RowLabels.Create(classes, nameof(classes));
+        if (labels.FindSmallerThan(folds) is { } small)
         {
-            var end = offset + HeldOutCount(rows, fold);
-            while (offset < end)
+            throw new ArgumentException($"{folds} folds need at least {folds} rows of each class, but class "
+                + $"'{MessageText.Describe(classes[small.Row])}' has {small.Size}.", nameof(classes));
+        }
+
+        return new(folds, shuffle, classes.Count, (_, random) => FoldAssignment.StratifiedKFold(folds, labels, random));
+    }
+
+    /// <summary>Holds out one share of the rows, chosen at random, and trains once on the rest.</summary>
+    /// <remarks>
+    /// The number of rows is rounded to the nearest, with halves rounded up. At least one row is held out, and at least one
+    /// is left to train on.
+    /// </remarks>
+    /// <param name="share">The share of the rows to hold out, between 0 and 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The share is not between 0 and 1.</exception>
+    public static KFoldSplit Holdout(double share)
+    {
+        CheckShare(share);
+        return new(1, true, null, (rows, random) => FoldAssignment.Holdout(share, rows, random));
+    }
+
+    /// <summary>Holds out whole groups with about one share of the rows, and trains once on the rest.</summary>
+    /// <remarks>
+    /// Takes the groups in random order and holds out each one that brings the number of rows nearer to the share. If every
+    /// group is too large for that, it holds out one of the smallest. At least one group is left to train on.
+    /// </remarks>
+    /// <param name="share">The share of the rows to hold out, between 0 and 1.</param>
+    /// <param name="groups">The label of the group of each row, such as a person or a clinic.</param>
+    /// <exception cref="ArgumentException">There are fewer than two groups, or a label is missing.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The share is not between 0 and 1.</exception>
+    public static KFoldSplit GroupHoldout<T>(double share, IReadOnlyList<T> groups) where T : notnull, IEquatable<T>
+    {
+        CheckShare(share);
+        var labels = RowLabels.Create(groups, nameof(groups));
+        if (labels.Sizes.Length < 2)
+        {
+            throw new ArgumentException("A holdout needs at least two groups, but the rows have one.", nameof(groups));
+        }
+
+        return new(1, true, groups.Count, (_, random) => FoldAssignment.GroupHoldout(share, labels, random));
+    }
+
+    /// <summary>Holds out one share of the rows of each class, chosen at random, and trains once on the rest.</summary>
+    /// <remarks>
+    /// The number of rows is rounded for each class, to the nearest and with halves rounded up. At least one row of each
+    /// class is held out, and at least one is left to train on. With many small classes, the total can therefore differ
+    /// from the share.
+    /// </remarks>
+    /// <param name="share">The share of each class to hold out, between 0 and 1.</param>
+    /// <param name="classes">The label of the class of each row, such as whether an outcome happened.</param>
+    /// <exception cref="ArgumentException">A class has only one row, or a label is missing. The message contains the label
+    /// of the class.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The share is not between 0 and 1.</exception>
+    public static KFoldSplit StratifiedHoldout<T>(double share, IReadOnlyList<T> classes)
+        where T : notnull, IEquatable<T>
+    {
+        CheckShare(share);
+        var labels = RowLabels.Create(classes, nameof(classes));
+        if (labels.FindSmallerThan(2) is { } small)
+        {
+            throw new ArgumentException("A holdout needs at least two rows of each class, but class "
+                + $"'{MessageText.Describe(classes[small.Row])}' has one.", nameof(classes));
+        }
+
+        return new(1, true, classes.Count, (_, random) => FoldAssignment.StratifiedHoldout(share, labels, random));
+    }
+
+    /// <summary>
+    /// Uses your own folds, such as the <see cref="CrossValidationResult.FoldAssignments"/> of an earlier run.
+    /// </summary>
+    /// <param name="assignments">
+    /// The zero-based number of the fold that holds out each row, or -1 for a row that is only trained on. The numbers are
+    /// copied.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// There are no rows, a number is below -1, no row has one of the numbers from 0 to the highest, or one fold holds out
+    /// every row.
+    /// </exception>
+    public static KFoldSplit FromAssignments(IReadOnlyList<int> assignments)
+    {
+        ArgumentNullException.ThrowIfNull(assignments);
+        int[] copy = [.. assignments];
+        var folds = CountFolds(copy);
+        return new(folds, false, copy.Length, (_, _) => [.. copy]);
+    }
+
+    private static int CountFolds(int[] assignments)
+    {
+        var folds = 0;
+        for (var row = 0; row < assignments.Length; row++)
+        {
+            var fold = assignments[row];
+            if (fold < FoldAssignment.NotHeldOut)
             {
-                assignments[indices[offset++]] = fold;
+                throw new ArgumentException($"Row {row} has fold {fold}. Number the folds from 0, and use -1 for a row that "
+                    + "is only trained on.", nameof(assignments));
             }
+
+            // A number of at least the number of rows leaves a gap below it. This stops before allocating space for it.
+            if (fold >= assignments.Length)
+            {
+                throw new ArgumentException($"Row {row} has fold {fold}, but {assignments.Length} rows cannot fill that many "
+                    + "folds.", nameof(assignments));
+            }
+
+            folds = Math.Max(folds, fold + 1);
         }
 
-        return assignments;
+        if (folds == 0)
+        {
+            throw new ArgumentException("No row is held out.", nameof(assignments));
+        }
+
+        var sizes = FoldAssignment.CountHeldOut(assignments, folds);
+        var empty = Array.IndexOf(sizes, 0);
+        if (empty >= 0)
+        {
+            throw new ArgumentException($"No row has fold {empty}, but a row has fold {folds - 1}.", nameof(assignments));
+        }
+
+        return sizes[0] < assignments.Length
+            ? folds : throw new ArgumentException("Fold 0 holds out every row, so none is left to train on.", nameof(assignments));
+    }
+
+    private static void CheckShare(double share)
+    {
+        // The comparison is false for NaN.
+        if (!(share is > 0 and < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(share), share, "The share must be between 0 and 1.");
+        }
     }
 }

@@ -38,7 +38,8 @@ public static class Validation
 
     /// <summary>Runs K-fold cross-validation, scoring each fold and the complete set of predictions.</summary>
     /// <remarks>
-    /// Each fit receives only training rows, in source order. With multiple workers the plan and metric
+    /// Each fit receives only training rows, in source order. A split such as a holdout can leave rows that no fold holds
+    /// out. They have no prediction and no part in any score. With multiple workers the plan and metric
     /// must support concurrent calls. Each fit uses one worker. A failed fold aborts the run with its own
     /// exception. If several folds fail, the exception comes from the first of them in fold order,
     /// whatever the number of workers. A failure takes precedence over a cancellation. If the run is canceled as
@@ -60,14 +61,22 @@ public static class Validation
 
         var run = FitOptions.Resolve(options);
         var (rows, columns) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets);
-        if (split.Folds > rows)
+        if (split.RowCount is { } expected && expected != rows)
         {
-            throw new ArgumentException("Each fold needs at least one held-out observation.", nameof(split));
+            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}.", nameof(split));
+        }
+
+        if (rows < Math.Max(split.Folds, 2))
+        {
+            throw new ArgumentException("Each fold needs at least one row to hold out and one to train on, but the data have "
+                + $"{rows}.", nameof(split));
         }
 
         var seed = run.Seed!.Value;
-        var assignments = split.Assignments(rows, seed);
+        var assignments = split.Assign(rows, seed);
+        var heldOutCounts = FoldAssignment.CountHeldOut(assignments, split.Folds);
         var predictions = new double[rows];
+        Array.Fill(predictions, double.NaN);
         var scores = new double[split.Folds];
         var fitOptions = run with { MaxDegreeOfParallelism = 1 };
         if (run.MaxDegreeOfParallelism == 1)
@@ -112,14 +121,18 @@ public static class Validation
 
         // Reduce in source order after all disjoint writes have completed.
         cancellationToken.ThrowIfCancellationRequested();
-        var pooled = metric(targets, predictions);
+        var pooled = heldOutCounts.Sum() == rows
+            ? metric(targets, predictions) : metric(SelectHeldOut(targets), SelectHeldOut(predictions));
         cancellationToken.ThrowIfCancellationRequested();
         return new(seed, assignments, predictions, scores, pooled);
+
+        double[] SelectHeldOut(double[] values) =>
+            [.. values.Where((_, row) => assignments[row] != FoldAssignment.NotHeldOut)];
 
         void EvaluateFold(int fold)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var testCount = split.HeldOutCount(rows, fold);
+            var testCount = heldOutCounts[fold];
             var trainCount = rows - testCount;
             var trainFeatures = new double[checked(trainCount * columns)];
             var trainTargets = new double[trainCount];
