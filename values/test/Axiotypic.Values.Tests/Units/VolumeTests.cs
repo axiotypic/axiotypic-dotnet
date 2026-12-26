@@ -41,6 +41,7 @@ public class VolumeTests
     [InlineData("L")]
     [InlineData(" L")]
     [InlineData("2.5L")]
+    [InlineData("2.5\0 L")]
     [InlineData("2.5 ML")]
     [InlineData("2.5 kg")]
     [InlineData("two L")]
@@ -285,6 +286,15 @@ public class VolumeTests
     }
 
     [Fact]
+    public void ConvertValueTo_keeps_the_amount_when_only_the_unit_name_changes()
+    {
+        // Multiplying by 1,000 and then dividing would round this amount up by one bit.
+        var volume = Volume.Milliliter(0.0021);
+        Assert.Equal(volume.Amount, volume.ConvertValueTo(UnitOfVolume.CubicCentimeter));
+        Assert.Equal("0.0021 cm³", volume.ToStringInvariant(UnitOfVolume.CubicCentimeter));
+    }
+
+    [Fact]
     public void ConvertValueTo_default_volume_throws_invalid_operation_exception()
     {
         var v = default(Volume);
@@ -354,6 +364,7 @@ public class VolumeTests
         var v = default(Volume);
         Assert.Equal(string.Empty, v.ToString());
         Assert.Equal(string.Empty, v.ToString(null, null));
+        Assert.Equal(string.Empty, v.ToStringInvariant());
         Assert.Equal(0, v.CompareTo(default));
         Assert.NotEqual(v, Volume.Liter(0));
     }

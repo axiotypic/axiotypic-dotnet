@@ -9,6 +9,37 @@ namespace Axiotypic.Values;
 
 internal static class UriPathHelper
 {
+    public static TPath Create<TPath>(AsciiString path)
+        where TPath : struct, IValue<TPath, AsciiString>
+    {
+        return TPath.TryFromValue(path, out var result)
+            ? result
+            : throw new ArgumentOutOfRangeException(nameof(path), $"Invalid {typeof(TPath).Name} path.");
+    }
+
+    public static AsciiString ParseAscii(string path, int maxLength)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (path.Length <= maxLength)
+        {
+            return AsciiString.Parse(path, null);
+        }
+
+        // Preserve the format error for non-ASCII text even when the path is also too long.
+        if (!System.Text.Ascii.IsValid(path))
+        {
+            throw new FormatException("Invalid ASCII path.");
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(path));
+    }
+
+    public static ReadOnlyMemory<T> CheckLength<T>(ReadOnlyMemory<T> path, int maxLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(path.Length, maxLength, nameof(path));
+        return path;
+    }
+
     public static bool TryParseSanitized<TPath>(ReadOnlySpan<char> text, out TPath value)
         where TPath : struct, ISpanSerializable<TPath>
     {

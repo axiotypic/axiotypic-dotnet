@@ -30,7 +30,7 @@ public class LikePatternTests
     [InlineData("[[]a*", "[abcde")]
     [InlineData(@"a\[abc\]", "a[abc]")]
     [InlineData(@"a\[\[\]\]", "a[[]]")]
-    [InlineData("a[[]]", "a[]")] // The outer brackets mean the inner are treated as literals
+    [InlineData("a[[]]", "a[]")] // The set matches '[' and the last ']' is literal.
     [InlineData(@"\\a", @"\a")]
     [InlineData(@"\*", "*")]
     [InlineData(@"\?", "?")]
@@ -62,8 +62,8 @@ public class LikePatternTests
     [InlineData("a[[]", "abc[")]
     [InlineData("[[]a*", "a[abcde")]
     [InlineData(@"a\[abc\]", "aa")]
-    [InlineData("a*?b", "ab")] // `?` requires exactly 1 character, this pattern requires 2 'b's
-    [InlineData("a*?", "a")] // `?` requires exactly 1 character, this pattern requires 1 more character
+    [InlineData("a*?b", "ab")] // '?' needs a character between 'a' and 'b'.
+    [InlineData("a*?", "a")]
     [InlineData("a?", "a")]
     [InlineData("[a-z]", "A")]
     [InlineData("[0-9]", "a")]

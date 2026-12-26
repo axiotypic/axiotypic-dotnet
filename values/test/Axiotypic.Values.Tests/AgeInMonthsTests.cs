@@ -71,6 +71,14 @@ public class AgeInMonthsTests
     }
 
     [Fact]
+    public void Parse_rejects_null_characters_in_either_part()
+    {
+        Assert.False(AgeInMonths.TryParse("1\0:2", out _));
+        Assert.False(AgeInMonths.TryParse("1:2\0", out _));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AgeInMonths>("\"1:2\\u0000\""));
+    }
+
+    [Fact]
     public void Arithmetic_rejects_overflow_and_allows_canceling_components()
     {
         _ = Assert.Throws<OverflowException>(() => new AgeInMonths(int.MaxValue, 0));

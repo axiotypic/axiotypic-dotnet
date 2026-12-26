@@ -109,6 +109,14 @@ public class UnitCatalogTests
         Assert.Throws<NotSupportedException>(() => UnitCatalog.Default.Resolve(QuantityKind.Mass, code));
     }
 
+    [Fact]
+    public void UnsupportedCodesAreNotCopiedIntoErrorMessages()
+    {
+        var code = UnitCode.Parse("unexpected-input");
+        var error = Assert.Throws<NotSupportedException>(() => UnitCatalog.Default.Resolve(QuantityKind.Length, code));
+        Assert.DoesNotContain(code.Text, error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("1")]
     [InlineData("kg")]

@@ -49,8 +49,10 @@ public sealed class UnitOfVolume : UnitOfMeasure<double>, IRepeatableHash64
 
     /// <summary>
     /// Parses the name of a unit of volume, such as "liter" or "cubic meter", or a symbol, such as "L", "mL", "cm³", "cc" or
-    /// "m3". Case is ignored in a name but not in a symbol, except that the liter can be "L" or "l".
+    /// "m3". Names ignore case. Symbols are case-sensitive except that "L" can also be "l", including after a prefix.
     /// </summary>
+    /// <exception cref="ArgumentNullException">The input is null.</exception>
+    /// <exception cref="ArgumentException">The input is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized unit.</exception>
     public static UnitOfVolume Parse(string nameOrAbbreviation)
     {
