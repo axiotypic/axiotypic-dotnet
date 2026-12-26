@@ -117,7 +117,7 @@ public sealed partial class CholeskyFactorization
     public static CholeskyFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
-        return FactorInPlace(DenseMatrix.Copy(matrix, order, order), order, out _)
+        return FactorInPlace(DenseMatrix.Copy(matrix, order, order), order, requireSymmetry: false)
             ?? throw NotPositiveDefiniteError();
     }
 
@@ -139,7 +139,7 @@ public sealed partial class CholeskyFactorization
         where T : struct, INumberBase<T>
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
-        return FactorInPlace(DenseMatrix.CopyTriangle(matrix, order, triangle), order, out _)
+        return FactorInPlace(DenseMatrix.CopyTriangle(matrix, order, triangle), order, requireSymmetry: false)
             ?? throw NotPositiveDefiniteError();
     }
 
@@ -162,8 +162,8 @@ public sealed partial class CholeskyFactorization
         [NotNullWhen(true)] out CholeskyFactorization? factorization) where T : struct, INumberBase<T>
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
-        factorization = FactorInPlace(DenseMatrix.Copy(matrix, order, order), order, out var isSymmetric);
-        return isSymmetric ? factorization is not null : throw NotSymmetricError();
+        factorization = FactorInPlace(DenseMatrix.Copy(matrix, order, order), order, requireSymmetry: true);
+        return factorization is not null;
     }
 
     /// <summary>
@@ -187,13 +187,13 @@ public sealed partial class CholeskyFactorization
         [NotNullWhen(true)] out CholeskyFactorization? factorization) where T : struct, INumberBase<T>
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
-        factorization = FactorInPlace(DenseMatrix.CopyTriangle(matrix, order, triangle), order, out _);
+        factorization = FactorInPlace(DenseMatrix.CopyTriangle(matrix, order, triangle), order, requireSymmetry: false);
         return factorization is not null;
     }
 
-    // Replaces a symmetric matrix with its factor, and keeps it. If a row shows that the matrix is not positive definite,
-    // returns null, and says whether the whole matrix is symmetric. If a row up to that one is not symmetric, throws.
-    private static CholeskyFactorization? FactorInPlace(double[] factor, int order, out bool isSymmetric)
+    // Replaces a symmetric matrix with its factor, and keeps it. Returns null if a row shows that the matrix is not
+    // positive definite. Throws if a row up to that one is not symmetric, or any row if symmetry is required.
+    private static CholeskyFactorization? FactorInPlace(double[] factor, int order, bool requireSymmetry)
     {
         var norm = ConditionEstimate.Norm(factor, order);
         var inBlocks = order >= MinBlockedOrder && Vector.IsHardwareAccelerated;
@@ -202,7 +202,12 @@ public sealed partial class CholeskyFactorization
         var first = inBlocks ? 0 : FactorRows(factor, order, 0, 0, order, checkSymmetry: true, MinUnscaledDiagonal);
 
         // Each entry of L is written with its mirror image, so this finds a difference in the rows that remain.
-        isSymmetric = first == order || IsSymmetric(factor, order);
+        var isSymmetric = first == order || IsSymmetric(factor, order);
+        if (requireSymmetry && !isSymmetric)
+        {
+            throw NotSymmetricError();
+        }
+
         if (first == NotPositiveDefinite
             || (first < order && !TryFactorRest(factor, order, first, inBlocks, isSymmetric)))
         {

@@ -16,7 +16,7 @@ public sealed class CholeskyTryCreateTests
 
     // The last scale is below the diagonal entries that the factorization takes without scales.
     public static MatrixTheoryData<int, int, double> Pivots => new([71, 100], [0, 1, 27, 28, 70],
-        [1, Math.ScaleB(1, -1000)]);
+        [1, Math.ScaleB(1, -1020)]);
 
     // The matrix is A = n I + 1, so each pivot is above n. It is symmetric, with whole numbers.
     private static double[] CreateMatrix(int order, double scale = 1) =>
@@ -39,9 +39,13 @@ public sealed class CholeskyTryCreateTests
 
     private static void AssertInvalid(string message, double[] matrix, int order)
     {
+        // An error leaves the caller's variable as it was.
+        var existing = CholeskyFactorization.Create(View([1], 1));
+        var factor = existing;
         var exception = Assert.Throws<NumericsArgumentException>(nameof(matrix),
-            () => CholeskyFactorization.TryCreate(View(matrix, order), out _));
+            () => CholeskyFactorization.TryCreate(View(matrix, order), out factor));
         Assert.StartsWith(message, exception.Message, StringComparison.Ordinal);
+        Assert.Same(existing, factor);
     }
 
     [Theory]
@@ -122,6 +126,13 @@ public sealed class CholeskyTryCreateTests
             Assert.False(CholeskyFactorization.TryCreate(View(matrix, order), Triangle.Lower, out _));
         }
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void ASmallMatrixThatIsNotSymmetricIsAnError(double diagonal) =>
+        AssertInvalid("The matrix must be symmetric.", [diagonal, 0, 1, 1], 2);
 
     [Theory]
     [InlineData(double.NaN)]
