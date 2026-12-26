@@ -91,12 +91,14 @@ public sealed partial class UpdateModel
         where T : struct, INumberBase<T> =>
         _graph.Observe(name, likelihood, observed);
 
-    /// <summary>Adds new beta-binomial counts.</summary>
-    public void Observe(string name, BetaBinomial likelihood, BinomialResponse counts) =>
+    /// <summary>Adds new counts of successes in known trials.</summary>
+    /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
+    public void Observe(string name, SuccessDistribution likelihood, BinomialResponse counts) =>
         _graph.Observe(name, likelihood, counts);
 
-    /// <summary>Adds new binomial counts whose probability is any expression.</summary>
-    public void Observe(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
+    /// <summary>Adds new counts with no known upper limit.</summary>
+    /// <exception cref="ArgumentException">A count is missing.</exception>
+    public void Observe(string name, CountDistribution likelihood, PoissonResponse counts) =>
         _graph.Observe(name, likelihood, counts);
 
     /// <summary>Adds a batch of regression rows, with optional deviations on the linear predictor.</summary>
@@ -122,13 +124,12 @@ public sealed partial class UpdateModel
     /// <summary>Declares future responses with any continuous distribution, without adding evidence.</summary>
     public void Outcome(string name, RealDistribution distribution, int count) => _graph.Outcome(name, distribution, count);
 
-    /// <summary>Declares future beta-binomial counts without adding evidence.</summary>
-    public void Outcome(string name, BetaBinomial distribution, ReadOnlySpan<int> trials) =>
+    /// <summary>Declares future counts of successes in known trials, without adding evidence.</summary>
+    public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
         _graph.Outcome(name, distribution, trials);
 
-    /// <summary>Declares future binomial counts without adding evidence.</summary>
-    public void Outcome(string name, BinomialLikelihood distribution, ReadOnlySpan<int> trials) =>
-        _graph.Outcome(name, distribution, trials);
+    /// <summary>Declares future counts with no known upper limit, without adding evidence.</summary>
+    public void Outcome(string name, CountDistribution distribution, int count) => _graph.Outcome(name, distribution, count);
 
     /// <summary>Declares future regression rows with the same schema and offset rules as the training data.</summary>
     public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,

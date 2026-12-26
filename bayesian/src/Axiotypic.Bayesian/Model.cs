@@ -299,7 +299,7 @@ public sealed partial class Model
         likelihood.CheckObserved(data.Data!, nameof(observed));
         var terms = likelihood.ObservedTerms(data);
         Reserve(name);
-        _outcomes.Add(new(name, observed.Length, likelihood.Mean, null, Distribution: likelihood));
+        _outcomes.Add(new(name, observed.Length, likelihood.Mean, Distribution: likelihood));
         _observations.Add(new(name, likelihood.Name, LikelihoodKind.Density, terms, data.Data!, null, Likelihood: likelihood));
         AddFactor(Functions.Sum(terms));
     }
@@ -314,33 +314,44 @@ public sealed partial class Model
         where T : struct, INumberBase<T> =>
         Observe(name, likelihood, NumericValues.ToDoubles(observed, nameof(observed)));
 
-    /// <summary>Copies counts and adds their independent beta-binomial log likelihoods, with every constant.</summary>
+    /// <summary>Copies counts of successes and adds their independent log likelihoods, with every constant.</summary>
     /// <remarks>
-    /// One count is one observation whatever its number of trials. The same <paramref name="counts"/> in a binomial
-    /// regression give a model that <see cref="ModelComparison"/> can compare with this one.
+    /// One count is one observation whatever its number of trials. The same <paramref name="counts"/> with another
+    /// distribution, or in a binomial regression, give a model that <see cref="ModelComparison"/> can compare with this
+    /// one. A <see cref="BinomialLikelihood"/> of the logit of a logistic regression gives the same density as the overload
+    /// that takes a <see cref="RegressionSpec"/>.
     /// </remarks>
-    public void Observe(string name, BetaBinomial likelihood, BinomialResponse counts)
+    /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
+    public void Observe(string name, SuccessDistribution likelihood, BinomialResponse counts)
     {
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
         likelihood.Validate(_owner, counts.Count, nameof(likelihood));
         CheckComplete(counts);
-        var outcome = OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray());
-        AddCounts(likelihood, likelihood.LogTerms(counts), counts, outcome);
+        AddSuccesses(name, likelihood, counts);
     }
 
-    /// <summary>Copies counts and adds their independent binomial log likelihoods, with every constant.</summary>
+    /// <summary>
+    /// Copies counts with no known upper limit and adds their independent log likelihoods, with every constant.
+    /// </summary>
     /// <remarks>
-    /// With the logit of a logistic regression this gives the same density as the overload that takes a
-    /// <see cref="RegressionSpec"/>. One count is one observation whatever its number of trials.
+    /// The same <paramref name="counts"/> with another distribution, or in a Poisson regression, give a model that
+    /// <see cref="ModelComparison"/> can compare with this one. A <see cref="PoissonLikelihood"/> of the log mean of a
+    /// Poisson regression gives the same density as the overload that takes a <see cref="RegressionSpec"/>.
     /// </remarks>
-    public void Observe(string name, BinomialLikelihood likelihood, BinomialResponse counts)
+    /// <exception cref="ArgumentException">A count is missing.</exception>
+    public void Observe(string name, CountDistribution likelihood, PoissonResponse counts)
     {
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
         likelihood.Validate(_owner, counts.Count, nameof(likelihood));
-        CheckComplete(counts);
-        AddBinomial(name, likelihood, counts);
+        var missing = counts.Missing.IndexOf(true);
+        if (missing >= 0)
+        {
+            throw new ArgumentException($"Missing count at row {missing}.", nameof(counts));
+        }
+
+        AddCounts(name, likelihood, counts);
     }
 
     private static void CheckComplete(BinomialResponse counts)
@@ -354,16 +365,24 @@ public sealed partial class Model
         }
     }
 
-    private void AddBinomial(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
-        AddCounts(likelihood, likelihood.LogTerms(counts), counts,
-            OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray()));
-
-    private void AddCounts(CountDistribution likelihood, Expr terms, BinomialResponse counts, OutcomeSpec outcome)
+    private void AddSuccesses(string name, SuccessDistribution likelihood, BinomialResponse counts)
     {
-        Reserve(outcome.Name);
-        var hits = Array.ConvertAll(counts.Successes.ToArray(), x => (double)x);
-        _outcomes.Add(outcome);
-        _observations.Add(new(outcome.Name, likelihood.Name, LikelihoodKind.Probability, terms, hits, outcome.Trials));
+        var terms = likelihood.LogTerms(counts);
+        SuccessOutcome(name, likelihood, counts.Trials, useDrawStream: false);
+        AddProbabilities(name, likelihood.Name, terms, counts.Successes, counts.Trials.ToArray());
+    }
+
+    private void AddCounts(string name, CountDistribution likelihood, PoissonResponse counts)
+    {
+        var terms = likelihood.LogTerms(counts);
+        CountOutcome(name, likelihood, counts.Count, useDrawStream: false);
+        AddProbabilities(name, likelihood.Name, terms, counts.Counts, null);
+    }
+
+    private void AddProbabilities(string name, string distribution, Expr terms, ReadOnlySpan<int> counts, int[]? trials)
+    {
+        var data = Array.ConvertAll(counts.ToArray(), x => (double)x);
+        _observations.Add(new(name, distribution, LikelihoodKind.Probability, terms, data, trials));
         AddFactor(Functions.Sum(terms));
     }
 
@@ -380,23 +399,11 @@ public sealed partial class Model
         var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
         if (spec.Response is PoissonResponse events)
         {
-            var y = new double[events.Count];
-            var factorials = new double[events.Count];
-            for (var i = 0; i < events.Count; i++)
-            {
-                y[i] = events.Counts[i];
-                factorials[i] = events.LogFactorial(i);
-            }
-
-            var terms = Expr.Constant(y) * eta - Functions.Exp(eta) - Expr.Constant(factorials);
-            Reserve(name);
-            _outcomes.Add(new(name, events.Count, Functions.Exp(eta), null));
-            _observations.Add(new(name, "Poisson", LikelihoodKind.Probability, terms, y, null));
-            AddFactor(Functions.Sum(terms));
+            AddCounts(name, PoissonLikelihood.FromLog(eta), events);
             return;
         }
 
-        AddBinomial(name, BinomialLikelihood.FromLogit(eta), (BinomialResponse)spec.Response);
+        AddSuccesses(name, BinomialLikelihood.FromLogit(eta), (BinomialResponse)spec.Response);
     }
 
     /// <summary>Adds the likelihood of a regression, with every constant.</summary>

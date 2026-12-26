@@ -26,7 +26,7 @@ let model =
         let! deviation = parameterOn "deviation" (Dimension("group", trials.Length)) (Normal(0., 1.))
         let! rate = deterministic "rate" (Functions.Logistic(average + spread * deviation))
         let counts = Response.Binomial(ReadOnlySpan<int> successes, ReadOnlySpan<int> trials)
-        do! observeBinomial "successes" (BinomialLikelihood.FromProbability rate) counts
+        do! observeSuccesses "successes" (BinomialLikelihood.FromProbability rate) counts
     }
     |> build
 
