@@ -67,7 +67,7 @@ public class Set<T> : ISet<T>
     /// </summary>
     /// <remarks>
     /// The new set uses the default comparer. An argument whose declared type implements <see cref="ISet{T}"/> selects
-    /// the constructor that wraps it instead.
+    /// the overload that wraps the set or copies a <see cref="ReadOnlyValueSet{T}"/> with its comparer.
     /// </remarks>
     public Set(IEnumerable<T> set)
     {
@@ -126,42 +126,36 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
-        ArgumentNullException.ThrowIfNull(other);
         return _inner.IsProperSubsetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
-        ArgumentNullException.ThrowIfNull(other);
         return _inner.IsProperSupersetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
-        ArgumentNullException.ThrowIfNull(other);
         return _inner.IsSubsetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
-        ArgumentNullException.ThrowIfNull(other);
         return _inner.IsSupersetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool Overlaps(IEnumerable<T> other)
     {
-        ArgumentNullException.ThrowIfNull(other);
-        return _inner.Overlaps(other);
+        return _inner.Overlaps(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool SetEquals(IEnumerable<T> other)
     {
-        ArgumentNullException.ThrowIfNull(other);
         return _inner.SetEquals(BackingSet.UnwrapFor(_inner, other));
     }
 
@@ -222,7 +216,7 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public void UnionWith(IEnumerable<T> other)
     {
-        _inner.UnionWith(other);
+        _inner.UnionWith(BackingSet.ForUnion(_inner, other));
     }
 
     void ICollection<T>.Add(T item)

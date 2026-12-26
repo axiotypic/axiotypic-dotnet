@@ -253,10 +253,10 @@ public class ReadOnlyValueCollection<T>
         ((IList)_items).CopyTo(array, index);
     }
 
-    private static ReadOnlyValueCollection<T> Copy(ICollection<T> collection)
+    private static ReadOnlyValueCollection<T> Copy(IEnumerable<T> collection)
     {
         ArgumentNullException.ThrowIfNull(collection);
-        return collection.Count == 0 ? Empty : new(collection);
+        return collection is ICollection<T> { Count: 0 } ? Empty : new(collection);
     }
 
 #pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
@@ -306,7 +306,7 @@ public class ReadOnlyValueCollection<T>
     /// </summary>
     public static explicit operator ReadOnlyValueCollection<T>(HashSet<T> collection)
     {
-        return Copy(collection);
+        return Copy(BackingSet.Unwrap(collection));
     }
 #pragma warning restore CA2225
 
