@@ -75,11 +75,19 @@ public static partial class Validation
 
         double[] FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
         {
-            var model = plan.Fit(features.SelectRows(trainRows), trainTargets, fitOptions, cancellationToken);
+            var model = plan.Fit(SelectRows(trainRows), trainTargets, fitOptions, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var estimates = new double[testRows.Length];
-            model.PredictInto(features.SelectRows(testRows), estimates);
+            model.PredictInto(SelectRows(testRows), estimates);
             return estimates;
+        }
+
+        SparseMatrix<double> SelectRows(int[] selected)
+        {
+            // Selecting many rows takes time and does not check the token. PredictInto cannot check it either.
+            var matrix = features.SelectRows(selected);
+            cancellationToken.ThrowIfCancellationRequested();
+            return matrix;
         }
     }
 }

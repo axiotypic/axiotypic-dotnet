@@ -242,7 +242,8 @@ rows. For a fair estimate, keep some rows out of the comparison and score the ch
 A factor for a column is different if it comes from several rows, such as one over the number of documents with that
 word. If you compute it from all rows, each fit learns something about the rows that test it. Write a plan of your own
 instead. Implement `ISparseRegressor<TModel>`, compute the factors in `Fit` from the rows that it gets, and return an
-`ISparseRegressionModel` that applies the same factors before it predicts.
+`ISparseRegressionModel` that applies the same factors before it predicts. Some words can occur only in the held-out
+rows. The fit then counts no document with that word, so use a factor of 1 rather than divide by zero.
 
 **One failed fit stops the run.** A small penalty can need more iterations than the plan allows. A looser tolerance
 makes each fit faster and is often enough for a comparison. In a test on made-up data with 10,000 rows and 100,000

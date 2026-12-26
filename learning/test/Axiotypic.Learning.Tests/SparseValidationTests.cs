@@ -116,6 +116,15 @@ public sealed class SparseValidationTests
     }
 
     [Fact]
+    public void APlanThatLearnsFactorsPredictsAColumnThatNoTrainingRowUses()
+    {
+        // The last fold trains on zeros only, so its slope is zero and its prediction is the mean of 0 and 2.
+        var report = Validation.CrossValidate(new ScalingRegressor(Regressors.SparseRidge(1)), Sparse([0, 0, 7], 1),
+            [0, 2, 9], Splits.KFold(3, shuffle: false), Token);
+        Assert.Equal(1, report.Predictions[2], 1e-14);
+    }
+
+    [Fact]
     public void EveryOverloadRunsTheSameFolds()
     {
         var (_, features, targets) = Data(rows: 11, columns: 4);
@@ -207,7 +216,7 @@ public sealed class SparseValidationTests
     private static int[] Integers(JsonElement problem, string name) =>
         [.. problem.GetProperty(name).EnumerateArray().Select(value => value.GetInt32())];
 
-    // Divides each column by its largest training value.
+    // Divides each column by its largest training value, or by one if it has no other value than zero.
     private sealed class ScalingRegressor(SparseRidgeRegressor plan) : ISparseRegressor<ScalingModel>
     {
         public ScalingModel Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets, FitOptions? options = null,
@@ -222,6 +231,7 @@ public sealed class SparseValidationTests
                 }
             }
 
+            factors.AsSpan().Replace(0, 1);
             TensorPrimitives.Reciprocal(factors, factors);
             return new(factors, plan.Fit(features.ScaleColumns(factors), targets, options, cancellationToken));
         }
