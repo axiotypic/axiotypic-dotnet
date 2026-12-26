@@ -179,6 +179,10 @@ zero residual variance the F statistic is infinite and its upper-tail probabilit
   scaled design. Tests are refused if that product is more than 0.01. The condition number is ‖A‖ ‖P R⁻¹‖ in
   the Frobenius norm. In 2,103 simulated designs that were nearly dependent, no accepted standard error was
   wrong by more than 0.7%. Of the 327 refused fits, 237 had standard errors within 1%.
+- The error of P R⁻¹ does not grow with the number of rows. In a column that repeats a value, every rounding can
+  go the same way, so a plain sum over 100,000 rows can lose thousands of times as much as one rounding. The
+  factorization therefore adds up the products of two columns in groups of eight vectors, and the total carries
+  its rounding error.
 - For ridge with an unpenalized intercept, the internal fitting path computes
   origins from observations alone. The added penalty rows have zero response and
   zero intercept entries. Each slope's scale includes its own penalty entry, so shifting
