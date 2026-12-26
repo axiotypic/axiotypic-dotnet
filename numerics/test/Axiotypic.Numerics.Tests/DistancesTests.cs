@@ -74,6 +74,99 @@ public sealed class DistancesTests
         Assert.Equal(double.PositiveInfinity, Distances.Between<double>([1e200], [0], DistanceMetric.SquaredEuclidean));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(19)]
+    [InlineData(20)]
+    [InlineData(255)]
+    public void DifferencesAddInTheSameOrderForEveryElementType(int length)
+    {
+        var rng = new Pcg64Dxsm(7301);
+        for (var trial = 0; trial < 20; trial++)
+        {
+            // Values of many sizes make the order show in the last bits.
+            var x = Values();
+            var y = Values();
+            Check(DistanceMetric.SquaredEuclidean, value => value * value, (a, b) => a + b);
+            Check(DistanceMetric.Manhattan, Math.Abs, (a, b) => a + b);
+            Check(DistanceMetric.Chebyshev, Math.Abs, Math.Max);
+
+            void Check(DistanceMetric metric, Func<double, double> term, Func<double, double, double> combine)
+            {
+                var expected = InDocumentedOrder([.. x.Zip(y, (a, b) => term((double)a - b))], combine);
+                Assert.Equal(expected, Between(value => value));
+                Assert.Equal(expected, Between(value => (double)value));
+                Assert.Equal(expected, Between(value => new NaFloat<double>(value)));
+
+                double Between<T>(Func<float, T> convert) where T : struct, INumberBase<T>
+                    => Distances.Between<T>([.. x.Select(convert)], [.. y.Select(convert)], metric);
+            }
+        }
+
+        float[] Values()
+        {
+            return [.. Enumerable.Range(0, length)
+                .Select(_ => (float)((rng.NextDouble() - 0.5) * Math.Pow(10, 6 * rng.NextDouble())))];
+        }
+    }
+
+    // Fewer than 16 terms combine from left to right. From 16 on, lane j takes the terms at j, j + 4, j + 8 and so on.
+    // The lanes combine as (0 and 2) and (1 and 3), and the terms after the last whole block follow from left to right.
+    private static double InDocumentedOrder(double[] terms, Func<double, double, double> combine)
+    {
+        var blocks = terms.Length < 16 ? 0 : terms.Length - terms.Length % 4;
+        var lanes = new double[4];
+        for (var i = 0; i < blocks; i++)
+        {
+            lanes[i % 4] = combine(lanes[i % 4], terms[i]);
+        }
+
+        var total = combine(combine(lanes[0], lanes[2]), combine(lanes[1], lanes[3]));
+        return terms.Skip(blocks).Aggregate(total, combine);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(9)]
+    [InlineData(16)]
+    [InlineData(19)]
+    public void NonfiniteValuesPropagateFromEveryPosition(int length)
+    {
+        const double infinity = double.PositiveInfinity;
+        foreach (var metric in Enum.GetValues<DistanceMetric>())
+        {
+            var angle = metric is DistanceMetric.Cosine or DistanceMetric.Correlation;
+            for (var i = 0; i < length; i++)
+            {
+                Assert.Equal(double.NaN, Between(i, double.NaN, 1));
+                Assert.Equal(double.NaN, Between(i, 1, double.NaN));
+                Assert.Equal(double.NaN, Between(i, infinity, infinity));
+                Assert.Equal(angle ? double.NaN : infinity, Between(i, infinity, 1));
+                Assert.Equal(angle ? double.NaN : infinity, Between(i, 1, -infinity));
+                // NaN takes precedence over an infinity before or after it.
+                Assert.Equal(double.NaN, Between(i, infinity, 1, missing: length - 1 - i));
+            }
+
+            double Between(int position, double left, double right, int missing = -1)
+            {
+                double[] x = [.. Enumerable.Range(0, length).Select(i => (double)i)];
+                double[] y = [.. Enumerable.Range(0, length).Select(i => (double)i * i)];
+                x[position] = left;
+                y[position] = right;
+                if (missing >= 0)
+                {
+                    y[missing] = double.NaN;
+                }
+
+                return Distances.Between<double>(x, y, metric);
+            }
+        }
+    }
+
     [Fact]
     public void UndefinedAnglesAndCorrelationReturnNaN()
     {
@@ -187,12 +280,23 @@ public sealed class DistancesTests
         Assert.Equal<double[]>([0, 3, 7, 3, 0, 4, 7, 4, 0], cross);
     }
 
-    [Theory]
-    [InlineData(5)]
-    [InlineData(400_000)] // Too wide to copy every row
-    public void TransposedRowsGiveTheSameDistancesAsContiguousRows(int width)
+    [Fact]
+    public void TransposedRowsGiveTheSameDistancesAsContiguousRows()
     {
-        const int n = 3;
+        AssertTransposedRowsMatch(n: 3, width: 5, Enum.GetValues<DistanceMetric>());
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void TransposedRowsTooWideToCopyTogetherGiveTheSameDistances()
+    {
+        // Unlike Euclidean, Correlation prepares every row in one buffer when they fit.
+        const int width = MatrixLanes<double>.MaxCopiedElements / 2 + 1;
+        AssertTransposedRowsMatch(n: 2, width, DistanceMetric.Euclidean, DistanceMetric.Correlation);
+    }
+
+    private static void AssertTransposedRowsMatch(int n, int width, params DistanceMetric[] metrics)
+    {
         var rng = new Pcg64Dxsm(4021);
         var data = new double[n * width];
         var columns = new double[data.Length];
@@ -203,7 +307,7 @@ public sealed class DistancesTests
 
         var rows = new ReadOnlyTensorSpan<double>(data, [n, width]);
         var transposed = new ReadOnlyTensorSpan<double>(columns, [n, width], [1, n]);
-        foreach (var metric in Enum.GetValues<DistanceMetric>())
+        foreach (var metric in metrics)
         {
             Assert.Equal(Distances.Pairwise(rows, metric), Distances.Pairwise(transposed, metric));
             var expected = new double[n * n];
@@ -267,6 +371,10 @@ public sealed class DistancesTests
     // More rows than are copied at a time, because there are many of them or because they are long.
     [InlineData(265, 3)]
     [InlineData(18, 1_100)]
+    // On each side of 16 columns, from which a sum has four totals, and a row that they do not divide.
+    [InlineData(24, 15)]
+    [InlineData(24, 16)]
+    [InlineData(24, 19)]
     public void EveryPairOfRowsHasTheDistanceBetweenItsVectors(int n, int length)
     {
         var rng = new Pcg64Dxsm(1877);
@@ -463,6 +571,40 @@ public sealed class DistancesTests
         Assert.Equal<double[]>([1, 2, 5, 4, 3, 4, 6, 1.5, 5, 3.5, 1, 6], data);
         Distances.ToSquare(data.AsSpan(9), data);
         Assert.Equal<double[]>([0, 3.5, 1, 3.5, 0, 6, 1, 6, 0, 3.5, 1, 6], data);
+    }
+
+    [Fact]
+    public void CondensingValidatesTheWholeMatrixBeforeWriting()
+    {
+        double[] data = [0, 1, 2, 1, 0, 3, 2, 3, 4];
+        double[] output = [-1, -1, -1, -1];
+        Assert.Throws<NumericsArgumentException>("square", () =>
+            Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3]), output));
+        Assert.Equal<double[]>([-1, -1, -1, -1], output);
+
+        data[8] = 0;
+        data[7] = 4;
+        Assert.Throws<NumericsArgumentException>("square", () =>
+            Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3], [1, 3]), output));
+        Assert.Equal<double[]>([-1, -1, -1, -1], output);
+
+        data[7] = 3;
+        Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3], [1, 3]), output);
+        Assert.Equal<double[]>([1, 2, 3, -1], output);
+    }
+
+    [Fact]
+    public void CondensingPreservesTheUpperTriangleOfAPaddedView()
+    {
+        // Opposite zeros compare equal, but the result must come from the upper triangle.
+        double[] data = [0, -0.0, 2, 99, 0, 0, double.NaN, 99, 2, double.NaN, 0];
+        double[] output = [-1, -1, -1, -1];
+        Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3], [4, 1]), output);
+        Assert.Equal<double[]>([0, 2, double.NaN, -1], output);
+        Assert.True(double.IsNegative(output[0]));
+        Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3], [1, 4]), output);
+        Assert.Equal<double[]>([0, 2, double.NaN, -1], output);
+        Assert.False(double.IsNegative(output[0]));
     }
 
     [Fact]

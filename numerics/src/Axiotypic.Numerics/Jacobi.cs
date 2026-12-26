@@ -21,6 +21,15 @@ internal static class Jacobi
         return result;
     }
 
+    // The direct form 1 / sqrt(1 + t²) is too large on average for a small tangent. Every rotation would
+    // then lengthen its columns, and the vectors and singular values would grow with the number of rotations.
+    public static double Cosine(double tangent)
+    {
+        var square = tangent * tangent;
+        var root = Math.Sqrt(1 + square);
+        return 1 - square / (root * (1 + root));
+    }
+
     // Rotate contiguous columns with [c s; -s c]. Subtract before multiplying
     // by c so a 45-degree rotation annihilates identical columns exactly.
     public static void Rotate(Span<double> x, Span<double> y, double cosine, double tangent)

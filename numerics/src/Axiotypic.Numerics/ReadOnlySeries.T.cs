@@ -286,6 +286,8 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// The returned series keeps a reference to <paramref name="categories"/>. It checks every element against the set
     /// once, and does not check again if the set changes later.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">An element is neither in <paramref name="categories"/> nor
+    /// missing.</exception>
     public ReadOnlySeries<T> WithCategories(ReadOnlyCategorySet<T>? categories)
     {
         return new ReadOnlySeries<T>(_memory, Name, categories, _valueLabels);

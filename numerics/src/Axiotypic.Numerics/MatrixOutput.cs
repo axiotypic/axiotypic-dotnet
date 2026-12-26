@@ -80,7 +80,7 @@ internal static class MatrixOutput
         while (true);
     }
 
-    internal static bool Before<T, U>(in T a, in U b) where T : struct where U : struct
+    internal static bool Before<T, U>(in T a, in U b)
     {
         // Compare managed references, including partial overlaps across element types.
         // Only addresses are used, never read or write through the byte references.

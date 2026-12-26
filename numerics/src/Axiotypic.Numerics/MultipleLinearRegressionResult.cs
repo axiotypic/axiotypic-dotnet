@@ -6,6 +6,13 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Numerics;
 
 /// <summary>A multiple linear regression with two-sided coefficient tests and a joint F test.</summary>
+/// <remarks>
+/// If rounding the coefficients would move the fitted values by more than 0.01 residual standard deviations, the fit keeps the
+/// lost digits and uses them everywhere except in <see cref="LeastSquaresResult.Coefficients"/>. In two cases that does not
+/// help, and there are no tests: the columns of the design nearly depend on each other, or the model fits the response exactly
+/// with coefficients that no double can hold. The estimates and standard errors are still there, but the standard errors can
+/// be wrong. To avoid this, subtract an origin from each predictor that is far from zero.
+/// </remarks>
 public sealed class MultipleLinearRegressionResult : LeastSquaresResult
 {
     private readonly double[] _standardErrors;
@@ -14,9 +21,10 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     private readonly double[]? _factor;
     private readonly Scaled _sigma;
     private readonly MultipleLinearRegressionPredictor _predictor;
+    private readonly RegressionRounding _rounding;
 
     internal MultipleLinearRegressionResult(LeastSquares.Solution fit, bool intercept,
-        double[] origins, int[] exponents, QrFactorization qr) : base(fit)
+        double[] origins, int[] exponents, QrFactorization qr, ReadOnlySpan<Scaled> lengths) : base(fit)
     {
         _predictor = new MultipleLinearRegressionPredictor(fit.Estimates, intercept, origins, exponents);
         _standardErrors = new double[Rank];
@@ -31,7 +39,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             ? Square(fit.ModelNorm.Ratio(fit.TotalNorm)) : 1 - unexplained, 0, 1);
         if (DegreesOfFreedom == 0)
         {
-            AdjustedRSquared = FStatistic = FProbability = double.NaN;
+            AdjustedRSquared = RawFStatistic = FStatistic = FProbability = double.NaN;
             Array.Fill(_standardErrors, double.NaN);
             Array.Fill(_statistics, double.NaN);
             Array.Fill(_covariance, double.NaN);
@@ -43,12 +51,17 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
         var norm = fit.ResidualNorm.Normalize();
         var sigma = norm.Value / Math.Sqrt(DegreesOfFreedom);
         AdjustedRSquared = 1 - unexplained * (DegreesOfFreedom + ModelDegreesOfFreedom) / DegreesOfFreedom;
-        FStatistic = Square(fit.ModelNorm.Ratio(fit.ResidualNorm) *
+        RawFStatistic = Square(fit.ModelNorm.Ratio(fit.ResidualNorm) *
             Math.Sqrt((double)DegreesOfFreedom / ModelDegreesOfFreedom));
-        FProbability = double.IsNaN(FStatistic) ? double.NaN
-            : new FDistribution(ModelDegreesOfFreedom, DegreesOfFreedom).UpperProbability(FStatistic);
         _sigma = new Scaled(sigma, norm.Exponent);
         _factor = CalculateCovariance(qr, fit.Estimates);
+
+        // If the residuals are zero, the rounded weights give every response exactly, so they are the right ones.
+        _rounding = norm.Value == 0 ? default
+            : RegressionRounding.Measure(fit.Estimates, lengths, _factor, fit.ResidualNorm, DegreesOfFreedom);
+        FStatistic = _rounding.AllowsTests ? RawFStatistic : double.NaN;
+        FProbability = double.IsNaN(FStatistic) ? double.NaN
+            : new FDistribution(ModelDegreesOfFreedom, DegreesOfFreedom).UpperProbability(FStatistic);
     }
 
     // The state that predictions and ApplyCovarianceFactor read, for saving. The factor is empty for a saturated fit.
@@ -62,6 +75,9 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     internal ReadOnlyMemory<double> StandardErrorMemory => _standardErrors;
 
     internal ReadOnlyMemory<double> StatisticMemory => _statistics;
+
+    // The same as FStatistic, but a number even if the tests are refused. A saved file needs it.
+    internal double RawFStatistic { get; }
 
     /// <summary>Whether the first coefficient is a fitted intercept.</summary>
     public bool HasIntercept => _predictor.HasIntercept;
@@ -93,17 +109,19 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     /// <summary>Number of slopes tested by the F statistic.</summary>
     public int ModelDegreesOfFreedom => Slopes.Length;
 
-    /// <summary>Joint F statistic for all slopes equal to zero.</summary>
+    /// <summary>Joint F statistic for all slopes equal to zero. NaN if rounding could change the tests.</summary>
     public double FStatistic { get; }
 
-    /// <summary>Upper-tail p-value for the joint F statistic.</summary>
+    /// <summary>Upper-tail p-value for the joint F statistic. NaN if rounding could change the tests.</summary>
     public double FProbability { get; }
 
     /// <summary>Tests a coefficient against zero. Index zero selects the intercept when fitted.</summary>
     /// <exception cref="ArgumentOutOfRangeException">There is no coefficient with this index.</exception>
+    /// <exception cref="InvalidOperationException">Rounding could change the test.</exception>
     public TTestResult GetCoefficientTest(int index)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Rank, nameof(index));
+        RequireDigits();
         var t = _statistics[index];
         return new TTestResult
         {
@@ -147,7 +165,8 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     /// </remarks>
     /// <exception cref="NumericsArgumentException">There is not one finite weight and one destination element per
     /// coefficient.</exception>
-    /// <exception cref="InvalidOperationException">The fit has no residual degrees of freedom.</exception>
+    /// <exception cref="InvalidOperationException">The fit has no residual degrees of freedom, or rounding could change its
+    /// standard errors.</exception>
     public void ApplyCovarianceFactor(ReadOnlySpan<double> weights, Span<double> destination)
     {
         if (weights.Length != Rank)
@@ -165,6 +184,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             throw new InvalidOperationException("The covariance requires residual degrees of freedom.");
         }
 
+        RequireDigits();
         ApplyCovarianceFactor(weights, destination, _factor, _predictor.Origins, _predictor.Exponents, _sigma, HasIntercept);
     }
 
@@ -175,8 +195,22 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     {
         var rank = weights.Length;
         Span<Scaled> scaled = rank <= 128 ? stackalloc Scaled[rank] : new Scaled[rank];
+        ScaleWeights(weights, scaled, origins, exponents, sigma, hasIntercept);
+
+        // SpectralProduct retains exceptional exponents and retries overflowing products exactly.
+        for (var j = 0; j < rank; j++)
+        {
+            destination[j] = SpectralProduct.Combine(factor, j, rank, scaled);
+        }
+    }
+
+    // Writes the number that multiplies each row of the factor: the weight, moved to the origins of the predictors if
+    // there is an intercept, in units of the residual standard deviation and the scale of the predictor.
+    internal static void ScaleWeights(ReadOnlySpan<double> weights, Span<Scaled> scaled, double[] origins, int[] exponents,
+        Scaled sigma, bool hasIntercept)
+    {
         var interceptWeight = hasIntercept ? weights[0] : 0;
-        for (var i = 0; i < rank; i++)
+        for (var i = 0; i < weights.Length; i++)
         {
             if (!double.IsFinite(weights[i]))
             {
@@ -200,11 +234,15 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             var value = product.Restore();
             scaled[i] = double.IsNormal(value) || product.Value == 0 ? new Scaled(value, 0) : product;
         }
+    }
 
-        // SpectralProduct retains exceptional exponents and retries overflowing products exactly.
-        for (var j = 0; j < rank; j++)
+    private void RequireDigits()
+    {
+        if (!_rounding.AllowsTests)
         {
-            destination[j] = SpectralProduct.Combine(factor, j, rank, scaled);
+            throw new InvalidOperationException(_rounding.Factor <= RegressionRounding.Largest
+                ? RegressionRounding.LostDigits + " If neither is the case, the model fits the response almost exactly."
+                : RegressionRounding.DependentColumns);
         }
     }
 

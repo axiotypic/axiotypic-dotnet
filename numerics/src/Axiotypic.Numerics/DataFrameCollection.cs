@@ -57,6 +57,8 @@ public class DataFrameCollection : IList<DataFrame>
     public bool IsReadOnly => _dataFrames.IsReadOnly;
 
     /// <summary>Returns a read-only snapshot of this collection; data frames are individually converted.</summary>
+    /// <exception cref="NumericsArgumentException">A categorical column holds an element that is not in its category
+    /// set.</exception>
     public ReadOnlyDataFrameCollection AsReadOnly()
     {
         return new ReadOnlyDataFrameCollection([.. _dataFrames.Select(df => df.AsReadOnly())], Name);

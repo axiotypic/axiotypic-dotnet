@@ -23,24 +23,22 @@ public readonly record struct SatterthwaiteFTest(double Statistic, int Numerator
 public sealed class MixedContrastEstimate
 {
     private readonly double[] _values;
+    private readonly double[] _rows;
     private readonly double[] _covariance;
-    private readonly SatterthwaiteInference _inference;
+    private readonly CoefficientFactor _factor;
+    private readonly SatterthwaiteSummary _inference;
 
-    internal MixedContrastEstimate(Contrast contrast, MixedModelFit fit, SatterthwaiteInference inference)
+    internal MixedContrastEstimate(Contrast contrast, MixedModelFit fit, SatterthwaiteSummary inference)
     {
         Contrast = contrast;
         _inference = inference;
+        _factor = fit.CoefficientFactor;
         _values = contrast.Evaluate(fit.Coefficients);
-        var n = contrast.RowCount;
-        _covariance = new double[checked(n * n)];
-        contrast.TransformCovariance(fit.Covariance, new TensorSpan<double>(_covariance, [n, n]));
-        for (var i = 0; i < n; i++)
+        _rows = _factor.GetRows(contrast);
+        _covariance = CoefficientFactor.GetCovariance(_rows, _values.Length);
+        if (!VectorKernels.AllFinite(_covariance))
         {
-            for (var j = 0; j < i; j++)
-            {
-                var average = 0.5 * (_covariance[i * n + j] + _covariance[j * n + i]);
-                _covariance[i * n + j] = _covariance[j * n + i] = average;
-            }
+            throw new OverflowException("Contrast covariance overflowed.");
         }
     }
 
@@ -51,47 +49,44 @@ public sealed class MixedContrastEstimate
     /// <summary>Gets the row-by-row covariance at the fitted variance components.</summary>
     public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [_values.Length, _values.Length]);
     /// <summary>Tests one contrast against zero using its own degrees of freedom.</summary>
-    public SatterthwaiteTTest this[int row] => Test(row, 0);
+    public SatterthwaiteTTest this[int row] => Test(row, 0, nameof(row));
 
-    internal SatterthwaiteTTest Test(int row, double target)
+    internal SatterthwaiteTTest Test(int row, double target, string parameter)
     {
         var weights = Contrast.RowSpan(row);
         var variance = Covariance[row, row];
-        var df = _inference.DegreesOfFreedom(weights, variance);
+        var df = _inference.DegreesOfFreedom(weights, variance, parameter);
         var error = Math.Sqrt(variance);
         var t = (_values[row] - target) / error;
         return new(_values[row], error, t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)));
     }
 
-    internal SatterthwaiteFTest Joint(ReadOnlySpan<double> target)
+    internal SatterthwaiteFTest Joint(ReadOnlySpan<double> target, string parameter)
     {
         var n = Contrast.RowCount;
         if (n == 1)
         {
-            var test = Test(0, target[0]);
+            var test = Test(0, target[0], parameter);
             return new(test.Statistic * test.Statistic, 1, test.DegreesOfFreedom, test.PValue);
         }
 
-        // Rotate the restrictions to uncorrelated components of L V Lᵀ.
-        var decomposition = SymmetricEigenDecomposition.Create(Covariance);
-        var eigenvalues = decomposition.Eigenvalues;
-        if (!(eigenvalues[0] > n * (Math.BitIncrement(1.0) - 1) * eigenvalues[^1]))
-        {
-            throw new ArgumentException("Supply linearly independent restrictions.", nameof(target));
-        }
+        // This refuses dependent restrictions.
+        var f = _factor.WaldStatistic(Contrast.EqualTo(target)) / n;
 
-        var vectors = decomposition.GetEigenvectors();
-        var weights = new double[Contrast.ColumnCount];
+        // The left singular vectors of L B are the eigenvectors of L V Lᵀ. They rotate the restrictions to uncorrelated
+        // ones, and each of those has degrees of freedom of its own.
+        var p = Contrast.ColumnCount;
+        var decomposition = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(_rows, [n, p]));
+        var errors = decomposition.SingularValues;
+        var vectors = decomposition.GetU();
+        var weights = new double[p];
         var degrees = new double[n];
-        var statistic = 0.0;
         for (var k = 0; k < n; k++)
         {
             Array.Clear(weights);
-            var difference = 0.0;
             for (var i = 0; i < n; i++)
             {
                 var entry = vectors[i * n + k];
-                difference += entry * (_values[i] - target[i]);
                 var row = Contrast.RowSpan(i);
                 for (var j = 0; j < row.Length; j++)
                 {
@@ -99,37 +94,41 @@ public sealed class MixedContrastEstimate
                 }
             }
 
-            degrees[k] = _inference.DegreesOfFreedom(weights, eigenvalues[k]);
-            var t = difference / Math.Sqrt(eigenvalues[k]);
-            statistic += t * t;
+            degrees[k] = _inference.DegreesOfFreedom(weights, errors[k] * errors[k], parameter);
         }
 
-        var df = SatterthwaiteInference.JointDegreesOfFreedom(degrees);
-        var f = statistic / n;
+        var df = SatterthwaiteSummary.JointDegreesOfFreedom(degrees);
         return new(f, n, df, new FDistribution(n, df).UpperProbability(f));
     }
 }
 
 public sealed partial class MixedModelFit
 {
-    private readonly Lazy<SatterthwaiteInference>? _inference;
+    private readonly Lazy<SmallSampleOutcome<SatterthwaiteSummary>>? _satterthwaite;
+
+    internal SmallSampleOutcome<SatterthwaiteSummary>? Satterthwaite => _satterthwaite?.Value;
 
     /// <summary>Estimates population contrasts for a nonsingular Gaussian ML or REML fit.</summary>
     /// <remarks>The observed information is computed on first use and shared across contrasts.</remarks>
     public MixedContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
+        return Estimate(contrast, nameof(contrast));
+    }
+
+    private MixedContrastEstimate Estimate(Contrast contrast, string parameter)
+    {
         if (contrast.Schema != Schema)
         {
-            throw new ArgumentException("Use a contrast from the fitted population schema.", nameof(contrast));
+            throw new ArgumentException("Use a contrast from the fitted population schema.", parameter);
         }
 
-        if (_inference is null)
+        if (_satterthwaite is null)
         {
             throw new InvalidOperationException("Satterthwaite inference requires a Gaussian mixed model.");
         }
 
-        return new(contrast, this, _inference.Value);
+        return new(contrast, this, _satterthwaite.Value.GetOrThrow(SatterthwaiteInference.Describe));
     }
 
     /// <summary>Tests one Gaussian population coefficient against zero.</summary>
@@ -144,7 +143,7 @@ public sealed partial class MixedModelFit
             throw new ArgumentException("Supply a single restriction.", nameof(hypothesis));
         }
 
-        return Estimate(hypothesis.Contrast).Test(0, hypothesis.Target[0]);
+        return Estimate(hypothesis.Contrast, nameof(hypothesis)).Test(0, hypothesis.Target[0], nameof(hypothesis));
     }
 
     /// <summary>Tests independent Gaussian population restrictions using a small-sample F reference.</summary>
@@ -158,16 +157,16 @@ public sealed partial class MixedModelFit
 
         if (hypothesis.Contrast.RowCount == 1)
         {
-            return Estimate(hypothesis.Contrast).Joint(hypothesis.Target);
+            return Estimate(hypothesis.Contrast, nameof(hypothesis)).Joint(hypothesis.Target, nameof(hypothesis));
         }
 
-        // Normalize the coefficients before forming L V Lᵀ. This keeps the eigenspaces
+        // Normalize the coefficients before the decomposition of L V Lᵀ. This keeps the eigenspaces
         // and their denominator degrees of freedom invariant to the units of each row.
         // Unit coordinate restrictions retain the usual lmerTest decomposition.
         var (contrast, scales) = NormalizeRestrictions(hypothesis);
         var targets = hypothesis.Target.ToArray();
         TensorPrimitives.Divide<double>(targets, scales, targets);
-        return Estimate(contrast).Joint(targets);
+        return Estimate(contrast, nameof(hypothesis)).Joint(targets, nameof(hypothesis));
     }
 
     internal (Contrast Contrast, double[] Scales) NormalizeRestrictions(LinearHypothesis hypothesis)
@@ -198,12 +197,9 @@ public sealed partial class MixedModelFit
 
     internal static (double Lower, double Upper) ConfidenceInterval(double estimate, double error, double degrees, double level)
     {
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
-        var critical = new StudentTDistribution(degrees).UpperQuantile((1 - level) / 2);
-        return (Math.FusedMultiplyAdd(-critical, error, estimate), Math.FusedMultiplyAdd(critical, error, estimate));
+        var critical = StudentTInference.GetCentralQuantile(new StudentTDistribution(degrees), level);
+        return StudentTInference.GetCentralInterval(estimate, error, critical);
     }
 }

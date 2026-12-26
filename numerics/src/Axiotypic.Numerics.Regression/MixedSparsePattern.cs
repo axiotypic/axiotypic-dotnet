@@ -90,7 +90,29 @@ internal sealed class MixedSparsePattern
     internal int Row(int entry) => _rows[entry];
     internal int Entry(int i, int j) => Position(_permuted[i], _permuted[j]);
 
-    internal int Position(int i, int j)
+    // Finds the rows from an entry to the end of its column in the column that the entry's row names. Elimination
+    // made them neighbors, so that column holds all of them, in the same order. With fill, the next one is usually
+    // adjacent, and a search from there is needed only for a gap.
+    internal ReadOnlySpan<int> Locate(int entry, int end, int[] buffer)
+    {
+        var positions = buffer.AsSpan(0, end - entry);
+        var next = Start(_rows[entry]);
+        var last = End(_rows[entry]);
+        for (var k = 0; k < positions.Length; k++)
+        {
+            var row = _rows[entry + k];
+            if (_rows[next] != row)
+            {
+                next = Array.BinarySearch(_rows, next + 1, last - next - 1, row);
+            }
+
+            positions[k] = next++;
+        }
+
+        return positions;
+    }
+
+    private int Position(int i, int j)
     {
         var column = Math.Min(i, j);
         var row = Math.Max(i, j);

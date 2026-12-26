@@ -29,13 +29,14 @@ public sealed partial class ParametricBootstrapTest
             MaxDegreeOfParallelism = maxDegreeOfParallelism,
         };
         cancellationToken.ThrowIfCancellationRequested();
+        // Without the rows no comparison is possible, whatever the methods are.
+        var small = reduced.Specification;
+        var large = full.Specification;
         if (reduced.Method != full.Method || reduced.Method == MixedModelMethod.RestrictedMaximumLikelihood)
         {
             throw new ArgumentException("Supply Gaussian ML fits or Laplace fits for both models.");
         }
 
-        var small = reduced.Specification;
-        var large = full.Specification;
         RegressionFit.CheckPopulationColumns(small, large, full.Rank);
         if (small.Varying.Count != large.Varying.Count)
         {
@@ -108,19 +109,13 @@ public sealed partial class ParametricBootstrapTest
             {
                 var eta = design.Multiply(i, modes)
                     + TensorPrimitives.Dot(spec.Design.RowSpan(i), reduced.Coefficients.AsReadOnlySpan())
-                    + (spec.Offset is { } offset ? offset.Values[i] : 0);
+                    + spec.OffsetAt(i);
                 if (!double.IsFinite(eta))
                 {
                     return new(null, null, double.NaN);
                 }
 
-                means[i] = spec.Link switch
-                {
-                    Link.Log => Math.Exp(eta),
-                    Link.Logit when eta < 0 => Math.Exp(eta) / (1 + Math.Exp(eta)),
-                    Link.Logit => 1 / (1 + Math.Exp(-eta)),
-                    _ => eta,
-                };
+                means[i] = RegressionSpec.Mean(spec.Link, eta);
                 if (spec.Link == Link.Log && means[i] > int.MaxValue)
                 {
                     return new(null, null, double.NaN);

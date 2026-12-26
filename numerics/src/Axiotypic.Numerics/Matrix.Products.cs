@@ -1,10 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
@@ -157,23 +155,36 @@ public static partial class Matrix
         var inner = (int)left.Lengths[leftDimension];
         var stride = Math.Min(inner, BlockLength);
         var copied = (width + 1) * stride;
-        var buffer = ArrayPool<T>.Shared.Rent(inner == stride ? copied : checked(copied + rows * width));
+        using var scratch = new PooledBuffer<T>(inner == stride ? copied : checked(copied + rows * width));
+        var buffer = scratch.Values;
+        var stored = TensorViews.TryGetStorageRange(destination.Strides[1..], width, out var step, out var size);
         for (var start = 0; start < inner;)
         {
             var end = start + Math.Min(stride, inner - start);
             var block = Block(right, rightDimension, start, end - start);
             for (var j = 0; j < width; j++)
             {
-                CopyVector(block, rightDimension, first + j, buffer.AsSpan(j * stride, end - start));
+                CopyVector(block, rightDimension, first + j, buffer.Slice(j * stride, end - start));
             }
 
             block = Block(left, leftDimension, start, end - start);
             for (var i = 0; i < rows; i++)
             {
-                var row = ReadVector(block, leftDimension, i, buffer.AsSpan(width * stride, end - start));
+                var row = ReadVector(block, leftDimension, i, buffer.Slice(width * stride, end - start));
+                Span<T> output = default;
+                if (end == inner && stored)
+                {
+                    // SAFETY: the range ends at the last column of this panel. Only logical elements
+                    // at multiples of the column stride are written, even on a padded or transposed view.
+                    unsafe
+                    {
+                        output = MemoryMarshal.CreateSpan(ref destination[i, first], size);
+                    }
+                }
+
                 for (var j = 0; j < width; j++)
                 {
-                    var sum = TensorPrimitives.Dot(row, buffer.AsSpan(j * stride, end - start));
+                    var sum = TensorPrimitives.Dot(row, buffer.Slice(j * stride, end - start));
                     if (start > 0)
                     {
                         sum += buffer[copied + i * width + j];
@@ -182,6 +193,10 @@ public static partial class Matrix
                     if (end < inner)
                     {
                         buffer[copied + i * width + j] = sum;
+                    }
+                    else if (!output.IsEmpty)
+                    {
+                        WriteProduct(ref output[j * step], sum, alpha, beta);
                     }
                     else
                     {
@@ -192,8 +207,6 @@ public static partial class Matrix
 
             start = end;
         }
-
-        ArrayPool<T>.Shared.Return(buffer, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
     }
 
     /// <summary>Writes the product of a matrix and a vector.</summary>
@@ -236,7 +249,7 @@ public static partial class Matrix
             throw new NumericsArgumentException("The output must not overlap the vector.", nameof(destination));
         }
 
-        if (alpha == T.Zero || inner == 0)
+        if (alpha == T.Zero || rows == 0 || inner == 0)
         {
             for (var i = 0; i < rows; i++)
             {
@@ -246,13 +259,31 @@ public static partial class Matrix
             return;
         }
 
-        // With fewer than eight results the calls cost more than they save.
         var dimension = transpose ? 0 : 1;
         var adjacent = matrix.Strides[dimension] == 1;
-        if (rows >= 8 && !adjacent && matrix.Strides[1 - dimension] == 1 &&
-            TryGetStorage(matrix, transpose, out var values, out _, out var step))
+        if (!adjacent && TryGetStorage(matrix, transpose, out var values, out var rowStride, out var columnStride))
         {
-            AddMultiples(values, step, vector, destination, alpha, beta);
+            // With fewer than eight results the calls cost more than they save.
+            if (rows >= 8 && rowStride == 1)
+            {
+                if (beta == T.Zero)
+                {
+                    AddMultiples(values, columnStride, vector, destination, alpha, beta, destination);
+                }
+                else
+                {
+                    using var scratch = new PooledBuffer<T>(rows);
+                    AddMultiples(values, columnStride, vector, destination, alpha, beta, scratch.Values);
+                }
+
+                return;
+            }
+
+            for (var i = 0; i < rows; i++)
+            {
+                WriteProduct(ref destination[i], Dot(values[(i * rowStride)..], columnStride, vector), alpha, beta);
+            }
+
             return;
         }
 
@@ -275,15 +306,25 @@ public static partial class Matrix
         }
     }
 
+    private static T Dot<T>(ReadOnlySpan<T> values, int stride, ReadOnlySpan<T> vector)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        var sum = T.Zero;
+        for (var k = 0; k < vector.Length; k++)
+        {
+            sum += values[k * stride] * vector[k];
+        }
+
+        return sum;
+    }
+
     // Adds a multiple of each of the adjacent vectors in turn, rather than read across them for each dot product.
     // Every sum has the same terms in the same order. Previous output stays in place until it has been scaled.
     private static void AddMultiples<T>(ReadOnlySpan<T> values, int step, ReadOnlySpan<T> vector,
-        Span<T> destination, T alpha, T beta) where T : struct, IFloatingPointIeee754<T>
+        Span<T> destination, T alpha, T beta, Span<T> sums) where T : struct, IFloatingPointIeee754<T>
     {
         var length = destination.Length;
-        var rented = beta == T.Zero ? null : ArrayPool<T>.Shared.Rent(length);
-        var sums = rented is null ? destination : rented.AsSpan(0, length);
-        sums.Clear();
+        sums.Fill(T.Zero);
         for (var k = 0; k < vector.Length; k++)
         {
             TensorPrimitives.MultiplyAdd(values.Slice(k * step, length), vector[k], sums, sums);
@@ -293,17 +334,13 @@ public static partial class Matrix
         {
             WriteProduct(ref destination[i], sums[i], alpha, beta);
         }
-
-        if (rented is not null)
-        {
-            ArrayPool<T>.Shared.Return(rented, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
-        }
     }
 
     private static void WriteProduct<T>(ref T output, T sum, T alpha, T beta) where T : struct, IFloatingPointIeee754<T>
         => output = beta == T.Zero ? alpha * sum : alpha * sum + beta * output;
 
-    private static bool TryGetStorage<T>(in ReadOnlyTensorSpan<T> matrix, bool transpose,
+    // Requires a nonempty rank-two view whose dimensions fit in an int.
+    internal static bool TryGetStorage<T>(in ReadOnlyTensorSpan<T> matrix, bool transpose,
         out ReadOnlySpan<T> values, out int rowStride, out int columnStride)
     {
         values = default;
@@ -315,7 +352,6 @@ public static partial class Matrix
             return false;
         }
 
-        // Each length was checked to fit an int. Both inputs are nonempty.
         var length = (long)(matrix.Lengths[0] - 1) * r + (long)(matrix.Lengths[1] - 1) * c + 1;
         if (length > int.MaxValue)
         {
@@ -323,7 +359,7 @@ public static partial class Matrix
         }
 
         // SAFETY: the nonnegative strides place every element between [0, 0]
-        // and the last logical corner. Only logical entries are used in the tile.
+        // and the last logical corner. Callers use only logical entries.
         unsafe
         {
             values = MemoryMarshal.CreateReadOnlySpan(in matrix[0, 0], (int)length);

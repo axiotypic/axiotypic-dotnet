@@ -25,6 +25,7 @@ public class RedeclaredModelTests
         AssertSamePredictions(() => Items());
         AssertSamePredictions(() => Curve());
         AssertSamePredictions(() => Process());
+        AssertSamePredictions(Amounts);
     }
 
     // Each kind of draws, from the first model and then from a second one that shares no objects with it.
@@ -485,6 +486,20 @@ public class RedeclaredModelTests
         var scale = model.Parameter("scale", new HalfNormal(1));
         model.Deterministic("double", 2 * item);
         model.Observe("y", new Normal(item, scale), new double[count]);
+        return model;
+    }
+
+    // Data and new rows from each continuous distribution whose values have limits.
+    private static Model Amounts()
+    {
+        var model = new Model();
+        var size = model.Parameter("size", new LogNormal(0, 0.5));
+        model.Observe("errors", new HalfNormal(size), [0, 0.4, 1.7]);
+        model.Observe("costs", new LogNormal(size, 1), [0.6, 5.2]);
+        model.Observe("shares", new Beta(size, 2), [0.1, 0.45, 0.8]);
+        model.Outcome("next error", new HalfNormal(size), 2);
+        model.Outcome("next cost", new LogNormal(size, 1), 2);
+        model.Outcome("next share", new Beta(size, 2), 2);
         return model;
     }
 

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Numerics.Serialization;
@@ -50,6 +51,23 @@ public readonly struct SeriesValue
     }
 
     private bool IsNaSentinel => ReferenceEquals(_ref, s_naSentinel);
+
+    private void ThrowIfNot(SeriesDataType expected)
+    {
+        if (_kind != expected)
+        {
+            ThrowWrongType(expected, _kind);
+        }
+    }
+
+    // Kept apart so that the check stays small enough to inline.
+    [DoesNotReturn]
+    private static void ThrowWrongType(SeriesDataType expected, SeriesDataType actual)
+    {
+        // The accessor is ToBoolean, and the data type is Bool.
+        var name = expected == SeriesDataType.Bool ? nameof(Boolean) : expected.ToString();
+        throw new InvalidOperationException($"Cannot convert to {name} from {actual}.");
+    }
 
     /// <summary>Gets the text of a <see cref="SeriesDataType.String"/>, which can be null.</summary>
     internal string? Text => (string?)_ref;
@@ -579,11 +597,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Int8"/>.</exception>
     public sbyte ToInt8()
     {
-        if (_kind != SeriesDataType.Int8)
-        {
-            throw new InvalidOperationException($"Cannot convert to Int8 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Int8);
         return (sbyte)_bits;
     }
 
@@ -591,11 +605,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Int16"/>.</exception>
     public short ToInt16()
     {
-        if (_kind != SeriesDataType.Int16)
-        {
-            throw new InvalidOperationException($"Cannot convert to Int16 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Int16);
         return (short)_bits;
     }
 
@@ -603,11 +613,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Int32"/>.</exception>
     public int ToInt32()
     {
-        if (_kind != SeriesDataType.Int32)
-        {
-            throw new InvalidOperationException($"Cannot convert to Int32 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Int32);
         return (int)_bits;
     }
 
@@ -615,11 +621,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Int64"/>.</exception>
     public long ToInt64()
     {
-        if (_kind != SeriesDataType.Int64)
-        {
-            throw new InvalidOperationException($"Cannot convert to Int64 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Int64);
         return (long)_bits;
     }
 
@@ -627,11 +629,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Int128"/>.</exception>
     public Int128 ToInt128()
     {
-        if (_kind != SeriesDataType.Int128)
-        {
-            throw new InvalidOperationException($"Cannot convert to Int128 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Int128);
         return (Int128)_ref!;
     }
 
@@ -639,11 +637,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Decimal"/>.</exception>
     public decimal ToDecimal()
     {
-        if (_kind != SeriesDataType.Decimal)
-        {
-            throw new InvalidOperationException($"Cannot convert to Decimal from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Decimal);
         return (decimal)_ref!;
     }
 
@@ -651,11 +645,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.UInt128"/>.</exception>
     public UInt128 ToUInt128()
     {
-        if (_kind != SeriesDataType.UInt128)
-        {
-            throw new InvalidOperationException($"Cannot convert to UInt128 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.UInt128);
         return (UInt128)_ref!;
     }
 
@@ -663,11 +653,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.UInt8"/>.</exception>
     public byte ToUInt8()
     {
-        if (_kind != SeriesDataType.UInt8)
-        {
-            throw new InvalidOperationException($"Cannot convert to UInt8 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.UInt8);
         return (byte)_bits;
     }
 
@@ -675,11 +661,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.UInt16"/>.</exception>
     public ushort ToUInt16()
     {
-        if (_kind != SeriesDataType.UInt16)
-        {
-            throw new InvalidOperationException($"Cannot convert to UInt16 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.UInt16);
         return (ushort)_bits;
     }
 
@@ -687,11 +669,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.UInt32"/>.</exception>
     public uint ToUInt32()
     {
-        if (_kind != SeriesDataType.UInt32)
-        {
-            throw new InvalidOperationException($"Cannot convert to UInt32 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.UInt32);
         return (uint)_bits;
     }
 
@@ -699,11 +677,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.UInt64"/>.</exception>
     public ulong ToUInt64()
     {
-        if (_kind != SeriesDataType.UInt64)
-        {
-            throw new InvalidOperationException($"Cannot convert to UInt64 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.UInt64);
         return _bits;
     }
 
@@ -711,11 +685,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Float16"/>.</exception>
     public Half ToFloat16()
     {
-        if (_kind != SeriesDataType.Float16)
-        {
-            throw new InvalidOperationException($"Cannot convert to Float16 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Float16);
         return BitConverter.UInt16BitsToHalf((ushort)_bits);
     }
 
@@ -723,11 +693,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Float32"/>.</exception>
     public float ToFloat32()
     {
-        if (_kind != SeriesDataType.Float32)
-        {
-            throw new InvalidOperationException($"Cannot convert to Float32 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Float32);
         return BitConverter.UInt32BitsToSingle((uint)_bits);
     }
 
@@ -735,11 +701,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Float64"/>.</exception>
     public double ToFloat64()
     {
-        if (_kind != SeriesDataType.Float64)
-        {
-            throw new InvalidOperationException($"Cannot convert to Float64 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Float64);
         return BitConverter.UInt64BitsToDouble(_bits);
     }
 
@@ -747,11 +709,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Char"/>.</exception>
     public char ToChar()
     {
-        if (_kind != SeriesDataType.Char)
-        {
-            throw new InvalidOperationException($"Cannot convert to Char from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Char);
         return (char)_bits;
     }
 
@@ -759,11 +717,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.Bool"/>.</exception>
     public bool ToBoolean()
     {
-        if (_kind != SeriesDataType.Bool)
-        {
-            throw new InvalidOperationException($"Cannot convert to Boolean from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.Bool);
         return _bits != 0;
     }
 
@@ -771,11 +725,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.DateTime"/>.</exception>
     public DateTime ToDateTime()
     {
-        if (_kind != SeriesDataType.DateTime)
-        {
-            throw new InvalidOperationException($"Cannot convert to DateTime from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.DateTime);
         return new DateTime((long)_bits, DateTimeKind.Utc);
     }
 
@@ -783,11 +733,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.DateTimeOffset"/>.</exception>
     public DateTimeOffset ToDateTimeOffset()
     {
-        if (_kind != SeriesDataType.DateTimeOffset)
-        {
-            throw new InvalidOperationException($"Cannot convert to DateTimeOffset from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.DateTimeOffset);
         return new DateTimeOffset((long)_bits, TimeSpan.Zero);
     }
 
@@ -795,11 +741,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.DateTime64"/>.</exception>
     public DateTime64 ToDateTime64()
     {
-        if (_kind != SeriesDataType.DateTime64)
-        {
-            throw new InvalidOperationException($"Cannot convert to DateTime64 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.DateTime64);
         return new DateTime64((long)_bits);
     }
 
@@ -807,11 +749,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaInt8"/>.</exception>
     public NaInt<sbyte> ToNaInt8()
     {
-        if (_kind != SeriesDataType.NaInt8)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaInt8 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaInt8);
         return IsNaSentinel ? NaInt<sbyte>.Na : (sbyte)_bits;
     }
 
@@ -819,11 +757,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaInt16"/>.</exception>
     public NaInt<short> ToNaInt16()
     {
-        if (_kind != SeriesDataType.NaInt16)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaInt16 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaInt16);
         return IsNaSentinel ? NaInt<short>.Na : (short)_bits;
     }
 
@@ -831,11 +765,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaInt32"/>.</exception>
     public NaInt<int> ToNaInt32()
     {
-        if (_kind != SeriesDataType.NaInt32)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaInt32 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaInt32);
         return IsNaSentinel ? NaInt<int>.Na : (int)_bits;
     }
 
@@ -843,11 +773,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaInt64"/>.</exception>
     public NaInt<long> ToNaInt64()
     {
-        if (_kind != SeriesDataType.NaInt64)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaInt64 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaInt64);
         return IsNaSentinel ? NaInt<long>.Na : (long)_bits;
     }
 
@@ -855,11 +781,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaInt128"/>.</exception>
     public NaInt<Int128> ToNaInt128()
     {
-        if (_kind != SeriesDataType.NaInt128)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaInt128 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaInt128);
         return IsNaSentinel ? NaInt<Int128>.Na : (Int128)_ref!;
     }
 
@@ -867,11 +789,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaUInt128"/>.</exception>
     public NaInt<UInt128> ToNaUInt128()
     {
-        if (_kind != SeriesDataType.NaUInt128)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaUInt128 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaUInt128);
         return IsNaSentinel ? NaInt<UInt128>.Na : (UInt128)_ref!;
     }
 
@@ -879,11 +797,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaUInt8"/>.</exception>
     public NaInt<byte> ToNaUInt8()
     {
-        if (_kind != SeriesDataType.NaUInt8)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaUInt8 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaUInt8);
         return IsNaSentinel ? NaInt<byte>.Na : (byte)_bits;
     }
 
@@ -891,11 +805,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaUInt16"/>.</exception>
     public NaInt<ushort> ToNaUInt16()
     {
-        if (_kind != SeriesDataType.NaUInt16)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaUInt16 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaUInt16);
         return IsNaSentinel ? NaInt<ushort>.Na : (ushort)_bits;
     }
 
@@ -903,11 +813,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaUInt32"/>.</exception>
     public NaInt<uint> ToNaUInt32()
     {
-        if (_kind != SeriesDataType.NaUInt32)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaUInt32 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaUInt32);
         return IsNaSentinel ? NaInt<uint>.Na : (uint)_bits;
     }
 
@@ -915,11 +821,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaUInt64"/>.</exception>
     public NaInt<ulong> ToNaUInt64()
     {
-        if (_kind != SeriesDataType.NaUInt64)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaUInt64 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaUInt64);
         return IsNaSentinel ? NaInt<ulong>.Na : _bits;
     }
 
@@ -927,11 +829,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaFloat32"/>.</exception>
     public NaFloat<float> ToNaFloat32()
     {
-        if (_kind != SeriesDataType.NaFloat32)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaFloat32 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaFloat32);
         return IsNaSentinel ? NaFloat<float>.Na : BitConverter.UInt32BitsToSingle((uint)_bits);
     }
 
@@ -939,11 +837,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaFloat16"/>.</exception>
     public NaFloat<Half> ToNaFloat16()
     {
-        if (_kind != SeriesDataType.NaFloat16)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaFloat16 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaFloat16);
         return IsNaSentinel ? NaFloat<Half>.Na : BitConverter.UInt16BitsToHalf((ushort)_bits);
     }
 
@@ -951,11 +845,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaFloat64"/>.</exception>
     public NaFloat<double> ToNaFloat64()
     {
-        if (_kind != SeriesDataType.NaFloat64)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaFloat64 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaFloat64);
         return IsNaSentinel ? NaFloat<double>.Na : BitConverter.UInt64BitsToDouble(_bits);
     }
 
@@ -963,11 +853,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaString"/>.</exception>
     public NaValue<string> ToNaString()
     {
-        if (_kind != SeriesDataType.NaString)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaString from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaString);
         // _ref==null encodes Na for NaString; the implicit operator NaValue<string>(string?)
         // returns the Na default for null and wraps non-null strings.
         return (string?)_ref;
@@ -977,11 +863,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaChar"/>.</exception>
     public NaValue<char> ToNaChar()
     {
-        if (_kind != SeriesDataType.NaChar)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaChar from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaChar);
         // A bare `default` would take its type from the other branch, and so give the character '\0' in place of NA.
         return IsNaSentinel ? default(NaValue<char>) : (char)_bits;
     }
@@ -990,11 +872,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaBool"/>.</exception>
     public NaValue<bool> ToNaBoolean()
     {
-        if (_kind != SeriesDataType.NaBool)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaBool from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaBool);
         return IsNaSentinel ? default(NaValue<bool>) : _bits != 0;
     }
 
@@ -1002,11 +880,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaDateTime"/>.</exception>
     public NaValue<DateTime> ToNaDateTime()
     {
-        if (_kind != SeriesDataType.NaDateTime)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaDateTime from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaDateTime);
         return IsNaSentinel ? default(NaValue<DateTime>) : new DateTime((long)_bits, DateTimeKind.Utc);
     }
 
@@ -1014,11 +888,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaDateTimeOffset"/>.</exception>
     public NaValue<DateTimeOffset> ToNaDateTimeOffset()
     {
-        if (_kind != SeriesDataType.NaDateTimeOffset)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaDateTimeOffset from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaDateTimeOffset);
         return IsNaSentinel ? default(NaValue<DateTimeOffset>) : new DateTimeOffset((long)_bits, TimeSpan.Zero);
     }
 
@@ -1026,11 +896,7 @@ public readonly struct SeriesValue
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaDateTime64"/>.</exception>
     public NaInt<DateTime64> ToNaDateTime64()
     {
-        if (_kind != SeriesDataType.NaDateTime64)
-        {
-            throw new InvalidOperationException($"Cannot convert to NaDateTime64 from {_kind}.");
-        }
-
+        ThrowIfNot(SeriesDataType.NaDateTime64);
         return IsNaSentinel ? NaInt<DateTime64>.Na : new DateTime64((long)_bits);
     }
 

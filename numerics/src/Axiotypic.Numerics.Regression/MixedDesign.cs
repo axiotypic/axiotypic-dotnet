@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 
@@ -275,7 +276,7 @@ internal sealed partial class MixedDesign
 
     internal IReadOnlyList<FittedGroupEffects> Effects(ReadOnlySpan<double> point, ReadOnlySpan<double> u, double dispersion)
     {
-        var effects = new List<FittedGroupEffects>();
+        var effects = ImmutableArray.CreateBuilder<FittedGroupEffects>(_spec.Varying.Count);
         var t = 0;
         var start = 0;
         foreach (var block in _spec.Varying)
@@ -331,6 +332,6 @@ internal sealed partial class MixedDesign
             start += levels.Length * q;
         }
 
-        return effects.AsReadOnly();
+        return effects.MoveToImmutable();
     }
 }

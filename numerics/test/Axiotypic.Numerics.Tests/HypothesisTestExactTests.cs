@@ -1043,6 +1043,45 @@ public sealed class HypothesisTestExactTests
         Assert.Equal(0.0, ExactUnits.Subtract(above, 0.0, 0.5));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ExactUnits_Divide_RoundsOnce(int sign)
+    {
+        // These lie halfway between two doubles. The first tie goes to the double below it, and the second to the one
+        // above it. A quotient just beside a tie must not follow it.
+        var first = ((BigInteger.One << 53) + 1) * 4096;
+        var second = ((BigInteger.One << 53) + 3) * 4096;
+
+        Check(9007199254740992, first - 1);
+        Check(9007199254740992, first);
+        Check(9007199254740994, first + 1);
+        Check(9007199254740994, second - 1);
+        Check(9007199254740996, second);
+        Check(9007199254740996, second + 1);
+
+        void Check(double expected, BigInteger numerator)
+        {
+            Assert.Equal(sign * expected, ExactUnits.Divide(sign * numerator, 4096));
+
+            // The distance of a whole number from zero is that number, 4096 times the quotient.
+            var (value, exponent) = ExactUnits.GetDistance((Int128)(sign * numerator), 0.0, 0.0);
+            Assert.Equal(sign * expected * 4096, Math.ScaleB(value, exponent));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ExactUnits_Divide_BelowTheNormalRange_RoundsOnce(int sign)
+    {
+        // The smallest double is 2⁻¹⁰⁷⁴. These are 5/2 of it and a little more, and 3/2 of it and a little less.
+        var denominator = BigInteger.One << (60 + 1074);
+
+        Assert.Equal(sign * 3 * double.Epsilon, ExactUnits.Divide(sign * ((new BigInteger(5) << 59) + 1), denominator));
+        Assert.Equal(sign * double.Epsilon, ExactUnits.Divide(sign * ((new BigInteger(3) << 59) - 1), denominator));
+    }
+
     [Fact]
     public void Paired_OfTwoTypes_KeepsTheSmallestDifference()
     {

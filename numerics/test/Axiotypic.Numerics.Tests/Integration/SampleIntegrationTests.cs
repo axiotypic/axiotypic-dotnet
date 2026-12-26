@@ -119,6 +119,35 @@ public sealed class SampleIntegrationTests
         Assert.Equal(0.5, Integrate.Simpson([0, double.Epsilon, 1], [0, double.Epsilon, 1]), 1e-15);
     }
 
+    [Theory]
+    [InlineData(-32, 0)]
+    [InlineData(-64, 24)]
+    public void ShortWidthsCanOffsetOverflowingSimpsonWeights(int widthExponent, int sampleExponent)
+    {
+        var width = Math.ScaleB(1, widthExponent);
+        var sample = Math.ScaleB(1, sampleExponent);
+        // The parabola is sample * (1 - x / epsilon) * (1 - x / width).
+        // Its integral is sample * (width / 2 - width² / (6 * epsilon)).
+        // The first term and the area below epsilon are too small to affect rounding.
+        var area = -Math.ScaleB(1.0 / 6, sampleExponent + 2 * widthExponent + 1074);
+        Assert.Equal(area, Integrate.Simpson([sample, 0, 0], [0, double.Epsilon, width]));
+        var backward = Integrate.CumulativeSimpson([0, 0, sample], [width, double.Epsilon, 0]);
+        Assert.Equal(-area, backward[1]);
+        Assert.Equal(-area, backward[2]);
+        Assert.Equal(area, Integrate.Simpson([sample, sample, 0, 0], [-double.Epsilon, 0, double.Epsilon, width]));
+    }
+
+    [Fact]
+    public void ASmallSimpsonCorrectionSurvivesAnOverflowingSpacingRatio()
+    {
+        var sample = Math.ScaleB(1, 992);
+        var width = Math.ScaleB(1, -30);
+        var end = Math.ScaleB(1, 1000);
+        var result = Integrate.CumulativeSimpson([-sample, sample, 0], [0, width, end]);
+        // The first trapezoid cancels. The quadratic correction rounds to sample * width² / (3 * end).
+        Assert.Equal(Math.ScaleB(1.0 / 3, -68), result[1]);
+    }
+
     [Fact]
     public void InvalidGridsAndOverlappingDestinationsFailBeforeWriting()
     {

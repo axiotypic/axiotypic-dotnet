@@ -28,11 +28,12 @@ public sealed class PoissonFit : CountFit
 /// <param name="Covariance">The coefficient covariance.</param>
 /// <param name="Deviance">The residual deviance.</param>
 /// <param name="LogLikelihood">The maximized log likelihood.</param>
-internal sealed record CountState(double[] Coefficients, double[] Factor, double[] Covariance, double Deviance,
-    double LogLikelihood);
+internal sealed record CountState(ReadOnlyMemory<double> Coefficients, ReadOnlyMemory<double> Factor,
+    ReadOnlyMemory<double> Covariance, double Deviance, double LogLikelihood);
 
 /// <summary>Maximum-likelihood inference for canonical binomial and Poisson models.</summary>
-public abstract class CountFit : RegressionFit
+/// <remarks>Every one is a <see cref="BinomialFit"/> or a <see cref="PoissonFit"/>.</remarks>
+public closed class CountFit : RegressionFit // F# ignores closed, so the constructors stay private protected.
 {
     // A loaded fit has none of these arrays, which have one entry for each training row.
     private readonly double[]? _means;
@@ -41,6 +42,8 @@ public abstract class CountFit : RegressionFit
     private readonly double[]? _signedDeviance;
     private readonly double[]? _leverage;
     private readonly CountRow[]? _rows;
+
+    private readonly CoefficientFactor _factor;
 
     private protected CountFit(RegressionSpec spec, CountSolution solution) : base(spec, solution.Iterations)
     {
@@ -74,12 +77,14 @@ public abstract class CountFit : RegressionFit
         }
 
         State = new CountState(solution.Coefficients, factor, covariance, solution.Deviance, solution.LogLikelihood);
+        _factor = new CoefficientFactor(Coefficients, factor);
     }
 
     private protected CountFit(FitSummary summary, CountState state) : base(summary)
     {
         State = state;
-        Coefficients = Schema.BindCoefficients(state.Coefficients);
+        Coefficients = Schema.BindCoefficients(state.Coefficients.Span);
+        _factor = new CoefficientFactor(Coefficients, state.Factor);
     }
 
     internal CountState State { get; }
@@ -89,7 +94,7 @@ public abstract class CountFit : RegressionFit
     /// <inheritdoc/>
     public override int Rank => State.Coefficients.Length;
     /// <inheritdoc/>
-    public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance, [Rank, Rank]);
+    public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance.Span, [Rank, Rank]);
     /// <inheritdoc/>
     public override ReadOnlySpan<double> FittedValues => _means ?? throw TrainingDataRequired;
     /// <inheritdoc/>
@@ -125,21 +130,44 @@ public abstract class CountFit : RegressionFit
         return new(statistic, df, null, new ChiSquaredDistribution(df).UpperProbability(statistic));
     }
 
-    internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
+    internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor) =>
+        _factor.EstimateRow(weights, factor);
+
+    internal override double[] EstimateAgain(Contrast? contrast)
     {
-        var root = State.Factor;
-        var p = Rank;
-        factor.Clear();
-        for (var i = 0; i < p; i++)
+        var coefficients = Coefficients.AsReadOnlySpan();
+        var estimates = contrast is null ? coefficients.ToArray() : contrast.Evaluate(Coefficients);
+        for (var i = 0; i < estimates.Length; i++)
         {
-            for (var j = 0; j < p; j++)
+            if (contrast is null)
             {
-                factor[j] = Math.FusedMultiplyAdd(weights[i], root[i * p + j], factor[j]);
+                estimates[i] += UnitRoundoff * Math.Abs(estimates[i]);
+                continue;
+            }
+
+            var row = contrast.RowSpan(i);
+            for (var j = 0; j < row.Length; j++)
+            {
+                estimates[i] += UnitRoundoff * Math.Abs(row[j] * coefficients[j]);
             }
         }
 
-        var estimate = TensorPrimitives.Dot(weights, Coefficients.AsReadOnlySpan());
-        return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
+        return estimates;
+    }
+
+    internal override double GetRoundingNoise(ReadOnlySpan<double> weights)
+    {
+        // A count has no rounding, but its linear predictor does. That is seldom more than 32 from zero. The length of the
+        // factor is the standard error if the weighted linear predictors have a standard deviation of one.
+        var length = 0.0;
+        foreach (var row in Rows)
+        {
+            length = double.Hypot(length, row.RootWeight);
+        }
+
+        var factor = new double[Rank];
+        _factor.GetRow(weights, factor);
+        return UnitRoundoff / Math.Sqrt(3) * 32 * length / Math.Sqrt(ObservationCount) * RobustInference.Length(factor);
     }
 
     private protected override void ReadScores(Span<double> rows, Span<double> scores, Span<double> sizes,
@@ -156,9 +184,12 @@ public abstract class CountFit : RegressionFit
         }
     }
 
+    internal override void MeasureTerms(Contrast contrast, ReadOnlySpan<double> scales, Span<Scaled> sizes) =>
+        _factor.MeasureTerms(contrast, scales, sizes);
+
     private protected override int CopyFactorRow(int index, Span<double> row)
     {
-        State.Factor.AsSpan(index * row.Length, row.Length).CopyTo(row);
+        State.Factor.Span.Slice(index * row.Length, row.Length).CopyTo(row);
         return 0;
     }
 }

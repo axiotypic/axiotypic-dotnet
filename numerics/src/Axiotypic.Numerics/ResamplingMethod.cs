@@ -12,7 +12,7 @@ public enum ResamplingMethod
     Mean,
 
     /// <summary>
-    /// The sum. A sum of integers wraps around if it overflows.
+    /// The sum. A sum of integers that overflows throws an <see cref="OverflowException"/>.
     /// </summary>
     Sum,
 

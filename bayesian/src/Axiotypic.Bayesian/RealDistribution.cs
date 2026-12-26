@@ -7,9 +7,11 @@ namespace Axiotypic.Bayesian;
 
 /// <summary>A distribution of independent real values, such as <see cref="Normal"/> or <see cref="Beta"/>.</summary>
 /// <remarks>
-/// Pass one to <see cref="Model.Parameter(string, RealDistribution, Dimension?)"/> to declare a prior. Each input of a
-/// distribution is one value for all elements, or one value for each element. An input can depend on parameters that are
-/// already declared.
+/// A model uses the same distribution as a prior, for data and for predictions. Pass it to
+/// <see cref="Model.Parameter(string, RealDistribution, Dimension?)"/>,
+/// <see cref="Model.Observe(string, RealDistribution, ReadOnlySpan{double})"/> or
+/// <see cref="Model.Outcome(string, RealDistribution, int)"/>. Each input of a distribution is one value for all
+/// elements, or one value for each element. An input can depend on parameters that are already declared.
 /// <para>
 /// Elements pair by position. If two inputs have the same element names in different orders, or an input and the new
 /// parameter do, the declaration throws <see cref="ArgumentException"/>. Group keys count as names. To change the order
@@ -30,6 +32,9 @@ public abstract class RealDistribution
     /// <summary>Gets the expressions that the distribution depends on, in the order that <see cref="Draw"/> reads.</summary>
     internal Expr[] Inputs { get; }
 
+    /// <summary>Gets the name that a log likelihood reports.</summary>
+    internal abstract string Name { get; }
+
     /// <summary>Gets the possible values. The model chooses the unconstrained coordinate from them.</summary>
     internal abstract Support Support { get; }
 
@@ -44,6 +49,16 @@ public abstract class RealDistribution
     /// <param name="values">The values that the coordinates stand for.</param>
     internal abstract Expr LogDensity(Expr coordinates, Expr values);
 
+    /// <summary>Gets which observed values <see cref="Contains"/> accepts, to complete "The value must be".</summary>
+    internal abstract string Range { get; }
+
+    /// <summary>Returns whether a finite observed value has a finite log density, whatever the inputs are.</summary>
+    internal abstract bool Contains(double value);
+
+    /// <summary>Returns the log density of each observed value, with every constant.</summary>
+    /// <param name="observed">A constant with values that <see cref="Contains"/> accepts.</param>
+    internal abstract Expr ObservedTerms(Expr observed);
+
     /// <summary>Returns whether a value can be drawn with these finite inputs.</summary>
     internal abstract bool Accepts(ReadOnlySpan<double> inputs);
 
@@ -52,6 +67,15 @@ public abstract class RealDistribution
 
     internal void Validate(object owner, int count, string parameter, Dimension? dimension = null) =>
         DistributionInputs.Validate(owner, count, dimension, parameter, _named);
+
+    internal void CheckObserved(double[] values, string parameter)
+    {
+        var index = Array.FindIndex(values, value => !Contains(value));
+        if (index >= 0)
+        {
+            throw new ArgumentException($"The value at index {index} must be {Range} for a {Name} distribution.", parameter);
+        }
+    }
 }
 
 /// <summary>The values that a continuous distribution can give.</summary>

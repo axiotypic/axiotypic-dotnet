@@ -21,7 +21,8 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
     {
         MissingData missing => string.Create(CultureInfo.InvariantCulture,
             $"The model was not fitted. Missing input values: {missing.Observations.Count}."),
-        RankDeficient => "The model was not fitted. The design has linearly dependent columns, or more columns than rows.",
+        RankDeficient => "The model was not fitted. The columns are linearly dependent, or too close to it for the solver, " +
+            "or there are more columns than rows.",
         Separated separated => string.Create(CultureInfo.InvariantCulture,
             $"The model was not fitted. The likelihood has no finite maximum. Iterations: {separated.Iterations}."),
         NotConverged stopped => string.Create(CultureInfo.InvariantCulture,
@@ -69,6 +70,7 @@ public sealed record MissingData(IReadOnlyList<MissingObservation> Observations)
 public sealed record RankDeficient;
 
 /// <summary>A separating direction precludes a finite maximum, including a Poisson rate driven to zero.</summary>
+/// <remarks>An observation that opposes the direction by no more than the possible rounding error counts as none.</remarks>
 /// <param name="Iterations">The number of reweighting iterations before the solver found the direction.</param>
 public sealed record Separated(int Iterations);
 

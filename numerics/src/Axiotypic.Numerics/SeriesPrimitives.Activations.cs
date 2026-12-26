@@ -13,8 +13,9 @@ public static partial class SeriesPrimitives
     /// An empty series gives an empty series.
     /// </summary>
     /// <remarks>
-    /// The result has the same bits at any memory address, on the same processor and runtime. The last bits may differ
-    /// between machines.
+    /// A <see cref="float"/> input is evaluated in <see cref="double"/> and rounded once to <see cref="float"/>.
+    /// The result has the same bits at any memory address on the same processor and runtime.
+    /// The last bits may differ between machines.
     /// </remarks>
     public static Series<T> Sigmoid<T>(this IReadOnlySeries<T> x)
         where T : struct, IExponentialFunctions<T>

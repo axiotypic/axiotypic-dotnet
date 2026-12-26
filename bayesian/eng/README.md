@@ -1,0 +1,99 @@
+# Validate the Bayesian packages
+
+Bayesian uses the [shared package checks](../../eng/packages/README.md), which explain what each check does and when it
+runs. From the root of a Git checkout with the release tags, run:
+
+```shell
+dotnet run --project eng/src/Axiotypic.Engineering -- check-packages bayesian
+```
+
+Neither library is published yet. Both projects set `IsPackable` to `false`, so the checks pack them
+[as they would after their first release](../../eng/packages/README.md#libraries-that-are-not-published-yet), and a
+release leaves them out. There is no earlier package to compare the API with, so that check prints a warning and skips
+them.
+
+The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
+[consumer applications](../test/PackageConsumers) use only package references and run outside the solution.
+
+| Consumer | References | Checks |
+| --- | --- | --- |
+| Gaussian.Tests | Axiotypic.Bayesian | The Bayesian half of the [shared Gaussian test][gaussian] in C# |
+| Gaussian.FSharp.Tests | Axiotypic.Bayesian.FSharp | The same test with a model from `bayes` |
+| Schools.FSharp.Tests | Axiotypic.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, and a fit that is saved and loaded |
+
+The graph of Gaussian.Tests shows that a C# program restores neither the companion nor FSharp.Core. The F# consumers
+reference only the companion, so they show that the core and FSharp.Core come through it.
+
+## The shared Gaussian test
+
+Both Gaussian consumers check the exact posterior first. The log density of a normal posterior is quadratic, so its
+gradient at three points gives the posterior means, variances and covariance without any sampling. These values, the log
+density at one point and the prediction there may differ from the expected value by at most 1e-12.
+
+Then they check the draws, the predicted means and the simulated observations at x = 2. These rules were fixed before the
+first run, and follow the [check against published posteriors][published]:
+
+- **Chains.** Four chains of 20,000 draws after a warm-up of 1,000, with fixed seeds that each program prints.
+- **Mixing.** No divergences and no trajectory at the depth limit. Each quantity needs an R-hat of at most 1.01 and at
+  least 8,000 effective draws, which is one in ten.
+- **Bounds.** Each average may differ from its exact value by four standard errors. The standard error is the exact
+  standard deviation of the quantity divided by √8000, so no bound depends on the draws. A variance is the average of
+  the squared deviations from the exact mean. For a normal quantity with variance v, one such square has the standard
+  deviation √2 v.
+- **False alarms.** A normal value is more than four standard errors away with probability 0.00006. There are ten
+  comparisons, so a correct sampler fails with a nominal chance below 0.001.
+
+| Quantity | Mean | Bound | Variance | Bound |
+| --- | --- | --- | --- | --- |
+| Intercept | 9/4 | 0.022 | 1/4 | 0.016 |
+| Slope | 1 | 0.026 | 1/3 | 0.021 |
+| Mean at x = 2 | 17/4 | 0.056 | 19/12 | 0.100 |
+| New observation at x = 2 | 17/4 | 0.072 | 31/12 | 0.163 |
+
+The ninth comparison is the covariance of the intercept and the slope, which must be within 0.013 of 0. The bounds are
+narrow enough to tell the two coefficient variances apart, and the variance of the mean from that of a new observation.
+
+The tenth checks that each new observation belongs to the draw with the same indices. Its squared distance from the mean
+at x = 2 of that draw must average 1, the observation variance, to within 0.063. The table cannot show this fault,
+because observations from other draws have the same mean and variance.
+
+If a check fails, look for the cause. Another seed would hide it.
+
+## The school model
+
+[SchoolModel.fs](../test/PackageConsumers/Schools.FSharp.Tests/SchoolModel.fs) holds the examples of the
+[F# guide][guide], and [SchoolMethods.cs](../test/PackageConsumers/Schools.FSharp.Tests/SchoolMethods.cs) holds the
+component of the [C# guide](../../docs/bayesian-csharp-api.md#declare-a-component-with-a-method). Change them when the
+guides change. The consumer checks:
+
+- **Groups.** The keys and row codes of the guide, a comparer that ignores case, a declared key without rows, a single
+  school, and schools in another order.
+- **Density.** The names and order of the parameters, and the log odds and log density of the guide. The density must
+  match a calculation that uses no library code to 1e-11, and the gradient must match its central differences to 1e-7.
+- **Repeated builds.** A second build has the same density, gradient and draws, bit for bit.
+- **Labels.** The recorded effects have the school keys, and the mean of each row uses the effects of its own school.
+- **Errors.** Unknown keys, missing keys and effects of other groups with the same length are refused.
+- **Both languages.** C# methods fit a model from F#, build one with an F# component and evaluate an F# component. An F#
+  model uses a C# component. F# then inspects each result.
+- **Saved fits.** A fit that is saved and loaded has the same draws, bit for bit, and its effects keep the school keys in
+  their order. A model that is declared again from new data gives the same predictions and simulations, bit for bit. A
+  model with the schools in another order, or with one more school, is refused. New rows find the effects of their school
+  by its key, also when the keys ignore case.
+
+The package checks reject a project reference, so this consumer cannot reference a C# project. Its project file runs the
+C# compiler on SchoolMethods.cs instead. That compiler gets neither the companion nor FSharp.Core, so the C# code can use
+only the core.
+
+## What the checks leave out
+
+- Files from another program or an earlier release. Schools.FSharp.Tests loads only the files that it has just saved in
+  memory, and the contract has no `fixtures`, because Bayesian has no release yet.
+- Trimmed, Native AOT and browser programs. The contract has no `trimmedConsumers` or `browserConsumers`. One build does
+  confirm that the [rule in Numerics](../../eng/packages/README.md#programs-for-the-browser) that rejects Mono also
+  reaches a program that gets Numerics through Axiotypic.Bayesian.
+
+To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
+
+[gaussian]: ../../docs/statistical-modelling-plan.md#shared-gaussian-acceptance-test
+[guide]: ../../docs/bayesian-fsharp-api.md
+[published]: ../../docs/numerical-validation.md#what-the-posterior-check-does

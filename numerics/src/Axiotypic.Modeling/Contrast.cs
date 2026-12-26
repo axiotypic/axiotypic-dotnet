@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Modeling;
 
@@ -18,7 +19,7 @@ public sealed class Contrast
         _sources = sources;
         Schema = schema;
         _weights = weights;
-        Labels = Array.AsReadOnly(labels);
+        Labels = ImmutableCollectionsMarshal.AsImmutableArray(labels);
     }
 
     /// <summary>Gets the originating schema.</summary>

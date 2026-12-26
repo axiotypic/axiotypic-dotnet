@@ -34,6 +34,7 @@ public static partial class LevenbergMarquardt
     /// <remarks>
     /// Jacobian column norms scale the trust region. A pivoted QR factorization and orthogonal updates
     /// solve the damped linearized problem. Dependent columns may give non-unique parameter estimates.
+    /// A parameter whose derivatives are zero at every step keeps its starting value.
     /// Non-finite trial evaluations shrink the region. Callback exceptions propagate.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The function is null.</exception>
@@ -89,7 +90,7 @@ public static partial class LevenbergMarquardt
 
         var m = residualCount;
         var n = initialPoint.Length;
-        var size = (long)m * n + (long)n * n + 5L * n + 2L * m;
+        var size = (long)m * n + (long)n * n + 6L * n + 2L * m;
         if (size > Array.MaxLength)
         {
             throw new ArgumentOutOfRangeException(nameof(residualCount), "The requested workspace is too large.");
@@ -120,6 +121,7 @@ public static partial class LevenbergMarquardt
         private readonly Span<double> _jacobian;
         private readonly Span<double> _triangle;
         private readonly Span<double> _scales;
+        private readonly Span<double> _sizes;
         private readonly Span<double> _step;
         private readonly Span<double> _work;
         private readonly Span<double> _trial;
@@ -143,8 +145,10 @@ public static partial class LevenbergMarquardt
             _work = storage.Slice(2 * n, n);
             _trial = storage.Slice(3 * n, n);
             _right = storage.Slice(4 * n, n);
-            _values = storage.Slice(5 * n, m);
-            _scratch = storage.Slice(5 * n + m, m);
+            _sizes = storage.Slice(5 * n, n);
+            _sizes.Clear();
+            _values = storage.Slice(6 * n, m);
+            _scratch = storage.Slice(6 * n + m, m);
         }
 
         public int Iterations { get; private set; }
@@ -177,6 +181,8 @@ public static partial class LevenbergMarquardt
 
                 // The linearized model uses residuals of unit norm. Its trust radius
                 // and step are in units of ||r||, independent of the scale of the loss.
+                // A scale of zero marks a parameter whose column has always been zero. Any
+                // other value would compare the parameter with the units of the residuals.
                 TensorPrimitives.Divide(residuals, -norm, _scratch);
                 var cosine = ScaleColumns(_scratch);
                 if (cosine <= _options.GradientTolerance)
@@ -231,7 +237,7 @@ public static partial class LevenbergMarquardt
                     for (var k = 0; k < point.Length; k++)
                     {
                         var j = qr.ColumnPermutation[k];
-                        _trial[j] = point[j] + ProductRatio(_step[k], norm, _scales[j]);
+                        _trial[j] = _scales[j] == 0 ? point[j] : point[j] + ProductRatio(_step[k], norm, _scales[j]);
                     }
 
                     if (_trial.SequenceEqual(point) || length == 0)
@@ -309,7 +315,22 @@ public static partial class LevenbergMarquardt
             for (var j = 0; j < point.Length; j++)
             {
                 var x = point[j];
-                var h = (x == 0 ? 1 : Math.Abs(x)) * _options.DifferenceStep;
+                var size = Math.Abs(x);
+                var step = _options.DifferenceStep;
+                if (size < 1e-8 * _sizes[j])
+                {
+                    // The last step cancelled nearly all of the parameter, and what is left may be rounding error.
+                    // A change relative to that would measure rounding in the residuals, so keep the size from before.
+                    // The default is about the best relative step, and a coarser one could pass over a small solution.
+                    size = _sizes[j];
+                    step = Math.Min(step, LevenbergMarquardtOptions.DefaultDifferenceStep);
+                }
+                else
+                {
+                    _sizes[j] = size;
+                }
+
+                var h = (size == 0 ? 1 : size) * step;
                 var status = DifferenceColumn(j, x, h, residuals, out var flat);
                 if (status != SolverStatus.Converged)
                 {
@@ -318,7 +339,7 @@ public static partial class LevenbergMarquardt
 
                 // At very small parameter values, relative perturbations may be
                 // invisible in the residuals. Retry once at the step used at zero.
-                if (flat && x != 0 && Math.Abs(x) < _options.DifferenceStep)
+                if (flat && Math.Abs(x) < _options.DifferenceStep && h < _options.DifferenceStep)
                 {
                     status = DifferenceColumn(j, x, _options.DifferenceStep, residuals, out _);
                     if (status == SolverStatus.EvaluationLimit)
@@ -385,11 +406,6 @@ public static partial class LevenbergMarquardt
                 var length = DenseMatrix.Norm(_values);
                 if (length == 0)
                 {
-                    if (_scales[j] == 0)
-                    {
-                        _scales[j] = 1;
-                    }
-
                     continue;
                 }
 
@@ -420,7 +436,7 @@ public static partial class LevenbergMarquardt
     private static double ProductRatio(double x, double y, double z)
     {
         var product = x * y;
-        if (double.IsNormal(product) || x == 0)
+        if (double.IsNormal(product) || x == 0 || y == 0)
         {
             return product / z;
         }

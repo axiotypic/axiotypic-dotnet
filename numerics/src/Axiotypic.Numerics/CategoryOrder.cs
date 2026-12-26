@@ -55,14 +55,14 @@ internal static class CategoryOrder
 
         if (first < 0)
         {
-            throw new ArgumentException($"{x} is not a category.", nameof(x));
+            throw new ArgumentException($"{MessageText.Describe(x)} is not a category.", nameof(x));
         }
 
         var second = categories.IndexOf(y);
 
         if (second < 0)
         {
-            throw new ArgumentException($"{y} is not a category.", nameof(y));
+            throw new ArgumentException($"{MessageText.Describe(y)} is not a category.", nameof(y));
         }
 
         return first.CompareTo(second);

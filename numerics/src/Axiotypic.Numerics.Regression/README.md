@@ -5,10 +5,10 @@ Fit Gaussian identity-link, binomial logit-link and Poisson log-link models usin
 [QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
 and [SVD](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md).
 
-You can [save a Gaussian, logistic or Poisson fit](#save-and-load-a-fit) and load it in a later run. A mixed-effects
-fit cannot be saved yet, so keep the training data and fit the model again. In both cases, encode new rows with
-`fit.Schema.Transform(frame)`. You can also
-[save a design schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
+You can [save a fit](#save-and-load-a-fit) and load it in a later run, and so can you with a [mixed-effects
+fit](#save-and-load-a-mixed-effects-fit). Encode new rows with `fit.Schema.Transform(frame)`. You can also [save a
+design
+schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
 on its own. A loaded schema encodes rows in the same way, but it is a new object. A fit accepts only rows from its own
 schema.
 
@@ -103,6 +103,11 @@ var comparison = fit.CompareNested(reduced);
 - `WaldTest` tests independent rows jointly with an F reference distribution. One
   restriction gives the square of the corresponding t statistic. The example gives F = 3
   for the zero slope test and the same result for the nested comparison.
+- `WaldTest` throws an `ArgumentException` if a row is a combination of the others. An example is each of four groups
+  against the mean of the four, where any three rows give the fourth. If a predictor is far from zero, such as a year or
+  a Unix time, rounding can hide whether rows are independent. Subtract an origin from it first, for example with
+  `Center.At(2018)`, and compute the contrast weights from the new values. The same is true of mixed-effects fits, with
+  or without the Kenward-Roger adjustment, and of the errors that `WithErrors` gives.
 - `CompareNested` accepts a strict reduction with the same response and offset objects.
   It verifies the retained column map and encoded row values. Use `Without` to preserve
   the training rows and transformations. The numerator uses the rank difference and the
@@ -115,6 +120,71 @@ var comparison = fit.CompareNested(reduced);
 The solver retains residual and predictor scales through likelihoods, tests and intervals.
 `ResidualStandardDeviation` and marginal standard errors can remain finite when squaring them
 produces infinity or zero in double precision. Read these errors directly for inference.
+
+### When rounding could change a test
+
+A model without an intercept can have large terms that cancel. Suppose that three groups share a slope over a time
+in Unix seconds. The coefficient of a group is then its mean in 1970, about 1.75 billion seconds before the data. If
+the response changes by a million residual standard deviations each second, rounding to a `double` moves such a
+coefficient by up to an eighth of one standard deviation. The groups can then seem to differ, or to be equal, only
+because of rounding.
+
+A Gaussian fit therefore calculates how far rounding of its coefficients could move the fitted values. If that is
+more than 0.01 residual standard deviations, it stores the lost digits of each coefficient as a second number.
+Predictions, residuals, tests and intervals use both. `Coefficients` still has one `double` for each. In a test that
+the fit accepts, rounding changes an estimate by at most about 0.01 of its standard error, and the standard error by
+at most about 1%.
+
+A second number does not help if the model fits the response exactly, with a coefficient that is not a `double`. For
+example, each response is a third of its predictor. All of the residuals are then rounding, and the tests and
+intervals throw `InvalidOperationException`.
+
+The fit also checks the columns of its design, whatever the response is. If one column is almost a combination of the
+others, rounding changes the standard errors themselves. The rounding error of a `double` is at most about 1.1e-16 of
+its value, and the condition number of the design says how much the solver can magnify it. The tests throw the same
+exception if the two multiplied together are more than 0.01. Without an intercept, that happens if the mean of a
+predictor is more than about 3e13 times its standard deviation. Unix times in seconds are far below this.
+
+Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
+model again. With an intercept, the solver subtracts origins itself, so this error is rare. If two predictors nearly
+repeat each other, keep only one of them. A model with only an intercept has no second number, so if the response is
+far from zero, subtract an origin from it.
+
+- The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
+  ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
+  near 1.
+- `CompareNested` checks both fits. It measures the rounding of the smaller model in residual standard deviations of the
+  larger one, so it can refuse a smaller model that fits far worse.
+- `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
+  coefficient, so it refuses a fit that needs two. The exception is a statistic so large that rounding cannot change
+  which permutations exceed it.
+- `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
+  and the same noise, so rounding changes their statistics as little as the observed one.
+  If an observed fit needs a second number, a simulated response could not hold the trend and the noise. The test then
+  simulates only the noise, because the trend of the smaller model does not change F.
+- `OverallTest` compares the fitted values and the residuals as a whole, so it can have a result when the other tests
+  do not. It throws only if rounding could change its p-value by more than 1% of its size, and the p-value could be
+  above 1e-10. In a fit that the other tests refuse, its statistic can be too small.
+- `PairsBootstrap` checks each interval on its own, even if the model has an intercept, because it adds up rounded
+  coefficients, one number for each. It calculates the estimates of each refit again, with nearly all of the rounding
+  taken out. It throws if that changes the estimate, its standard error or a limit by more than 0.01 standard errors.
+  A single coefficient has no terms that cancel, so it stays accurate for a much steeper trend.
+- A loaded fit gives the same result as the original, because the [saved
+  file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md) has what the check needs.
+
+These are not checked:
+
+- **Logistic and Poisson fits.** A count is below 2³¹, which limits the terms. In tests with counts up to 1.5
+  billion, rounding changed a statistic by less than 0.005.
+- **A target far from zero.** If a target is more than about 1e14 standard errors from zero, then the target, the
+  estimate and the responses all have rounding of about 0.01 standard errors or more. Subtract an origin from the
+  response to test it.
+- **The last digits in `PairsBootstrap`.** If an estimate is more than about 1e14 times its standard error, or the model
+  fits almost exactly, the interval is only a few `double` values wide. The limits are right to about that width, but
+  the standard error is not. BCa also counts the refits below the estimate. If most refits agree with it to about 15
+  digits, rounding can change that count and move the limits.
+- **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
+  refused, rounding can make the residual standard deviation too large.
 
 ## Choose standard errors
 
@@ -294,8 +364,8 @@ uses iteratively reweighted least squares. It scales columns by their maximum ab
 the design by SVD and iterates on coefficients of the orthonormal left factor. This preserves precision when
 predictors have large origins, such as calendar years, or are strongly correlated. The start is a projection of
 finite empirical logits after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
-for a change in coefficients and halves the step if deviance increases. The default relative rank
-threshold is the larger matrix dimension times machine epsilon. A singular original design fails
+for a change in coefficients and halves the step if deviance increases by more than rounding can explain. The default
+relative rank threshold is the larger matrix dimension times machine epsilon. A singular original design fails
 before iteration. Loss of numerical rank during iteration prevents inference.
 
 Rounding can still prevent a fit in extreme cases. Center predictors whose origin is many millions
@@ -305,8 +375,10 @@ of times their spread, and remove the common part of offsets larger than about 1
 a full step whose largest change in fitted log odds is at most the tolerance. A direction that
 improves at least one pure row and worsens no observed outcome indicates
 [complete or quasi-complete separation](https://search.r-project.org/CRAN/refmans/detectseparation/html/detect_separation.html).
-This check uses the scoring directions. It can miss separating directions, in which case the
-iteration limit or loss of rank can yield `NotConverged`. Examine the design in either case.
+Moving a predictor further from zero affects this check only through the rounding of its values. A value that is not
+whole, such as 2000.1, is stored rounded, so an observation that opposes the direction by no more than that rounding
+counts as none. The check uses the scoring directions, so it can miss other separating directions. The iteration limit
+or loss of rank can then yield `NotConverged`. Examine the design in either case.
 
 The final weighted SVD yields a covariance factor for the unscaled coefficients. Dispersion
 is fixed at one. Inference remains available for a full-rank saturated fit with a finite maximum.
@@ -389,8 +461,9 @@ indices and offsets of a complete specification. Each group's trial count stays 
 fitted counts already include exposure. Gaussian draws use the reduced residual standard deviation.
 
 The statistic is the nested F for Gaussian responses and the likelihood-ratio deviance difference
-for counts. For B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Count ties within
-1e-12 × max(1, observed). The null model uses estimated parameters, so this is a bootstrap approximation.
+for counts. For B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Statistics within
+1e-8 × max(1, observed) of the observed one [count as ties](#ties-between-statistics). The null model uses estimated
+parameters, so this is a bootstrap approximation.
 See Davison and Hinkley, *Bootstrap Methods and their Application* (1997), chapter 4.
 
 Inspect `Replicates[i]` for the statistic and both refit statuses. A null status indicates that no fit
@@ -498,9 +571,7 @@ norm is zero, the comparison is undefined.
 Binomial and Poisson comparisons use Rao's score statistic. The null fit and information
 matrix stay fixed under the allowed shuffles. With an intercept the score calculation removes
 common predictor offsets before scaling. Without an intercept, shifting a predictor changes
-the model, and a large origin relative to its spread can obscure ties. Large decimal Gaussian responses with a small
-spread can also lose precision. Choose a suitable origin before converting to `double`
-where the model permits it.
+the model, and a large origin relative to its spread can obscure ties.
 
 `IsExact` reports exhaustive enumeration when the product of the block factorials fits the
 budget. The identity comes first and the p-value is the fraction in the upper tail. Otherwise
@@ -508,14 +579,40 @@ each permutation uses an independent Philox child, with 0x5045524D in the high s
 Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
 (extreme + 1) / (permutations + 1), following
 [Phipson and Smyth (2010)](https://doi.org/10.2202/1544-6115.1585).
-Numerical ties within 1e−12 × max(1, observed) count as extreme. Undefined comparisons stay
-in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
+Statistics within 1e-10 × max(1, observed) of the observed one count as ties, and so as extreme. Undefined comparisons
+stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
+
+### Ties between statistics
+
+Two orders of the data can have the same statistic on paper, and slightly different ones after rounding. A `double`
+cannot hold most decimals exactly, and the error grows with the size of the value. For example, 2020.1 has a larger error
+than 0.1. Both tests allow for this. The allowance of the permutation test suits values up to about 100,000 times their
+smallest step, such as 10,000.1. The allowance of the bootstrap suits values ten times as large. Beyond that, a test can
+miss ties and give a p-value that is too small. Subtract a common origin before you convert such values to `double`, if
+the model permits it.
+
+The permutation test has a lower limit if a Gaussian model fits almost perfectly, with an R² above about 0.99. Rounding
+then changes the F statistic more, and the test can miss ties if the predictor has values of about 30,000 times their
+smallest step or more. For example, let x be 10000, 10000.4, 10000.8 and 10001.2, and y be 0.1, 0.8, 1.6 and 2.4. The
+exact p-value is 0.083, but the test gives 0.042. If x is 0, 0.4, 0.8 and 1.2 instead, it gives 0.083.
+
+The permutation test can also treat different statistics as ties, if a predictor and the response both have an outlier
+more than about 10,000 times the smallest step. Most orders then differ only slightly, and the p-value can be too large.
+The effect depends on the response and on the other values:
+
+- **Counts:** for example, let x and the Poisson counts both be 0, 1, 2, 3, 4 and 10,000,000. The exact p-value is
+  1/720. The test counts all 120 orders that keep the outliers together, and gives 1/6. If the other values are further
+  apart, the test counts fewer orders.
+- **Gaussian:** the effect is most common if the outliers are in different rows, but it can also occur if they are in
+  the same row. For example, let x be 0, 1, 2 and 10,000,000, and y be 0, 1, 300,000 and 10,000,000. The exact p-value
+  is 1/24, but the test gives 2/24.
 
 ## Estimate contrasts of an aliased design
 
 A design is aliased when a column is a combination of others. With an intercept and a column for every group, the data
-give the group means and their differences, but no single coefficient. `Fit` refuses this design. Call `FitEstimable`
-to get the contrasts that have one value.
+give the group means and their differences, but no single coefficient. `Fit` refuses this design. In other designs,
+rounding can hide a combination [from its check](#handle-a-failed-fit). Call `FitEstimable` to get the contrasts that
+have one value.
 
 ```csharp
 var design = new DesignMatrixBuilder().Intercept()
@@ -540,9 +637,17 @@ if fit.DesignRank.IsEstimable gap then
 ```
 
 `Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
-several rows together. Both throw an `ArgumentException` that names the first row that is not estimable. The fit has no
-coefficient vector, because the numbers in it would depend on which columns were kept. Gaussian, binomial and Poisson
-models work. Mixed-effects models do not.
+several rows together. Both throw an `ArgumentException` that gives the label of the first row that is not estimable, so
+label the rows that you make with `Contrast.Linear`. The fit has no coefficient vector, because the numbers in it would
+depend on which columns were kept. It also has no fitted values, residuals, predictions, deviance or likelihood, and you
+cannot save it or compare it with another fit.
+
+- **Models.** Gaussian, binomial and Poisson models work. Mixed-effects models do not. Binomial and Poisson models use
+  the default iteration limit and tolerance. To change them, build the design without the columns in `AliasedColumns`,
+  and call `FitBinomial` or `FitPoisson`.
+- **Degrees of freedom.** In a Gaussian model, `Estimate` and `WaldTest` need more rows than `DesignRank.Rank`. Without
+  them, both throw an `InvalidOperationException`, even if `IsEstimable` is true. `FitEstimable` still gives a fit, so
+  you can read its `DesignRank`. A design with more columns than rows often has too few rows.
 
 To check a design without fitting it, call `DesignRank.Find(design)`.
 
@@ -559,6 +664,13 @@ To check a design without fitting it, call `DesignRank.Find(design)`.
 - **Tolerance.** The default is 1e-13, and `DesignRank.Tolerance` reports the value used. It assumes that the data have
   about 15 correct digits. If a combination was first rounded to 12 digits or to single precision, the check misses it
   unless you pass a larger `rankTolerance`.
+- **Rounding that builds up.** The check can miss a combination if one column adds up many rounded steps. An example is
+  a row number beside a clock that adds 0.1 for each of 100,000 rows. Calculate each value directly, for example from
+  the row number.
+- **Time stamps that hardly vary.** Beside an intercept, the check can report times that are very close together, although
+  they differ. The limit depends on how far the times are from their mean. As a rough guide for many evenly spaced times
+  in 2025, at the default tolerance, they must span about 1.2 ms in Unix time or 44 ms in .NET ticks. A few times can
+  span less. Subtract the first value before you convert to `double`.
 - **Time stamps that are very close together.** The check can call a start and an end the same column, for example in Unix
   microseconds about 100 µs apart. With their midpoint as a third column, this can happen with durations spread over up
   to about 2,500 µs. In some column orders, the check then accepts a change in one of the three alone. Use the duration
@@ -577,7 +689,8 @@ To check a design without fitting it, call `DesignRank.Find(design)`.
   a coefficient that the combination does not use.
 - **Large designs.** The fit uses the ordinary solver on the independent columns. The limit of that solver grows with the
   number of rows. With a million rows it can refuse columns that differ by less than about 2e-10 of their size, and
-  `FitEstimable` then gives `RankDeficient`. `DesignRank.Find` still reports the rank.
+  `FitEstimable` then gives `RankDeficient`. `DesignRank.Find` still reports the rank. The fit keeps the first
+  independent columns, so try another order. For example, add a duration before the end time.
 
 ## Handle a failed fit
 
@@ -596,6 +709,18 @@ var message = GeneralizedLinearModel.Fit(spec) switch
 };
 ```
 
+To treat each family differently, list the types of fit instead. The compiler knows them all, so it also warns if one
+is missing:
+
+```csharp
+static string Describe(RegressionFit fit) => fit switch
+{
+    GaussianFit gaussian => $"Residual variance {gaussian.ResidualVariance}",
+    BinomialFit binomial => $"Log odds {binomial.Coefficients[0]}",
+    PoissonFit poisson => $"Log rate {poisson.Coefficients[0]}",
+};
+```
+
 If a failure would be a mistake in the program, call `GetFitOrThrow`. It returns the fit, or throws an
 `InvalidOperationException` that gives the reason. F# has no patterns for a C# union, so match its `Value`:
 
@@ -609,7 +734,7 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | Case | Meaning |
 | --- | --- |
 | `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
-| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). |
+| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). That section says what to do if it fails too. |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
@@ -622,6 +747,8 @@ far above it. The check misses two cases:
 - A total of about 50 or more shares can collect more rounding than this and still fit.
 - It looks at one column at a time. A column that repeats another in different units, such as a time stamp in
   milliseconds and in seconds, can still fit with coefficients that have no meaning.
+
+`DesignRank.Find` [finds both](#estimate-contrasts-of-an-aliased-design).
 
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
 Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
@@ -673,7 +800,7 @@ starts with `TrainingDataRequired`. Fit the model again to use one.
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 
-- **Mixed-effects fits** cannot be saved yet.
+- **Mixed-effects fits** have [methods of their own](#save-and-load-a-mixed-effects-fit).
 - **Privacy.** `fit.TrainingData` is `None`, but that does not make the file anonymous. Category keys can be names. The
   file of a Gaussian fit can also hold one training response and one value of each predictor exactly. See
   [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
@@ -702,14 +829,12 @@ var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
 var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
     categories: new CategorySet<int>([1, 2, 3, 4]));
 var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
-if (GeneralizedLinearMixedModel.Fit(spec) is MixedModelFit fit)
-{
-    var population = fit.Coefficients[0];             // 4
-    var schools = fit.Varying[0];
-    var variance = schools.Covariance[0, 0];         // 19 / 3
-    var deviation = schools.Modes[0, 0];             // -2.85
-    var conditional = fit.FittedValues[0];           // 1.15
-}
+var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+var population = fit.Coefficients[0];     // 4
+var schools = fit.Varying[0];
+var variance = schools.Covariance[0, 0];  // 19 / 3
+var deviation = schools.Modes[0, 0];      // -2.85
+var conditional = fit.FittedValues[0];    // 1.15
 ```
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated
@@ -772,7 +897,11 @@ A request also throws when the fit is too far from the maximum, or when the maxi
 variance of zero that the fit did not reach. An identified model can fail in this way after a fit
 with a loose `tolerance`. Refit it with a smaller one before you remove a term.
 
-A joint F test requires independent restrictions. A single restriction gives the squared
+A steep trend over a predictor that is far from zero, such as a time in Unix seconds, has an intercept and a slope
+whose terms nearly cancel. If those terms are more than about 1e14 times the residual standard deviation, rounding can
+change the fit itself. Every small-sample test then throws. Subtract an origin from the predictor and fit the model again.
+
+A joint F test requires [independent restrictions](#test-coefficients-and-terms). A single restriction gives the squared
 t statistic. For multiple restrictions, each row and target are divided by the largest
 absolute coefficient in the row before the covariance is decomposed. Changing the units of a
 restriction therefore preserves both the F statistic and the denominator degrees of freedom.
@@ -858,6 +987,74 @@ absent from training have zero conditional mode. Supply fresh offsets when the s
 has an offset. Binomial means and residuals use proportions. `FittedValues` and `Residuals`
 condition on the group modes.
 
+### Save and load a mixed-effects fit
+
+This uses the `fit` from [Fit a mixed-effects model](#fit-a-mixed-effects-model). The file holds the estimates, the group
+covariances and modes, the schemas and the group keys.
+
+```csharp
+using (var file = File.Create("mixed.fit"))
+{
+    fit.Save(file, includeKenwardRoger: true);
+}
+
+using var saved = File.OpenRead("mixed.fit");
+var loaded = GeneralizedLinearMixedModel.Load(saved);
+var effects = loaded.Varying[0];
+var keys = ((GroupIndex<int>)effects.Groups).Map([4, 1]);
+var known = effects.ForRows(effects.Schema.Transform(2), keys);
+var forSchools = loaded.PredictMean(loaded.Schema.Transform(2), [known]);
+var forNewSchool = loaded.PredictPopulationMean(loaded.Schema.Transform(1));
+var interceptTest = loaded.GetCoefficientTest(0);
+```
+
+```fsharp
+let save (fit: MixedModelFit) path =
+    use file = File.Create path
+    fit.Save file
+
+let predict path (frame: IReadOnlyDataFrame) (schools: int array) =
+    use file = File.OpenRead path
+    let fit = GeneralizedLinearMixedModel.Load file
+    let effects = fit.Varying[0]
+    let keys = (effects.Groups :?> GroupIndex<int>).Map(ReadOnlySpan schools)
+    let known = effects.ForRows(effects.Schema.Transform frame, keys)
+    fit.PredictMean(fit.Schema.Transform frame, ReadOnlySpan [| known |])
+```
+
+The F# function suits a model with predictors in both designs. A design with an intercept alone takes a row count and
+not a frame, as in the C# example.
+
+Use `effects.Schema` and `effects.Groups` in place of `effects.Block`, which holds training rows. A key that the model
+did not see is an error, as before. For a new group, use `PredictPopulationMean`. On the same kind of processor, the
+results have the same bits as those of the original.
+
+| After a reload | Members |
+| --- | --- |
+| Works | `PredictMean`, `PredictPopulationMean`, `ForRows`, `Save` and every property that is not listed below |
+| Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
+| Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
+| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
+
+A member that needs the rows throws `InvalidOperationException` with a message that starts with
+`TrainingDataRequired`. If a fit has no small-sample tests, for example because it is singular, a loaded copy gives
+the same error.
+
+- **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
+  Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
+  In a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The
+  file had 8.8 KB with the adjustment and 8.1 KB without it.
+- **Privacy.** The file has no training rows, but it can reveal values in them. A mode describes one group, and a group
+  key can name a person. If a group has only one row, its mode describes that row. In a count model with one group for
+  each row, anyone who has the file and the other inputs (predictors, offsets and trial counts) can work out every
+  response, although `fit.TrainingData` is `None`. For a Gaussian fit it is `Derived`, because the matrices for the
+  tests are sums over the rows. See [the fields of a mixed
+  fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
+- **Errors and limits** are those of [other fits](#save-and-load-a-fit). Also, `Save` throws `NotSupportedException`
+  with a message that starts with `InvalidValue` if the squares of a predictor overflow, for values above about 1e154.
+  It writes nothing. Divide the predictor by a constant and fit again. With `includeKenwardRoger`, the message starts
+  with `LimitExceeded` if the fit has more than 46,340 group effects, such as an intercept for each of that many groups.
+
 ### Estimation and limits
 
 The Gaussian solver uses [profiled penalized least squares](https://doi.org/10.18637/jss.v067.i01).
@@ -926,8 +1123,10 @@ covariance overflows, the fit returns `NotConverged`.
 
 It does the same when rounding error in nearly collinear predictors could dominate a standard error.
 With n observations, predictors that differ by less than about `n * 2e-16` of their size are rank
-deficient. You need not center a year or a timestamp before adding its square. Higher powers can
-lose their information to rounding when you compute them, so center the predictor first.
+deficient. You need not center a year before adding its square. Center a timestamp first if the values cover less
+than about a day, because its square has more digits than a `double` can hold. In tests with Unix times that covered
+11 minutes, the F statistic of a linear model was wrong by up to 19%, and a mixed model could fail to converge. Higher
+powers can also lose their information to rounding when you compute them, so center the predictor first.
 
 Large group effects alone do not prevent a fit. In tests, models with one varying intercept converged
 with residuals 1e-8 times as large as the group effects.

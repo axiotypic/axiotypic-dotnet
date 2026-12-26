@@ -103,6 +103,7 @@ public sealed partial class Interpolation
     /// <remarks>Two points give a line. Three points with not-a-knot conditions give a parabola.</remarks>
     /// <exception cref="NumericsArgumentException">The sample pairs are invalid.</exception>
     /// <exception cref="ArithmeticException">The samples cannot be scaled or fitted in double precision.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The boundary condition is not a named one.</exception>
     public static Interpolation CubicSpline(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         SplineBoundaryCondition boundary = SplineBoundaryCondition.NotAKnot)
     {
@@ -120,6 +121,7 @@ public sealed partial class Interpolation
 
     /// <summary>Evaluates the curve at one point. Outside the samples the default result is NaN.</summary>
     /// <remarks>A NaN query always returns NaN. Only clamping gives a value for an infinite query.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The extrapolation is not a named one.</exception>
     public double Evaluate(double point, Extrapolation extrapolation = Extrapolation.None)
     {
         Validate(extrapolation);
@@ -128,6 +130,7 @@ public sealed partial class Interpolation
     }
 
     /// <summary>Returns one value per query, in input order.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The extrapolation is not a named one.</exception>
     public double[] Evaluate(ReadOnlySpan<double> points, Extrapolation extrapolation = Extrapolation.None)
     {
         var result = new double[points.Length];
@@ -137,12 +140,12 @@ public sealed partial class Interpolation
 
     /// <summary>Evaluates queries in order. Input and output can start at the same address.</summary>
     /// <exception cref="NumericsArgumentException">The destination is too short or overlaps at an offset.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The extrapolation is not a named one.</exception>
     public void Evaluate(ReadOnlySpan<double> points, Span<double> destination,
         Extrapolation extrapolation = Extrapolation.None)
     {
         Validate(extrapolation);
-        if (destination.Length < points.Length ||
-            (points.Overlaps(destination[..points.Length], out var offset) && offset != 0))
+        if (destination.Length < points.Length || SpanViews.OverlapsAtOffset(points, destination[..points.Length]))
         {
             throw new NumericsArgumentException("Supply space for every query, separately or in place.",
                 nameof(destination));

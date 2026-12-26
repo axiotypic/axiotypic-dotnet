@@ -125,8 +125,8 @@ public static class NaNumberPrimitives
         ReadOnlyTensorSpan<T> input, TensorSpan<T> destination, string inputName)
     {
         var last = input.FlattenedLength - 1;
-        if (Unsafe.IsAddressLessThan(in input[last], in destination[0])
-            || Unsafe.IsAddressLessThan(in destination[last], in input[0])
+        if (MatrixOutput.Before(in input[last], in destination[0])
+            || MatrixOutput.Before(in destination[last], in input[0])
             || (Unsafe.AreSame(in input[0], in destination[0])
                 && (last == 0 || input.Strides[0] == destination.Strides[0])))
         {
@@ -137,19 +137,18 @@ public static class NaNumberPrimitives
         var j = 0;
         while (i < input.FlattenedLength && j < destination.FlattenedLength)
         {
-            if (Unsafe.AreSame(in input[i], in destination[j]))
-            {
-                throw new NumericsArgumentException(
-                    $"The destination may overlap {inputName} only in place.", nameof(destination));
-            }
-
-            if (Unsafe.IsAddressLessThan(in input[i], in destination[j]))
+            if (MatrixOutput.Before(in input[i], in destination[j]))
             {
                 i++;
             }
-            else
+            else if (MatrixOutput.Before(in destination[j], in input[i]))
             {
                 j++;
+            }
+            else
+            {
+                throw new NumericsArgumentException(
+                    $"The destination may overlap {inputName} only in place.", nameof(destination));
             }
         }
     }
@@ -166,8 +165,9 @@ public static class NaNumberPrimitives
 
     // A result must not overwrite an input that has not been read, so only an exact overlap is allowed.
     private static void ThrowIfPartlyOverlapping<T>(ReadOnlySpan<T> input, ReadOnlySpan<T> destination, string inputName)
+        where T : struct
     {
-        if (input.Overlaps(destination, out var elementOffset) && elementOffset != 0)
+        if (SpanViews.OverlapsAtOffset(input, destination))
         {
             throw new NumericsArgumentException(
                 $"The destination may overlap {inputName} only if both start at the same element.",

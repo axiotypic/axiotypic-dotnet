@@ -263,6 +263,17 @@ public sealed class ComplexFourierTests
     }
 
     [Fact]
+    public void AnEmptyInputIsNamedAsTheCallerNamesIt()
+    {
+        var result = new Complex[1];
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => Fourier.Forward([]));
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => Fourier.Forward([], result));
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => Fourier.Inverse([]));
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => Fourier.Inverse([], result));
+        Assert.Throws<ArgumentOutOfRangeException>("length", () => FourierPlan.Create(0));
+    }
+
+    [Fact]
     public void InvalidCallsFailBeforeWritingToTheDestination()
     {
         var plan = FourierPlan.Create(7);

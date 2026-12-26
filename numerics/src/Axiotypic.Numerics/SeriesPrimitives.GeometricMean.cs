@@ -8,9 +8,10 @@ namespace Axiotypic.Numerics;
 public static partial class SeriesPrimitives
 {
     /// <summary>
-    /// Gets the geometric mean of a non-empty series, computed as <c>exp(mean(log(x)))</c>
-    /// for numerical stability.
+    /// Gets the geometric mean <c>exp(mean(log(x)))</c> of a non-empty series.
     /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.GeometricMean{T}(ReadOnlySpan{T})" path="/remarks"/>
+    /// <inheritdoc cref="SpanPrimitives.GeometricMean{T}(ReadOnlySpan{T})" path="/exception"/>
     public static T GeometricMean<T>(this IReadOnlySeries<T> series)
         where T : struct, ILogarithmicFunctions<T>, IExponentialFunctions<T>
     {
@@ -21,10 +22,8 @@ public static partial class SeriesPrimitives
     /// <summary>
     /// Gets the geometric mean <c>exp(mean(log(x)))</c> of a non-empty series.
     /// </summary>
-    /// <remarks>
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
-    /// <see cref="double"/>.
-    /// </remarks>
+    /// <inheritdoc cref="SpanPrimitives.GeometricMean{T, TResult}(ReadOnlySpan{T})" path="/remarks"/>
+    /// <inheritdoc cref="SpanPrimitives.GeometricMean{T, TResult}(ReadOnlySpan{T})" path="/exception"/>
     public static TResult GeometricMean<T, TResult>(this IReadOnlySeries<T> series)
         where T : struct, INumberBase<T>
         where TResult : struct, ILogarithmicFunctions<TResult>, IExponentialFunctions<TResult>

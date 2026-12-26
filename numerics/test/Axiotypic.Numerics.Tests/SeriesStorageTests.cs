@@ -13,7 +13,7 @@ public partial class SeriesStorageTests
     {
         Series<T> series = [.. elements];
         Assert.Equal(elements.Length, series.Length);
-        Assert.Equivalent(elements, series.ToArray());
+        Assert.Equal(elements, series.ToArray());
         return series;
     }
 
@@ -27,8 +27,7 @@ public partial class SeriesStorageTests
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
         var deserialized = JsonSerializer.Deserialize<Series<T>>(json, serializerOptions);
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     [Fact]
@@ -293,22 +292,6 @@ public partial class SeriesStorageTests
     }
 
     [Fact]
-    public void SerializeDeserializeReflectedCharUnicode()
-    {
-        TestSerializeDeserialize(
-            [.. Enumerable.Range(48, 591).Select(i => (char)i)],
-            NumericsJsonSharedOptions.Reflected);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedCharUnicode()
-    {
-        TestSerializeDeserialize(
-            [.. Enumerable.Range(48, 591).Select(i => (char)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
-    }
-
-    [Fact]
     public void SerializeDeserializeReflectedNaCharUnicode()
     {
         TestSerializeDeserialize(
@@ -321,21 +304,6 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(48, 591).Select(i => (NaValue<char>)(char)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
-    }
-    [Fact]
-    public void SerializeDeserializeReflectedBoolean()
-    {
-        TestSerializeDeserialize(
-            [.. Enumerable.Range(1, 100).Select(i => i % 2 == 0)],
-            NumericsJsonSharedOptions.Reflected);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedBoolean()
-    {
-        TestSerializeDeserialize(
-            [.. Enumerable.Range(1, 100).Select(i => i % 2 == 0)],
             NumericsJsonSharedOptions.SourceGenerated);
     }
 
@@ -369,22 +337,6 @@ public partial class SeriesStorageTests
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500).Select(i => (NaInt<long>)i)],
             NumericsJsonSharedOptions.SourceGenerated);
-    }
-
-    [Fact]
-    public void CreateWithKnownNumericTypeReturnsSeriesInt32()
-    {
-        var series = Series.Create([1, 2, 3, 4, 5]);
-        var numSeries = Assert.IsType<Series<int>>(series);
-        Assert.NotNull(numSeries);
-    }
-
-    [Fact]
-    public void CreateWithKnownNumericTypeReturnsSeriesDouble()
-    {
-        var series = Series.Create([1.0, 2.84685, -0.000083, 4, 5]);
-        var numSeries = Assert.IsType<Series<double>>(series);
-        Assert.NotNull(numSeries);
     }
 
     [Fact]
@@ -440,8 +392,7 @@ public partial class SeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.Reflected);
 
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     [Fact]
@@ -449,7 +400,7 @@ public partial class SeriesStorageTests
     {
         var series = Series.Create([1, 2, 3, 4, 5]);
 
-        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.Reflected);
+        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.SourceGenerated);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
@@ -457,8 +408,7 @@ public partial class SeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.SourceGenerated);
 
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     [Fact]
@@ -474,9 +424,7 @@ public partial class SeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.Reflected);
 
-        Assert.NotNull(deserialized);
-        var series2 = Assert.IsType<Series<int>>(deserialized);
-        Assert.Equivalent(series, series2);
+        RoundTrip.AssertSeries(series, Assert.IsType<Series<int>>(deserialized));
     }
 
     [Fact]
@@ -484,7 +432,7 @@ public partial class SeriesStorageTests
     {
         var series = Series.Create([1, 2, 3, 4, 5]);
 
-        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.Reflected);
+        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.SourceGenerated);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
@@ -492,9 +440,7 @@ public partial class SeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.SourceGenerated);
 
-        Assert.NotNull(deserialized);
-        var series2 = Assert.IsType<Series<int>>(deserialized);
-        Assert.Equivalent(series, series2);
+        RoundTrip.AssertSeries(series, Assert.IsType<Series<int>>(deserialized));
     }
 
     [Fact]

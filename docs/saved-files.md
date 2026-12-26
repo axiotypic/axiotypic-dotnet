@@ -83,7 +83,7 @@ fit of 16 made-up rows.
   "trainingData": "none",
   "content": {
     "format": "axiotypic.regression-fit",
-    "version": 1,
+    "version": 2,
     "family": "binomial",
     "link": "logit",
     "observations": 16,
@@ -181,6 +181,8 @@ it.
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway,
   and the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its
   version 1 can change in place, because no stable release has written one.
+  Version 2 of `axiotypic.regression-fit` also changed in place once, before any release had written it. From its first
+  release, it follows the rule.
 - **A reader rejects an unknown format or version.** It checks these before the other fields, so a file from a newer
   library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
@@ -245,7 +247,7 @@ defaults also loads with them.
 | --- | --- | --- |
 | Whole file | 1 GiB | 4 chains of 1,000 draws for about 33,500 values, at 8 bytes each |
 | Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: in a trial, 16 MiB of empty JSON arrays took 368 MiB. |
-| Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.4 MiB |
+| Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.2 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
 | Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |
 | Columns in a design | 100,000 | The covariance of that many coefficients would need 80 GB |
@@ -269,6 +271,12 @@ An array also cannot have more elements than a .NET array allows, which is 2,147
 **Values can also cost memory.** Two categories of 20,000 keys fit in a small file, but their interaction has about 400
 million columns. Compute such a size and check it before building anything. Check the range of every number that sets a
 size, a shift or a number of steps, such as an exponent.
+
+**Time can grow faster than the file.** Loading a fixed-effect fit multiplies its covariance factor by itself to check
+the covariance, so the time grows with the cube of the columns. In a trial, 1,000 columns took 0.3 seconds and 4,000
+took half a minute. The default limits allow about 8,000. A mixed-effects fit factors its matrices, so the time grows
+with the cube of the columns and of the variance parameters. A program that loads files from other people should lower
+the limit on columns or on the whole file.
 
 **A long name can have many uses.** A name has no limit of its own, and a short reference such as `[0, 1]` can use it
 again. Look up each name once, then compare positions or objects. Do not store text that repeats a name for each use,
@@ -384,9 +392,10 @@ This schema has a population line in `x`. The intercept and slope vary by school
 ## The fields of a regression fit
 
 Regression owns `axiotypic.regression-fit`. Version 1 holds the fixed-effect fits: Gaussian, logistic and Poisson.
-Mixed-effects fits need more fields, so they will add version 2. A library that reads version 2 also reads version 1.
+Version 2 adds [mixed-effects fits](#a-mixed-effects-fit) and does not change the fields of the others. The library
+writes version 2 and reads both.
 
-Only a successful fit has a file, so there is no field for its outcome. The fields are:
+Only a successful fit has a file, so there is no field for its outcome. The fields of a fixed-effect fit are:
 
 | Field | Content |
 | --- | --- |
@@ -396,10 +405,10 @@ Only a successful fit has a file, so there is no field for its outcome. The fiel
 | `iterations` | The number of steps that the solver took. It is 0 for Gaussian fits. |
 | `schema` | The design schema, with population columns and no groups |
 | `degreesOfFreedom` | The observations less the columns |
-| `deviance` and `logLikelihood` | As the fit reports them. The likelihood of a perfect Gaussian fit is infinite. |
+| `deviance` and `logLikelihood` | As the fit reports them |
 | `coefficients` and `covariance` | In the column order of the schema |
 | `covarianceFactor` | Logistic and Poisson only. A matrix F with F Fᵀ equal to the covariance. Tests and intervals use it. |
-| `residualVariance` | Gaussian only. NaN with no degrees of freedom. |
+| `residualVariance` | Gaussian only |
 | `residualNorm` and `residualExponent` | Gaussian only. The square root of the sum of squared residuals is the first times two to the power of the second, which is from -2148 to 2046. The norm is zero, or from 1 up to 2. |
 | `solver` | Gaussian only. Absent if the intercept is the only column. |
 
@@ -408,18 +417,36 @@ hold them. One entry of each array belongs to each column:
 
 | Field | Content |
 | --- | --- |
-| `weights` | The fitted weights. `smallWeights` is a second part, present if the responses differ very widely in size. |
+| `weights` | The fitted weights. `smallWeights` is a second part, present if the responses differ very widely in size or if one part would lose digits that the tests need. |
 | `origins` and `exponents` | The solver divides a predictor by two to the power of its exponent, then subtracts its origin. |
 | `responseOrigin` and `responseExponent` | The same for the response, as two numbers |
 | `rSquared` and `fStatistic` | R² and the joint F statistic of the slopes |
 | `covarianceFactor` | A square root of the covariance in the scaled units, before the residual variance is applied |
 | `standardErrors` and `statistics` | The standard error and the t statistic of each coefficient |
 
+A Gaussian fit refuses its tests [if rounding could change
+them](../numerics/src/Axiotypic.Numerics.Regression/README.md#when-rounding-could-change-a-test). It decides that from
+`weights`, `smallWeights`, `covarianceFactor` and the residual norm, so a loaded fit makes the same decision.
+
 With no degrees of freedom the covariance holds only NaN, and `fStatistic`, `covarianceFactor`, `standardErrors` and
 `statistics` are absent.
 
-**Training data.** A fit always says `none`. It has no value for each row, so fitted values, residuals and leverages are
-not saved. Everything else in the file is still calculated from the rows:
+**NaN and infinity.** These fields of a fixed-effect fit can hold a value that is not finite. The reader rejects one in
+any other field.
+
+| Field | Infinity | NaN |
+| --- | --- | --- |
+| `covariance` | See "Checks" below | Every entry with no degrees of freedom. For other fits see "Checks" below. |
+| `deviance` | Gaussian only, if it is too large for a `float64` | Never |
+| `residualVariance` | If it is too large for a `float64` | With no degrees of freedom |
+| `logLikelihood` | For a perfect Gaussian fit, whose residual norm is zero | Never |
+| `rSquared` | Never | If the total sum of squares is zero |
+| `fStatistic` and `statistics` | For a perfect fit, or if one is too large for a `float64` | For a perfect fit, if the estimate is also zero |
+| `standardErrors` | If one is too large for a `float64` | Never |
+
+**Training data.** A fixed-effect fit always says `none`. It has no value for each row, so fitted values, residuals
+and leverages are not saved. `WithErrors` reads the rows again, so it needs a new fit. Everything else in the file is
+still calculated from the rows:
 
 - The covariance factor and the residual norm come from the training predictors and responses, as the coefficients and
   the covariance do. They summarize all rows.
@@ -437,6 +464,74 @@ the weights, coefficients, standard errors and statistics agree with each other.
 
 **Loading.** `GeneralizedLinearModel.Load<TFit>` fails with `UnsupportedContent` if the file holds another type of fit.
 `GeneralizedLinearModel.Load<RegressionFit>` accepts any of them.
+
+### A mixed-effects fit
+
+The field `method` marks a mixed fit. With p population coefficients, a block of q local columns and G groups:
+
+| Field | Content |
+| --- | --- |
+| `method` | `maximumLikelihood` or `restrictedMaximumLikelihood` for `gaussian`, and `laplace` for the others |
+| `family`, `link`, `offset`, `observations` | As in a fixed-effect fit |
+| `iterations` and `projectedGradientNorm` | The convergence record |
+| `factorization` | `dense` or `sparse` |
+| `dispersion` | The residual variance, or 1 for counts |
+| `logLikelihood` | As the fit reports it |
+| `coefficients` and `covariance` | The p population coefficients and their covariance |
+| `covarianceFactor` | A matrix F with F Fᵀ equal to the covariance. The small-sample tests use it. |
+| `varying` | One item for each varying block of the schema, in order. `covariance` is the q × q group covariance, `modes` has shape `[G, q]`, and `singular` says whether the covariance is near a boundary. |
+| `satterthwaite` | Gaussian only, and always present |
+| `kenwardRoger` | REML only, and present if the caller asked for it |
+| `schema` | The design schema, with its groups and varying blocks |
+
+**Small-sample tests.** Both methods need only a few small matrices, which the file holds. s is the number of variance
+parameters: q for a diagonal block and q (q + 1) / 2 for an unstructured one, added over the blocks. V is the
+covariance of the responses, X the population design and E the derivative of V for one parameter.
+
+| Field | Array | Shape | Content |
+| --- | --- | --- | --- |
+| `satterthwaite` | `root` | `[p, p]` | The upper triangular U with UᵀU = Xᵀ V⁻¹ X, for a residual variance of 1 |
+| | `products` | `[s, p, p]` | Qᵀ E Q for each parameter, where Q is an orthonormal basis of the population columns |
+| | `scales` | `[s + 1]` | A scale for each parameter, and one for the residual variance |
+| | `information` | `[s + 1, s + 1]` | The observed information, divided by the scales of its row and column |
+| `kenwardRoger` | `covariance` | `[p, p]` | The adjusted covariance |
+| | `covarianceFactor` | `[p, p]` | A matrix with the same property as F, for the adjusted covariance |
+| | `derivatives` | `[s, p, p]` | A matrix M for each parameter. The derivative of the covariance is F M Fᵀ, with the F of the fit. |
+| | `weights` | `[s + 1, s + 1]` | The inverse of the expected information |
+
+A fit can have no such tests. The field then has only `unavailable`, with the reason: `singular`, `notInterior`,
+`indefinite`, `outOfRange`, `unidentified` or `lostDigits`. A loaded fit gives the same error as the original.
+
+**Training data.** A Gaussian mixed fit says `derived`, and the others say `none`. The matrices for the tests are sums
+over all rows, and none has a value for each row or each group. They add 8 ((s + 1) p² + s + 1 + (s + 1)²) bytes for
+Satterthwaite's method, and 8 ((s + 2) p² + (s + 1)²) for the adjustment. For a random intercept and slope with two
+coefficients each adds 288 bytes. They depend on the predictors and on the sizes of the groups, and can tell
+more about both than the covariance does. With very few rows or groups, they can narrow down single values. The modes
+describe single groups in every mixed fit. If a group has only one row, its mode describes that row. In a count model
+with one group for each row, the file and the other inputs (predictors, offsets and trial counts) give the responses
+back, although the file says `none`. Do not share such a file if no single response may be known.
+
+**Checks.** Every number must be finite, and each covariance symmetric. The two covariances of the coefficients must
+match their factors, as in a fixed-effect fit, and have no negative variance. The covariance of a group has no factor in
+the file, so it has rules of its own. It must have no negative variance. A pair can exceed the product of its two
+standard errors only by a relative 1e-9. No combination of its q columns can have a negative variance, except for an
+allowance of 1e-9 q on the diagonal of the correlations. The reader checks neither rule for a variance below 1e-290,
+because such a number has lost digits. A diagonal block must have no covariance between its columns. `root` needs a
+positive diagonal. `information` and `weights` must be positive definite.
+
+Each block needs at least two group keys and as many observations as columns, with a minimum of 2. The minimum is 3
+for a Gaussian block with an intercept. Keys without observations are valid. If a group and a predictor have the same
+name, they need the same type of key, and a factor needs a level in common with the group.
+
+The reader does not check that the matrices agree with the estimates. These checks take time in proportion to the cube
+of the number of coefficients and of the number of variance parameters.
+
+`Save` fails with `InvalidValue` if a number in an array is not finite. This happens if the squares of a predictor
+overflow. It fails with `LimitExceeded` if the fit has more than 46,340 group effects in groups with observations and
+the file must have the Kenward-Roger adjustment, because no .NET array can hold the matrix for its calculation.
+
+**Loading.** `GeneralizedLinearMixedModel.Load` fails with `UnsupportedContent` for a fixed-effect fit, and
+`GeneralizedLinearModel.Load` does so for a mixed one.
 
 ## The fields of a pipeline
 
@@ -685,6 +780,19 @@ A file of kind `imported` has only imported variables. It has `weights` and `wei
 weights, and then `moves` is 0. The library calculates that check from the raw weights, because the original file has
 none.
 
+**Tuned moves.** `moves` has the optional part `tuning` if the call chose its own step size. A file without it holds moves
+with a step size that the caller fixed.
+
+| Field | Content |
+| --- | --- |
+| `succeeded` | Whether tuning found a step size that moves every new parameter, and the recorded sweeps moved at least three quarters of the draws of each chain |
+| `transitions`, `divergences`, `meanAcceptance` | The discarded transitions, how many of them diverged, and their average acceptance |
+| `distinctStarts` | How many different draws the tuning started from, from 1 to 8 |
+| `newParameters` | How many parameters the update added. They are the last ones in `parameters`. |
+| `scales` | An array with one positive scale for each element of the new parameters, in order |
+
+The text of `Warning` is not saved, because the library makes it from `succeeded` and `distinctStarts`.
+
 **Weights and sources.** These parts let a later update continue in the same way:
 
 - **`weights`** is present for `updated`, and for `imported` with weights. `rawLogWeights` are the weights before any
@@ -692,6 +800,12 @@ none.
   not depend on computing them again.
 - **`sources`** is present for `resampled`, and for `updated` after a selection. Original draws with the same number
   descend from one source. The numbers count up from 0 in the order of first use.
+- **`separateChains`** is optional, and `true` if no source has draws in two chains because each chain was selected and
+  moved from its own draws. R-hat then has a meaning. The next moves also stay inside the chains.
+  `import.moves` says the same about a selection that NetMC made, and this field about every later one. The reader
+  rejects `true` for one chain, for two chains that share a source and for an ancestor from another chain. It also
+  rejects `true` if `rowIds` is present, or if `moveCount` shows no moves after any import, because the last selection
+  then had no moves.
 - **`rowIds`** gives rows the same number if they are copies of one row. It is absent after a move, which makes
   new rows.
 
@@ -740,8 +854,8 @@ coefficients. That change adds fields. Until the first stable release, it can ch
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
-| NaN and infinity | Not allowed | Allowed where a fit has none: covariance with no degrees of freedom, likelihood of a perfect fit | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed |
-| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
+| NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed |
+| Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
 | Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 

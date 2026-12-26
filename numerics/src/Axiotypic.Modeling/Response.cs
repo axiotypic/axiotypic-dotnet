@@ -29,8 +29,13 @@ public enum Link
 }
 
 /// <summary>An owned set of observations, in design row order.</summary>
-public abstract partial class Response
+/// <remarks>
+/// Every response is a <see cref="GaussianResponse"/>, a <see cref="BinomialResponse"/> or a
+/// <see cref="PoissonResponse"/>. A C# <c>switch</c> over these types needs no other arm.
+/// </remarks>
+public closed partial class Response
 {
+    // F# ignores closed, so only the constructor keeps other assemblies from deriving there.
     private protected Response(Family family, int count, string name)
     {
         Family = family;

@@ -97,9 +97,7 @@ public abstract class ForecastValue
                 return (Point, Point);
             }
 
-            // The distance from the point to each end is quantile * factor * 2^exponent.
-            var (quantile, factor) = central.Get(level);
-            factor *= standardError.Value;
+            var (quantile, exponent) = central.Get(level);
 
             return double.IsInfinity(quantile)
                 ? (double.NegativeInfinity, double.PositiveInfinity)
@@ -110,7 +108,7 @@ public abstract class ForecastValue
             {
                 var end = new ExactProductSum();
                 end.AddProduct(Point, 1.0);
-                end.AddProduct(signed, factor, standardError.Exponent);
+                end.AddProduct(signed, standardError.Value, exponent + standardError.Exponent);
 
                 return end.GetSum();
             }

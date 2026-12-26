@@ -10,6 +10,7 @@ namespace Axiotypic.Numerics.Regression;
 public sealed partial class MixedModelTests
 {
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(Family.Poisson, MixedModelMethod.Laplace)]
     [InlineData(Family.Binomial, MixedModelMethod.Laplace)]
     [InlineData(Family.Gaussian, MixedModelMethod.MaximumLikelihood)]

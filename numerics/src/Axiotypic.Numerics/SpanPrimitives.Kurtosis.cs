@@ -23,9 +23,9 @@ public static partial class SpanPrimitives
     /// <typeparamref name="TResult"/>. A normal distribution has an excess kurtosis of zero.
     /// </summary>
     /// <remarks>
-    /// This is <c>((n + 1)g + 6)(n - 1) / ((n - 2)(n - 3))</c>, where <c>g</c> is the population excess
-    /// kurtosis. SciPy gives it for <c>bias=False</c>. The result is NaN if a value is missing or infinite, or if
-    /// every value is the same. A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is
+    /// This is <c>((n + 1)g + 6)(n - 1) / ((n - 2)(n - 3))</c>, where <c>g</c> is the population excess kurtosis. SciPy
+    /// gives it for <c>bias=False</c>. The result is NaN if a value is missing or infinite, or if every value is the
+    /// same. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is
     /// computed in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">There are fewer than four values.</exception>
@@ -62,10 +62,10 @@ public static partial class SpanPrimitives
     /// <typeparamref name="TResult"/>. A normal distribution has an excess kurtosis of zero.
     /// </summary>
     /// <remarks>
-    /// This is the mean fourth power of the deviations over the squared population variance, less three. It is
-    /// SciPy's default. The result is NaN if a value is missing or infinite, or if every value is the same. A
-    /// <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/>
-    /// and converted.
+    /// This is the mean fourth power of the deviations over the squared population variance, less three. It is SciPy's
+    /// default. The result is NaN if a value is missing or infinite, or if every value is the same. A
+    /// <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed in
+    /// <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static TResult PopulationKurtosis<T, TResult>(ReadOnlySpan<T> span)

@@ -308,12 +308,60 @@ to it again.
 If the values are objects, such as inner arrays, the column holds the same objects as the source. Do not change them
 while the column is in use. This is true of `Copy` too.
 
-A null, a floating-point NaN and the NA of a type such as `NaInt<int>` are missing values. A column keeps them in place,
-so every value stays at its original row.
+A column keeps [missing values](#leave-out-missing-values) in place, so every value stays at its original row.
 
 A series can have categories in a set that hides its comparer, such as a wrapper around a set that ignores case.
 `FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
 `ReadOnlyCategorySet.Create` with the set to avoid this.
+
+## Leave out missing values
+
+These all mean that a value is missing, in every number type, and a figure treats them alike:
+
+- a null, or an F# `None` or `ValueNone`
+- a floating-point NaN
+- the NA of a type such as `NaInt<int>`
+- a flag of false beside the value
+
+```csharp
+using Axiotypic.Plot;
+
+int[] day = [1, 2, 3, 4];
+var fromNull = Column.FromNullable<double>([20.5, null, 21, 22]);
+var fromFlags = Column.Copy([20.5, 0, 21, 22], [true, false, true, true]);
+var same = fromNull.Equals(fromFlags); // true
+
+// The line has a gap at day 2.
+var prepared = Figure.Single(Panel.Create(Mark.Line(Column.Copy(day), fromNull))).Prepare();
+var empty = prepared.IsEmpty; // false
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let day = Column.ofArray [| 1; 2; 3; 4 |]
+let fromOptions = Column.ofOptions [| Some 20.5; None; Some 21.; Some 22. |]
+let fromFlags = Column.ofMasked [| true; false; true; true |] [| 20.5; 0.; 21.; 22. |]
+let same = (fromOptions = fromFlags) // true
+
+// The line has a gap at day 2.
+let prepared = Mark.lineColumns day fromOptions |> Panel.single |> Figure.single |> Figure.prepare
+let empty = prepared.IsEmpty // false
+```
+
+`Plot.Points` and `Plot.Line` do not take an array of nullable values or of options. Make a column first, as above.
+
+If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
+the row does not change the limits.
+
+An infinite value is not missing. `Prepare` reports it, because it often comes from a mistake such as a division by
+zero. To leave it out on purpose, give it a false flag, as in
+`Column.Copy(values, Array.ConvertAll(values, double.IsFinite))`.
+
+`IsEmpty` is true when no row is complete, so there is nothing to draw. The figure can have no layers, no rows or only
+missing values. An axis with no limits of its own then gets none. A figure whose rows are all outside its limits is not
+empty.
 
 ## Take columns from a data frame
 

@@ -15,11 +15,16 @@ Axiotypic.Numerics.Regression.EstimableFit.DesignRank.get -> Axiotypic.Numerics.
 Axiotypic.Numerics.Regression.EstimableFit.Estimate(Axiotypic.Modeling.Contrast! contrast) -> Axiotypic.Numerics.Regression.ContrastEstimate!
 Axiotypic.Numerics.Regression.EstimableFit.Specification.get -> Axiotypic.Modeling.RegressionSpec!
 Axiotypic.Numerics.Regression.EstimableFit.WaldTest(Axiotypic.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Numerics.Regression.WaldTestResult
+Axiotypic.Numerics.Regression.FittedGroupEffects.Groups.get -> Axiotypic.Modeling.GroupIndex!
+Axiotypic.Numerics.Regression.FittedGroupEffects.Schema.get -> Axiotypic.Modeling.DesignSchema!
+Axiotypic.Numerics.Regression.FittedGroupEffects.Structure.get -> Axiotypic.Modeling.Covariance
 Axiotypic.Numerics.Regression.LeverageCorrection
 Axiotypic.Numerics.Regression.LeverageCorrection.HC0 = 0 -> Axiotypic.Numerics.Regression.LeverageCorrection
 Axiotypic.Numerics.Regression.LeverageCorrection.HC1 = 1 -> Axiotypic.Numerics.Regression.LeverageCorrection
 Axiotypic.Numerics.Regression.LeverageCorrection.HC2 = 2 -> Axiotypic.Numerics.Regression.LeverageCorrection
 Axiotypic.Numerics.Regression.LeverageCorrection.HC3 = 3 -> Axiotypic.Numerics.Regression.LeverageCorrection
+Axiotypic.Numerics.Regression.MixedModelFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null, bool includeKenwardRoger = false) -> void
+Axiotypic.Numerics.Regression.MixedModelFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Regression.RegressionFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Numerics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Regression.RegressionFit.WithErrors(Axiotypic.Numerics.Regression.ErrorMethod! method) -> Axiotypic.Numerics.Regression.RobustInference!
@@ -66,6 +71,7 @@ static Axiotypic.Numerics.Regression.ErrorMethod.Groups(Axiotypic.Modeling.Group
 static Axiotypic.Numerics.Regression.ErrorMethod.Groups<T>(Axiotypic.Numerics.IReadOnlySeries<T>! groups) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.Numerics.PeriodSequence! periods) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.ErrorMethod.UnequalVariance(Axiotypic.Numerics.Regression.LeverageCorrection correction = Axiotypic.Numerics.Regression.LeverageCorrection.HC3) -> Axiotypic.Numerics.Regression.ErrorMethod!
+static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Numerics.Regression.MixedModelFit!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitEstimable(Axiotypic.Modeling.RegressionSpec! spec, double rankTolerance = 1E-13) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.EstimableFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Load<TFit>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TFit!
 static Axiotypic.Numerics.Regression.RobustTest.operator !=(Axiotypic.Numerics.Regression.RobustTest? left, Axiotypic.Numerics.Regression.RobustTest? right) -> bool

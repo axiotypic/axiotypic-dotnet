@@ -262,43 +262,28 @@ public class DataFrameRowEnumeratorTests
     [Fact]
     public void RowCollection_Foreach_DoesNotAllocateOnHeap()
     {
-        // Measure the bytes allocated around a hot loop. The budget absorbs unrelated
-        // allocations, but not an enumerator object per foreach.
         var frame = BuildSampleFrame();
+        _ = CountCells(frame); // The first call can allocate.
 
-        // Warm-up: trip JIT and any one-time allocations (boxed SeriesValues etc.).
-        long warmSum = 0;
-        foreach (var row in frame.Rows)
+        var before = AllocationCounter.Start();
+        var cells = CountCells(frame);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(100 * frame.Rows.Count * frame.Count, cells);
+        Assert.Equal(0, allocated);
+
+        static int CountCells(DataFrame frame)
         {
-            warmSum += row.Count;
-        }
-
-        Assert.True(warmSum > 0); // keep the warm-up alive
-
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-
-        long sum = 0;
-        for (var trial = 0; trial < 100; trial++)
-        {
-            foreach (var row in frame.Rows)
+            var cells = 0;
+            for (var trial = 0; trial < 100; trial++)
             {
-                sum += row.Count;
+                foreach (var row in frame.Rows)
+                {
+                    cells += row.Count;
+                }
             }
+
+            return cells;
         }
-
-        var after = GC.GetAllocatedBytesForCurrentThread();
-        var allocated = after - before;
-
-        // Make sum observable to avoid the loop being optimized away.
-        Assert.True(sum > 0);
-
-        // An iterator object of about 80 bytes for each of the 100 trials would take 8 KB.
-        Assert.True(
-            allocated < 2_000,
-            $"foreach over DataFrame.Rows allocated {allocated} bytes — expected near zero");
     }
 }
