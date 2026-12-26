@@ -124,13 +124,15 @@ before it accepts the estimate. On the whole real line, it checks each tail sepa
 
 A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian `1/(1-t)²`. At the first split, the half
 nearest infinity switches to `s = 1-t`, with `x = a ± (1-s)/s` and absolute Jacobian `1/s²`. This keeps the nodes
-distinct during deep refinement of slowly decaying tails. The whole real line uses two independent tails from zero.
-Integrands must be integrable on each tail. This routine does not compute a Cauchy principal value.
+distinct during deep refinement of slowly decaying tails. The whole real line uses two independent tails, from zero or
+from the outermost [breakpoints](#breakpoints). Integrands must be integrable on each tail. This routine does not
+compute a Cauchy principal value.
 
 | `IntegrationOptions` | Default | Meaning |
 | --- | ---: | --- |
 | `AbsoluteTolerance` | 1e-10 | Error target in the units of the integral |
 | `RelativeTolerance` | 1e-10 | Error target as a fraction of the absolute integral |
+| `Breakpoints` | Empty | Points where the solver splits the range before it samples |
 | `MaxIntervals` | 1,024 | Maximum active subintervals |
 | `MaxEvaluations` | 100,000 | Maximum callback count |
 
@@ -140,11 +142,11 @@ integrand that is never negative, set `AbsoluteTolerance` to 0, so that a small 
 an absolute tolerance, an integral that is zero because its parts cancel does not converge, and usually stops with
 `RoundoffLimit`.
 
-The first estimate takes 15 calls for one interval, or 30 for the two tails of the whole line. The default
-`MaxIntervals` allows at most 1,023 splits of one interval, or 1,022 of two tails, at up to 30 calls each. The solver
-therefore stops by 30,705 calls, before the default `MaxEvaluations`. To limit the calls, set `MaxEvaluations` below
-that. Do not work out the calls from `Subintervals`. If only the left half of a range is wide enough to sample, the
-split fails after 15 calls and adds no subinterval.
+The first estimate takes 15 calls for one interval, or 30 for the two tails of the whole line. With n breakpoints in
+use, it takes 15(n + 1). The default `MaxIntervals` allows at most 1,023 splits of one interval, or 1,022 of two tails,
+at up to 30 calls each. The solver therefore stops by 30,705 calls, before the default `MaxEvaluations`. To limit the
+calls, set `MaxEvaluations` below that. Do not work out the calls from `Subintervals`. If only the left half of a range
+is wide enough to sample, the split fails after 15 calls and adds no subinterval.
 
 | `IntegrationStatus` | Interpretation |
 | --- | --- |
@@ -164,36 +166,73 @@ estimate was impossible, or a sample was non-finite, the adaptive result has NaN
 All function rules take deterministic callbacks. Exceptions propagate. Reversing the integration limits reverses the
 sign. Equal finite limits return zero without calling the function. Only the adaptive rule accepts infinite limits.
 
-**Error estimates are heuristic.** Both rules can miss a narrow peak, especially on a very wide interval. Split the
-integral at known discontinuities, peaks and interior singularities. Check difficult results at a second tolerance or
-against a different method.
+**Error estimates are heuristic.** Both rules can miss a narrow peak, especially on a very wide interval. Give known
+discontinuities, peaks and interior singularities as [breakpoints](#breakpoints). Check difficult results at a second
+tolerance or against a different method.
 
-**Peaks far from zero.** The first nodes on an infinite range lie mostly near zero, or near the finite limit. If every
-one of them misses the peak, the result is 0 with the status `Converged`, whatever the tolerance. If they barely touch
-it, one split may not be enough. At the default tolerances, the solver finds a normal density with mean 35 and standard
-deviation 1. With mean 36, it returns about 1e-11 with the status `Converged`. Split at the peak, which puts nodes on
-both sides of it.
-
-```csharp
-// A normal density with mean 1000 and standard deviation 1. In one call, the result is 0.
-Func<double, double> density = x => Math.Exp(-0.5 * (x - 1000) * (x - 1000)) / Math.Sqrt(2 * Math.PI);
-var below = Integrate.GaussKronrod(density, double.NegativeInfinity, 1000); // 0.5
-var above = Integrate.GaussKronrod(density, 1000, double.PositiveInfinity); // 0.5
-```
-
-The nearest first node is about 0.004 from the split, whatever the width of the peak. If the peak is much narrower than
-that, the nodes miss it again, and the result is still 0. In that case, integrate over z = (x − peak) / width, and
-multiply the result by the width.
-
-**Endpoint singularities.** The adaptive rule samples only the interior, so the integrand can be infinite at a limit.
-Doubles are closest together near zero, so the solver can refine further there than near any other limit. At the default
-tolerances it converges for 1/√x on [0, 1], but stops with `RoundoffLimit` for 1/√(x − 1) on [1, 2]. Move the
-singularity to zero with a change of variable, and write the integrand in the new variable. Do not calculate x − 1 from
-x, because that brings the rounding back.
+**Endpoint singularities.** The adaptive rule samples only the interior, so the integrand can be infinite at a limit or
+a breakpoint. Doubles are closest together near zero, so the solver can refine further there than near any other point.
+At the default tolerances it converges for 1/√x on [0, 1], but stops with `RoundoffLimit` for 1/√(x − 1) on [1, 2]. Move
+the singularity to zero with a change of variable, and write the integrand in the new variable. Do not calculate x − 1
+from x, because that brings the rounding back.
 
 ```csharp
 // 1/√(x − 1) on [1, 2], with u = x − 1.
 var root = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u), 0, 1); // 2
+
+// 1/√|x − 0.3| on [0, 1], with u = x − 0.3.
+var middle = Integrate.GaussKronrod(u => 1 / Math.Sqrt(Math.Abs(u)), -0.3, 0.7,
+    new IntegrationOptions { Breakpoints = new double[] { 0 } }); // 2(√0.3 + √0.7)
+```
+
+### Breakpoints
+
+If you know where a peak, a jump or a singularity lies, put a breakpoint there. The solver splits the range at each
+breakpoint before it samples, and checks each part separately. The tails of an infinite range start at the outermost
+breakpoints. SciPy's [`quad`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.quad.html) has the
+same option, `points`, but only between finite limits.
+
+```csharp
+// A normal density with mean 1000 and standard deviation 1. Without the breakpoint, the result is 0.
+Func<double, double> density = x => Math.Exp(-0.5 * (x - 1000) * (x - 1000)) / Math.Sqrt(2 * Math.PI);
+var atPeak = new IntegrationOptions { Breakpoints = new double[] { 1000 } };
+var mass = Integrate.GaussKronrod(density, double.NegativeInfinity, double.PositiveInfinity, atPeak); // 1
+```
+
+```fsharp
+let density =
+    Func<float, float>(fun x -> exp (-0.5 * (x - 1000.0) ** 2.0) / sqrt (2.0 * Math.PI))
+
+let atPeak = IntegrationOptions(Breakpoints = ReadOnlyMemory [| 1000.0 |])
+let mass = Integrate.GaussKronrod(density, -infinity, infinity, atPeak) // 1
+```
+
+- **Order and range.** The order does not matter. The solver ignores repeats and points that are not strictly between the
+  limits, so one set of options can serve several ranges. If two points, or a point and a limit, are too close for the
+  rule to fit between them, it leaves out a point. A NaN throws `ArgumentOutOfRangeException`.
+- **Samples.** The solver never samples at a breakpoint that it uses.
+- **Work limits.** Each part of the range is a subinterval, and counts toward `MaxIntervals`. If the limits leave no room
+  for the first estimate, the solver does not call the integrand, and the value is NaN.
+- **Very large breakpoints.** A tail cannot start more than about 7 × 10¹³ from zero, because its first nodes round to its
+  start. The status is then `RoundoffLimit`, and the value is NaN.
+
+**Peaks far from zero.** Without a breakpoint, the first nodes on an infinite range lie mostly near zero, or near the
+finite limit. If every one of them misses the peak, the result is 0 with the status `Converged`, whatever the tolerance.
+If they barely touch it, one split may not be enough. At the default tolerances, the solver finds a normal density with
+mean 35 and standard deviation 1. With mean 36, it returns about 1e-11 with the status `Converged`. If there are several
+peaks, put a breakpoint at each one.
+
+**Very narrow peaks.** The nearest first node of a tail is about 0.004 from its start, whatever the width of the peak.
+If the peak is much narrower than that, a breakpoint at its center is not enough, and the result is still 0. Add one on
+each side, far enough out to enclose the whole peak. For a normal density, ten standard deviations from the mean is
+enough. Any part of the peak outside these points can be missed. With a standard deviation of 1e-4 and points five
+standard deviations from the mean, the result is 0.9999994 with the status `Converged`.
+
+```csharp
+// The same mean, with standard deviation 1e-4.
+Func<double, double> narrow = x => Math.Exp(-0.5e8 * (x - 1000) * (x - 1000)) / (1e-4 * Math.Sqrt(2 * Math.PI));
+var aroundPeak = new IntegrationOptions { Breakpoints = new double[] { 999.999, 1000, 1000.001 } };
+var narrowMass = Integrate.GaussKronrod(narrow, double.NegativeInfinity, double.PositiveInfinity, aroundPeak); // 1
 ```
 
 ## Validation
@@ -207,7 +246,7 @@ uv run --locked integration.py
 uv run --locked integration.py --print-rule
 ```
 
-The reference calculations cover sampled and cumulative rules, Legendre nodes and weights, fixed Gaussian
-quadrature and adaptive integrals. Analytical tests check polynomial exactness, error estimates, reversed intervals,
-infinite tails and evaluation counts. See [integration benchmarks](benchmarks/Integration-performance.md) for
-timings and managed allocations.
+The reference calculations cover sampled and cumulative rules, Legendre nodes and weights, fixed Gaussian quadrature and
+adaptive integrals. Analytical tests check polynomial exactness, error estimates, reversed intervals, infinite tails,
+breakpoints and evaluation counts. See [integration benchmarks](benchmarks/Integration-performance.md) for timings and
+managed allocations.

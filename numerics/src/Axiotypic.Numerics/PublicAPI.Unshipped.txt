@@ -334,6 +334,8 @@ Axiotypic.Numerics.Distributions.TriangularDistribution.Low.get -> double
 Axiotypic.Numerics.Distributions.TriangularDistribution.Mode.get -> double
 Axiotypic.Numerics.Distributions.TriangularDistribution.TriangularDistribution(double low, double mode, double high) -> void
 Axiotypic.Numerics.Extrapolation.Tangent = 3 -> Axiotypic.Numerics.Extrapolation
+Axiotypic.Numerics.Integration.IntegrationOptions.Breakpoints.get -> System.ReadOnlyMemory<double>
+Axiotypic.Numerics.Integration.IntegrationOptions.Breakpoints.init -> void
 Axiotypic.Numerics.Interpolation.Derivative(System.ReadOnlySpan<double> points, System.Span<double> destination, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> void
 Axiotypic.Numerics.Interpolation.Derivative(System.ReadOnlySpan<double> points, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double[]!
 Axiotypic.Numerics.Interpolation.Derivative(double point, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double

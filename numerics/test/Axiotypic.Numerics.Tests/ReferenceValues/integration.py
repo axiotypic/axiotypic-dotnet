@@ -101,6 +101,24 @@ def integrals():
                    expected=expected, scipy=value, scipyError=error)
 
 
+def breakpoint_integrals():
+    # SciPy accepts break points on a finite range only.
+    cases = [
+        ("steps", lambda x: 1 if x < 0.3 else 5 if x < 0.7 else -2, 0, 1, [0.3, 0.7], 1.7),
+        ("corners", lambda x: abs(x-0.3) + abs(x-0.7), 0, 1, [0.7, 0.3], 0.58),
+        ("interior-log", lambda x: math.log(abs(x-0.3)), 0, 1, [0.3],
+         0.3*math.log(0.3) + 0.7*math.log(0.7) - 1),
+        ("interior-root", lambda x: 1/math.sqrt(abs(x)), -1, 2, [0], 2 + 2*math.sqrt(2)),
+        ("far-peak", lambda x: math.exp(-(x-1000)**2), 0, 3000, [1000], math.sqrt(math.pi)),
+        ("two-peaks", lambda x: math.exp(-(x-1000)**2) + math.exp(-(x-2200)**2), 0, 3000, [2200, 1000],
+         2*math.sqrt(math.pi)),
+    ]
+    for name, f, a, b, points, expected in cases:
+        value, error = integrate.quad(f, a, b, points=points, epsabs=1e-12, epsrel=1e-12, limit=250)
+        np.testing.assert_allclose(value, expected, atol=1e-11, rtol=1e-11)
+        yield dict(name=name, lower=a, upper=b, points=points, expected=expected, scipy=value, scipyError=error)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--print-rule", action="store_true", help="Derive the embedded 7/15 rule")
@@ -108,6 +126,7 @@ if __name__ == "__main__":
         print_rule()
     else:
         result = dict(versions={name: version(name) for name in ("numpy", "scipy")},
-                      samples=list(samples()), legendre=list(legendre()), integrals=list(integrals()))
+                      samples=list(samples()), legendre=list(legendre()), integrals=list(integrals()),
+                      breakpointIntegrals=list(breakpoint_integrals()))
         Path(__file__).with_suffix(".json").write_text(
             json.dumps(result, allow_nan=False, indent=2) + "\n", encoding="utf-8", newline="\n")

@@ -3010,5 +3010,76 @@
       "scipy": 1.772453850905347,
       "scipyError": 7.289724379688778e-13
     }
+  ],
+  "breakpointIntegrals": [
+    {
+      "name": "steps",
+      "lower": 0,
+      "upper": 1,
+      "points": [
+        0.3,
+        0.7
+      ],
+      "expected": 1.7,
+      "scipy": 1.6999999999999997,
+      "scipyError": 3.219646771412954e-14
+    },
+    {
+      "name": "corners",
+      "lower": 0,
+      "upper": 1,
+      "points": [
+        0.7,
+        0.3
+      ],
+      "expected": 0.58,
+      "scipy": 0.5800000000000001,
+      "scipyError": 6.439293542825908e-15
+    },
+    {
+      "name": "interior-log",
+      "lower": 0,
+      "upper": 1,
+      "points": [
+        0.3
+      ],
+      "expected": -1.6108643020548934,
+      "scipy": -1.610864302054893,
+      "scipyError": 1.788418637688075e-15
+    },
+    {
+      "name": "interior-root",
+      "lower": -1,
+      "upper": 2,
+      "points": [
+        0
+      ],
+      "expected": 4.82842712474619,
+      "scipy": 4.828427124746184,
+      "scipyError": 1.509903313490213e-14
+    },
+    {
+      "name": "far-peak",
+      "lower": 0,
+      "upper": 3000,
+      "points": [
+        1000
+      ],
+      "expected": 1.7724538509055159,
+      "scipy": 1.7724538509055128,
+      "scipyError": 5.794994233089688e-14
+    },
+    {
+      "name": "two-peaks",
+      "lower": 0,
+      "upper": 3000,
+      "points": [
+        2200,
+        1000
+      ],
+      "expected": 3.5449077018110318,
+      "scipy": 3.5449077018109816,
+      "scipyError": 1.2448310691289352e-12
+    }
   ]
 }
