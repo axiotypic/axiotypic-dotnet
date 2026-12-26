@@ -6,7 +6,10 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics.Regression;
 
-/// <summary>Fits fixed-effect specifications using the Numerics least-squares solvers.</summary>
+/// <summary>Fits fixed-effect specifications.</summary>
+/// <remarks>
+/// Gaussian fits solve one least-squares problem. Binomial and Poisson fits use iteratively reweighted least squares.
+/// </remarks>
 public static class GeneralizedLinearModel
 {
     internal static void RequireFixedEffects(RegressionSpec spec)
@@ -19,31 +22,41 @@ public static class GeneralizedLinearModel
     }
 
     /// <summary>Dispatches by response family. Use FitGaussian, FitBinomial or FitPoisson for a typed result.</summary>
-    public static FitResult<RegressionFit> Fit(RegressionSpec spec)
+    public static FitResult<RegressionFit> Fit(RegressionSpec spec) => FitCore(spec, correct: true);
+
+    // Without the correction, a Gaussian fit has one number for each coefficient, however many digits that loses.
+    internal static FitResult<RegressionFit> FitCore(RegressionSpec spec, bool correct)
     {
         ArgumentNullException.ThrowIfNull(spec);
         return spec.Response switch
         {
             PoissonResponse => FitPoisson(spec).Then<RegressionFit>(static fit => fit),
             BinomialResponse => FitBinomial(spec).Then<RegressionFit>(static fit => fit),
-            _ => FitGaussian(spec).Then<RegressionFit>(static fit => fit),
+            GaussianResponse => FitGaussianCore(spec, correct).Then<RegressionFit>(static fit => fit),
         };
     }
 
     /// <summary>Fits a design whose columns can be combinations of each other, to estimate the contrasts that have one value.</summary>
     /// <remarks>
     /// <para>
-    /// The fit uses the independent columns that <see cref="DesignRank.Find"/> reports. If every column is independent, its
-    /// estimates are those of <see cref="Fit"/>. Count models use the default iteration limit and tolerance.
+    /// The other methods refuse such a design, unless rounding hides the combination. Then they can return coefficients that
+    /// have no meaning. This fit has no coefficients. It uses the independent columns that <see cref="DesignRank.Find"/>
+    /// reports. If every column is independent, its estimates are those of <see cref="Fit"/>.
     /// </para>
     /// <para>
     /// The result is <see cref="RankDeficient"/> if every column is zero, or if the solver refuses the independent columns.
     /// The limit of the solver grows with the number of rows. With n rows it can refuse columns that differ by less than
-    /// about n × 2e-16 of their size.
+    /// about n × 2e-16 of their size. The fit keeps the first independent columns, so it can succeed if you add the columns
+    /// in another order.
+    /// </para>
+    /// <para>
+    /// Count models use the default iteration limit and tolerance. To change them, build the design without the columns in
+    /// <see cref="DesignRank.AliasedColumns"/>, and call <see cref="FitBinomial"/> or <see cref="FitPoisson"/>.
     /// </para>
     /// </remarks>
     /// <param name="spec">The specification, without varying coefficients.</param>
     /// <param name="rankTolerance">The tolerance for the columns and the contrasts. See <see cref="DesignRank.Find"/>.</param>
+    /// <exception cref="ArgumentException">The specification has varying coefficients.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The tolerance is not between 0 and 1.</exception>
     public static FitResult<EstimableFit> FitEstimable(RegressionSpec spec,
         double rankTolerance = DesignRank.DefaultTolerance)
@@ -113,6 +126,12 @@ public static class GeneralizedLinearModel
     /// </remarks>
     public static FitResult<GaussianFit> FitGaussian(RegressionSpec spec)
     {
+        ArgumentNullException.ThrowIfNull(spec);
+        return FitGaussianCore(spec, correct: true);
+    }
+
+    private static FitResult<GaussianFit> FitGaussianCore(RegressionSpec spec, bool correct)
+    {
         RequireFixedEffects(spec);
         if (spec.Response is not GaussianResponse response || spec.Link != Link.Identity)
         {
@@ -125,8 +144,10 @@ public static class GeneralizedLinearModel
         }
 
         var y = response.Values;
+        double[]? removed = null;
         if (spec.Offset is { } offset)
         {
+            removed = new double[y.Length];
             var adjusted = new double[y.Length];
             for (var i = 0; i < y.Length; i++)
             {
@@ -135,6 +156,10 @@ public static class GeneralizedLinearModel
                 {
                     throw new OverflowException($"The adjusted response overflowed at row {i}.");
                 }
+
+                // The error of a subtraction is a double (Knuth's TwoSum). The solver uses it if it has to correct the fit.
+                var subtracted = y[i] - adjusted[i];
+                removed[i] = (y[i] - (adjusted[i] + subtracted)) + (subtracted - offset.Values[i]);
             }
 
             y = adjusted;
@@ -154,7 +179,8 @@ public static class GeneralizedLinearModel
             // A constant-only fit has no predictor matrix, so solve its explicit column of ones.
             result = intercept && spec.Design.ColumnCount == 1
                 ? LeastSquares.Solve(design, y)
-                : MultipleLinearRegression.Fit(intercept ? design.Slice([0.., 1..]) : design, y, intercept);
+                : LeastSquares.CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, y, intercept)
+                    .Fit<double>(y, correct, removed);
         }
         catch (InvalidOperationException)
         {

@@ -43,6 +43,21 @@ public sealed class RegressionSpecTests
     }
 
     [Fact]
+    public void ASwitchOverEachKindOfResponseNeedsNoOtherArm()
+    {
+        Response[] responses = [Response.Gaussian([1d]), Response.Binomial([1], 2), Response.Poisson([1])];
+        Assert.Equal(responses.Select(response => response.Family), responses.Select(FamilyOf));
+
+        // The build fails if the compiler finds this switch incomplete.
+        static Family FamilyOf(Response response) => response switch
+        {
+            GaussianResponse => Family.Gaussian,
+            BinomialResponse => Family.Binomial,
+            PoissonResponse => Family.Poisson,
+        };
+    }
+
+    [Fact]
     public void MissingValuesAreRecordedWithoutDroppingOrReorderingRows()
     {
         NaInt<int>[] y = [1, NaInt<int>.Na, 3];
@@ -167,6 +182,7 @@ public sealed class RegressionSpecTests
         var difference = Contrast.Difference(design, 5, 2);
         var stack = Contrast.Stack(difference, Contrast.ForColumn(design.Schema.Columns[4]));
         var buffer = new double[48];
+        buffer[6] = double.NaN;
         var covariance = new TensorSpan<double>(buffer, [6, 6], [8, 1]);
         for (var i = 0; i < 6; i++)
         {
@@ -181,6 +197,9 @@ public sealed class RegressionSpecTests
         stack.TransformCovariance(covariance, destination);
         Assert.Equal([6, 2.25, -1, 2.25, 1, -1], result);
         Assert.Throws<ArgumentException>(() => stack.TransformCovariance(buffer, result));
+        buffer[5] = double.PositiveInfinity;
+        Assert.Throws<ArgumentException>("covariance",
+            () => stack.TransformCovariance(new(buffer, [6, 6], [8, 1]), new(result, [2, 2], [1, 3])));
     }
 
     [Fact]

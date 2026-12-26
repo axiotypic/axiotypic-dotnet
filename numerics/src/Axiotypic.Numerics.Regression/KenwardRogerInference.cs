@@ -21,18 +21,24 @@ public readonly record struct KenwardRogerFTest(double Statistic, int NumeratorD
 
 public sealed partial class MixedModelFit
 {
-    private readonly Lazy<KenwardRogerInference>? _kenwardRoger;
+    private readonly Lazy<SmallSampleOutcome<KenwardRogerSummary>>? _kenwardRoger;
+    private KenwardRogerInference? _kenwardRogerInference;
+
+    internal SmallSampleOutcome<KenwardRogerSummary> KenwardRogerOutcome => _kenwardRoger?.Value
+        ?? throw new InvalidOperationException("Kenward-Roger inference requires a Gaussian REML fit.");
 
     /// <summary>Gets the cached Kenward-Roger adjustment for a nonsingular Gaussian REML fit.</summary>
-    public KenwardRogerInference KenwardRoger => _kenwardRoger?.Value
-        ?? throw new InvalidOperationException("Kenward-Roger inference requires a Gaussian REML fit.");
+    /// <remarks>After a reload this needs a file that was saved with <c>includeKenwardRoger</c>.</remarks>
+    /// <exception cref="InvalidOperationException">The fit has no adjustment, or its file was saved without one.</exception>
+    public KenwardRogerInference KenwardRoger => LazyInitializer.EnsureInitialized(ref _kenwardRogerInference,
+        () => new(this, KenwardRogerOutcome.GetOrThrow(KenwardRogerInference.Describe)));
 }
 
 /// <summary>Small-sample inference for population coefficients in a Gaussian REML fit.</summary>
 public sealed partial class KenwardRogerInference
 {
     /// <summary>Gets the adjusted covariance in population schema order, leaving the original fit unchanged.</summary>
-    public ReadOnlyTensorSpan<double> Covariance => new(_adjusted, [_fit.Rank, _fit.Rank]);
+    public ReadOnlyTensorSpan<double> Covariance => new(_summary.Adjusted.Span, [_fit.Rank, _fit.Rank]);
 
     /// <summary>Tests one population coefficient against zero.</summary>
     public KenwardRogerTTest GetCoefficientTest(int index) =>
@@ -49,8 +55,13 @@ public sealed partial class KenwardRogerInference
 
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
         var estimate = contrast.Evaluate(_fit.Coefficients)[0];
-        var error = Math.Sqrt(Transform(contrast, Covariance)[0]);
-        var (df, _) = Reference(contrast);
+        var error = TensorPrimitives.Norm<double>(_adjusted.GetRows(contrast));
+        if (!(error > 0) || !double.IsFinite(error))
+        {
+            throw new InvalidOperationException("The contrast variance is not estimable.");
+        }
+
+        var (df, _) = Reference(contrast, nameof(hypothesis));
         var t = (estimate - hypothesis.Target[0] / scales[0]) / error;
         return new(estimate * scales[0], error * scales[0], t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)));
     }
@@ -67,89 +78,55 @@ public sealed partial class KenwardRogerInference
         }
 
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
-        var (df, scaling) = Reference(contrast);
-        var difference = contrast.Evaluate(_fit.Coefficients);
-        var adjusted = Transform(contrast, Covariance);
-        var errors = StandardErrors(adjusted, q);
-        for (var i = 0; i < q; i++)
-        {
-            difference[i] = (difference[i] - hypothesis.Target[i] / scales[i]) / errors[i];
-        }
+        var targets = hypothesis.Target.ToArray();
+        TensorPrimitives.Divide<double>(targets, scales, targets);
 
-        Standardize(adjusted, errors);
-        var factor = CholeskyFactorization.Create<double>(new ReadOnlyTensorSpan<double>(adjusted, [q, q]));
-        var f = scaling * TensorPrimitives.Dot<double>(difference, factor.Solve(difference)) / q;
+        // This refuses dependent restrictions, so it comes before the reference distribution.
+        var statistic = _adjusted.WaldStatistic(contrast.EqualTo(targets));
+        var (df, scaling) = Reference(contrast, nameof(hypothesis));
+        var f = scaling * statistic / q;
         return new(f, q, df, new FDistribution(q, df).UpperProbability(f), scaling);
     }
 
-    private static double[] Transform(Contrast contrast, ReadOnlyTensorSpan<double> matrix)
+    // Moment matching uses the original covariance Phi = B B'. The adjusted covariance
+    // enters only the Wald statistic, whose check for dependent rows does not cover the original.
+    // With L B = R Q' for orthonormal columns of Q, the matrices
+    // U_i = (L Phi L')^-1 L (d Phi / d theta_i) L' are R^-T (Q' M_i Q) R' for the middle matrix M_i
+    // of each derivative. Their traces do not depend on R.
+    private (double Degrees, double Scaling) Reference(Contrast contrast, string parameter)
     {
         var q = contrast.RowCount;
-        var result = new double[checked(q * q)];
-        contrast.TransformCovariance(matrix, new TensorSpan<double>(result, [q, q]));
-        Symmetrize(result, q);
-        return result;
-    }
-
-    private static double[] StandardErrors(double[] matrix, int q)
-    {
-        var errors = new double[q];
-        for (var i = 0; i < q; i++)
-        {
-            errors[i] = Math.Sqrt(matrix[i * q + i]);
-            if (!(errors[i] > 0) || !double.IsFinite(errors[i]))
-            {
-                throw new InvalidOperationException("The contrast variance is not estimable.");
-            }
-        }
-
-        return errors;
-    }
-
-    private static void Standardize(double[] matrix, double[] errors)
-    {
-        var q = errors.Length;
-        for (var i = 0; i < q; i++)
-        {
-            for (var j = 0; j <= i; j++)
-            {
-                var value = matrix[i * q + j] / errors[i] / errors[j];
-                matrix[i * q + j] = matrix[j * q + i] = value;
-            }
-        }
-    }
-
-    // Moment matching uses the original covariance Phi. The adjusted covariance
-    // enters only the Wald statistic. Standardize the restrictions before solving
-    // so predictor units cannot change the numerical rank of a joint hypothesis.
-    private (double Degrees, double Scaling) Reference(Contrast contrast)
-    {
-        var q = contrast.RowCount;
-        var covariance = Transform(contrast, _fit.Covariance);
-        var errors = StandardErrors(covariance, q);
-        Standardize(covariance, errors);
-        var matrix = new ReadOnlyTensorSpan<double>(covariance, [q, q]);
-        var eigenvalues = SymmetricEigenDecomposition.Create(matrix).Eigenvalues;
-        if (!(eigenvalues[0] > q * (Math.BitIncrement(1.0) - 1) * eigenvalues[^1]))
-        {
-            throw new ArgumentException("Supply linearly independent restrictions.", nameof(contrast));
-        }
-
-        // U_i = (L Phi L')^-1 L (d Phi / d theta_i) L'.
-        var factor = CholeskyFactorization.Create(matrix);
-        var s = _derivatives.Length;
+        var p = _fit.Rank;
+        var basis = _fit.CoefficientFactor.GetRowSpace(contrast, parameter);
+        var s = _summary.Components + 1;
+        var weights = _summary.Weights.Span;
         var products = new double[s][];
         var traces = new double[s];
+        var column = new double[p];
         for (var i = 0; i < s; i++)
         {
-            var derivative = new ReadOnlyTensorSpan<double>(_derivatives[i], [_fit.Rank, _fit.Rank]);
-            products[i] = Transform(contrast, derivative);
-            Standardize(products[i], errors);
-            var product = new TensorSpan<double>(products[i], [q, q]);
-            factor.SolveMany(product, product);
-            for (var j = 0; j < q; j++)
+            products[i] = new double[checked(q * q)];
+            for (var c = 0; c < q; c++)
             {
-                traces[i] += product[j, j];
+                if (i == _summary.Components)
+                {
+                    // The last middle matrix is the identity, so the product is too.
+                    products[i][c * q + c] = 1;
+                    traces[i]++;
+                    continue;
+                }
+
+                for (var j = 0; j < p; j++)
+                {
+                    column[j] = TensorPrimitives.Dot(_summary.Derivatives.Span.Slice((i * p + j) * p, p), basis.AsSpan(c * p, p));
+                }
+
+                for (var r = 0; r < q; r++)
+                {
+                    products[i][r * q + c] = TensorPrimitives.Dot<double>(basis.AsSpan(r * p, p), column);
+                }
+
+                traces[i] += products[i][c * q + c];
             }
         }
 
@@ -159,7 +136,7 @@ public sealed partial class KenwardRogerInference
         {
             for (var j = 0; j < s; j++)
             {
-                var weight = _weights[i * s + j];
+                var weight = weights[i * s + j];
                 a1 += weight * traces[i] * traces[j];
                 var trace = 0.0;
                 for (var r = 0; r < q; r++)

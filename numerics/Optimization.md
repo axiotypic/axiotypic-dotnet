@@ -324,10 +324,15 @@ square root of its weight. The returned `Residuals` belong to the returned `Poin
 
 If derivatives are unavailable, supply just the residuals. Central differences usually
 cost two extra calls per parameter at each linearization. When only one perturbed
-point gives finite residuals, the solver uses a one-sided difference.
-For a nonzero parameter smaller in magnitude than `DifferenceStep`, rounding can erase
-every difference. The solver then tries the absolute `DifferenceStep` once. All probes
-count toward the evaluation budget.
+point gives finite residuals, the solver uses a one-sided difference. All probes count
+toward the evaluation budget.
+
+Each perturbation is `DifferenceStep` times the absolute parameter, or times one at zero.
+A step of the fit can cancel nearly all of a parameter and leave only rounding error. A
+perturbation relative to that would measure rounding, not a derivative. The solver then uses
+the size from before that step, with a relative step no larger than the default. For a
+nonzero parameter smaller in magnitude than `DifferenceStep`, rounding can still erase every
+difference. The solver then tries the absolute `DifferenceStep` once.
 
 ```csharp
 void Residuals(ReadOnlySpan<double> point, Span<double> residuals)
@@ -341,19 +346,22 @@ void Residuals(ReadOnlySpan<double> point, Span<double> residuals)
 var numerical = LevenbergMarquardt.Minimize(Residuals, [6, 0.5], observed.Length);
 ```
 
-The trust region uses Jacobian column norms to scale each parameter. Each linearization
-uses column-pivoted Householder QR. Givens rotations update the triangular system as
-the damping changes. This dense method needs O(mn + n²) storage. If the Jacobian lacks
-full column rank, several parameter vectors may give the same predictions. Check
-identifiability before interpreting individual estimates. For parameter bounds, minimize
-the squared loss with L-BFGS-B and supply the gradient `Jᵀr` for the half-squared loss.
+The trust region uses Jacobian column norms to scale each parameter. A parameter counts
+toward the step tolerance only once a residual has depended on it. If its derivatives stay
+zero, it keeps its starting value.
+Each linearization uses column-pivoted Householder QR. Givens rotations update the
+triangular system as the damping changes. This dense method needs O(mn + n²) storage. If
+the Jacobian lacks full column rank, several parameter vectors may give the same
+predictions. Check identifiability before interpreting individual estimates. For
+parameter bounds, minimize the squared loss with L-BFGS-B and supply the gradient `Jᵀr`
+for the half-squared loss.
 
 | `LevenbergMarquardtOptions` | Default | Effect |
 | --- | ---: | --- |
 | `GradientTolerance` | 1e-10 | Maximum absolute cosine between the residual vector and a Jacobian column |
 | `FunctionTolerance` | 1e-12 | Relative tolerance on actual and predicted cost changes |
 | `StepTolerance` | 1e-12 | Relative step tolerance in scaled parameter space |
-| `DifferenceStep` | ≈ 6.06e-6 | Difference step times the absolute parameter value, using one for a zero parameter |
+| `DifferenceStep` | ≈ 6.06e-6 | Difference step times the absolute parameter value, using one for a zero parameter and the earlier size after a cancellation |
 | `MaxIterations` | 1,000 | Maximum accepted steps |
 | `MaxEvaluations` | 10,000 | Total callback budget, including numerical differentiation and rejected trials |
 

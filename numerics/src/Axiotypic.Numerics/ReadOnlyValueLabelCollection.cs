@@ -30,7 +30,7 @@ public abstract class ReadOnlyValueLabelCollection : IReadOnlyValueLabelCollecti
     {
         if (valueLabels is ReadOnlyListCollection<ValueLabel<T>> readOnlyValueLabels)
         {
-            return new ReadOnlyValueLabelCollection<T>(readOnlyValueLabels);
+            return new ReadOnlyValueLabelCollection<T>(readOnlyValueLabels, nameof(valueLabels));
         }
 
         return new ReadOnlyValueLabelCollection<T>(valueLabels);
@@ -47,7 +47,7 @@ public abstract class ReadOnlyValueLabelCollection : IReadOnlyValueLabelCollecti
             return ReadOnlyValueLabelCollection<T>.Empty;
         }
 
-        return new ReadOnlyValueLabelCollection<T>(ReadOnlyListCollection.Create(span));
+        return new ReadOnlyValueLabelCollection<T>(ReadOnlyListCollection.Create(span), nameof(span));
     }
 }
 
@@ -74,7 +74,7 @@ public sealed class ReadOnlyValueLabelCollection<T>
     /// <exception cref="ArgumentNullException">The collection, a value or a label is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A value or a label occurs twice.</exception>
     public ReadOnlyValueLabelCollection(IEnumerable<ValueLabel<T>> valueLabels)
-        : this(ToReadOnlyCollection(valueLabels))
+        : this(ToReadOnlyCollection(valueLabels), nameof(valueLabels))
     {
     }
 
@@ -84,11 +84,9 @@ public sealed class ReadOnlyValueLabelCollection<T>
         return [.. valueLabels];
     }
 
-    internal ReadOnlyValueLabelCollection(ReadOnlyListCollection<ValueLabel<T>> valueLabels)
+    internal ReadOnlyValueLabelCollection(ReadOnlyListCollection<ValueLabel<T>> valueLabels, string parameterName)
     {
-        ArgumentNullException.ThrowIfNull(valueLabels);
-
-        (_labels, _values) = ValueLabelCollection<T>.BuildIndexes(valueLabels.AsSpan());
+        (_labels, _values) = ValueLabelCollection<T>.BuildIndexes(valueLabels.AsSpan(), parameterName);
 
         _valueLabels = valueLabels;
     }
@@ -96,7 +94,9 @@ public sealed class ReadOnlyValueLabelCollection<T>
     /// <summary>Gets the label registered for <paramref name="value"/>.</summary>
     /// <exception cref="KeyNotFoundException">No label is registered for <paramref name="value"/>.</exception>
     public string this[T value] =>
-        TryGetLabel(value, out var label) ? label : throw new KeyNotFoundException($"Value {value} not found.");
+        TryGetLabel(value, out var label)
+            ? label
+            : throw new KeyNotFoundException($"Value {MessageText.Describe(value)} not found.");
 
     /// <summary>Gets the number of value-label pairs.</summary>
     public int Count => _valueLabels.Count;

@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -30,8 +30,8 @@ public sealed class RegressionPermutationTest
         Scheme = scheme;
         Seed = seed;
         IsExact = exact;
-        Statistics = Array.AsReadOnly(statistics);
-        var cutoff = double.IsPositiveInfinity(observed) ? observed : observed - 1e-12 * Math.Max(1, observed);
+        Statistics = ImmutableCollectionsMarshal.AsImmutableArray(statistics);
+        var cutoff = StatisticTies.GetCutoff(observed, StatisticTies.PermutationTolerance);
         Failed = statistics.Count(double.IsNaN);
         Extreme = statistics.Count(x => x >= cutoff);
     }
@@ -67,6 +67,7 @@ public sealed class RegressionPermutationTest
     /// Supply one block label per row or omit blocks for a single exchangeable sample.
     /// Freedman-Lane is generally approximate with nuisance predictors, even after complete enumeration.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The observed statistic is undefined, or rounding could change it.</exception>
     public static RegressionPermutationTest Compare(RegressionFit reduced, RegressionSpec full, int permutations,
         ulong seed, ReadOnlySpan<int> blocks = default, PermutationScheme scheme = PermutationScheme.ExchangeableResponses,
         int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
@@ -115,8 +116,16 @@ public sealed class RegressionPermutationTest
             }
 
             large.CheckNested(small);
-            observed = GaussianStatistic(small.Solution, large.Solution);
+            // The permutations keep one number for each weight. The original order must tie with itself, so the observed fits do
+            // the same.
+            (small, large) = (Uncorrected(small), Uncorrected(large));
             evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
+            observed = GaussianStatistic(small.Solution, large.Solution);
+            if (double.IsFinite(observed))
+            {
+                // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
+                large.RequireDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)));
+            }
         }
 
         if (double.IsNaN(observed) || (reduced is CountFit && !double.IsFinite(observed)))
@@ -160,6 +169,9 @@ public sealed class RegressionPermutationTest
 
         return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics);
     }
+
+    private static GaussianFit Uncorrected(GaussianFit fit) => !fit.IsCorrected ? fit
+        : (GaussianFit)GeneralizedLinearModel.FitCore(fit.Specification, correct: false).GetFitOrThrow();
 
     private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)
     {

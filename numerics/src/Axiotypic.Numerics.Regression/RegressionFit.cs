@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
@@ -9,7 +10,11 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Results shared by Gaussian, binomial and Poisson fits.</summary>
-public abstract class RegressionFit
+/// <remarks>
+/// Every fit is a <see cref="GaussianFit"/>, a <see cref="BinomialFit"/> or a <see cref="PoissonFit"/>. A C#
+/// <c>switch</c> over these types needs no other arm.
+/// </remarks>
+public closed class RegressionFit // F# ignores closed, so the constructors stay private protected.
 {
     private readonly RegressionSpec? _specification;
 
@@ -19,8 +24,7 @@ public abstract class RegressionFit
 
     private protected RegressionFit(FitSummary summary) => Summary = summary;
 
-    private protected static InvalidOperationException TrainingDataRequired => new(
-        "TrainingDataRequired. This fit was loaded from a file, which holds no training rows. Fit the model again for this member or test.");
+    private protected static InvalidOperationException TrainingDataRequired => FitSummary.TrainingDataRequired();
 
     /// <summary>Throws the named error for a fit without its rows. Call it before any check of the estimates.</summary>
     internal void RequireTrainingData() => _ = Specification;
@@ -70,16 +74,59 @@ public abstract class RegressionFit
 
     internal abstract double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor);
 
+    /// <summary>Estimates each coefficient, or each row of a contrast, with other rounding.</summary>
+    /// <remarks>
+    /// Compare the results with the reported estimates to see what rounding did. A Gaussian fit takes nearly all of it out. A
+    /// count fit adds the most that it could be.
+    /// </remarks>
+    internal abstract double[] EstimateAgain(Contrast? contrast);
+
+    /// <summary>Gets the standard error that an estimate would have if the only noise were the rounding of the responses.</summary>
+    internal abstract double GetRoundingNoise(ReadOnlySpan<double> weights);
+
     /// <summary>Gets the row of one coefficient in a square root of the covariance.</summary>
     /// <returns>The power of two that multiplies the row, which keeps its entries in range.</returns>
     private protected abstract int CopyFactorRow(int index, Span<double> row);
+
+    /// <summary>Measures the terms that <see cref="EstimateRow"/> adds to make the factor of each contrast row.</summary>
+    /// <param name="contrast">At least two rows from the schema of this fit.</param>
+    /// <param name="scales">Multiplies each column of the factor before the terms are measured. If there are none, the
+    /// columns stay as they are.</param>
+    /// <param name="sizes">Receives the sum of the lengths of the terms for each row. Rounding in the factor is relative to
+    /// this sum, and not to the length of the factor.</param>
+    internal abstract void MeasureTerms(Contrast contrast, ReadOnlySpan<double> scales, Span<Scaled> sizes);
+
+    /// <summary>Gets the length of one row of a factor, with a value of at least one unless the length is zero.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="scales">Multiplies each element, or empty.</param>
+    internal static Scaled GetLength(ReadOnlySpan<double> row, ReadOnlySpan<double> scales)
+    {
+        var norm = new ScaledNorm();
+        for (var i = 0; i < row.Length; i++)
+        {
+            var element = new Scaled(row[i], 0).Normalize();
+            var scale = scales.IsEmpty ? new Scaled(1, 0) : new Scaled(scales[i], 0).Normalize();
+            norm.Add(new Scaled(element.Value * scale.Value, element.Exponent + scale.Exponent));
+        }
+
+        return norm.Length.Normalize();
+    }
+
     private protected virtual void RequireInference() { }
 
     /// <summary>Estimates linear functions with their full covariance, excluding fixed offsets.</summary>
+    /// <exception cref="ArgumentException">The contrast belongs to another schema.</exception>
+    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual degrees of freedom, or rounding could change
+    /// its tests.</exception>
     public ContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
-        return new ContrastEstimate(CheckContrast(contrast), this);
+        return Estimate(contrast, nameof(contrast));
+    }
+
+    private protected ContrastEstimate Estimate(Contrast contrast, string parameter)
+    {
+        return new ContrastEstimate(CheckContrast(contrast, parameter), this);
     }
 
     /// <summary>Returns a view of this fit whose standard errors, tests and intervals use another method.</summary>
@@ -123,46 +170,148 @@ public abstract class RegressionFit
     }
 
     /// <summary>Returns the contrast if this fit can evaluate it.</summary>
-    internal Contrast CheckContrast(Contrast contrast)
+    /// <param name="contrast">The contrast.</param>
+    /// <param name="parameter">The parameter through which the caller of the public member gave it.</param>
+    internal Contrast CheckContrast(Contrast contrast, string parameter)
     {
         RequireInference();
         if (contrast.Schema != Schema)
         {
-            throw new ArgumentException("Use a contrast from the fitted schema.", nameof(contrast));
+            throw new ArgumentException("Use a contrast from the fitted schema.", parameter);
         }
 
         return contrast;
     }
 
     /// <summary>Tests independent linear restrictions with an F or chi-squared reference distribution.</summary>
+    /// <exception cref="ArgumentException">The hypothesis belongs to another schema, or its rows are dependent. Independent
+    /// rows are also refused if rounding hides that they are. To avoid that, subtract an origin from a predictor that is far
+    /// from zero, such as a year.</exception>
+    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance, or rounding could change its
+    /// tests.</exception>
     public abstract WaldTestResult WaldTest(LinearHypothesis hypothesis);
 
     private protected double WaldStatistic(LinearHypothesis hypothesis)
     {
-        CheckContrast(hypothesis.Contrast);
+        CheckContrast(hypothesis.Contrast, nameof(hypothesis));
         if (hypothesis.Contrast.RowCount > Rank)
         {
-            throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
+            throw new ArgumentException("There are more restrictions than independent columns in the design.", nameof(hypothesis));
         }
 
-        return WaldStatistic(hypothesis, Rank, EstimateRow, Rank * (double.BitIncrement(1) - 1)) ??
-            throw new ArgumentException("The joint test requires independent contrast rows.", nameof(hypothesis));
+        // The terms of a row can be far larger than its standard error, for example if a predictor is a year, and the
+        // rounding is relative to the terms. In units of its terms, one limit holds for every row. A separate limit for each
+        // row would not work, because a row with little rounding can depend on rows with much more.
+        var count = hypothesis.Contrast.RowCount;
+        Scaled[] sizes = [];
+        if (count > 1)
+        {
+            sizes = new Scaled[count];
+            MeasureTerms(hypothesis.Contrast, [], sizes);
+        }
+
+        return WaldStatistic(hypothesis, Rank, EstimateRow, sizes);
     }
 
     /// <summary>Estimates a linear function and writes a vector whose length is its standard error.</summary>
     internal delegate double RowEstimator(ReadOnlySpan<double> weights, Span<double> factor);
 
+    /// <summary>Gets the Wald sum of squares for a covariance B Bᵀ, whose rows L B have only the rounding of their terms.</summary>
+    /// <param name="hypothesis">The restrictions, no more of them than the width.</param>
+    /// <param name="width">The number of columns of B, which is the number of coefficients.</param>
+    /// <param name="estimate">Gives each estimate and its row of L B.</param>
+    /// <param name="sizes">The size of the terms of each row, from <see cref="MeasureTerms"/>.</param>
+    /// <exception cref="ArgumentException">The rows of L B are dependent, or a standard error is zero or not finite.</exception>
+    internal static double WaldStatistic(LinearHypothesis hypothesis, int width, RowEstimator estimate,
+        ReadOnlySpan<Scaled> sizes) =>
+        WaldStatistic(KeepInRange(hypothesis, sizes), width, estimate,
+            GetRoundingLimit(hypothesis.Contrast.RowCount, width)) ?? throw DependentRows(nameof(hypothesis));
+
+    internal static ArgumentException DependentRows(string parameter) =>
+        new("The joint test requires independent contrast rows. If these rows are independent, rounding hides that they " +
+            "are. " + OriginAdvice, parameter);
+
+    /// <summary>What to do when the terms of a contrast row are far larger than its standard error.</summary>
+    internal const string OriginAdvice = RegressionRounding.OriginAdvice;
+
+    /// <summary>What a Gaussian fit says if its movement is more than <see cref="LargestMovement"/>.</summary>
+    internal const string LostDigits = RegressionRounding.LostDigits;
+
+    /// <summary>What to do if large terms cancel because two predictors are nearly the same.</summary>
+    internal const string RepeatAdvice = RegressionRounding.RepeatAdvice;
+
+    /// <summary>How far rounding in the coefficients may move the fitted values before the tests are refused.</summary>
+    /// <remarks>
+    /// The unit is the residual standard deviation. An estimate then moves by at most this many of its standard errors.
+    /// </remarks>
+    internal const double LargestMovement = RegressionRounding.Largest;
+
+    /// <summary>The largest relative error of rounding to a double, 2⁻⁵³.</summary>
+    internal const double UnitRoundoff = RegressionRounding.UnitRoundoff;
+
+    /// <summary>Gets how large the smallest singular value of dependent rows of L B can be, in units of their terms.</summary>
+    internal static double GetRoundingLimit(int count, int width) => count * width * (double.BitIncrement(1) - 1);
+
+    /// <summary>Restrictions whose terms are far above the smallest double.</summary>
+    /// <param name="Contrast">The rows.</param>
+    /// <param name="Targets">The target of each row.</param>
+    /// <param name="Sizes">The size of each row, no smaller than its standard error. If there are none, the standard errors
+    /// are the sizes.</param>
+    internal sealed record Restrictions(Contrast Contrast, Scaled[] Targets, Scaled[] Sizes);
+
+    /// <summary>Multiplies each row that has only very small terms, and its target, by a power of two.</summary>
+    /// <param name="hypothesis">The restrictions.</param>
+    /// <param name="sizes">The size of the terms of each row, or none to leave every row as it is.</param>
+    /// <remarks>
+    /// Near the smallest double, rounding is no longer relative to the terms. Rows that depend on each other then look
+    /// independent.
+    /// </remarks>
+    internal static Restrictions KeepInRange(LinearHypothesis hypothesis, ReadOnlySpan<Scaled> sizes)
+    {
+        // The smallest double with all its digits is 2^-1022. From this limit up, no term that matters loses digits.
+        const int Smallest = -900;
+        var contrast = hypothesis.Contrast;
+        var targets = new Scaled[contrast.RowCount];
+        var scaled = sizes.ToArray();
+        Contrast[]? rows = null;
+        for (var i = 0; i < targets.Length; i++)
+        {
+            targets[i] = new Scaled(hypothesis.Target[i], 0);
+            if (sizes.IsEmpty || sizes[i].Normalize().Exponent >= Smallest)
+            {
+                continue;
+            }
+
+            // The standard errors can be so small that the weights would become too large for a double.
+            var weights = contrast.RowSpan(i).ToArray();
+            var shift = Math.Max(sizes[i].Normalize().Exponent, Math.ILogB(TensorPrimitives.MaxMagnitude<double>(weights)) - 1000);
+            for (var j = 0; j < weights.Length; j++)
+            {
+                weights[j] = Math.ScaleB(weights[j], -shift);
+            }
+
+            rows ??= [.. Enumerable.Range(0, targets.Length).Select(row =>
+                Contrast.Linear(contrast.Schema, contrast.RowSpan(row), contrast.Labels[row]))];
+            rows[i] = Contrast.Linear(contrast.Schema, weights, contrast.Labels[i]);
+            targets[i] = new Scaled(hypothesis.Target[i], -shift);
+            scaled[i] = new Scaled(sizes[i].Value, sizes[i].Exponent - shift);
+        }
+
+        return new Restrictions(rows is null ? contrast : Contrast.Stack(rows), targets, scaled);
+    }
+
     /// <summary>Gets the Wald sum of squares for a covariance B Bᵀ, whose rows L B the estimator writes.</summary>
     /// <param name="hypothesis">The restrictions, no more of them than the width.</param>
     /// <param name="width">The number of columns of B.</param>
     /// <param name="estimate">Gives each estimate and its row of L B.</param>
-    /// <param name="tolerance">The smallest independent part of a row, relative to the largest.</param>
+    /// <param name="tolerance">The rows are dependent if the smallest singular value of L B is no larger than this, after
+    /// each row is divided by its size.</param>
     /// <returns>The statistic, or null if the rows of L B are dependent.</returns>
-    internal static double? WaldStatistic(LinearHypothesis hypothesis, int width, RowEstimator estimate, double tolerance)
+    internal static double? WaldStatistic(Restrictions hypothesis, int width, RowEstimator estimate, double tolerance)
     {
-        // Let B Bᵀ = V. Normalize each row of L B and the corresponding difference by
-        // the same standard error. QR on the transpose checks rank without forming L V Lᵀ.
-        var contrast = hypothesis.Contrast;
+        // Let B Bᵀ = V. Divide each row of L B and the corresponding difference by the size of the row. QR on the transpose
+        // checks rank without forming L V Lᵀ.
+        var (contrast, targets, sizes) = hypothesis;
         var count = contrast.RowCount;
         var factors = new double[checked(count * width)];
         var difference = new double[count];
@@ -181,8 +330,14 @@ public abstract class RegressionFit
                 throw new ArgumentException("Each restriction needs a finite, positive standard error.", nameof(hypothesis));
             }
 
-            difference[i] = MarginalEstimate.GetStatistic(value, hypothesis.Target[i], error);
-            TensorPrimitives.Divide<double>(row, error, row);
+            // The size and the distance can leave the range of a double when the standard error and the estimate do not, so
+            // keep their powers of two apart.
+            var size = (sizes.Length == 0 ? new Scaled(error, 0) : sizes[i]).Normalize();
+            difference[i] = new Scaled(value, 0).Subtract(targets[i]).Ratio(size);
+            foreach (ref var element in row)
+            {
+                element = Math.ScaleB(element, -size.Exponent) / size.Value;
+            }
         }
 
         if (count == 1)
@@ -193,46 +348,59 @@ public abstract class RegressionFit
         var transpose = new ReadOnlyTensorSpan<double>(factors, [width, count], [1, width]);
         var qr = QrFactorization.Create(transpose, pivotColumns: true);
         var r = qr.GetR();
-        var threshold = Math.Abs(r[0]) * tolerance;
+        // A triangle can be nearly singular although each of its diagonals is large, so they do not show the rank.
+        if (SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(r, [count, count]))[^1] <= tolerance)
+        {
+            return null;
+        }
+
         // (L B)ᵀ P = Q R. Solve Rᵀ z = Pᵀ difference. The Wald sum of squares is zᵀ z.
         var z = new double[count];
         for (var i = 0; i < count; i++)
         {
-            var diagonal = r[i * count + i];
-            if (Math.Abs(diagonal) <= threshold)
-            {
-                return null;
-            }
-
             var rhs = difference[qr.ColumnPermutation[i]];
             for (var j = 0; j < i; j++)
             {
                 rhs = Math.FusedMultiplyAdd(-r[j * count + i], z[j], rhs);
             }
 
-            z[i] = rhs / diagonal;
+            z[i] = rhs / r[i * count + i];
         }
 
         return TensorPrimitives.Dot<double>(z, z);
     }
 
     /// <summary>Checks that the covariance is F Fᵀ for the factor F that the tests and intervals use.</summary>
-    /// <remarks>Rounding differs between the two, so this allows a small part of the product of two standard errors.</remarks>
     internal bool CovarianceMatchesFactor()
     {
-        const double Tolerance = 1e-9;
         var p = Rank;
         var covariance = new double[checked(p * p)];
         Covariance.FlattenTo(covariance);
-
-        // Give each row a power of two of its own, so that no product of two rows leaves the range of a double.
         var factor = new double[covariance.Length];
         var exponents = new int[p];
+        for (var i = 0; i < p; i++)
+        {
+            exponents[i] = CopyFactorRow(i, factor.AsSpan(i * p, p));
+        }
+
+        return CovarianceMatchesFactor(covariance, factor, exponents);
+    }
+
+    /// <summary>Checks that a covariance is F Fᵀ, where row i of F is a saved row times two to the power of exponent i.</summary>
+    /// <remarks>
+    /// Rounding differs between the two, so this allows a small part of the product of two standard errors. A variance is a
+    /// sum of squares, so no rounding can make it negative. This overwrites the factor and the exponents.
+    /// </remarks>
+    internal static bool CovarianceMatchesFactor(ReadOnlySpan<double> covariance, double[] factor, int[] exponents)
+    {
+        const double Tolerance = 1e-9;
+        var p = exponents.Length;
+
+        // Give each row a power of two of its own, so that no product of two rows leaves the range of a double.
         var norms = new double[p];
         for (var i = 0; i < p; i++)
         {
             var row = factor.AsSpan(i * p, p);
-            exponents[i] = CopyFactorRow(i, row);
             var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
             if (largest != 0)
             {
@@ -242,6 +410,11 @@ public abstract class RegressionFit
                 {
                     value = Math.ScaleB(value, -shift);
                 }
+            }
+
+            if (covariance[i * p + i] < 0)
+            {
+                return false;
             }
 
             norms[i] = Math.Sqrt(TensorPrimitives.Dot<double>(row, row));
@@ -265,8 +438,15 @@ public abstract class RegressionFit
         {
             // Only a variance that a double cannot hold is infinite. A sum for two coefficients can also leave the
             // range on the way to a result within it, and then it can be infinite or not a number.
-            var magnitude = 0.0;
-            for (var k = 0; k < row.Length; k++)
+            var sums = Vector<double>.Zero;
+            var k = 0;
+            for (; k <= row.Length - Vector<double>.Count; k += Vector<double>.Count)
+            {
+                sums += Vector.Abs(new Vector<double>(row[k..]) * new Vector<double>(other[k..]));
+            }
+
+            var magnitude = Vector.Sum(sums);
+            for (; k < row.Length; k++)
             {
                 magnitude += Math.Abs(row[k] * other[k]);
             }

@@ -171,6 +171,7 @@ words:
   - fixef
   - fontconfig
   - frequentist
+  - Frobenius
   - frombuffer
   - Fstat
   - ftol
@@ -197,6 +198,7 @@ words:
   - gtol
   - haemacytometer
   - halekoh
+  - halfnorm
   - harfbuzz
   - harfbuzzjs
   - hazen

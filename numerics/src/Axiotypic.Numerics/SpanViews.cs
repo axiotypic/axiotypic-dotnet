@@ -7,12 +7,29 @@ using System.Runtime.InteropServices;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Views a span as one of another number type with the same layout: the type itself, where a generic caller has tested
-/// for it, or the type that <see cref="NaInt{T}"/> or <see cref="NaFloat{T}"/> wraps. Each wrapper is a sequential
-/// struct with one field.
+/// Checks for shared storage and views a span as another number type with the same layout.
+/// A generic caller can use the type it has tested for, or the single field of a sequential wrapper
+/// such as <see cref="NaInt{T}"/> or <see cref="NaFloat{T}"/>.
 /// </summary>
 internal static class SpanViews
 {
+    // Asking Overlaps for an element offset throws if the shared bytes start partway through an element.
+    // Only a common start and element type permit an in-place operation.
+    internal static bool OverlapsAtOffset<T, TResult>(ReadOnlySpan<T> input, ReadOnlySpan<TResult> destination)
+        where T : struct
+        where TResult : struct
+    {
+        if (typeof(T) == typeof(TResult))
+        {
+            var values = As<T, TResult>(input);
+            return values.Overlaps(destination) && !Unsafe.AreSame(in values[0], in destination[0]);
+        }
+
+        return !input.IsEmpty && !destination.IsEmpty
+            && !MatrixOutput.Before(in input[^1], in destination[0])
+            && !MatrixOutput.Before(in destination[^1], in input[0]);
+    }
+
     /// <summary>Views a span for reading.</summary>
     /// <exception cref="InvalidOperationException">The types differ in size, or one holds a reference.</exception>
     public static ReadOnlySpan<TTo> As<TFrom, TTo>(ReadOnlySpan<TFrom> span)

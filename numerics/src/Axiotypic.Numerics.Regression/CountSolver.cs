@@ -34,6 +34,10 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         return new(y * q - failures * p, Math.Sqrt(n * p * q), 2 * deviance, y * logP + failures * logQ);
     }
 
+    // The part of the row log likelihood that LogKernel leaves out, because it does not depend on the mean.
+    internal static double LogConstant(Response response, int index) => response is PoissonResponse poisson
+        ? poisson.SaturatedLogLikelihood(index) : ((BinomialResponse)response).LogCombinations(index);
+
     // Sum y log(y/mu) + mu - y for successes and failures. Use the series around
     // equality to resolve small deviances and log probabilities for underflowed tails.
     private static double UnitDeviance(int y, int n, double probability, double logProbability)
@@ -90,6 +94,7 @@ internal sealed class CountSolver
     private readonly double[] _columns;
     private readonly double[] _eta;
     private readonly double[] _partial;
+    private readonly double[] _rotation;
 
     private CountSolver(RegressionSpec spec)
     {
@@ -106,6 +111,7 @@ internal sealed class CountSolver
         _columns = new double[_design.Length];
         _eta = new double[_n];
         _partial = new double[_n];
+        _rotation = new double[checked(_p * _p)];
         for (var j = 0; j < _p; j++)
         {
             for (var i = 0; i < _n; i++)
@@ -115,6 +121,8 @@ internal sealed class CountSolver
 
             if (_scale[j] > 0)
             {
+                // Dividing by a power of two is exact.
+                _scale[j] = Math.ScaleB(1.0, Math.ILogB(_scale[j]));
                 for (var i = 0; i < _n; i++)
                 {
                     _design[i * _p + j] = spec.Design[i, j] / _scale[j];
@@ -153,9 +161,10 @@ internal sealed class CountSolver
             return new RankDeficient();
         }
 
-        // Work with coefficients of the orthonormal left factor U. Predictors far from zero or strongly
+        // Work with coefficients of an orthonormal basis. Predictors far from zero or strongly
         // correlated would otherwise cancel in Xβ and hide the final decreases in deviance.
-        design.GetU().CopyTo(_design);
+        Rotate(design);
+
         // A column-major copy lets each linear predictor accumulate in passes over the observations.
         for (var i = 0; i < _n; i++)
         {
@@ -177,10 +186,12 @@ internal sealed class CountSolver
             }
 
             var largest = 0.0;
+            var scores = 0.0;
             Predict(direction, _change);
             for (var i = 0; i < _n; i++)
             {
                 largest = Math.Max(largest, Math.Abs(_change[i]));
+                scores += Math.Abs(_rows[i].Score);
             }
 
             if (!double.IsFinite(largest))
@@ -191,6 +202,16 @@ internal sealed class CountSolver
             if (largest > 0 && Separates(direction))
             {
                 return new Separated(iteration);
+            }
+
+            // An error of e in one linear predictor changes the deviance by 2e times the score of its row. With large
+            // counts this exceeds the rounding of the deviance itself, so allow for it too if the step is small. A weight
+            // changes by a factor of at most exp(|d|) when its linear predictor changes by d, so a full step with no |d|
+            // above 1 cannot raise the exact deviance. A larger step can, and a large score must not hide that.
+            var allowance = 1e-13 * Math.Max(1, deviance);
+            if (largest <= 1)
+            {
+                allowance += 1e-13 * scores;
             }
 
             // Backtrack on the deviance. A shortened step cannot establish convergence.
@@ -205,7 +226,7 @@ internal sealed class CountSolver
                 var candidate = Evaluate(next, update: false, out _);
                 // A step within the tolerance can change the deviance by less than its rounding error.
                 if (double.IsFinite(candidate) &&
-                    (largest <= tolerance || candidate <= deviance + 1e-13 * Math.Max(1, deviance)))
+                    (largest <= tolerance || candidate <= deviance + allowance))
                 {
                     break;
                 }
@@ -221,7 +242,7 @@ internal sealed class CountSolver
             deviance = Evaluate(beta, update: true, out var logMass);
             if (step == 1 && largest <= tolerance)
             {
-                return Finish(design, beta, iteration, deviance, logMass);
+                return Finish(beta, iteration, deviance, logMass);
             }
         }
 
@@ -240,30 +261,80 @@ internal sealed class CountSolver
     {
         var solver = new CountSolver(spec);
         var (n, p) = (solver._n, solver._p);
-        var design = solver.TryFactor(solver._design)?.GetU();
-        for (var i = 0; design is not null && i < n; i++)
+        if (solver.TryFactor(solver._design) is { } design)
         {
-            TensorPrimitives.Multiply(design.AsSpan(i * p, p), rows[i].RootWeight, solver._weighted.AsSpan(i * p, p));
+            // Repeat the numbers of the fit exactly. If the weights are equal, rounding alone settles the axes, and other
+            // axes than those of the covariance factor would give wrong errors.
+            solver.Rotate(design);
+            for (var i = 0; i < n; i++)
+            {
+                TensorPrimitives.Multiply(solver.Row(i), rows[i].RootWeight, solver._weighted.AsSpan(i * p, p));
+            }
+        }
+        else
+        {
+            throw NotRepeated();
         }
 
-        if (design is null || solver.TryFactor(solver._weighted) is not { } svd)
-        {
-            throw new InvalidOperationException("The weighted design could not be factored again.");
-        }
+        var svd = solver.TryFactor(solver._weighted) ?? throw NotRepeated();
 
         // sqrt(W) D = U S Vᵀ, so the row d of the design has the coordinates d V S⁻¹.
         var vt = svd.GetVT();
-        var result = new double[design.Length];
+        var result = new double[solver._design.Length];
         for (var i = 0; i < n; i++)
         {
             for (var k = 0; k < p; k++)
             {
                 result[i * p + k] =
-                    TensorPrimitives.Dot<double>(design.AsSpan(i * p, p), vt.AsSpan(k * p, p)) / svd.SingularValues[k];
+                    TensorPrimitives.Dot(solver.Row(i), vt.AsSpan(k * p, p)) / svd.SingularValues[k];
             }
         }
 
         return result;
+
+        static InvalidOperationException NotRepeated() => new("The weighted design could not be factored again.");
+    }
+
+    // Replaces the design X = U S Vᵀ by XW, where W = V S⁻¹. This is U apart from rounding. The computed U spans the
+    // columns of X only to rounding error times the condition of X, which can hide a separating direction or invent one.
+    // XW spans them for any nonsingular W, so rounding in W does no harm, but the product itself must be accurate.
+    private void Rotate(SvdFactorization design)
+    {
+        var vt = design.GetVT();
+        for (var j = 0; j < _p; j++)
+        {
+            for (var m = 0; m < _p; m++)
+            {
+                _rotation[j * _p + m] = vt[m * _p + j] / design.SingularValues[m];
+            }
+        }
+
+        // Large terms cancel, so carry the rounding error of each product and sum. See Ogita, Rump and Oishi (2005),
+        // Accurate Sum and Dot Product, https://doi.org/10.1137/030601818.
+        var sums = new double[_p];
+        var errors = new double[sums.Length];
+        for (var i = 0; i < _n; i++)
+        {
+            var row = _design.AsSpan(i * _p, _p);
+            Array.Clear(sums);
+            Array.Clear(errors);
+            for (var j = 0; j < _p; j++)
+            {
+                var x = row[j];
+                var weights = _rotation.AsSpan(j * _p, sums.Length);
+                for (var m = 0; m < sums.Length; m++)
+                {
+                    var product = x * weights[m];
+                    var sum = sums[m];
+                    var next = sum + product;
+                    var added = next - sum;
+                    errors[m] += Math.FusedMultiplyAdd(x, weights[m], -product) + (sum - (next - added)) + (product - added);
+                    sums[m] = next;
+                }
+            }
+
+            TensorPrimitives.Add(sums, errors, row);
+        }
     }
 
     private double[] Initial()
@@ -275,7 +346,7 @@ internal sealed class CountSolver
                 var empirical = new double[_n];
                 for (var i = 0; i < _n; i++)
                 {
-                    empirical[i] = Math.Log(events.Counts[i] + 0.5) - OffsetAt(i);
+                    empirical[i] = Math.Log(events.Counts[i] + 0.5) - _spec.OffsetAt(i);
                 }
 
                 return Project(empirical);
@@ -288,7 +359,7 @@ internal sealed class CountSolver
             var total = 0.0;
             for (var i = 0; i < _n; i++)
             {
-                exposure += Math.Exp(OffsetAt(i) - largest);
+                exposure += Math.Exp(_spec.OffsetAt(i) - largest);
                 total += events.Counts[i];
             }
 
@@ -303,13 +374,13 @@ internal sealed class CountSolver
         for (var i = 0; i < _n; i++)
         {
             var y = counts.Successes[i];
-            initial[i] = Math.Log((y + 0.5) / (counts.Trials[i] - y + 0.5)) - OffsetAt(i);
+            initial[i] = Math.Log((y + 0.5) / (counts.Trials[i] - y + 0.5)) - _spec.OffsetAt(i);
         }
 
         return Project(initial);
     }
 
-    // Uᵀη gives the coefficients of the closest predictor in the column space.
+    // The basis times η gives the coefficients of the closest predictor in the column space.
     private double[] Project(ReadOnlySpan<double> predictor)
     {
         var beta = new double[_p];
@@ -321,10 +392,9 @@ internal sealed class CountSolver
         return beta;
     }
 
-    private double OffsetAt(int i) => _spec.Offset is { } offset ? offset.Values[i] : 0;
     private ReadOnlySpan<double> Row(int i) => _design.AsSpan(i * _p, _p);
 
-    // Computes U times the coefficients one column at a time. From four columns, alternate
+    // Computes the basis times the coefficients one column at a time. From four columns, alternate
     // between two sums, which keeps the rounding error within that of a vectorized dot product.
     private void Predict(ReadOnlySpan<double> coefficients, Span<double> destination)
     {
@@ -358,7 +428,7 @@ internal sealed class CountSolver
         for (var i = 0; i < _n; i++)
         {
             var x = Row(i);
-            var eta = _eta[i] + OffsetAt(i);
+            var eta = _eta[i] + _spec.OffsetAt(i);
             if (!double.IsFinite(eta))
             {
                 return double.PositiveInfinity;
@@ -439,15 +509,16 @@ internal sealed class CountSolver
     // pure rows can improve, while rows with both outcomes must stay fixed.
     private bool Separates(ReadOnlySpan<double> direction)
     {
-        var tolerance = 32 * _p * (double.BitIncrement(1) - 1) * Math.Abs(TensorPrimitives.MaxMagnitude(direction));
+        var tolerance = 32 * _p * DoubleConstants.MachineEpsilon * Math.Abs(TensorPrimitives.MaxMagnitude(direction));
         for (var i = 0; i < _n; i++)
         {
             // Do not discard opposing evidence just because a row is small.
             var slack = tolerance * Math.Abs(TensorPrimitives.MaxMagnitude(Row(i)));
             var binomial = _spec.Response as BinomialResponse;
             var y = binomial is null ? ((PoissonResponse)_spec.Response).Counts[i] : binomial.Successes[i];
-            if ((y > 0 && _change[i] < -slack) ||
-                ((binomial is null || y < binomial.Trials[i]) && _change[i] > slack))
+            var opposes = (y > 0 && _change[i] < -slack) ||
+                ((binomial is null || y < binomial.Trials[i]) && _change[i] > slack);
+            if (opposes && Math.Abs(_change[i]) > slack + StorageError(i, direction))
             {
                 return false;
             }
@@ -456,8 +527,26 @@ internal sealed class CountSolver
         return true;
     }
 
-    private FitResult<CountSolution> Finish(SvdFactorization design, double[] rotated, int iterations,
-        double deviance, double logMass)
+    // A value such as 2000.1 is stored rounded. This can move an observation that lies on the boundary of a separating
+    // direction to the wrong side of it. Returns the most that rounding each value by one unit in its last place, or up
+    // to two, changes the linear predictor. Whole numbers up to 2^53 are stored exactly.
+    private double StorageError(int row, ReadOnlySpan<double> direction)
+    {
+        var values = _spec.Design.RowSpan(row);
+        var error = 0.0;
+        for (var j = 0; j < _p; j++)
+        {
+            if (Math.Abs(values[j]) > 1L << 53 || values[j] != Math.Floor(values[j]))
+            {
+                var change = TensorPrimitives.Dot(_rotation.AsSpan(j * _p, _p), direction);
+                error += Math.Abs(values[j] / _scale[j] * change);
+            }
+        }
+
+        return DoubleConstants.MachineEpsilon * error;
+    }
+
+    private FitResult<CountSolution> Finish(double[] rotated, int iterations, double deviance, double logMass)
     {
         var svd = TryFactor(_weighted);
         if (svd is null || svd.Rank < _p)
@@ -465,16 +554,15 @@ internal sealed class CountSolver
             return new NotConverged(iterations);
         }
 
-        // The scaled design is U S Vᵀ, so V S⁻¹ maps the coefficients and their covariance factor back.
+        // The basis is XW, so W maps the coefficients and their covariance factor back.
         var vt = svd.GetVT();
-        var basis = design.GetVT();
         var beta = new double[_p];
         var factor = new double[vt.Length];
         for (var j = 0; j < _p; j++)
         {
             for (var m = 0; m < _p; m++)
             {
-                var weight = basis[m * _p + j] / design.SingularValues[m];
+                var weight = _rotation[j * _p + m];
                 beta[j] = Math.FusedMultiplyAdd(weight, rotated[m], beta[j]);
                 for (var k = 0; k < _p; k++)
                 {
@@ -498,8 +586,7 @@ internal sealed class CountSolver
         {
             var row = u.AsSpan(i * _p, _p);
             leverage[i] = TensorPrimitives.Dot<double>(row, row);
-            logMass += _spec.Response is PoissonResponse events
-                ? events.SaturatedLogLikelihood(i) : ((BinomialResponse)_spec.Response).LogCombinations(i);
+            logMass += CountRow.LogConstant(_spec.Response, i);
         }
 
         return new CountSolution(iterations)

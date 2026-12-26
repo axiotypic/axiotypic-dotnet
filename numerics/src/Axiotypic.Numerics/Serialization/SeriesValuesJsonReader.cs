@@ -19,72 +19,90 @@ namespace Axiotypic.Numerics.Serialization;
 /// <remarks>Declared and actual lengths are limited to 1,048,576 scalar values.</remarks>
 public static class SeriesValuesJsonReader
 {
-    /// <summary>Reads a series from <paramref name="reader"/>, dispatching on the embedded data-type tag.</summary>
+    /// <summary>Reads a series from the type tag and array of values in a JSON object.</summary>
+    /// <remarks>The type tag must precede the values. An optional length may come before or after them.</remarks>
     public static Series? ReadValues(ref Utf8JsonReader reader, SeriesJsonFormat format)
+    {
+        return ReadTaggedValues(ref reader, format, categorySet: false).Values;
+    }
+
+    // Series and category sets share the same representation. Only a set may specify an order.
+    internal static (SeriesJsonCodec Codec, Series Values, bool Ordered) ReadTaggedValues(
+        ref Utf8JsonReader reader, SeriesJsonFormat format, bool categorySet)
     {
         if (reader.TokenType != JsonTokenType.StartObject)
         {
             throw new JsonException("Expected start of object");
         }
 
+        var subject = categorySet ? "Category set" : "Series";
         string? dataType = null;
         var length = -1;
-        Series? series = null;
-        var seenDataType = false;
-        var seenLength = false;
-        var seenValues = false;
+        bool? ordered = null;
+        SeriesJsonCodec? codec = null;
+        Series? values = null;
 
         while (TryReadPropertyName(ref reader, out var property))
         {
             if (property == NumericsPropertyNames.DataType)
             {
-                if (seenDataType)
+                if (dataType is not null)
                 {
-                    throw new JsonException("Series data type must be specified only once.");
+                    throw new JsonException($"{subject} data type must be specified only once.");
                 }
-
-                seenDataType = true;
 
                 dataType = ReadDataType(ref reader);
             }
             else if (property == NumericsPropertyNames.Length)
             {
-                if (seenLength)
+                if (length >= 0)
                 {
-                    throw new JsonException("Series length must be specified only once.");
+                    throw new JsonException($"{subject} length must be specified only once.");
                 }
-
-                seenLength = true;
 
                 length = ReadLength(ref reader);
-
-                if (series is not null && series.Length != length)
+                if (values is not null && values.Length != length)
                 {
-                    throw new JsonException("Declared length does not match the number of values");
+                    throw new JsonException(categorySet
+                        ? "Declared length does not match the number of category set values"
+                        : "Declared length does not match the number of values");
                 }
+            }
+            else if (categorySet && property == NumericsPropertyNames.Ordered)
+            {
+                if (ordered.HasValue)
+                {
+                    throw new JsonException("Whether a category set is ordered must be specified only once.");
+                }
+
+                if (!ReadSkippingComments(ref reader) || reader.TokenType is not (JsonTokenType.True or JsonTokenType.False))
+                {
+                    throw new JsonException("Whether a category set is ordered must be true or false");
+                }
+
+                ordered = reader.GetBoolean();
             }
             else if (property == NumericsPropertyNames.Values)
             {
-                if (seenValues)
+                if (values is not null)
                 {
-                    throw new JsonException("Series values must be specified only once.");
+                    throw new JsonException($"{subject} values must be specified only once.");
                 }
-
-                seenValues = true;
 
                 if (dataType is null)
                 {
-                    throw new JsonException("Cannot read series values without data type");
+                    throw new JsonException(categorySet
+                        ? "Cannot read category set without data type"
+                        : "Cannot read series values without data type");
                 }
 
-                var codec = SeriesJsonCodec.Get(dataType);
-
+                codec = SeriesJsonCodec.Get(dataType);
                 if (!ReadSkippingComments(ref reader) || reader.TokenType != JsonTokenType.StartArray)
                 {
                     throw new JsonException("Expected start of array");
                 }
 
-                series = codec.ReadValues(ref reader, length, format);
+                values = codec.ReadValues(ref reader, length, format);
             }
             else
             {
@@ -92,12 +110,12 @@ public static class SeriesValuesJsonReader
             }
         }
 
-        if (series is null)
+        if (codec is null || values is null)
         {
-            throw new JsonException("Series values must be specified");
+            throw new JsonException(categorySet ? "Cannot read category set" : "Series values must be specified");
         }
 
-        return series;
+        return (codec, values, ordered ?? false);
     }
 
     internal static string ReadDataType(ref Utf8JsonReader reader)

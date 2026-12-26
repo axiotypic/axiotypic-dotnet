@@ -7,6 +7,8 @@ public static partial class Fourier
 {
     /// <summary>Returns the signed frequencies of a complex transform, in cycles per unit of sample spacing.</summary>
     /// <remarks>For even lengths the Nyquist frequency is negative when spacing is positive.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The length is not positive or exceeds the array limit, or the
+    /// spacing is zero or not finite.</exception>
     public static double[] Frequencies(int length, double spacing = 1)
     {
         ValidateFrequencies(length, spacing);
@@ -16,6 +18,9 @@ public static partial class Fourier
     }
 
     /// <summary>Writes one signed frequency per complex transform bin. Spacing must be finite and nonzero.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The length is not positive or exceeds the array limit, or the
+    /// spacing is zero or not finite.</exception>
+    /// <exception cref="ArgumentException">The destination is too short.</exception>
     public static void Frequencies(int length, Span<double> destination, double spacing = 1)
     {
         ValidateFrequencies(length, spacing);
@@ -24,6 +29,8 @@ public static partial class Fourier
 
     /// <summary>Returns the frequencies of a real transform, in cycles per unit of sample spacing.</summary>
     /// <remarks>Use the original signal length. The Nyquist frequency has the sign of the spacing.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The length is not positive or exceeds the array limit, or the
+    /// spacing is zero or not finite.</exception>
     public static double[] RealFrequencies(int length, double spacing = 1)
     {
         ValidateFrequencies(length, spacing);
@@ -33,6 +40,9 @@ public static partial class Fourier
     }
 
     /// <summary>Writes floor(length / 2) + 1 real transform frequencies. Spacing must be finite and nonzero.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The length is not positive or exceeds the array limit, or the
+    /// spacing is zero or not finite.</exception>
+    /// <exception cref="ArgumentException">The destination is too short.</exception>
     public static void RealFrequencies(int length, Span<double> destination, double spacing = 1)
     {
         ValidateFrequencies(length, spacing);
@@ -48,6 +58,7 @@ public static partial class Fourier
     }
 
     /// <summary>Centers a spectrum in a separate destination or in place. Partial overlap is invalid.</summary>
+    /// <exception cref="ArgumentException">The destination is too short or partly overlaps the input.</exception>
     public static void Shift<T>(ReadOnlySpan<T> input, Span<T> destination) =>
         RotateLeft(input, destination, input.Length - input.Length / 2);
 
@@ -60,6 +71,7 @@ public static partial class Fourier
     }
 
     /// <summary>Restores transform order in a separate destination or in place. Partial overlap is invalid.</summary>
+    /// <exception cref="ArgumentException">The destination is too short or partly overlaps the input.</exception>
     public static void InverseShift<T>(ReadOnlySpan<T> input, Span<T> destination) =>
         RotateLeft(input, destination, input.Length / 2);
 

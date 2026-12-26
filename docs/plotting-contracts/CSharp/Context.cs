@@ -64,6 +64,8 @@ internal abstract class Context
 
     protected static double?[] readings => throw null!;
 
+    protected static bool[] present => throw null!;
+
     protected static DataPoint<double>[] points => throw null!;
 
     protected static Row[] rows => throw null!;

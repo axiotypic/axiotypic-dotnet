@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -18,8 +20,8 @@ public sealed class BlockBootstrap
         Seed = seed;
         BlockLength = blockLength;
         Labels = labels;
-        Intervals = Array.AsReadOnly(intervals);
-        Replicates = Array.AsReadOnly(replicates);
+        Intervals = ImmutableCollectionsMarshal.AsImmutableArray(intervals);
+        Replicates = ImmutableCollectionsMarshal.AsImmutableArray(replicates);
         Failed = replicates.Count(item => !item.Succeeded);
     }
 
@@ -58,7 +60,8 @@ public sealed class BlockBootstrap
     /// the method is BCa.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There are fewer than two replicates, the level is not between 0 and 1,
     /// the block length is below 1, two blocks do not fit, or the method or the alternative is unknown.</exception>
-    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows.</exception>
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file, or rounding in the refits could change an
+    /// interval.</exception>
     public static BlockBootstrap ConfidenceIntervals(RegressionFit fit, PeriodSequence periods, int blockLength,
         int replicates, ulong seed, Contrast? contrast = null, double level = 0.95,
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
@@ -85,29 +88,25 @@ public sealed class BlockBootstrap
         };
         cancellationToken.ThrowIfCancellationRequested();
         var estimates = PairsBootstrap.Evaluate(fit, contrast);
+        var labels = contrast?.Labels ?? fit.Schema.Columns.Select(c => c.DisplayName).ToImmutableArray();
         var samples = new PairsBootstrapReplicate[replicates];
+        var again = new double[]?[replicates];
         Parallel.For(0, replicates, options, i =>
         {
             // BLOK occupies a separate Philox seed domain from the other bootstraps and Bayesian sampling.
             var rng = new Philox(((UInt128)0x424C4F4B << 96) | seed, (uint)i);
             var rows = new int[n];
             Bootstrap.DrawBlocks(rows, blockLength, rng);
-            samples[i] = PairsBootstrap.Refit(spec, rows, contrast);
+            (samples[i], again[i]) = PairsBootstrap.Refit(spec, rows, contrast);
         });
 
-        var intervals = new BootstrapResult[estimates.Length];
-        var column = new double[replicates];
-        for (var j = 0; j < estimates.Length; j++)
+        var intervals = PairsBootstrap.GetIntervals(fit, contrast, labels, estimates, new(samples, again), new([], []),
+            level, method, alternative, cancellationToken);
+        for (var j = 0; j < intervals.Length; j++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            PairsBootstrap.CopyColumn(samples, j, column);
-            intervals[j] = Bootstrap.ConfidenceIntervalFromReplicates(estimates[j], column, level, method, alternative) with
-            {
-                BlockLength = blockLength,
-            };
+            intervals[j] = intervals[j] with { BlockLength = blockLength };
         }
 
-        var labels = contrast?.Labels ?? Array.AsReadOnly(fit.Schema.Columns.Select(c => c.DisplayName).ToArray());
         return new BlockBootstrap(seed, blockLength, labels, intervals, samples);
     }
 

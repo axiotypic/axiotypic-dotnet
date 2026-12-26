@@ -90,7 +90,62 @@ let private save<'Fit when 'Fit :> RegressionFit and 'Fit: not null and 'Fit: no
     use file = File.Create(Path.Combine(folder, name + ".fit"))
     fit.Save file
 
+let private mixedBits (fit: MixedModelFit) =
+    let series: ReadOnlySeries array = [| ReadOnlySeries.Create([| 1.0 / 3.0; 40.0; 2.0 |], name = "time") |]
+    let frame = ReadOnlyDataFrame.Create(ReadOnlySpan series)
+    let rows = fit.Schema.Transform frame
+    let schools = fit.Varying[0]
+    let keys = schools.Groups :?> GroupIndex<string>
+    let mapped = schools.ForRows(schools.Schema.Transform frame, keys.Map(ReadOnlySpan [| "s7"; "s0"; "s8" |]))
+
+    toBytes
+        [
+            yield! fit.PredictMean(rows, ReadOnlySpan [| mapped |])
+            yield! fit.PredictPopulationMean rows
+            fit.Dispersion
+            fit.LogLikelihood
+            if fit.Method <> MixedModelMethod.Laplace then
+                let test = fit.GetCoefficientTest 1
+                let struct (lower, upper) = test.GetConfidenceInterval()
+                yield! [ test.Estimate; test.StandardError; test.DegreesOfFreedom; test.PValue; lower; upper ]
+                let adjusted = fit.KenwardRoger.GetCoefficientTest 1
+                yield! [ adjusted.StandardError; adjusted.DegreesOfFreedom; adjusted.PValue ]
+        ]
+
+let private saveMixed folder (name: string) includeKenwardRoger (spec: RegressionSpec) =
+    let fit = (GeneralizedLinearMixedModel.Fit spec).GetFitOrThrow()
+    File.WriteAllBytes(Path.Combine(folder, name + ".bits"), mixedBits fit)
+    use file = File.Create(Path.Combine(folder, name + ".fit"))
+    fit.Save(file, includeKenwardRoger = includeKenwardRoger)
+
+let private saveAllMixed folder =
+    let time = Array.init 40 (fun i -> float (i % 5))
+
+    let eta =
+        Array.init 40 (fun i ->
+            let group = float (i / 5)
+
+            0.3 * time[i] + sin (1.7 * group) + 0.4 * time[i] * cos (2.1 * group) + 0.5 * sin (12.9898 * float i))
+
+    let schools =
+        GroupIndex.Create(
+            Series.Create(Array.init 40 (fun i -> $"s{i / 5}"), name = "school"),
+            Array.init 9 (fun group -> $"s{group}")
+        )
+
+    let line = DesignMatrixBuilder().Intercept().Continuous("time", ReadOnlySpan time, Center.Mean).Build()
+
+    RegressionSpec(line, Response.Gaussian(ReadOnlySpan eta), Link.Identity).WithVarying(schools, line)
+    |> saveMixed folder "mixedGaussian" true
+
+    let events = eta |> Array.map (fun value -> int (3.0 * exp value))
+
+    RegressionSpec(line, Response.Poisson(ReadOnlySpan events), Link.Log)
+        .WithVarying(schools, line, Covariance.Diagonal)
+    |> saveMixed folder "mixedPoisson" false
+
 let private saveAll folder =
+    saveAllMixed folder
     let levels = [| "c"; "b"; "a" |]
 
     let k =
@@ -122,6 +177,17 @@ let private saveAll folder =
     |> GeneralizedLinearModel.FitPoisson
     |> save folder "poisson" countBits
 
+let private checkMixed folder name =
+    use file = File.OpenRead(Path.Combine(folder, name + ".fit"))
+    let fit = GeneralizedLinearMixedModel.Load file
+    Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), mixedBits fit)
+
+    let error =
+        Assert.Throws<InvalidOperationException>(fun () ->
+            ParametricBootstrapTest.Compare(fit, fit, 10, seed = 1UL) |> ignore)
+
+    Assert.StartsWith("TrainingDataRequired. ", error.Message, StringComparison.Ordinal)
+
 let private check<'Fit when 'Fit :> RegressionFit and 'Fit: not null> folder name (bits: 'Fit -> byte array) =
     use file = File.OpenRead(Path.Combine(folder, name + ".fit"))
     let fit = GeneralizedLinearModel.Load<'Fit> file
@@ -137,7 +203,7 @@ let private check<'Fit when 'Fit :> RegressionFit and 'Fit: not null> folder nam
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(6, Directory.GetFiles(folder).Length))
+        Assert.Equal(10, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -146,7 +212,9 @@ let Load () =
 
         check<GaussianFit> folder "gaussian" gaussianBits
         check<BinomialFit> folder "binomial" countBits
-        check<PoissonFit> folder "poisson" countBits)
+        check<PoissonFit> folder "poisson" countBits
+        checkMixed folder "mixedGaussian"
+        checkMixed folder "mixedPoisson")
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =

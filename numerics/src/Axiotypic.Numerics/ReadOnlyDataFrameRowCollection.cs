@@ -71,11 +71,7 @@ public readonly record struct ReadOnlyDataFrameRowCollection : IReadOnlyList<Rea
         {
             get
             {
-                if ((uint)_index >= (uint)_rows.Count)
-                {
-                    RowEnumeration.ThrowInvalid();
-                }
-
+                RowEnumeration.ThrowIfInvalid(_index, _rows.Count);
                 return _rows[_index];
             }
         }
@@ -85,15 +81,7 @@ public readonly record struct ReadOnlyDataFrameRowCollection : IReadOnlyList<Rea
         /// <summary>Advances the enumerator to the next row.</summary>
         public bool MoveNext()
         {
-            var next = _index + 1;
-            if (next < _rows.Count)
-            {
-                _index = next;
-                return true;
-            }
-
-            _index = _rows.Count;
-            return false;
+            return RowEnumeration.MoveNext(ref _index, _rows.Count);
         }
 
         void IEnumerator.Reset()

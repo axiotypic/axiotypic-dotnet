@@ -11,19 +11,20 @@ public readonly record struct WaldTestResult(double Statistic, int NumeratorDegr
     int? DenominatorDegreesOfFreedom, double PValue);
 
 /// <summary>A two-sided test with a normal reference when degrees of freedom are absent.</summary>
+/// <remarks>
+/// The statistic and the p-value are NaN if the estimate and its standard error are both zero, as they are for a contrast
+/// with only zero weights.
+/// </remarks>
 public readonly record struct MarginalEstimate(double Estimate, double StandardError, double Statistic,
     int? DegreesOfFreedom, double PValue)
 {
     /// <summary>Returns a two-sided interval around the estimate on the linear predictor scale.</summary>
     public (double Lower, double Upper) GetConfidenceInterval(double level = 0.95)
     {
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
-        var critical = Reference(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
-        return (Math.FusedMultiplyAdd(-critical, StandardError, Estimate), Math.FusedMultiplyAdd(critical, StandardError, Estimate));
+        var critical = StudentTInference.GetCentralQuantile(Reference(DegreesOfFreedom), level);
+        return StudentTInference.GetCentralInterval(Estimate, StandardError, critical);
     }
 
     /// <summary>Gets the difference between an estimate and a target, in standard errors.</summary>
@@ -35,7 +36,7 @@ public readonly record struct MarginalEstimate(double Estimate, double StandardE
     }
 
     internal static ContinuousDistribution Reference(int? df)
-        => df is int degrees ? new StudentTDistribution(degrees) : new NormalDistribution(0, 1);
+        => df is int degrees ? new StudentTDistribution(degrees) : NormalDistribution.Standard;
 }
 
 /// <summary>Linear estimates with their joint covariance and marginal two-sided tests against zero.</summary>

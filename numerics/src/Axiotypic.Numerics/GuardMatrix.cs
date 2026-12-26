@@ -78,8 +78,8 @@ internal static class GuardMatrix
 
         // The managed references stay valid across collections. Relative
         // addresses matter only for views that share a backing buffer.
-        if (Unsafe.IsAddressLessThan(in input[input.Height - 1, input.Width - 1], in destination[0, 0])
-            || Unsafe.IsAddressLessThan(in destination[destination.Height - 1, destination.Width - 1], in input[0, 0]))
+        if (MatrixOutput.Before(in input[input.Height - 1, input.Width - 1], in destination[0, 0])
+            || MatrixOutput.Before(in destination[destination.Height - 1, destination.Width - 1], in input[0, 0]))
         {
             return;
         }

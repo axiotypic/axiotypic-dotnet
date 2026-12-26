@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -24,14 +26,17 @@ public sealed class PairsBootstrapReplicate
 /// <summary>Marginal confidence intervals from resampling independent observation rows with replacement.</summary>
 public sealed class PairsBootstrap
 {
+    // A replicate keeps its value if rounding moved it by less than this part of the standard error.
+    private const double SmallestMovement = RegressionFit.LargestMovement / 10;
+
     private PairsBootstrap(ulong seed, IReadOnlyList<string> labels, BootstrapResult[] intervals,
         PairsBootstrapReplicate[] replicates, PairsBootstrapReplicate[] jackknife)
     {
         Seed = seed;
         Labels = labels;
-        Intervals = Array.AsReadOnly(intervals);
-        Replicates = Array.AsReadOnly(replicates);
-        Jackknife = Array.AsReadOnly(jackknife);
+        Intervals = ImmutableCollectionsMarshal.AsImmutableArray(intervals);
+        Replicates = ImmutableCollectionsMarshal.AsImmutableArray(replicates);
+        Jackknife = ImmutableCollectionsMarshal.AsImmutableArray(jackknife);
         Failed = replicates.Count(item => !item.Succeeded);
         FailedJackknife = jackknife.Count(item => !item.Succeeded);
     }
@@ -59,6 +64,8 @@ public sealed class PairsBootstrap
     /// invalidates the BCa limits. See Efron and Tibshirani (1993), An Introduction to the Bootstrap,
     /// chapters 9 and 14.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file, or rounding in the refits could change an
+    /// interval.</exception>
     public static PairsBootstrap ConfidenceIntervals(RegressionFit fit, int replicates, ulong seed,
         Contrast? contrast = null, double level = 0.95,
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
@@ -72,10 +79,7 @@ public sealed class PairsBootstrap
             throw new ArgumentException("Use a contrast from the fitted schema.", nameof(contrast));
         }
 
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         if (!Enum.IsDefined(method))
         {
@@ -103,9 +107,11 @@ public sealed class PairsBootstrap
         }
 
         var estimates = Evaluate(fit, contrast);
-        var labels = contrast?.Labels ?? Array.AsReadOnly(fit.Schema.Columns.Select(c => c.DisplayName).ToArray());
+        var labels = contrast?.Labels ?? fit.Schema.Columns.Select(c => c.DisplayName).ToImmutableArray();
         var samples = new PairsBootstrapReplicate[replicates];
         var jackknife = new PairsBootstrapReplicate[bca ? n : 0];
+        var samplesAgain = new double[]?[samples.Length];
+        var jackknifeAgain = new double[]?[jackknife.Length];
         Parallel.For(0, samples.Length, options, i =>
         {
             // PAIR occupies a separate Philox seed domain from parametric bootstrap and Bayesian sampling.
@@ -116,7 +122,7 @@ public sealed class PairsBootstrap
                 indices[j] = rng.NextInt32(n);
             }
 
-            samples[i] = Refit(spec, indices, contrast);
+            (samples[i], samplesAgain[i]) = Refit(spec, indices, contrast);
         });
 
         Parallel.For(0, jackknife.Length, options, omitted =>
@@ -127,25 +133,56 @@ public sealed class PairsBootstrap
                 indices[j] = j < omitted ? j : j + 1;
             }
 
-            jackknife[omitted] = Refit(spec, indices, contrast);
+            (jackknife[omitted], jackknifeAgain[omitted]) = Refit(spec, indices, contrast);
         });
 
-        var intervals = new BootstrapResult[estimates.Length];
-        var column = new double[samples.Length];
-        var deleted = new double[jackknife.Length];
-        for (var j = 0; j < estimates.Length; j++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            CopyColumn(samples, j, column);
-            CopyColumn(jackknife, j, deleted);
-            intervals[j] = Bootstrap.ConfidenceIntervalFromReplicates(estimates[j], column,
-                level, method, alternative, deleted);
-        }
-
+        var intervals = GetIntervals(fit, contrast, labels, estimates, new Refits(samples, samplesAgain),
+            new Refits(jackknife, jackknifeAgain), level, method, alternative, cancellationToken);
         return new PairsBootstrap(seed, labels, intervals, samples, jackknife);
     }
 
-    internal static void CopyColumn(PairsBootstrapReplicate[] samples, int j, Span<double> destination)
+    /// <summary>Refits in order, each with its estimates from other rounding, or null for a failed refit.</summary>
+    internal readonly record struct Refits(PairsBootstrapReplicate[] Replicates, double[]?[] Again);
+
+    /// <summary>Gets an interval for each estimate, or refuses one that rounding in the refits could change.</summary>
+    /// <remarks>It does not depend on how the rows of each refit were drawn.</remarks>
+    internal static BootstrapResult[] GetIntervals(RegressionFit fit, Contrast? contrast, IReadOnlyList<string> labels,
+        double[] estimates, Refits samples, Refits jackknife, double level, BootstrapIntervalMethod method,
+        AlternativeHypothesis alternative, CancellationToken cancellationToken)
+    {
+        var estimatesAgain = fit.EstimateAgain(contrast);
+        var intervals = new BootstrapResult[estimates.Length];
+        var column = new double[samples.Replicates.Length];
+        var deleted = new double[jackknife.Replicates.Length];
+        for (var j = 0; j < estimates.Length; j++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CopyColumn(samples.Replicates, j, column);
+            CopyColumn(jackknife.Replicates, j, deleted);
+            intervals[j] = Bootstrap.ConfidenceIntervalFromReplicates(estimates[j], column,
+                level, method, alternative, deleted);
+
+            // Rounding of the last digits must not separate estimates that are equal, because BCa counts those below the
+            // reported one. So a replicate that hardly moved keeps its value.
+            var error = intervals[j].StandardError;
+            var spacing = 4 * RegressionFit.UnitRoundoff * Math.Abs(estimates[j]);
+            var estimate = estimates.AsSpan(j, 1).ToArray();
+            var changed = ReplaceRounded(estimate, [estimatesAgain], j, error, spacing) |
+                ReplaceRounded(column, samples.Again, j, error, spacing) |
+                (deleted.Length > 0 && ReplaceRounded(deleted, jackknife.Again, j, SpanPrimitives.StandardDeviation(deleted), spacing));
+            if (changed && !IsNear(intervals[j], Bootstrap.ConfidenceIntervalFromReplicates(estimate[0], column, level,
+                method, alternative, deleted), spacing, fit, contrast, j))
+            {
+                throw new InvalidOperationException($"Rounding could change the interval of '{labels[j]}', because the fit " +
+                    "adds up terms that are far larger than its standard error. " + RegressionFit.OriginAdvice +
+                    RegressionFit.RepeatAdvice);
+            }
+        }
+
+        return intervals;
+    }
+
+    private static void CopyColumn(PairsBootstrapReplicate[] samples, int j, Span<double> destination)
     {
         for (var i = 0; i < samples.Length; i++)
         {
@@ -156,18 +193,69 @@ public sealed class PairsBootstrap
     internal static double[] Evaluate(RegressionFit fit, Contrast? contrast) =>
         contrast is null ? fit.Coefficients.AsReadOnlySpan().ToArray() : contrast.Evaluate(fit.Coefficients);
 
-    internal static PairsBootstrapReplicate Refit(RegressionSpec spec, ReadOnlySpan<int> indices, Contrast? contrast)
+    // Replaces each estimate that differs too much with other rounding. A failed refit gives NaN, which stays.
+    private static bool ReplaceRounded(Span<double> estimates, double[]?[] again, int row, double error, double spacing)
+    {
+        var changed = false;
+        for (var i = 0; i < estimates.Length; i++)
+        {
+            if (again[i] is { } other &&
+                Math.Abs(other[row] - estimates[i]) > SmallestMovement * error + spacing)
+            {
+                estimates[i] = other[row];
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    private static bool IsNear(BootstrapResult reported, BootstrapResult other, double spacing, RegressionFit fit,
+        Contrast? contrast, int row)
+    {
+        var difference = Math.Max(
+            Math.Max(GetDifference(reported.Estimate, other.Estimate), GetDifference(reported.StandardError, other.StandardError)),
+            Math.Max(GetDifference(reported.Lower, other.Lower), GetDifference(reported.Upper, other.Upper)));
+        if (difference <= RegressionFit.LargestMovement * other.StandardError + spacing)
+        {
+            return true;
+        }
+
+        // If the model fits almost exactly, the responses have no noise except their own rounding, and the interval has no
+        // other width. Then allow what a change of a few last digits in every response could do.
+        var weights = new double[fit.Rank];
+        if (contrast is null)
+        {
+            weights[row] = 1;
+        }
+        else
+        {
+            contrast.RowSpan(row).CopyTo(weights);
+        }
+
+        var noise = fit.GetRoundingNoise(weights);
+        return other.StandardError <= noise && difference <= 8 * Math.Sqrt(fit.ObservationCount) * noise + spacing;
+
+        // Limits can be infinite or NaN.
+        static double GetDifference(double a, double b) => a.Equals(b) ? 0 : Math.Abs(a - b);
+    }
+
+    internal static (PairsBootstrapReplicate Replicate, double[]? Again) Refit(RegressionSpec spec, ReadOnlySpan<int> indices,
+        Contrast? contrast)
     {
         FitStatus? status = null;
         try
         {
-            var fit = GeneralizedLinearModel.Fit(spec.SelectRows(indices));
+            // The coefficients keep one number each, whether or not the fit to all the rows has a correction. The interval
+            // is refused if that matters.
+            var fit = GeneralizedLinearModel.FitCore(spec.SelectRows(indices), correct: false);
             status = fit.Status;
-            return new(status, fit.Value is RegressionFit refit ? Evaluate(refit, contrast) : null);
+            return fit.Value is RegressionFit refit
+                ? (new(status, Evaluate(refit, contrast)), refit.EstimateAgain(contrast)) : (new(status, null), null);
         }
         catch (ArithmeticException)
         {
-            return new(status, null);
+            return (new(status, null), null);
         }
     }
 }

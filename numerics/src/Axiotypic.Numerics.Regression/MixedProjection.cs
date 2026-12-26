@@ -48,18 +48,18 @@ internal sealed partial class MixedDesign
     // directions for unstructured slopes with a large predictor offset.
     //
     // With K = I + L'Z'Z L and H the group coordinates of the orthonormal projected
-    // population columns, the projected group cross-product is I - K^-1 - H H'. The
+    // population columns, the projected group cross-product is A = I - K^-1 - H H'. The
     // transposed GLS coefficients for these columns are H F' for the root F of the
-    // population covariance.
-    internal (double[] A, double[] B) ProjectGroups(double sigma)
+    // population covariance. Return H without F, because the columns of F can be far
+    // larger than a contrast of its rows.
+    internal (double[] A, double[] H) ProjectGroups()
     {
         var factor = Factor();
         var p = _spec.Design.ColumnCount;
         var population = new PopulationColumns(_spec.Design, Dimension);
         population.Project(this, factor);
-        var root = population.InverseRoot();
         var a = new double[checked(Dimension * Dimension)];
-        var b = new double[checked(Dimension * p)];
+        var h = new double[checked(Dimension * p)];
         var column = new double[Dimension];
         for (var j = 0; j < Dimension; j++)
         {
@@ -70,10 +70,7 @@ internal sealed partial class MixedDesign
             {
                 var projected = population.Projected(k);
                 TensorPrimitives.MultiplyAdd(projected[..Dimension], projected[j], column, column);
-                for (var i = 0; i <= k; i++)
-                {
-                    b[j * p + i] += sigma * projected[j] * root[i * p + k];
-                }
+                h[j * p + k] = projected[j];
             }
 
             for (var k = 0; k <= j; k++)
@@ -83,6 +80,6 @@ internal sealed partial class MixedDesign
             }
         }
 
-        return (a, b);
+        return (a, h);
     }
 }

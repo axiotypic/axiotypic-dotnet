@@ -88,8 +88,7 @@ the element type reports as `IsNaN`, which covers floating NaN and the NA of `Na
 The result is converted only after the mode is chosen. The input is read at most once, stopping at the
 first missing value, and the count map uses memory proportional to its distinct values. Above 1,000
 distinct values the map uses hash codes with random keys, so values chosen to share a hash code cannot make mode take
-quadratic time. That does not hold for `BigInteger`, `Complex` or a number type of your own, which keep their own hash
-codes.
+quadratic time. That does not hold for `BigInteger` or a number type of your own, which keep their own hash codes.
 
 Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`.
 Population variance requires at least one value and divides by `n`. Both use a supplied mean as the
@@ -97,8 +96,10 @@ center, reuse available spans and materialize other input sequences once. Mean a
 variance use checked arithmetic, so choose an integer type wide enough for intermediate sums,
 differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
 
-A mean, variance or standard deviation with a `double`, `float`, `Half` or `BFloat16` result, or the NA form of one,
-is computed in `double`. If every value is finite in `double`, so is the arithmetic mean, even when the sum overflows.
+A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat16` or `Decimal32` result is computed
+in `double`. So is a mean or variance with the NA form of one. If every value is finite in `double`, so is the
+arithmetic mean, even when the sum overflows. A mean with a `Decimal32` result adds decimals, and integers of up to 64
+bits, in `Decimal128` if a `double` would round them.
 For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
 combine in a fixed order. The values after the last whole block of eight are added from left to right in a sum of
 their own, which is added last.
@@ -107,7 +108,7 @@ every processor and for a span, series, tensor or sequence of the same values. F
 other element types, add from left to right.
 Variance and standard deviation preserve differences between neighboring large integers, including when you
 supply the mean for variance. The variance itself can still overflow or round to zero.
-Geometric and harmonic means with a `Half`, `BFloat16` or `float` result also accumulate in `double`.
+Geometric and harmonic means with a `Half`, `BFloat16`, `float` or `Decimal32` result also accumulate in `double`.
 
 An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and
 checked sum then throw `OverflowException` with a message that says the input contains a missing value.
@@ -126,6 +127,9 @@ The floating-point `SumChecked` overloads accept four `SummationCompensation` va
 | `KahanBabushka` | A running sum with Kahan's subtraction correction |
 | `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
 
+The overloads without a method always add from left to right. For a span of the result type, `None` is faster but adds
+in another order, so its result can differ. The difference can be large if large values cancel.
+
 Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
 64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
 opposite infinities produce NaN. An unknown method is rejected even for empty input. Finite values never give NaN.
@@ -143,6 +147,9 @@ does. The default is `Linear`, which is also the default in NumPy and R.
 Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
 repeats its value at each cut point. A missing value makes every quantile NaN. Name the result type for an
 integer or NA input, as in `series.Quantile<NaInt<int>, double>(0.9)`.
+
+`SpanPrimitives.Quantiles` writes results in the order of the probabilities. The destination may overlap
+the sample or the probabilities. A shifted overlap with the probabilities needs a temporary copy.
 
 ## Skewness, kurtosis and Describe
 
@@ -432,7 +439,7 @@ are (0,1), (0,2), (0,3), (1,2), (1,3), (2,3). To reuse a buffer, pass a span of 
 `Distances.CondensedLength(n)` doubles as the second argument. `Distances.Cross(x, y, destination)`
 writes an m-by-n row-major matrix for m rows of x and n rows of y. `ToSquare` expands condensed
 distances into a row-major matrix with a zero diagonal. `ToCondensed` checks symmetry and the
-diagonal as it writes the upper triangle. The distance and matrix reduction APIs reject overlap
+diagonal before writing the upper triangle. The distance and matrix reduction APIs reject overlap
 between output and input elements before writing. Output can use padding between input rows.
 
 `Fit` takes at least two rows. `FromDistances` works on a copy of precomputed distances. All
@@ -648,7 +655,8 @@ Use `Pcg64Dxsm` for general simulation. Each sampler takes an `IRandomSource` so
 controls the stream. Pass the same instance through the entire calculation.
 
 `PhiloxStreams.Create(seed, operation, run, job)` constructs a replayable generator for
-one indexed job. Bayesian inference and Learning use separate `RandomStreamOperation` values.
+one indexed job. Bayesian inference, Learning and [resampling from a seed](#bootstrap-jackknife-and-permutation-tests)
+use separate `RandomStreamOperation` values.
 Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw sequence.
 
 ```csharp
@@ -778,6 +786,28 @@ all assignments when they fit the iteration budget and consumes no random words 
 case. Otherwise it samples assignments with replacement and includes the observation
 in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
 
+To use several processor cores, pass a seed and a number of workers in place of the generator. The result is the same
+for any number of workers if the statistic is deterministic. Calls can run concurrently, so the statistic must
+be safe to call from several threads.
+
+```csharp
+var median = Bootstrap.ConfidenceInterval(sample, x => SpanPrimitives.Median(x),
+    iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1); // -1 means no limit.
+```
+
+```fsharp
+let median =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> SpanPrimitives.Median<float> x),
+        iterations = 1_999,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1
+    )
+```
+
+See [when this helps and how to replay one replicate](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Statistical-resampling.md#use-several-processor-cores).
+
 ## Optimization and root finding
 
 Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Minimize` minimizes
@@ -895,7 +925,8 @@ let middle = demand.Quantile 0.5 // 109.5
 ```
 
 Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
-large values that are close together.
+large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is
+positive. Its error can reach about 5e-16 of the larger limit.
 
 For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
 chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
@@ -1012,7 +1043,7 @@ zero first.
 
 ## Hypothesis tests
 
-`TTest` and `ChiSquaredTest` accept spans, tensor spans and series of any number type, and calculate in `double`.
+`TTest` and `ChiSquaredTest` accept spans, tensor spans and series of numbers and report results as `double`.
 `Independence` takes a `NumericMatrix<T>`, `ReadOnlyNumericMatrix<T>` or rank-two tensor span.
 
 | Method | SciPy name | Question |
@@ -1049,6 +1080,9 @@ The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` test
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
 `continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
 approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
+When the total reaches 2⁵³ or a positive count is below 1e-145, `Independence` works in whole units to
+preserve differences that rounding the margins could erase. For `long` and `ulong` it stores only the row
+and column totals. Other types may need extra storage proportional to the number of cells.
 
 ## Simple linear regression
 
@@ -1124,6 +1158,12 @@ index zero selects the first slope, and R² uses uncentered sums of squares. The
 `RSquared`, `AdjustedRSquared`, `ResidualStandardDeviation`, `FStatistic` and `FProbability`.
 The F test considers all slopes jointly. Each two-sided t test considers one coefficient.
 
+If rounding could change the tests, `GetCoefficientTest` and `ApplyCovarianceFactor` throw `InvalidOperationException`,
+and the F statistic and its p-value are NaN. The columns of the design then nearly depend on each other, or the model fits
+the response exactly. A steep trend over a predictor far from zero, such as Unix time, keeps its tests, because the
+solver stores each coefficient as two numbers if one loses too many digits.
+[Least squares](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md) has the details.
+
 The QR solver and regression require a nonempty finite design with full numerical column rank and at least
 as many observations as coefficients. A saturated regression gives NaN for standard errors,
 tests and intervals. Inference assumes independent normal errors of equal variance.
@@ -1162,7 +1202,8 @@ Supply one timestamp per value in nondecreasing order. Equal times retain their 
 an hour when daylight saving time ends, and are then out of order, so use `DateTimeOffset` for them.
 The result has `period` and `value` columns. By default it skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
-drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, so widen narrow
+drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers of a period are added in
+order. A running total that does not fit throws `OverflowException`, even if the final one would fit, so widen narrow
 integers first.
 
 When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
@@ -1446,8 +1487,11 @@ A data frame stores its columns in `col`. A collection stores its frames in `fra
 optional `name`. Mutable frames assign positional names to unnamed columns. Read-only frames
 preserve unnamed columns, including inside a collection.
 
-A categorical series stores its category set in `cat`, with the `d` data-type tag, the `l` length and the `v`
-values. An ordered set also has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
+A series stores its values in `vec` and its categories, if any, in `cat`. Both objects have a data-type tag
+`d`, a length `l` and an array of values `v`. Readers require `d` before `v` and accept `l` before or after
+`v` or omitted. Only `cat` accepts `ord`.
+
+An ordered set has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
 set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
 as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
 they refuse an ordinal series instead of reading it as unordered. A series omits `cat` if its set has no
@@ -1497,7 +1541,8 @@ the same rules, as a coordinate or as a property of another type: a value is a n
 `NaValue<T>` is written as the plain value and `Trilean` as `true` or `false`. NA is `null` in both, so a
 nullable `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type
 tag, as in `{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind,
-and writes them as UTC, so convert a local time first.
+and writes them as UTC, so convert a local time first. For a `DateTimeOffset` it keeps the instant and writes
+it with an offset of zero.
 
 A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader. Two
 different times can then become equal, and the categories or value labels of a series cannot hold two equal values. Use

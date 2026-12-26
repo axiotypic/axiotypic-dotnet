@@ -9,7 +9,7 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// One test for each defect that the coverage work of November 2026 found in existing code.
+/// Edge cases of JSON, conversion, parsing and construction.
 /// </summary>
 public class DefectFixTests
 {

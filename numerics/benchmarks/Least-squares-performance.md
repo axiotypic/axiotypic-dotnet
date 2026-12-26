@@ -18,8 +18,8 @@ With 2,048 observations and 12 predictors, fitting a new response to an existing
 design took 167 µs and allocated about 32 KiB. Factoring and solving took 723 µs
 and allocated about 467 KiB. A full regression took 742 µs. The QR
 coefficients-only solve and single-row prediction had no managed allocations after
-warmup. The current code copies the design to columns faster than the code that the
-table measures.
+warmup. The `FactorAndSolve` and `FitRegression` times include a slower copy of the
+design to columns than the library makes now.
 
 | Method | Observations | Predictors | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: | ---: |

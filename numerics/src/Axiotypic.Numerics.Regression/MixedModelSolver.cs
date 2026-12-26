@@ -63,7 +63,7 @@ internal sealed class MixedModelSolver
             _response = new double[_n];
             for (var i = 0; i < _n; i++)
             {
-                _response[i] = response.Values[i] - OffsetAt(i);
+                _response[i] = response.Values[i] - _spec.OffsetAt(i);
             }
 
             for (var j = 0; j < _p; j++)
@@ -155,7 +155,8 @@ internal sealed class MixedModelSolver
         {
             try
             {
-                var covariance = PopulationCovariance();
+                var root = PopulationRoot();
+                var covariance = PopulationCovariance(root);
                 TensorPrimitives.Multiply<double>(gradient, scales, gradient);
                 if (!ResolvesCoefficients(covariance, gradient))
                 {
@@ -163,9 +164,9 @@ internal sealed class MixedModelSolver
                 }
 
                 var effects = _design.Effects(parameters, _u, _dispersion);
-                var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance,
-                    _dispersion, -value, effects, parameters[.._design.ParameterCount], _design.Factorization);
-                return new MixedModelFit(_spec, _method, iterations, norm, estimates);
+                var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance, root,
+                    _dispersion, -value, effects, _design.Factorization);
+                return new MixedModelFit(_spec, _method, iterations, norm, estimates, parameters[.._design.ParameterCount]);
             }
             catch (NumericsArgumentException)
             {
@@ -212,7 +213,7 @@ internal sealed class MixedModelSolver
             throw new InvalidOperationException("Could not evaluate the Gaussian likelihood around the optimum.");
         }
 
-        return PopulationCovariance();
+        return PopulationCovariance(PopulationRoot());
     }
 
     internal double ColumnMagnitude(int parameter) => _design.ColumnMagnitude(parameter);
@@ -354,7 +355,7 @@ internal sealed class MixedModelSolver
         _rotated = rotated.ToArray();
         for (var i = 0; i < _n; i++)
         {
-            _eta[i] = OffsetAt(i);
+            _eta[i] = _spec.OffsetAt(i);
         }
 
         for (var j = 0; j < _p; j++)
@@ -378,8 +379,7 @@ internal sealed class MixedModelSolver
         {
             var eta = _eta[i] + _design.Multiply(i, _u);
             var row = CountRow.Evaluate(_spec.Response, i, eta);
-            var increment = -(row.LogKernel + (_spec.Response is PoissonResponse events
-                ? events.SaturatedLogLikelihood(i) : ((BinomialResponse)_spec.Response).LogCombinations(i))) - rounding;
+            var increment = -(row.LogKernel + CountRow.LogConstant(_spec.Response, i)) - rounding;
             var updated = loss + increment;
             rounding = (updated - loss) - increment;
             loss = updated;
@@ -549,7 +549,8 @@ internal sealed class MixedModelSolver
         return _population.Restore(rotated);
     }
 
-    private double[] PopulationCovariance()
+    // A matrix B with B B' = s² (X'V^-1 X)^-1, for the residual variance s² and V at a residual variance of one.
+    private double[] PopulationRoot()
     {
         // A Gaussian evaluation has already projected the columns.
         if (_method == MixedModelMethod.Laplace)
@@ -558,22 +559,14 @@ internal sealed class MixedModelSolver
         }
 
         var root = _population.InverseRoot();
-        var covariance = new double[checked(_p * _p)];
-        for (var j = 0; j < _p; j++)
-        {
-            for (var k = 0; k <= j; k++)
-            {
-                var value = TensorPrimitives.Dot<double>(root.AsSpan(j * _p, _p), root.AsSpan(k * _p, _p)) * _dispersion;
-                if (!double.IsFinite(value))
-                {
-                    throw new OverflowException();
-                }
+        TensorPrimitives.Multiply<double>(root, Math.Sqrt(_dispersion), root);
+        return root;
+    }
 
-                covariance[k * _p + j] = covariance[j * _p + k] = value;
-            }
-        }
-
-        return covariance;
+    private double[] PopulationCovariance(double[] root)
+    {
+        var covariance = CoefficientFactor.GetCovariance(root, _p);
+        return VectorKernels.AllFinite(covariance) ? covariance : throw new OverflowException();
     }
 
     // Rounding changes the standard error of a coefficient in proportion to the root of its variance
@@ -599,6 +592,4 @@ internal sealed class MixedModelSolver
 
         return _method != MixedModelMethod.Laplace || _population.Decrement(gradient[_design.ParameterCount..]) <= 0.01;
     }
-
-    private double OffsetAt(int i) => _spec.Offset is { } offset ? offset.Values[i] : 0;
 }

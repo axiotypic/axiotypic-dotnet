@@ -175,7 +175,11 @@ public sealed class NetMCImportTests
         Assert.Equal(double.NaN, selected["level"].Summary().RHat);
         var moved = Move(Expand(imported));
         Assert.Equal(10 + moved.MoveDiagnostics!.MovesPerParticle, moved.MoveCount);
-        Assert.Equal(double.NaN, moved["level"].Summary().RHat);
+
+        // Two moves inside each chain keep the warning of the file.
+        Assert.True(moved.HasSeparateChains);
+        Assert.True(moved["level"].Summary().RHat > 1.1);
+        Assert.False(selected.HasSeparateChains);
     }
 
     // An update can make several draws from each original one. After moves, nothing says which rows are copies of a draw.

@@ -6,18 +6,18 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
 
-public abstract partial class Response
+public closed partial class Response
 {
     /// <summary>Copies binary outcomes as one trial per observation.</summary>
-    public static BinomialResponse Bernoulli(ReadOnlySpan<int> outcomes) => Binomial(outcomes, 1);
+    public static BinomialResponse Bernoulli(ReadOnlySpan<int> outcomes) => Bernoulli<int>(outcomes);
 
     /// <summary>Copies binary outcomes, retaining missing coordinates.</summary>
     public static BinomialResponse Bernoulli<T>(ReadOnlySpan<T> outcomes) where T : struct, INumberBase<T>
-        => Binomial(outcomes, 1);
+        => new(Counts.Read("successes", outcomes), 1);
 
     /// <summary>Snapshots a binary series with one trial per row.</summary>
     public static BinomialResponse Bernoulli<T>(IReadOnlySeries<T> outcomes) where T : struct, INumberBase<T>
-        => Binomial(outcomes, 1);
+        => new(Counts.Read("successes", outcomes), 1);
 
     /// <summary>Copies successes and a positive trial count per row.</summary>
     public static BinomialResponse Binomial(ReadOnlySpan<int> successes, ReadOnlySpan<int> trials)
@@ -90,7 +90,6 @@ public sealed class BinomialResponse : Response
 
     private void Validate()
     {
-        ArgumentOutOfRangeException.ThrowIfZero(Count);
         for (var i = 0; i < Count; i++)
         {
             if (!MissingTrials[i] && (Trials[i] == 0 || Successes[i] > Trials[i]))

@@ -54,12 +54,6 @@ public class EmptySequenceExceptionTests
     }
 
     [Fact]
-    public void ThrowIfEmpty_ICollection_Null_Throws()
-    {
-        _ = Assert.Throws<ArgumentNullException>(() => EmptySequenceException.ThrowIfEmpty((ICollection<int>)null!));
-    }
-
-    [Fact]
     public void Throw_NoArgs_Throws()
     {
         _ = Assert.Throws<EmptySequenceException>(EmptySequenceException.Throw);

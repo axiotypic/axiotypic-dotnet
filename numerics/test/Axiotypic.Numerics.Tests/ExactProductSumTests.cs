@@ -8,6 +8,24 @@ namespace Axiotypic.Numerics;
 public sealed class ExactProductSumTests
 {
     [Fact]
+    public void IntegerQuotientsRoundOnceEvenJustPastAHalfwayPoint()
+    {
+        // Halfway between 1 and its successor. One more unit in the numerator must change the result.
+        var divisor = BigInteger.One << 140;
+        var halfway = divisor + (divisor >> 53);
+        Assert.Equal(1, ExactUnits.Divide(halfway, divisor));
+        Assert.Equal(Math.BitIncrement(1), ExactUnits.Divide(halfway + 1, divisor));
+        Assert.Equal(-Math.BitIncrement(1), ExactUnits.Divide(-halfway - 1, divisor));
+
+        // The smallest normal has the same spacing as the subnormals below it.
+        var normal = Math.ScaleB(1, -1022);
+        Assert.Equal(normal, ExactUnits.Divide(halfway, divisor << 1022));
+        Assert.Equal(Math.BitIncrement(normal), ExactUnits.Divide(halfway + 1, divisor << 1022));
+        Assert.Equal(double.Epsilon, ExactUnits.Divide(divisor + 1, divisor << 1075));
+        Assert.Equal(0, ExactUnits.Divide(divisor, divisor << 1075));
+    }
+
+    [Fact]
     public void CombiningAccumulatorsPreservesRemaindersAcrossDifferentBinaryScales()
     {
         var positive = new ExactProductSum();

@@ -16,6 +16,18 @@ internal static class StudentTInference
         }
     }
 
+    /// <summary>
+    /// Checks the level of a confidence interval. The exception names the parameter <c>level</c>, so callers must too.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public static void ValidateLevel(double level)
+    {
+        if (level is not (> 0.0 and < 1.0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
+        }
+    }
+
     /// <summary>Gets the p-value of a t statistic, which is NaN if the statistic is.</summary>
     public static double GetPValue(double statistic, double degreesOfFreedom, AlternativeHypothesis alternative)
     {
@@ -39,10 +51,7 @@ internal static class StudentTInference
     public static (double Lower, double Upper) GetConfidenceInterval(
         double level, double estimate, double standardError, double degreesOfFreedom, AlternativeHypothesis alternative)
     {
-        if (level is not (> 0.0 and < 1.0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
-        }
+        ValidateLevel(level);
 
         if (double.IsNaN(estimate) || double.IsNaN(standardError) || double.IsNaN(degreesOfFreedom))
         {
@@ -50,9 +59,12 @@ internal static class StudentTInference
         }
 
         var distribution = new StudentTDistribution(degreesOfFreedom);
-        var errors = alternative == AlternativeHypothesis.TwoSided
-            ? distribution.UpperQuantile(0.5 * (1.0 - level))
-            : distribution.Quantile(level);
+        if (alternative == AlternativeHypothesis.TwoSided)
+        {
+            return GetCentralInterval(estimate, standardError, GetCentralQuantile(distribution, level));
+        }
+
+        var errors = distribution.Quantile(level);
 
         return (
             alternative == AlternativeHypothesis.Less
@@ -61,6 +73,37 @@ internal static class StudentTInference
             alternative == AlternativeHypothesis.Greater
                 ? double.PositiveInfinity
                 : GetEnd(estimate, errors, standardError));
+    }
+
+    /// <summary>Gets the distance from zero that contains the given probability for a standard normal or t distribution.</summary>
+    internal static Scaled GetCentralQuantile(ContinuousDistribution distribution, double level)
+    {
+        if (level >= 0.5)
+        {
+            // The subtraction is exact here.
+            return new Scaled(distribution.UpperQuantile(0.5 * (1 - level)), 0);
+        }
+
+        // Subtracting a small level from one loses digits. The square of t has an F distribution, and the
+        // square of a standard normal value a chi-squared distribution.
+        if (level >= 1e-10)
+        {
+            return new Scaled(distribution is StudentTDistribution t
+                ? t.GetCentralQuantile(level)
+                : Math.Sqrt(new ChiSquaredDistribution(1).Quantile(level)), 0);
+        }
+
+        // The density is flat this close to zero, and the square could be too small for a double.
+        // Keep the digits of a subnormal level until multiplication by a possibly large standard error.
+        var shift = double.IsSubnormal(level) ? Scaled.SplitExponent : 0;
+        return new Scaled(Math.ScaleB(level, shift) * (0.5 / distribution.Density(0)), -shift);
+    }
+
+    /// <summary>Places the two ends of a central interval around the estimate.</summary>
+    internal static (double Lower, double Upper) GetCentralInterval(double estimate, double standardError, Scaled critical)
+    {
+        var error = critical.Exponent == 0 ? standardError : Math.ScaleB(standardError, critical.Exponent);
+        return (GetEnd(estimate, -critical.Value, error), GetEnd(estimate, critical.Value, error));
     }
 
     private static double GetEnd(double estimate, double errors, double standardError)

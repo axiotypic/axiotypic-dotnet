@@ -21,7 +21,7 @@ from saved_draws import SavedDrawsError, read_draws, write_netcdf
 
 ACCEPTED = [name for name in EXPECTED if name != "weighted"]
 FITS = [name for name in EXPECTED if "sampler" in EXPECTED[name]]
-RESAMPLED = ["resampled", "moved"]
+RESAMPLED = ["resampled", "moved", "tuned"]
 
 pytestmark = pytest.mark.filterwarnings("ignore:The variable 'cost/benefit':UserWarning")
 
@@ -652,6 +652,8 @@ def remove_energy(content):
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", 1]), "InvalidValue"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "type", value="date"), "UnknownType"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "comparer", value="tr-TR"), "UnsupportedComparer"),
+        ("moved", set_field("separateChains", value=False), None),
+        ("moved", set_field("separateChains", value=0), "InvalidValue"),
         ("scored", set_field("sampler", "terminations", value=["turning"]), None),
         ("scored", set_field("sampler", "terminations", value=[]), "InvalidValue"),
         ("scored", set_field("sampler", "terminations", value=["turning", "turning"]), "RepeatedKey"),

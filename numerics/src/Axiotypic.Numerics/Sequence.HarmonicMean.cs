@@ -17,8 +17,8 @@ public static partial class Sequence
 
     /// <summary>Returns <c>n / sum(1/x)</c>, converted to <typeparamref name="TResult"/>.</summary>
     /// <remarks>
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
-    /// <see cref="double"/>. IEEE reciprocals of zero produce infinity. Decimal division by zero throws.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/>. IEEE reciprocals of zero produce infinity. Decimal division by zero throws.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is

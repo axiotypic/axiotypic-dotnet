@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Modeling;
 
 /// <summary>A population design, response, link, optional offset and varying coefficients.</summary>
@@ -61,7 +64,8 @@ public sealed class RegressionSpec
         Response = response;
         Link = link;
         Offset = offset;
-        FullColumnIndices = Array.AsReadOnly(fullColumns ?? Enumerable.Range(0, design.ColumnCount).ToArray());
+        FullColumnIndices = ImmutableCollectionsMarshal.AsImmutableArray(
+            fullColumns ?? Enumerable.Range(0, design.ColumnCount).ToArray());
 
         Varying = varying ?? [];
         foreach (var block in Varying)
@@ -105,7 +109,7 @@ public sealed class RegressionSpec
             missing.AddRange(block.Design.Missing);
         }
 
-        Missing = Varying.Count == 0 ? missing.AsReadOnly() : missing.Distinct().ToList().AsReadOnly();
+        Missing = Varying.Count == 0 ? missing.ToImmutableArray() : missing.Distinct().ToImmutableArray();
     }
 
     /// <summary>Gets the population design in observation order.</summary>
@@ -126,10 +130,9 @@ public sealed class RegressionSpec
 
         var block = new VaryingBlock(groups, design, covariance);
         block.Validate(this);
-        var blocks = CopyBlocks().Append(block).ToArray();
-        var missing = Missing.Concat(design.Missing).Distinct().ToList().AsReadOnly();
-        return new RegressionSpec(Design, Response, Link, Offset, FullColumnIndices.ToArray(), missing,
-            Array.AsReadOnly(blocks));
+        var blocks = CopyBlocks().Append(block).ToImmutableArray();
+        var missing = Missing.Concat(design.Missing).Distinct().ToImmutableArray();
+        return new RegressionSpec(Design, Response, Link, Offset, FullColumnIndices.ToArray(), missing, blocks);
     }
 
     private IEnumerable<VaryingBlock> CopyBlocks() =>
@@ -177,23 +180,30 @@ public sealed class RegressionSpec
                 throw new OverflowException($"The predictor overflowed at row {i}.");
             }
 
-            if (link == Link.Logit)
+            result[i] = Mean(link, result[i]);
+            if (double.IsInfinity(result[i]))
             {
-                var tail = Math.Exp(-Math.Abs(result[i]));
-                result[i] = result[i] >= 0 ? 1 / (1 + tail) : tail / (1 + tail);
-            }
-            else if (link == Link.Log)
-            {
-                result[i] = Math.Exp(result[i]);
-                if (double.IsInfinity(result[i]))
-                {
-                    throw new OverflowException($"The expected count overflowed at row {i}.");
-                }
+                throw new OverflowException($"The expected count overflowed at row {i}.");
             }
         }
 
         return result;
     }
+
+    /// <summary>Applies the inverse link. An expected count can overflow to infinity.</summary>
+    internal static double Mean(Link link, double predictor)
+    {
+        if (link != Link.Logit)
+        {
+            return link == Link.Log ? Math.Exp(predictor) : predictor;
+        }
+
+        var tail = Math.Exp(-Math.Abs(predictor));
+        return (predictor < 0 ? tail : 1) / (1 + tail);
+    }
+
+    /// <summary>Gets the fixed contribution to the predictor of one row, or zero without an offset.</summary>
+    internal double OffsetAt(int row) => Offset is { } offset ? offset.Values[row] : 0;
 
     /// <summary>Checks schema identity and offset requirements for numeric and symbolic predictions.</summary>
     internal void ValidatePrediction(DesignMatrix rows, Offset? offset = null)
@@ -266,11 +276,10 @@ public sealed class RegressionSpec
                 new BinomialResponse(SelectCounts(y.Name, y.Successes, indices), y.Trials[0]),
             BinomialResponse y => new BinomialResponse(SelectCounts(y.Name, y.Successes, indices),
                 SelectCounts(y.TrialsName!, y.Trials, indices)),
-            _ => throw new InvalidOperationException("Unknown response family."),
         };
 
         return new RegressionSpec(design, response, Link, Offset?.SelectRows(indices), FullColumnIndices.ToArray(), null,
-            Array.AsReadOnly(blocks));
+            ImmutableCollectionsMarshal.AsImmutableArray(blocks));
     }
 
     private static Counts SelectCounts(string name, ReadOnlySpan<int> values, ReadOnlySpan<int> indices)
@@ -278,7 +287,10 @@ public sealed class RegressionSpec
 
     /// <summary>Replaces the outcome of a complete specification while retaining the fixed design and offsets.</summary>
     /// <remarks>Preserves original column indices across reductions. The replacement must use the same family.</remarks>
-    public RegressionSpec WithResponse(Response response)
+    public RegressionSpec WithResponse(Response response) => WithResponse(response, Offset);
+
+    /// <summary>Replaces the outcome and the offsets.</summary>
+    internal RegressionSpec WithResponse(Response response, Offset? offset)
     {
         ArgumentNullException.ThrowIfNull(response);
         if (Missing.Count != 0)
@@ -286,8 +298,13 @@ public sealed class RegressionSpec
             throw new InvalidOperationException("Resampling requires a complete specification.");
         }
 
-        return new RegressionSpec(Design, response, Link, Offset, FullColumnIndices.ToArray(), null,
-            Array.AsReadOnly(CopyBlocks().ToArray()));
+        if (response.Family != Response.Family)
+        {
+            throw new ArgumentException($"Supply {Response.Family} data, as in this specification.", nameof(response));
+        }
+
+        return new RegressionSpec(Design, response, Link, offset, FullColumnIndices.ToArray(), null,
+            CopyBlocks().ToImmutableArray());
     }
 
     /// <summary>Projects out a term, retaining the training transforms and the remaining columns in order.</summary>
@@ -307,7 +324,7 @@ public sealed class RegressionSpec
         var missing = Design.Missing.Where(item => schema.Inputs.Any(input => input.Name == item.Input)).ToList();
         var projected = new DesignMatrix(schema, Design.RowCount, values, missing);
         var indices = retained.Select(i => FullColumnIndices[i]).ToArray();
-        return new RegressionSpec(projected, Response, Link, Offset, indices, Missing, Array.AsReadOnly(CopyBlocks().ToArray()));
+        return new RegressionSpec(projected, Response, Link, Offset, indices, Missing, CopyBlocks().ToImmutableArray());
     }
 
     private static void CheckOffsetLength(DesignMatrix design, Offset? offset)
