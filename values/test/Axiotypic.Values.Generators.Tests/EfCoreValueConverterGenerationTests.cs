@@ -154,6 +154,28 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
     }
 
     [Fact]
+    public void Keeps_every_bit_between_native_integers()
+    {
+        AssertPreservesBits("nuint", "nint", nuint.MaxValue, (nint)(-1));
+    }
+
+    [Fact]
+    public void Keeps_every_bit_between_128_bit_integers()
+    {
+        AssertPreservesBits("System.UInt128", "System.Int128", UInt128.MaxValue, (Int128)(-1));
+    }
+
+    [Theory]
+    [InlineData("nuint")]
+    [InlineData("System.UInt128")]
+    public void Checks_conversions_from_a_different_integer_width(string underlying)
+    {
+        var converter = GenerateCounterConverter(underlying, "long");
+
+        Assert.IsType<OverflowException>(Unwrap(() => Invoke(converter, "FromStore", -1L)));
+    }
+
+    [Fact]
     public void Checks_a_narrowing_conversion_for_overflow()
     {
         var converter = Generate("[EfCoreValueConverter<Level, short>] public sealed partial class LevelToInt16Converter;");
@@ -286,6 +308,29 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal("AXVG0006", diagnostic.Id);
         Assert.Contains("does not reference EF Core", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    private void AssertPreservesBits(string underlying, string store, object unsignedMax, object minusOne)
+    {
+        var converter = GenerateCounterConverter(underlying, store);
+
+        var value = Invoke(converter, "FromStore", minusOne);
+        Assert.Equal(unsignedMax, Invoke(value.GetType(), "op_Implicit", value));
+        Assert.Equal(minusOne, Invoke(converter, "ToStore", value));
+    }
+
+    private Type GenerateCounterConverter(string underlying, string store)
+    {
+        return Generate($$"""
+            [EquatableValue(MaxSerializedCharLength = 39)]
+            public readonly partial struct Counter : IEquatableValue<Counter, {{underlying}}>
+            {
+                public static bool IsValidValue({{underlying}} value) => true;
+            }
+
+            [EfCoreValueConverter<Counter, {{store}}>]
+            public sealed partial class CounterConverter;
+            """);
     }
 
     private Type Generate(string declaration, string converterName = "")

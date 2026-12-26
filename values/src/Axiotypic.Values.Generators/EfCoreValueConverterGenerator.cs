@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Values.Generators.Extensions;
 using Axiotypic.Values.Generators.Model;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -152,18 +153,26 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
 
     private static bool AreIntegersOfSameSize(ITypeSymbol left, ITypeSymbol right)
     {
-        var size = GetIntegerSize(left.SpecialType);
-        return size > 0 && size == GetIntegerSize(right.SpecialType);
+        // A native integer's width depends on the target process, so only another native integer always matches.
+        if (left.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr)
+        {
+            return right.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr;
+        }
+
+        var size = GetIntegerSize(left);
+        return size > 0 && size == GetIntegerSize(right);
     }
 
-    private static int GetIntegerSize(SpecialType specialType)
+    private static int GetIntegerSize(ITypeSymbol type)
     {
-        return specialType switch
+        return type.SpecialType switch
         {
             SpecialType.System_SByte or SpecialType.System_Byte => 1,
             SpecialType.System_Int16 or SpecialType.System_UInt16 => 2,
             SpecialType.System_Int32 or SpecialType.System_UInt32 => 4,
             SpecialType.System_Int64 or SpecialType.System_UInt64 => 8,
+            SpecialType.None when type is INamedTypeSymbol { MetadataName: "Int128" or "UInt128" } integer
+                && integer.IsInSystemNamespace() => 16,
             _ => 0,
         };
     }
