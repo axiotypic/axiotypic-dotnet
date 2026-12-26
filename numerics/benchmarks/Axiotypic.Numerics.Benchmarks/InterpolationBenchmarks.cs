@@ -12,12 +12,14 @@ public class InterpolationBenchmarks
     private double[] _y = [];
     private double[] _points = [];
     private double[] _shuffled = [];
+    private double[] _midpoints = [];
     private double[] _results = [];
     private Interpolation _linear = null!;
     private Interpolation _spline = null!;
     private Interpolation _pchip = null!;
     private SavitzkyGolay _smooth = null!;
     private SavitzkyGolay _derivative = null!;
+    private Interpolation _alternating = null!;
     private double[] _signal = [];
     private readonly int _windowLength = 31;
 
@@ -47,6 +49,9 @@ public class InterpolationBenchmarks
         _linear = FitLinear();
         _spline = FitSpline();
         _pchip = FitPchip();
+        _alternating = Interpolation.Linear([.. Enumerable.Range(0, Length + 1).Select(i => (double)i)],
+            [.. Enumerable.Range(0, Length + 1).Select(i => i % 2 == 0 ? 1.0 : -1)]);
+        _midpoints = [.. Enumerable.Range(0, Length).Select(i => i + 0.5)];
         _smooth = CreateSavitzkyGolay();
         _derivative = SavitzkyGolay.Create(_windowLength, 3, derivative: 1, delta: 0.125);
     }
@@ -71,6 +76,15 @@ public class InterpolationBenchmarks
 
     [Benchmark]
     public void EvaluateSplineRandom() => _spline.Evaluate(_shuffled, _results);
+
+    [Benchmark]
+    public void EvaluateLinearZeros() => _alternating.Evaluate(_midpoints, _results);
+
+    [Benchmark]
+    public void DifferentiateSpline() => _spline.Derivative(_points, _results);
+
+    [Benchmark]
+    public double IntegrateSpline() => _spline.Integral(_spline.Start, _spline.End);
 
     [Benchmark]
     public void SimpleMovingAverage() => MovingAverage.Simple(_signal, _windowLength, _results);

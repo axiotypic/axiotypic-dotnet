@@ -523,6 +523,23 @@ triangular matrix. Cholesky also provides `SolveLower`, `SolveLowerMany` and
 [matrix products and batched solves](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#matrix-products)
 for the scaling, shape and overlap rules.
 
+### Sparse matrices
+
+Use `SparseMatrix<T>` for a matrix whose entries are mostly zero, such as word counts. It stores only some entries and
+works with `Matrix.MultiplyVector` and `Matrix.Multiply`.
+
+```csharp
+using Axiotypic.Numerics;
+
+// Two documents and four words. Document 0 contains word 3 twice, so its two entries are added.
+var counts = SparseMatrix.FromCoordinates<double>(2, 4, [0, 1, 0, 0], [3, 1, 0, 3], [1, 2, 5, 1]);
+var scores = new double[2];
+Matrix.MultiplyVector(counts, [1, 10, 100, 1000], scores); // [2005, 20]
+```
+
+See [sparse matrices](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md)
+for other ways to create one, how zeros and NaN behave, and when a dense matrix is faster.
+
 ### Singular values and symmetric eigenproblems
 
 Use `SvdFactorization` for wide, rank-deficient or ill-conditioned systems.
@@ -556,11 +573,14 @@ using Axiotypic.Numerics;
 var curve = Interpolation.Pchip([0, 1, 3, 4, 6], [1, 2, 5, 5, 7]);
 double plateau = curve.Evaluate(3.5); // 5
 double[] estimates = curve.Evaluate([3.5, 0, 7], Extrapolation.Clamp); // [5, 1, 7]
+double slope = curve.Derivative(3.5); // 0
+double area = curve.Integral(3, 4); // 5
 ```
 
-The default result outside the domain is NaN. Use `Extrapolation.Clamp` to hold the nearest endpoint or
-`Extrapolation.Extend` to continue the end polynomial. Cubic splines use not-a-knot conditions by default. Pass
-`SplineBoundaryCondition.Natural` for zero curvature at both ends.
+The default result outside the samples is NaN, unlike SciPy's cubic interpolators, which continue the end polynomial.
+Use `Extrapolation.Extend` for that, `Extrapolation.Clamp` to hold the nearest endpoint or `Extrapolation.Tangent` for a
+straight line with the slope at the nearest endpoint. `Start` and `End` give the first and last knots. Cubic splines use
+not-a-knot conditions by default. Pass `SplineBoundaryCondition.Natural` for zero curvature at both ends.
 
 For equally spaced data, choose a moving average or fit a polynomial in a sliding window.
 
