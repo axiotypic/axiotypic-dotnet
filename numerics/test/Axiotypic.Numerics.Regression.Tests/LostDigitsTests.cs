@@ -826,23 +826,26 @@ public sealed class LostDigitsTests
         // The rounding of the responses is the only noise. Some samples have the same estimate, but which side of it they are on
         // could only move a limit by less than the step between doubles.
         double[] x = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-        var fit = Fit(TwoColumns(x), [.. x.Select(value => value / 7)]);
-        foreach (var method in Enum.GetValues<BootstrapIntervalMethod>())
+        foreach (var divisor in new[] { 3.0, 7, 9, 10, 11, 13 })
         {
-            var bootstrap = PairsBootstrap.ConfidenceIntervals(fit, 199, 3, method: method,
-                cancellationToken: TestContext.Current.CancellationToken);
-            var interval = bootstrap.Intervals[1];
-            Assert.InRange(interval.StandardError, 0, 1e-15);
-
-            // BCa has no limits if every fit without one of the rows has the same estimate.
-            if (double.IsNaN(interval.Lower))
+            var fit = Fit(TwoColumns(x), [.. x.Select(value => value / divisor)]);
+            foreach (var method in Enum.GetValues<BootstrapIntervalMethod>())
             {
-                Assert.Single(bootstrap.Jackknife.Select(refit => refit.Estimates![1]).Distinct());
-                continue;
-            }
+                var bootstrap = PairsBootstrap.ConfidenceIntervals(fit, 199, 3, method: method,
+                    cancellationToken: TestContext.Current.CancellationToken);
+                var interval = bootstrap.Intervals[1];
+                Assert.InRange(interval.StandardError, 0, 1e-15);
 
-            Assert.Equal(1.0 / 7, interval.Lower, 1e-15);
-            Assert.Equal(1.0 / 7, interval.Upper, 1e-15);
+                // BCa has no limits if every fit without one of the rows has the same estimate.
+                if (double.IsNaN(interval.Lower))
+                {
+                    Assert.Single(bootstrap.Jackknife.Select(refit => refit.Estimates![1]).Distinct());
+                    continue;
+                }
+
+                Assert.Equal(1 / divisor, interval.Lower, 1e-15);
+                Assert.Equal(1 / divisor, interval.Upper, 1e-15);
+            }
         }
     }
 
@@ -935,6 +938,17 @@ public sealed class LostDigitsTests
         Assert.Equal(expected.StandardError, actual.StandardError / 1e308, 1e-12);
         Assert.Equal(expected.Lower, actual.Lower / 1e308, 1e-12);
         Assert.Equal(expected.Upper, actual.Upper / 1e308, 1e-12);
+
+        // The limit for the rounding of the estimate has the same scale.
+        var errors = new double[1];
+        fit.EstimateDifferences(null, [0], errors);
+        var limit = errors[0];
+        Assert.InRange(limit, 1e-40, 1e-10);
+        foreach (var weight in new[] { 1e308, 1e-200 })
+        {
+            fit.EstimateDifferences(Contrast.Linear(fit.Schema, [weight]), [0], errors);
+            Assert.Equal(1, errors[0] / weight / limit, 1e-9);
+        }
     }
 
     [Fact]
