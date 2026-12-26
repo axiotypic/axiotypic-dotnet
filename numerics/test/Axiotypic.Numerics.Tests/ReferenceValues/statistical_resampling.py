@@ -192,11 +192,86 @@ def permutation_cases(engine):
     yield permutation(engine, "pairings", 997, x, y, stats.pearsonr, stream=37)
 
 
+# Permanent operation numbers in PhiloxStreams.cs. Each replicate draws from its own child stream.
+BOOTSTRAP, PERMUTATION = 512, 513
+
+
+def replicate_streams(operation, seed, count):
+    return [generator(np.random.Philox, (operation << 96) | seed, i) for i in range(count)]
+
+
+def seeded_bootstrap(name, statistic, sample, seed):
+    values = np.asarray(sample, dtype=float)
+    indices = [rng.integers(len(values), size=len(values)) for rng in replicate_streams(BOOTSTRAP, seed, 99)]
+    draws = statistic(values[np.array(indices)], axis=1)
+    return {
+        "name": name,
+        "statistic": statistic.__name__,
+        "sample": sample,
+        "seed": seed,
+        "replicates": draws.tolist(),
+        "standardError": float(draws.std(ddof=1)),
+        "percentile": np.quantile(draws, [0.025, 0.975]).tolist(),
+    }
+
+
+def seeded_permutation(kind, x, y, statistic, seed):
+    a = np.asarray(x, dtype=float)
+    b = np.asarray(y, dtype=float)
+    draws = [
+        statistic(first, second)
+        for rng in replicate_streams(PERMUTATION, seed, 99)
+        for first, second in assignments(kind, a, b, False, 1, rng)
+    ]
+    observed = statistic(a, b)
+    # The tolerance and the added one follow SciPy, which has no test with a stream per draw.
+    tolerance = 100 * np.finfo(float).eps * abs(observed)
+    less, greater = ((1 + np.count_nonzero(tail)) / (1 + len(draws)) for tail in (
+        np.array(draws) <= observed + tolerance, np.array(draws) >= observed - tolerance,
+    ))
+    return {
+        "name": kind,
+        "x": x,
+        "y": y,
+        "seed": seed,
+        "draws": [float(draw) for draw in draws],
+        "observed": float(observed),
+        "two-sided": min(1.0, 2 * min(less, greater)),
+        "less": less,
+        "greater": greater,
+    }
+
+
+def seeded_cases():
+    x = [3, 8, 1, 5, 2, -1, 11, 7, 6, 3, 17]
+    y = [9, 8, -2, 5, 5, 18, 9, 16, 2, 1, 5]
+
+    def difference(a, b):
+        return a.mean() - b.mean()
+
+    def correlation(a, b):
+        return stats.pearsonr(a, b).statistic
+
+    return {
+        "bootstrap": [
+            seeded_bootstrap("mean", np.mean, x, 811),
+            # The seed uses every bit of its field.
+            seeded_bootstrap("median", np.median, y, 2**64 - 2),
+        ],
+        "permutation": [
+            seeded_permutation("independent", x, y[:7], difference, 292),
+            seeded_permutation("samples", x, y, difference, 292),
+            seeded_permutation("pairings", x, y, correlation, 2**64 - 2),
+        ],
+    }
+
+
 document = {
     "versions": {package: version(package) for package in ("numpy", "scipy")},
     "bootstrap": [bootstrap(engine, *case) for case in SAMPLES for engine in ENGINES],
     "jackknife": [jackknife(name, statistic, sample) for name, statistic, sample, _, _ in SAMPLES],
     "permutation": [case for engine in ENGINES for case in permutation_cases(engine)],
+    "seeded": seeded_cases(),
 }
 Path(__file__).with_name("statistical_resampling.json").write_text(
     json.dumps(document, indent=1, allow_nan=False) + "\n", encoding="utf-8", newline="\n"

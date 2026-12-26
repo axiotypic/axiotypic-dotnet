@@ -27,7 +27,9 @@ internal sealed class LastSeasonForecaster(string name, int season) : Forecaster
 {
     protected override ForecastModel FitCore(ReadOnlySpan<double> history)
     {
-        List<(Scaled Change, int Seasons)> steps = [];
+        var steps = 0;
+        var exponent = int.MinValue;
+        var sum = 0.0;
         for (var i = season; i < history.Length; i++)
         {
             if (double.IsNaN(history[i]))
@@ -42,13 +44,36 @@ internal sealed class LastSeasonForecaster(string name, int season) : Forecaster
                 j -= season;
             }
 
-            if (j >= 0)
+            if (j < 0)
             {
-                steps.Add((Subtract(history[i], history[j]), (i - j) / season));
+                continue;
             }
+
+            steps++;
+            var change = Subtract(history[i], history[j]);
+            if (change.Value == 0)
+            {
+                continue;
+            }
+
+            // Keep the largest change between 1 and 2 before squaring. When a larger change arrives, move the
+            // running sum into its units. A power of two preserves the digits without storing the past changes.
+            var power = change.Exponent + Math.ILogB(change.Value);
+            if (power > exponent)
+            {
+                if (exponent != int.MinValue)
+                {
+                    sum = Math.ScaleB(sum, 2 * (exponent - power));
+                }
+
+                exponent = power;
+            }
+
+            var scaled = change.Restore(-exponent);
+            sum += scaled * scaled / ((i - j) / season);
         }
 
-        if (steps.Count == 0)
+        if (steps == 0)
         {
             throw new ArgumentException(
                 season == 1
@@ -76,7 +101,8 @@ internal sealed class LastSeasonForecaster(string name, int season) : Forecaster
                     nameof(history));
         }
 
-        return new Model(last, gaps, GetStandardDeviation(steps), steps.Count);
+        var step = sum == 0 ? default : new Scaled(Math.Sqrt(sum / steps), exponent);
+        return new Model(last, gaps, step, steps);
     }
 
     /// <summary>Subtracts two finite values, whose difference can be too large for a <see cref="double"/>.</summary>
@@ -88,43 +114,14 @@ internal sealed class LastSeasonForecaster(string name, int season) : Forecaster
         return double.IsFinite(change) ? new Scaled(change, 0) : new Scaled((0.5 * value) - (0.5 * earlier), 1);
     }
 
-    /// <summary>Gets the standard deviation of a step over one season from changes over one season or more.</summary>
-    /// <remarks>
-    /// The scale brings the largest change to between 1 and 2, so that squares neither overflow nor vanish. It must come
-    /// from the changes. A large value that never changes would hide the changes of the others.
-    /// </remarks>
-    private static Scaled GetStandardDeviation(List<(Scaled Change, int Seasons)> steps)
-    {
-        var exponent = int.MinValue;
-        foreach (var (change, _) in steps)
-        {
-            if (change.Value != 0.0)
-            {
-                exponent = Math.Max(exponent, change.Exponent + Math.ILogB(change.Value));
-            }
-        }
-
-        if (exponent == int.MinValue)
-        {
-            return default;
-        }
-
-        var sum = 0.0;
-        foreach (var (change, seasons) in steps)
-        {
-            var scaled = change.Restore(-exponent);
-            sum += scaled * scaled / seasons;
-        }
-
-        return new Scaled(Math.Sqrt(sum / steps.Count), exponent);
-    }
-
     /// <param name="last">The last known value of each part of the season, starting with the next period.</param>
     /// <param name="gaps">How many seasons before the last one each of those values is.</param>
     /// <param name="step">The standard deviation of a step.</param>
     /// <param name="steps">The number of past steps.</param>
     private sealed class Model(double[] last, int[] gaps, Scaled step, int steps) : ForecastModel
     {
+        private readonly StudentTQuantile _quantile = new(steps);
+
         protected override Forecast ForecastCore(int horizon)
         {
             var season = last.Length;
@@ -157,7 +154,7 @@ internal sealed class LastSeasonForecaster(string name, int season) : Forecaster
         private ForecastValue Create(double point, double variance)
         {
             return double.IsFinite(point)
-                ? ForecastValue.FromStudentT(point, step with { Value = step.Value * Math.Sqrt(variance) }, steps)
+                ? ForecastValue.FromStudentT(point, step with { Value = step.Value * Math.Sqrt(variance) }, _quantile)
                 : throw new OverflowException("The forecast is too large for a double.");
         }
     }

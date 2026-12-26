@@ -78,7 +78,7 @@ shows the group keys. See
 - Give the type of an argument that you pass on to a distribution, as in `let spread (scale: float) = ...`. `HalfNormal`
   takes a float or an `Expr`, and F# cannot choose between them without the type (FS0041).
 - To choose between two kinds of prior, give the type of the result:
-  `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`.
+  `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`. The same applies to data.
 - A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
 
 ## Log-normal and beta priors

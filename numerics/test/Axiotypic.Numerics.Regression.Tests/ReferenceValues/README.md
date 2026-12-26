@@ -126,11 +126,10 @@ In several places, the publication does not agree with itself or is hard to read
 one. `--check` allows about ten times that, 5e-13, and the .NET tests allow ten times more, 5e-12. Both were set before
 the first comparison with the library.
 
-**Platforms.** Two fits first came close to 5e-13 or passed it on other linear algebra libraries. `glm` now fits them
-in a form that loses fewer digits, and the tolerances are the same as before. The yeast has a weight for each number
+**Platforms.** The script gives `glm` two fits in a form that loses fewer digits. The yeast has a weight for each number
 of cells, not a row for each square. The years in India count from 1887, and the script converts the results to
-calendar years. The .NET tests still use the 1,600 rows and the calendar years. With OpenBLAS, MKL, BLIS and the
-reference BLAS on Linux, every result was then within 1.1e-13 of the exact one.
+calendar years. The .NET tests use the 1,600 rows and the calendar years. With OpenBLAS, MKL, BLIS and the reference
+BLAS on Linux, every result was within 1.1e-13 of the exact one.
 
 ## Update the values
 

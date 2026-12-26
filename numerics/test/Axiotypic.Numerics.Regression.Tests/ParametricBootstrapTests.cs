@@ -103,6 +103,34 @@ public sealed class ParametricBootstrapTests
     }
 
     [Fact]
+    public void DecimalsFarFromZeroKeepTheirTies()
+    {
+        // The null model has no predictor, so both tests simulate the same counts. A shift and a change of scale of the
+        // predictor change no statistic, except by rounding.
+        Response[] responses =
+            [Response.Bernoulli([0, 0, 1, 1, 1, 1, 0, 1]), Response.Poisson([5, 2, 3, 0, 0, 1, 4, 4])];
+
+        foreach (var response in responses)
+        {
+            var expected = Compare([0, 1, 2, 3, 0, 1, 2, 3], response);
+            var actual = Compare(
+                [1e6, 1_000_000.1, 1_000_000.2, 1_000_000.3, 1e6, 1_000_000.1, 1_000_000.2, 1_000_000.3], response);
+            Assert.InRange(expected.Extreme, 1, 499);
+            Assert.Equal(expected.Extreme, actual.Extreme);
+        }
+
+        static ParametricBootstrapTest Compare(double[] x, Response response)
+        {
+            var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
+            var spec = new RegressionSpec(design, response, response is BinomialResponse ? Link.Logit : Link.Log);
+            var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+            return ParametricBootstrapTest.Compare(small, full, 500, 3,
+                cancellationToken: TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public void InvalidComparisonsAndCancellationReturnNoResult()
     {
         var token = TestContext.Current.CancellationToken;

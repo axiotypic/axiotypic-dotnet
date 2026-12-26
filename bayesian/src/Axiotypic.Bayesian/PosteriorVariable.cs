@@ -178,12 +178,31 @@ public sealed partial class PosteriorVariable
         ValidateDestination(destination, [Chains, DrawsPerChain, Length]);
         for (var c = 0; c < Chains; c++)
         {
-            for (var d = 0; d < DrawsPerChain; d++)
+            CopyChain(_values[c], c, destination);
+        }
+    }
+
+    internal static void CopyChain(ReadOnlySpan<double> values, int chain, TensorSpan<double> destination)
+    {
+        if (destination.TryGetSpan([chain, 0, 0], values.Length, out Span<double> row))
+        {
+            values.CopyTo(row);
+        }
+        else
+        {
+            CopyStrided(values, chain, destination);
+        }
+    }
+
+    // TensorSpan.CopyTo takes about twice as long as this loop when the destination is strided.
+    private static void CopyStrided(ReadOnlySpan<double> values, int chain, TensorSpan<double> destination)
+    {
+        var length = (int)destination.Lengths[2];
+        for (var d = 0; d < values.Length / length; d++)
+        {
+            for (var e = 0; e < length; e++)
             {
-                for (var e = 0; e < Length; e++)
-                {
-                    destination[c, d, e] = _values[c][d * Length + e];
-                }
+                destination[chain, d, e] = values[d * length + e];
             }
         }
     }
@@ -195,10 +214,33 @@ public sealed partial class PosteriorVariable
         ValidateDestination(destination, [Chains, DrawsPerChain]);
         for (var c = 0; c < Chains; c++)
         {
-            for (var d = 0; d < DrawsPerChain; d++)
+            if (destination.TryGetSpan([c, 0], DrawsPerChain, out Span<double> row))
             {
-                destination[c, d] = _values[c][d * Length + element];
+                CopyElement(c, element, row);
             }
+            else
+            {
+                CopyStridedElement(c, element, destination);
+            }
+        }
+    }
+
+    private void CopyElement(int chain, int element, Span<double> destination)
+    {
+        var values = _values[chain];
+        for (var d = 0; d < destination.Length; d++)
+        {
+            destination[d] = values[d * Length + element];
+        }
+    }
+
+    // This loop takes about 1.4 times as long inside a method that also calls TryGetSpan.
+    private void CopyStridedElement(int chain, int element, TensorSpan<double> destination)
+    {
+        var values = _values[chain];
+        for (var d = 0; d < DrawsPerChain; d++)
+        {
+            destination[chain, d] = values[d * Length + element];
         }
     }
 
@@ -226,10 +268,7 @@ public sealed partial class PosteriorVariable
         for (var c = 0; c < Chains; c++)
         {
             result[c] = new double[DrawsPerChain];
-            for (var d = 0; d < DrawsPerChain; d++)
-            {
-                result[c][d] = _values[c][d * Length + element];
-            }
+            CopyElement(c, element, result[c]);
         }
 
         return result;
@@ -281,15 +320,20 @@ public sealed partial class PosteriorVariable
 
     /// <summary>Gets summaries in element order, with a central interval of the specified probability.</summary>
     public IReadOnlyList<ElementSummary> Summaries(double level = 0.9) =>
-        Enumerable.Range(0, Length).Select(i => Summary(i, level)).ToArray();
+        Summaries(level, new double[checked(Chains * DrawsPerChain)]).ToArray();
+
+    internal IEnumerable<ElementSummary> Summaries(double level, double[] knownScores) =>
+        Enumerable.Range(0, Length).Select(i => Summary(i, level, knownScores));
 
     /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
     /// The name shows the design column, the group key or the element name if there is one. Otherwise it shows the
     /// position. <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists
-    /// only for imported draws that moved in more than one chain, because those chains stayed apart.
+    /// only if there are several chains and each one selected from its own draws.
     /// </remarks>
-    public ElementSummary Summary(int element = 0, double level = 0.9)
+    public ElementSummary Summary(int element = 0, double level = 0.9) => Summary(element, level, null);
+
+    private ElementSummary Summary(int element, double level, double[]? knownScores)
     {
         if (level is not (> 0 and < 1))
         {
@@ -315,7 +359,7 @@ public sealed partial class PosteriorVariable
         // sample size. R-hat compares whole chains, and needs only that they share no ancestor.
         var (diagnostics, ranks) = _order switch
         {
-            RowOrder.Steps => (ChainDiagnostics.Evaluate(matrix), ChainDiagnostics.EvaluateRanks(matrix)),
+            RowOrder.Steps => (ChainDiagnostics.Evaluate(matrix), ChainDiagnostics.EvaluateRanks(matrix, knownScores)),
             RowOrder.SelectedWithinChains when Chains > 1 => (
                 (RHat: ChainDiagnostics.SplitRHat(matrix), EffectiveSampleSize: double.NaN),
                 RankDiagnostics.Undefined with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix) }),

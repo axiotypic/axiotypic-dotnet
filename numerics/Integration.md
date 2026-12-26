@@ -52,8 +52,9 @@ with at least as many elements as the input. They leave any extra elements untou
 A NaN propagates into areas that use it and into subsequent totals. A lone infinite
 sample makes the trapezoid areas that use it infinite, or NaN if one has no width. The
 Simpson methods can give NaN for it at any width, because they subtract samples. The
-sampled rules use compensated summation. They cannot estimate variation between the
-supplied points without additional assumptions.
+sampled rules use compensated summation. If a Simpson weight overflows on an irregular
+grid, the calculation can allocate integer storage to recover a finite area. The
+rules cannot estimate variation between the supplied points without additional assumptions.
 
 ## Fixed evaluation grids
 
@@ -124,7 +125,8 @@ difference, the integral of the absolute deviation from the mean and a roundoff
 floor based on the integral of the absolute value. See the
 [QUADPACK 7/15 rule](https://www.netlib.org/quadpack/dqk15.f) for the error heuristic.
 The solver bisects the subinterval with the largest estimated error and replaces
-its contribution with those of its two children. A split costs 30 calls.
+its contribution with those of its two children. A split costs 30 calls. Before it returns,
+it adds up the remaining subintervals again, so no rounding error from a replaced one is left.
 
 A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian
 `1/(1-t)²`. At the first split, the half nearest infinity switches to

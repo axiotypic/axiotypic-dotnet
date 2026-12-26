@@ -3,12 +3,23 @@
 
 using System.Numerics;
 using Axiotypic.Numerics;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Forecasting;
 
 public sealed class SimpleForecastTests
 {
     private const double Missing = double.NaN;
+
+    [Fact]
+    public void FittingALongerHistoryNeedsNoMoreStorage()
+    {
+        var method = Forecasters.LastSeason(12);
+        double[] history = [.. Enumerable.Range(0, 10_000).Select(i => (double)i)];
+        var shortFit = AllocationCounter.Allocated(() => method.Fit(history.AsSpan(0, 24)));
+        var longFit = AllocationCounter.Allocated(() => method.Fit(history));
+        Assert.Equal(shortFit, longFit);
+    }
 
     [Fact]
     public void LastValueMatchesAHandCalculation()

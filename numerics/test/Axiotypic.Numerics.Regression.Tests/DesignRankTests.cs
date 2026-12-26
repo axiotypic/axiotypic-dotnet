@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -25,6 +26,7 @@ public sealed class DesignRankTests
         { "more columns than rows", 5, 8 },
         { "column of zeros", 3, 4 },
         { "total of shares", 2, 3 },
+        { "total of a thousand shares", 2, 3 },
         { "single precision", 4, 4 },
     };
 
@@ -71,6 +73,130 @@ public sealed class DesignRankTests
         Assert.Equal(["end"], Names(DesignRank.Find(Build(("start", start), ("end", end)))));
         Assert.Equal(3, DesignRank.Find(Build(("start", start), ("end", end)), 1e-15).Rank);
         Assert.Equal(3, DesignRank.Find(Build(("start", start), ("duration", duration))).Rank);
+    }
+
+    // The documented guide for many times that are spread evenly is 1.2 ms for Unix time and 44 ms for .NET ticks. These
+    // spans are half and twice as long.
+    [Theory]
+    [InlineData(1.766e18, 1e9, 0.6e-3, false)]
+    [InlineData(1.766e18, 1e9, 2.4e-3, true)]
+    [InlineData(6.39e17, 1e7, 22e-3, false)]
+    [InlineData(6.39e17, 1e7, 88e-3, true)]
+    public void TimesThatHardlyVaryFollowTheDocumentedGuide(double origin, double unitsPerSecond, double seconds, bool independent)
+    {
+        var random = new Philox(11);
+        var time = Fill(1000, _ => origin + Math.Round(random.NextDouble() * seconds * unitsPerSecond));
+        Assert.Equal(independent ? [] : ["time"], Names(DesignRank.Find(Build(("time", time)))));
+        Assert.Empty(DesignRank.Find(Build(("elapsed", Fill(1000, i => time[i] - time[0])))).AliasedColumns);
+    }
+
+    [Theory]
+    [InlineData(3, 1e-3, true)]
+    [InlineData(1001, 1.2e-3, false)]
+    public void AFewTimesNeedLessThanTheDocumentedSpan(int times, double seconds, bool independent)
+    {
+        // Unix microseconds with equal steps. Over the same span, three times lie further from their mean than many do.
+        var time = Fill(times, i => 1.766e15 + Math.Round(i * seconds * 1e6 / (times - 1)));
+        Assert.Equal(independent ? [] : ["time"], Names(DesignRank.Find(Build(("time", time)))));
+    }
+
+    [Theory]
+    [InlineData(10_000, true)]
+    [InlineData(100_000, false)]
+    public void RoundingThatBuildsUpOverManyRowsHidesACombination(int rows, bool found)
+    {
+        // The documented limit: apart from the rounding of each addition, the clock is a tenth of the row number.
+        var clock = new double[rows];
+        for (var i = 1; i < rows; i++)
+        {
+            clock[i] = clock[i - 1] + 0.1;
+        }
+
+        Assert.Equal(found ? ["clock"] : [], Names(DesignRank.Find(Build(("row", Fill(rows, i => i)), ("clock", clock)))));
+    }
+
+    [Fact]
+    public void AnswersMatchExactArithmeticOnWholeNumbers()
+    {
+        // The data can estimate a contrast if it is a combination of the rows of the design. Then it does not raise their
+        // rank, which whole numbers give without rounding.
+        const int Seed = 12;
+        var random = new Philox(Seed);
+        int accepted = 0, refused = 0;
+        for (var trial = 0; trial < 500; trial++)
+        {
+            int n = random.NextInt32(2, 13), p = random.NextInt32(3, 9);
+            int[][] rows = [.. Enumerable.Range(0, n).Select(_ => new int[p])];
+            for (var j = 0; j < p; j++)
+            {
+                int[]? combination = j > 0 && random.NextDouble() < 0.4 ? [.. Enumerable.Range(0, j).Select(_ => random.NextInt32(-2, 3))] : null;
+                foreach (var row in rows)
+                {
+                    row[j] = combination?.Select((weight, k) => weight * row[k]).Sum() ?? random.NextInt32(-3, 4);
+                }
+            }
+
+            var builder = new DesignMatrixBuilder();
+            for (var j = 0; j < p; j++)
+            {
+                builder.Continuous($"x{j}", Fill(n, i => rows[i][j]));
+            }
+
+            var design = builder.Build();
+            var result = DesignRank.Find(design);
+            var rank = ExactRank(rows);
+            var name = $"Seed {Seed}, trial {trial}, rows {string.Join("; ", rows.Select(row => string.Join(" ", row)))}";
+            Assert.True(rank == result.Rank, $"{name}. Expected rank {rank}, got {result.Rank}.");
+            for (var k = 0; k < 12; k++)
+            {
+                // A combination of the rows, one with a single entry changed by 1, or a contrast at random.
+                int[] weights = [.. Enumerable.Range(0, n).Select(_ => random.NextInt32(-2, 3))];
+                int[] contrast = [.. Enumerable.Range(0, p).Select(j =>
+                    k % 3 == 2 ? random.NextInt32(-3, 4) : weights.Select((weight, i) => weight * rows[i][j]).Sum())];
+                contrast[random.NextInt32(0, p)] += k % 3 == 1 ? 1 : 0;
+                var expected = ExactRank([.. rows, contrast]) == rank;
+                var actual = result.IsEstimable(Contrast.Linear(design.Schema, Array.ConvertAll(contrast, value => (double)value)));
+                Assert.True(expected == actual, $"{name}, contrast {string.Join(" ", contrast)}. Expected {expected}, got {actual}.");
+                _ = expected ? accepted++ : refused++;
+            }
+        }
+
+        Assert.True(Math.Min(accepted, refused) > 1000, $"{accepted} estimable and {refused} not");
+    }
+
+    [Fact]
+    public void TheFirstLimitCountsTheTermsAndTheStandardError()
+    {
+        // The last column is twice the first. Its size and that of its one piece are both 10. The contrast (1, 0, 2 + d) has
+        // terms 2 and 2 + d and standard error 1/5, so d can be up to t(4 + d + 20/5). The contrast (1, 1, 2 + d) has
+        // the same terms and standard error √(1/25 + 1). The limit of 1% would allow a d of about 0.04.
+        const double Tolerance = 1e-3;
+        var design = new DesignMatrixBuilder().Continuous<double>("a", [3, 4, 0]).Continuous<double>("b", [0, 0, 1])
+            .Continuous<double>("twice a", [6, 8, 0]).Build();
+        var result = DesignRank.Find(design, Tolerance);
+        Assert.Equal(["twice a"], Names(result));
+        foreach (var (b, error) in new[] { (0.0, 0.2), (1, Math.Sqrt(1.04)) })
+        {
+            var limit = Tolerance * (4 + 20 * error) / (1 - Tolerance);
+            Assert.True(result.IsEstimable(Contrast.Linear(design.Schema, [1, b, 2 + limit * (1 - 1e-9)])));
+            Assert.False(result.IsEstimable(Contrast.Linear(design.Schema, [1, b, 2 + limit * (1 + 1e-9)])));
+        }
+    }
+
+    [Fact]
+    public void EachCombinationHasItsOwnAllowance()
+    {
+        // The column of zeros comes first and allows for no rounding. The seconds need an allowance of their own.
+        var random = new Philox(13);
+        var time = Fill(200, _ => UnixMilliseconds + random.NextInt32(0, 60_000));
+        var design = Build(("zero", new double[200]), ("ms", time), ("s", Fill(200, i => time[i] / 1000)));
+        var result = DesignRank.Find(design);
+        Assert.Equal(["zero", "s"], Names(result));
+
+        // The change over 1 ms, and the value at the start of 1970.
+        Assert.True(result.IsEstimable(Contrast.Linear(design.Schema, [0, 0, 1, 0.001])));
+        Assert.True(result.IsEstimable(Contrast.Linear(design.Schema, [1, 0, 0, 0])));
+        Assert.False(result.IsEstimable(Contrast.Linear(design.Schema, [0, 1, 1, 0.001])));
     }
 
     public static TheoryData<string, int> ContrastDesigns
@@ -346,6 +472,100 @@ public sealed class DesignRankTests
         Assert.False(result.IsEstimable(Contrast.Difference(row, 1, 0)));
     }
 
+    [Theory]
+    [InlineData(5_000, 100)]
+    [InlineData(5_000, 1_000_000)]
+    [InlineData(20_000, 1_000)]
+    [InlineData(1_000_000, 1_000)]
+    public void NewRowsCannotHideACoefficientBehindLargeEntries(int spread, double later)
+    {
+        // Unix microseconds. The rows differ by less than the limit for each row, but they are whole numbers. A later end
+        // needs a later midpoint too, and without one the difference is a multiple of a single coefficient.
+        var random = new Philox(11);
+        var half = Fill(200, _ => random.NextInt32(0, spread / 2));
+        var start = Fill(200, _ => 1.766e15 + Math.Floor(3.15e13 * random.NextDouble()));
+        var end = Fill(200, i => start[i] + 2 * half[i]);
+        var middle = Fill(200, i => start[i] + half[i]);
+        foreach (var design in new[]
+        {
+            Build(("start", start), ("end", end), ("middle", middle)),
+            Build(("start", start), ("middle", middle), ("end", end)),
+            Build(("end", end), ("middle", middle), ("start", start)),
+        })
+        {
+            var result = DesignRank.Find(design);
+            Assert.False(result.IsEstimable(Later(0)));
+            Assert.True(result.IsEstimable(Later(later / 2)));
+
+            Contrast Later(double shift) => Contrast.Difference(design.Schema.Transform(new DataFrame([
+                Series.Create([start[0], start[0]], name: "start"), Series.Create([start[0], start[0] + later], name: "end"),
+                Series.Create([start[0], start[0] + shift], name: "middle")])), 1, 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(40)]
+    [InlineData(1000)]
+    public void RoundingInAveragesDoesNotHideADifferenceBetweenGroups(int size)
+    {
+        // Both groups have the same heights in another order, so only rounding is left of their mean difference in height.
+        var random = new Philox(12);
+        var left = 0;
+        for (var repeat = 0; repeat < 20; repeat++)
+        {
+            var heights = Fill(size, _ => Math.Round(150 + 40 * random.NextDouble(), 1));
+            var order = Enumerable.Range(0, size).OrderBy(_ => random.NextDouble()).ToArray();
+            var cm = Fill(2 * size, i => i < size ? heights[i] : heights[order[i - size]]);
+            var design = Build(("group", Fill(2 * size, i => i < size ? 0 : 1)), ("cm", cm),
+                ("inches", Fill(2 * size, i => cm[i] / 2.54)));
+            var result = DesignRank.Find(design);
+            var weights = Fill(4, j => Fill(size, i => design[size + i, j]).Sum() / size - Fill(size, i => design[i, j]).Sum() / size);
+            left += weights[2] != 0 || weights[3] != 0 ? 1 : 0;
+            Assert.True(result.IsEstimable(Contrast.Linear(design.Schema, weights)), string.Join(", ", weights));
+            Assert.False(result.IsEstimable(Contrast.Linear(design.Schema, [0, 1, 1, 0])));
+        }
+
+        Assert.NotEqual(0, left);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(20)]
+    public void RoundedDataLeaveOtherCoefficientsEstimableWithFewSpareRows(int spare)
+    {
+        // With few spare rows, the weights of the combination take up almost all of the rounding in the sum.
+        const int Columns = 8;
+        var random = new Philox(13);
+        for (var repeat = 0; repeat < 50; repeat++)
+        {
+            var values = Enumerable.Range(0, Columns).Select(_ => Fill(Columns + 1 + spare, _ => random.NextDouble())).ToArray();
+            var sum = Fill(Columns + 1 + spare, i => Math.Round(values[0][i] + values[1][i], 13));
+            var design = Build([.. values.Select((column, j) => ($"x{j}", column)), ("sum", sum)]);
+            var result = DesignRank.Find(design, 1e-12);
+            Assert.Equal(["sum"], Names(result));
+            Assert.Equal(["Intercept", "x2", "x3", "x4", "x5", "x6", "x7"], design.Schema.Columns
+                .Where(column => result.IsEstimable(Contrast.ForColumn(column))).Select(column => column.DisplayName));
+        }
+    }
+
+    [Fact]
+    public void ManyCloseColumnsLeaveTheOthersEstimable()
+    {
+        // Each of the first 20 columns has another that differs from it by about 1e-11 and takes no part in the total.
+        const int Rows = 200;
+        var random = new Philox(14);
+        var values = Enumerable.Range(0, 60).Select(_ => Fill(Rows, _ => random.NextDouble())).ToArray();
+        var near = values.Take(20).Select(column => Fill(Rows, i => column[i] + 4e-11 * random.NextDouble())).ToArray();
+        var design = Build([.. values.Select((column, j) => ($"x{j}", column)), .. near.Select((column, j) => ($"near{j}", column)),
+            ("total", Fill(Rows, i => values.Take(30).Sum(column => column[i])))]);
+        var result = DesignRank.Find(design);
+        Assert.Equal(["total"], Names(result));
+        Assert.Equal(["Intercept", .. Enumerable.Range(30, 30).Select(j => $"x{j}"), .. Enumerable.Range(0, 20).Select(j => $"near{j}")],
+            design.Schema.Columns.Where(column => result.IsEstimable(Contrast.ForColumn(column))).Select(column => column.DisplayName));
+    }
+
     [Fact]
     public void ADifferenceCanBeEstimableWhenItsRowsAreNot()
     {
@@ -457,6 +677,14 @@ public sealed class DesignRankTests
                 var shares = Fill(Rows, i => x[i] / (x[i] + z[i] + 1));
                 return Build(("share", shares),
                     ("total", Fill(Rows, i => shares[i] + z[i] / (x[i] + z[i] + 1) + 1 / (x[i] + z[i] + 1))));
+            case "total of a thousand shares":
+                // Each total is 1 apart from the rounding of its sum, which is more than in a total of a few shares.
+                return Build(("x", x), ("total", Fill(Rows, _ =>
+                {
+                    var parts = Fill(1000, _ => random.NextDouble());
+                    var whole = parts.Sum();
+                    return parts.Aggregate(0.0, (sum, part) => sum + part / whole);
+                })));
             case "single precision":
                 return Build(("x", x), ("z", z), ("sum", Fill(Rows, i => (float)(x[i] + z[i]))));
             default:
@@ -521,6 +749,34 @@ public sealed class DesignRankTests
         var c = Fill(rows, i => i % 5 == 4 ? 1 : 0);
         return Build(("high", high), ("B", b), ("C", c), ("high in B", Fill(rows, i => high[i] * b[i])),
             ("high in C", Fill(rows, i => high[i] * c[i])));
+    }
+
+    // Elimination without division, so nothing is rounded.
+    private static int ExactRank(int[][] rows)
+    {
+        BigInteger[][] m = [.. rows.Select(row => row.Select(value => (BigInteger)value).ToArray())];
+        var rank = 0;
+        for (var j = 0; j < m[0].Length && rank < m.Length; j++)
+        {
+            var pivot = Array.FindIndex(m, rank, row => !row[j].IsZero);
+            if (pivot < 0)
+            {
+                continue;
+            }
+
+            (m[rank], m[pivot]) = (m[pivot], m[rank]);
+            for (var i = rank + 1; i < m.Length; i++)
+            {
+                for (var k = m[0].Length - 1; k >= j; k--)
+                {
+                    m[i][k] = m[rank][j] * m[i][k] - m[i][j] * m[rank][k];
+                }
+            }
+
+            rank++;
+        }
+
+        return rank;
     }
 
     private static string[] Names(DesignRank rank) => [.. rank.AliasedColumns.Select(column => column.DisplayName)];

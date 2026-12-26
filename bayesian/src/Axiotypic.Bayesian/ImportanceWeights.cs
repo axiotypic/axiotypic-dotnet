@@ -33,7 +33,7 @@ public sealed record UpdateDiagnostics(uint Update, int OriginalDraws, int Input
     public bool RefitRecommended => EarlierWeightFailure || !WeightCheck.Passed;
 }
 
-public abstract partial class ParameterDraws
+public closed partial class ParameterDraws
 {
     /// <summary>Gets the number of evidence updates since the original draws.</summary>
     public uint UpdateCount => this switch
@@ -130,6 +130,8 @@ public sealed partial class UpdatedPosterior : ParameterDraws
             EarlierWeightFailure = source switch
             {
                 ResampledPosterior { MoveDiagnostics: null } selected => selected.UpdateDiagnostics.RefitRecommended,
+                // Moves that never worked repair nothing, so the draws are still copies chosen by the failed weights.
+                ResampledPosterior { MoveDiagnostics.Tuning.Succeeded: false } stuck => stuck.UpdateDiagnostics.RefitRecommended,
                 ResampledPosterior moved => moved.UpdateDiagnostics.EarlierWeightFailure,
                 UpdatedPosterior previous => previous.UpdateDiagnostics.EarlierWeightFailure,
                 _ => false,

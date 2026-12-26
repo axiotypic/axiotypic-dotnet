@@ -137,6 +137,13 @@ public class CholeskyPivotedBlockTests
         AssertMatchesTheDocumentedMethod(matrix, order);
     }
 
+    [Fact]
+    public void ALargeMatrixIsUpdatedInMoreThanOneGroupOfColumns()
+    {
+        const int Order = 580;
+        AssertMatchesTheDocumentedMethod(CreateWholeNumbers(Order), Order);
+    }
+
     [Theory]
     [InlineData(-1074)]
     [InlineData(-1040)]

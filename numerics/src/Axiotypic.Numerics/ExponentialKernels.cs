@@ -19,8 +19,8 @@ namespace Axiotypic.Numerics;
 /// holds, except to calculate <see cref="Half"/> in <see cref="float"/>.
 /// </para>
 /// <para>
-/// .NET 11.0.1 has this fault, which https://github.com/dotnet/runtime/issues/139831 reports. Once the oldest runtime that
-/// the library supports gives an element the same bits whatever shares its vector, these kernels are no longer needed.
+/// .NET 11.0.1 has this fault, reported at https://github.com/dotnet/runtime/issues/139831. Once all supported runtimes
+/// give the same bits regardless of neighboring values, only the sigmoid overflow check will still be needed.
 /// </para>
 /// </remarks>
 internal static class ExponentialKernels
@@ -66,11 +66,25 @@ internal static class ExponentialKernels
             }
         }
 
+        if (typeof(T) == typeof(float))
+        {
+            // Round only the result to float. By the time exp(-x) overflows in double, the result
+            // already rounds to zero in float.
+            var values = SpanViews.As<T, float>(x);
+            var output = SpanViews.As<T, float>(destination)[..x.Length];
+            for (var i = 0; i < values.Length; i++)
+            {
+                output[i] = (float)(1 / (1 + Math.Exp(-values[i])));
+            }
+
+            return;
+        }
+
         TensorPrimitives.Sigmoid(x, destination);
     }
 
-    // MaxMagnitude keeps the sign of the value. It returns NaN if there is one, which is not ordinary.
-    private static bool AllOrdinary(ReadOnlySpan<double> x) => x.IsEmpty || IsOrdinary(TensorPrimitives.MaxMagnitude(x));
+    // MaxAbs returns NaN if there is one, which is not ordinary.
+    private static bool AllOrdinary(ReadOnlySpan<double> x) => VectorKernels.MaxAbs(x) <= OrdinaryExponent;
 
     private static bool IsOrdinary(double value) => Math.Abs(value) <= OrdinaryExponent;
 
@@ -108,7 +122,8 @@ internal static class ExponentialKernels
         TensorPrimitives.Sigmoid(destination, destination);
         for (var i = NextExtreme(x, 0); i < x.Length; i = NextExtreme(x, i + 1))
         {
-            destination[i] = 1 / (1 + Math.Exp(-x[i]));
+            // In the negative tail 1 + exp(x) rounds to one, and exp(-x) can overflow.
+            destination[i] = x[i] < 0 ? Math.Exp(x[i]) : 1 / (1 + Math.Exp(-x[i]));
         }
     }
 

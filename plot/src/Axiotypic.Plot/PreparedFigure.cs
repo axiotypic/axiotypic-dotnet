@@ -21,6 +21,14 @@ public sealed class PreparedFigure
         Panels = panels;
     }
 
+    /// <summary>Gets whether the figure has no data to draw.</summary>
+    /// <remarks>
+    /// A figure is empty when no layer has a row in which every value is present. It can have no layers, layers with no rows,
+    /// or only missing values. Limits that the caller gives an axis do not change this. A figure whose rows are all outside its
+    /// limits has data, so it is not empty.
+    /// </remarks>
+    public bool IsEmpty => Panels.All(panel => panel.Layers.All(layer => layer.Runs.IsEmpty));
+
     internal string? Title { get; }
 
     internal ImmutableArray<PreparedPanel> Panels { get; }

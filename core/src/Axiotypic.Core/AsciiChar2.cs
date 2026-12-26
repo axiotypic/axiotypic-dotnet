@@ -35,8 +35,7 @@ public readonly struct AsciiChar2
     /// <summary>Gets the number of bytes used by the UTF-8 serialized form of an <see cref="AsciiChar2"/>.</summary>
     public static int MaxSerializedByteLength => 2;
 
-    // internal for AsciiChar2Comparer
-    internal readonly InlineArray2<AsciiChar> _chars;
+    private readonly InlineArray2<AsciiChar> _chars;
 
     /// <summary>Initializes a new <see cref="AsciiChar2"/> from two ASCII characters.</summary>
     public AsciiChar2(AsciiChar c0, AsciiChar c1)
@@ -197,7 +196,8 @@ public readonly struct AsciiChar2
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(_chars[0], _chars[1]);
+        // One hash of both characters takes less time than a hash of each.
+        return HashCode.Combine((_chars[0].ToByte() << 8) | _chars[1].ToByte());
     }
 
     /// <inheritdoc/>

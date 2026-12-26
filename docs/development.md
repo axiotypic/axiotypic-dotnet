@@ -10,6 +10,7 @@ This page covers the layout of the repository, the checks that CI runs and the t
   src/<project>/
   test/<project>.Tests/
   benchmarks/<project>.Benchmarks/
+  samples/<project>/
   <family>.slnf
 ```
 
@@ -25,6 +26,8 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **Tests.** Projects named `*.Tests` are test projects. `Directory.Build.targets` sets them up with xUnit v3
   on Microsoft.Testing.Platform.
 - **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
+- **Samples.** Optional programs for readers to run and copy. A test project runs them, so CI does too. A
+  `samples/Directory.Build.props` keeps them out of the packages, as in [Bayesian](../bayesian/samples/Directory.Build.props).
 - **Versions and releases.** All families share one version and release together. See the
   [versioning policy](versioning.md).
 

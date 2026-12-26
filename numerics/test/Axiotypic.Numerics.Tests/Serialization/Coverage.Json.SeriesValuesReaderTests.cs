@@ -315,6 +315,8 @@ public class CoverageJsonSeriesValuesReaderTests
     [InlineData("{\"d\":\"int32\",\"v\":\"1\"}", "Expected start of array")]
     [InlineData("{\"d\":\"int32\",\"v\":null}", "Expected start of array")]
     [InlineData("{\"d\":\"int32\",\"v\":[1],\"x\":1}", "Unexpected property name: x")]
+    [InlineData("{\"d\":\"int32\",\"v\":[1],\"ord\":false}", "Unexpected property name: ord")]
+    [InlineData("{\"ord\":true,\"d\":\"int32\",\"v\":[1]}", "Unexpected property name: ord")]
     [InlineData("{\"D\":\"int32\",\"v\":[1]}", "Unexpected property name: D")]
     [InlineData("{\"name\":\"a\",\"d\":\"int32\",\"v\":[1]}", "Unexpected property name: name")]
     [InlineData("{}", "Series values must be specified")]

@@ -21,9 +21,9 @@ public static partial class Sequence
 
     /// <summary>Returns <c>exp(mean(log(x)))</c>, converted to <typeparamref name="TResult"/>.</summary>
     /// <remarks>
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
-    /// <see cref="double"/>. For IEEE 754 types, finite nonnegative inputs that include zero produce zero. A negative
-    /// input produces NaN, which propagates to the result.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/>. For IEEE 754 types, finite nonnegative inputs that include zero produce zero. A
+    /// negative input produces NaN, which propagates to the result.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static TResult GeometricMean<T, TResult>(IEnumerable<T> sequence)

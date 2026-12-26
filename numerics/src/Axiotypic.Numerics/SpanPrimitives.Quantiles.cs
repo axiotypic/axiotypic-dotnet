@@ -28,9 +28,9 @@ public static partial class SpanPrimitives
     /// <typeparamref name="TResult"/>. With the default method, a probability of 0.5 gives the median.
     /// </summary>
     /// <remarks>
-    /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. If a
-    /// value is missing, the result is NaN. A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/>
-    /// result is computed in <see cref="double"/> and converted.
+    /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. If a value
+    /// is missing, the result is NaN. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or
+    /// <see cref="Decimal32"/> result is computed in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1, or the method is
@@ -75,8 +75,8 @@ public static partial class SpanPrimitives
     /// <remarks>
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.
     /// The destination may overlap the input. If a value is missing, every cut point is NaN.
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/>
-    /// and converted.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentException">The destination is empty.</exception>
@@ -121,9 +121,9 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <remarks>
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>. The destination may overlap
-    /// the input but not the probabilities. If a value is missing, every result is NaN.
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/>
-    /// and converted.
+    /// the input or the probabilities. If a value is missing, every result is NaN.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="NumericsArgumentException">The destination and the probabilities differ in
@@ -151,7 +151,14 @@ public static partial class SpanPrimitives
             ValidateProbability(probability, nameof(probabilities));
         }
 
-        if (!destination.IsEmpty)
+        if (SpanViews.OverlapsAtOffset(probabilities, destination))
+        {
+            // A shifted write can change a probability still to be read. Selection needs them in ascending order.
+            using var copy = new PooledBuffer<double>(probabilities.Length);
+            probabilities.CopyTo(copy.Values);
+            WriteQuantiles(span, copy.Values, destination, method);
+        }
+        else if (!destination.IsEmpty)
         {
             WriteQuantiles(span, probabilities, destination, method);
         }
@@ -215,7 +222,9 @@ public static partial class SpanPrimitives
             // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
             var index = probabilities.IsEmpty
                 ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
-                : QuantileIndex(values.Length, probabilities[i], 1.0, method);
+                : method == QuantileMethod.Linear
+                    ? probabilities[i] * (values.Length - 1)
+                    : QuantileIndex(values.Length, probabilities[i], 1.0, method);
 
             if (!sort)
             {
@@ -333,8 +342,18 @@ public static partial class SpanPrimitives
     private static T InterpolateAt<T>(ReadOnlySpan<T> sorted, double index)
         where T : struct, IFloatingPointIeee754<T>
     {
-        var (lower, upper) = Neighbors(index, sorted.Length);
-        return Interpolate(sorted[lower], sorted[upper], index - Math.Floor(index));
+        if (index <= 0)
+        {
+            return sorted[0];
+        }
+
+        if (index >= sorted.Length - 1)
+        {
+            return sorted[^1];
+        }
+
+        var lower = (int)index;
+        return Interpolate(sorted[lower], sorted[lower + 1], index - lower);
     }
 
     private static T Interpolate<T>(T a, T b, double fraction)
@@ -357,9 +376,28 @@ public static partial class SpanPrimitives
             return MeanOfTwo(a, b);
         }
 
+        // Work from the nearer end. Above a half the subtraction is exact.
+        if (fraction > 0.5)
+        {
+            (a, b) = (b, a);
+            fraction = 1.0 - fraction;
+        }
+
         var w = T.CreateChecked(fraction);
         var diff = b - a;
-        return T.IsFinite(diff) ? a + (w * diff) : ((T.One - w) * a) + (w * b);
+        var halve = !T.IsFinite(diff);
+        if (halve)
+        {
+            var two = T.One + T.One;
+            a /= two;
+            b /= two;
+            diff = b - a;
+        }
+
+        // Near zero the rounding error in the difference can account for the entire result.
+        var error = FloatingPointSummation<T>.RoundingError(b, -a, diff);
+        var value = T.FusedMultiplyAdd(w, error, T.FusedMultiplyAdd(w, diff, a));
+        return halve ? value + value : value;
     }
 
     private static void ValidateProbability(double probability, string parameterName)

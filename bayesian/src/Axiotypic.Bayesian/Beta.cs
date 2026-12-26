@@ -41,16 +41,22 @@ public sealed class Beta : RealDistribution
     internal override Expr Mean => _alpha / (_alpha + _beta);
     internal override string InputName => "shape";
 
-    internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(LogitTerms(coordinates));
+    internal override Expr LogDensity(Expr coordinates, Expr values)
+    {
+        // One operation holds the density and the change of variables, because their large parts cancel.
+        var shapes = new Expr(Operation.Concat, checked(_alpha.Length + _beta.Length), _alpha, _beta);
+        return Functions.Sum(new Expr(Operation.BetaLogit, coordinates.Length, coordinates, shapes));
+    }
 
     internal override bool Contains(double value) => value is > 0 and < 1;
 
     internal override Expr ObservedTerms(Expr observed)
     {
-        // The density of x is that of its log odds divided by dx / du = x (1 - x).
+        // Each value, then the part of its log density that depends on neither shape. The log odds of a value would lose
+        // digits that the derivatives of large shapes need.
         var values = observed.Data!;
-        return LogitTerms(Expr.Constant(Array.ConvertAll(values, Logit)))
-            - Expr.Constant(Array.ConvertAll(values, x => Math.Log(x) + Math.Log(1 - x)));
+        return new Expr(Operation.BetaData, values.Length, _alpha, _beta,
+            data: [.. values, .. Array.ConvertAll(values, BetaKernels.ValueTerm)]);
     }
 
     // The density of large shapes needs a finite sum too.
@@ -59,17 +65,4 @@ public sealed class Beta : RealDistribution
 
     internal override double Draw(ReadOnlySpan<double> inputs, IRandomSource rng) =>
         rng.NextBetaLogit(inputs[0], inputs[1]);
-
-    // One operation holds the density and the change of variables, because their large parts cancel.
-    private Expr LogitTerms(Expr logits)
-    {
-        var shapes = new Expr(Operation.Concat, checked(_alpha.Length + _beta.Length), _alpha, _beta);
-        return new Expr(Operation.BetaLogit, logits.Length, logits, shapes);
-    }
-
-    // Near 1/2 the two logarithms cancel. There, 2 x - 1 is exact and the odds are 1 + (2 x - 1) / (1 - x). Near 0 the
-    // rounding of 1 - x is far smaller than that of ln x.
-    private static double Logit(double x) => x is >= 0.25 and <= 0.75
-        ? CompiledModel.LogOnePlus(((2 * x) - 1) / (1 - x))
-        : Math.Log(x) - Math.Log(1 - x);
 }

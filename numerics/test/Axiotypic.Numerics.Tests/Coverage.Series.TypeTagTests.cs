@@ -130,6 +130,18 @@ public sealed class SeriesTypeTagCoverageTests
     }
 
     [Fact]
+    public void ANullTypeOrLabel_IsReportedUnderItsOwnName()
+    {
+        Type type = null!;
+        string label = null!;
+
+        Assert.Equal("type", Assert.Throws<ArgumentNullException>(() => Series.GetDataType(type)).ParamName);
+        Assert.Equal("type", Assert.Throws<ArgumentNullException>(() => Series.TryGetDataType(type, out _)).ParamName);
+        Assert.Equal("type", Assert.Throws<ArgumentNullException>(() => Series.IsNumericType(type)).ParamName);
+        Assert.Equal("label", Assert.Throws<ArgumentNullException>(() => Series.GetDataType(label)).ParamName);
+    }
+
+    [Fact]
     public void UndefinedTagsAndLabels_AreRejected()
     {
         _ = Assert.Throws<ArgumentException>(() => Series.GetType(UndefinedTag));

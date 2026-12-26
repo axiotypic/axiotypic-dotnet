@@ -13,12 +13,24 @@ namespace Axiotypic.Numerics;
 /// tail count and the denominator. Ties count in both tails. A two-sided test doubles the smaller
 /// tail probability, capped at one. A nonfinite statistic gives a NaN p-value without skipping draws.
 /// <para>
-/// Statistics within 100 machine epsilons of the observed one, relative to its size, count as ties. Rounding can
-/// exceed that when the statistic is a small difference of large values. The test then misses ties, and the p-value
-/// is too small. Round the statistic in the callback, or test integers, such as tenths instead of decimals.
+/// Differences up to about 2e-14 times the absolute observed statistic count as ties. Unless both statistics are
+/// whole numbers, so do differences up to 1e-10 times the smaller of that absolute value and the range of all the
+/// statistics. This allows for the rounding of decimals such as 1000.2. The test stores each difference that needs
+/// the final range to decide the tie.
+/// </para>
+/// <para>
+/// The test can still miss ties if the observed statistic is zero apart from rounding, and the p-value is then too
+/// small. Round the statistic in the callback, or test integers, such as tenths instead of decimals. The same can
+/// happen for a difference of very large numbers, such as 6.022e23, because a <see cref="double"/> of that size is
+/// always a whole number. Use a larger unit for them.
+/// </para>
+/// <para>
+/// If both samples of an association have an extreme outlier, most pairings differ only slightly. The test can then
+/// count different statistics as ties, and the p-value is too large. Test integers with a statistic that is a whole
+/// number below about 4e13, such as the sum of products.
 /// </para>
 /// </remarks>
-public static class PermutationTest
+public static partial class PermutationTest
 {
     /// <summary>Tests whether observations are exchangeable between two independent samples.</summary>
     /// <remarks>
@@ -30,6 +42,8 @@ public static class PermutationTest
     /// <exception cref="ArgumentOutOfRangeException">
     /// The iteration count is not positive or the alternative is unknown.
     /// </exception>
+    /// <exception cref="OverflowException">The two samples together have more than <see cref="int.MaxValue"/>
+    /// observations.</exception>
     public static PermutationTestResult TwoSample<T>(
         ReadOnlySpan<T> x,
         ReadOnlySpan<T> y,
@@ -47,7 +61,7 @@ public static class PermutationTest
         var first = pooled[..x.Length];
         var second = pooled[x.Length..];
 
-        var exact = CanEnumeratePartitions(length, Math.Min(x.Length, y.Length), iterations);
+        var exact = PartitionCount(length, Math.Min(x.Length, y.Length), iterations).HasValue;
         if (exact)
         {
             // Select positions for the first group, leaving the complement for the second.
@@ -219,7 +233,7 @@ public static class PermutationTest
         var counts = new TailCounts(statistic(x, y));
         using var buffer = new PooledBuffer<T>(y.Length);
         var shuffled = buffer.Values;
-        var exact = CanEnumeratePairings(y.Length, iterations);
+        var exact = PairingCount(y.Length, iterations).HasValue;
         if (exact)
         {
             using var indices = new PooledBuffer<int>(y.Length);
@@ -291,6 +305,14 @@ public static class PermutationTest
     {
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentNullException.ThrowIfNull(rng);
+        Validate(x, y, statistic, iterations, alternative, paired);
+    }
+
+    private static void Validate<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic, int iterations,
+        AlternativeHypothesis alternative, bool paired)
+    {
+        ArgumentNullException.ThrowIfNull(statistic);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(iterations);
         StudentTInference.Validate(alternative);
         EmptySequenceException.ThrowIfEmpty(x);
@@ -301,7 +323,8 @@ public static class PermutationTest
         }
     }
 
-    private static bool CanEnumeratePairings(int length, int iterations)
+    // The number of pairings, or null if it exceeds the budget.
+    private static int? PairingCount(int length, int iterations)
     {
         // Divide the budget before multiplying so the factorial never overflows.
         var count = 1;
@@ -309,13 +332,13 @@ public static class PermutationTest
         {
             if (count > iterations / i)
             {
-                return false;
+                return null;
             }
 
             count *= i;
         }
 
-        return true;
+        return count;
     }
 
     private static bool NextPairing(Span<int> order)
@@ -341,7 +364,8 @@ public static class PermutationTest
         return false;
     }
 
-    private static bool CanEnumeratePartitions(int length, int smaller, int iterations)
+    // The number of partitions, or null if it exceeds the budget.
+    private static int? PartitionCount(int length, int smaller, int iterations)
     {
         // C(length, k) increases up to the smaller group size. Stop as soon as it exceeds
         // the budget, so even the intermediate product fits in a long.
@@ -351,11 +375,11 @@ public static class PermutationTest
             partitions = partitions * (length - k + 1) / k;
             if (partitions > iterations)
             {
-                return false;
+                return null;
             }
         }
 
-        return true;
+        return (int)partitions;
     }
 
     private static bool NextPartition(Span<int> positions, int length)
@@ -380,8 +404,15 @@ public static class PermutationTest
 
     private struct TailCounts(double observed)
     {
-        // Allow 100 machine epsilons relative to the observation for rounding in re-ordered sums.
-        private readonly double _tolerance = (100.0 / (1L << 52)) * Math.Abs(observed);
+        private const double Allowance = 1e-10;
+
+        // Rounding in re-ordered sums, relative to the observation. This much always counts as a tie, as in SciPy.
+        private readonly double _rounding = (100.0 / (1L << 52)) * Math.Abs(observed);
+
+        // Differences that are a tie only if the range is large enough, which is not known until the end.
+        private List<double>? _undecided;
+        private double _lowest;
+        private double _highest;
         private bool _invalid = !double.IsFinite(observed);
         private int _less;
         private int _greater;
@@ -391,19 +422,66 @@ public static class PermutationTest
         {
             _total++;
             _invalid |= !double.IsFinite(value);
-            if (value <= observed + _tolerance)
+            if (_invalid)
+            {
+                return;
+            }
+
+            var difference = value - observed;
+            _lowest = Math.Min(_lowest, difference);
+            _highest = Math.Max(_highest, difference);
+            var tied = value >= observed - _rounding && value <= observed + _rounding;
+
+            // Keep distinct whole numbers outside the narrower rounding allowance separate.
+            if (!tied && Math.Abs(difference) <= Allowance * Math.Abs(observed)
+                && !(double.IsInteger(observed) && double.IsInteger(value)))
+            {
+                (_undecided ??= []).Add(difference);
+            }
+            else
+            {
+                Count(difference, tied);
+            }
+        }
+
+        private void Count(double difference, bool tied)
+        {
+            if (tied || difference < 0)
             {
                 _less++;
             }
 
-            if (value >= observed - _tolerance)
+            if (tied || difference > 0)
             {
                 _greater++;
             }
         }
 
-        public readonly PermutationTestResult Result(bool exact, AlternativeHypothesis alternative)
+        public void Add(in TailCounts other)
         {
+            _total += other._total;
+            _invalid |= other._invalid;
+            _less += other._less;
+            _greater += other._greater;
+            _lowest = Math.Min(_lowest, other._lowest);
+            _highest = Math.Max(_highest, other._highest);
+            if (other._undecided is { } undecided)
+            {
+                (_undecided ??= []).AddRange(undecided);
+            }
+        }
+
+        public PermutationTestResult Result(bool exact, AlternativeHypothesis alternative)
+        {
+            // Decimals such as 1000.2 have a rounding error that a small difference of large values keeps. The range
+            // limits the allowance for a statistic that is large itself, such as a sum of products. Two of those can
+            // differ by less than 1e-10 of their size and not be equal.
+            var tolerance = Allowance * (_highest - _lowest);
+            foreach (var difference in _undecided ?? [])
+            {
+                Count(difference, Math.Abs(difference) <= tolerance);
+            }
+
             var adjustment = exact ? 0.0 : 1.0;
             var less = (_less + adjustment) / (_total + adjustment);
             var greater = (_greater + adjustment) / (_total + adjustment);

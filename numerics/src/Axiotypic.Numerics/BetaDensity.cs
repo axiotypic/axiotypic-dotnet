@@ -4,8 +4,9 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// The log density of a beta distribution on the log odds scale, the log probability of a beta-binomial count, and
-/// the derivatives of both. The caller checks that each shape is positive and that their sum is finite.
+/// The log density of a beta distribution, at the log odds or at the value itself, the log probability of a
+/// beta-binomial count, and the derivatives of all three. The caller checks that each shape is positive and that their
+/// sum is finite.
 /// </summary>
 /// <remarks>
 /// Differences of log gamma values lose digits when a shape or a count is large. These forms extend Loader (2000),
@@ -22,7 +23,7 @@ internal static class BetaDensity
     private const double SmallestSafe = 1e-290;
     private const double LargestSafe = 1e290;
 
-    /// <summary>Gets the part of either log density that depends on the shapes alone.</summary>
+    /// <summary>Gets the part of each log density that depends on the shapes alone.</summary>
     public static double ShapeTerm(double alpha, double beta)
     {
         return GammaFunctions.LogGammaRemainder(alpha + beta)
@@ -60,6 +61,47 @@ internal static class BetaDensity
         return (-excess,
             LogitRatio(logit, alpha, total, excess) + (remainders.Alpha - remainders.Total) + (beta / total / alpha),
             LogitRatio(-logit, beta, total, -excess) + (remainders.Beta - remainders.Total) + (alpha / total / beta));
+    }
+
+    /// <summary>Gets the part of the log density of a value that depends on the value alone.</summary>
+    public static double ValueTerm(double value)
+    {
+        return -(Math.Log(value) + Math.Log(1.0 - value));
+    }
+
+    /// <summary>Gets the log density of a value that has a beta distribution.</summary>
+    /// <remarks>
+    /// Near the mean of a distribution with large shapes, the derivatives depend on a difference that is far smaller
+    /// than the rounding error of the log odds. This takes that difference from the value itself.
+    /// </remarks>
+    /// <param name="value">The value, which is more than 0 and less than 1.</param>
+    /// <param name="alpha">The first shape.</param>
+    /// <param name="beta">The second shape.</param>
+    /// <param name="valueTerm">The <see cref="ValueTerm"/>.</param>
+    /// <param name="shapeTerm">The <see cref="ShapeTerm"/>.</param>
+    public static double LogAtValue(double value, double alpha, double beta, double valueTerm, double shapeTerm)
+    {
+        var total = alpha + beta;
+        var excess = ValueExcess(value, alpha, beta);
+        return shapeTerm
+            - Misfit(alpha, excess, ValueRatio(value, alpha, total, excess))
+            - Misfit(beta, -excess, ValueRatio(1.0 - value, beta, total, -excess))
+            + valueTerm;
+    }
+
+    /// <summary>Gets the derivatives of <see cref="LogAtValue"/> with respect to each shape.</summary>
+    /// <param name="value">The value, which is more than 0 and less than 1.</param>
+    /// <param name="alpha">The first shape.</param>
+    /// <param name="beta">The second shape.</param>
+    /// <param name="remainders">The <see cref="DigammaRemainders"/> of the shapes.</param>
+    public static (double Alpha, double Beta) ValueGradient(
+        double value, double alpha, double beta, (double Alpha, double Beta, double Total) remainders)
+    {
+        var total = alpha + beta;
+        var excess = ValueExcess(value, alpha, beta);
+        return (
+            ValueRatio(value, alpha, total, excess) + (remainders.Alpha - remainders.Total) + (beta / total / alpha),
+            ValueRatio(1.0 - value, beta, total, -excess) + (remainders.Beta - remainders.Total) + (alpha / total / beta));
     }
 
     /// <summary>Gets <see cref="GammaFunctions.DigammaRemainder"/> for each shape and for their sum.</summary>
@@ -173,6 +215,25 @@ internal static class BetaDensity
         var expected = total * Probability(logit);
         return (logit < SmallestLogit || expected < SmallestSafe) && Math.Abs(excess / shape) > 0.5
             ? LogProbability(logit) + Math.Log(total) - Math.Log(shape)
+            : LogRatio(shape, excess, expected);
+    }
+
+    /// <summary>Gets <c>β x - α (1 - x)</c>, the expected first shape less the first shape, for a value x.</summary>
+    private static double ValueExcess(double value, double alpha, double beta)
+    {
+        // This is (α + β) x - α, which needs no 1 - x. The product and the subtraction round once, together. The last term
+        // adds back what the sum of the shapes lost, by Knuth's method.
+        var total = alpha + beta;
+        var added = total - alpha;
+        var lost = (alpha - (total - added)) + (beta - added);
+        return Math.FusedMultiplyAdd(total, value, -alpha) + (lost * value);
+    }
+
+    private static double ValueRatio(double value, double shape, double total, double excess)
+    {
+        var expected = total * value;
+        return expected < SmallestSafe && Math.Abs(excess / shape) > 0.5
+            ? Math.Log(value) + Math.Log(total) - Math.Log(shape)
             : LogRatio(shape, excess, expected);
     }
 

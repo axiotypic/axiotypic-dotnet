@@ -106,9 +106,9 @@ public sealed class ImportedRun
     /// <remarks>
     /// <para>
     /// NetMC does this when the weights are too uneven. Each chain selects from its own draws, so R-hat can compare the
-    /// chains if there are several, and a high value warns that they disagree. Draws from
-    /// <see cref="UpdateModel.ResampleAndMove"/> have no R-hat, because that selection runs across all chains. Neither has
-    /// an effective sample size.
+    /// chains if there are several, and a high value warns that they disagree.
+    /// <see cref="UpdateModel.ResampleAndMove"/> keeps the chains apart in the same way. Such draws have no effective
+    /// sample size.
     /// </para>
     /// <para>
     /// The file has no other record of the moves. It does not say which draws descend from the same one, so the weight
@@ -132,7 +132,7 @@ public sealed class ImportedRun
     internal int SourceDraws(int draws) => MoveCount > 0 ? draws : Draws;
 }
 
-public abstract partial class ParameterDraws
+public closed partial class ParameterDraws
 {
     /// <summary>Gets the history of the draws before their import, or null if this library made them.</summary>
     /// <remarks>Updates and selections keep it, and so does a saved file.</remarks>

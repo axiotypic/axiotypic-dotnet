@@ -31,8 +31,8 @@ public static partial class SpanPrimitives
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
-    /// The mean of the middle two is computed in <see cref="double"/> for a <see cref="double"/>,
-    /// <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or without NA.
+    /// The mean of the middle two is computed in <see cref="double"/> for a <see cref="double"/>, <see cref="float"/>,
+    /// <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="Decimal32"/> result, with or without NA.
     /// </remarks>
     /// <exception cref="OverflowException">A middle value is outside the range of <typeparamref name="TResult"/>,
     /// or a value is missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
@@ -121,7 +121,7 @@ public static partial class SpanPrimitives
             MedianMethod.LargerOfMiddleTwo => TResult.CreateChecked(span[mid]),
 
             // A value can be outside a narrow type that the mean fits, and rounding it first would round twice.
-            _ when NumericsNumberHelper.IsComputedInDouble<TResult>() => TResult.CreateChecked(
+            _ when NumericsNumberHelper.IsStatisticComputedInDouble<TResult>() => TResult.CreateChecked(
                 MeanOfTwo(double.CreateChecked(span[mid - 1]), double.CreateChecked(span[mid]))),
             _ => MeanOfTwo(TResult.CreateChecked(span[mid - 1]), TResult.CreateChecked(span[mid])),
         };
@@ -156,11 +156,13 @@ public static partial class SpanPrimitives
             return qa + qb + ((ra + rb) / two);
         }
 
-        if (typeof(TResult) == typeof(decimal)
-            && Math.Abs((decimal)(object)a) > decimal.MaxValue - Math.Abs((decimal)(object)b))
+        // In base ten, a sum that gains a digit can round, and half of it can then lie outside the two values. A sum of
+        // decimals can also throw. The difference between values of the same sign always fits, and adding half of it
+        // stays between them.
+        if ((typeof(TResult) == typeof(decimal) || NumericsNumberHelper.IsDecimalFloatingPoint<TResult>())
+            && TResult.IsFinite(a)
+            && TResult.IsFinite(b))
         {
-            // Decimal addition can throw before we can inspect the result. Here both
-            // values have the same sign, so their difference fits.
             return a + ((b - a) / two);
         }
 

@@ -95,7 +95,7 @@ public sealed class StudentTDistribution : ContinuousDistribution
     /// Gets the distance from zero that a value is within, with <paramref name="probability"/>. Near the center this
     /// probability keeps the digits that a tail close to a half loses. The square of t has an F distribution.
     /// </summary>
-    private double GetCentralQuantile(double probability)
+    internal double GetCentralQuantile(double probability)
     {
         var square = _square ??= new FDistribution(1.0, DegreesOfFreedom);
         return Math.Sqrt(square.Quantile(probability));

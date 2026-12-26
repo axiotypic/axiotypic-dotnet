@@ -15,71 +15,104 @@ namespace Axiotypic.Numerics.Regression;
 // V unchanged has zero curvature exactly, and the degrees of freedom do not depend on the
 // choice of coordinates at an optimum. Finite differences of the profile score amplify its
 // rounding error, which grows with the ratio of the group variance to the residual variance.
-internal sealed class SatterthwaiteInference
+internal static class SatterthwaiteInference
 {
-    private readonly int _rank;
-    private readonly Curvature _curvature;
-
     // The factor U with U'U = X'V^-1 X at s = 1, the products Q'E_i Q of its orthonormal basis, the scale
     // of each component, the scaled information and the change of each component in a Newton step.
-    private sealed record Curvature(double[] Root, double[][] Products, double[] Scales,
-        CholeskyFactorization Information, double[] Change);
+    private sealed record Curvature(double[] Root, double[][] Products, double[] Scales, double[] Information,
+        double[] Change);
 
-    internal SatterthwaiteInference(MixedModelFit fit)
+    internal static string Describe(SmallSampleProblem problem) => problem switch
+    {
+        SmallSampleProblem.Singular => "Satterthwaite inference requires an interior covariance estimate.",
+        SmallSampleProblem.NotInterior => "The fit is not close enough to an interior maximum of the likelihood. " +
+            "Refit with a smaller tolerance, or remove a group term whose variance is near zero.",
+        SmallSampleProblem.Indefinite => "The observed information is not positive definite.",
+        SmallSampleProblem.OutOfRange => "Could not evaluate the Gaussian likelihood at the optimum.",
+        SmallSampleProblem.LostDigits => RegressionFit.LostDigits,
+        // An identified model also gives this too far from the maximum.
+        _ => "The variance parameters are not locally identifiable at the fitted estimates. Remove a redundant group term, " +
+            "or refit with a smaller tolerance.",
+    };
+
+    internal static SmallSampleOutcome<SatterthwaiteSummary> Evaluate(MixedModelFit fit)
     {
         if (fit.IsSingular)
         {
-            throw new InvalidOperationException("Satterthwaite inference requires an interior covariance estimate.");
+            return new(SmallSampleProblem.Singular);
         }
 
-        _rank = fit.Rank;
+        if (fit.LosesDigits())
+        {
+            return new(SmallSampleProblem.LostDigits);
+        }
+
         var design = new MixedDesign(fit.Specification, fit.Factorization);
         design.Update(fit.Factors);
         try
         {
-            _curvature = Evaluate(fit, design);
+            if (Evaluate(fit, design) is not { } curvature)
+            {
+                return new(SmallSampleProblem.Unidentified);
+            }
 
             // The optimizer bounds the gradient for the factor itself. The relative error that this leaves
             // in a variance grows with the factor, and the observed information is sensitive to it. Move
             // to the stationary point when the error could matter. Stop once rounding keeps the steps
             // from shrinking.
             var factors = fit.Factors.ToArray();
-            var length = Length(_curvature);
+            var length = Length(curvature);
             for (var iteration = 0; iteration < 30 && length > 1e-6; iteration++)
             {
-                factors = design.MoveFactors(factors, _curvature.Change);
+                factors = design.MoveFactors(factors, curvature.Change);
                 design.Update(factors);
-                var next = Evaluate(fit, design);
+                if (Evaluate(fit, design) is not { } next)
+                {
+                    return new(SmallSampleProblem.Unidentified);
+                }
+
                 var remaining = Length(next);
                 if (!(remaining < length))
                 {
                     break;
                 }
 
-                (_curvature, length) = (next, remaining);
+                (curvature, length) = (next, remaining);
             }
 
             // Rounding leaves much shorter steps. A long one means that a variance is still falling
             // toward zero, where these moments do not apply, or that the steps did not converge.
-            if (!(length <= 0.01))
-            {
-                throw new InvalidOperationException("The fit is not close enough to an interior maximum of the likelihood. " +
-                    "Refit with a smaller tolerance, or remove a group term whose variance is near zero.");
-            }
+            return length <= 0.01 ? new(Summarize(curvature, fit.Rank)) : new(SmallSampleProblem.NotInterior);
         }
-        catch (NumericsArgumentException error)
+        catch (Exception error) when (error is NumericsArgumentException or InvalidOperationException)
         {
-            throw new InvalidOperationException("The observed information is not positive definite.", error);
+            return new(SmallSampleProblem.Indefinite, error);
         }
         catch (OverflowException error)
         {
-            throw new InvalidOperationException("Could not evaluate the Gaussian likelihood at the optimum.", error);
+            return new(SmallSampleProblem.OutOfRange, error);
         }
 
         static double Length(Curvature curvature) => Math.Abs(TensorPrimitives.MaxMagnitude<double>(curvature.Change.AsSpan()[..^1]));
     }
 
-    private static Curvature Evaluate(MixedModelFit fit, MixedDesign design)
+    // Keep only what the tests read. The products also hold a row and a column for the residual.
+    private static SatterthwaiteSummary Summarize(Curvature curvature, int p)
+    {
+        var products = new double[checked(curvature.Products.Length * p * p)];
+        for (var k = 0; k < curvature.Products.Length; k++)
+        {
+            for (var i = 0; i < p; i++)
+            {
+                curvature.Products[k].AsSpan(i * (p + 1), p).CopyTo(products.AsSpan((k * p + i) * p));
+            }
+        }
+
+        return new(p, curvature.Root, products, curvature.Scales, curvature.Information);
+    }
+
+    // Returns null if the variance parameters cannot be told apart.
+    private static Curvature? Evaluate(MixedModelFit fit, MixedDesign design)
     {
         var restricted = fit.Method == MixedModelMethod.RestrictedMaximumLikelihood;
         var p = fit.Rank;
@@ -149,7 +182,7 @@ internal sealed class SatterthwaiteInference
                     scales[j] = Math.Sqrt(0.5 * determinant);
                     if (!(scales[j] > 0))
                     {
-                        throw Unidentified();
+                        return null;
                     }
 
                     cancellation = Math.Max(cancellation, overlap / determinant);
@@ -178,13 +211,16 @@ internal sealed class SatterthwaiteInference
         // variance leaves tr(A E_j A E_j) as a small difference of larger traces. Allow for the rounding
         // error that each adds to a direction with no curvature.
         var tolerance = Math.Max(1e-10, 64 * (Math.BitIncrement(1.0) - 1) * Math.Max(system.DiagonalInflation(), cancellation));
-        var factor = Factor(information, scales, tolerance);
+        if (Factor(information, scales, tolerance) is not { } factor)
+        {
+            return null;
+        }
 
         TensorPrimitives.Divide<double>(gradient, scales, gradient);
         var change = factor.Solve(gradient);
         TensorPrimitives.Divide<double>(change, scales, change);
         TensorPrimitives.Negate<double>(change, change);
-        return new(root, products, scales, factor, change);
+        return new(root, products, scales, information, change);
     }
 
     // Each column b of [X, e], for the marginal residual e, gives a stacked vector of K^-1 L'Z'b and
@@ -243,11 +279,7 @@ internal sealed class SatterthwaiteInference
         return (columns, root);
     }
 
-    // The information of an identified model is also indefinite too far from the maximum.
-    private static InvalidOperationException Unidentified() => new("The variance parameters are not locally identifiable at " +
-        "the fitted estimates. Remove a redundant group term, or refit with a smaller tolerance.");
-
-    private static CholeskyFactorization Factor(double[] information, double[] scales, double tolerance)
+    private static CholeskyFactorization? Factor(double[] information, double[] scales, double tolerance)
     {
         var n = scales.Length;
         for (var i = 0; i < n; i++)
@@ -262,7 +294,7 @@ internal sealed class SatterthwaiteInference
         var spectrum = SymmetricEigenDecomposition.ComputeEigenvalues(matrix);
         if (!(spectrum[0] > tolerance * spectrum[^1]))
         {
-            throw Unidentified();
+            return null;
         }
 
         return CholeskyFactorization.Create(matrix);
@@ -305,75 +337,5 @@ internal sealed class SatterthwaiteInference
         }
 
         return sum;
-    }
-
-    internal double DegreesOfFreedom(ReadOnlySpan<double> weights, double variance)
-    {
-        if (!(variance > 0) || !double.IsFinite(variance))
-        {
-            throw new ArgumentException("Supply a contrast with finite positive variance.", nameof(weights));
-        }
-
-        var (root, products, scales, information, _) = _curvature;
-
-        // Solve U'q = weights. The contrast variance is s² q'q, and its derivative along
-        // component k is s² q'B_k q. Its relative derivative along V is one.
-        var q = new double[_rank];
-        for (var i = 0; i < _rank; i++)
-        {
-            var sum = weights[i];
-            for (var j = 0; j < i; j++)
-            {
-                sum -= root[j * _rank + i] * q[j];
-            }
-
-            q[i] = sum / root[i * _rank + i];
-        }
-
-        TensorPrimitives.Divide<double>(q, TensorPrimitives.Norm<double>(q), q);
-        var gradient = new double[scales.Length];
-        gradient[^1] = 1;
-        for (var k = 0; k < products.Length; k++)
-        {
-            for (var i = 0; i < _rank; i++)
-            {
-                gradient[k] += q[i] * TensorPrimitives.Dot<double>(q, products[k].AsSpan(i * (_rank + 1), _rank));
-            }
-        }
-
-        TensorPrimitives.Divide<double>(gradient, scales, gradient);
-        var relativeVariance = TensorPrimitives.Dot<double>(gradient, information.Solve(gradient));
-        if (!(relativeVariance > 0) || !double.IsFinite(relativeVariance))
-        {
-            throw new InvalidOperationException("The contrast variance uncertainty is not estimable.");
-        }
-
-        return 2 / relativeVariance;
-    }
-
-    internal static double JointDegreesOfFreedom(ReadOnlySpan<double> degrees)
-    {
-        // Match the expected sum of squared t statistics. Preserve the common df even
-        // when its second moment does not exist. For mixed components follow lmerTest.
-        var min = TensorPrimitives.Min(degrees);
-        // The fitted variance components can separate equal degrees by several
-        // parts per million. Below two the fallback is discontinuous.
-        if (TensorPrimitives.Max(degrees) - min <= 1e-4 * min)
-        {
-            return TensorPrimitives.Sum(degrees) / degrees.Length;
-        }
-
-        if (min <= 2)
-        {
-            return 2;
-        }
-
-        var sum = 0.0;
-        foreach (var df in degrees)
-        {
-            sum += 1 / (df - 2);
-        }
-
-        return 2 + degrees.Length / sum;
     }
 }

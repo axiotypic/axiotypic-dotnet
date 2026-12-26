@@ -38,7 +38,8 @@ cancellation.
 
 For `n` rows and `p` varying groups, the fit splits the representative columns and
 the targets into significands and exponents. They occupy rented buffers of 10 bytes
-per value. Computing exact products adds O(np²) work.
+per value. Computing exact products adds O(np²) work. If `FitOptions.MaxDegreeOfParallelism` is above 1, the workers
+share these products once `n × p²` reaches 131,072. The rest of the fit, including QR, runs on one thread.
 A model with unrefined slopes retains O(p²) sums and products for predictions
 that need higher precision. It caches the refined coefficients and releases
 the products once every block is solved exactly. This benchmark does not
@@ -130,6 +131,11 @@ or lose digits near the smallest double. Exact arithmetic would allocate memory 
 milliseconds, so any allocation here shows that a case has started to use it. CrossAndMultiply also
 multiplies each row by a vector of weights. A sum evaluates a second exponential for each distant
 pair, to keep the digits that its terms would lose separately.
+
+A squared exponential alone measures the distances to several rows at once, with one row in each lane
+of a vector. A sum still takes one pair at a time. The figures below, and those for the Gaussian
+process above, do not include that gain. It is small for one feature, where the exponentials take
+most of the time, and grows with the number of features.
 
 These figures are indicative only. They come from a shared virtual machine (four cores of an Intel
 Xeon at 2.1 GHz, Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurement

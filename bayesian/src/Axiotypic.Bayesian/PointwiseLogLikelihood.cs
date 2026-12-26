@@ -16,7 +16,7 @@ public enum LikelihoodKind
 }
 
 internal sealed record ObservedFactor(string Name, string Distribution, LikelihoodKind Kind, Expr Terms, double[] Data,
-    int[]? Trials, Expr? ProcessMean = null);
+    int[]? Trials, Expr? ProcessMean = null, RealDistribution? Likelihood = null);
 
 public sealed partial class Model
 {

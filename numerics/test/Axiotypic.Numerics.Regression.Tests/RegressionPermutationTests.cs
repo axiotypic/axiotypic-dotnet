@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using Axiotypic.Modeling;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -47,6 +47,53 @@ public sealed class RegressionPermutationTests
             Assert.Equal(expected, test.Extreme);
             Assert.Equal(expected / 720.0, test.PValue);
         }
+    }
+
+    // The counts are those of |n sum(xy) - sum(x) sum(y)| in whole tenths, over all 720 orders. A double holds 2020.1
+    // or 10,000.1 with a rounding error, so orders that tie in tenths do not tie exactly in the test.
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(2020, 0)]
+    [InlineData(10_000, 0)]
+    [InlineData(0, 10_000)]
+    [InlineData(2020, 10_000)]
+    public void DecimalsFarFromZeroKeepTheirTies(int predictorOrigin, int responseOrigin)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var x = Decimals(predictorOrigin, [1, 2, 3, 4, 5, 6]);
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
+
+        Check(Response.Gaussian(Decimals(responseOrigin, [50, 20, 30, 0, 0, 10])), Link.Identity, 56);
+        Check(Response.Gaussian(Decimals(responseOrigin, [31, 32, 18, 11, 1, 10])), Link.Identity, 20);
+        Check(Response.Bernoulli([1, 0, 0, 0, 0, 0]), Link.Logit, 240);
+        Check(Response.Poisson([0, 1, 1, 6, 6, 1]), Link.Log, 240);
+
+        void Check(Response response, Link link, int expected)
+        {
+            var spec = new RegressionSpec(design, response, link);
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+            var test = RegressionPermutationTest.Compare(small, spec, 720, 17, cancellationToken: token);
+            Assert.True(test.IsExact);
+            Assert.Equal(expected, test.Extreme);
+        }
+
+        static double[] Decimals(int origin, int[] tenths) =>
+            Array.ConvertAll(tenths, value => (double)(origin + (value / 10m)));
+    }
+
+    [Fact]
+    public void OutliersInThePredictorAndTheCountsDoNotTieDifferentOrders()
+    {
+        // The score statistic increases with the size of the sum of (x - mean of x) y. The outliers dominate it, so many
+        // orders give nearly the same value. In whole numbers, 40 orders reach the observed sum.
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("x", [5000.2, 0.5, 0.7, 0.4, 0.3, 0.5]).Build();
+        var spec = new RegressionSpec(design, Response.Poisson([50_003, 4, 5, 5, 4, 7]), Link.Log);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var test = RegressionPermutationTest.Compare(small, spec, 720, 17, cancellationToken: token);
+        Assert.True(test.IsExact);
+        Assert.Equal(40, test.Extreme);
     }
 
     [Fact]
@@ -161,7 +208,7 @@ public sealed class RegressionPermutationTests
         Assert.Equal(199, a.Permutations);
         Assert.Equal(0, a.Failed);
         Assert.InRange(a.Extreme, 1, 198);
-        Assert.Equal(a.Statistics.Count(s => s >= a.Statistic - 1e-12 * Math.Max(1, a.Statistic)), a.Extreme);
+        Assert.Equal(a.Statistics.Count(s => s >= a.Statistic - 1e-10 * Math.Max(1, a.Statistic)), a.Extreme);
         Assert.Equal((a.Extreme + 1.0) / 200, a.PValue);
         Assert.Equal(a.Statistics.ToArray(), b.Statistics.ToArray());
         Assert.Throws<ArgumentException>(() => RegressionPermutationTest.Compare(small, spec, 10, 1, [0], cancellationToken: token));
@@ -173,5 +220,57 @@ public sealed class RegressionPermutationTests
             RegressionPermutationTest.Compare(small, spec, 0, 1, cancellationToken: token));
         Assert.Throws<OperationCanceledException>(() =>
             RegressionPermutationTest.Compare(small, spec, 10, 1, cancellationToken: new CancellationToken(true)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void APermutationThatOverflowsDoesNotChangeTheOthers(int maxDegreeOfParallelism)
+    {
+        var token = TestContext.Current.CancellationToken;
+        // The first response alone gives the coefficient of z, which overflows when a swap puts 1e300 there.
+        var design = new DesignMatrixBuilder().Continuous("x", [0d, 0, 1, 1]).Continuous("z", [1e-10, 0, 0, 0]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([0, 1e300, 1, 2]), Link.Identity);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z"))).GetFitOrThrow();
+        var test = RegressionPermutationTest.Compare(small, spec, 4, 17, [0, 0, 1, 1],
+            maxDegreeOfParallelism: maxDegreeOfParallelism, cancellationToken: token);
+        Assert.True(test.IsExact);
+        Assert.Equal([0, double.NaN, 0, double.NaN], test.Statistics.Select(value => Math.Round(value, 12)));
+    }
+
+    [Fact]
+    public void CancellationStopsATestThatIsRunning()
+    {
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("x", Enumerable.Range(0, 200).Select(i => (double)i).ToArray()).Build();
+        var spec = new RegressionSpec(design, Response.Poisson(Enumerable.Range(0, 200).Select(i => i % 7).ToArray()), Link.Log);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        source.CancelAfter(TimeSpan.FromMilliseconds(20));
+        // Without cancellation this takes many seconds.
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            RegressionPermutationTest.Compare(small, spec, 5_000_000, 1, cancellationToken: source.Token));
+        Assert.Equal(source.Token, error.CancellationToken);
+    }
+
+    [Fact]
+    public void AllocationForEachPermutationDoesNotGrowWithTheRows()
+    {
+        // A new index array for each permutation would add 1,120 bytes to the difference.
+        Assert.InRange(PerPermutation(300) - PerPermutation(20), -16, 16);
+
+        static double PerPermutation(int n)
+        {
+            var design = new DesignMatrixBuilder().Intercept()
+                .Continuous("x", Enumerable.Range(0, n).Select(i => (double)i / n).ToArray()).Build();
+            var spec = new RegressionSpec(design, Response.Poisson(Enumerable.Range(0, n).Select(i => i % 7).ToArray()), Link.Log);
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+            var few = AllocationCounter.Allocated(() => Compare(100));
+            var many = AllocationCounter.Allocated(() => Compare(300));
+            return (many - few) / 200.0;
+
+            RegressionPermutationTest Compare(int permutations) => RegressionPermutationTest.Compare(small, spec,
+                permutations, 1, maxDegreeOfParallelism: 1, cancellationToken: TestContext.Current.CancellationToken);
+        }
     }
 }

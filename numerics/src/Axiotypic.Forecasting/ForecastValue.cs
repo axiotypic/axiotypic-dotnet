@@ -45,15 +45,16 @@ public abstract class ForecastValue
                 nameof(standardError), standardError, "The standard error must be zero or more, and finite.");
         }
 
-        return new StudentTForecastValue(point, new Scaled(standardError, 0).Normalize(), degreesOfFreedom);
+        return new StudentTForecastValue(
+            point, new Scaled(standardError, 0).Normalize(), new StudentTQuantile(degreesOfFreedom));
     }
 
     /// <summary>
     /// Creates a Student t forecast whose standard error can be too large or too small for a <see cref="double"/>. The
-    /// value beside its power of two must be of ordinary size.
+    /// value beside its power of two must be of ordinary size. The values of one forecast can share a quantile.
     /// </summary>
-    internal static ForecastValue FromStudentT(double point, Scaled standardError, double degreesOfFreedom)
-        => new StudentTForecastValue(point, standardError, degreesOfFreedom);
+    internal static ForecastValue FromStudentT(double point, Scaled standardError, StudentTQuantile quantile)
+        => new StudentTForecastValue(point, standardError, quantile);
 
     /// <summary>Gets a range that should hold the outcome with a given probability.</summary>
     /// <param name="level">The probability, such as 0.9 for a range that should hold 90 of 100 outcomes. It must be
@@ -86,32 +87,17 @@ public abstract class ForecastValue
         protected override (double Lower, double Upper) GetIntervalCore(double level) => (double.NaN, double.NaN);
     }
 
-    private sealed class StudentTForecastValue : ForecastValue
+    private sealed class StudentTForecastValue(double point, Scaled standardError, StudentTQuantile central)
+        : ForecastValue(point)
     {
-        private readonly Scaled _standardError;
-        private readonly double _degreesOfFreedom;
-        private readonly ContinuousDistribution _distribution;
-
-        public StudentTForecastValue(double point, Scaled standardError, double degreesOfFreedom)
-            : base(point)
-        {
-            _standardError = standardError;
-            _degreesOfFreedom = degreesOfFreedom;
-            _distribution = double.IsPositiveInfinity(degreesOfFreedom)
-                ? NormalDistribution.Standard
-                : new StudentTDistribution(degreesOfFreedom);
-        }
-
         protected override (double Lower, double Upper) GetIntervalCore(double level)
         {
-            if (_standardError.Value == 0.0)
+            if (standardError.Value == 0.0)
             {
                 return (Point, Point);
             }
 
-            // The distance from the point to each end is quantile * factor * 2^exponent.
-            var quantile = GetCentralQuantile(level, out var factor);
-            factor *= _standardError.Value;
+            var (quantile, exponent) = central.Get(level);
 
             return double.IsInfinity(quantile)
                 ? (double.NegativeInfinity, double.PositiveInfinity)
@@ -122,38 +108,10 @@ public abstract class ForecastValue
             {
                 var end = new ExactProductSum();
                 end.AddProduct(Point, 1.0);
-                end.AddProduct(signed, factor, _standardError.Exponent);
+                end.AddProduct(signed, standardError.Value, exponent + standardError.Exponent);
 
                 return end.GetSum();
             }
-        }
-
-        /// <summary>
-        /// Gets the distance from zero that holds a value of the distribution with probability <paramref name="level"/>.
-        /// It is the result times <paramref name="factor"/>.
-        /// </summary>
-        private double GetCentralQuantile(double level, out double factor)
-        {
-            factor = 1.0;
-            if (level >= 0.5)
-            {
-                // 1 - level is exact here.
-                return _distribution.UpperQuantile(0.5 * (1.0 - level));
-            }
-
-            // 1 - level loses the digits of a small level. The square of t has an F distribution, and the square of a
-            // normal value a chi-squared distribution.
-            if (level >= 1e-10)
-            {
-                return Math.Sqrt(double.IsPositiveInfinity(_degreesOfFreedom)
-                    ? new ChiSquaredDistribution(1.0).Quantile(level)
-                    : new FDistribution(1.0, _degreesOfFreedom).Quantile(level));
-            }
-
-            // The density is flat this close to zero, and the square could be too small for a double.
-            factor = 0.5 / _distribution.Density(0.0);
-
-            return level;
         }
     }
 }

@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Bayesian;
 
-public abstract partial class ParameterDraws
+public closed partial class ParameterDraws
 {
     /// <summary>Evaluates an approximate curve at new inputs for every joint draw, without the model.</summary>
     /// <param name="name">The name that declared the curve. The draws must hold name.coefficients.</param>

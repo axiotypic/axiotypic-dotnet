@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <!-- CA2007: xUnit limits how many tests run at once through the synchronization context, so a test keeps it. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The tests start these as programs, so build them but do not reference them. TestProgram can hang on request. -->
+    <StagedProgram Include="../../samples/*/*.*proj" />
+    <StagedProgram Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
+    <ProjectReference Include="@(StagedProgram)" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <Compile Include="../../../commandline/test/Axiotypic.Processes.Tests/TestProgram.cs" Link="TestProgram.cs" />
+    <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Puts each program, with everything it needs to run, in programs/<name> below the tests. The tests then find it
+       wherever the build writes its output. -->
+  <Target Name="StagePrograms" AfterTargets="Build">
+    <MSBuild Projects="@(StagedProgram)" Targets="Publish" BuildInParallel="true"
+             Properties="NoBuild=true;PublishDir=$(TargetDir)programs/%(StagedProgram.Filename)/" />
+  </Target>
+</Project>

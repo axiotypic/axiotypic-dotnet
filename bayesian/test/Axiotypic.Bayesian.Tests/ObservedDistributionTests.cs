@@ -281,6 +281,135 @@ public sealed class ObservedDistributionTests
 
     [Theory]
     [MemberData(nameof(Names))]
+    public void AnInputThatIsNotPositiveRejectsAFitAndStopsAnUpdate(string name)
+    {
+        var token = TestContext.Current.CancellationToken;
+        foreach (var factor in new[] { -1, 0 })
+        {
+            var model = new Model();
+            model.Observe("y", Create(name, factor * model.Parameter("input", new LogNormal(0, 1))), s_observed);
+            var gradient = new double[1];
+            Assert.Equal(double.NegativeInfinity, model.Compile().Evaluate([0.2], gradient));
+            Assert.True(double.IsNaN(gradient[0]));
+
+            var source = new Model();
+            source.Parameter("input", new LogNormal(0, 1));
+            var batch = source.SamplePrior(5, 3, token).BeginUpdate();
+            batch.Observe("y", Create(name, factor * batch.Retain("input")), s_observed);
+            Assert.Throws<ArithmeticException>(() => batch.Update(cancellationToken: token));
+        }
+    }
+
+    [Theory]
+    [InlineData("Normal", 0.5, 0)]
+    [InlineData("HalfNormal", 1e-18, 0.98)]
+    [InlineData("LogNormal", 0.5, 0)]
+    [InlineData("Beta", 0.5, 0)]
+    public void AnInputThatRoundsToZeroInSomeDrawsStopsAnUpdate(string name, double observed, double share)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("p", new Beta(0.05, 0.05));
+        var prior = model.SamplePrior(200, 42, token);
+        var values = prior["p"].Draws();
+        var first = Array.IndexOf(values, 1);
+        Assert.True(first > 0);
+
+        // The logarithm of 1 - p keeps its digits, so only the input itself shows that it rounded to zero.
+        var error = Assert.Throws<ArithmeticException>(() => Update(prior, p => 1 - p));
+        Assert.Equal($"Invalid {(name == "Beta" ? "shape" : "scale")} for 'y' at chain 0, draw {first}, row 0.", error.Message);
+
+        // The form that the README recommends keeps those draws, which can have most of the weight.
+        Assert.InRange(RoundedShare(Update(prior, p => Functions.Exp(Functions.Log(1 - p)))), share, 1);
+
+        // A draw that an earlier batch ruled out has no weight to lose.
+        var possible = prior.Reweight(draw => draw["p"] == 1 ? double.NegativeInfinity : 0, smooth: false, token);
+        Assert.Equal(0, RoundedShare(Update(possible, p => 1 - p)));
+
+        double RoundedShare(UpdatedPosterior updated)
+        {
+            var weights = updated.Weights();
+            return weights.Where((_, i) => values[i] == 1).Sum() / weights.Sum();
+        }
+
+        UpdatedPosterior Update(ParameterDraws source, Func<Expr, Expr> input)
+        {
+            var batch = source.BeginUpdate();
+            batch.Observe("y", Create(name, input(batch.Retain("p"))), [observed]);
+            return batch.Update(smooth: false, cancellationToken: token);
+        }
+    }
+
+    [Fact]
+    public void AnInputThatOverflowsInSomeDrawsStopsAnUpdate()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("u", new Normal(0, 1000));
+        var prior = model.SamplePrior(50, 3, token);
+        foreach (var create in new Func<Expr, RealDistribution>[]
+            { u => new Normal(Functions.Exp(u), 1), u => new HalfNormal(1 + Functions.Exp(u)) })
+        {
+            var batch = prior.BeginUpdate();
+            batch.Observe("y", create(batch.Retain("u")), [0.5]);
+            var error = Assert.Throws<ArithmeticException>(() => batch.Update(smooth: false, cancellationToken: token));
+            Assert.StartsWith("Invalid 'y' at chain 0, draw ", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(48)]
+    [InlineData(50)]
+    [InlineData(300)]
+    public void AConcentratedBetaKeepsItsGradientAtTheMean(int exponent)
+    {
+        // The value is the mean, so what is left of the derivative is (1 / 6 - 1 / 8) / a for the shape 3 a.
+        var a = Math.ScaleB(1, exponent);
+        Assert.Equal(0.125, Derivative(t => new Beta(a, 3 * a * t), 0.25), 1e-15);
+        Assert.Equal(0.125, Derivative(t => new Beta(3 * a * t, a), 0.75), 1e-15);
+
+        static double Derivative(Func<Expr, Beta> create, double observed)
+        {
+            var model = new Model();
+            model.Observe("y", create(model.Parameter("t")), [observed]);
+            var gradient = new double[1];
+            Assert.True(double.IsFinite(model.Compile().Evaluate([1], gradient)));
+            return gradient[0];
+        }
+    }
+
+    [Fact]
+    public void ADensityThatFitsDoesNotOverflow()
+    {
+        // The square of 1.5e154 does not fit in a double, but half of it does.
+        foreach (var (create, observed) in new (Func<Expr, RealDistribution>, double)[]
+        {
+            (s => new Normal(3e154, s), 0),
+            (s => new HalfNormal(s), 3e154),
+            (s => new LogNormal(3e154, s), 1),
+        })
+        {
+            var model = new Model();
+            model.Observe("y", create(model.Parameter("s")), [observed]);
+            var gradient = new double[1];
+            Assert.Equal(-1.125e308, model.Compile().Evaluate([2], gradient), 1e294);
+            Assert.Equal(1.125e308, gradient[0], 1e294);
+        }
+    }
+
+    [Fact]
+    public void AMeanThatFitsDoesNotOverflow()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("unused", new Normal(0, 1));
+        // The square of σ does not fit in a double, but half of it does, and it cancels μ.
+        model.Outcome("y", new LogNormal(-Math.ScaleB(1, 1023), Math.ScaleB(1, 512)), 1);
+        Assert.Equal([1], model.Predict(model.SamplePrior(1, 6, token), token)["y"].Draws());
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
     public void AnInputCanAddUpLogarithmsWithAnImpossibleTerm(string name)
     {
         var token = TestContext.Current.CancellationToken;

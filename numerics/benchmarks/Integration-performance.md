@@ -18,8 +18,8 @@ orders 16 and 8. The adaptive rule uses absolute and relative tolerances of 1e-1
 | Gauss–Legendre, sine | 16 | — | 149.3 ns | 9.48 ns | 0 B |
 | Paired Gauss–Legendre, sine | 24 | 4.89e-15 | 143.9 ns | 6.41 ns | 0 B |
 | Gauss–Kronrod, sine | 15 | 2.22e-14 | 2,097.5 ns | 42.49 ns | 0 B |
-| Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 3,804.4 ns | 91.36 ns | 1,688 B |
-| Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 63,155.5 ns | 1,051.67 ns | 1,688 B |
+| Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 3,804.4 ns | 91.36 ns | 1,712 B |
+| Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 63,155.5 ns | 1,051.67 ns | 1,712 B |
 
 Evaluation counts and estimates come from separate calls to the same benchmark
 methods. The actual absolute errors for the composite rules on sine were about

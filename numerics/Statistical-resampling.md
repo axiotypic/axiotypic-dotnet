@@ -46,6 +46,9 @@ var bound = Bootstrap.ConfidenceInterval(
     alternative: AlternativeHypothesis.Greater);
 ```
 
+For BCa, a replicate ties with the observed statistic only if the two are exactly equal. Rounding can break such ties, so
+a change of units can move the limits. The move is usually much smaller than the change from another seed.
+
 BCa requires at least two observations and a statistic defined on samples one element shorter.
 Constant or nonfinite jackknife estimates, an extreme rank of zero or one, or a singular
 adjustment give NaN limits. The bootstrap standard error is still available. For a constant statistic the
@@ -116,14 +119,37 @@ test evaluates all 16, and the association test evaluates all 24. The result rep
 `IsExact`, `Permutations`, the observed `Statistic`, the `Alternative` and the `PValue`.
 
 Each one-sided p-value counts statistics at least as extreme in that direction. Ties count in
-both tails, allowing a relative tolerance of 100 times the gap from 1 to the next larger double.
-The randomized test adds one to both the count and the denominator to include the observed
+both tails. The randomized test adds one to both the count and the denominator to include the observed
 assignment. The default two-sided p-value is twice the smaller tail probability, capped at one.
 
-The tolerance is relative to the observed statistic, as in SciPy. If the statistic is a small
-difference of large values, rounding can exceed it. The test then misses ties, and the p-value
-is too small. Round the statistic in the callback to digits that the error does not reach, or test
-integers. For values recorded to one decimal place, test tenths.
+Two assignments can have the same statistic on paper, and slightly different ones after rounding,
+because a `double` cannot hold a value such as 1000.2 exactly. As in SciPy, a difference of up to
+about 2e-14 times the absolute observed statistic always counts as a tie. Unless both statistics are
+whole numbers, the test also counts differences up to 1e-10 times the smaller of that absolute value
+and the range of all the statistics, including the observed one. The range matters for a statistic
+that is large itself, such as a sum of products.
+
+For decimals, SciPy can miss ties and give a smaller p-value. The wider allowance suits values up to about
+100,000 times their smallest step, such as 10,000.1. Four cases need care:
+
+- For larger values, the test can miss ties, and the p-value is then too small.
+- The same can happen if the observed statistic is zero on paper.
+- It can also happen for a difference of very large numbers, such as 6.022e23. A `double` above about
+  4.5e15 is always a whole number, even after rounding. The wider allowance does not apply between two
+  whole numbers.
+- If both samples of an association have an outlier more than about 10,000 times the smallest step,
+  most pairings differ only slightly. The test can count different statistics as ties, and the
+  p-value is then too large. For example, let both samples be 0, 1, 2, 3, 4 and 10,000,000, and test
+  for a positive correlation. Only one of the 720 pairings, the observed one, has a correlation that
+  high. The test counts all 120 pairings that keep the outliers together, so the p-value is 1/6
+  instead of 1/720. If the other values are further apart, the test counts fewer pairings.
+
+To avoid the first two, test integers. For values recorded to one decimal place, test tenths. For the
+third, use a larger unit, so that the numbers are smaller. To avoid the last, test integers with a
+statistic that is a whole number below about 4e13. The test does not count different whole numbers of
+that size as ties. For example, use the sum of products of the integers, which orders the pairings as
+their Pearson correlation does. If the sum is larger, subtract the observed sum in the callback, in
+integer arithmetic.
 
 ```csharp
 int[] first = [10002, 10005, 10007, 10004, 10003, 10005]; // Tenths: 1000.2, 1000.5, ...
@@ -131,8 +157,68 @@ int[] second = [10003, 10004, 10005, 10005, 10004, 10007];
 var tenths = PermutationTest.TwoSample(first, second,
     (a, b) => SpanPrimitives.Mean<int, double>(a) - SpanPrimitives.Mean<int, double>(b),
     iterations: 924, rng: rng, alternative: AlternativeHypothesis.Greater);
-// The exact p-value is 0.7132. The same decimals as doubles, without rounding, give 0.5866.
+// The p-value is 0.7132. The same decimals as doubles also give 0.7132 here, and 0.5866 in SciPy.
 ```
+
+## Use several processor cores
+
+To share the work among threads, pass a seed and a number of workers in place of a generator. This suits a statistic
+that takes a while to compute, or a large sample.
+
+```csharp
+double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
+var interval = Bootstrap.ConfidenceInterval(
+    sample, x => SpanPrimitives.Median(x), iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1);
+// Estimate 3, standard error about 4.1588, limits 1 and 17.
+
+double[] x = [4, 9, 1, 5];
+double[] y = [2, 2, 1, 3];
+static double Difference(ReadOnlySpan<double> a, ReadOnlySpan<double> b) =>
+    SpanPrimitives.Mean(a) - SpanPrimitives.Mean(b);
+var test = PermutationTest.TwoSample(
+    x, y, Difference, iterations: 49, seed: 292, maxDegreeOfParallelism: -1);
+// The p-value is 0.44, from 49 draws.
+```
+
+In F#, give the element type of the statistic.
+
+```fsharp
+open System
+open Axiotypic.Numerics
+
+let sample = [| 3.0; 1.0; -5.0; 3.0; 12.0; 2.0; 9.0; 17.0; 39.0 |]
+
+let interval =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> SpanPrimitives.Median<float> x),
+        iterations = 1_999,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1
+    )
+```
+
+`Bootstrap.Mean`, `Replicates` and `ConfidenceInterval`, and all three permutation tests, have this form.
+
+An F# function that passes on both a generator and a level must state the type of one of them, for example
+`(rng: IRandomSource)`, or name the argument, as in `level = level`. Otherwise F# cannot choose between the two forms of
+`ConfidenceInterval`, and reports error FS0041.
+
+- **Workers.** `maxDegreeOfParallelism` is the most workers at once, or −1 for no limit. One worker stays on the calling
+  thread. The number of workers never changes a result, so choose it for speed.
+- **The statistic must be safe to call from several threads at the same time.** It must not change anything that the
+  calls share, such as a counter or a buffer outside the function.
+- **The draws differ from those of a generator with the same seed**, because each replicate has a stream of its own.
+  Replicate `i` draws from `PhiloxStreams.Create(seed, RandomStreamOperation.NumericsBootstrap, job: i)`, and
+  permutation `i` from the same call with `NumericsPermutation`. Use that generator to replay one replicate.
+- **An exact permutation test makes no draws**, so it gives the result of the form that takes a generator. The workers
+  share its assignments too, and the delete-one estimates of BCa.
+- **Exceptions.** If the statistic throws, you get the exception from the lowest-numbered replicate that failed.
+  Other workers may already have started later replicates. Cancellation gives an `OperationCanceledException`
+  unless a call to the statistic throws.
+
+For a cheap statistic of a small sample, a generator can be faster than one worker, because each replicate has to set up
+its stream. The [measurements](benchmarks/Statistical-resampling-performance.md#several-workers) show where workers help.
 
 ## Inputs and reproducibility
 
@@ -156,21 +242,24 @@ uses one 32-bit word per pair, swapping on a zero low bit. A randomized associat
 shuffles a fresh copy of the second sample. Jackknife estimates are deterministic.
 Use a separate child stream per independent run for parallel simulations, for example
 `new Philox(seed: 292, stream: 37)`. A child index of zero differs from the root stream.
+The [forms that take a seed](#use-several-processor-cores) do this for each replicate.
 
 ## Choosing a budget
 
-For `B` bootstrap replicates of `n` observations, an interval uses space proportional to
-`B + n`. It takes `B` evaluations of the statistic in addition to the original estimate,
+For `B` bootstrap replicates of `n` observations, an interval stores `B` results in total and one
+sample of size `n` per worker. It takes `B` evaluations of the statistic in addition to the original estimate,
 then sorts the `B` replicate values. BCa adds up to `n` jackknife evaluations. A statistic
 such as the mean that scans the whole sample makes the delete-one jackknife quadratic in
-`n`. Each subsequent omission changes just one element of the scratch sample.
+`n`. With a generator, each subsequent omission changes one element of the scratch sample.
+With a seed, workers copy the retained observations for each omission.
 
-Permutation tests keep running tail counts, so scratch space grows with the sample sizes
-alone. Exact enumeration can be expensive even for small samples. For example, two groups
+Permutation tests keep running tail counts and sample buffers per worker. They also store one
+difference per possible tie that depends on the final range, up to one per assignment.
+Exact enumeration can be expensive even for small samples. For example, two groups
 of 15 have 155,117,520 possible assignments. A randomized test with 9,999 draws limits the
 work and has a minimum one-sided p-value of 0.0001.
 
-The interval calculation sorts a pooled buffer in place. It measures each quantile
+The interval calculation sorts its own buffer in place. It measures each quantile
 from the nearer end of the distribution so a small tail probability stays available.
 If interpolation or reflection nearly cancels, the calculation uses integer arithmetic
 before rounding the result to a double. Jackknife bias also uses integer storage for
@@ -185,7 +274,8 @@ permutation tests and NumPy for delete-one estimates. It cross-checks the full b
 and permutation distributions with separate NumPy draws or exhaustive enumeration.
 The .NET tests compare 108 confidence intervals, 84 permutation tests, six jackknife
 datasets and 12 sets of bootstrap replicates, including the next 32-bit word after each
-randomized call. The fixtures cover PCG64-DXSM and Philox root and child streams.
+randomized call. The fixtures cover PCG64-DXSM and Philox root and child streams. For the forms that
+take a seed, NumPy draws two bootstraps and three permutation tests with a child stream per replicate.
 To regenerate the values, run from `numerics/test/Axiotypic.Numerics.Tests/ReferenceValues`.
 
 ```shell

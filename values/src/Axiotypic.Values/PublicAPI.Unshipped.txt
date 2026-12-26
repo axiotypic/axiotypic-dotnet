@@ -1,1 +1,2 @@
 #nullable enable
+static Axiotypic.Values.ValueParser.TryParseString<TValue, T>(string? s, System.IFormatProvider? provider, out TValue result) -> bool

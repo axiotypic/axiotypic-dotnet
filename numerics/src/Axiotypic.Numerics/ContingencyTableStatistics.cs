@@ -270,13 +270,14 @@ public static partial class ContingencyTableStatistics
     /// <summary>
     /// Holds the counts and their totals as whole numbers of one unit, so that products and differences are exact.
     /// </summary>
-    private sealed class ExactCounts
+    internal sealed class ExactCounts
     {
         private readonly BigInteger[] _cells;
 
-        private ExactCounts(BigInteger[] cells, int rows, int columns)
+        private ExactCounts(BigInteger[] cells, BigInteger perOne, int rows, int columns)
         {
             _cells = cells;
+            PerOne = perOne;
             Rows = new BigInteger[rows];
             Columns = new BigInteger[columns];
 
@@ -295,6 +296,9 @@ public static partial class ContingencyTableStatistics
         public BigInteger[] Columns { get; }
 
         public BigInteger Total { get; }
+
+        /// <summary>Gets the number of units in one observation.</summary>
+        public BigInteger PerOne { get; }
 
         public BigInteger this[int row, int column] => _cells[(row * Columns.Length) + column];
 
@@ -335,20 +339,21 @@ public static partial class ContingencyTableStatistics
 
             if (ExactUnits<T>.IsExact)
             {
-                return new ExactCounts(Count<T>(values), rows, columns);
+                return Create(values, rows, columns);
             }
 
             // Only a double can read the caller's own type and a few others.
             var doubles = Array.ConvertAll(values, NumericsNumberHelper.ConvertInputChecked<T, double>);
             return Array.TrueForAll(doubles, double.IsFinite)
-                ? new ExactCounts(Count<double>(doubles), rows, columns)
+                ? Create(doubles, rows, columns)
                 : null;
         }
 
-        private static BigInteger[] Count<T>(T[] values)
+        private static ExactCounts Create<T>(T[] values, int rows, int columns)
             where T : struct, INumberBase<T>
         {
-            return Array.ConvertAll(values, new ExactUnits<T>(values).Count);
+            var units = new ExactUnits<T>(values);
+            return new ExactCounts(Array.ConvertAll(values, units.Count), units.PerOne, rows, columns);
         }
     }
 }

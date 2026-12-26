@@ -263,6 +263,33 @@ public sealed class SignalTests
         Assert.Equal([7, 8, 9], result);
     }
 
+    [Theory]
+    [InlineData(0, 2, "x")]
+    [InlineData(2, 0, "y")]
+    [InlineData(0, 0, "x")]
+    public void AnEmptyOperandIsNamedAsTheCallerNamesIt(int n, int m, string name)
+    {
+        var x = new double[n];
+        var y = new double[m];
+        var result = new double[4];
+        Assert.Throws<ArgumentOutOfRangeException>(name, () => Signal.Convolve(x, y));
+        Assert.Throws<ArgumentOutOfRangeException>(name, () => Signal.Convolve(x, y, result));
+        Assert.Throws<ArgumentOutOfRangeException>(name, () => Signal.Correlate(x, y));
+        Assert.Throws<ArgumentOutOfRangeException>(name, () => Signal.Correlate(x, y, result));
+        Assert.Throws<ArgumentOutOfRangeException>(name + "Length", () => Signal.CorrelationLags(n, m));
+    }
+
+    [Fact]
+    public void AnEmptySignalIsNamedAsTheCallerNamesIt()
+    {
+        var result = new double[1];
+        Assert.Throws<ArgumentOutOfRangeException>("x", () => Signal.Autocovariance([]));
+        Assert.Throws<ArgumentOutOfRangeException>("x", () => Signal.Autocovariance([], result));
+        Assert.Throws<ArgumentOutOfRangeException>("x", () => Signal.Autocorrelation([]));
+        Assert.Throws<ArgumentOutOfRangeException>("x", () => Signal.Autocorrelation([], result));
+        Assert.Throws<ArgumentOutOfRangeException>("maxLag", () => Signal.Autocovariance([1, 2], 2));
+    }
+
     private static void Check(ReadOnlySpan<double> expected, ReadOnlySpan<double> actual, double tolerance = 2e-13)
     {
         Assert.Equal(expected.Length, actual.Length);

@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="AssemblyTests.fs" />
     <Compile Include="ColumnTests.fs" />
+    <Compile Include="MissingDataTests.fs" />
     <Compile Include="CompositionTests.fs" />
     <Compile Include="PreparationTests.fs" />
     <Compile Include="LayoutTests.fs" />

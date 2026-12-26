@@ -287,6 +287,7 @@ public sealed class ExactStatisticsTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void Statistics_OfNarrowTypes_AreRoundedOnce()
     {
         for (var seed = 0; seed < Samples; seed++)
@@ -295,18 +296,26 @@ public sealed class ExactStatisticsTests
             var halves = Array.ConvertAll(ordinary, v => (Half)(v * 600));
             var bfloats = Array.ConvertAll(ordinary, v => (BFloat16)(v * 1e36));
             var floats = Array.ConvertAll(ordinary, v => (float)(v * 1e36));
+            var decimals = Array.ConvertAll(ordinary, v => (Decimal32)(v * 1e90));
 
             AssertNarrow(halves, $"Half {seed}");
             AssertNarrow(bfloats, $"BFloat16 {seed}");
             AssertNarrow(floats, $"float {seed}");
+
+            // The mean can lie exactly between two decimals, which a double cannot tell. Without the power of ten, the
+            // values have few enough digits for an exact sum.
+            var scale = Decimal32.Parse("1E90", CultureInfo.InvariantCulture);
+            var mean = (Decimal32)(decimals.Sum(v => (decimal)(v / scale)) / decimals.Length) * scale;
+            AssertNarrow(decimals, $"Decimal32 {seed}", mean);
         }
     }
 
     /// <summary>
     /// Checks that each result is the <see cref="double"/> one rounded to the narrow type, and that the
-    /// <see cref="double"/> one is as close to the exact answer as for any other sample.
+    /// <see cref="double"/> one is as close to the exact answer as for any other sample. A mean that is given replaces
+    /// the <see cref="double"/> one.
     /// </summary>
-    private static void AssertNarrow<T>(T[] values, string name)
+    private static void AssertNarrow<T>(T[] values, string name, T? mean = null)
         where T : struct, IFloatingPointIeee754<T>
     {
         static ExactFraction Convert(T value)
@@ -321,8 +330,9 @@ public sealed class ExactStatisticsTests
         var narrow = SpanPrimitives.Describe(span);
         var wide = SpanPrimitives.Describe<T, double>(span);
 
-        AssertRounded(wide.Mean, narrow.Mean);
-        AssertRounded(wide.Mean, SpanPrimitives.Mean(span));
+        var expectedMean = mean ?? T.CreateChecked(wide.Mean);
+        Assert.Equal(expectedMean, narrow.Mean);
+        Assert.Equal(expectedMean, SpanPrimitives.Mean(span));
         AssertRounded(wide.StandardDeviation, narrow.StandardDeviation);
         AssertRounded(wide.StandardDeviation, SpanPrimitives.StandardDeviation(span));
         AssertRounded(SpanPrimitives.Variance<T, double>(span), SpanPrimitives.Variance(span));

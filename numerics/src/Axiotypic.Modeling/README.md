@@ -5,9 +5,8 @@ prediction data with the original column order, centers, scales and category rul
 Poisson responses, fixed offsets and contrasts are available.
 
 You can [save a schema](#save-and-load-a-schema) and load it in a later run. Regression can also
-[save a Gaussian, logistic or Poisson fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#save-and-load-a-fit),
-which includes its schema. A mixed-effects fit cannot be saved yet. To use one in a later run, keep the training data
-and fit the model again.
+[save a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#save-and-load-a-fit),
+which includes its schema and groups.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -208,8 +207,9 @@ nothing. `Load` throws `FormatException` for a file that is damaged, cut short, 
 Each message starts with a fixed word, such as `UnsupportedComparer`, `UnknownVersion` or `Truncated`.
 
 **Limits.** Both methods take a `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. By default a design can have
-100,000 columns and the readable part of a file can have 16 MiB. A program that loads files from other people can lower
-them. The checksum finds accidental damage. It does not show who wrote a file.
+100,000 columns and the readable part of a file can have 16 MiB. The time to load a regression fit grows with the cube of
+its columns, so a program that loads files from other people should lower `MaxColumns` or `MaxFileBytes`. The checksum
+finds accidental damage. It does not show who wrote a file.
 
 [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md)
 describes the layout. The [saved schema tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/SavedSchemaTests.cs)

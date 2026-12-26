@@ -171,6 +171,7 @@ words:
   - fixef
   - fontconfig
   - frequentist
+  - Frobenius
   - frombuffer
   - Fstat
   - ftol

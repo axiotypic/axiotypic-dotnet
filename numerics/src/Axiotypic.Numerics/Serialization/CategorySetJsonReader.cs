@@ -12,105 +12,13 @@ namespace Axiotypic.Numerics.Serialization;
 /// </summary>
 public static class CategorySetJsonReader
 {
-    /// <summary>Reads a category set from <paramref name="reader"/>; throws <see cref="JsonException"/> when values are missing or invalid.</summary>
+    /// <summary>Reads a category set from its type tag, values and optional length and order flag.</summary>
+    /// <remarks>The tag must precede the values. The length and order flag may follow them.</remarks>
+    /// <exception cref="JsonException">The set is incomplete or invalid, or an ordered set contains a missing value.</exception>
     public static ICategorySet? Read(ref Utf8JsonReader reader)
     {
-        if (reader.TokenType != JsonTokenType.StartObject)
-        {
-            throw new JsonException("Expected start of object");
-        }
-
-        string? dataType = null;
-        var length = -1;
-        SeriesJsonCodec? codec = null;
-        Series? values = null;
-        var ordered = false;
-        var seenDataType = false;
-        var seenLength = false;
-        var seenValues = false;
-        var seenOrdered = false;
-
-        while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
-        {
-            if (property == NumericsPropertyNames.DataType)
-            {
-                if (seenDataType)
-                {
-                    throw new JsonException("Category set data type must be specified only once.");
-                }
-
-                seenDataType = true;
-
-                dataType = SeriesValuesJsonReader.ReadDataType(ref reader);
-            }
-            else if (property == NumericsPropertyNames.Length)
-            {
-                if (seenLength)
-                {
-                    throw new JsonException("Category set length must be specified only once.");
-                }
-
-                seenLength = true;
-
-                length = SeriesValuesJsonReader.ReadLength(ref reader);
-
-                if (values is not null && values.Length != length)
-                {
-                    throw new JsonException("Declared length does not match the number of category set values");
-                }
-            }
-            else if (property == NumericsPropertyNames.Ordered)
-            {
-                if (seenOrdered)
-                {
-                    throw new JsonException("Whether a category set is ordered must be specified only once.");
-                }
-
-                seenOrdered = true;
-
-                if (!SeriesValuesJsonReader.ReadSkippingComments(ref reader)
-                    || reader.TokenType is not (JsonTokenType.True or JsonTokenType.False))
-                {
-                    throw new JsonException("Whether a category set is ordered must be true or false");
-                }
-
-                ordered = reader.GetBoolean();
-            }
-            else if (property == NumericsPropertyNames.Values)
-            {
-                if (seenValues)
-                {
-                    throw new JsonException("Category set values must be specified only once.");
-                }
-
-                seenValues = true;
-
-                if (dataType is null)
-                {
-                    throw new JsonException("Cannot read category set without data type");
-                }
-
-                codec = SeriesJsonCodec.Get(dataType);
-
-                if (!SeriesValuesJsonReader.ReadSkippingComments(ref reader) || reader.TokenType != JsonTokenType.StartArray)
-                {
-                    throw new JsonException("Expected start of array");
-                }
-
-                values = codec.ReadValues(ref reader, length, SeriesJsonFormat.Default);
-            }
-            else
-            {
-                throw new JsonException($"Unexpected property name: {property}");
-            }
-        }
-
-        if (codec is null || values is null)
-        {
-            throw new JsonException("Cannot read category set");
-        }
-
-        // The order flag may follow the values, so the set is built last.
+        var (codec, values, ordered) = SeriesValuesJsonReader.ReadTaggedValues(
+            ref reader, SeriesJsonFormat.Default, categorySet: true);
         return codec.CreateCategorySet(values, ordered);
     }
 
