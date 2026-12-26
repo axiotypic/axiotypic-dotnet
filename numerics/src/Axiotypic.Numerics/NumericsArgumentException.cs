@@ -97,20 +97,32 @@ public class NumericsArgumentException : ArgumentException
         }
 
         int? length = null;
-
         foreach (var series in collection)
         {
-            ArgumentNullException.ThrowIfNull(series);
-
-            if (length is null)
-            {
-                length = series.Length;
-            }
-            else if (series.Length != length.GetValueOrDefault())
-            {
-                Throw("Each collection must have the same length.");
-            }
+            length = CheckLength(series, length);
         }
+    }
+
+    // Check every column before the frame assigns any names. A span avoids boxing the list enumerator.
+    internal static void ValidateColumns<T>(ReadOnlySpan<T> columns) where T : IReadOnlySeries
+    {
+        int? length = null;
+        foreach (var series in columns)
+        {
+            length = CheckLength(series, length);
+        }
+    }
+
+    private static int CheckLength(IReadOnlySeries series, int? expected)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        var length = series.Length;
+        if (expected.HasValue && length != expected.GetValueOrDefault())
+        {
+            Throw("Each collection must have the same length.");
+        }
+
+        return length;
     }
 
     /// <summary>Throws when the collections in <paramref name="collection"/> are not all of equal count.</summary>

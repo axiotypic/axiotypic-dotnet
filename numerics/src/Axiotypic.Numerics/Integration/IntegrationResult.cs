@@ -39,8 +39,7 @@ public readonly record struct IntegrationResult(
 {
     /// <summary>Whether the solver accepted the estimate.</summary>
     /// <remarks>
-    /// This can be false when the estimated error is within the tolerance. It happens if the two rules disagree on a
-    /// first estimate and a work limit leaves no room to split it.
+    /// This can be false even within tolerance if a work limit prevents a required first split.
     /// </remarks>
     public bool Converged => Status == IntegrationStatus.Converged;
 }

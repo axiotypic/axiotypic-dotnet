@@ -157,6 +157,23 @@ public sealed class HilbertSpaceBasisTests
     }
 
     [Fact]
+    public void EvenFunctionsKeepSmallDisplacementsFromTheCenter()
+    {
+        // For a half-width of one, functions 2 and 4 are -sin(πx) and sin(2πx). At x = 2^-60 the cubic
+        // correction is less than one rounding, but both distances to the ends round to one.
+        var x = Math.ScaleB(1, -60);
+        var values = new double[8];
+        new HilbertSpaceBasis(0, 1, 4).Evaluate([-x, x], new TensorSpan<double>(values, [2, 4]));
+
+        for (var i = 0; i < 2; i++)
+        {
+            var angle = (i == 0 ? -x : x) * Math.PI;
+            AssertClose(-angle, values[4 * i + 1], 4 * Rounding * Math.Abs(angle));
+            AssertClose(2 * angle, values[4 * i + 3], 8 * Rounding * Math.Abs(angle));
+        }
+    }
+
+    [Fact]
     public void FunctionsAreReflectedInTheCenter()
     {
         var basis = new HilbertSpaceBasis(0, 1, 8);

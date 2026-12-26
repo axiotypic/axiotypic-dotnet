@@ -353,10 +353,11 @@ public static partial class SpanPrimitives
         }
 
         var lower = (int)index;
-        return Interpolate(sorted[lower], sorted[lower + 1], index - lower);
+        return WeightedMean(sorted[lower], sorted[lower + 1], index - lower);
     }
 
-    private static T Interpolate<T>(T a, T b, double fraction)
+    /// <summary>Weights the second value by <paramref name="fraction"/> in [0, 1) and the first by its complement.</summary>
+    internal static T WeightedMean<T>(T a, T b, double fraction)
         where T : struct, IFloatingPointIeee754<T>
     {
         if (a == b || fraction == 0.0)

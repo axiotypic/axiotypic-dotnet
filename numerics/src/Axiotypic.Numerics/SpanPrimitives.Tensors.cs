@@ -383,6 +383,7 @@ public static partial class SpanPrimitives
         where TY : struct, INumberBase<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
+        ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
         return PearsonCorrelation<TX, TY, TResult>(first.Values, second.Values);
@@ -405,6 +406,7 @@ public static partial class SpanPrimitives
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
+        ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
         return SpearmanCorrelation<TX, TY, TResult>(first.Values, second.Values);
@@ -427,6 +429,7 @@ public static partial class SpanPrimitives
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
+        ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
         return KendallCorrelation<TX, TY, TResult>(first.Values, second.Values);
@@ -449,6 +452,7 @@ public static partial class SpanPrimitives
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
+        ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
         return DistanceCorrelation<TX, TY, TResult>(first.Values, second.Values);
@@ -472,6 +476,7 @@ public static partial class SpanPrimitives
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
+        ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
         return BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(first.Values, second.Values);
@@ -494,6 +499,7 @@ public static partial class SpanPrimitives
         where TY : struct, INumberBase<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
+        ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
         return ConcordanceCorrelation<TX, TY, TResult>(first.Values, second.Values);
@@ -518,6 +524,7 @@ public static partial class SpanPrimitives
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
+        ValidatePairs(TensorViews.VectorLength(groups), TensorViews.VectorLength(values));
         using var labels = new TensorSample<TGroup>(groups);
         using var numbers = new TensorSample<T>(values);
         return CorrelationRatio<TGroup, T, TResult>(labels.Values, numbers.Values);

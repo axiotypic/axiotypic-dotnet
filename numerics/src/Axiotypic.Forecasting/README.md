@@ -11,7 +11,7 @@ This library is in development and has no package yet. It holds two simple forec
 | `Forecasters.LastValue()` | The same as the last month you have |
 | `Forecasters.LastSeason(season: 12)` | The same as last June |
 
-They need no skill to use and are often hard to beat. A better method has to earn its place, so every test reports both.
+Every test reports both methods so you can compare them with your own.
 
 ## Forecast a year
 
@@ -196,8 +196,11 @@ Each figure is also a property. `report.Method`, `report.LastValue` and `report.
 - **Other periods work too.** Use a season of 4 for quarters and 7 for days with a weekly pattern. For yearly data, use
   1, and the two simple forecasts are then the same.
 - **Money in `decimal` is accepted.** Results are `double`, because a forecast is an estimate. Round it for display.
-- **Have enough history.** `LastValue` needs two known values. `LastSeason` needs a season and one more month. A test
-  needs the season, the months ahead and the number of starting points added together: 48 months in the example.
+- **Have enough history.** `LastValue` needs two known values. `LastSeason` needs a known value for each part of the
+  season and a second one for at least one part. A test needs these before the first starting point. With no missing
+  months, add the season, the months ahead and the number of starting points to get the minimum of 48 in the example.
+- **Allow space for the report.** Each method keeps one prediction per starting point and period ahead, plus one total
+  per starting point. The number of single-period predictions per method must fit in one array.
 
 An infinite value is refused. If a series never changes, its range has no width. The scaled error would then divide by
 zero, so it leaves out those starting points, and the report says how many. It does the same if a history has no two
@@ -222,8 +225,9 @@ Let s² be the mean of the squared past changes: from month to month for `LastVa
   are independent and normal, with a mean of zero and the same spread, this is exact for any length of history. The book
   and R's `forecast` package use the normal distribution, which gives ranges that are too narrow when the history is
   short.
-- **Missing months.** A change over a gap of g months counts as its square divided by g. If the last known value is g
-  months old, every month ahead has g more changes in its error, and all of them are shared across the total.
+- **Missing months.** Count gaps in months for `LastValue` and in seasons for `LastSeason`. A change over a gap of g
+  steps counts as its square divided by g. If the latest g values in one part of the season are missing, all n
+  forecasts for that part share g extra steps. This adds g s² to each variance and g n² s² to the variance of the total.
 - **Scaled error.** This is the mean absolute scaled error of
   [Hyndman and Koehler (2006)](https://doi.org/10.1016/j.ijforecast.2006.03.001). Each starting point has its own
   divisor, from the months before it.

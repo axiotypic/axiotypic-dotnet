@@ -121,6 +121,7 @@ public static partial class PermutationTest
         IRandomSource rng,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
+        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: false);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return TwoSample(first.Values, second.Values, statistic, iterations, rng, alternative);
@@ -195,6 +196,7 @@ public static partial class PermutationTest
         IRandomSource rng,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
+        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return Paired(first.Values, second.Values, statistic, iterations, rng, alternative);
@@ -282,6 +284,7 @@ public static partial class PermutationTest
         IRandomSource rng,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
+        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return Pairings(first.Values, second.Values, statistic, iterations, rng, alternative);
@@ -319,9 +322,22 @@ public static partial class PermutationTest
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(iterations);
         StudentTInference.Validate(alternative);
-        EmptySequenceException.ThrowIfEmpty(x);
-        EmptySequenceException.ThrowIfEmpty(y);
-        if (paired && x.Length != y.Length)
+        ValidateSizes(x.Length, y.Length, paired);
+    }
+
+    private static void ValidateSizes(int xLength, int yLength, bool paired)
+    {
+        if (xLength == 0 || yLength == 0)
+        {
+            EmptySequenceException.Throw();
+        }
+
+        if (!paired)
+        {
+            // TwoSample pools both groups in one buffer.
+            _ = checked(xLength + yLength);
+        }
+        else if (xLength != yLength)
         {
             NumericsArgumentException.Throw("Samples must be the same length.");
         }

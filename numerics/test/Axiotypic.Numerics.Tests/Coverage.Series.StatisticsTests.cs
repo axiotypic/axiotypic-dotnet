@@ -836,6 +836,69 @@ public sealed class SeriesStatisticsCoverageTests
     }
 
     [Fact]
+    public void Sum_OpposingFiniteBlocksCancelInBinaryAndDecimalFloatingPoint()
+    {
+        Check<Half>();
+        Check<BFloat16>();
+        Check<float>();
+        Check<double>();
+        Check<Decimal32>();
+        Check<Decimal64>();
+        Check<Decimal128>();
+
+        static void Check<T>() where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
+        {
+            // The first pair and the second pair overflow with opposite signs.
+            T[] values = [T.MaxValue, T.MaxValue, -T.MaxValue, -T.MaxValue, T.One];
+            Assert.Equal(T.Zero, SpanPrimitives.SumChecked<T>(values.AsSpan(0, 4), SummationCompensation.None));
+            Assert.Equal(T.One, SpanPrimitives.SumChecked<T>(values, SummationCompensation.Pairwise));
+            Assert.Equal(T.One, Sequence.SumChecked(values.Select(x => x), SummationCompensation.Pairwise));
+
+            values[2] = T.NegativeInfinity;
+            Assert.Equal(T.NegativeInfinity, SpanPrimitives.SumChecked<T>(values, SummationCompensation.Pairwise));
+            values[3] = T.PositiveInfinity;
+            Assert.True(T.IsNaN(SpanPrimitives.SumChecked<T>(values, SummationCompensation.Pairwise)));
+        }
+    }
+
+    [Fact]
+    public void Sum_WideDecimalsCanRecoverAfterSeveralOverflowsOfEitherSign()
+    {
+        Check<Decimal64>();
+        Check<Decimal128>();
+
+        static void Check<T>() where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
+        {
+            foreach (var m in new[] { T.MaxValue, T.MinValue })
+            {
+                T[] values = [m, m, m, -m, -m, -m, T.One];
+                Assert.Equal(T.CopySign(T.PositiveInfinity, m),
+                    SpanPrimitives.SumChecked<T>(values.AsSpan(0, 3), SummationCompensation.Pairwise));
+                Assert.Equal(m, SpanPrimitives.SumChecked<T>(values.AsSpan(0, 5), SummationCompensation.Pairwise));
+                Assert.Equal(T.One, SpanPrimitives.SumChecked<T>(values, SummationCompensation.Pairwise));
+            }
+        }
+    }
+
+    [Fact]
+    public void Sum_SeriesRecoverFromIntermediateOverflowAndStillPropagateMissingValues()
+    {
+        Check<Half>();
+        Check<float>();
+        Check<double>();
+
+        static void Check<T>() where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
+        {
+            var max = T.MaxValue;
+            Assert.Equal(max, Series.Create([max, max, -max]).Sum());
+            var series = Series.Create<NaFloat<T>>([max, max, -max]);
+            Assert.Equal(new NaFloat<T>(max), series.Sum());
+            series[2] = NaFloat<T>.Na;
+            Assert.True(series.Sum().IsNa);
+        }
+    }
+
+    [Fact]
     public void Sum_ThatOverflowsOnTheWay_HasTheValueOrSignOfTheExactSum()
     {
         const double M = double.MaxValue;

@@ -99,7 +99,7 @@ public class StatisticalResamplingExactBenchmarks
         SpanPrimitives.Mean(x) - SpanPrimitives.Mean(y);
 }
 
-/// <summary>Compares one generator for every replicate with a stream for each, on one or more workers.</summary>
+/// <summary>Compares a continuous Philox stream with a separate stream per replicate on one or more workers.</summary>
 [MemoryDiagnoser]
 public class SeededResamplingBenchmarks
 {

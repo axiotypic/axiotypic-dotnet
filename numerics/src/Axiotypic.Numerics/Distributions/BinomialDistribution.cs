@@ -133,7 +133,7 @@ public sealed class BinomialDistribution : DiscreteDistribution
 
         // Give each trial a uniform draw, which succeeds if it is below the success probability. More than k succeed
         // when draw k + 1 in order of size is below it, and that draw has a beta distribution.
-        var (upper, lower) = new BetaFunction(k + 1.0, Trials - k).TailsOfLargeShapes(
+        var (upper, lower) = new BetaFunction(k + 1.0, Trials - k).Tails(
             SuccessProbability, FailureProbability, GetExcess(Trials + 1.0, k + 1.0), TailScale);
         return (lower / TailScale, upper / TailScale);
     }

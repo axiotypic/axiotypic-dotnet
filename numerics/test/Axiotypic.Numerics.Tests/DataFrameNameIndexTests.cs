@@ -16,6 +16,20 @@ public class DataFrameNameIndexTests
     // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
+    public void DataFrame_NamedColumnsNeedOnlyTheFrameAllocation()
+    {
+        ListCollection<Series> columns = [Series.Create([1], "a"), Series.Create([2], "b")];
+        _ = new DataFrame(columns);
+        var before = AllocationCounter.Start();
+        var frame = new DataFrame(columns);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        GC.KeepAlive(frame);
+
+        // The frame holds two references. Allow for the object header and alignment.
+        Assert.InRange(allocated, 0, 4 * IntPtr.Size);
+    }
+
+    [Fact]
     public void DataFrame_LookupByName_ReturnsCorrectColumn()
     {
         var a = Series.Create([1, 2, 3], "a");

@@ -140,9 +140,29 @@ public sealed class HilbertSpaceBasis
 
         for (var i = 0; i < inputs.Length; i++)
         {
-            // Riutort-Mayol et al., eigenvalue problem of the Laplacian: −φ″ = λφ with φ zero at both ends has
-            // λⱼ = ωⱼ² and the eigenfunctions φⱼ. Measure from the nearer end, because the distance to the other one can
-            // round to the whole width. By reflection, φⱼ(c + d) = (−1)ʲ⁺¹ φⱼ(c − d).
+            // Near the center both distances to the ends can round to L, which would make every even-numbered
+            // wave zero. Expand sin(jπ/2 + ωⱼ(x − c)) from the center. The waves repeat as cos, −sin, −cos, sin.
+            var offset = inputs[i] - Center;
+            if (Math.Abs(offset) <= HalfWidth / 2)
+            {
+                var relative = offset / HalfWidth;
+                for (var j = 0; j < Count; j++)
+                {
+                    var angle = (j + 1.0) * relative / 2;
+                    var value = (j & 3) switch
+                    {
+                        0 => double.CosPi(angle),
+                        1 => -double.SinPi(angle),
+                        2 => -double.CosPi(angle),
+                        _ => double.SinPi(angle),
+                    };
+                    destination[i, j] = _amplitude * value;
+                }
+
+                continue;
+            }
+
+            // Near an end, measure from that end. By reflection, φⱼ(c + d) = (−1)ʲ⁺¹ φⱼ(c − d).
             var distance = DistanceToNearerEnd(inputs[i], out var isUpper) / HalfWidth;
             for (var j = 0; j < Count; j++)
             {

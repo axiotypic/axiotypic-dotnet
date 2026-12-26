@@ -142,12 +142,14 @@ The overloads without a method always add from left to right. For a span of the 
 in another order, so its result can differ. The difference can be large if large values cancel.
 
 Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
-64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
-opposite infinities produce NaN. An unknown method is rejected even for empty input. Finite values never give NaN.
+64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and opposite infinities
+produce NaN. An unknown method is rejected even for empty input.
 
-A sum can overflow on the way although the final sum fits. A sum from left to right then stays infinite, and it is NaN
-if an infinity of the other sign follows. A tensor sum and a pairwise sum are added again at a smaller scale instead,
-so they are infinite only if the final sum does not fit or a value is infinite.
+A subtotal can overflow even when the final sum fits. A sum from left to right then stays infinite, or becomes NaN if
+an infinity of the other sign follows. A tensor sum retries if it overflows. A pairwise sum keeps a second sum as it
+goes, so it can recover without reading the input twice. For `Decimal64` and `Decimal128`, the second sum counts whole
+multiples of the largest finite value separately. For the other built-in types it works at a smaller scale, which can
+round the smallest values to zero.
 
 ## Quantiles
 

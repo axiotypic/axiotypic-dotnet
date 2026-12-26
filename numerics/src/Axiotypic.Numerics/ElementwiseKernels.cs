@@ -177,12 +177,17 @@ internal static class ElementwiseKernels
             return Wrap<T, float>(SumValues(SpanViews.As<T, float>(x)));
         }
 
+        if (typeof(T) == typeof(NaFloat<Half>) || typeof(T) == typeof(Half))
+        {
+            return Wrap<T, Half>(SumValues(SpanViews.As<T, Half>(x)));
+        }
+
         return TensorPrimitives.Sum(x);
     }
 
     // TensorPrimitives adds every nth value separately. One of those sums can overflow although the whole sum fits, and
     // two that overflow in opposite directions give NaN, which can mean that a value is missing.
-    private static TValue SumValues<TValue>(ReadOnlySpan<TValue> x)
+    internal static TValue SumValues<TValue>(ReadOnlySpan<TValue> x)
         where TValue : struct, IFloatingPointIeee754<TValue>
     {
         var sum = TensorPrimitives.Sum(x);
@@ -191,13 +196,13 @@ internal static class ElementwiseKernels
             return sum;
         }
 
-        var unbounded = new UnboundedSum();
+        var unbounded = new UnboundedSum<TValue>();
         foreach (var value in x)
         {
-            unbounded.Add(double.CreateTruncating(value));
+            unbounded.Add(value);
         }
 
-        return TValue.CreateTruncating(unbounded.Total);
+        return unbounded.Total;
     }
 
     private static TValue Value<T, TValue>(T value)
@@ -210,8 +215,11 @@ internal static class ElementwiseKernels
     private static T Wrap<T, TValue>(TValue value)
         where TValue : struct
     {
-        Debug.Assert(typeof(T) == typeof(TValue) || typeof(T) == typeof(NaFloat<double>)
-            || typeof(T) == typeof(NaFloat<float>) || typeof(T) == typeof(NaInt<int>));
+        Debug.Assert(typeof(T) == typeof(TValue)
+            || (typeof(T) == typeof(NaFloat<double>) && typeof(TValue) == typeof(double))
+            || (typeof(T) == typeof(NaFloat<float>) && typeof(TValue) == typeof(float))
+            || (typeof(T) == typeof(NaFloat<Half>) && typeof(TValue) == typeof(Half))
+            || (typeof(T) == typeof(NaInt<int>) && typeof(TValue) == typeof(int)));
         // SAFETY: T is TValue, NaFloat<TValue> or NaInt<TValue>. The last two are sequential structs whose one field is
         // a TValue, so they have the same size and layout as it, and any TValue is a valid T.
         unsafe
