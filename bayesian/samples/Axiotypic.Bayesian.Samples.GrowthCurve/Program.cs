@@ -9,8 +9,10 @@ using Axiotypic.Numerics.GaussianProcesses;
 
 const int Questions = 60;
 var random = new Random(1);
+#pragma warning disable CA5394 // Reproduce the synthetic data from NetMC's seeded System.Random stream.
 double[] ages = [.. Enumerable.Range(0, 300).Select(_ => (double)random.Next(24, 97))];
 int[] scores = [.. ages.Select(age => SimulateScore(TrueShare(age), 12))];
+#pragma warning restore CA5394
 double[] grid = [24, 36, 48, 60, 72, 84, 96];
 
 // The priors describe the ends of a straight line on the log odds scale. The curve can depart from it even there.
@@ -43,7 +45,8 @@ Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
 // The file format cannot store the basis. Keep joint draws at the seven ages needed for prediction.
 var saved = fit.Keep("curve", "concentration");
 var (expected, simulated) = Predict(saved);
-Console.WriteLine("quantity          mean        sd        5%       95%");
+Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+    $"{"quantity",-12} {"mean",9} {"sd",9} {"5%",9} {"95%",9}"));
 for (var i = 0; i < grid.Length; i++)
 {
     var mean = expected["score"].Summary(i);
@@ -87,6 +90,7 @@ static double TrueShare(double age) =>
     1 / (1 + Math.Exp(3 - (0.065 * (age - 24)) - (0.6 * Math.Sin((age - 24) / 14))));
 
 // Each correct answer increases the chance of another. The resulting count is beta-binomial.
+#pragma warning disable CA5394 // Reproduce the synthetic data from NetMC's seeded System.Random stream.
 int SimulateScore(double share, double size)
 {
     var correct = 0;
@@ -100,6 +104,7 @@ int SimulateScore(double share, double size)
 
     return correct;
 }
+#pragma warning restore CA5394
 
 static void Print(string label, ElementSummary row) =>
     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,

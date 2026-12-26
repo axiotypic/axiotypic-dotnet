@@ -20,15 +20,17 @@ let trueShare age = 1. / (1. + exp (3. - 0.065 * (age - 24.) - 0.6 * sin ((age -
 let simulateScore share size =
     let mutable correct = 0
     for asked in 0 .. questions - 1 do
-        if random.NextDouble() < (share * size + float correct) / (size + float asked) then
-            correct <- correct + 1
+        let probability = (share * size + float correct) / (size + float asked)
+        if random.NextDouble() < probability then correct <- correct + 1
     correct
 
 let scores = ages |> Array.map (fun age -> simulateScore (trueShare age) 12.)
 let logit (share: Expr) = Functions.Log share - Functions.Log(1. - share)
 
 let scoreLaw (logOdds: Expr) (size: Expr) =
-    BetaBinomial(Functions.Logistic logOdds * size, Functions.Logistic(-logOdds) * size)
+    let alpha = Functions.Logistic logOdds * size
+    let beta = Functions.Logistic(-logOdds) * size
+    BetaBinomial(alpha, beta)
 
 let model =
     bayes {
@@ -47,7 +49,8 @@ let model =
         let! departure = approximateGaussianProcess "departure" ages basis length (amplitude * amplitude)
 
         // Children of the same age share a curve value. Each still contributes a separate observation.
-        let! concentration = parameter "concentration" (LogNormal(log 10., 1.))
+        let logMean = log 10.
+        let! concentration = parameter "concentration" (LogNormal(logMean, 1.))
         let counts = Response.Binomial(ReadOnlySpan<int> scores, questions)
         do! observeSuccesses "score" (scoreLaw (line ages + departure.Values) concentration) counts
         let! _ = deterministic "curve" (line grid + departure.At(ReadOnlySpan<float> grid))
@@ -101,9 +104,6 @@ let loaded =
 let rows (draws: DrawSet) = List.ofSeq (draws.Summary())
 let means, scoresAgain = predict loaded
 
-let same =
-    rows saved = rows loaded
-    && rows expected = rows means
-    && rows simulated = rows scoresAgain
+let same = rows saved = rows loaded && rows expected = rows means && rows simulated = rows scoresAgain
 
 printfn $"Same answers from the saved file: {same}"

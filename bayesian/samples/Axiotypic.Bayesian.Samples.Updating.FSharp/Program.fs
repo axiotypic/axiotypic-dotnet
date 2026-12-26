@@ -19,16 +19,15 @@ let simulate child age standing =
     let p = share age standing
     let mutable score = 0
     for _ in 1..questions do
-        if random.NextDouble() < p then
-            score <- score + 1
+        if random.NextDouble() < p then score <- score + 1
     { Child = child; Age = age; Score = score }
 
-let study =
-    [| for child in 0 .. children - 1 do
-           let standing = sqrt (-2. * log (1. - random.NextDouble())) * cos (2. * Math.PI * random.NextDouble())
-           let first = random.Next(24, 49)
-           for visit in 0..2 do
-               simulate child (first + 12 * visit) standing |]
+let visitsFor child =
+    let standing = sqrt (-2. * log (1. - random.NextDouble())) * cos (2. * Math.PI * random.NextDouble())
+    let first = random.Next(24, 49)
+    Array.init 3 (fun visit -> simulate child (first + 12 * visit) standing)
+
+let study = Array.init children visitsFor |> Array.concat
 
 let probability (start: Expr) (growth: Expr) (level: Expr) (tests: Test array) =
     let elapsed = tests |> Array.map (fun test -> float (test.Age - 24))
@@ -65,7 +64,8 @@ let predict (population: Posterior) (tests: Test array) =
     let standing = next.Parameter("newStanding", Normal(0., 1.))
     let level = next.Fitted "spread" * standing
     if tests.Length > 0 then
-        next.Observe("score", Binomial(probability start growth level tests), counts tests)
+        let p = probability start growth level tests
+        next.Observe("score", Binomial p, counts tests)
 
     // Draw ten possible standings per population draw. The observed scores give more weight to plausible ones.
     let at60 = float questions * Functions.Logistic(start + growth * 36. + level)
@@ -102,7 +102,7 @@ printfn "tests        mean        sd        5%%       95%%       ESS   Pareto k"
 let rows (draws: DrawSet) = List.ofSeq (draws.Summary())
 let mutable same = rows population = rows loaded
 
-for count in 0 .. visits.Length do
+for count in 0..3 do
     // Each row uses all tests so far, starting from the same population. No test is counted twice.
     let observed = Array.take count visits
     let before = predict population observed
