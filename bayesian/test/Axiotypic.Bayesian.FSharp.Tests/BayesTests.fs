@@ -236,6 +236,38 @@ let ``A shared scale and Gaussian mixed likelihood use the same coordinates as t
     Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
 
 [<Fact>]
+let ``Trial counts scale expected successes while the probability stays fixed`` () =
+    let baseline = log (3. / 7.)
+    let design = DesignMatrixBuilder().Continuous<float>("dose", ReadOnlySpan<float>([| 0.; 0.; 1. |])).Build()
+    let response = Response.Binomial(ReadOnlySpan<int>([| 6; 1; 4 |]), ReadOnlySpan<int>([| 20; 5; 10 |]))
+    let offset = Offset.Fixed<float>(ReadOnlySpan<float>(Array.create 3 baseline))
+    let spec = RegressionSpec(design, response, Link.Logit, offset)
+    let program =
+        bayes {
+            let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
+            let! _ = deterministic "eta" (Functions.Dot(design, beta) + baseline)
+            let! p = deterministic "p" (spec.PredictMean(beta))
+            let at row = Functions.Gather(p, ReadOnlySpan<int>([| row |]))
+            let! _ = deterministic "change" (at 2 - at 0)
+            do! observe "y" spec beta
+        }
+    let model = build program
+    let draws = model.SamplePrior(16, 42UL)
+    let expected = model.PredictExpected(draws)["y"]
+    let counts = model.Simulate(draws, 43UL)["y"]
+
+    for row in 0 .. 1 do
+        let trials = if row = 0 then 20. else 5.
+        Assert.All(draws["eta"].Draws(row), (fun x -> Assert.Equal(-0.8472978604, x, 1e-10)))
+        Assert.All(draws["p"].Draws(row), (fun p -> Assert.Equal(0.3, p, 1e-12)))
+        Assert.All(expected.Draws(row), (fun x -> Assert.Equal(0.3 * trials, x, 1e-12)))
+        Assert.All(counts.Draws(row), (fun k -> Assert.True(k >= 0. && k <= trials && k = floor k)))
+
+    for beta, change in Seq.zip (draws["beta"].Draws()) (draws["change"].Draws()) do
+        let odds = 3. / 7. * exp beta
+        Assert.Equal(odds / (1. + odds) - 0.3, change, 1e-12)
+
+[<Fact>]
 let ``A recorded probability takes group effects and your own deviations`` () =
     let spec = counts.On(line + Varying(line, school, Covariance.Diagonal))
     let model = Model()
