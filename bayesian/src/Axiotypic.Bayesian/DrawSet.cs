@@ -146,7 +146,7 @@ public closed class DrawSet
 public closed partial class ParameterDraws : DrawSet
 {
     // F# ignores closed, so only the constructors keep other assemblies from deriving there.
-    private protected ParameterDraws(ulong seed, VariableDraws[] variables, IReadOnlyList<ParameterBlock> parameters,
+    private protected ParameterDraws(ulong seed, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
         ImportanceWeights? importance = null, ParameterDraws? source = null, RowOrder? selection = null, int moves = 0)
         : base(variables, importance, selection ?? source?.Order ?? RowOrder.Steps)
     {
@@ -192,13 +192,13 @@ public closed partial class ParameterDraws : DrawSet
 
     /// <summary>Gets the user seed for the original draws.</summary>
     public ulong Seed { get; }
-    internal IReadOnlyList<ParameterBlock> Parameters { get; }
+    internal IReadOnlyList<ModelParameter> Parameters { get; }
 }
 
 /// <summary>Independent draws from the declared priors and derived quantities, before conditioning on data.</summary>
 public sealed class PriorDraws : ParameterDraws
 {
-    internal PriorDraws(ulong seed, VariableDraws[] variables, IReadOnlyList<ParameterBlock> parameters)
+    internal PriorDraws(ulong seed, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters)
         : base(seed, variables, parameters) { }
 
     internal PriorDraws(SavedDraws saved) : base(saved) { }

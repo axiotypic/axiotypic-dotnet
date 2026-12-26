@@ -118,7 +118,7 @@ public closed partial class ParameterDraws
 /// <summary>Reweighted joint draws. Original sampler statistics stay on the original fit.</summary>
 public sealed partial class UpdatedPosterior : ParameterDraws
 {
-    internal UpdatedPosterior(ParameterDraws source, VariableDraws[] variables, IReadOnlyList<ParameterBlock> parameters,
+    internal UpdatedPosterior(ParameterDraws source, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
         double[] raw, ulong seed, bool smooth, CancellationToken token, object? updateId = null)
         : base(source.Seed, variables, parameters, new ImportanceWeights(raw, source, smooth, token), source)
     {

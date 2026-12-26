@@ -1135,7 +1135,7 @@ sample.CopyDrawsTo(new System.Numerics.Tensors.TensorSpan<double>(
 ```
 
 A [chain][sample] owns the retained unconstrained positions. Its read-only tensor view has axes
-`[draw, coordinate]`. Use the compiled model's parameter blocks to interpret coordinates, including any transformations.
+`[draw, coordinate]`. Use `Parameters` of the compiled model to interpret coordinates, including any transformations.
 `CopyDrawsTo` writes a caller-owned `[chain, draw, coordinate]` tensor, including the final axis for a scalar. Every
 retained transition has a log density, energy, termination reason, depth, leapfrog count, mean acceptance and maximum
 energy increase. Inspect divergences and depth limits separately during warm-up and sampling. These diagnostics

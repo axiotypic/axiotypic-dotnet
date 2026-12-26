@@ -5,6 +5,7 @@ using System.Numerics.Tensors;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Modeling.Reference;
+using Axiotypic.Numerics.Optimization;
 using static Axiotypic.Bayesian.Functions;
 
 namespace Axiotypic.Bayesian;
@@ -51,6 +52,31 @@ public sealed class GraphTests
             Assert.Equal(expected, target.Evaluate([u], gradient), 12);
             Assert.Equal((-variance / 4) - 1 + (5 / variance), gradient[0], 12);
         }
+    }
+
+    // The optimizers have a ParameterBlock, so this file compiles only if the type of a model's parameters has another name.
+    [Fact]
+    public void TheParametersOfAModelDivideTheVectorOfAnOptimizer()
+    {
+        var model = new Model();
+        var effects = model.FreeParameter("effects", new Dimension("school", 2));
+        var offset = model.FreeParameter("offset");
+        model.AddLogDensity((-0.5 * Sum(effects * effects)) - (0.5 * offset * offset));
+        var target = model.Compile();
+        ParameterBlock[] blocks = [.. target.Parameters.Select(Block)];
+
+        double[] start = [2, -4, 3];
+        var gradient = new double[3];
+        target.Evaluate(start, gradient);
+        // The optimizer minimizes, so give it the gradient of the negative log density.
+        TensorPrimitives.Negate(gradient, gradient);
+        var state = Optimizers.Sgd(0.25).Start<double>(start, blocks);
+        state.Step(gradient);
+
+        // The derivative of x² / 2 is x, so the step keeps 3/4 of each effect. The offset is frozen.
+        Assert.Equal([1.5, -3, 3], state.Parameters.ToArray());
+
+        static ParameterBlock Block(ModelParameter parameter) => new(parameter.Length, parameter.Name == "offset");
     }
 
     [Fact]

@@ -140,8 +140,11 @@ public enum ParameterTransform
     Logit,
 }
 
-/// <summary>A block in declaration order. Coefficient blocks retain their design schema and column labels.</summary>
-public sealed record ParameterBlock(string Name, int Offset, int Length, Dimension? Dimension,
+/// <summary>
+/// A parameter of a compiled model and the place of its unconstrained coordinates. Coefficients retain their design
+/// schema and column labels.
+/// </summary>
+public sealed record ModelParameter(string Name, int Offset, int Length, Dimension? Dimension,
     ParameterTransform Transform, DesignSchema? Schema);
 
 /// <summary>Symbolic coefficients tied to one design schema.</summary>
@@ -205,7 +208,7 @@ public sealed partial class Model
 {
     private readonly object _owner = new();
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
-    private readonly List<ParameterBlock> _parameters = [];
+    private readonly List<ModelParameter> _parameters = [];
     private readonly List<NamedOutput> _outputs = [];
     private readonly List<ParameterPrior> _priors = [];
     private readonly List<OutcomeSpec> _outcomes = [];
@@ -559,7 +562,7 @@ public sealed partial class Model
         }
 
         // A custom factor prevents prior simulation, but we still know which vectors have no declared prior.
-        List<ParameterBlock>? freeVectors = null;
+        List<ModelParameter>? freeVectors = null;
         for (var i = 0; i < _parameters.Count; i++)
         {
             if (_priors[i] == default && _parameters[i].Length > 1)
@@ -581,7 +584,7 @@ public sealed partial class Model
         dimension = Dimension.ForOtherValues(dimension);
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
         _priors.Add(prior);
-        _parameters.Add(new ParameterBlock(name, _count, length, dimension, transform, schema));
+        _parameters.Add(new ModelParameter(name, _count, length, dimension, transform, schema));
         _count = next;
         return node;
     }
