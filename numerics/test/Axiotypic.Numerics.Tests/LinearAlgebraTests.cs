@@ -33,6 +33,20 @@ public sealed class LinearAlgebraTests
     }
 
     [Theory]
+    [InlineData(1000, 37)]
+    [InlineData(100_000, 27)]
+    public void ALongColumnThatRepeatsAValueHasAnAccurateTriangle(int rows, int power)
+    {
+        // The columns differ in the first row only. The part of the second one at right angles to the first has a known length.
+        var gap = Math.ScaleB(1, -power);
+        double[] values = [.. Enumerable.Range(0, rows).SelectMany(i => new[] { 1, i == 0 ? 1 - gap : 1 })];
+        var r = QrFactorization.Create(new ReadOnlyTensorSpan<double>(values, [rows, 2])).GetR();
+        var length = Math.Sqrt(rows);
+        Assert.Equal(1, Math.Abs(r[0]) / length, 1e-15);
+        Assert.Equal(1, Math.Abs(r[3]) / (gap * Math.Sqrt(1 - 1.0 / rows)), 4 * length / gap * Math.ScaleB(1, -53));
+    }
+
+    [Theory]
     [InlineData(1e-300)]
     [InlineData(1e-200)]
     [InlineData(1e200)]

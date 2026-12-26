@@ -165,6 +165,35 @@ public sealed class CompensatedLanesTests
         return kept;
     }
 
+    [Theory]
+    [InlineData(0)] // The same value in each row
+    [InlineData(1)] // Values of both signs
+    [InlineData(2)] // Large terms that cancel
+    public void TheErrorOfADotProductDoesNotGrowWithItsLength(int style)
+    {
+        var rng = new Pcg64Dxsm((ulong)style);
+        foreach (var length in new[] { 0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 31, 33, 63, 64, 65, 127, 129, 1000, 100_003 })
+        {
+            var x = new double[length];
+            var y = new double[length];
+            for (var i = 0; i < length; i++)
+            {
+                x[i] = style == 0 ? 1.0 / 3 : 2 * rng.NextDouble() - 1;
+                y[i] = style == 0 ? 0.7 : 2 * rng.NextDouble() - 1;
+                if (style == 2 && i % 2 == 1)
+                {
+                    (x[i], y[i]) = (1e8 * x[i - 1], -1e-8 * y[i - 1] * (1 + 1e-9 * y[i]));
+                }
+            }
+
+            // Each product is rounded once. Before it reaches the total, a product or a sum of eight is rounded three times
+            // more, and the lanes of a vector add up in seven steps at most.
+            var expected = SpectralProduct.ExactDot(x, y).Restore();
+            var size = x.Zip(y, (left, right) => Math.Abs(left * right)).Sum();
+            Assert.Equal(expected, CompensatedLanes.Dot(x, y), 12 * Math.ScaleB(size, -53));
+        }
+    }
+
     private static double Value(Pcg64Dxsm rng, int style, int scale)
     {
         var value = Math.ScaleB(2 * rng.NextDouble() - 1, scale + rng.NextInt32(-3, 4));

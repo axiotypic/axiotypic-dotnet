@@ -316,7 +316,7 @@ public sealed class QrFactorization
         // can overflow even when the final diagonal itself fits. Choose the sign to avoid cancellation.
         var exponent = Math.ILogB(VectorKernels.MaxAbs(x));
         Scale(x, -exponent);
-        var beta = -Math.CopySign(Math.Sqrt(TensorPrimitives.Dot<double>(x, x)), x[0]);
+        var beta = -Math.CopySign(Math.Sqrt(CompensatedLanes.Dot(x, x)), x[0]);
         var tau = 1 - x[0] / beta;
         TensorPrimitives.Divide<double>(x[1..], x[0] - beta, x[1..]);
         x[0] = DenseMatrix.CheckResult(Math.ScaleB(beta, exponent));
@@ -338,7 +338,7 @@ public sealed class QrFactorization
             Scale(x, -exponent);
         }
 
-        var projection = tau * (x[0] + TensorPrimitives.Dot(tail, x[1..]));
+        var projection = tau * (x[0] + CompensatedLanes.Dot(tail, x[1..]));
         if (maximum > 1e280)
         {
             // Scaling the entire vector down could erase small, unrelated coordinates.

@@ -371,10 +371,10 @@ public sealed partial class GaussianFit
     /// <remarks>
     /// Let A be the design that the solver used, and F the covariance factor. If F were exact, the columns of Q = A F would have
     /// a length of one and be at right angles, and QᵀQ would be the identity. The rounding of F grows with the condition number
-    /// of A, and also with the number of rows if a long column repeats a value. But whatever F is, the leverage of a row q of Q
-    /// is q (QᵀQ)⁻¹ qᵀ, and the row that gives the right error with F is q (QᵀQ)⁻¹. The residuals e are at right angles to the
-    /// columns, so any part Q (QᵀQ)⁻¹ Qᵀe is a step that the solver left out. HC3 can multiply it by up to 2²⁶. Each row of Q is
-    /// right to the last digit or so, because its products are added up with compensation.
+    /// of A. But whatever F is, the leverage of a row q of Q is q (QᵀQ)⁻¹ qᵀ, and the row that gives the right error with F is
+    /// q (QᵀQ)⁻¹. The residuals e are at right angles to the columns, so any part Q (QᵀQ)⁻¹ Qᵀe is a step that the solver left
+    /// out. HC3 can multiply it by up to 2²⁶. Each row of Q is right to the last digit or so, because its products are added up
+    /// with compensation.
     /// </remarks>
     private void CorrectScores(Span<double> rows, Span<double> scores, Span<double> leverage)
     {
