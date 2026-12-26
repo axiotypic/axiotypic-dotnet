@@ -1,15 +1,13 @@
 # Numerical integration benchmarks
 
-Each benchmark measures one complete call in Release. Setup checks the answers
-against known integrals. All timings exclude setup, including creation of the
-Gauss–Legendre rules and allocation of the sample and destination arrays.
+Each benchmark measures one complete call in Release. Setup checks the answers against known integrals. All timings
+exclude setup, including creation of the Gauss–Legendre rules and allocation of the sample and destination arrays.
 
 ## Functions
 
-[Function benchmarks](Axiotypic.Numerics.Benchmarks/FunctionIntegrationBenchmarks.cs)
-use the default settings. The first five rows integrate sine from zero to π, with
-exact integral 2. The composite rules use 64 intervals. Paired Gauss–Legendre uses
-orders 16 and 8. The adaptive rule uses absolute and relative tolerances of 1e-10.
+[Function benchmarks](Axiotypic.Numerics.Benchmarks/FunctionIntegrationBenchmarks.cs) use the default settings. The
+first five rows integrate sine from zero to π, with exact integral 2. The composite rules use 64 intervals. Paired
+Gauss–Legendre uses orders 16 and 8. The adaptive rule uses absolute and relative tolerances of 1e-10.
 
 | Method and integrand | Calls | Estimated absolute error | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -21,23 +19,19 @@ orders 16 and 8. The adaptive rule uses absolute and relative tolerances of 1e-1
 | Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 3,804.4 ns | 91.36 ns | 1,712 B |
 | Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 63,155.5 ns | 1,051.67 ns | 1,712 B |
 
-Evaluation counts and estimates come from separate calls to the same benchmark
-methods. The actual absolute errors for the composite rules on sine were about
-4.02e-4 and 6.45e-8. The Gaussian rules and the adaptive rule returned 2 to
+Evaluation counts and estimates come from separate calls to the same benchmark methods. The actual absolute errors
+for the composite rules on sine were about 4.02e-4 and 6.45e-8. The Gaussian rules and the adaptive rule returned 2 to
 double precision. These are different accuracy targets and work budgets.
 
-The narrow peak is `1 / (1 + 10000 * (x - 0.37)²)` on [0, 1]. The Gaussian is
-`exp(-x²)` over the whole real line. Both ended with 14 subintervals. The peak
-started with one interval and split 13 times. The Gaussian started with two tails
-and split 12 times. The priority queue accounts for the extra managed allocation
-when one interval is insufficient.
+The narrow peak is `1 / (1 + 10000 * (x - 0.37)²)` on [0, 1]. The Gaussian is `exp(-x²)` over the whole real line. Both
+ended with 14 subintervals. The peak started with one interval and split 13 times. The Gaussian started with two tails
+and split 12 times. The priority queue accounts for the extra managed allocation when one interval is insufficient.
 
 ## Samples
 
-[Sample benchmarks](Axiotypic.Numerics.Benchmarks/SampleIntegrationBenchmarks.cs)
-use sine samples on [0, π]. The total integrals receive a spacing. The cumulative
-methods receive an explicit coordinate array and write all values into a reusable
-destination span, including the initial zero.
+[Sample benchmarks](Axiotypic.Numerics.Benchmarks/SampleIntegrationBenchmarks.cs) use sine samples on [0, π]. The total
+integrals receive a spacing. The cumulative methods receive an explicit coordinate array and write all values into a
+reusable destination span, including the initial zero.
 
 | Method | Samples | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
@@ -52,10 +46,9 @@ destination span, including the initial zero.
 
 ## Reproduce
 
-Run from the repository root. BenchmarkDotNet 0.16.0-preview.2 measured five
-iterations after three warmups on an Intel Core Ultra 9 285H with Windows 11,
-.NET 11.0.1 x64 and SDK 11.0.101. These short runs give a local baseline.
-Integrand cost, runtime and hardware affect the measurements.
+Run from the repository root. BenchmarkDotNet 0.16.0-preview.2 measured five iterations after three warmups on an Intel
+Core Ultra 9 285H with Windows 11, .NET 11.0.1 x64 and SDK 11.0.101. These short runs give a local baseline. Integrand
+cost, runtime and hardware affect the measurements.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `

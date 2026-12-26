@@ -1,8 +1,7 @@
 # Axiotypic.Bayesian.FSharp
 
-Use `bayes` to compose reusable F# model fragments over the
-[Bayesian graph](../Axiotypic.Bayesian/README.md). Reference this project from source.
-Packaging remains disabled. The core has no dependency on F#.
+Use `bayes` to compose reusable F# model fragments over the [Bayesian graph](../Axiotypic.Bayesian/README.md). Reference
+this project from source. Packaging remains disabled. The core has no dependency on F#.
 
 ```fsharp
 open Axiotypic.Bayesian
@@ -27,11 +26,10 @@ let posterior = model.Sample(NutsOptions(42UL))
 let means = posterior["sensor.mu"].Draws()
 ```
 
-A `Step<'T>` runs in a `ModelScope`. Each `build` creates a fresh model. Bind once with
-`let!` to share a parameter. Run the same step under different scopes to declare
-independent parameters with qualified names. Use `return!` to delegate to another
-component and `do!` to register a likelihood. A construction-time `if` can control an
-optional declaration. Symbolic expressions belong to one graph.
+A `Step<'T>` runs in a `ModelScope`. Each `build` creates a fresh model. Bind once with `let!` to share a parameter. Run
+the same step under different scopes to declare independent parameters with qualified names. Use `return!` to delegate
+to another component and `do!` to register a likelihood. A construction-time `if` can control an optional declaration.
+Symbolic expressions belong to one graph.
 
 `observeValues`, `observeNumeric` and `approximateGaussianProcess` copy their input arrays when the step
 is created. Inside a delayed `bayes` body this happens at build time. Copy mutable data before creating
@@ -182,9 +180,8 @@ name the type `RealDistribution array`, as above. An array written inside a call
 `Diagonal` takes the priors as separate arguments, as in `GaussianGroupPrior.Diagonal(HalfNormal 1., HalfNormal 0.5)`.
 
 For Gaussian responses bind an observation scale with `parameter` and call
-`observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution,
-use a population-only specification and `observeWithEffects` or
-`observeGaussianWithEffects`. The core adds any fixed offset once.
+`observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution, use a population-only specification
+and `observeWithEffects` or `observeGaussianWithEffects`. The core adds any fixed offset once.
 
 See the [full school example](../../../docs/bayesian-fsharp-api.md),
 [public signatures](Bayes.fsi) and [executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs).

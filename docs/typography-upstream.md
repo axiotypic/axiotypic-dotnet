@@ -1,15 +1,13 @@
 # Owning the forked SharpAstro source
 
-**Policy for the [production library](typography-production-plan.md).** Fork a small,
-reviewable set of C# source files into this repository once and compile them directly into
-`Axiotypic.Typography`. From that commit the files are ours. Keep the provenance of the fork,
-the upstream notice and the tests that justify each later change. A normal build uses
+**Policy for the [production library](typography-production-plan.md).** Fork a small, reviewable set of C# source files
+into this repository once and compile them directly into `Axiotypic.Typography`. From that commit the files are ours.
+Keep the provenance of the fork, the upstream notice and the tests that justify each later change. A normal build uses
 checked-in sources. Nobody needs an upstream archive after the fork.
 
-A refreshable copy would need an importer tool, an inventory of hashes and a three-way merge
-at each upstream release. That machinery costs more than it returns. Upstream
-is eight months old with one contributor, we take 20 of its files, and the plan already
-replaces its Unicode data, face binding, planner and diagnostics. The copy will diverge on the
+A refreshable copy would need an importer tool, an inventory of hashes and a three-way merge at each upstream release.
+That machinery costs more than it returns. Upstream is eight months old with one contributor, we take 20 of its files,
+and the plan already replaces its Unicode data, face binding, planner and diagnostics. The copy will diverge on the
 first functional change. A fork states that plainly and leaves git as the record of our changes.
 
 ## Baseline and ownership
@@ -29,10 +27,9 @@ verifies individual files and the license before compiling an isolated evaluatio
 | Upstream `ShapingFont`, `ShapePlan`, script and bidi itemizers | Exclude. Own the face binding, feature planning, source map and itemization here. | Planning and layout |
 | Remaining Fonts.Lib projects, renderers and all SharpAstro binary packages | Exclude. A small adapter supplies table slices, nominal mapping and advances. | Packaging |
 
-**Twenty files** form the fork. The extra seven are separate in the manifest.
-Retain the original 27-file comparison as a frozen research reference even after the
-production implementation advances. Never compile an upstream tree through a wildcard or
-fetch executable build targets.
+**Twenty files** form the fork. The extra seven are separate in the manifest. Retain the original 27-file comparison as
+a frozen research reference even after the production implementation advances. Never compile an upstream tree through a
+wildcard or fetch executable build targets.
 
 ### Replace the experimental shortcuts
 
@@ -49,13 +46,11 @@ outside the forked files.
 
 ## The fork
 
-Make the fork two commits that a reviewer can check by hand, then treat the directory as
-ordinary source.
+Make the fork two commits that a reviewer can check by hand, then treat the directory as ordinary source.
 
-1. **Record where it came from.** Add a short provenance file beside the code, under
-   `Internal/SharpAstro/`. It names the repository, the full commit, the license hash and the
-   raw relative path and SHA-256 of each of the 20 files, taken from the `core` entries of the
-   replay manifest. It is written once and never regenerated.
+1. **Record where it came from.** Add a short provenance file beside the code, under `Internal/SharpAstro/`. It names
+   the repository, the full commit, the license hash and the raw relative path and SHA-256 of each of the 20 files,
+   taken from the `core` entries of the replay manifest. It is written once and never regenerated.
 2. **First commit, unchanged files.** Copy the 20 files as they are, with the upstream notice.
    Exclude the directory from compilation in this commit. A reviewer compares the hashes
    with the provenance file and with the upstream revision. Nothing else is in the commit.
@@ -65,14 +60,12 @@ ordinary source.
 4. **Then it is our code.** Every later change is an ordinary reviewed commit with a named
    test. `git log` and `git diff` from the second commit are the register of what we changed
    and why. Keep no parallel change register, staging tree or importer.
-5. **Keep the offline checks small.** A test confirms that every file in the directory appears
-   in the notices and that nothing else is listed. New code that is not a change to the forked
-   logic belongs outside the directory.
+5. **Keep the offline checks small.** A test confirms that every file in the directory appears in the notices and that
+   nothing else is listed. New code that is not a change to the forked logic belongs outside the directory.
 
 ## Taking an upstream change
 
-Read upstream before each release and when a relevant fix is reported. This is reading, with
-no obligation to follow.
+Read upstream before each release and when a relevant fix is reported. This is reading, with no obligation to follow.
 
 | Situation | Action |
 | --- | --- |
@@ -82,12 +75,11 @@ no obligation to follow.
 | Upstream goes quiet or changes direction | Nothing changes here. Stop the reading when it stops paying. |
 | Someone proposes replacing our copy with a newer upstream tree | That is a new evaluation, with the full comparison and the [native checkpoint](drawing-typography-plan.md#when-to-reconsider-native-libraries) on the table. It is never a routine refresh. |
 
-Change the forked source, the font reader, Meziantou, the test fonts and the reference generator
-in separate changes whenever possible. A necessary coupled change needs an old and new
-comparison isolating each changed dimension. Never change a reference value merely to match a
-new implementation. A change in glyph advance can move every tick on a plot.
-Explain such changes to users even if the public signatures are unchanged. Roll back a
-regression by reverting the commit and releasing the next shared version.
+Change the forked source, the font reader, Meziantou, the test fonts and the reference generator in separate changes
+whenever possible. A necessary coupled change needs an old and new comparison isolating each changed dimension. Never
+change a reference value merely to match a new implementation. A change in glyph advance can move every tick on a plot.
+Explain such changes to users even if the public signatures are unchanged. Roll back a regression by reverting the
+commit and releasing the next shared version.
 
 ## Notices and distribution
 
@@ -99,10 +91,9 @@ for a file-to-origin list in `THIRD-PARTY-NOTICES.txt` and
 at the NuGet package root. Check the actual archive, including symbols and source references.
 The notice stays with the files however far they change.
 
-Review the [Unicode data terms](https://www.unicode.org/license.txt) for the material distributed.
-Pack the [DejaVu license](https://dejavu-fonts.github.io/License.html) with the default face
-package and ship the font file unmodified.
-Keep test fonts and UCD fixtures outside the runtime package. Track origin, version, hash and
-license per fixture, including modified or subsetted fonts. Treat redistribution, embedding
-and export as separate decisions. If a test face cannot be redistributed, replace it with a
-permitted fixture covering the same semantics and retain the original as an optional comparison.
+Review the [Unicode data terms](https://www.unicode.org/license.txt) for the material distributed. Pack the
+[DejaVu license](https://dejavu-fonts.github.io/License.html) with the default face package and ship the font file
+unmodified. Keep test fonts and UCD fixtures outside the runtime package. Track origin, version, hash and license
+per fixture, including modified or subsetted fonts. Treat redistribution, embedding and export as separate decisions.
+If a test face cannot be redistributed, replace it with a permitted fixture covering the same semantics and retain
+the original as an optional comparison.

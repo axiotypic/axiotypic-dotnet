@@ -1,10 +1,9 @@
 # Tensor reduction benchmarks
 
-Each call reduces 128 vectors in a rank-three tensor of four batches and 32 channels.
-Length is the number of observations per vector. Contiguous inputs use the last dimension.
-Strided inputs interleave the channels so consecutive observations are 32 elements apart.
-The mean uses 32-bit integers and the variance uses doubles. The scalar mean accumulates
-in a 64-bit integer. The variance baseline calls the existing span kernel once per vector.
+Each call reduces 128 vectors in a rank-three tensor of four batches and 32 channels. Length is the number of
+observations per vector. Contiguous inputs use the last dimension. Strided inputs interleave the channels so
+consecutive observations are 32 elements apart. The mean uses 32-bit integers and the variance uses doubles. The
+scalar mean accumulates in a 64-bit integer. The variance baseline calls the existing span kernel once per vector.
 All methods reuse the output array.
 
 ## Measurements
@@ -13,11 +12,10 @@ For length 1,024 the contiguous SIMD mean took 7.78 µs versus 27.66 µs for the
 The strided mean took 57.56 µs, including gathering each vector into pooled storage.
 At length 16 the contiguous mean took 442 ns and the scalar loop 484 ns.
 
-The variance adds the squared deviations in eight running sums with SIMD. For length 1,024 the
-contiguous variance took 24.55 µs, close to the 25.04 µs for calling the span kernel once per
-vector. The strided variance took 106.00 µs with a copy of each vector in pooled storage. Strided
-vectors of doubles that start at neighboring elements, as here, are reduced together without that
-copy, and these measurements do not include that.
+The variance adds the squared deviations in eight running sums with SIMD. For length 1,024 the contiguous variance took
+24.55 µs, close to the 25.04 µs for calling the span kernel once per vector. The strided variance took 106.00 µs with
+a copy of each vector in pooled storage. Strided vectors of doubles that start at neighboring elements, as here, are
+reduced together without that copy, and these measurements do not include that.
 
 | Method | Length | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
@@ -36,11 +34,10 @@ copy, and these measurements do not include that.
 
 ## Reproduce
 
-The [benchmark source](Axiotypic.Numerics.Benchmarks/TensorReductionBenchmarks.cs) runs in Release mode.
-Mean and standard deviation are per call. Allocation is managed memory per call after warmup.
-The measurements used an Intel Core Ultra 9 285H on Windows 11 with .NET 11.0.1 x64,
-SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. Each case ran in its own process on two
-performance cores, which `--affinity 12288` selects on that processor. Leave that option out on
+The [benchmark source](Axiotypic.Numerics.Benchmarks/TensorReductionBenchmarks.cs) runs in Release mode. Mean and
+standard deviation are per call. Allocation is managed memory per call after warmup. The measurements used an Intel Core
+Ultra 9 285H on Windows 11 with .NET 11.0.1 x64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. Each case ran in
+its own process on two performance cores, which `--affinity 12288` selects on that processor. Leave that option out on
 another. This short run is a local baseline. Machine load and runtime changes can affect the timings.
 
 From the repository root, run the following command.

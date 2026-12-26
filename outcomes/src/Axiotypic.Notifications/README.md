@@ -29,9 +29,8 @@ text, but conversions and ordering comparisons require a valid code. Call `ToStr
 {"code":"SHOP100002","level":"error","message":"Enter a quantity.","field":"quantity"}
 ```
 
-Reading a notification requires a valid `code`, a `level` and a non-empty `message`. A level can be a
-case-insensitive name or the corresponding integer from 0 to 5. Missing or invalid values cause a
-`JsonException`.
+Reading a notification requires a valid `code`, a `level` and a non-empty `message`. A level can be a case-insensitive
+name or the corresponding integer from 0 to 5. Missing or invalid values cause a `JsonException`.
 
 If your `JsonSerializerOptions` hold a converter for all enums, such as `JsonStringEnumConverter`, it replaces the one
 for levels. A level is then written as that converter writes it, for example as `Error`.

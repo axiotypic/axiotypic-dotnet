@@ -47,10 +47,9 @@ right column varying fastest. The example gives the following coefficient order.
 | 2, 3 | group | Indicators for B and C relative to A |
 | 4, 5 | age × group | Columns 2 and 3 multiplied by column 1 |
 
-Use `schema.Term("age")` for a main effect. Look up an interaction by its two names in either order.
-A display label such as `age:group` can also be a literal input name. Use the column's `Components`
-and its schema-local `TermId` to recover its meaning. Keep column objects and coefficients with the schema
-that produced them.
+Use `schema.Term("age")` for a main effect. Look up an interaction by its two names in either order. A display label
+such as `age:group` can also be a literal input name. Use the column's `Components` and its schema-local `TermId` to
+recover its meaning. Keep column objects and coefficients with the schema that produced them.
 
 ## Specify a Gaussian model with a formula
 
@@ -65,12 +64,11 @@ var direct = Gaussian(scores).On(Intercept + age * group);
 var centered = Gaussian(scores).On(Intercept + Continuous(age, Center.Mean) * Effect(group));
 ```
 
-`age * group` includes age, group and their interaction. Use `age + group` for main effects alone.
-Even two numeric series cross under this import. `Cross(age, group)` and `Effect(age) * Effect(group)`
-work in both C# and F#. Category metadata takes precedence over numeric storage. For a series
-without declared categories use `Categorical(group, levels: ["A", "B", "C"])` to supply the keys.
-The series are read when `On` returns a `RegressionSpec`. Pass `offset: Offset.Fixed(shifts)` to
-include known contributions.
+`age * group` includes age, group and their interaction. Use `age + group` for main effects alone. Even two
+numeric series cross under this import. `Cross(age, group)` and `Effect(age) * Effect(group)` work in both
+C# and F#. Category metadata takes precedence over numeric storage. For a series without declared categories
+use `Categorical(group, levels: ["A", "B", "C"])` to supply the keys. The series are read when `On` returns a
+`RegressionSpec`. Pass `offset: Offset.Fixed(shifts)` to include known contributions.
 
 For repeated fits, declare a [formula over names](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/Formula.cs)
 once. Each `Bind` resolves exactly one column of the requested type and learns a fresh schema from that training frame.
@@ -83,18 +81,15 @@ DataFrame training = [age, group, scores];
 var bound = recipe.Bind(training);
 ```
 
-The response and `Formula.FixedOffset("baseline")` default to double. Specify another element type
-with `Formula.Gaussian<int>("score")` or `Formula.FixedOffset<float>("baseline")`.
-Gaussian formulas use the identity link. The intercept is explicit and always goes first.
-Other terms follow their first declaration, even when a product precedes its main effects.
-For example, `Formula.Interaction(a, g) + a + g` places the interaction columns before the
-columns for `a` and `g`. Use `a * g` to put the main effects first. Check the schema order
-before binding positional coefficients or priors.
-Identical declarations and reversed interactions occur once. Conflicting declarations, duplicate input roles and
-incompatible full-indicator terms fail at `On`. `Formula.Interaction(a, g)` adds only the product, so include
-both main effects elsewhere
-in the same formula. To predict, transform with the bound schema. Calling `Bind` again would
-learn different training rules.
+The response and `Formula.FixedOffset("baseline")` default to double. Specify another element type with
+`Formula.Gaussian<int>("score")` or `Formula.FixedOffset<float>("baseline")`. Gaussian formulas use the identity
+link. The intercept is explicit and always goes first. Other terms follow their first declaration, even when a product
+precedes its main effects. For example, `Formula.Interaction(a, g) + a + g` places the interaction columns before the
+columns for `a` and `g`. Use `a * g` to put the main effects first. Check the schema order before binding positional
+coefficients or priors. Identical declarations and reversed interactions occur once. Conflicting declarations, duplicate
+input roles and incompatible full-indicator terms fail at `On`. `Formula.Interaction(a, g)` adds only the product, so
+include both main effects elsewhere in the same formula. To predict, transform with the bound schema. Calling `Bind`
+again would learn different training rules.
 
 See the [formula tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/FormulaTests.cs)
 and the [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/design-graph.fsx)
@@ -236,11 +231,10 @@ positions. Infinite observations and offsets fail immediately. Predictions use t
 only, so a missing outcome has no effect on the supplied coefficients. Missing predictors and offsets
 propagate as NaN. A non-finite prediction from complete inputs raises `OverflowException`.
 
-The training overload uses the bound offsets. The overload taking a matrix requires explicit new
-offsets if training used them, even for the same number of rows. It rejects offsets when training
-used none. Always use the training schema to
-transform new rows and bind a finite coefficient vector. A separately built schema with matching
-column names or width cannot establish compatibility.
+The training overload uses the bound offsets. The overload taking a matrix requires explicit new offsets if training
+used them, even for the same number of rows. It rejects offsets when training used none. Always use the training
+schema to transform new rows and bind a finite coefficient vector. A separately built schema with matching column names
+or width cannot establish compatibility.
 
 ## Count successes and trials
 
@@ -258,11 +252,10 @@ DataFrame frame = [hits, trials, age, group];
 var bound = recipe.Bind(frame);
 ```
 
-Use `Response.Bernoulli(y)` for zeros and ones or `Response.Binomial(hits, 10)` for a common
-denominator. Each row contributes one observation. Count inputs must be integral, fit in an Int32
-and satisfy 0 ≤ successes ≤ trials with positive trials. A named recipe expects Int32 by default.
-Use `Formula.Binomial<T, TTrials>` for other numeric series. Missing counts retain their own masks
-and row indices. Reductions reuse the original observations.
+Use `Response.Bernoulli(y)` for zeros and ones or `Response.Binomial(hits, 10)` for a common denominator. Each row
+contributes one observation. Count inputs must be integral, fit in an Int32 and satisfy 0 ≤ successes ≤ trials with
+positive trials. A named recipe expects Int32 by default. Use `Formula.Binomial<T, TTrials>` for other numeric series.
+Missing counts retain their own masks and row indices. Reductions reuse the original observations.
 
 Offsets add to log odds. `PredictMean` returns probabilities per trial. Multiply by the new trial
 counts for expected successes. A linear contrast compares log odds. For a probability difference
@@ -280,11 +273,10 @@ var formula = Formula.Poisson("events").On(Formula.Intercept + Formula.Continuou
     offset: Formula.LogExposure("hours"));
 ```
 
-The builder equivalent uses `Response.Poisson(events)`, `Link.Log` and the same offset.
-Counts must be non-negative integers in the Int32 range. A missing count retains its row.
-Exposure must be finite and strictly positive, including at prediction time. The model logs
-it once. Use fresh `Offset.LogExposure` for new rows of an exposure model and unit exposure
-to predict the rate. Use `Offset.Fixed` for contributions already on the log scale.
+The builder equivalent uses `Response.Poisson(events)`, `Link.Log` and the same offset. Counts must be non-negative
+integers in the Int32 range. A missing count retains its row. Exposure must be finite and strictly positive, including
+at prediction time. The model logs it once. Use fresh `Offset.LogExposure` for new rows of an exposure model and unit
+exposure to predict the rate. Use `Offset.Fixed` for contributions already on the log scale.
 
 ## Contrasts and reduced specifications
 
@@ -308,11 +300,10 @@ tests the hypothesis against a fit and rejects linearly dependent rows.
 V in schema order, `contrast.TransformCovariance(V, destination)` writes L V Lᵀ in restriction order.
 The destination is square with one row and column per restriction. Strided views are supported.
 
-`Without` projects existing columns without learning new transforms. The response and offset are
-shared. The reduced specification retains the full model's `Missing` list for comparisons on the
-same sample. Its projected `Design.Missing` describes only the retained predictors.
-`FullColumnIndices` maps each retained column to the original design across successive
-reductions. Select each term from the current schema and remove dependent interactions first.
+`Without` projects existing columns without learning new transforms. The response and offset are shared. The reduced
+specification retains the full model's `Missing` list for comparisons on the same sample. Its projected `Design.Missing`
+describes only the retained predictors. `FullColumnIndices` maps each retained column to the original design across
+successive reductions. Select each term from the current schema and remove dependent interactions first.
 
 For fixed-design refits, `spec.WithResponse(response)` replaces the response of a complete specification
 with a new one of the same family and row count. It preserves the original column indices through

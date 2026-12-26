@@ -178,11 +178,10 @@ There are two kinds of version. The header holds the version of the layout rules
 a whole number that starts at 1. An embedded schema keeps its own, so it can change without changing the formats around
 it.
 
-- **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway,
-  and the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its
-  version 1 can change in place, because no stable release has written one.
-  Version 2 of `axiotypic.regression-fit` also changed in place once, before any release had written it. From its first
-  release, it follows the rule.
+- **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway, and
+  the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its version
+  1 can change in place, because no stable release has written one. Version 2 of `axiotypic.regression-fit` also changed
+  in place once, before any release had written it. From its first release, it follows the rule.
 - **A reader rejects an unknown format or version.** It checks these before the other fields, so a file from a newer
   library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
@@ -197,8 +196,7 @@ it.
 | Read the last two | Less code, but a file can stop loading after an upgrade |
 | Read only the newest | Every upgrade means fitting every model again |
 
-Dropping a version is a [breaking change](versioning.md#version-numbers). It needs a major release and a way to
-convert.
+Dropping a version is a [breaking change](versioning.md#version-numbers). It needs a major release and a way to convert.
 
 ## Category keys and comparers
 
@@ -801,11 +799,10 @@ The text of `Warning` is not saved, because the library makes it from `succeeded
 - **`sources`** is present for `resampled`, and for `updated` after a selection. Original draws with the same number
   descend from one source. The numbers count up from 0 in the order of first use.
 - **`separateChains`** is optional, and `true` if no source has draws in two chains because each chain was selected and
-  moved from its own draws. R-hat then has a meaning. The next moves also stay inside the chains.
-  `import.moves` says the same about a selection that NetMC made, and this field about every later one. The reader
-  rejects `true` for one chain, for two chains that share a source and for an ancestor from another chain. It also
-  rejects `true` if `rowIds` is present, or if `moveCount` shows no moves after any import, because the last selection
-  then had no moves.
+  moved from its own draws. R-hat then has a meaning. The next moves also stay inside the chains. `import.moves` says
+  the same about a selection that NetMC made, and this field about every later one. The reader rejects `true` for one
+  chain, for two chains that share a source and for an ancestor from another chain. It also rejects `true` if `rowIds`
+  is present, or if `moveCount` shows no moves after any import, because the last selection then had no moves.
 - **`rowIds`** gives rows the same number if they are copies of one row. It is absent after a move, which makes
   new rows.
 

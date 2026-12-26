@@ -1,9 +1,8 @@
 # Workplan
 
 The [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds the order of work, its status and
-the open decisions. Each stream is a sub-issue, and each task is a sub-issue of its stream. This page keeps what
-changes rarely: why the order is what it is, the rules that several streams share and where the design of each part
-lives.
+the open decisions. Each stream is a sub-issue, and each task is a sub-issue of its stream. This page keeps what changes
+rarely: why the order is what it is, the rules that several streams share and where the design of each part lives.
 
 | Look for | In |
 | --- | --- |

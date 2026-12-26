@@ -18,10 +18,9 @@ feature planner and [Unicode 18 integration](typography-shaping-work.md#unicode-
 | Updates | Test matched package upgrades | Track reader behavior and maintain shaping ourselves | Track two upstreams, generated Unicode data and a compatibility adapter |
 | Best reason to choose | Fastest way to a well-tested first release | Long-term need for precise control of shaping policy and execution | Smaller package graph where upstream separation is unavailable |
 
-The [earlier evaluation](typography-evaluation.md) covers the shared Unicode decision, five
-font files and broader script tests. This comparison adds source inspection, a
-[working C# experiment](typography-shaping-probe.cs), more difficult inputs and deployment
-measurements. It adds no dependency to the solution.
+The [earlier evaluation](typography-evaluation.md) covers the shared Unicode decision, five font files and broader
+script tests. This comparison adds source inspection, a [working C# experiment](typography-shaping-probe.cs), more
+difficult inputs and deployment measurements. It adds no dependency to the solution.
 
 ## What SharpAstro brings in
 
@@ -47,11 +46,10 @@ runtime assets can break consumers. A useful upstream split would put the face, 
 metrics and outlines in a small core shared by shaping and separately packaged renderers.
 Keep Axiotypic.Drawing independent of these implementation details.
 
-The graph inspection found no additional native assets or direct P/Invokes. Both readers
-include paths for compressed fonts. For our managed-only path check the input signature and
-table directory before dispatch, reject compressed or unsupported faces and exclude embedded
-image and SVG processing. Treat ordinary .NET runtime files separately when inspecting a
-self-contained publish. Continue to check dynamic loading, transitive updates and the executed
+The graph inspection found no additional native assets or direct P/Invokes. Both readers include paths for compressed
+fonts. For our managed-only path check the input signature and table directory before dispatch, reject compressed
+or unsupported faces and exclude embedded image and SVG processing. Treat ordinary .NET runtime files separately
+when inspecting a self-contained publish. Continue to check dynamic loading, transitive updates and the executed
 code paths on each supported platform.
 
 ### What ships in a text client
@@ -83,10 +81,9 @@ other operating systems, Arm64 and Native AOT still need measurements.
 
 ## How much of a shaper does OpenFontSharp supply?
 
-[OpenFontSharp 1.5.1](https://www.nuget.org/packages/OpenFontSharp/1.5.1) offers more than its
-`BasicLatinShaper` convenience API. We can keep its reader and replace the orchestration.
-The custom client uses public APIs only. It never reconstructs source positions from a finished
-glyph sequence.
+[OpenFontSharp 1.5.1](https://www.nuget.org/packages/OpenFontSharp/1.5.1) offers more than its `BasicLatinShaper`
+convenience API. We can keep its reader and replace the orchestration. The custom client uses public APIs only. It never
+reconstructs source positions from a finished glyph sequence.
 
 | Reader facility | Reuse | Work that remains |
 | --- | --- | --- |
@@ -96,28 +93,25 @@ glyph sequence.
 | [GPOS](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/4f4cc6a48b0c32cb251794776ad27bec01b57030/src/OpenFontSharp/Tables.AdvancedLayout/GPOS.cs) `DoGlyphPosition` and `IGlyphPositions` | Delegate selected pair and mark adjustments. Capture deltas and offsets. | Filter glyphs for each lookup, propagate attachment chains and handle unsupported or silently skipped operations |
 | [GDEF](https://learn.microsoft.com/en-us/typography/opentype/spec/gdef) | Use public glyph classes where sufficient | Verify access to attachment classes, filtering sets and caret data. Read missing records from bounded table slices if necessary. |
 
-There are material limits in this revision. GSUB contextual format 3 and reverse chaining have
-unsupported paths. GPOS cursive attachment returns an unimplemented subtable whose positioning
-method does nothing. GSUB's public lookup object lacks a general lookup-type property. The
-positioning callback exposes a 16-bit input offset and signed 16-bit advance and offset values.
-Keep source indices and accumulated adjustments at least 32 bits internally. Check conversions.
-A preflight of requested lookup kinds, extension wrappers and flags is necessary for a dependable
-capability report. A successful call alone cannot establish coverage.
+There are material limits in this revision. GSUB contextual format 3 and reverse chaining have unsupported paths. GPOS
+cursive attachment returns an unimplemented subtable whose positioning method does nothing. GSUB's public lookup object
+lacks a general lookup-type property. The positioning callback exposes a 16-bit input offset and signed 16-bit advance
+and offset values. Keep source indices and accumulated adjustments at least 32 bits internally. Check conversions. A
+preflight of requested lookup kinds, extension wrappers and flags is necessary for a dependable capability report. A
+successful call alone cannot establish coverage.
 
-Even basic fonts exercise this boundary. The Latin default system in the pinned Noto Sans face
-references a chained-context lookup and a pair lookup with `IgnoreMarks` under `kern`. It uses
-extension lookups for marks and filtering sets for `mkmk`. A plan that equates kerning with one
-pair table will miss cases before we reach Arabic.
+Even basic fonts exercise this boundary. The Latin default system in the pinned Noto Sans face references a
+chained-context lookup and a pair lookup with `IgnoreMarks` under `kern`. It uses extension lookups for marks and
+filtering sets for `mkmk`. A plan that equates kerning with one pair table will miss cases before we reach Arabic.
 
 ## What the working probe found
 
-The reference is HarfBuzz 15.0.0, recorded separately using the [same procedure](typography-evaluation.md#shaping-evidence).
-The [vectors](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json)
-retain the original 28 runs. From those we took
-the 20 Latin and Greek runs for Noto Sans and DejaVu Sans. The new `additionalCases` arrays
-add 16 default-feature runs and two feature-control checks per face. We compared glyph IDs,
-original UTF-16 cluster starts, advances and both offsets in sequence. Both published builds
-gave the same match counts for each engine.
+The reference is HarfBuzz 15.0.0, recorded separately using the
+[same procedure](typography-evaluation.md#shaping-evidence). The
+[vectors](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shaping-cases.json) retain the original 28 runs.
+From those we took the 20 Latin and Greek runs for Noto Sans and DejaVu Sans. The new `additionalCases` arrays add 16
+default-feature runs and two feature-control checks per face. We compared glyph IDs, original UTF-16 cluster starts,
+advances and both offsets in sequence. Both published builds gave the same match counts for each engine.
 
 | Preparation of the 52 default-feature runs | SharpAstro | Our OpenFontSharp probe |
 | --- | ---: | ---: |
@@ -125,29 +119,26 @@ gave the same match counts for each engine.
 | NFC applied to each grapheme, starts mapped back to input | 42 | 38 |
 | Same NFC with an additional custom `IgnoreMarks` path for pair positioning | 42, already handles this flag | 40 |
 
-These are deliberately difficult examples. Differences warrant inspection and exact matches
-can include missing glyphs. The counts cannot be extrapolated to arbitrary fonts or scripts.
-The simple NFC experiment assumes composition is suitable for the selected font. A general
-engine must retain entire source spans, respect script rules and retry where the composed
-form lacks coverage.
+These are deliberately difficult examples. Differences warrant inspection and exact matches can include missing
+glyphs. The counts cannot be extrapolated to arbitrary fonts or scripts. The simple NFC experiment assumes composition
+is suitable for the selected font. A general engine must retain entire source spans, respect script rules and retry
+where the composed form lacks coverage.
 
 * **A useful control.** All four additional feature checks matched. Disabling `liga` in Noto
   `office` gave six glyphs in place of four. Disabling `kern` in `AV` changed A's advance
   from 599 to 639. SharpAstro's public entry point has no equivalent switches in this release.
-* **A concrete cost of implementing lookup semantics.** In `A\u030DV` the combining vertical
-  line interrupted pair selection. The initial client returned 639 for A. Giving that lookup
-  a view of the original slots with GDEF marks skipped restored 599 and corrected the mark
-  offset. This works for the specific PairPos flag. General filtered, non-contiguous ligature
-  substitution needs a richer cursor and component map.
+* **A concrete cost of implementing lookup semantics.** In `A\u030DV` the combining vertical line interrupted pair
+  selection. The initial client returned 639 for A. Giving that lookup a view of the original slots with GDEF marks
+  skipped restored 599 and corrected the mark offset. This works for the specific PairPos flag. General filtered,
+  non-contiguous ligature substitution needs a richer cursor and component map.
 * **A remaining attachment problem.** Two DejaVu Sans stacked-mark examples still differed.
   In `x\u030D\u0308` the last mark offset was `(0, 422)` in the custom run and `(−90, 0)`
   in the reference. Assess anchor choice, attachment propagation and the resulting ink.
-* **Shared work.** Both differed on five inputs in each face involving ZWNJ, ZWJ, zero-width
-  space, soft hyphen and a variation selector. Some differences concern invisible glyph IDs.
-  Others change width. For Noto `A\u00ADV` SharpAstro kept a 322-unit soft hyphen and lost
-  the 40-unit kern. Preserve the break opportunity and emit a visible hyphen only at a chosen
-  break. Keep joiners and selectors until they have affected shaping. A blanket deletion pass
-  would lose their meaning.
+* **Shared work.** Both differed on five inputs in each face involving ZWNJ, ZWJ, zero-width space, soft hyphen
+  and a variation selector. Some differences concern invisible glyph IDs. Others change width. For Noto `A\u00ADV`
+  SharpAstro kept a 322-unit soft hyphen and lost the 40-unit kern. Preserve the break opportunity and emit a
+  visible hyphen only at a chosen break. Keep joiners and selectors until they have affected shaping. A blanket
+  deletion pass would lose their meaning.
 
 ## The source adaptation option
 
@@ -159,12 +150,11 @@ OpenFontSharp supplied scalar-to-glyph mapping, horizontal advances and outlines
 read checked slices for GSUB, GPOS and GDEF from the original static sfnt bytes. We set
 `SkipTableGroups = FontTableGroups.AdvancedLayout` to avoid parsing those tables twice.
 
-The hybrid reproduced the packaged client's glyph tuples and point counts on the 52 inputs
-with and without NFC. It removed the six graphics packages, but saved only 65,050 bytes in
-the untrimmed application. The source experiment establishes feasibility. Shipping it would
-require a maintained version boundary, license and provenance review, upstream test coverage,
-Unicode regeneration and an update policy. The [fork policy](typography-upstream.md) settles these.
-No upstream source or binaries were added to the repository.
+The hybrid reproduced the packaged client's glyph tuples and point counts on the 52 inputs with and without NFC. It
+removed the six graphics packages, but saved only 65,050 bytes in the untrimmed application. The source experiment
+establishes feasibility. Shipping it would require a maintained version boundary, license and provenance review,
+upstream test coverage, Unicode regeneration and an update policy. The [fork policy](typography-upstream.md) settles
+these. No upstream source or binaries were added to the repository.
 
 The [shape plan](https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/ShapePlan.cs)
 is cached per face, script and direction. The default and Arabic shapers choose feature lists
@@ -187,11 +177,10 @@ immutable face identity for coverage, shaping and outlines. A caller supplies lo
 a style. An internal plan receives a face, script, language, direction and features. A call
 writes into per-operation scratch space and freezes the result with the original source ranges.
 
-The following are **planning estimates in engineer-weeks** for an engineer familiar with OpenType.
-They assume static TrueType, supplied trusted fonts, horizontal layout, one initial platform,
-automated differential checks and review. They exclude general paragraph layout, rendering,
-cross-platform release testing, untrusted font qualification and a comprehensive shaping engine.
-The paths share the first row. The incremental rows are alternatives.
+The following are **planning estimates in engineer-weeks** for an engineer familiar with OpenType. They assume static
+TrueType, supplied trusted fonts, horizontal layout, one initial platform, automated differential checks and review.
+They exclude general paragraph layout, rendering, cross-platform release testing, untrusted font qualification and a
+comprehensive shaping engine. The paths share the first row. The incremental rows are alternatives.
 
 | Scope | Estimate | Evidence required before moving on |
 | --- | ---: | --- |
@@ -209,9 +198,8 @@ work within the lower half of a 2 to 4 week estimate.
 
 ### Result of the reader trial
 
-**Own the reader.** The prototype reaches parity on every test face, and we estimate the remaining
-work at 2 to 3 weeks. Owning the reader removes a single-maintainer package with imported files under
-four licenses.
+**Own the reader.** The prototype reaches parity on every test face, and we estimate the remaining work at 2 to 3 weeks.
+Owning the reader removes a single-maintainer package with imported files under four licenses.
 
 The trial ran on 22 December 2026 on Linux x64, with the five pinned faces and Inter. The prototype
 is one file with 284 lines of code. It uses no package and no unsafe code, and its source is in the
@@ -229,25 +217,22 @@ description of pull request [5](https://github.com/axiotypic/axiotypic-dotnet/pu
 | Trimmed client | Our reader adds 13,312 bytes. OpenFontSharp adds 1,059,328, of which 724,992 are the framework's code-page tables. |
 | Load DejaVu Sans | 0.11 ms, or 6.4 ms with every outline. OpenFontSharp takes 12.1 ms to load it. |
 
-OpenFontSharp is the reference that keeps the code-page tables. The same client without it does
-not contain them.
+OpenFontSharp is the reference that keeps the code-page tables. The same client without it does not contain them.
 
 The prototype has no open defects against these checks. T5 settled three choices.
 
 * **Scaled component offsets.** Engines disagree about a component whose offset is scaled with it.
   The reader follows HarfBuzz, as the trial did. FreeType and OpenFontSharp both give other
   positions. None of the six faces uses this form.
-* **Matched points.** A component can name a point of the composite that it must meet. The reader
-  counts from the start of that composite, as fontTools does. HarfBuzz 15.0.0 counts from the
-  start of the outermost glyph, which gives another position when one such composite is inside
-  another. None of the six faces uses this form.
+* **Matched points.** A component can name a point of the composite that it must meet. The reader counts from the
+  start of that composite, as fontTools does. HarfBuzz 15.0.0 counts from the start of the outermost glyph, which gives
+  another position when one such composite is inside another. None of the six faces uses this form.
 * **Damaged glyphs.** The reader checks the tables on load and each outline when it is requested. A
   font with one damaged glyph therefore loads, and only that glyph fails.
 
-Before the reader can ship, it needs a public API with documentation, an engineering review, a test
-suite with the constructed font and damaged files, and runs on every supported platform. The
-estimate covers that work and is not a measurement. Owning the reader also means maintaining it,
-including any later support for variable, CFF or color fonts.
+Before the reader can ship, it needs a public API with documentation, an engineering review, a test suite with the
+constructed font and damaged files, and runs on every supported platform. The estimate covers that work and is not a
+measurement. Owning the reader also means maintaining it, including any later support for variable, CFF or color fonts.
 
 The narrow prototype is small because it delegates lookups and leaves hard cases visible. A
 general-purpose implementation entails several independently testable workstreams.
@@ -256,11 +241,10 @@ general-purpose implementation entails several independently testable workstream
    Map BCP 47 language tags deliberately. Resolve script fallbacks, deduplicate and order lookup
    indices within each stage. Include feature values, ranges and later variation coordinates
    in cache identity where they affect the plan. Bound cache growth.
-2. **Run data and execution.** Use `Rune`, UTF-16 ranges and owned or pooled contiguous
-   buffers with short-lived spans. Retain glyph IDs, cluster and component identity, feature
-   masks, GDEF classes and attachment parents. Bound nested calls, expansion and total work.
-   Propagate identity through one-to-many, many-to-one and non-contiguous substitutions.
-   Preserve ignored glyphs for later lookups.
+2. **Run data and execution.** Use `Rune`, UTF-16 ranges and owned or pooled contiguous buffers with short-lived
+   spans. Retain glyph IDs, cluster and component identity, feature masks, GDEF classes and attachment parents. Bound
+   nested calls, expansion and total work. Propagate identity through one-to-many, many-to-one and non-contiguous
+   substitutions. Preserve ignored glyphs for later lookups.
 3. **OpenType operations.** Qualify each delegated [GSUB](https://learn.microsoft.com/en-us/typography/opentype/spec/gsub)
    and [GPOS](https://learn.microsoft.com/en-us/typography/opentype/spec/gpos) operation against
    constructed fonts and reference runs. Fill gaps with checked table readers and targeted
@@ -271,11 +255,10 @@ general-purpose implementation entails several independently testable workstream
    are another project. Neither the limited client nor adopting this SharpAstro release
    delivers general Indic support. Budget additional months for broader coverage after a
    script-by-script gap analysis.
-5. **Acceptance.** Compare original source spans, positions and ink for supported cases,
-   including fallback and rotated plot labels. Test a text-only F# report, an axis with
-   thousands of repeated ticks and a large set of distinct strings. Record cold load, time
-   and allocations per warm run, retained cache bytes and published size. Use runtime-specific
-   measurements before making a performance claim.
+5. **Acceptance.** Compare original source spans, positions and ink for supported cases, including fallback and
+   rotated plot labels. Test a text-only F# report, an axis with thousands of repeated ticks and a large set of
+   distinct strings. Record cold load, time and allocations per warm run, retained cache bytes and published size. Use
+   runtime-specific measurements before making a performance claim.
 
 The adopted [delivery sequence](typography-production-plan.md#merge-order-and-dependencies)
 starts source integration and fixture preparation in parallel. Keep this comparison as a
@@ -283,16 +266,14 @@ historical baseline and remeasure the integrated library before making deploymen
 
 ## Repeating the experiment
 
-Use the [existing local inputs](typography-evaluation.md#replaying-the-comparison) and add
-`OpenFontSharp.dll` from `lib/net10.0` of the 1.5.1 package to the same `lib` directory.
-Only the Noto Sans Regular and DejaVu Sans font files are needed for this replay. It verifies
-their hashes. The Unicode text files are used by the earlier F# tests.
+Use the [existing local inputs](typography-evaluation.md#replaying-the-comparison) and add `OpenFontSharp.dll` from
+`lib/net10.0` of the 1.5.1 package to the same `lib` directory. Only the Noto Sans Regular and DejaVu Sans font files
+are needed for this replay. It verifies their hashes. The Unicode text files are used by the earlier F# tests.
 
-To run the [C# probe](typography-shaping-probe.cs) without installing packages into the solution,
-put this temporary project in `obj/typography-evaluation/replay/Replay.csproj`. The experiment
-used standalone SDK defaults. Its temporary `obj/typography-evaluation/Directory.Build.props`
-and `Directory.Build.targets` each contained only `<Project />`. Leave the repository build files
-unchanged.
+To run the [C# probe](typography-shaping-probe.cs) without installing packages into the solution, put this temporary
+project in `obj/typography-evaluation/replay/Replay.csproj`. The experiment used standalone SDK defaults. Its temporary
+`obj/typography-evaluation/Directory.Build.props` and `Directory.Build.targets` each contained only `<Project />`.
+Leave the repository build files unchanged.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -324,17 +305,15 @@ foreach ($engine in "OPEN", "ASTRO") {
 }
 ```
 
-`N` applies NFC per grapheme. `NM` additionally enables the limited mark-skipping test.
-`controls` compares the explicit feature settings only. Treat the reported differences as
-items to investigate. The client omits production limits and uses simple lists, checked
-conversions and a single lookup stage. Use only the pinned inputs.
+`N` applies NFC per grapheme. `NM` additionally enables the limited mark-skipping test. `controls` compares the explicit
+feature settings only. Treat the reported differences as items to investigate. The client omits production limits and
+uses simple lists, checked conversions and a single lookup stage. Use only the pinned inputs.
 
-The deployment experiment used separate isolated Release projects with the same client
-source, implicit usings and `REPLAY` undefined. The normal entry point takes the font path
-followed by arguments such as `latn|office|N`. Reference Meziantou.Framework.Unicode 2.0.19
-in all variants. Use `ASTRO` with SharpAstro.Fonts.Shaping 3.2.1951, `OPEN` with OpenFontSharp
-1.5.1, or neither for the baseline. The source adaptation used `ASTRO` with the compatibility
-layer described above. Resolve actual package references for publishing. The loose DLL replay
-does not measure the NuGet graph. Compare framework-dependent Release output with a separate
-`-r win-x64 --self-contained true -p:PublishTrimmed=true -p:TrimMode=full` publish. Run each
-published client and inspect the remaining assemblies, excluding debug symbols and input data.
+The deployment experiment used separate isolated Release projects with the same client source, implicit usings
+and `REPLAY` undefined. The normal entry point takes the font path followed by arguments such as `latn|office|N`.
+Reference Meziantou.Framework.Unicode 2.0.19 in all variants. Use `ASTRO` with SharpAstro.Fonts.Shaping
+3.2.1951, `OPEN` with OpenFontSharp 1.5.1, or neither for the baseline. The source adaptation used `ASTRO`
+with the compatibility layer described above. Resolve actual package references for publishing. The loose
+DLL replay does not measure the NuGet graph. Compare framework-dependent Release output with a separate
+`-r win-x64 --self-contained true -p:PublishTrimmed=true -p:TrimMode=full` publish. Run each published client and
+inspect the remaining assemblies, excluding debug symbols and input data.
