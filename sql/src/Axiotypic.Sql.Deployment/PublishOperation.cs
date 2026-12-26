@@ -96,7 +96,7 @@ internal sealed class PublishOperation(
             Phase = PublishPhase.Checking,
         };
         var reviewed = await ReviewedReport.ReadAsync(request.ReviewedDirectory, verdict, check.Section, _publish, cancellationToken).ConfigureAwait(false);
-        await CompareWithReviewedAsync(dacpac, reviewed, cancellationToken).ConfigureAwait(false);
+        await CompareWithReviewedAsync(dacpac, profile, reviewed, cancellationToken).ConfigureAwait(false);
         if (Refused)
         {
             return;
@@ -209,19 +209,19 @@ internal sealed class PublishOperation(
     }
 
     // Runs the report's own gates again, and compares the script with the one that was read.
-    private async Task CompareWithReviewedAsync(Dacpac dacpac, ReviewedReport reviewed, CancellationToken cancellationToken)
+    private async Task CompareWithReviewedAsync(Dacpac dacpac, PublishProfile profile, ReviewedReport reviewed, CancellationToken cancellationToken)
     {
-        (_report, var gates) = await DeploymentGates.RunAsync(
-            settings, sqlPackage, dacpac, request.Target, request.Environment, request.AllowDestructive, request.AllowDataLoss, output, cancellationToken,
+        var result = await DeploymentGates.RunAsync(
+            settings, sqlPackage, dacpac, request.Target, profile, request.AllowDestructive, request.AllowDataLoss, output, cancellationToken,
             useSingleFileOutput: !reviewed.UsesDeployScriptPath).ConfigureAwait(false);
-        _gates.AddRange(gates);
+        _report = result.Report;
+        _gates.AddRange(result.Gates);
         foreach (var (key, file) in DeploymentGates.Artifacts())
         {
             _artifacts[key] = file;
         }
 
-        var fresh = await File.ReadAllTextAsync(Path.Combine(output, DeploymentGates.ScriptFile), cancellationToken).ConfigureAwait(false);
-        var comparison = PublishScripts.Compare(reviewed.Script, fresh);
+        var comparison = PublishScripts.Compare(reviewed.Script, result.Script);
         _publish = _publish! with { ReviewedScript = comparison };
         _gates.Add(comparison.Equal
             ? GateResult.Pass("reviewedScript", comparison.RefreshRunsSorted

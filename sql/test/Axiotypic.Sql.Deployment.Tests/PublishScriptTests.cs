@@ -12,6 +12,8 @@ public sealed class PublishScriptTests
     [InlineData("alter table [dbo].[gizmo] alter column [name] varchar(20) not null;", "[dbo].[gizmo].[name]")]
     [InlineData("execute sp_rename @objname = N'[dbo].[widget]', @newname = N'gizmo', @objtype = N'OBJECT';\ngo\nalter table [dbo].[gizmo] alter column [name] varchar(20) not null;", "[dbo].[widget].[name]", "[dbo].[gizmo].[name]")]
     [InlineData("execute sp_rename N'[dbo].[widget].[name]', N'label', N'COLUMN';\ngo\nalter table [dbo].[widget] alter column [label] varchar(20) not null;", "[dbo].[widget].[name]", "[dbo].[widget].[label]")]
+    // The rebuild prefix identifies a temporary table. A column with that prefix can be renamed normally.
+    [InlineData("execute sp_rename N'[dbo].[widget].[tmp_ms_xx_note]', N'label', N'COLUMN';\ngo\nalter table [dbo].[widget] alter column [label] varchar(20) not null;", "[dbo].[widget].[tmp_ms_xx_note]", "[dbo].[widget].[label]")]
     [InlineData("alter schema [shop] transfer [dbo].[widget];\ngo\nalter table [shop].[widget] alter column [name] varchar(20) not null;", "[dbo].[widget].[name]", "[shop].[widget].[name]")]
     // An index or a type can have the name of a column or a table, and the script renames that one instead.
     [InlineData("execute sp_rename N'[dbo].[widget].[name]', N'label', N'INDEX';\ngo\nalter table [dbo].[widget] alter column [label] varchar(20) not null;", "[dbo].[widget].[label]")]
@@ -24,19 +26,22 @@ public sealed class PublishScriptTests
     [InlineData("execute sp_rename N'[dbo].[widget]', N'gizmo';\ngo\ncreate table [dbo].[tmp_ms_xx_gizmo] ([name] varchar(20) not null);\ndrop table [dbo].[gizmo];\nexecute sp_rename N'[dbo].[tmp_ms_xx_gizmo]', N'gizmo';", "[dbo].[widget].[name]", "[dbo].[gizmo].[name]")]
     public void A_written_column_is_looked_up_by_the_name_that_the_database_has(string script, params string[] expected)
     {
-        var character = Assert.Single(Collation.WrittenColumns(script, s_aliases));
-        var required = Assert.Single(NullabilityChanges.NotNullWrites(script));
+        var columns = ScriptColumns.Read(script, s_aliases);
+        var character = Assert.Single(columns.Characters);
+        var required = Assert.Single(columns.NotNullWrites);
+        var type = Assert.Single(columns.Types);
 
         Assert.Equal(expected, character.InDatabase.Select(Format));
         Assert.Equal(expected, required.InDatabase.Select(Format));
+        Assert.Equal(expected, type.InDatabase.Select(Format));
     }
 
     [Fact]
     public void A_column_of_an_alias_of_a_character_type_is_a_character_column()
     {
-        var columns = Collation.WrittenColumns("create table [dbo].[contact] ([mail] [dbo].[email] null, [amount] [dbo].[quantity] null, [name] [sysname] null, [place] [geography] null);", s_aliases);
+        var columns = ScriptColumns.Read("create table [dbo].[contact] ([mail] [dbo].[email] null, [amount] [dbo].[quantity] null, [name] [sysname] null, [place] [geography] null);", s_aliases);
 
-        Assert.Equal(["mail", "name"], columns.Select(column => column.Column));
+        Assert.Equal(["mail", "name"], columns.Characters.Select(column => column.Column));
     }
 
     [Theory]
@@ -82,9 +87,9 @@ public sealed class PublishScriptTests
     [InlineData("geography", "geometry", false)]
     public void A_type_holds_another_only_if_it_keeps_each_value(string from, string to, bool holds)
     {
-        var types = TypeChanges.Writes($"alter table [dbo].[widget] alter column [a] {from};\ngo\nalter table [dbo].[widget] alter column [b] {to};", s_aliases).Select(write => write.Type).ToList();
+        var types = ScriptColumns.Read($"alter table [dbo].[widget] alter column [a] {from};\ngo\nalter table [dbo].[widget] alter column [b] {to};", s_aliases).Types;
 
-        Assert.Equal(holds, types[1].Holds(types[0]));
+        Assert.Equal(holds, types[1].Type.Holds(types[0].Type));
     }
 
     [Fact]
@@ -116,7 +121,7 @@ public sealed class PublishScriptTests
 
         Assert.Equal(
             ["[dbo].[widget] size bigint", "[dbo].[gadget] size decimal(9,2)"],
-            TypeChanges.Writes(Script, s_aliases).Select(write => $"{write.Object} {write.Column} {write.Type}"));
+            ScriptColumns.Read(Script, s_aliases).Types.Select(write => $"{write.Object} {write.Column} {write.Type}"));
     }
 
     [Fact]
@@ -124,8 +129,10 @@ public sealed class PublishScriptTests
     {
         const string Script = "create table [dbo].[docs] as filetable;\ngo\ncreate table [dbo].[widget] ([name] varchar(20) not null);";
 
-        Assert.Equal("[dbo].[widget]", Assert.Single(Collation.WrittenColumns(Script, s_aliases)).Object);
-        Assert.Empty(NullabilityChanges.NotNullWrites(Script));
+        var columns = ScriptColumns.Read(Script, s_aliases);
+
+        Assert.Equal("[dbo].[widget]", Assert.Single(columns.Characters).Object);
+        Assert.Empty(columns.NotNullWrites);
     }
 
     private static string Format(ColumnName name) => SqlModelName.Format([name.Schema, name.Table, name.Column]);

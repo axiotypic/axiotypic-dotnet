@@ -240,14 +240,15 @@ public sealed class SqlDeployer
             }
         }
 
-        var (report, gates) = await DeploymentGates.RunAsync(
-            _settings, _sqlPackage, dacpac, request.Target, request.Environment, request.AllowDestructive, request.AllowDataLoss, output, cancellationToken).ConfigureAwait(false);
+        var profile = await PublishProfile.ForPublishAsync(_settings, request.Environment, scratch, cancellationToken).ConfigureAwait(false);
+        var result = await DeploymentGates.RunAsync(
+            _settings, _sqlPackage, dacpac, request.Target, profile, request.AllowDestructive, request.AllowDataLoss, output, cancellationToken).ConfigureAwait(false);
         return verdict with
         {
-            Outcome = DeploymentVerdict.OutcomeOf(gates),
-            Gates = [.. releaseGates, .. gates],
+            Outcome = DeploymentVerdict.OutcomeOf(result.Gates),
+            Gates = [.. releaseGates, .. result.Gates],
             Artifacts = DeploymentGates.Artifacts(),
-            Report = report,
+            Report = result.Report,
         };
     }
 

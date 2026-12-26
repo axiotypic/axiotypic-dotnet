@@ -3,7 +3,6 @@
 
 using System.Data;
 using Microsoft.Data.SqlClient;
-using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace Axiotypic.Sql.Deployment;
 
@@ -15,10 +14,11 @@ namespace Axiotypic.Sql.Deployment;
 /// </summary>
 internal static class TypeChanges
 {
-    public static async Task<IReadOnlyList<DataLossIssue>> ReadAsync(SqlServerTarget target, Dacpac dacpac, string scriptPath, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<DataLossIssue>> ReadAsync(SqlServerTarget target, ScriptColumns columns, CancellationToken cancellationToken)
     {
-        var script = await File.ReadAllTextAsync(scriptPath, cancellationToken).ConfigureAwait(false);
-        var writes = Writes(script, dacpac.AliasTypes());
+        var writes = columns.Types
+            .DistinctBy(write => (write.Schema, write.Table, write.Column, write.Type))
+            .ToList();
         if (writes.Count is 0)
         {
             return [];
@@ -58,46 +58,6 @@ internal static class TypeChanges
         }
 
         return issues;
-    }
-
-    /// <summary>The type that the script gives each column of a table that exists, with an <c>ALTER COLUMN</c> or a rebuild.</summary>
-    internal static List<TypeWrite> Writes(string script, IReadOnlyDictionary<string, SqlColumnType> aliasTypes)
-    {
-        var writes = new List<TypeWrite>();
-        var renames = new ScriptRenames();
-        foreach (var (startLine, fragment) in SqlCmdScript.Parse(script, "the publish script"))
-        {
-            foreach (var statement in ((TSqlScript)fragment).Batches.SelectMany(batch => Collation.Executed(batch.Statements)))
-            {
-                renames.Observe(statement);
-                (SchemaObjectName? name, var prefix, IEnumerable<(Identifier Column, DataTypeReference? Type, TSqlFragment At)> columns) = statement switch
-                {
-                    AlterTableAlterColumnStatement alter when alter.SchemaObjectName.BaseIdentifier.Value is not ['#', ..] =>
-                        (alter.SchemaObjectName, "", [(alter.ColumnIdentifier, alter.DataType, alter)]),
-                    CreateTableStatement create when create.SchemaObjectName.BaseIdentifier.Value.StartsWith(ScriptRenames.RebuildPrefix, StringComparison.OrdinalIgnoreCase) =>
-                        (create.SchemaObjectName, ScriptRenames.RebuildPrefix, (create.Definition?.ColumnDefinitions ?? [])
-                            .Where(definition => definition.ComputedColumnExpression is null)
-                            .Select(definition => (definition.ColumnIdentifier, (DataTypeReference?)definition.DataType, (TSqlFragment)definition))),
-                    _ => (null, "", []),
-                };
-                if (name is null)
-                {
-                    continue;
-                }
-
-                var schema = name.SchemaIdentifier?.Value ?? "dbo";
-                var table = name.BaseIdentifier.Value[prefix.Length..];
-                // An ALTER COLUMN without a type, such as ADD SPARSE, leaves the type alone.
-                foreach (var column in columns.Where(column => column.Type is { }))
-                {
-                    writes.Add(new TypeWrite(
-                        schema, table, column.Column.Value, SqlColumnType.FromScript(column.Type!, aliasTypes), startLine + column.At.StartLine - 1,
-                        renames.InDatabase(schema, table, column.Column.Value)));
-                }
-            }
-        }
-
-        return [.. writes.DistinctBy(write => (write.Schema, write.Table, write.Column, write.Type))];
     }
 
     // The type of the column that the database has under this name, or null when it has none that holds values.
