@@ -27,7 +27,7 @@ internal ref struct ConlluWriter(Span<char> destination)
         return true;
     }
 
-    public bool TryWrite(string value)
+    public bool TryWrite(ReadOnlySpan<char> value)
     {
         if (!value.TryCopyTo(_destination[Length..]))
         {
@@ -35,6 +35,22 @@ internal ref struct ConlluWriter(Span<char> destination)
         }
 
         Length += value.Length;
+        return true;
+    }
+
+    // A text comment has one line. Replace each CR, LF or CRLF with one space as we write.
+    public bool TryWriteSingleLine(ReadOnlySpan<char> text)
+    {
+        while (!text.IsEmpty)
+        {
+            var length = text.Length;
+            _ = ConlluText.TryReadLine(ref text, out var line);
+            if (!TryWrite(line) || (line.Length < length && !TryWrite(' ')))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
