@@ -89,6 +89,25 @@ public class VariableTests
     }
 
     [Fact]
+    public void AnInvalidIdFailsBeforeTheCodebookIsIndexed()
+    {
+        var category = new Category<TrackedCode>("a", new TrackedCode(), "A");
+        Assert.Throws<ArgumentException>("id", () => Variable.Categorical(default, MeasurementScale.Ordinal, category));
+        Assert.False(category.Code.WasHashed);
+    }
+
+    private sealed class TrackedCode
+    {
+        public bool WasHashed { get; private set; }
+
+        public override int GetHashCode()
+        {
+            WasHashed = true;
+            return 0;
+        }
+    }
+
+    [Fact]
     public void CodebookSnapshotsOrderAndProvidesTypedAndUntypedAccess()
     {
         Category<byte>[] choices = [new("never", 40, "Never"), new("sometimes", 10, "Sometimes"), new("often", 70, "Often")];
