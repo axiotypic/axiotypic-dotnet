@@ -56,6 +56,36 @@ public sealed class SparseValidationTests
         Assert.Equal(expected.MeanFoldScore, actual.MeanFoldScore, 1e-9);
     }
 
+    [Fact]
+    public void EverySplitHoldsOutTheSameRowsAsForDenseFeatures()
+    {
+        var (dense, features, targets) = Data(rows: 24, columns: 5);
+        int[] labels = [.. Enumerable.Range(0, 24).Select(row => row / 3)];
+        ValidationSplit[] splits =
+        [
+            Splits.GroupKFold(3, labels), Splits.StratifiedKFold(3, labels), Splits.Holdout(0.25),
+            Splits.GroupHoldout(0.25, labels), Splits.StratifiedHoldout(0.34, labels),
+            Splits.FromAssignments([.. Enumerable.Range(0, 24).Select(row => row % 4 - 1)]),
+        ];
+        foreach (var split in splits)
+        {
+            var options = new FitOptions { Seed = 42 };
+            var expected = Validation.CrossValidate(Regressors.Ridge(0.5), Tensor.Create(dense, [24, 5]), targets, split,
+                options, Token);
+            var actual = Validation.CrossValidate(Regressors.SparseRidge(0.5, 1e-12), features, targets, split, options, Token);
+            Assert.Equal(expected.FoldAssignments, actual.FoldAssignments);
+            Assert.Equal(expected.PooledScore, actual.PooledScore, 1e-9);
+
+            // A row that no fold holds out has no prediction.
+            Assert.All(expected.Predictions.Zip(actual.Predictions), pair => Assert.Equal(pair.First, pair.Second, 1e-9));
+            Assert.Equal(actual.FoldAssignments.Select(fold => fold < 0), actual.Predictions.Select(double.IsNaN));
+        }
+
+        var error = Assert.Throws<ArgumentException>("split", () => Validation.CrossValidate(Regressors.SparseRidge(1),
+            features.SelectRows([0, 1, 2]), [1, 2, 3], splits[0], Token));
+        Assert.Contains("24 rows", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
@@ -137,8 +167,11 @@ public sealed class SparseValidationTests
             Validation.CrossValidate(plan, features, targets, split),
             Validation.CrossValidate(plan, features, targets, split, Token),
             Validation.CrossValidate(plan, features, targets, split, new() { Seed = 42 }, Token),
-            Validation.CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError,
-                cancellationToken: Token),
+            Validation.CrossValidate(plan, features, targets, split, null, Token),
+            Validation.CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError),
+            Validation.CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, new() { Seed = 42 }),
+            Validation.CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, Token),
+            Validation.CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, null, Token),
         ];
         Assert.All(others, other =>
         {

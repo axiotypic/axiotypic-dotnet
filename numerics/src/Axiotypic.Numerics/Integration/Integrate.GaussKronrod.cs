@@ -17,14 +17,16 @@ public static partial class Integrate
     /// <param name="function">Deterministic integrand. Exceptions propagate to the caller.</param>
     /// <param name="lowerBound">Starting limit, possibly infinite.</param>
     /// <param name="upperBound">Ending limit, possibly infinite. Reversing the limits negates the result.</param>
-    /// <param name="options">Tolerances and work limits, or null for the defaults.</param>
+    /// <param name="options">Tolerances, breakpoints and work limits, or null for the defaults.</param>
     /// <remarks>
     /// Bisects the interval with the largest estimated error until the total estimated error
     /// is at most max(absolute tolerance, relative tolerance times the absolute integral).
     /// If the two rules disagree on the first estimate, it tries to bisect before it accepts that estimate,
-    /// whatever the tolerance. If both limits are infinite, it checks each side of zero separately.
+    /// whatever the tolerance. If both limits are infinite and no breakpoint lies between them, it splits the range at
+    /// zero and checks each side separately.
     /// Infinite tails use a rational transformation. Endpoints are never sampled.
-    /// Split at known singularities or discontinuities. A narrow peak may be missed by both rules.
+    /// A narrow peak may be missed by both rules. Give known peaks, singularities and discontinuities in
+    /// <see cref="IntegrationOptions.Breakpoints"/>. The solver then checks each interval between them separately.
     /// If a work or precision limit stops the search, the result holds the last complete estimate
     /// and its status names the limit. If a work limit prevents a split that a first estimate needs, the status is
     /// <see cref="IntegrationStatus.IntervalLimit"/> or <see cref="IntegrationStatus.EvaluationLimit"/>, even when the
@@ -57,55 +59,55 @@ public static partial class Integrate
         var sign = lowerBound < upperBound ? 1 : -1;
         var a = Math.Min(lowerBound, upperBound);
         var b = Math.Max(lowerBound, upperBound);
-        var leftTail = double.IsNegativeInfinity(a);
-        var rightTail = double.IsPositiveInfinity(b);
-        var count = leftTail && rightTail ? 2 : 1;
+        var edges = options.Breakpoints.IsEmpty ? [] : InteriorBreakpoints(options.Breakpoints.Span, a, b);
+        if (edges.IsEmpty && double.IsNegativeInfinity(a) && double.IsPositiveInfinity(b))
+        {
+            // Keep the two tails independent. Canceling large values at +x and -x
+            // inside a single integrand can hide a divergent improper integral.
+            edges = [0.0];
+        }
+
+        var count = edges.Length + 1;
         var evaluations = 0;
-        if (count > options.MaxIntervals || count * NodesPerPanel > options.MaxEvaluations)
+        if (count > options.MaxIntervals || (long)count * NodesPerPanel > options.MaxEvaluations)
         {
             return Failure(count > options.MaxIntervals ? IntegrationStatus.IntervalLimit : IntegrationStatus.EvaluationLimit, 0);
         }
 
-        // Keep the two tails independent. Canceling large values at +x and -x
-        // inside a single integrand can hide a divergent improper integral.
-        var first = leftTail ? new Segment(0, 1, rightTail ? 0 : b, Tail: -1)
-            : rightTail ? new Segment(0, 1, a, Tail: 1) : new Segment(a, b);
-        var status = EvaluatePanel(function, first, ref evaluations, out var panel, out _,
-            out var firstUnresolved);
-        if (status != IntegrationStatus.Converged)
-        {
-            return Failure(status, evaluations);
-        }
-
         var total = NewSum();
         var error = NewSum();
-        total.Add(panel.Value);
-        error.Add(panel.Error);
         // A first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Try to split
-        // each first panel whose two rules disagree before accepting an estimate, as QUADPACK does for its one panel.
-        var unresolved = firstUnresolved ? 1 : 0;
-        PriorityQueue<Panel, double>? queue = null;
-        if (count == 2)
+        // each first panel whose two rules disagree before accepting an estimate, as QUADPACK does.
+        var unresolved = 0;
+        Panel panel = default;
+        PriorityQueue<Panel, double>? queue = count == 1 ? null : new();
+        for (var i = 0; i < count; i++)
         {
-            status = EvaluatePanel(function, new(0, 1, Tail: 1), ref evaluations, out var second, out _,
-                out var secondUnresolved);
-            if (status != IntegrationStatus.Converged)
+            var first = FirstSegment(i == 0 ? a : edges[i - 1], i == edges.Length ? b : edges[i]);
+            if (!HoldsRule(first))
             {
-                return Failure(status, evaluations);
+                return Failure(IntegrationStatus.RoundoffLimit, evaluations);
             }
 
-            unresolved += secondUnresolved ? 1 : 0;
-            total.Add(second.Value);
-            error.Add(second.Error);
-            queue = new();
+            if (!EvaluatePanel(function, first, ref evaluations, out panel, out _, out var disagree))
+            {
+                return Failure(IntegrationStatus.NonFiniteValue, evaluations);
+            }
+
+            total.Add(panel.Value);
+            error.Add(panel.Error);
+            unresolved += disagree ? 1 : 0;
             // Unresolved panels go first, so each split takes one of them until none is left.
-            queue.Enqueue(panel, firstUnresolved ? double.NegativeInfinity : -panel.Error);
-            queue.Enqueue(second, secondUnresolved ? double.NegativeInfinity : -second.Error);
+            queue?.Enqueue(panel, disagree ? double.NegativeInfinity : -panel.Error);
         }
 
         var stalled = 0;
-        var splittable = true;
-        var replaced = false;
+        // The number of panels that are too narrow to split, and their total error.
+        var narrow = 0;
+        var narrowError = 0.0;
+        // Whether to add up the panels again before the search ends. The first ones can pass the largest double before
+        // one of the other sign brings the total back.
+        var recount = queue is not null && !double.IsFinite(total.GetSum());
         while (true)
         {
             var value = total.GetSum();
@@ -114,17 +116,17 @@ public static partial class Integrate
             var finite = double.IsFinite(value) && double.IsFinite(estimate);
             IntegrationStatus? end = !finite ? IntegrationStatus.NonFiniteValue
                 : estimate <= tolerance && unresolved == 0 ? IntegrationStatus.Converged
-                : !splittable ? IntegrationStatus.RoundoffLimit
+                : narrow == count || narrowError > tolerance ? IntegrationStatus.RoundoffLimit
                 : count == options.MaxIntervals ? IntegrationStatus.IntervalLimit
                 : options.MaxEvaluations - evaluations < 2 * NodesPerPanel ? IntegrationStatus.EvaluationLimit
                 : stalled >= 10 ? IntegrationStatus.RoundoffLimit
                 : null;
-            if (end is not null && replaced)
+            if (end is not null && recount)
             {
                 // The running totals keep rounding error from the panels that were split. If one of those was far
                 // larger than the integral, that error can hide the panels that are left. Decide from those alone.
                 (total, error) = AddPanels(queue!);
-                replaced = false;
+                recount = false;
                 continue;
             }
 
@@ -141,30 +143,33 @@ public static partial class Integrate
 
             var segment = panel.Segment;
             var mid = Midpoint(segment.A, segment.B);
-            status = EvaluatePanel(function, segment with { B = mid }, ref evaluations, out var left, out var leftAtFloor,
-                out _);
-            Panel right = default;
-            var rightAtFloor = false;
-            if (status == IntegrationStatus.Converged)
+            var lower = segment with { B = mid };
+            var upper = segment.RightChild(mid);
+            var early = unresolved > 0;
+            unresolved = Math.Max(0, unresolved - 1);
+            if (!HoldsRule(lower) || !HoldsRule(upper))
             {
-                status = EvaluatePanel(function, segment.RightChild(mid), ref evaluations, out right, out rightAtFloor,
-                    out _);
-            }
+                // The panel is too narrow to split, so keep its estimate. If it went first only to be checked, its error
+                // decides its place among the others. If it had the largest error, put it after all of them.
+                if (early && queue is not null)
+                {
+                    queue.DequeueEnqueue(panel, -panel.Error);
+                }
+                else
+                {
+                    narrow++;
+                    narrowError += panel.Error;
+                    queue?.DequeueEnqueue(panel, double.PositiveInfinity);
+                }
 
-            if (status == IntegrationStatus.NonFiniteValue)
-            {
-                return Failure(status, evaluations);
-            }
-
-            splittable = status == IntegrationStatus.Converged;
-            if (!splittable)
-            {
-                // Only a single finite or half-infinite range can be too narrow to split at first.
-                unresolved = 0;
                 continue;
             }
 
-            unresolved = Math.Max(0, unresolved - 1);
+            if (!EvaluatePanel(function, lower, ref evaluations, out var left, out var leftAtFloor, out _) ||
+                !EvaluatePanel(function, upper, ref evaluations, out var right, out var rightAtFloor, out _))
+            {
+                return Failure(IntegrationStatus.NonFiniteValue, evaluations);
+            }
 
             var combined = left.Value + right.Value;
             // An unresolved oscillation can change very little on subdivision
@@ -180,7 +185,7 @@ public static partial class Integrate
             error.Add(left.Error);
             error.Add(right.Error);
             count++;
-            replaced = true;
+            recount = true;
             queue ??= new();
             // The first panel of a single interval was never in the queue.
             queue.TryDequeue(out _, out _);
@@ -188,6 +193,37 @@ public static partial class Integrate
             queue.Enqueue(right, -right.Error);
         }
     }
+
+    // The breakpoints that divide (a, b), in ascending order. The array is a copy, because the integrand can change the
+    // caller's memory.
+    private static ReadOnlySpan<double> InteriorBreakpoints(ReadOnlySpan<double> breakpoints, double a, double b)
+    {
+        var points = breakpoints.ToArray();
+        Array.Sort(points);
+        var count = 0;
+        var last = a;
+        foreach (var point in points)
+        {
+            // A repeated point leaves no width, so the rule does not fit.
+            if (point > a && point < b && (double.IsNegativeInfinity(last) || HoldsRule(new(last, point))))
+            {
+                last = point;
+                points[count++] = point;
+            }
+        }
+
+        while (count > 0 && double.IsFinite(b) && !HoldsRule(new(points[count - 1], b)))
+        {
+            count--;
+        }
+
+        return points.AsSpan(0, count);
+    }
+
+    private static Segment FirstSegment(double a, double b) =>
+        double.IsNegativeInfinity(a) ? new(0, 1, b, Tail: -1)
+        : double.IsPositiveInfinity(b) ? new(0, 1, a, Tail: 1)
+        : new(a, b);
 
     private static (FloatingPointSummation<double> Total, FloatingPointSummation<double> Error) AddPanels(
         PriorityQueue<Panel, double> queue)
@@ -271,7 +307,20 @@ public static partial class Integrate
         0.4179591836734693878, 0.381830050505118945, 0.2797053914892766679, 0.1294849661688696933,
     ];
 
-    private static IntegrationStatus EvaluatePanel(Func<double, double> function, Segment segment,
+    // Whether every node is strictly inside the segment. The outer node closest to zero must also stay strictly inside
+    // the original domain after mapping back to the integrand's coordinates.
+    private static bool HoldsRule(Segment segment)
+    {
+        var mid = Midpoint(segment.A, segment.B);
+        var half = HalfWidth(segment.A, segment.B);
+        var outer = Nodes[^1];
+        var first = Math.FusedMultiplyAdd(-outer, half, mid);
+        return first > segment.A && Math.FusedMultiplyAdd(outer, half, mid) < segment.B &&
+            (segment.Tail == 0 || !segment.ReachesEndpoint(first));
+    }
+
+    // Applies both rules to a segment that holds them. Returns false if a sample or a result is not finite.
+    private static bool EvaluatePanel(Func<double, double> function, Segment segment,
         ref int evaluations, out Panel panel, out bool nearRoundoff, out bool unresolved)
     {
         panel = default;
@@ -279,16 +328,6 @@ public static partial class Integrate
         unresolved = false;
         var mid = Midpoint(segment.A, segment.B);
         var half = HalfWidth(segment.A, segment.B);
-        var outer = Nodes[^1];
-        var first = Math.FusedMultiplyAdd(-outer, half, mid);
-        // The outer node closest to zero must also stay strictly inside
-        // the original domain after mapping back to the integrand's coordinates.
-        if (first <= segment.A || Math.FusedMultiplyAdd(outer, half, mid) >= segment.B ||
-            (segment.Tail != 0 && segment.ReachesEndpoint(first)))
-        {
-            return IntegrationStatus.RoundoffLimit;
-        }
-
         Span<double> samples = stackalloc double[NodesPerPanel];
         ClearUpperVectorState(mid);
         var magnitude = 0.0;
@@ -300,7 +339,7 @@ public static partial class Integrate
             evaluations++;
             if (!double.IsFinite(y))
             {
-                return IntegrationStatus.NonFiniteValue;
+                return false;
             }
 
             samples[i] = y;
@@ -352,10 +391,16 @@ public static partial class Integrate
         // The heuristic stops at the deviation once the rules differ by a 200th of it. The estimate then says only that
         // the panel needs smaller parts. Rounding alone can do the same, but stays below the floor.
         unresolved = error > floor && error == deviation;
-        panel = new(segment, ScaleByHalfWidth(segment.A, segment.B, result, exponent),
-            ScaleByHalfWidth(segment.A, segment.B, error, exponent));
-        return double.IsFinite(panel.Value) && double.IsFinite(panel.Error)
-            ? IntegrationStatus.Converged : IntegrationStatus.NonFiniteValue;
+        var value = ScaleByHalfWidth(segment.A, segment.B, result, exponent);
+        error = ScaleByHalfWidth(segment.A, segment.B, error, exponent);
+        if (absolute > 0 && !double.IsNormal(value))
+        {
+            // Below the normal doubles, the value rounds to a multiple of the smallest one, and can round to zero.
+            error = Math.Max(error, double.Epsilon);
+        }
+
+        panel = new(segment, value, error);
+        return double.IsFinite(value) && double.IsFinite(error);
     }
 
     // Code that clears or copies memory with 256-bit registers leaves the processor marking their upper halves as in

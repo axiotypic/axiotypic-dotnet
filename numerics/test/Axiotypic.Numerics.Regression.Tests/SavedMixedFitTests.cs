@@ -405,6 +405,15 @@ public sealed class SavedMixedFitTests
     }
 
     [Fact]
+    public void WeightsWhoseCorrelationIsAboveTheRangeFail()
+    {
+        // The entries are finite, but the covariance divided by both standard errors is not.
+        var arrays = Arrays();
+        arrays["kenwardRoger.weights"] = (new[] { 1e-300, 1e200, 1e200, 1e-300 }, [2, 2]);
+        AssertWord("InvalidValue", Wrap(VersionTwo, arrays, "derived"));
+    }
+
+    [Fact]
     public void ThreeCorrelationsMustBePossibleTogether()
     {
         // Each pair alone is possible. All three are not, and the variance of a sum of the three would be negative.

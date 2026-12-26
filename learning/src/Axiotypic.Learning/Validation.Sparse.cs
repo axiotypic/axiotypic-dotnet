@@ -8,58 +8,91 @@ namespace Axiotypic.Learning;
 
 public static partial class Validation
 {
-    // Each of these has a lower priority than the dense overload with the same parameters. An F# function that passes its
-    // own parameters on, without types, then still gets the dense one. F# 11 ignores the priority unless the project uses
-    // the preview language version, so there the function needs a type for its plan or features.
+    // Each of these has the priority of the dense overload with the same parameters, less three. An F# function that
+    // passes its own parameters on, without types, then still gets a dense one. F# 11 ignores the priority unless the
+    // project uses the preview language version. There, a function that takes a RegressionMetric can need a type for its
+    // plan or features.
 
-    /// <summary>Runs K-fold cross-validation on sparse features with root mean squared error.</summary>
-    [OverloadResolutionPriority(-1)]
+    /// <summary>
+    /// Fits and tests a plan on each fold of a split of sparse features, and scores it with root mean squared error.
+    /// </summary>
+    [OverloadResolutionPriority(-3)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
-        SparseMatrix<double> features, double[] targets, KFoldSplit split)
+        SparseMatrix<double> features, double[] targets, ValidationSplit split)
         where TModel : ISparseRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError);
+        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, null, default);
 
-    /// <summary>Runs K-fold cross-validation on sparse features with root mean squared error and the specified fit
-    /// options.</summary>
-    // As for dense features, a higher priority than the others makes CrossValidate(..., new() { Seed = 42 }) compile.
+    /// <summary>
+    /// Fits and tests a plan on each fold of sparse features with the specified options, and scores it with root mean
+    /// squared error.
+    /// </summary>
+    [OverloadResolutionPriority(-2)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
-        SparseMatrix<double> features, double[] targets, KFoldSplit split, FitOptions? options)
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options)
         where TModel : ISparseRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options);
+        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, default);
 
-    /// <summary>Runs cancelable K-fold cross-validation on sparse features with root mean squared error.</summary>
-    [OverloadResolutionPriority(-1)]
+    /// <summary>
+    /// Fits and tests a plan on each fold of sparse features, unless canceled, and scores it with root mean squared
+    /// error.
+    /// </summary>
+    [OverloadResolutionPriority(-3)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
-        SparseMatrix<double> features, double[] targets, KFoldSplit split, CancellationToken cancellationToken)
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
         => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, null, cancellationToken);
 
-    /// <summary>Runs cancelable K-fold cross-validation on sparse features with root mean squared error and specified
-    /// fit options.</summary>
+    /// <summary>
+    /// Fits and tests a plan on each fold of sparse features with the specified options, unless canceled, and scores it
+    /// with root mean squared error.
+    /// </summary>
     [OverloadResolutionPriority(-1)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
-        SparseMatrix<double> features, double[] targets, KFoldSplit split, FitOptions? options,
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options,
         CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
         => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, cancellationToken);
 
-    /// <summary>Runs K-fold cross-validation on sparse features, scoring each fold and the complete set of
-    /// predictions.</summary>
+    /// <summary>Fits and scores each fold and all held-out rows of sparse features with the specified metric.</summary>
+    [OverloadResolutionPriority(-3)]
+    public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric)
+        where TModel : ISparseRegressionModel
+        => CrossValidate(plan, features, targets, split, metric, null, default);
+
+    /// <summary>
+    /// Fits and scores each fold and all held-out rows of sparse features with the specified metric and options.
+    /// </summary>
+    [OverloadResolutionPriority(-2)]
+    public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
+        FitOptions? options)
+        where TModel : ISparseRegressionModel
+        => CrossValidate(plan, features, targets, split, metric, options, default);
+
+    /// <summary>
+    /// Fits and scores each fold and all held-out rows of sparse features with the specified metric, unless canceled.
+    /// </summary>
+    [OverloadResolutionPriority(-3)]
+    public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
+        CancellationToken cancellationToken)
+        where TModel : ISparseRegressionModel
+        => CrossValidate(plan, features, targets, split, metric, null, cancellationToken);
+
+    /// <summary>Fits and tests a plan on each fold of a split of sparse features, and scores each fold and all the
+    /// predictions together.</summary>
     /// <remarks>
     /// Each fit receives a sparse matrix with only the training rows, in source order. It keeps every column, including
     /// those with no entry in a training row. The same seed and split hold out the same rows as for dense features. The
-    /// rules for several workers, failed folds and cancellation are the same too.
+    /// rules for rows that no fold holds out, several workers, failed folds and cancellation are the same too.
     /// </remarks>
-    /// <exception cref="ArgumentException">There are fewer rows than folds or no columns, the number of targets differs
-    /// from the number of rows, or a value is not finite.</exception>
-    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them. The
-    // types of the plan and the features already decide here, so these are the defaults of the dense overload.
-#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
-    [OverloadResolutionPriority(-1)]
+    /// <exception cref="ArgumentException">The split does not suit the number of rows, there are no columns, the number of
+    /// targets differs from the number of rows, or a value is not finite.</exception>
+    [OverloadResolutionPriority(-3)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
-        SparseMatrix<double> features, double[] targets, KFoldSplit split, RegressionMetric metric,
-        FitOptions? options = null, CancellationToken cancellationToken = default)
-#pragma warning restore RS0026
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
+        FitOptions? options, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
     {
         ArgumentNullException.ThrowIfNull(plan);

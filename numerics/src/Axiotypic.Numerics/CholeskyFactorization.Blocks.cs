@@ -15,8 +15,9 @@ public sealed partial class CholeskyFactorization
     // The number of rows below the diagonal block to solve at a time, so that they stay in the first level of cache.
     private const int SolveWidth = 64;
 
-    // Reads both triangles of a symmetric matrix and writes L and its mirror image over them.
-    private static void FactorInBlocks(double[] matrix, int order)
+    // Reads both triangles of a symmetric matrix and writes L and its mirror image over them. Returns false if the matrix
+    // is not positive definite.
+    private static bool TryFactorInBlocks(double[] matrix, int order)
     {
         // The first block also takes the columns left over, so that the others all have the same width.
         var width = BlockWidth + order % BlockWidth;
@@ -35,7 +36,11 @@ public sealed partial class CholeskyFactorization
                     rows, width, start, -1.0, 1.0);
             }
 
-            FactorRows(matrix, order, start, start, start + width, checkSymmetry: false);
+            if (FactorRows(matrix, order, start, start, start + width, checkSymmetry: false) == NotPositiveDefinite)
+            {
+                return false;
+            }
+
             for (var first = start + width; first < order; first += SolveWidth)
             {
                 SolveRows(matrix, order, start, width, first, Math.Min(SolveWidth, order - first), scratch.Values);
@@ -44,6 +49,8 @@ public sealed partial class CholeskyFactorization
             start += width;
             width = BlockWidth;
         }
+
+        return true;
     }
 
     // Solves X Lᵀ = B for a few rows below the diagonal block L. The scratch space holds the transpose of X, so that

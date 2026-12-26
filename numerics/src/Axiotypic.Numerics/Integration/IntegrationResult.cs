@@ -23,7 +23,8 @@ public enum IntegrationStatus
     /// <summary>The integrand or the quadrature produced a non-finite value.</summary>
     NonFiniteValue,
 
-    /// <summary>Floating-point resolution or repeated failure to reduce the error prevented refinement.</summary>
+    /// <summary>Floating-point resolution or repeated failure to reduce the error prevented refinement. The parts that are
+    /// too narrow to split can hold more error than the tolerance.</summary>
     RoundoffLimit,
 }
 

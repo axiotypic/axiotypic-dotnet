@@ -2,7 +2,7 @@
 
 [Plan and workstreams](machine-learning-plan.md) · [Execution](machine-learning-execution.md) · [Gaussian processes](gaussian-processes.md)
 
-The [core implementation](../learning/src/Axiotypic.Learning/README.md) supports the dense regression and K-fold
+The [core implementation](../learning/src/Axiotypic.Learning/README.md) supports the dense regression and validation
 examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic independently. Named
 data, search and the later extensions remain proposals. Keep the public vocabulary small. Configure an estimator,
 fit it, inspect the result and predict. A fitted transform can change the features. A fitted predictor answers a
@@ -206,16 +206,16 @@ var report = Validation.CrossValidate(plan, x, y, folds, Metrics.RootMeanSquared
 var outOfFold = report.Predictions;
 ```
 
-1. `KFold` describes the split. Validation uses the run seed to split row indices once. Apply each selection to every
-   aligned input. Keep stable row IDs. Reuse the same splits across candidates. Keep groups intact and use forward
-   splits with a gap where time order matters.
+1. A [split](#divide-the-rows) such as `KFold` says which rows to hold out. Validation uses the run seed to split row
+   indices once. Apply each selection to every aligned input. Keep stable row IDs. Reuse the same splits across
+   candidates. Keep groups intact and use forward splits with a gap where time order matters.
 2. Fit the whole pipeline on the training partition. Use held-out data only for scoring.
    Generate cross-fitted encodings for target-dependent preprocessing. Reserve inner validation
    for early stopping, calibration, threshold selection and search.
 3. Return per-fold scores and predictions restored to source order. A failed fold ends the run with its exception.
-   For ordinary K-fold, each row is held out once. For repeated or rolling splits include the
-   split ID and mark uncovered rows. Report pooled RMSE from squared errors separately from
-   the average fold RMSE. Specify undefined cases such as R² for constant targets.
+   For ordinary K-fold, each row is held out once. A row that no fold holds out has the assignment −1 and the prediction
+   NaN, and no score includes it. For repeated or rolling splits include the split ID. Report pooled RMSE from squared
+   errors separately from the average fold RMSE. Specify undefined cases such as R² for constant targets.
 4. Search over typed candidate plans with explicit optimization direction, tie-breaking and budgets.
    Refit the selected plan on all development rows. Use an untouched test set or nested validation
    for a performance estimate. Never score a silently reduced set of successful folds.
@@ -223,6 +223,27 @@ var outOfFold = report.Predictions;
 A decisive leakage test holds out `1000` from `[0, 2, 1000]`. The training scaler must have mean 1
 and scale 1. Changing the held-out value must leave both and the fitted coefficients unchanged.
 Repeat with a held-out-only category, duplicate column names, a missing target and a permuted row map.
+
+### Divide the rows
+
+`CrossValidate` takes any `ValidationSplit`. `KFoldSplit` derives from it and promises that every row is held out once.
+A holdout and a split from your own folds can leave rows out, so they return the base type. The five published
+`CrossValidate` overloads for `KFoldSplit` forward to the ones for `ValidationSplit` so compiled callers keep working.
+Their lower priority lets F# infer `ValidationSplit` in a function such as `let validate split = ...`, so the same
+function accepts a holdout. A split stores the group or class number of each row and discards the label, which can
+identify a person.
+
+| Split | Rule | Reason |
+| --- | --- | --- |
+| By group | Give out the largest groups first, each to the fold with the fewest rows. Shuffle only to decide between groups of one size. | Folds stay near the same size even if the groups do not. |
+| By class | List the rows of one class after those of another, then deal them to the folds in turn. | The counts of each class differ by at most one between folds, and so do the sizes of the folds. |
+| Holdout | Round the share to the nearest row. By class, round for each class. Keep at least one row on each side. | A class cannot be missing from the training rows or from the score. |
+| Holdout by group | Take groups in random order when they bring the count closer to the unrounded target. Keep a group for training. If none fits, take one of the smallest. Swap sides if that gets closer. | A small group chosen first can leave a better match on the other side. |
+
+Number the labels in the order in which they first appear. Strings, integers and ordered categories that match in the
+same rows then give the same folds. All kinds draw from the one split stream of the run, in the order that
+[FoldAssignment](../learning/src/Axiotypic.Learning/FoldAssignment.cs) gives. A change to that order would change the
+folds that a seed gives.
 
 ## Extending the first pipeline
 

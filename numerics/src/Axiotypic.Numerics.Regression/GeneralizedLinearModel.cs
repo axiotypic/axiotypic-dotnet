@@ -25,15 +25,17 @@ public static class GeneralizedLinearModel
     /// <summary>Dispatches by response family. Use FitGaussian, FitBinomial or FitPoisson for a typed result.</summary>
     public static FitResult<RegressionFit> Fit(RegressionSpec spec) => FitCore(spec, correct: true);
 
-    // Without the correction, a Gaussian fit has one number for each coefficient, however many digits that loses.
-    internal static FitResult<RegressionFit> FitCore(RegressionSpec spec, bool correct, bool? restore = null)
+    // Without the correction, a Gaussian fit has one number for each coefficient, however many digits that loses. With it, the
+    // fit has two if rounding could move the fitted values by more than is allowed.
+    internal static FitResult<RegressionFit> FitCore(RegressionSpec spec, bool correct, bool? restore = null,
+        double allowed = RegressionFit.LargestMovement)
     {
         ArgumentNullException.ThrowIfNull(spec);
         return spec.Response switch
         {
             PoissonResponse => FitPoisson(spec).Then<RegressionFit>(static fit => fit),
             BinomialResponse => FitBinomial(spec).Then<RegressionFit>(static fit => fit),
-            GaussianResponse => FitGaussianCore(spec, correct, restore).Then<RegressionFit>(static fit => fit),
+            GaussianResponse => FitGaussianCore(spec, correct, restore, allowed).Then<RegressionFit>(static fit => fit),
         };
     }
 
@@ -131,7 +133,8 @@ public static class GeneralizedLinearModel
         return FitGaussianCore(spec, correct: true);
     }
 
-    private static FitResult<GaussianFit> FitGaussianCore(RegressionSpec spec, bool correct, bool? restore = null)
+    private static FitResult<GaussianFit> FitGaussianCore(RegressionSpec spec, bool correct, bool? restore = null,
+        double allowed = RegressionFit.LargestMovement)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not GaussianResponse response || spec.Link != Link.Identity)
@@ -179,7 +182,7 @@ public static class GeneralizedLinearModel
             result = intercept && spec.Design.ColumnCount == 1
                 ? LeastSquares.SolveMean(design, y, removed, restore, isNoise)
                 : LeastSquares.CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, y, intercept)
-                    .Fit<double>(y, correct, removed, restore, isNoise);
+                    .Fit<double>(y, correct, removed, restore, isNoise, allowed);
         }
         catch (InvalidOperationException)
         {

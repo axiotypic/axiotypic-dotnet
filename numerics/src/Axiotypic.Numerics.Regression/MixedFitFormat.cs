@@ -430,14 +430,8 @@ internal static class MixedFitFormat
             }
         }
 
-        try
-        {
-            CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(correlations, [n, n]));
-            return true;
-        }
-        catch (NumericsArgumentException)
-        {
-            return false;
-        }
+        // A covariance far above the product of its standard errors gives an infinite correlation.
+        return TensorPrimitives.IsFiniteAll<double>(correlations)
+            && CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(correlations, [n, n]), out _);
     }
 }
