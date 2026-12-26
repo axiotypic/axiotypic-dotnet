@@ -326,8 +326,8 @@ let fit = model.Sample(NutsOptions(17UL))
 - **The mean.** The curve varies around zero. Add a level or a regression to it, as above.
 - **What the draws keep.** `trend.z` holds independent standard normals. `trend.coefficients` holds the multiplier of
   each wave, lowest frequency first. The `Dimension` of both holds the `Basis` and the `Kernel`, and stays with them
-  through `Keep`, `Reweight`, `Resample` and updates. The draws do not hold the values at the inputs. To keep them,
-  pass `trend.Values` to `Deterministic`.
+  through `Keep`, `Reweight`, `ReweightLogRatios`, `Resample` and updates. The draws do not hold the values at the
+  inputs. To keep them, pass `trend.Values` to `Deterministic`.
 
 ### Choose the interval and the number of functions
 
@@ -1572,8 +1572,8 @@ for scale in tuning.Scales do
 To fix the step size, pass it: `group.ResampleAndMove(expanded, moves: 10, stepSize: 0.1)`. Every new
 parameter then moves on the same scale, and `Tuning` is null.
 
-For selection alone call `expanded.Resample(seed: 131)`. This also works with direct `Reweight` results and batches
-without new parameters. Both paths use a [systematic resample](https://arxiv.org/abs/cs/0507025) of the **raw**
+For selection alone call `expanded.Resample(seed: 131)`. This also works after `Reweight`, `ReweightLogRatios` or a
+batch without new parameters. Both paths use a [systematic resample](https://arxiv.org/abs/cs/0507025) of the **raw**
 cumulative weights. `Resample` makes one for all chains, and `ResampleAndMove` makes one for each chain. Each output
 row starts from a complete joint draw. `Ancestors` gives the pre-move indices in the weighted sample, flattened in
 chain-major order. The result has the original number of draws per chain, even after proposal expansion. All particles
@@ -1701,8 +1701,12 @@ var alternative = fit.Reweight(draw =>
 ```
 
 This gives the same normalized weights as the extra Gaussian observation above, up to rounding. A constant shared by all
-log ratios cancels. `Reweight` also accepts a read-only tensor of **incremental log ratios** in `[chain, draw]` order,
-including strided views. Negative infinity permanently excludes a draw. Later batches skip its callback, tensor entry
+log ratios cancels.
+
+If you already have the **incremental log ratios**, call `fit.ReweightLogRatios(logRatios)`. Supply a read-only tensor
+in `[chain, draw]` order. Strided views work too.
+
+Negative infinity permanently excludes a draw. Later batches skip its callback, tensor entry
 and graph. Retained values keep their original indices. New parameters, outputs and predictions for these skipped rows
 contain NaN with weight zero. Weighted summaries and event predicates skip zero-weight rows. An all-zero update or a NaN
 or positive infinity on a live draw raises an exception.

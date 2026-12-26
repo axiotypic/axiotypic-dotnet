@@ -92,6 +92,15 @@ let ``Summaries show group keys and element names`` () =
         )
 
 [<Fact>]
+let ``A callback and its log ratios give the same weights`` () =
+    let model = Model()
+    model.Parameter("x", prior) |> ignore
+    let draws = model.SamplePrior(16, 42UL)
+    let updated = draws.Reweight(fun draw -> draw["x"])
+    let replayed = draws.ReweightLogRatios(updated.RawLogWeights())
+    Assert.Equal<float>(updated.Weights(), replayed.Weights())
+
+[<Fact>]
 let ``Moves tune themselves unless the caller fixes the step size`` () =
     let model = Model()
     model.Parameter("center", prior) |> ignore
