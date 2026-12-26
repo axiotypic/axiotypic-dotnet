@@ -143,6 +143,32 @@ public class DateMonthOnlyTests
     }
 
     [Theory]
+    [InlineData("2024-01-31T23:59:59.99999999", 1)]
+    [InlineData("2024-02-29T24:00:00", 2)]
+    [InlineData("2024-12-31T24:00", 12)]
+    [InlineData("2024-02-01T00:00:00", 2)]
+    [InlineData("2024-02-01T00:24:00", 2)]
+    [InlineData("2024-02-01T23:59:59.9999999", 2)]
+    public void Timestamp_keeps_the_written_month_in_text_and_json(string text, int month)
+    {
+        var expected = new DateMonthOnly(new DateOnly(2024, month, 1));
+        Assert.True(DateMonthOnly.TryParse(text, CultureInfo.InvariantCulture, out var result));
+        Assert.Equal(expected, result);
+        Assert.Equal(expected, JsonSerializer.Deserialize<DateMonthOnly>(JsonSerializer.Serialize(text)));
+    }
+
+    [Fact]
+    public void Timestamp_outside_the_calendar_range_still_requires_a_four_digit_year()
+    {
+        var format = new CultureInfo("ar-SA").DateTimeFormat;
+        format.Calendar = new UmAlQuraCalendar();
+
+        Assert.False(DateMonthOnly.TryParse("999-01-01T00:00:00", format, out _));
+        Assert.True(DateMonthOnly.TryParse("0999-01-01T00:00:00", format, out var result));
+        Assert.Equal(999, result.Year);
+    }
+
+    [Theory]
     [InlineData("5/6")]
     [InlineData("6 May")]
     [InlineData("05/06/24")]
@@ -160,6 +186,7 @@ public class DateMonthOnlyTests
     public void Parse_rejects_null_characters()
     {
         Assert.False(DateMonthOnly.TryParse("2024-05\0", CultureInfo.InvariantCulture, out _));
+        Assert.False(DateMonthOnly.TryParse("2024-05-31T24:00\0", CultureInfo.InvariantCulture, out _));
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DateMonthOnly>("\"2024-05\\u0000\""));
     }
 

@@ -101,17 +101,31 @@ internal static class DateText
         }
 
         date = DateOnly.FromDateTime(time.DateTime);
-        // DateTimeOffset rounds to seven fractional digits. Midnight with a fraction starting
-        // with seven nines can only come from rounding the last second of the preceding day.
-        if (time.TimeOfDay == TimeSpan.Zero)
+        if (time.TimeOfDay == TimeSpan.Zero && date != DateOnly.MinValue && IsEndOfDay(s))
         {
-            var fraction = s.IndexOf("9999999", StringComparison.Ordinal);
-            if (fraction > 0 && FollowsSeconds(s[..fraction]))
-            {
-                date = date.AddDays(-1);
-            }
+            date = date.AddDays(-1);
         }
 
         return true;
+    }
+
+    // The framework rolls 24:00 into the next day. Rounding seconds to seven fractional digits
+    // can also turn the end of the day into midnight.
+    private static bool IsEndOfDay(ReadOnlySpan<char> s)
+    {
+        var colon = s.IndexOf(':');
+        if (colon < 0)
+        {
+            return false;
+        }
+
+        var prefix = s[..colon].TrimEnd();
+        if (prefix.EndsWith("24", StringComparison.Ordinal) && (prefix.Length == 2 || !char.IsAsciiDigit(prefix[^3])))
+        {
+            return true;
+        }
+
+        var fraction = s.IndexOf("9999999", StringComparison.Ordinal);
+        return fraction > 0 && FollowsSeconds(s[..fraction]);
     }
 }
