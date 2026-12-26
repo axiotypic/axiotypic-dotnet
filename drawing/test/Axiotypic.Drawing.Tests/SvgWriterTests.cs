@@ -681,11 +681,12 @@ public class SvgWriterTests
     }
 
     [Fact]
-    public void ASmallStackIsEnoughToFinishTheFile()
+    public void DeepGroupsUseASmallStackAndLittleSpace()
     {
         // Each group here stays open while the next ones are written.
+        const int levels = 400;
         var picture = Build(builder => builder.FillRectangle(new(0, 0, 1, 1), Colors.Red));
-        for (var i = 0; i < 400; i++)
+        for (var i = 0; i < levels; i++)
         {
             var inner = picture;
             picture = Build(builder => builder.DrawPicture(inner, Affine2D.Translation(1, 0)));
@@ -698,6 +699,9 @@ public class SvgWriterTests
         thread.Join();
 
         Assert.Null(failure);
+
+        // Each translated group takes fewer than 40 bytes without indentation.
+        Assert.InRange(bytes.Length, 1, levels * 80);
         AssertSame(PageMark.Replay(picture), SvgReader.Read(Parse(bytes)));
     }
 
@@ -743,12 +747,33 @@ public class SvgWriterTests
         Assert.Equal((byte)'<', Write(new PictureBuilder(s_page).Build())[0]);
     }
 
-    [Fact]
-    public void AFailureOfTheStreamReachesTheCaller()
+    [Theory]
+    [InlineData(true, false, "The disk is full.")]
+    [InlineData(false, true, "The flush failed.")]
+    [InlineData(true, true, "The disk is full.")]
+    public void TheFirstFailureOfTheStreamReachesTheCaller(bool failWrite, bool failFlush, string message)
     {
-        using var stream = new FullStream();
+        using var stream = new FailingStream(failWrite, failFlush);
 
         var exception = Assert.Throws<IOException>(() => SvgWriter.Write(new PictureBuilder(s_page).Build(), stream));
+        Assert.Equal(message, exception.Message);
+    }
+
+    [Fact]
+    public void ASecondFailureWhileClosingDoesNotHideTheWriteFailure()
+    {
+        // Fill the XML writer's buffer so that the write fails before the writer is closed.
+        var picture = Build(builder =>
+        {
+            for (var i = 0; i < 1_000; i++)
+            {
+                builder.FillRectangle(new(i, 0, 1, 1), Colors.Red);
+            }
+        });
+        using var stream = new FailingStream(failWrite: true, failFlush: true);
+
+        var exception = Assert.Throws<IOException>(() => SvgWriter.Write(picture, stream));
+
         Assert.Equal("The disk is full.", exception.Message);
     }
 
@@ -1072,16 +1097,36 @@ public class SvgWriterTests
         return Assert.Single(root.Descendants().Select(element => Attribute(element, name)).OfType<string>());
     }
 
-    private sealed class FullStream : MemoryStream
+    private sealed class FailingStream(bool failWrite, bool failFlush) : MemoryStream
     {
+        public override void Flush()
+        {
+            if (failFlush)
+            {
+                throw new IOException("The flush failed.");
+            }
+
+            base.Flush();
+        }
+
         public override void Write(byte[] buffer, int offset, int count)
         {
-            throw new IOException("The disk is full.");
+            if (failWrite)
+            {
+                throw new IOException("The disk is full.");
+            }
+
+            base.Write(buffer, offset, count);
         }
 
         public override void Write(ReadOnlySpan<byte> buffer)
         {
-            throw new IOException("The disk is full.");
+            if (failWrite)
+            {
+                throw new IOException("The disk is full.");
+            }
+
+            base.Write(buffer);
         }
     }
 }
