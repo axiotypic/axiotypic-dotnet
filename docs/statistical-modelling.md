@@ -849,10 +849,11 @@ let expected = model.PredictExpected(draws)["y"]
 let counts = model.Simulate(draws, 43UL)["y"]
 ```
 
-These are prior draws. For posterior predictions, pass a fit to `PredictExpected` and `Simulate`. Each expected count
-conditions on one joint draw. To estimate a posterior mean, average the expected counts for a row using the draw
-weights. For example, `expected.Summary(2).Mean` averages the expected count at dose one. To compare probabilities,
-apply the inverse link to each predictor before subtracting, as in `change` above.
+Each expected count is conditional on one joint draw. Here `expected.Summary(2).Mean` averages over **prior** draws
+at dose one. To average over the **posterior**, fit the model and use
+`model.PredictExpected(fit)["y"].Summary(2).Mean` in C# or `model.PredictExpected(fit).["y"].Summary(2).Mean` in F#.
+The summary uses the draw weights. Pass the fit to `Simulate` to replicate counts from the posterior predictive
+distribution. To compare probabilities, apply the inverse link to each predictor before subtracting, as in `change`.
 
 `Functions.Dot` gives only Xβ. When recording η, add each group contribution, the `additionalPredictor` and the offset
 once. `PredictMean` includes these terms when supplied. For Gaussian data with the identity link, η is the mean. For
