@@ -11,6 +11,7 @@ namespace Axiotypic.Values;
 /// <summary>
 /// Up to 32 characters after trimming whitespace. Blank text gives <see cref="Empty"/>.
 /// </summary>
+/// <remarks>Codes can share a cached string. Avoid using this type for secrets.</remarks>
 [JsonConverter(typeof(JsonStringCodeConverter))]
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Code
@@ -93,9 +94,10 @@ public readonly record struct Code
     /// <summary>
     /// Compares this code with another using the specified <see cref="StringComparison"/>.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="comparison"/> is not a valid comparison.</exception>
     public int CompareTo(Code other, StringComparison comparison)
     {
-        return string.Compare(_code, other._code, comparison);
+        return _code.AsSpan().CompareTo(other._code, comparison);
     }
 
     /// <summary>
