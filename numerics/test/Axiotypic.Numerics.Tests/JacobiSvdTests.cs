@@ -65,7 +65,7 @@ public sealed class JacobiSvdTests
     [InlineData("uniform", 3000, 50)]
     [InlineData("weighted-categories", 2000, 51)]
     [InlineData("units", 400, 30)]
-    [InlineData("nearly-equal-columns", 400, 30)]
+    [InlineData("similar-columns", 400, 30)]
     public void BlocksLeaveLittleForSweeps(string design, int rows, int count)
     {
         var work = Transpose(Design(design, rows, count), rows, count);
@@ -95,6 +95,114 @@ public sealed class JacobiSvdTests
         var before = work.ToArray();
         Assert.False(JacobiSvd.RotateInBlocks(work, rows, norms, null, 1e-15));
         Assert.Equal(before, work);
+    }
+
+    // The first two columns are (1, 7, d) and (1, 7, -d), and the others are columns of the identity. The right side is
+    // the first column minus the second, plus (7, -1, 0), which is orthogonal to every column. Every number is exact.
+    [Theory]
+    [InlineData(32)]
+    [InlineData(28)]
+    [InlineData(24)]
+    [InlineData(16)]
+    [InlineData(8)]
+    public void ColumnsOfOneLengthThatNearlyCancelKeepTheSolution(int exponent)
+    {
+        const int rows = 512;
+        const int count = 8;
+        var difference = Math.ScaleB(1, -exponent);
+        var a = new double[rows * count];
+        a[0] = a[1] = 1;
+        a[count] = a[count + 1] = 7;
+        a[2 * count] = difference;
+        a[2 * count + 1] = -difference;
+        for (var j = 2; j < count; j++)
+        {
+            a[(j + 1) * count + j] = 1;
+        }
+
+        var right = new double[rows];
+        (right[0], right[1], right[2]) = (7, -1, 2 * difference);
+        var svd = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [rows, count]));
+        Assert.Equal(count, svd.Rank);
+        double[] expected = [1, -1, 0, 0, 0, 0, 0, 0];
+        var solution = svd.Solve(right);
+        for (var j = 0; j < count; j++)
+        {
+            Assert.Equal(expected[j], solution[j], 1e-9);
+        }
+    }
+
+    // In the product of the first two columns, each middle term is half of the last digit of the first term, and the last
+    // term cancels the first. A single sum loses every middle term, so the columns look orthogonal but are not.
+    [Fact]
+    public void ALongSumDoesNotHideACorrelation()
+    {
+        const int rows = 4096;
+        const int count = 8;
+        const int middle = 4088;
+        var small = Math.ScaleB(1, -38);
+        var a = new double[rows * count];
+        (a[0], a[1]) = (1, small);
+        for (var i = 1; i <= middle; i++)
+        {
+            a[i * count] = Math.ScaleB(1, -26);
+            a[i * count + 1] = small * Math.ScaleB(1, -27);
+        }
+
+        (a[(middle + 1) * count], a[(middle + 1) * count + 1]) = (1, -small);
+        for (var j = 2; j < count; j++)
+        {
+            a[(middle + j) * count + j] = 1;
+        }
+
+        var svd = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [rows, count]));
+        var left = Transpose(svd.GetU(), rows, count);
+        for (var i = 0; i < count; i++)
+        {
+            for (var j = 0; j < i; j++)
+            {
+                var product = SpectralProduct.ExactDot(left.AsSpan(i * rows, rows), left.AsSpan(j * rows, rows));
+                // The tolerance of the sweeps for this many rows.
+                Assert.Equal(0, product.Restore(), Math.ScaleB(64, -52));
+            }
+        }
+    }
+
+    // In each of these, one row is left over after the blocks of rows or after the sums in a block.
+    [Theory]
+    [InlineData(4097, 8)]
+    [InlineData(513, 8)]
+    [InlineData(2049, 16)]
+    [InlineData(257, 128)]
+    [InlineData(129, 32)]
+    public void OneRowCanBeLeftOver(int rows, int count)
+    {
+        Assert.True(JacobiSvd.IsFasterInBlocks(rows, count));
+        var a = Design("uniform", rows, count);
+        var svd = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [rows, count]));
+        var expected = Decompose(a, rows, count, inBlocks: false).Values;
+        for (var k = 0; k < count; k++)
+        {
+            Assert.Equal(1, svd.SingularValues[k] / expected[k].Restore(), 1e-13);
+        }
+    }
+
+    // Only the nonzero columns count for the choice. Sweeps skip the others, but a matrix product would not.
+    [Fact]
+    public void FewNonzeroColumnsUseSweeps()
+    {
+        const int rows = 2048;
+        const int count = 128;
+        var a = Design("uniform", rows, count);
+        for (var i = 0; i < a.Length; i++)
+        {
+            a[i] = i % count % 32 == 5 ? a[i] : 0;
+        }
+
+        // Blocks round differently, so equal digits show which method ran.
+        var sweeps = Decompose(a, rows, count, inBlocks: false).Values;
+        Assert.NotEqual(sweeps, Decompose(a, rows, count, inBlocks: true).Values);
+        Assert.Equal(sweeps, JacobiSvd.Decompose(Transpose(a, rows, count), rows, count, null));
     }
 
     private static double[] Design(string name, int rows, int count)
@@ -150,10 +258,11 @@ public sealed class JacobiSvdTests
                     }
 
                     break;
-                case "nearly-equal-columns" or "long-and-short-columns":
+                case "similar-columns" or "nearly-equal-columns" or "long-and-short-columns":
+                    var difference = name == "similar-columns" ? 1e-3 : 1e-6;
                     for (var j = 1; j < count; j++)
                     {
-                        row[j] = 1e-6 * row[j] + (name == "nearly-equal-columns" || j % 2 == 0 ? row[0] : 0);
+                        row[j] = difference * row[j] + (name != "long-and-short-columns" || j % 2 == 0 ? row[0] : 0);
                     }
 
                     break;

@@ -11,25 +11,60 @@ internal static partial class JacobiSvd
     // Each column is stored times a separate power of two. A common matrix
     // scale could erase a small, independent column before the first sweep.
     public static Scaled[] Decompose(double[] work, int rows, int count, double[]? right)
-        => Decompose(work, rows, count, right, inBlocks: IsFasterInBlocks(rows, count));
+        => Decompose(work, rows, count, right, inBlocks: null);
 
-    internal static Scaled[] Decompose(double[] work, int rows, int count, double[]? right, bool inBlocks)
+    // Chooses the faster method unless the caller does.
+    internal static Scaled[] Decompose(double[] work, int rows, int count, double[]? right, bool? inBlocks)
     {
         var norms = new Scaled[count];
+        var nonzero = 0;
         for (var j = 0; j < count; j++)
         {
             norms[j] = Measure(work.AsSpan(j * rows, rows), 0);
+            nonzero += norms[j].Value == 0 ? 0 : 1;
         }
 
         var tolerance = Tolerance(rows);
-        if (!(inBlocks && RotateInBlocks(work, rows, norms, right, tolerance)) &&
-            !Sweep(work, rows, norms, right, tolerance))
+        var converged = false;
+        if (inBlocks ?? IsFasterInBlocks(rows, nonzero))
+        {
+            MoveZerosLast(work, rows, norms, right);
+            converged = RotateInBlocks(work, rows, norms.AsSpan(0, nonzero),
+                right is null ? [] : right.AsSpan(0, count * nonzero), tolerance);
+        }
+
+        if (!converged && !Sweep(work, rows, norms, right, tolerance))
         {
             throw new InvalidOperationException("The singular value decomposition did not converge.");
         }
 
         Sort(work, rows, norms, right);
         return norms;
+    }
+
+    // No rotation changes a column of zeros. Without them, the matrix products of a round take less time.
+    private static void MoveZerosLast(double[] work, int rows, Scaled[] norms, double[]? right)
+    {
+        var next = 0;
+        for (var j = 0; j < norms.Length; j++)
+        {
+            if (norms[j].Value == 0)
+            {
+                continue;
+            }
+
+            if (next < j)
+            {
+                (norms[next], norms[j]) = (norms[j], norms[next]);
+                Jacobi.SwapColumns(work, rows, next, j);
+                if (right is not null)
+                {
+                    Jacobi.SwapColumns(right, norms.Length, next, j);
+                }
+            }
+
+            next++;
+        }
     }
 
     private static double Tolerance(int rows) => DoubleConstants.MachineEpsilon * Math.Sqrt(rows);

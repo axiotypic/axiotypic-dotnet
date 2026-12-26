@@ -357,7 +357,8 @@ before iteration. Loss of numerical rank during iteration prevents inference.
 
 The time of each iteration grows with the number of rows and the square of the number of coefficients. For a design with
 many rows, each SVD [rotates the columns in blocks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#singular-value-decomposition)
-with matrix products. That keeps the accuracy that small weights and strongly correlated predictors need.
+with matrix products. If predictors are nearly dependent, the first SVD keeps their digits with a slower method. The
+later ones factor weighted orthonormal columns, which seldom need it.
 
 Rounding can still prevent a fit in extreme cases. Center predictors whose origin is many millions
 of times their spread, and remove the common part of offsets larger than about 1,000.
