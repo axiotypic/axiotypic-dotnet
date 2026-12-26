@@ -158,6 +158,7 @@ internal static class ResourceValueParser
         int Position(int index) => offset + (positions?[index] ?? index);
 
         List<Hole> parsed = [];
+        Dictionary<string, string?>? types = null;
         var anyErrors = false;
         var index = 0;
         while (index < source.Length)
@@ -236,11 +237,18 @@ internal static class ResourceValueParser
                 continue;
             }
 
-            if (parsed.Any(h => h.Name == name && !string.Equals(h.Type, type, StringComparison.OrdinalIgnoreCase)))
+            // Only messages with multiple placeholders need a lookup for conflicts.
+            if (parsed.Count != 0)
             {
-                reportDiagnostic(diagnostics.ConflictingTypeConstraint(path, line, start, end, name));
-                anyErrors = true;
-                continue;
+                types ??= new Dictionary<string, string?>(StringComparer.Ordinal) { [parsed[0].Name] = parsed[0].Type };
+                if (types.TryGetValue(name, out var previous) && !string.Equals(previous, type, StringComparison.OrdinalIgnoreCase))
+                {
+                    reportDiagnostic(diagnostics.ConflictingTypeConstraint(path, line, start, end, name));
+                    anyErrors = true;
+                    continue;
+                }
+
+                types[name] = type;
             }
 
             parsed.Add(new Hole(name, rawName, type));
@@ -260,6 +268,11 @@ internal static class ResourceValueParser
 
     private static bool IsTypeName(string text)
     {
+        if (TypeConstraints.Lookup.ContainsKey(text))
+        {
+            return true;
+        }
+
         var type = SyntaxFactory.ParseTypeName(text, consumeFullText: true);
 
         // The formatting handler cannot take pointers or open generic types.
