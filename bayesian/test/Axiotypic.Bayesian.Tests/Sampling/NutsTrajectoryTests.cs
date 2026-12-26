@@ -6,7 +6,7 @@ using Axiotypic.Modeling.Reference;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 public sealed class NutsTrajectoryTests
 {

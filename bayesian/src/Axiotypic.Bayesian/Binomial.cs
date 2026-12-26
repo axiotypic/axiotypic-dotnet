@@ -8,35 +8,37 @@ namespace Axiotypic.Bayesian;
 
 /// <summary>Independent counts of successes whose probability is any expression.</summary>
 /// <remarks>
-/// For n trials with probability p the mean is n p and the variance is n p (1 − p). Prefer <see cref="FromLogit"/>. A
-/// logit has no limits, and it still tells probabilities apart where they are so close to 1 that a double rounds them to 1.
+/// For n trials with probability p the mean is n p and the variance is n p (1 − p). If you have the log odds, pass
+/// <see cref="Functions.Logistic"/> of them. The counts then use the log odds themselves. These have no limits, and they
+/// still tell probabilities apart where they are so close to 1 that a double rounds them to 1.
 /// </remarks>
-public sealed class BinomialLikelihood : SuccessDistribution
+public sealed class Binomial : SuccessDistribution
 {
     private readonly Expr? _logit;
     private readonly Expr? _logProbability;
-
-    private BinomialLikelihood(Expr probability, Expr? logit = null, Expr? logProbability = null)
-        : base((nameof(probability), probability)) => (_logit, _logProbability) = (logit, logProbability);
-
-    /// <summary>Specifies the log odds ln(p / (1 − p)), common to all rows or with one value per row.</summary>
-    /// <param name="logit">Any finite value.</param>
-    public static BinomialLikelihood FromLogit(Expr logit)
-    {
-        ArgumentNullException.ThrowIfNull(logit);
-        return new BinomialLikelihood(Functions.Logistic(logit), logit);
-    }
 
     /// <summary>Specifies the probability of success, common to all rows or with one value per row.</summary>
     /// <remarks>
     /// The log probability of a count is minus infinity where the probability is exactly 0 and there are successes, or
     /// exactly 1 and there are failures. If the expression leaves the range 0 to 1, a fit rejects the position. An
-    /// update or a prediction throws <see cref="ArithmeticException"/>. If the expression is a beta value or an
-    /// inverse logit, this uses its log odds and is as accurate as <see cref="FromLogit"/>. If the expression is
-    /// <see cref="Functions.Exp"/>, this uses its argument, so a probability too small for a double keeps its logarithm.
+    /// update or a prediction throws <see cref="ArithmeticException"/>. If the expression is a beta value or a
+    /// <see cref="Functions.Logistic"/>, this uses its log odds. If the expression is a <see cref="Functions.Exp"/>, this
+    /// uses its argument, so a probability too small for a double keeps its logarithm. Both also work through
+    /// <see cref="Functions.Gather"/>, and the log odds through a complement such as <c>1 - p</c>. Any other calculation
+    /// on the result, such as a product with a sensitivity, uses the rounded probability.
     /// </remarks>
-    /// <param name="probability">A probability from 0 to 1. A constant outside that range is an error here.</param>
-    public static BinomialLikelihood FromProbability(Expr probability)
+    /// <param name="probability">A probability from 0 to 1. A constant outside that range throws.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The expression is a constant outside the range 0 to 1.</exception>
+    public Binomial(Expr probability) : this(Resolve(probability))
+    {
+    }
+
+    private Binomial((Expr Probability, Expr? Logit, Expr? LogProbability) inputs)
+        : base(("probability", inputs.Probability)) =>
+        (_logit, _logProbability) = (inputs.Logit, inputs.LogProbability);
+
+    // Finds the log odds or the logarithm that the probability was calculated from, before it rounds.
+    private static (Expr Probability, Expr? Logit, Expr? LogProbability) Resolve(Expr probability)
     {
         ArgumentNullException.ThrowIfNull(probability);
         if (probability.Operation == Operation.Constant && Array.Exists(probability.Data!, p => p is not (>= 0 and <= 1)))
@@ -45,7 +47,7 @@ public sealed class BinomialLikelihood : SuccessDistribution
         }
 
         var (logit, logarithm) = Functions.ProbabilityInputs(probability);
-        return logit is null ? new BinomialLikelihood(probability, logProbability: logarithm) : FromLogit(logit);
+        return (logit is null ? probability : Functions.Logistic(logit), logit, logarithm);
     }
 
     internal override string Name => "Binomial";

@@ -4,7 +4,7 @@
 using Axiotypic.Modeling;
 using Axiotypic.Modeling.Reference;
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 public sealed class LeapfrogTests
 {

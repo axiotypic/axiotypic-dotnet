@@ -44,7 +44,7 @@ public sealed class NewGroupPredictionTests
         model.OutcomeWithNewGroups("first", spec, rows, beta, [mapping],
             Offset.Fixed([1d, 1, 1, 1, 1, 1]), standardDeviation: 1);
         var first = model.Compile();
-        var predicted = first.PredictWithNewGroups(fit, 751, token);
+        var predicted = first.PredictExpectedWithNewGroups(fit, 751, token);
         var firstSimulated = first.Simulate(fit, 751, token);
 
         ReadOnlyDataFrame next = [ReadOnlySeries.Create([0d, 0, 0], name: "x")];
@@ -53,13 +53,13 @@ public sealed class NewGroupPredictionTests
             Offset.Fixed([1d, 1, 1]), standardDeviation: 1);
         var target = model.Compile();
         Assert.Equal(original.CoordinateCount, target.CoordinateCount);
-        Assert.Throws<InvalidOperationException>(() => target.Predict(fit, token));
-        var means = target.PredictWithNewGroups(fit, 751, token);
+        Assert.Throws<InvalidOperationException>(() => target.PredictExpected(fit, token));
+        var means = target.PredictExpectedWithNewGroups(fit, 751, token);
         var observed = model.Simulate(fit, 751, token);
         Assert.Same(fit, means.Source);
         Assert.Equal(751UL, means.Seed);
         Assert.Equal(before["score"].Draws(), observed["score"].Draws());
-        Assert.Equal(original.Predict(fit, token)["score"].Draws(), means["score"].Draws());
+        Assert.Equal(original.PredictExpected(fit, token)["score"].Draws(), means["score"].Draws());
         Assert.Equal(predicted["first"].Draws(), means["first"].Draws());
         Assert.Equal(firstSimulated["first"].Draws(), observed["first"].Draws());
         Assert.Equal(means["first"].Draws(0), means["first"].Draws(5));
@@ -67,8 +67,8 @@ public sealed class NewGroupPredictionTests
         Assert.Equal(means["first"].Draws(3), means["second"].Draws(0));
         Assert.NotEqual(means["first"].Draws(0), means["second"].Draws(1));
         Assert.NotEqual(observed["first"].Draws(0), observed["first"].Draws(5));
-        Assert.NotEqual(means["first"].Draws(), model.PredictWithNewGroups(fit, 752, token)["first"].Draws());
-        Assert.Equal(means["first"].Draws(), model.PredictWithNewGroups(fit, 751, token)["first"].Draws());
+        Assert.NotEqual(means["first"].Draws(), model.PredictExpectedWithNewGroups(fit, 752, token)["first"].Draws());
+        Assert.Equal(means["first"].Draws(), model.PredictExpectedWithNewGroups(fit, 751, token)["first"].Draws());
 
         for (var chain = 0; chain < fit.Chains; chain++)
         {
@@ -122,7 +122,7 @@ public sealed class NewGroupPredictionTests
         int[] trials = binomial ? [4, 8, 12] : [];
         Assert.Throws<ArgumentException>(() => model.OutcomeWithNewGroups("y", spec, design, beta, [b, a], offset, trials));
         model.OutcomeWithNewGroups("y", spec, design, beta, [a, b], offset, trials);
-        var means = model.PredictWithNewGroups(draws, 78, token);
+        var means = model.PredictExpectedWithNewGroups(draws, 78, token);
         var replicated = model.Simulate(draws, 78, token);
         for (var d = 0; d < draws.Draws; d++)
         {
@@ -167,7 +167,7 @@ public sealed class NewGroupPredictionTests
         Expr? sd = family == Family.Gaussian ? Expr.FromDouble(1) : null;
         var known = school.ForPrediction<string>(rows, ["A", "B", "C"]);
         model.OutcomeWithNewGroups("known", spec, rows, beta, [known], trials: trials, standardDeviation: sd);
-        var means = model.Predict(source, token);
+        var means = model.PredictExpected(source, token);
         var after = model.Simulate(source, 751, token);
         Assert.Equal(before["score"].Draws(), after["score"].Draws());
         for (var i = 0; i < source.Draws; i++)
@@ -206,7 +206,7 @@ public sealed class NewGroupPredictionTests
         var weighted = update.Update(1, 782, cancellationToken: token);
         var keys = u.ForPrediction<string>(design, ["new", "B", "NEW"]);
         model.OutcomeWithNewGroups("future", spec, design, beta, [keys], standardDeviation: 1);
-        var means = model.PredictWithNewGroups(weighted, 321, token);
+        var means = model.PredictExpectedWithNewGroups(weighted, 321, token);
         var outcomes = model.Simulate(weighted, 321, token);
         Assert.Equal(weighted.Weights(), means.Weights());
         Assert.Equal(weighted.Weights(), outcomes.Weights());
@@ -237,20 +237,20 @@ public sealed class NewGroupPredictionTests
         var knownB = b.ForPrediction<string>(slope, ["a", "b", "c"]);
         model.OutcomeWithNewGroups("known", spec, design, beta, [knownA, knownB], standardDeviation: 1);
         var draws = model.SamplePrior(12, 145, token);
-        var original = model.Predict(draws, token);
+        var original = model.PredictExpected(draws, token);
         var invalid = a.ForPrediction<string>(design, ["D", "D", "A"]);
         var next = b.ForPrediction<string>(slope, ["E", "E", "A"]);
         Assert.Throws<ArgumentException>(() =>
             model.OutcomeWithNewGroups("y", spec, design, beta, [invalid, next], standardDeviation: 1));
         var valid = a.ForPrediction<string>(design, ["e", "E", "A"]);
         model.OutcomeWithNewGroups("y", spec, design, beta, [valid, next], standardDeviation: 1);
-        var means = model.PredictWithNewGroups(draws, 123, token);
+        var means = model.PredictExpectedWithNewGroups(draws, 123, token);
         Assert.Equal(original["known"].Draws(), means["known"].Draws());
         var rng = InferenceStreams.Create(123, InferenceOperation.NewGroup, 0, 0);
         var first = draws.GetDraw(0, 0);
         var expected = first["beta", 0] + first["first.intercept.scale", 0] * NormalDistribution.Standard.Sample(rng);
         Assert.Equal(expected, means.GetDraw(0, 0)["y", 0], 12);
         Assert.Throws<OperationCanceledException>(() =>
-            model.PredictWithNewGroups(draws, 123, new CancellationToken(true)));
+            model.PredictExpectedWithNewGroups(draws, 123, new CancellationToken(true)));
     }
 }

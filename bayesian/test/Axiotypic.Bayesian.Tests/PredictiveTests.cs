@@ -27,7 +27,7 @@ public sealed class PredictiveTests
         Assert.Equal(64, draws.Draws);
         Assert.Same(groups, draws["effect"].Dimension);
         Assert.Equal(earlier.SamplePrior(64, 812, token)["effect"].Draws(1), draws["effect"].Draws(1));
-        var expected = model.Predict(draws, token);
+        var expected = model.PredictExpected(draws, token);
         Assert.Equal(draws["logSigma"].Draws(), expected["logSigma"].Draws());
         Assert.Equal(draws["effect"].Draws(1), expected["y"].Draws(0));
         Assert.Equal(draws["effect"].Draws(0), expected["y"].Draws(1));
@@ -63,7 +63,7 @@ public sealed class PredictiveTests
         Assert.InRange(first, 1, 39);
         foreach (var error in new[]
         {
-            Assert.Throws<ArithmeticException>(() => model.Predict(draws, token)),
+            Assert.Throws<ArithmeticException>(() => model.PredictExpected(draws, token)),
             Assert.Throws<ArithmeticException>(() => model.Simulate(draws, 5, token)),
         })
         {
@@ -79,7 +79,7 @@ public sealed class PredictiveTests
         var mu = model.Parameter("mu", new Normal(3, 2));
         model.Observe("y", new Normal(mu, 1), [4d, 3, 2]);
         var prior = model.SamplePrior(20000, 673, token);
-        var predicted = model.Predict(prior, token);
+        var predicted = model.PredictExpected(prior, token);
         var repeated = model.Simulate(prior, 673, token);
         Assert.Same(prior, repeated.Source);
         Assert.Null(predicted.Seed);
@@ -114,7 +114,7 @@ public sealed class PredictiveTests
         int[] trials = [20];
         model.Outcome("future", spec, design.Schema.Transform(1), beta, trials: trials);
         trials[0] = 1;
-        var expected = model.Predict(fit.Keep("beta"), token);
+        var expected = model.PredictExpected(fit.Keep("beta"), token);
         var repeated = model.Simulate(fit, 207, token);
         Assert.Equal(fit["p"].Draws(), expected["p"].Draws());
         Assert.Equal(fit.Weights(), repeated.Weights());
@@ -162,7 +162,7 @@ public sealed class PredictiveTests
         Assert.Throws<ArgumentException>(() => model.Outcome("new", spec,
             new DesignMatrixBuilder(1).Intercept().Build(), beta, Offset.LogExposure([4d])));
         model.Outcome("new", spec, rows, beta, Offset.LogExposure([4d]));
-        var expected = model.Predict(fit, token);
+        var expected = model.PredictExpected(fit, token);
         var simulated = model.Simulate(fit, 123, token);
         Assert.Same(design.Schema, model.SamplePrior(1, 123, token)["beta"].Schema);
         for (var c = 0; c < fit.Chains; c++)
@@ -201,7 +201,7 @@ public sealed class PredictiveTests
         var compiled = model.Compile();
         var fit = compiled.Sample(new NutsOptions(411) { Chains = 4, Warmup = 400, Draws = 4000 },
             cancellationToken: token);
-        var means = compiled.Predict(fit, token)["next"].Draws();
+        var means = compiled.PredictExpected(fit, token)["next"].Draws();
         var values = compiled.Simulate(fit, 17, token)["next"].Draws();
         // Posterior precision diag(4,3), mean (9/4,1). Evaluate the row (1,2).
         Assert.InRange(Math.Abs(means.Average() - 17.0 / 4), 0, 0.1);
@@ -226,7 +226,7 @@ public sealed class PredictiveTests
 
         var events = new RegressionSpec(design, Response.Poisson([0, 1]), Link.Log, Offset.Fixed([-1000d, 40]));
         model.Observe("events", events, beta);
-        Assert.Equal([0d, 0, 0], model.Predict(prior, token)["events"].Draws(0));
+        Assert.Equal([0d, 0, 0], model.PredictExpected(prior, token)["events"].Draws(0));
         Assert.Throws<OverflowException>(() => model.Simulate(prior, 47, token));
     }
 
@@ -243,7 +243,7 @@ public sealed class PredictiveTests
         var other = new Model();
         var free = other.FreeParameter("x");
         other.Observe("y", new Normal(free, 1), [1d]);
-        Assert.Throws<ArgumentException>(() => other.Predict(prior, token));
+        Assert.Throws<ArgumentException>(() => other.PredictExpected(prior, token));
         Assert.Throws<InvalidOperationException>(() => other.SamplePrior(2, 1, token));
         var canceled = new CancellationToken(true);
         Assert.Throws<OperationCanceledException>(() => model.SamplePrior(2, 1, canceled));

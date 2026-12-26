@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Bayesian.Sampling;
+
 namespace Axiotypic.Bayesian;
 
 /// <summary>The settings of a NUTS run and one diagnostic record for each retained transition.</summary>

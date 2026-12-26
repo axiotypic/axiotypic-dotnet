@@ -64,22 +64,22 @@ public sealed class DistributionReferenceTests
         var test = Find("betaBinomial", name);
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
-        var likelihood = new BetaBinomial(model.FreeParameter("alpha"), model.FreeParameter("beta"));
-        model.Observe("hits", likelihood, Response.Binomial([(int)inputs[0]], (int)inputs[1]));
+        var distribution = new BetaBinomial(model.FreeParameter("alpha"), model.FreeParameter("beta"));
+        model.Observe("hits", distribution, Response.Binomial([(int)inputs[0]], (int)inputs[1]));
         Check(test, model, inputs[2..]);
     }
 
     [Theory]
     [MemberData(nameof(BinomialProbability))]
     public void TheBinomialLikelihoodOfAProbabilityMatches(string name) =>
-        CheckBinomial(Find("binomialProbability", name), BinomialLikelihood.FromProbability);
+        CheckBinomial(Find("binomialProbability", name), p => new Binomial(p));
 
     [Theory]
     [MemberData(nameof(BinomialLogit))]
     public void TheBinomialLikelihoodOfALogitMatches(string name) =>
-        CheckBinomial(Find("binomialLogit", name), BinomialLikelihood.FromLogit);
+        CheckBinomial(Find("binomialLogit", name), logit => new Binomial(Functions.Logistic(logit)));
 
-    private static void CheckBinomial(JsonElement test, Func<Expr, BinomialLikelihood> create)
+    private static void CheckBinomial(JsonElement test, Func<Expr, Binomial> create)
     {
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
@@ -90,14 +90,14 @@ public sealed class DistributionReferenceTests
     [Theory]
     [MemberData(nameof(PoissonRate))]
     public void ThePoissonLikelihoodOfARateMatches(string name) =>
-        CheckPoisson(Find("poissonRate", name), PoissonLikelihood.FromRate);
+        CheckPoisson(Find("poissonRate", name), rate => new Poisson(rate));
 
     [Theory]
     [MemberData(nameof(PoissonLog))]
     public void ThePoissonLikelihoodOfALogarithmMatches(string name) =>
-        CheckPoisson(Find("poissonLog", name), PoissonLikelihood.FromLog);
+        CheckPoisson(Find("poissonLog", name), log => new Poisson(Functions.Exp(log)));
 
-    private static void CheckPoisson(JsonElement test, Func<Expr, PoissonLikelihood> create)
+    private static void CheckPoisson(JsonElement test, Func<Expr, Poisson> create)
     {
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();

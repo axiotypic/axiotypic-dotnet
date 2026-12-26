@@ -100,7 +100,7 @@ recorded times and snapshots. The reference is the published JIT build, or Relea
   draws. Check `retained_steps` and divergence counts before comparing times.
 - Each chain snapshot starts with the step size and warm-up divergence count. Each retained draw contributes the
   leapfrog count, termination code, log density and unconstrained coordinates.
-  The [termination codes](../../../bayesian/src/Axiotypic.Bayesian/NutsTrajectory.cs) are 0 for turning, 1 for
+  The [termination codes](../../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs) are 0 for turning, 1 for
   divergence and 2 for maximum depth.
 - Linear regression writes the intercept, slopes and R². The logistic fit writes the log likelihood and coefficients.
   The GP writes the log marginal likelihood and 160 predicted means. Prediction is outside the timed region.

@@ -9,35 +9,33 @@ namespace Axiotypic.Bayesian;
 
 /// <summary>Independent counts of events whose expected number is any expression.</summary>
 /// <remarks>
-/// The rate λ is the expected count of a row, including any exposure. The mean and the variance are both λ. Prefer
-/// <see cref="FromLog"/> if you have the logarithm. It has no limits, and it still tells rates apart where they are too
-/// small for a double.
+/// The rate λ is the expected count of a row, including any exposure. The mean and the variance are both λ. If you have
+/// the logarithm of the rate, pass <see cref="Functions.Exp"/> of it. The counts then use the logarithm itself. It has no
+/// limits, and it still tells rates apart where they are too small for a double. To add an exposure, add its logarithm.
 /// </remarks>
-public sealed class PoissonLikelihood : CountDistribution
+public sealed class Poisson : CountDistribution
 {
     private readonly Expr? _log;
-
-    private PoissonLikelihood(Expr rate, Expr? log) : base((nameof(rate), rate)) => _log = log;
-
-    /// <summary>Specifies the natural logarithm of the rate, common to all rows or with one value per row.</summary>
-    /// <param name="log">Any finite value. To add an exposure, add its logarithm.</param>
-    public static PoissonLikelihood FromLog(Expr log)
-    {
-        ArgumentNullException.ThrowIfNull(log);
-        return new PoissonLikelihood(Functions.Exp(log), log);
-    }
 
     /// <summary>Specifies the rate, common to all rows or with one value per row.</summary>
     /// <remarks>
     /// The log probability of a count is minus infinity where the rate is exactly 0 and the count is not. If the
     /// expression gives a negative value, a fit rejects the position. An update or a prediction throws
     /// <see cref="ArithmeticException"/>. If the expression is <see cref="Functions.Exp"/>, an inverse logit or one minus an
-    /// inverse logit, this uses its argument and is as accurate as <see cref="FromLog"/>. Otherwise a fit also rejects a
-    /// rate so small that the count divided by it overflows.
+    /// inverse logit, this uses its argument, also through <see cref="Functions.Gather"/>. Any other calculation on the
+    /// result, such as a product with an exposure, uses the rounded rate. A fit then also rejects a rate so small that
+    /// the count divided by it overflows.
     /// </remarks>
     /// <param name="rate">A value of 0 or more. A constant that is negative throws.</param>
     /// <exception cref="ArgumentOutOfRangeException">The expression is a constant with a negative value.</exception>
-    public static PoissonLikelihood FromRate(Expr rate)
+    public Poisson(Expr rate) : this(Resolve(rate))
+    {
+    }
+
+    private Poisson((Expr Rate, Expr? Log) inputs) : base(("rate", inputs.Rate)) => _log = inputs.Log;
+
+    // Finds the logarithm that the rate was calculated from, before it rounds.
+    private static (Expr Rate, Expr? Log) Resolve(Expr rate)
     {
         ArgumentNullException.ThrowIfNull(rate);
         if (rate.Operation == Operation.Constant && Array.Exists(rate.Data!, x => x < 0))
@@ -46,10 +44,10 @@ public sealed class PoissonLikelihood : CountDistribution
         }
 
         var (logit, logarithm) = Functions.ProbabilityInputs(rate);
-        return logit is not null ? FromLog(Functions.LogLogistic(logit))
-            : logarithm is null || rate.Operation == Operation.Exp ? new PoissonLikelihood(rate, logarithm)
-            // A lookup can leave out rows whose exponential overflows, so take the exponential after it.
-            : FromLog(logarithm);
+        var log = logit is null ? logarithm : Functions.LogLogistic(logit);
+
+        // A lookup can leave out rows whose exponential overflows, so take the exponential after it.
+        return log is null || rate.Operation == Operation.Exp ? (rate, log) : (Functions.Exp(log), log);
     }
 
     internal override string Name => "Poisson";

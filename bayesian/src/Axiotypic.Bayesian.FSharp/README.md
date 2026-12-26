@@ -104,8 +104,8 @@ See the core README for the
 
 ## Binomial counts with any probability
 
-`observe` takes the probability of a success from a regression specification. `observeSuccesses` with a
-`BinomialLikelihood` takes it from any expression. Pass the log odds if you have them, because they stay accurate near 0
+`observe` takes the probability of a success from a regression specification. `observeSuccesses` with a `Binomial` takes
+it from any expression. If you have the log odds, pass `Functions.Logistic` of them, because they stay accurate near 0
 and 1.
 
 ```fsharp
@@ -113,24 +113,30 @@ let cures (doses: Expr) (counts: BinomialResponse) =
     bayes {
         let! middle = parameter "middle" (Normal(2., 1.))
         let! slope = parameter "slope" (LogNormal(0., 0.5))
-        do! observeSuccesses "cured" (BinomialLikelihood.FromLogit(slope * (doses - middle))) counts
+        do! observeSuccesses "cured" (Binomial(Functions.Logistic(slope * (doses - middle)))) counts
     }
 ```
 
-Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
-[limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+The core README explains the [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+
+The [formula factories](../../../numerics/src/Axiotypic.Modeling/README.md) `Formula` and `SeriesFormula` also have a
+`Binomial` and a `Poisson`, which make a response from counts. F# uses the ones that you open last:
+
+- If you open the factory last, write `new Binomial(p)` or `new Poisson(rate)` for the distribution.
+- If you open `Axiotypic.Bayesian` last, write `SeriesFormula.Binomial(successes, trials)` or
+  `SeriesFormula.Poisson(counts)` for the response.
 
 ## Counts with any rate
 
-`observeCounts` fits counts that have no known upper limit. The expected number of a row is any expression. Pass its
-logarithm with `PoissonLikelihood.FromLog` if you have it.
+`observeCounts` fits counts that have no known upper limit. The expected number of a row is any expression. If you
+have its logarithm, pass `Functions.Exp` of it.
 
 ```fsharp
 let detections (strength: Expr) (counts: PoissonResponse) =
     bayes {
         let! background = parameter "background" (HalfNormal 5.)
         let! gain = parameter "gain" (HalfNormal 5.)
-        do! observeCounts "events" (PoissonLikelihood.FromRate(background + gain * strength)) counts
+        do! observeCounts "events" (Poisson(background + gain * strength)) counts
     }
 ```
 

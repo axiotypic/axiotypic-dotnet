@@ -69,7 +69,7 @@ public sealed class ObservedDistributionTests
         model.Outcome("next", Create(name, model.Parameter("other", new LogNormal(0, 0.2))), 2);
         var prior = model.SamplePrior(30, 5, token);
         var simulated = model.Simulate(prior, 9, token);
-        var means = model.Predict(prior, token);
+        var means = model.PredictExpected(prior, token);
         var rng = InferenceStreams.Create(9, InferenceOperation.Predict, 0, 0);
         for (var draw = 0; draw < prior.Draws; draw++)
         {
@@ -112,15 +112,15 @@ public sealed class ObservedDistributionTests
         model.Parameter("input", new LogNormal(0, 0.3));
         var source = model.SamplePrior(200, 31, token);
         var batch = source.BeginUpdate();
-        var likelihood = Create(name, batch.Retain("input"));
-        batch.Observe("y", likelihood, s_observed);
-        batch.Outcome("next", likelihood, 1);
+        var distribution = Create(name, batch.Retain("input"));
+        batch.Observe("y", distribution, s_observed);
+        batch.Outcome("next", distribution, 1);
         var updated = batch.Update(smooth: false, cancellationToken: token);
         var inputs = source["input"].Draws();
         var weights = inputs.Select(x => Math.Exp(s_observed.Sum(y => LogDensity(name, x, y)))).ToArray();
         var total = weights.Sum();
         var actual = updated.Weights();
-        var means = batch.Predict(updated, token)["next"].Draws();
+        var means = batch.PredictExpected(updated, token)["next"].Draws();
         var simulated = batch.Simulate(updated, 12, token)["next"].Draws();
         var rng = InferenceStreams.Create(12, InferenceOperation.UpdatePredict, 1, 0);
         for (var i = 0; i < inputs.Length; i++)
@@ -258,7 +258,7 @@ public sealed class ObservedDistributionTests
         model.Outcome("y", new LogNormal(0, 40), 1);
         var prior = model.SamplePrior(100, 6, token);
         Assert.All(model.Simulate(prior, 7, token)["y"].Draws(), x => Assert.True(x > 0 && double.IsFinite(x)));
-        Assert.Throws<ArithmeticException>(() => model.Predict(prior, token));
+        Assert.Throws<ArithmeticException>(() => model.PredictExpected(prior, token));
 
         var huge = new Model();
         huge.Parameter("unused", new Normal(0, 1));
@@ -277,7 +277,7 @@ public sealed class ObservedDistributionTests
         var prior = model.SamplePrior(50, 3, token);
         var error = Assert.Throws<ArithmeticException>(() => model.Simulate(prior, 4, token));
         Assert.StartsWith($"Invalid {(name == "Beta" ? "shape" : "scale")} for 'y'", error.Message, StringComparison.Ordinal);
-        Assert.Throws<ArithmeticException>(() => model.Predict(prior, token));
+        Assert.Throws<ArithmeticException>(() => model.PredictExpected(prior, token));
     }
 
     [Theory]
@@ -406,7 +406,7 @@ public sealed class ObservedDistributionTests
         model.Parameter("unused", new Normal(0, 1));
         // The square of σ does not fit in a double, but half of it does, and it cancels μ.
         model.Outcome("y", new LogNormal(-Math.ScaleB(1, 1023), Math.ScaleB(1, 512)), 1);
-        Assert.Equal([1], model.Predict(model.SamplePrior(1, 6, token), token)["y"].Draws());
+        Assert.Equal([1], model.PredictExpected(model.SamplePrior(1, 6, token), token)["y"].Draws());
     }
 
     [Theory]
@@ -428,7 +428,7 @@ public sealed class ObservedDistributionTests
         var settings = new NutsOptions(29) { Chains = 1, Warmup = 100, Draws = 20 };
         var fit = actual.Sample(settings, cancellationToken: token);
         var log = actual.LogLikelihood(fit, "y", token).AsTensorSpan();
-        var means = actual.Predict(fit, token)["next"].Draws();
+        var means = actual.PredictExpected(fit, token)["next"].Draws();
         var simulated = actual.Simulate(fit, 9, token)["next"].Draws();
         var inputs = fit["input"].Draws();
         for (var draw = 0; draw < inputs.Length; draw++)
@@ -448,7 +448,7 @@ public sealed class ObservedDistributionTests
         var free = draws.Parameter("input", new LogNormal(0, 1));
         draws.Outcome("next", Create(name, Functions.Exp(Functions.LogAddExp(Functions.Log(0 * free), Functions.Log(0 * free)))), 1);
         var prior = draws.SamplePrior(3, 5, token);
-        Assert.Throws<ArithmeticException>(() => draws.Predict(prior, token));
+        Assert.Throws<ArithmeticException>(() => draws.PredictExpected(prior, token));
         Assert.Throws<ArithmeticException>(() => draws.Simulate(prior, 5, token));
 
         Model Build(Func<Expr, Expr> logInput)

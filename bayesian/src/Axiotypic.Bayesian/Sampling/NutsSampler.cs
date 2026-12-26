@@ -3,37 +3,7 @@
 
 using Axiotypic.Numerics;
 
-namespace Axiotypic.Bayesian;
-
-/// <summary>Settings for independent NUTS chains. Counts are per chain.</summary>
-public sealed record NutsOptions(ulong Seed)
-{
-    /// <summary>Gets the number of independent streams, indexed from zero.</summary>
-    public int Chains { get; init; } = 4;
-    /// <summary>Gets the number of discarded transitions.</summary>
-    public int Warmup { get; init; } = 500;
-    /// <summary>Gets the number of retained transitions.</summary>
-    public int Draws { get; init; } = 1000;
-    /// <summary>Whether to estimate a diagonal inverse mass when warm-up has at least 20 iterations.</summary>
-    public bool AdaptMass { get; init; } = true;
-    /// <summary>Gets the target mean acceptance for step-size adaptation.</summary>
-    public double TargetAcceptance { get; init; } = 0.8;
-    /// <summary>Gets the first step size. Null requests a one-step search.</summary>
-    public double? InitialStepSize { get; init; }
-    /// <summary>Gets the maximum tree depth.</summary>
-    public int MaxDepth { get; init; } = 10;
-    /// <summary>Gets the energy increase above which a trajectory counts as divergent.</summary>
-    /// <remarks>This limit detects numerical failure. A value near one biases the draws, so keep the default.</remarks>
-    public double MaxEnergyIncrease { get; init; } = 1000;
-    /// <summary>Gets the worker limit. Use one for serial execution or −1 for the scheduler default.</summary>
-    /// <remarks>
-    /// Each chain takes one worker first. If there are more workers than running chains, a <see cref="CompiledModel"/>
-    /// with many rows shares the rest between the chains. The limit does not change the draws.
-    /// With −1, the scheduler decides how many chains run at once, which can be more than the number of processors. The
-    /// chains then share as many workers as there are processors. Set a positive limit to cap both.
-    /// </remarks>
-    public int MaxDegreeOfParallelism { get; init; } = -1;
-}
+namespace Axiotypic.Bayesian.Sampling;
 
 /// <summary>Runs NUTS with an independent random stream, warm-up and sampling state per chain.</summary>
 public static class NutsSampler

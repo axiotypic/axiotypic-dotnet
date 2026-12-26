@@ -8,7 +8,7 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Bayesian;
 
 /// <summary>Scalar or vector draws stored in a separate contiguous buffer per chain.</summary>
-public sealed partial class PosteriorVariable
+public sealed partial class VariableDraws
 {
     private readonly double[][] _values;
     private double[]? _weights;
@@ -20,15 +20,15 @@ public sealed partial class PosteriorVariable
 
     // Draw buffers are immutable after construction. A new view can safely change
     // the weights without rewriting the samples or altering the source summaries.
-    internal PosteriorVariable WithEstimation(double[]? weights, RowOrder order)
+    internal VariableDraws WithEstimation(double[]? weights, RowOrder order)
     {
-        var view = (PosteriorVariable)MemberwiseClone();
+        var view = (VariableDraws)MemberwiseClone();
         view._weights = weights;
         view._order = order;
         return view;
     }
 
-    internal PosteriorVariable EmptyCopy(int draws)
+    internal VariableDraws EmptyCopy(int draws)
         => new(Chains, draws, Name, Length, Dimension, Schema, IsDeterministic)
         {
             Origin = Origin,
@@ -38,7 +38,7 @@ public sealed partial class PosteriorVariable
             CurveBasis = CurveBasis,
         };
 
-    internal void CopyRowFrom(PosteriorVariable source, int index, int chain, int draw)
+    internal void CopyRowFrom(VariableDraws source, int index, int chain, int draw)
     {
         var (c, d) = Math.DivRem(index, source.DrawsPerChain);
         source._values[c].AsSpan(d * Length, Length).CopyTo(_values[chain].AsSpan(draw * Length));
@@ -50,7 +50,7 @@ public sealed partial class PosteriorVariable
         }
     }
 
-    internal PosteriorVariable Repeat(int copies, CancellationToken token)
+    internal VariableDraws Repeat(int copies, CancellationToken token)
     {
         if (copies == 1)
         {
@@ -82,7 +82,7 @@ public sealed partial class PosteriorVariable
         return (logit < 0 ? tail : 1) / (1 + tail);
     }
 
-    internal PosteriorVariable(int chains, int draws, string name, int length, Dimension? dimension, DesignSchema? schema, bool derived)
+    internal VariableDraws(int chains, int draws, string name, int length, Dimension? dimension, DesignSchema? schema, bool derived)
     {
         Name = name;
         Length = length;

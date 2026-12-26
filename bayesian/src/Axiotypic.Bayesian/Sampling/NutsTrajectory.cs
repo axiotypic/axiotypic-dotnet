@@ -4,7 +4,7 @@
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 /// <summary>Why a No-U-Turn trajectory stopped expanding.</summary>
 public enum NutsTermination

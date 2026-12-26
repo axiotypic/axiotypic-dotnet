@@ -76,7 +76,8 @@ let private predictSchools (model: Model) (draws: ParameterDraws) =
         + slope * designColumn varying (nonNull effect.EffectColumn)
 
     batch.Deterministic("eta", eta) |> ignore
-    Array.concat [ bits (model.Predict draws); bits (model.Simulate(draws, 71UL)); bits (batch.Predict draws) ]
+    Array.concat
+        [ bits (model.PredictExpected draws); bits (model.Simulate(draws, 71UL)); bits (batch.PredictExpected draws) ]
 
 /// The reader declares each model again. It shares no objects with the one that made the draws.
 let private declareProcess () =

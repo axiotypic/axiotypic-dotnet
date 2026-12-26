@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 // These tests need two chains to run at once. Parallel.For adds a second worker only when the thread pool has one free,
 // so they must not share the pool with other tests.

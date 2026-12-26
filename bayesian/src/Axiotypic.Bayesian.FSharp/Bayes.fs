@@ -53,19 +53,19 @@ module ModelProgram =
     let parameterBy name groups prior = Step(fun context -> context.Parameter(name, prior, Dimension.ForGroups(groups)))
     let deterministic name value = Step(fun context -> context.Deterministic(name, value))
 
-    let observeValues name (likelihood: RealDistribution) (observed: float array) =
+    let observeValues name (distribution: RealDistribution) (observed: float array) =
         let data = Array.copy observed
-        Step(fun context -> context.Observe(name, likelihood, ReadOnlySpan<float>(data)))
+        Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<float>(data)))
 
-    let observeNumeric name (likelihood: RealDistribution) (observed: 'T array) =
+    let observeNumeric name (distribution: RealDistribution) (observed: 'T array) =
         let data = Array.copy observed
-        Step(fun context -> context.Observe<'T>(name, likelihood, ReadOnlySpan<'T>(data)))
+        Step(fun context -> context.Observe<'T>(name, distribution, ReadOnlySpan<'T>(data)))
 
-    let observeSuccesses name (likelihood: SuccessDistribution) (counts: BinomialResponse) =
-        Step(fun context -> context.Observe(name, likelihood, counts))
+    let observeSuccesses name (distribution: SuccessDistribution) (counts: BinomialResponse) =
+        Step(fun context -> context.Observe(name, distribution, counts))
 
-    let observeCounts name (likelihood: CountDistribution) (counts: PoissonResponse) =
-        Step(fun context -> context.Observe(name, likelihood, counts))
+    let observeCounts name (distribution: CountDistribution) (counts: PoissonResponse) =
+        Step(fun context -> context.Observe(name, distribution, counts))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
     let designColumn design column = Functions.DesignColumn(design, column)

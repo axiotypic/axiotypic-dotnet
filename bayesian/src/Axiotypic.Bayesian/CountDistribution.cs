@@ -7,7 +7,7 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Bayesian;
 
 /// <summary>
-/// A distribution of independent counts that have no known upper limit, such as <see cref="PoissonLikelihood"/>.
+/// A distribution of independent counts that have no known upper limit, such as <see cref="Poisson"/>.
 /// </summary>
 /// <remarks>
 /// It describes data and predictions. Pass it to

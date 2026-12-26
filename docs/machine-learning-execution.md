@@ -179,7 +179,7 @@ on the CPU.
 
 | Existing API | Fit |
 | --- | --- |
-| [`ILogDensity`](../bayesian/src/Axiotypic.Bayesian/ILogDensity.cs) | Best. An adapter can implement it, and `NutsSampler` needs no change. Chains call it at the same time, so each call needs its own queue and buffers. The draws have no parameter names, because names come only from a `CompiledModel`. |
+| [`ILogDensity`](../bayesian/src/Axiotypic.Bayesian/Sampling/ILogDensity.cs) | Best. An adapter can implement it, and `NutsSampler` needs no change. Chains call it at the same time, so each call needs its own queue and buffers. The draws have no parameter names, because names come only from a `CompiledModel`. |
 | `DifferentiationPlan<T>` | Good, but later. It has six operations and plans its memory in advance. Its results are views of CPU memory, so a GPU needs its own evaluation type. |
 | `Matrix` operations on spans | Poor. Each call would copy its data to the GPU and back. |
 | `Kernel` for Gaussian processes | None. Another assembly cannot derive from it. |

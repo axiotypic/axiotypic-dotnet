@@ -3,15 +3,7 @@
 
 using System.Numerics.Tensors;
 
-namespace Axiotypic.Bayesian;
-
-/// <summary>Log density and energy of a retained state, and diagnostics of the transition that selected it.</summary>
-/// <remarks>
-/// <c>Energy</c> is the kinetic energy minus the log density. It uses the momentum that the trajectory had at the
-/// selected position, and not the momentum that started the trajectory.
-/// </remarks>
-public readonly record struct NutsDrawDiagnostics(double LogDensity, double Energy, NutsTermination Termination,
-    int Depth, int LeapfrogSteps, double MeanAcceptance, double MaximumEnergyIncrease);
+namespace Axiotypic.Bayesian.Sampling;
 
 /// <summary>Retained unconstrained positions, transition diagnostics and final tuning for a chain.</summary>
 public sealed class NutsChain
@@ -86,10 +78,10 @@ public sealed class NutsSample
     /// <summary>Copies all positions to [chain, draw, unconstrained coordinate] in logical order.</summary>
     public void CopyDrawsTo(TensorSpan<double> destination)
     {
-        PosteriorVariable.ValidateDestination(destination, [Chains.Count, Options.Draws, CoordinateCount]);
+        VariableDraws.ValidateDestination(destination, [Chains.Count, Options.Draws, CoordinateCount]);
         foreach (var chain in Chains)
         {
-            PosteriorVariable.CopyChain(chain.Values, chain.Index, destination);
+            VariableDraws.CopyChain(chain.Values, chain.Index, destination);
         }
     }
 }

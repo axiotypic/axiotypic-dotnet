@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 // Stan's expanding warm-up windows and diagonal regularization. From 151 to 199 iterations Stan ends a window
 // after 25 transitions and leaves the rest, sometimes a single one, to a second. Here one window covers them all.

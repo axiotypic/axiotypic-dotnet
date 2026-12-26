@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 using BenchmarkDotNet.Attributes;

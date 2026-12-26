@@ -3,7 +3,7 @@
 
 using Axiotypic.Numerics;
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 /// <summary>Final warm-up state, frozen sampling settings and aggregate diagnostics. No draws are retained.</summary>
 /// <param name="State">Endpoint to pass to the first sampling transition.</param>

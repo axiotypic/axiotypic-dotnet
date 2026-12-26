@@ -232,7 +232,7 @@ public sealed class SummaryNameTests
         return Names(model.SamplePrior(2, 1, Token)["rate"]);
     }
 
-    private static string[] Names(PosteriorVariable variable) => [.. variable.Summaries().Select(summary => summary.Name)];
+    private static string[] Names(VariableDraws variable) => [.. variable.Summaries().Select(summary => summary.Name)];
 
     private readonly record struct Room(string Building, int Number)
     {

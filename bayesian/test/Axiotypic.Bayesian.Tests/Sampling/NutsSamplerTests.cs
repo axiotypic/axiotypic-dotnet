@@ -4,7 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 // Some of these tests need two chains to run at once. The calibration tests can keep every thread of the shared pool busy
 // for longer than those tests wait, so this class runs when no other test does.

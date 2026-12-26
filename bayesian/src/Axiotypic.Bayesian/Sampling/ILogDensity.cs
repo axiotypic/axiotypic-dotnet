@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 /// <summary>A scalar log target and its derivative in unconstrained parameter coordinates.</summary>
 public interface ILogDensity

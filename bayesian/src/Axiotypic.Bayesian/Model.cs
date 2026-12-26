@@ -158,21 +158,24 @@ public sealed class CoefficientExpr
 public sealed class Normal : RealDistribution
 {
     private readonly Expr _mean;
-    private readonly Expr _sd;
+    private readonly Expr _standardDeviation;
 
     /// <summary>Specifies a fixed mean and positive standard deviation.</summary>
-    public Normal(double mean, double sd) : this(DistributionInputs.Constant(mean, nameof(mean)), DistributionInputs.Constant(sd, nameof(sd)))
+    public Normal(double mean, double standardDeviation)
+        : this(DistributionInputs.Constant(mean, nameof(mean)),
+            DistributionInputs.Constant(standardDeviation, nameof(standardDeviation)))
     {
     }
 
     /// <summary>Specifies a mean and standard deviation that can depend on other parameters.</summary>
-    public Normal(Expr mean, Expr sd) : base((nameof(mean), mean), (nameof(sd), sd))
+    public Normal(Expr mean, Expr standardDeviation)
+        : base((nameof(mean), mean), (nameof(standardDeviation), standardDeviation))
     {
         ArgumentNullException.ThrowIfNull(mean);
-        ArgumentNullException.ThrowIfNull(sd);
-        DistributionInputs.CheckPositive(sd, nameof(sd));
+        ArgumentNullException.ThrowIfNull(standardDeviation);
+        DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
         _mean = mean;
-        _sd = sd;
+        _standardDeviation = standardDeviation;
     }
 
     internal override string Name => "Normal";
@@ -194,9 +197,9 @@ public sealed class Normal : RealDistribution
 
     internal Expr LogTerms(Expr values)
     {
-        var z = (values - _mean) / _sd;
+        var z = (values - _mean) / _standardDeviation;
         // Halve before squaring, because a density that fits can have a square that overflows.
-        return ((-0.5 * z) * z) - Functions.Log(_sd) - (0.5 * Math.Log(2 * Math.PI));
+        return ((-0.5 * z) * z) - Functions.Log(_standardDeviation) - (0.5 * Math.Log(2 * Math.PI));
     }
 }
 
@@ -292,16 +295,17 @@ public sealed partial class Model
     /// <see cref="LogNormal"/> value is more than 0, and a <see cref="Beta"/> value is more than 0 and less than 1.
     /// </remarks>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
-    public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed)
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed)
     {
-        ArgumentNullException.ThrowIfNull(likelihood);
-        likelihood.Validate(_owner, observed.Length, nameof(likelihood));
+        ArgumentNullException.ThrowIfNull(distribution);
+        distribution.Validate(_owner, observed.Length, nameof(distribution));
         var data = Expr.Constant(observed, nameof(observed));
-        likelihood.CheckObserved(data.Data!, nameof(observed));
-        var terms = likelihood.ObservedTerms(data);
+        distribution.CheckObserved(data.Data!, nameof(observed));
+        var terms = distribution.ObservedTerms(data);
         Reserve(name);
-        _outcomes.Add(new(name, observed.Length, likelihood.Mean, Distribution: likelihood));
-        _observations.Add(new(name, likelihood.Name, LikelihoodKind.Density, terms, data.Data!, null, Likelihood: likelihood));
+        _outcomes.Add(new(name, observed.Length, distribution.Mean, Distribution: distribution));
+        _observations.Add(new(name, distribution.Name, LikelihoodKind.Density, terms, data.Data!, null,
+            Continuous: distribution));
         AddFactor(Functions.Sum(terms));
     }
 
@@ -311,25 +315,25 @@ public sealed partial class Model
     /// A value is missing, not finite or out of range for a double, or the distribution cannot give it.
     /// </exception>
     [OverloadResolutionPriority(-1)]
-    public void Observe<T>(string name, RealDistribution likelihood, ReadOnlySpan<T> observed)
+    public void Observe<T>(string name, RealDistribution distribution, ReadOnlySpan<T> observed)
         where T : struct, INumberBase<T> =>
-        Observe(name, likelihood, NumericValues.ToDoubles(observed, nameof(observed)));
+        Observe(name, distribution, NumericValues.ToDoubles(observed, nameof(observed)));
 
     /// <summary>Copies counts of successes and adds their independent log likelihoods, with every constant.</summary>
     /// <remarks>
     /// One count is one observation whatever its number of trials. The same <paramref name="counts"/> with another
     /// distribution, or in a binomial regression, give a model that <see cref="ModelComparison"/> can compare with this
-    /// one. A <see cref="BinomialLikelihood"/> of the logit of a logistic regression gives the same density as the overload
+    /// one. A <see cref="Binomial"/> of the logit of a logistic regression gives the same density as the overload
     /// that takes a <see cref="RegressionSpec"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
-    public void Observe(string name, SuccessDistribution likelihood, BinomialResponse counts)
+    public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts)
     {
-        ArgumentNullException.ThrowIfNull(likelihood);
+        ArgumentNullException.ThrowIfNull(distribution);
         ArgumentNullException.ThrowIfNull(counts);
-        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
+        distribution.Validate(_owner, counts.Count, nameof(distribution));
         CheckComplete(counts);
-        AddSuccesses(name, likelihood, counts);
+        AddSuccesses(name, distribution, counts);
     }
 
     /// <summary>
@@ -337,22 +341,22 @@ public sealed partial class Model
     /// </summary>
     /// <remarks>
     /// The same <paramref name="counts"/> with another distribution, or in a Poisson regression, give a model that
-    /// <see cref="ModelComparison"/> can compare with this one. A <see cref="PoissonLikelihood"/> of the log mean of a
+    /// <see cref="ModelComparison"/> can compare with this one. A <see cref="Poisson"/> of the log mean of a
     /// Poisson regression gives the same density as the overload that takes a <see cref="RegressionSpec"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">A count is missing.</exception>
-    public void Observe(string name, CountDistribution likelihood, PoissonResponse counts)
+    public void Observe(string name, CountDistribution distribution, PoissonResponse counts)
     {
-        ArgumentNullException.ThrowIfNull(likelihood);
+        ArgumentNullException.ThrowIfNull(distribution);
         ArgumentNullException.ThrowIfNull(counts);
-        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
+        distribution.Validate(_owner, counts.Count, nameof(distribution));
         var missing = counts.Missing.IndexOf(true);
         if (missing >= 0)
         {
             throw new ArgumentException($"Missing count at row {missing}.", nameof(counts));
         }
 
-        AddCounts(name, likelihood, counts);
+        AddCounts(name, distribution, counts);
     }
 
     private static void CheckComplete(BinomialResponse counts)
@@ -366,18 +370,18 @@ public sealed partial class Model
         }
     }
 
-    private void AddSuccesses(string name, SuccessDistribution likelihood, BinomialResponse counts)
+    private void AddSuccesses(string name, SuccessDistribution distribution, BinomialResponse counts)
     {
-        var terms = likelihood.LogTerms(counts);
-        SuccessOutcome(name, likelihood, counts.Trials, useDrawStream: false);
-        AddProbabilities(name, likelihood.Name, terms, counts.Successes, counts.Trials.ToArray());
+        var terms = distribution.LogTerms(counts);
+        SuccessOutcome(name, distribution, counts.Trials, useDrawStream: false);
+        AddProbabilities(name, distribution.Name, terms, counts.Successes, counts.Trials.ToArray());
     }
 
-    private void AddCounts(string name, CountDistribution likelihood, PoissonResponse counts)
+    private void AddCounts(string name, CountDistribution distribution, PoissonResponse counts)
     {
-        var terms = likelihood.LogTerms(counts);
-        CountOutcome(name, likelihood, counts.Count, useDrawStream: false);
-        AddProbabilities(name, likelihood.Name, terms, counts.Counts, null);
+        var terms = distribution.LogTerms(counts);
+        CountOutcome(name, distribution, counts.Count, useDrawStream: false);
+        AddProbabilities(name, distribution.Name, terms, counts.Counts, null);
     }
 
     private void AddProbabilities(string name, string distribution, Expr terms, ReadOnlySpan<int> counts, int[]? trials)
@@ -400,11 +404,11 @@ public sealed partial class Model
         var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
         if (spec.Response is PoissonResponse events)
         {
-            AddCounts(name, PoissonLikelihood.FromLog(eta), events);
+            AddCounts(name, new Poisson(Functions.Exp(eta)), events);
             return;
         }
 
-        AddSuccesses(name, BinomialLikelihood.FromLogit(eta), (BinomialResponse)spec.Response);
+        AddSuccesses(name, new Binomial(Functions.Logistic(eta)), (BinomialResponse)spec.Response);
     }
 
     /// <summary>Adds the likelihood of a regression, with every constant.</summary>

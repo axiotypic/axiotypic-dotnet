@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 /// <summary>Evaluates a compiled model with a share of the workers that the running chains leave free.</summary>
 /// <remarks>

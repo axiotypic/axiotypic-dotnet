@@ -3,7 +3,7 @@
 
 using Axiotypic.Numerics;
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 /// <summary>Reversible leapfrog steps for a separable Hamiltonian with constant diagonal inverse mass.</summary>
 /// <remarks>

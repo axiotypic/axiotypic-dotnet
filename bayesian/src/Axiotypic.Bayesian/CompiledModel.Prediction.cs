@@ -23,12 +23,12 @@ public sealed partial class CompiledModel
         }
 
         var laws = new PriorSampler[Parameters.Count];
-        var variables = new PosteriorVariable[Parameters.Count + Outputs.Count];
+        var variables = new VariableDraws[Parameters.Count + Outputs.Count];
         for (var i = 0; i < Parameters.Count; i++)
         {
             var block = Parameters[i];
             laws[i] = PriorLaw(block, _priors[i]);
-            variables[i] = new PosteriorVariable(1, draws, block.Name, block.Length, block.Dimension, block.Schema, false);
+            variables[i] = new VariableDraws(1, draws, block.Name, block.Length, block.Dimension, block.Schema, false);
         }
 
         AllocateOutputs(Outputs, variables, Parameters.Count, 1, draws);
@@ -50,12 +50,13 @@ public sealed partial class CompiledModel
     }
 
     /// <summary>Returns named calculations and conditional response means in the original joint draw order.</summary>
-    public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
+    public Predictions PredictExpected(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
     /// <summary>Returns expected responses conditional on seeded draws of previously unseen group effects.</summary>
     /// <remarks>Use the same seed as Simulate to reuse the group draws without adding observation noise.</remarks>
-    public Predictions PredictWithNewGroups(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
+    public Predictions PredictExpectedWithNewGroups(ParameterDraws source, ulong seed,
+        CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken, groupSeed: seed);
 
     /// <summary>Simulates each outcome conditional on a joint draw, preserving within-process covariance.</summary>
@@ -83,7 +84,7 @@ public sealed partial class CompiledModel
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
         var outputCount = seed.HasValue ? 0 : Outputs.Count;
-        var variables = new PosteriorVariable[outputCount + _outcomes.Length];
+        var variables = new VariableDraws[outputCount + _outcomes.Length];
         if (variables.Length == 0)
         {
             throw new InvalidOperationException("Declare outcomes or observations before simulation, or outputs for prediction.");
@@ -103,7 +104,7 @@ public sealed partial class CompiledModel
             laws[i] = new Law(outcome, seed.HasValue);
             size = Math.Max(size, laws[i].Size);
             length = Math.Max(length, outcome.Length);
-            variables[outputCount + i] = new PosteriorVariable(source.Chains, source.Draws, outcome.Name,
+            variables[outputCount + i] = new VariableDraws(source.Chains, source.Draws, outcome.Name,
                 outcome.Length, new Dimension("observation", outcome.Length), null, !seed.HasValue);
         }
 
@@ -111,7 +112,7 @@ public sealed partial class CompiledModel
         groupSeed ??= seed;
         if (groupCount != 0 && groupSeed is null)
         {
-            throw new InvalidOperationException("Use PredictWithNewGroups or Simulate with a seed for unseen groups.");
+            throw new InvalidOperationException("Use PredictExpectedWithNewGroups or Simulate with a seed for unseen groups.");
         }
 
         // Stream selection belongs to the declaration even if all its keys happen to be fitted.
@@ -193,7 +194,7 @@ public sealed partial class CompiledModel
                         var transform = Model.TransformOf(distribution.Support);
                         foreach (ref var value in values)
                         {
-                            value = PosteriorVariable.FromCoordinate(value, transform);
+                            value = VariableDraws.FromCoordinate(value, transform);
                         }
                     }
 
@@ -207,7 +208,7 @@ public sealed partial class CompiledModel
 
     // A prior can depend on an omitted population variable even when the sampled effect
     // suffices for prediction. Bind only inputs used by the requested forward calculations.
-    private (PosteriorVariable Variable, int Offset, bool Fitted)[] BindUpdate(ParameterDraws source,
+    private (VariableDraws Variable, int Offset, bool Fitted)[] BindUpdate(ParameterDraws source,
         UpdatePlan plan, Law[] laws, bool includeOutputs)
     {
         var needed = laws.SelectMany(law => law.InputOffsets).ToHashSet();
@@ -218,7 +219,7 @@ public sealed partial class CompiledModel
 
         var slots = plan.Inputs.Select(x => (x.Variable.Name, x.Offset, Origin: (object?)x.Variable.Origin))
             .Concat(plan.Parameters.Select(x => (x.Name, x.Offset, Origin: (object?)null)));
-        var result = new List<(PosteriorVariable, int, bool)>();
+        var result = new List<(VariableDraws, int, bool)>();
         foreach (var (name, offset, origin) in slots)
         {
             if (!needed.Contains(offset))
@@ -238,7 +239,7 @@ public sealed partial class CompiledModel
         return [.. result];
     }
 
-    private void RestorePosition(PosteriorVariable[] inputs, Span<double> position, int chain, int draw)
+    private void RestorePosition(VariableDraws[] inputs, Span<double> position, int chain, int draw)
     {
         for (var i = 0; i < inputs.Length; i++)
         {
@@ -246,7 +247,7 @@ public sealed partial class CompiledModel
         }
     }
 
-    private PosteriorVariable[] Bind(ParameterDraws source, CancellationToken token = default)
+    private VariableDraws[] Bind(ParameterDraws source, CancellationToken token = default)
     {
         if (source.Import is not null)
         {
@@ -254,7 +255,7 @@ public sealed partial class CompiledModel
                 "parameters of a model. Read them by name in BeginUpdate instead.", nameof(source));
         }
 
-        var inputs = new PosteriorVariable[Parameters.Count];
+        var inputs = new VariableDraws[Parameters.Count];
         for (var i = 0; i < Parameters.Count; i++)
         {
             var block = Parameters[i];
@@ -294,13 +295,13 @@ public sealed partial class CompiledModel
         }
     }
 
-    internal static void AllocateOutputs(IReadOnlyList<NamedOutput> outputs, PosteriorVariable[] variables, int start,
+    internal static void AllocateOutputs(IReadOnlyList<NamedOutput> outputs, VariableDraws[] variables, int start,
         int chains, int draws)
     {
         for (var i = 0; i < outputs.Count; i++)
         {
             var output = outputs[i];
-            variables[start + i] = new PosteriorVariable(chains, draws, output.Name, output.Expression.Length,
+            variables[start + i] = new VariableDraws(chains, draws, output.Name, output.Expression.Length,
                 output.Dimension, null, true)
             {
                 EffectColumn = output.EffectColumn,
@@ -308,14 +309,14 @@ public sealed partial class CompiledModel
         }
     }
 
-    // Throws if a continuous likelihood has an input that is not finite, or that it does not accept. The offsets locate
-    // the inputs of all the likelihoods in turn.
-    private static void CheckInputs(ObservedFactor[] likelihoods, ReadOnlySpan<double> workspace, ReadOnlySpan<int> offsets,
+    // Throws if the distribution of continuous observations has an input that is not finite, or that it does not accept.
+    // The offsets locate the inputs of all the distributions in turn.
+    private static void CheckInputs(ObservedFactor[] factors, ReadOnlySpan<double> workspace, ReadOnlySpan<int> offsets,
         int chain, int draw)
     {
-        foreach (var observed in likelihoods)
+        foreach (var observed in factors)
         {
-            var distribution = observed.Likelihood!;
+            var distribution = observed.Continuous!;
             var inputs = new double[distribution.Inputs.Length];
             for (var j = 0; j < inputs.Length; j++)
             {
@@ -368,7 +369,7 @@ public sealed partial class CompiledModel
             new(block.Name, block.Length, distribution.Mean, Distribution: distribution), draws: true), null);
     }
 
-    private static void DrawPrior(ParameterBlock block, PriorSampler law, PosteriorVariable variable, double[] position,
+    private static void DrawPrior(ParameterBlock block, PriorSampler law, VariableDraws variable, double[] position,
         double[] workspace, IRandomSource rng, int chain, int draw)
     {
         var values = position.AsSpan(block.Offset, block.Length);

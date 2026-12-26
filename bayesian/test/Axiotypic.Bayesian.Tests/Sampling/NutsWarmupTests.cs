@@ -5,7 +5,7 @@ using Axiotypic.Modeling;
 using Axiotypic.Modeling.Reference;
 using Axiotypic.Numerics;
 
-namespace Axiotypic.Bayesian;
+namespace Axiotypic.Bayesian.Sampling;
 
 public sealed class NutsWarmupTests
 {

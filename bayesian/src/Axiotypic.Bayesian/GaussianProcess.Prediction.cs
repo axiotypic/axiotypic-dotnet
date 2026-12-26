@@ -66,7 +66,7 @@ public sealed partial class CompiledModel
         var workspace = new double[size];
         var position = new double[CoordinateCount];
         var dimension = new Dimension("query", query.Length);
-        var variables = new List<PosteriorVariable>();
+        var variables = new List<VariableDraws>();
         var means = Variable("mean", true);
         var latentVariance = Variable("latentVariance", true);
         var observationVariance = Variable("observationVariance", true);
@@ -134,9 +134,9 @@ public sealed partial class CompiledModel
 
         return new Predictions(source, seed, variables.ToArray());
 
-        PosteriorVariable Variable(string label, bool deterministic)
+        VariableDraws Variable(string label, bool deterministic)
         {
-            var variable = new PosteriorVariable(source.Chains, source.Draws, label, dimension.Length, dimension, null, deterministic);
+            var variable = new VariableDraws(source.Chains, source.Draws, label, dimension.Length, dimension, null, deterministic);
             variables.Add(variable);
             return variable;
         }
