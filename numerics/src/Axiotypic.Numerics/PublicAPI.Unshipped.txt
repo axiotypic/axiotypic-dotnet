@@ -588,6 +588,8 @@ override Axiotypic.Numerics.Statistics.ShapiroWilkTestResult.GetHashCode() -> in
 override Axiotypic.Numerics.Statistics.TTestResult.GetHashCode() -> int
 static Axiotypic.Numerics.CholeskyFactorization.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.Triangle triangle) -> Axiotypic.Numerics.CholeskyFactorization!
 static Axiotypic.Numerics.CholeskyFactorization.CreatePivoted<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, double relativeTolerance, Axiotypic.Numerics.Triangle triangle) -> (Axiotypic.Numerics.CholeskyFactorization! Factor, int[]! Permutation)
+static Axiotypic.Numerics.CholeskyFactorization.TryCreate<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.Triangle triangle, out Axiotypic.Numerics.CholeskyFactorization? factorization) -> bool
+static Axiotypic.Numerics.CholeskyFactorization.TryCreate<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, out Axiotypic.Numerics.CholeskyFactorization? factorization) -> bool
 static Axiotypic.Numerics.CorrelationCholesky.Constrain(System.ReadOnlySpan<double> t, System.Numerics.Tensors.TensorSpan<double> lower) -> void
 static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower, System.Span<double> t) -> void
 static Axiotypic.Numerics.DataFrame.Create(params Axiotypic.Numerics.Series![]? columns) -> Axiotypic.Numerics.DataFrame!
