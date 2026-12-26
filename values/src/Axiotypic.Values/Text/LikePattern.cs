@@ -11,10 +11,11 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Values.Text;
 
 /// <summary>
-/// Specifies a pattern that can be used to match a string. Can be translated
-/// to a SQL LIKE pattern.
+/// A wildcard pattern that matches a whole string and can be translated to SQL Server <c>LIKE</c>.
 /// </summary>
 /// <remarks>
+/// Matching treats each UTF-16 code unit as one character, so a surrogate pair takes two <c>?</c> wildcards.
+/// Comparisons apply to individual characters. Ranges always use ASCII order and ignore case only for ASCII letters.
 /// <list type="bullet">
 /// <item>
 /// <term>?</term>
@@ -63,8 +64,7 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     private readonly string? _pattern;
 
     /// <summary>
-    /// Initializes a new <see cref="LikePattern"/> from the specified pattern string,
-    /// validating that it is no longer than <see cref="MaxLength"/>.
+    /// Checks the syntax and length of the pattern and keeps the supplied string.
     /// </summary>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="pattern"/> is <see langword="null"/>.
@@ -77,8 +77,7 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     }
 
     /// <summary>
-    /// Initializes a new <see cref="LikePattern"/> from the specified pattern characters,
-    /// validating that the span is no longer than <see cref="MaxLength"/>.
+    /// Checks the syntax and length of the pattern and copies the supplied characters.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="pattern"/> is invalid.
@@ -333,7 +332,7 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        // Validate comparison enum eagerly using StringComparer.FromComparison.
+        // Even a pattern with no literals must reject an unknown comparison.
         _ = StringComparer.FromComparison(comparison);
 
         // Every token but `*` matches exactly one character, so the `*`s split the pattern into segments that each
@@ -739,7 +738,6 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
                     continue;
                 }
 
-                // An escaped asterisk stays literal.
                 _ = builder.Append(current);
                 continue;
             }
