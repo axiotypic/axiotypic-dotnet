@@ -277,6 +277,7 @@ Axiotypic.Numerics.Distributions.ChiSquaredDistribution.DegreesOfFreedom.get -> 
 Axiotypic.Numerics.Distributions.ContinuousDistribution
 Axiotypic.Numerics.Distributions.ContinuousDistribution.CumulativeProbability(double x) -> double
 Axiotypic.Numerics.Distributions.ContinuousDistribution.Density(double x) -> double
+Axiotypic.Numerics.Distributions.ContinuousDistribution.LogDensity(double x) -> double
 Axiotypic.Numerics.Distributions.ContinuousDistribution.Quantile(double probability) -> double
 Axiotypic.Numerics.Distributions.ContinuousDistribution.Sample(Axiotypic.Numerics.IRandomSource! rng) -> double
 Axiotypic.Numerics.Distributions.ContinuousDistribution.Sample(System.Numerics.Tensors.TensorSpan<double> destination, Axiotypic.Numerics.IRandomSource! rng) -> void

@@ -823,6 +823,7 @@ frozen blocks, global norm clipping, per-step learning rates and independent cop
 | Method | SciPy name | Result |
 | --- | --- | --- |
 | `Density(x)` | `pdf` | The probability density at `x` |
+| `LogDensity(x)` | `logpdf` | The natural logarithm of the density at `x` |
 | `CumulativeProbability(x)` | `cdf` | The probability of a value up to `x` |
 | `UpperProbability(x)` | `sf` | The probability of a value above `x` |
 | `Quantile(p)` | `ppf` | The value with probability `p` below it |
@@ -845,6 +846,38 @@ with a very large or small median or a wide spread.
 Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the others
 it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It reaches 6e-13 for a probability of
 1e-300 or less than one degree of freedom. These checks go up to a million degrees of freedom, or 1e9 for t.
+
+### Log densities
+
+The likelihood of independent values is the product of their densities. It says how well a distribution fits them. The
+product is often too small for a `double`, so add the logarithms instead:
+
+```csharp
+double[] changes = [0.1, -0.4, 0.7, 45];
+var normal = changes.Sum(NormalDistribution.Standard.LogDensity);                 // -1016.5
+var t = changes.Sum(new StudentTDistribution(degreesOfFreedom: 3).LogDensity);    // -17.4
+```
+
+```fsharp
+let changes = [| 0.1; -0.4; 0.7; 45. |]
+let normal = changes |> Array.sumBy NormalDistribution.Standard.LogDensity              // -1016.5
+let t = changes |> Array.sumBy (StudentTDistribution(degreesOfFreedom = 3.).LogDensity) // -17.4
+```
+
+The higher sum is the better fit. Here that is the t distribution, because it makes a value as far out as 45 much less
+unlikely. The sums can be compared because `LogDensity` includes every constant.
+
+Do not use `Math.Log(Density(x))`. The normal density at 45 is too small for a `double`, so `Density` gives zero, and the
+logarithm of zero makes the whole sum minus infinity. `LogDensity` is minus infinity only where the density is exactly
+zero, such as outside the limits of a triangular distribution, or where the logarithm itself is below the range of a
+`double`. It is infinite where the density is, such as at zero for a chi-squared distribution with one degree of freedom.
+
+Compared with exact values, the largest error found for the chi-squared, t, F and triangular distributions is 4e-15
+times one plus the size of the logarithm. The normal and log-normal distributions can lose more digits, because they add
+large logarithms that can nearly cancel. The largest error found for them is 2e-14 with a standard deviation and an
+amount from 1e-10 to 1e10. It is about 3e-13 near the smallest and the largest numbers that a `double` can hold. A
+log-normal `logStandardDeviation` below 1e-16 loses more digits. Below about 1e-40, the log density of an amount next to
+1 can be wrong.
 
 ### Uncertain amounts
 
@@ -912,7 +945,7 @@ positive. Its error can reach about 5e-16 of the larger limit.
 For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
 chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
 for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
-next to 1 can give a wrong probability or density. The search covered probabilities down to 1e-300.
+next to 1 can give a wrong probability, density or log density. The search covered probabilities down to 1e-300.
 
 A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
 largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.

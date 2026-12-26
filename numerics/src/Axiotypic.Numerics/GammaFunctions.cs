@@ -24,8 +24,6 @@ internal static class GammaFunctions
     /// </summary>
     public const double Negligible = 1.0 / (1L << 54);
 
-    private const double LogSqrtTwoPi = 0.91893853320467274;
-
     // From this shape up, the first ten terms of Temme's expansion are accurate.
     private const double SmallestExpandedShape = 60.0;
     private const double LargestExpandedEta = 0.8;
@@ -61,7 +59,7 @@ internal static class GammaFunctions
     /// </summary>
     public static double LogGammaRemainder(double z)
     {
-        return StirlingError(z) - (0.5 * Math.Log(z)) + LogSqrtTwoPi;
+        return StirlingError(z) - (0.5 * Math.Log(z)) + NormalFunctions.LogSqrtTwoPi;
     }
 
     /// <summary>Gets <c>ln Γ(z)</c> for a positive argument, or NaN for any other.</summary>
@@ -130,6 +128,26 @@ internal static class GammaFunctions
         var s = mu / (2.0 + mu);
         var square = s * s;
         return s * (mu - (2.0 * square * AtanhTail(square)));
+    }
+
+    /// <summary>
+    /// Gets half of <paramref name="mean"/> times the <see cref="Deviance"/> of <paramref name="x"/> from it. The
+    /// product stays in range when the ratio of the two does not.
+    /// </summary>
+    /// <param name="x">A positive finite number.</param>
+    /// <param name="mean">A positive finite number.</param>
+    public static double HalfScaledDeviance(double x, double mean)
+    {
+        var difference = x - mean;
+        var ratio = x / mean;
+
+        if (Math.Abs(difference) <= 0.5 * mean)
+        {
+            return 0.5 * mean * Deviance(difference / mean, ratio);
+        }
+
+        var logRatio = ratio is > 1e-290 and < double.PositiveInfinity ? Math.Log(ratio) : Math.Log(x) - Math.Log(mean);
+        return 0.5 * (difference - (mean * logRatio));
     }
 
     /// <summary>Gets <c>ln(1 + x)</c>, with full accuracy for an <paramref name="x"/> near zero.</summary>
