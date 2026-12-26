@@ -133,10 +133,10 @@ internal static class Comparison
 
     private static IEnumerable<string> Order(string[] modes, int round)
     {
+        // Over a full rotation each mode occupies each position once, including for two modes.
         for (var i = 0; i < modes.Length; i++)
         {
-            var index = (round + i) % modes.Length;
-            yield return modes[round % 2 == 0 ? index : modes.Length - 1 - index];
+            yield return modes[(round + i) % modes.Length];
         }
     }
 

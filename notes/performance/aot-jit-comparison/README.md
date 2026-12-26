@@ -33,8 +33,8 @@ adaptation and retained draws. The SDK build and publish steps are separate.
 
 | Adaptation steps + retained draws | Release run binary | Published JIT | Default AOT | CPU-targeted AOT |
 | --- | ---: | ---: | ---: | ---: |
-| 100 + 100 | 424 | 431 | 332 | **134** |
-| 500 + 500 | 888 | 961 | 1,739 | **623** |
+| 100 + 100 | 796 | 634 | 480 | **241** |
+| 500 + 500 | 1,575 | 1,647 | 2,951 | **947** |
 
 Default AOT finished the shorter run sooner than JIT. The order reversed for the longer chain. These two lengths bracket
 a change in the result for this model. They do not establish a general break-even point. The longer chains also took
@@ -48,16 +48,17 @@ The last column divides default AOT time by published JIT time.
 
 | Workload | Release run binary | Published JIT | Default AOT | Speed AOT | CPU-targeted AOT | JIT speedup |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Hierarchical NUTS | 13.4547 | 13.2073 | 20.9858 | 19.1222 | 18.2878 | 1.59× |
-| Logistic NUTS | 10.1950 | 10.2623 | 25.7294 | 23.8993 | 11.3109 | 2.51× |
-| Linear regression | 0.4251 | 0.4498 | 1.6303 | 1.6062 | 0.6059 | 3.62× |
-| Logistic regression | 0.7811 | 0.7811 | 1.2545 | 1.2427 | 0.8579 | 1.61× |
-| GP conditioning | 0.1578 | 0.1604 | 0.2230 | 0.2223 | 0.1685 | 1.39× |
-| Log density and gradient | 0.0714 | 0.0742 | 0.2268 | 0.2157 | 0.0822 | 3.05× |
+| Hierarchical NUTS | 12.5349 | 12.5999 | 20.4788 | 18.6997 | 17.5417 | 1.63× |
+| Logistic NUTS | 10.1296 | 10.0494 | 25.1385 | 23.5606 | 11.0848 | 2.50× |
+| Linear regression | 0.9247 | 0.9561 | 2.5712 | 2.5476 | 1.1299 | 2.69× |
+| Logistic regression | 0.7918 | 0.7891 | 1.2689 | 1.2475 | 0.8628 | 1.61× |
+| GP conditioning | 0.1593 | 0.1625 | 0.2256 | 0.2253 | 0.1682 | 1.39× |
+| Log density and gradient | 0.0747 | 0.0725 | 0.2385 | 0.2231 | 0.0792 | 3.29× |
 
-A repeat in a different order gave the same ranking for published JIT, default AOT and CPU-targeted AOT. The repeated
-gradient took 79.5 µs with JIT and 80 µs with CPU-targeted AOT. Treat a gap that small as inconclusive. For these three
-modes, the median absolute deviation of the batches was below 3% of the median in the first comparison.
+Repeating the workloads in a different order preserved the ranking of published JIT, CPU-targeted AOT and default AOT.
+Absolute times varied. For example, the JIT linear fit fell from 0.9561 to 0.4521 ms, and its speedup over default AOT
+rose from 2.69× to 3.66×. In the repeat, the gradient took 111.5 µs with JIT and 112.9 µs with CPU-targeted AOT.
+Treat that small gap as inconclusive.
 
 ### Startup and build configuration
 
@@ -66,12 +67,12 @@ launch, including the first result and process exit.
 
 | Workload | Release run binary | Published JIT | Default AOT | Speed AOT | CPU-targeted AOT |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Hierarchical NUTS | 224.7 | 229.0 | 43.0 | 40.5 | 38.6 |
-| Logistic NUTS | 377.1 | 307.3 | 46.1 | 45.2 | 32.2 |
-| Linear regression | 88.2 | 96.5 | 21.7 | 21.9 | 20.3 |
-| Logistic regression | 94.7 | 101.8 | 21.5 | 20.2 | 21.0 |
-| GP conditioning | 53.4 | 60.5 | 19.4 | 19.0 | 19.0 |
-| Log density and gradient | 98.6 | 104.8 | 21.9 | 21.5 | 20.1 |
+| Hierarchical NUTS | 221.7 | 231.6 | 42.4 | 40.4 | 39.5 |
+| Logistic NUTS | 381.8 | 386.6 | 46.2 | 47.2 | 32.2 |
+| Linear regression | 89.7 | 101.6 | 22.9 | 23.4 | 21.5 |
+| Logistic regression | 92.5 | 104.1 | 21.8 | 20.8 | 21.5 |
+| GP conditioning | 53.8 | 61.4 | 19.7 | 19.8 | 19.8 |
+| Log density and gradient | 113.1 | 114.0 | 23.2 | 24.1 | 23.1 |
 
 For the linear fit with both project references already built, launching through the SDK took 1,500 ms, or 528 ms with
 `--no-build`. Direct launch took 80 ms. These separate measurements include command-line overhead, which depends on the
@@ -82,12 +83,12 @@ The referenced projects also follow the build configuration.
 
 | Workload | Debug, ms | Release, ms | Release speedup |
 | --- | ---: | ---: | ---: |
-| Hierarchical NUTS | 119.6247 | 12.7414 | 9.39× |
-| Logistic NUTS | 29.1769 | 10.1210 | 2.88× |
-| Linear regression | 4.2005 | 0.4351 | 9.65× |
-| Logistic regression | 9.8591 | 0.7895 | 12.49× |
-| GP conditioning | 0.6967 | 0.1585 | 4.40× |
-| Log density and gradient | 0.1831 | 0.0737 | 2.48× |
+| Hierarchical NUTS | 125.7106 | 13.6748 | 9.19× |
+| Logistic NUTS | 29.6305 | 10.8464 | 2.73× |
+| Linear regression | 4.3795 | 0.4582 | 9.56× |
+| Logistic regression | 9.5662 | 0.8075 | 11.85× |
+| GP conditioning | 0.7354 | 0.1700 | 4.33× |
+| Log density and gradient | 0.1861 | 0.0748 | 2.49× |
 
 ## Which optimizations mattered
 
@@ -97,17 +98,17 @@ reported hardware acceleration for 128-bit vectors. Both reported no AVX2 or fus
 closed much of the throughput gap.
 
 Disabling AVX in the JIT build more than doubled the logistic sampler time and had little effect on the hierarchical
-model. Disabling dynamic profile-guided optimization (PGO) increased the hierarchical time by 38% and the linear fit
-time by 46%. The size of each effect depended on the workload.
+model. Disabling dynamic profile-guided optimization (PGO) increased the hierarchical time by 43% and the linear fit
+time by 23%. The size of each effect depended on the workload.
 
 | Repeated workload, ms | Default JIT | JIT without AVX | JIT without dynamic PGO | JIT without tiering |
 | --- | ---: | ---: | ---: | ---: |
-| Hierarchical NUTS | 13.2073 | 13.1432 | 18.2479 | 39.0663 |
-| Logistic NUTS | 10.2623 | 23.5773 | 12.1365 | 191.0850 |
-| Linear regression | 0.4498 | 1.2142 | 0.6555 | 0.6592 |
-| Logistic regression | 0.7811 | 1.1748 | 0.8989 | 0.9073 |
-| GP conditioning | 0.1604 | 0.2028 | 0.1841 | 0.1733 |
-| Log density and gradient | 0.0742 | 0.1998 | 0.0780 | 1.3593 |
+| Hierarchical NUTS | 12.5999 | 12.7097 | 17.9550 | 37.3190 |
+| Logistic NUTS | 10.0494 | 22.3677 | 10.8720 | 174.3979 |
+| Linear regression | 0.9561 | 2.2098 | 1.1752 | 1.2497 |
+| Logistic regression | 0.7891 | 1.1927 | 0.9106 | 0.9048 |
+| GP conditioning | 0.1625 | 0.2097 | 0.1908 | 0.1908 |
+| Log density and gradient | 0.0725 | 0.2079 | 0.0771 | 1.3770 |
 
 **Keep the runtime defaults for the baseline.** In a separate comparison, disabling tiered compilation made the gradient
 about 19 times slower. Disabling ReadyToRun too removed most of that penalty.
@@ -117,12 +118,12 @@ particular framework method.
 
 | Runtime setting | Repeated gradient, µs | Fresh process, ms |
 | --- | ---: | ---: |
-| Default JIT | 72.9 | 120.0 |
-| Dynamic PGO off | 76.9 | 120.2 |
-| Tiering off | 1380.0 | 168.3 |
-| ReadyToRun off | 70.7 | 224.0 |
-| Tiering and ReadyToRun off | 80.8 | 380.0 |
-| AVX off | 203.8 | 218.0 |
+| Default JIT | 72.2 | 110.4 |
+| Dynamic PGO off | 77.5 | 110.7 |
+| Tiering off | 1362.8 | 154.5 |
+| ReadyToRun off | 71.4 | 222.5 |
+| Tiering and ReadyToRun off | 77.1 | 370.3 |
+| AVX off | 199.8 | 219.3 |
 
 ## Numerical checks
 
@@ -150,7 +151,10 @@ The test machine ran Windows x64 on an Intel Core i9-14900K with .NET SDK 11.0.1
 Numerics sources matched revision `cacbdd0c` of this repository. These are single-machine measurements with a warm
 filesystem cache and no CPU pinning.
 
-The [driver](Comparison.cs) rotated the modes with one active child at a time. It timed five fresh launches externally.
-For repeated work, it kept a process per mode, allowed at least 1.5 seconds of active warm-up and took the median of 13
-batches targeting 70 ms each. The child used a monotonic clock. See
+The [driver](Comparison.cs) ran one active child at a time. Each round moved the first mode to the end. Every mode
+used each position once per complete rotation. An incomplete rotation left at most one extra turn in any position.
+The driver timed five fresh launches per mode externally.
+
+For repeated work, the driver kept a process per mode, allowed at least 1.5 seconds of active warm-up and took the
+median of 13 batches targeting 70 ms each. The child used a monotonic clock. See
 [workload definitions and rerun commands](Reproduce.md) for inputs, seeds and output fields.

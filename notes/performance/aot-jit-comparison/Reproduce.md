@@ -106,6 +106,10 @@ recorded times and snapshots. The reference is the published JIT build, or Relea
   The GP writes the log marginal likelihood and 160 predicted means. Prediction is outside the timed region.
   The gradient case writes the log density and all derivatives.
 
+In `samples.csv`, check the order for one case at a time. Each round moves the first mode to the end. In `quick`,
+the `fresh` and `warm` stages both alternate between JIT first and AOT first, starting with JIT. During `warmup`,
+modes drop out as they reach 1.5 seconds of active work.
+
 ## Check the runtime and command-line overhead
 
 On Windows, [Probe.cs](Probe.cs) lists the CoreCLR and JIT modules if present. The release run also prints the JIT
