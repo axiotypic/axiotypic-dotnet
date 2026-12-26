@@ -16,6 +16,7 @@ public static class ObservationBatch
         params Observation<T>[] rows) where T : notnull => new(definition, rows);
 
     /// <summary>Consumes the source once, stopping at the first incompatible row.</summary>
+    /// <remarks>If reading a row and disposing the enumerator both fail, the first exception reaches the caller.</remarks>
     /// <exception cref="ObservationBatchException">A row is null or does not match the definition.</exception>
     public static ObservationBatch<T> Create<T>(VariableDefinition<T> definition,
         IEnumerable<Observation<T>> rows) where T : notnull => new(definition, rows);
@@ -52,7 +53,28 @@ public sealed class ObservationBatch<T> : IReadOnlyList<Observation<T>>, IObserv
             _ => 0,
         });
         var copies = new DefinitionCopies();
-        foreach (var row in rows)
+        var iterator = rows.GetEnumerator();
+        bool complete = false;
+        try
+        {
+            while (iterator.MoveNext()) Add(iterator.Current);
+            complete = true;
+        }
+        finally
+        {
+            try
+            {
+                iterator.Dispose();
+            }
+#pragma warning disable CA1031 // A caller's enumerator can throw any exception from Dispose.
+            catch when (!complete)
+#pragma warning restore CA1031
+            {
+                // Keep the original enumeration or validation error, including the failing row index.
+            }
+        }
+
+        void Add(Observation<T> row)
         {
             if (row is null)
             {
