@@ -101,6 +101,35 @@ public sealed class RowsWithoutTrialsTests
         Assert.Equal(density == 0 ? 0 : double.NaN, gradient[0]);
     }
 
+    [Theory]
+    [InlineData("log gamma shape")]
+    [InlineData("log gamma odds")]
+    public void AnInfiniteLogGammaDerivativeContributesNothingWithoutTrials(string form)
+    {
+        // Log gamma is finite at the first input, but its derivative overflows.
+        var all = Evaluate(form, [0, 1], [0, 2], [1e-310, 0.5]);
+        var kept = Evaluate(form, [1], [2], [0.5]);
+        Assert.True(double.IsFinite(all.Density));
+        Assert.Equal(kept.Density, all.Density, 1e-13);
+        Assert.Equal(0, all.Gradient[0]);
+        Assert.Equal(kept.Gradient[0], all.Gradient[1], 1e-13);
+    }
+
+    [Fact]
+    public void SimulationsGiveZeroEvenForTinyBetaShapes()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var distribution = new BetaBinomial(1e-310, 1e-310);
+        model.Observe("hits", distribution, Response.Binomial([0], [0]));
+        model.Outcome("future", distribution, [0]);
+        var draws = model.SamplePrior(1, 3, token);
+        var simulated = model.Simulate(draws, 4, token);
+        Assert.Equal(0, Assert.Single(simulated["hits"].Draws()));
+        Assert.Equal(0, Assert.Single(simulated["future"].Draws()));
+    }
+
     [Fact]
     public void TheyHaveNoSuccessesInPredictionsAndSimulations()
     {
@@ -190,6 +219,8 @@ public sealed class RowsWithoutTrialsTests
         "probability" => new Binomial(0.5 * Functions.Exp(x)),
         "log odds" => new Binomial(Functions.Logistic(x)),
         "logarithm" => new Binomial(Functions.Exp(x)),
+        "log gamma shape" => new BetaBinomial(Functions.LogGamma(x), 2),
+        "log gamma odds" => new Binomial(Functions.Logistic(Functions.LogGamma(x))),
         _ => new BetaBinomial(Functions.Exp(x), 0.3 * Functions.Exp(-x)),
     };
 }
