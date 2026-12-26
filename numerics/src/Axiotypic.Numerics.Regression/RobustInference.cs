@@ -91,11 +91,7 @@ public sealed class RobustInference
     private readonly double _smallest;
     private readonly double[] _movements;
 
-    // The same limit if the fit left out digits of the response, and the view of a fit that uses them.
-    private readonly double _smallestWithOffset;
-    private readonly Lazy<RobustInference>? _restored;
-
-    internal RobustInference(RegressionFit fit, ErrorMethod method)
+    private RobustInference(RegressionFit fit, ErrorMethod method)
     {
         _fit = fit;
         Method = method;
@@ -116,22 +112,8 @@ public sealed class RobustInference
         // The fit compares the movement with the usual errors, which pool all rows. An error that depends on a few rows with
         // little variance can be far smaller, and the same movement then matters more. The tests of a count model lose less
         // than the limit even if the counts are near 2³¹, the largest that a response can hold.
-        _smallest = fit is GaussianFit gaussian ? gaussian.Movement / RegressionFit.LargestMovement : 0;
-        if (fit is GaussianFit { LostOffset: > 0 } lossy)
-        {
-            // The same is true of the digits that the response lost with its offset. The fit can use them, so do that for the
-            // tests in which they could matter. If the terms are too large for the fit to use them, refuse those tests.
-            _smallestWithOffset = _smallest + lossy.LostOffset / RegressionFit.LargestMovement;
-            if (lossy.Movement <= RegressionFit.LargestMovement)
-            {
-                _restored = new(() => new RobustInference(lossy.RestoreOffset(true), method));
-            }
-            else
-            {
-                _smallest = _smallestWithOffset;
-            }
-        }
-
+        // The same is true of the digits that the response lost with its offset.
+        _smallest = fit is GaussianFit gaussian ? (gaussian.Movement + gaussian.LostOffset) / RegressionFit.LargestMovement : 0;
         _movements = movements is null || _smallest == 0 ? [] : RoundingLimit.Triangle(movements, p);
         _width = Math.Min(count, p);
 
@@ -149,6 +131,13 @@ public sealed class RobustInference
                     TensorPrimitives.Dot<double>(rows.AsSpan(i * _width, _width), rows.AsSpan(j * _width, _width));
             }
         }
+    }
+
+    internal static RobustInference Create(RegressionFit fit, ErrorMethod method)
+    {
+        var errors = new RobustInference(fit, method);
+        return fit is GaussianFit { LostOffset: > 0, Movement: <= RegressionFit.LargestMovement } gaussian && errors.LosesOffset()
+            ? new RobustInference(gaussian.RestoreOffset(true), method) : errors;
     }
 
     /// <summary>Gets the method.</summary>
@@ -206,11 +195,6 @@ public sealed class RobustInference
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
         _fit.CheckContrast(hypothesis.Contrast, nameof(hypothesis));
-        if (GetRestored(hypothesis.Contrast) is { } restored)
-        {
-            return restored.WaldTest(hypothesis);
-        }
-
         var count = hypothesis.Contrast.RowCount;
         var most = Math.Min(_width, DegreesOfFreedom ?? _width);
         if (count > most)
@@ -271,7 +255,6 @@ public sealed class RobustInference
         StudentTInference.ValidateLevel(level);
 
         var means = _fit.PredictMean(rows, offset);
-        double[]? restoredMeans = null;
         var critical = StudentTInference.GetCentralQuantile(MarginalEstimate.Reference(DegreesOfFreedom), level);
         return Array.ConvertAll(Enumerable.Range(0, means.Length).ToArray(), i =>
         {
@@ -280,11 +263,9 @@ public sealed class RobustInference
                 return new FittedInterval(double.NaN, double.NaN, double.NaN);
             }
 
-            var restored = LosesOffset(rows.RowSpan(i)) ? _restored!.Value : null;
-            var mean = restored is null ? means[i] : (restoredMeans ??= restored._fit.PredictMean(rows, offset))[i];
-            var (_, error, _) = (restored ?? this).EstimateError(rows.RowSpan(i), $"row {i.ToString(CultureInfo.InvariantCulture)}");
-            var (lower, upper) = StudentTInference.GetCentralInterval(mean, error, critical);
-            return new FittedInterval(mean, lower, upper);
+            var (_, error, _) = EstimateError(rows.RowSpan(i), $"row {i.ToString(CultureInfo.InvariantCulture)}");
+            var (lower, upper) = StudentTInference.GetCentralInterval(means[i], error, critical);
+            return new FittedInterval(means[i], lower, upper);
         });
     }
 
@@ -322,33 +303,21 @@ public sealed class RobustInference
 
     private RobustTest Test(Contrast contrast, int row, double target)
     {
-        if (LosesOffset(contrast.RowSpan(row)))
-        {
-            return _restored!.Value.Test(contrast, row, target);
-        }
-
         var label = contrast.Labels[row];
         var (estimate, error, _) = EstimateError(contrast.RowSpan(row), $"'{label}'");
         return new RobustTest(label, estimate, error, target, DegreesOfFreedom, Method.Name);
     }
 
-    // Whether the digits that the response lost with its offset could change a test, although the usual errors hide them.
-    private bool LosesOffset(ReadOnlySpan<double> weights)
+    // Whether the digits that the response lost with its offset could change a test, although the usual errors hide them. The
+    // tests and the covariance have to come from one fit, so this looks at every combination of the coefficients.
+    private bool LosesOffset()
     {
-        if (_restored is null || weights.IndexOfAnyExcept(0d) < 0)
-        {
-            return false;
-        }
-
-        var usual = new double[_fit.Rank];
-        _ = _fit.EstimateRow(weights, usual);
-        var factor = new double[_width];
-        Transform(usual, factor);
-        return !(Length(factor) >= _smallestWithOffset * Length(GetMovable(usual)));
+        // The covariance cannot hold an error that is smaller than this part of the usual one, because the variance is then
+        // below the rounding of a double. So a method that leaves some errors at zero does not change an ordinary fit.
+        const double SmallestError = 1.0 / (1 << 26);
+        return _smallest > SmallestError && (_width < _fit.Rank ||
+            !(GetSmallestRatio(Contrast.Stack([.. _fit.Schema.Columns.Select(Contrast.ForColumn)])) >= _smallest));
     }
-
-    private RobustInference? GetRestored(Contrast contrast) => _restored is not null && (contrast.RowCount == 1
-        ? LosesOffset(contrast.RowSpan(0)) : !(GetSmallestRatio(contrast) >= _smallestWithOffset)) ? _restored.Value : null;
 
     private (double Estimate, double Error, double Limit) EstimateError(ReadOnlySpan<double> weights, string what)
     {

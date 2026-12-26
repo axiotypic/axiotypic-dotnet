@@ -80,6 +80,28 @@ public sealed partial class GaussianFit
         return length * UnitRoundoff;
     }
 
+    /// <summary>Gets the length of the digits that a response less its offset cannot hold, in residual standard deviations.</summary>
+    /// <remarks>
+    /// Unlike <see cref="LostOffset"/>, it counts them even if the fit uses them or if <see cref="Movement"/> covers them. It is
+    /// zero if every residual is zero, because the digits of a perfect fit are only the rounding of decimal numbers.
+    /// </remarks>
+    internal double GetOffsetRounding()
+    {
+        if (Specification.Offset is not { } offset || Sigma.Value == 0)
+        {
+            return 0;
+        }
+
+        var response = ((GaussianResponse)Specification.Response).Values;
+        var removed = new double[response.Length];
+        for (var i = 0; i < removed.Length; i++)
+        {
+            removed[i] = GeneralizedLinearModel.GetRemoved(response[i], offset.Values[i]);
+        }
+
+        return RegressionRounding.GetLength(removed).Ratio(Sigma);
+    }
+
     /// <summary>Gets numbers that those of <see cref="Rounding"/> cannot exceed, in far less time.</summary>
     internal RegressionRounding RoundingLimit => _roundingLimit.Value;
 

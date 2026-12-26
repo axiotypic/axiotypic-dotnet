@@ -133,8 +133,7 @@ public sealed class RegressionPermutationTest
 
             // A sum of these means and a residual loses digits of the means. A shuffled response has no means in it, but it can lose
             // digits with its offset.
-            var lost = residuals ? small.GetMeanRounding(large.Sigma)
-                : large.RestoresOffset ? double.PositiveInfinity : large.LostOffset;
+            var lost = residuals ? small.GetMeanRounding(large.Sigma) : large.GetOffsetRounding();
             if (!double.IsNaN(observed) && !(lost <= StatisticTies.LargestPermutationError))
             {
                 // Lost digits can break ties between orders, or look like the tested term. Both models contain the means, so the

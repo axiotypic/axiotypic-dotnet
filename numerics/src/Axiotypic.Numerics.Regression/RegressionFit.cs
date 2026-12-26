@@ -170,7 +170,7 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
                 $"The method describes {rows} rows, and the fit has {ObservationCount}."), nameof(method));
         }
 
-        return new RobustInference(this, method);
+        return RobustInference.Create(this, method);
     }
 
     /// <summary>Writes what the robust methods need of each training row.</summary>

@@ -93,7 +93,20 @@ public sealed class LostOffsetTests
         Assert.Equal(plain.GetCoefficientTest(2), fit.GetCoefficientTest(2));
         Assert.Equal(plain.OverallTest, fit.OverallTest);
         Assert.Equal(plain.CompareNested(Reduce(plain)), fit.CompareNested(Reduce(fit)));
+        if (exponent <= 40)
+        {
+            Assert.Equal(Robust(plain, ErrorMethod.UnequalVariance()), Robust(fit, ErrorMethod.UnequalVariance()));
+        }
+
+        if (exponent == 10)
+        {
+            // Two clusters leave some combinations of three coefficients without an error, whatever the lost digits are.
+            var clusters = ErrorMethod.Groups(Series.Create(Enumerable.Range(0, 12).Select(i => i / 6).ToArray()));
+            Assert.Equal(Robust(plain, clusters), Robust(fit, clusters));
+        }
         Assert.Equal(ExactT, fit.GetCoefficientTest(2).Statistic, 0.01);
+
+        static RobustTest Robust(GaussianFit fit, ErrorMethod method) => fit.WithErrors(method).GetCoefficientTest(2);
     }
 
     [Theory]
@@ -144,22 +157,44 @@ public sealed class LostOffsetTests
     [Fact]
     public void ErrorsOfQuietRowsUseTheLostDigits()
     {
-        // Ten noisy rows set the residual variance, so the lost digits are short for the fit. They are not short for the
-        // forty quiet rows, which alone decide the slope and its robust error.
-        var rows = Enumerable.Range(0, 50).ToArray();
-        var noisy = rows.Select(i => i < 40 ? 0.0 : 1).ToArray();
-        var time = rows.Select(i => i < 40 ? (double)i : 0).ToArray();
-        var offset = rows.Select(i => 7 * i % 10 / 10.0).ToArray();
-        var y = Add(46, [.. rows.Select(i => i < 40 ? ((((i * i * 7) + (3 * i)) % 5) + (i / 4.0)) / 8 : 100.0 * (((i * i * 3) + i) % 7))]);
-        var fit = Fit(noisy, time, y, offset);
-        Assert.False(fit.RestoresOffset);
-
         const double Exact = 7.358915327261943;
+        var fit = FitQuietRows();
+        Assert.False(fit.RestoresOffset);
         var errors = fit.WithErrors(ErrorMethod.UnequalVariance());
         var slope = Contrast.ForTerm(fit.Schema.Term("z"));
         Assert.Equal(Exact, errors.GetCoefficientTest(2).Statistic, 1e-9);
         Assert.Equal(Exact, errors.TTest(slope.EqualTo()).Statistic, 1e-9);
         Assert.Equal(Exact * Exact, errors.WaldTest(slope.EqualTo()).Statistic, 1e-8);
+    }
+
+    [Fact]
+    public void ACovarianceAgreesWithTheTests()
+    {
+        var fit = FitQuietRows();
+        var errors = fit.WithErrors(ErrorMethod.UnequalVariance());
+        Assert.All(Enumerable.Range(0, 3), j => AssertEqual(errors.Covariance[j, j], errors.GetCoefficientTest(j).StandardError));
+
+        // The mean of row 20, whose predictors are 0 and 20.
+        var variance = errors.Covariance[0, 0] + (2 * 20 * errors.Covariance[0, 2]) + (20 * 20 * errors.Covariance[2, 2]);
+        var mean = errors.Estimate(Contrast.Linear(fit.Schema, [1, 0, 20]))[0];
+        AssertEqual(variance, mean.StandardError);
+
+        // The limits of its interval are 1/64 apart from the next doubles.
+        var (_, lower, upper) = errors.GetConfidenceIntervals(fit.Specification.Design, fit.Specification.Offset)[20];
+        var expected = mean.GetConfidenceInterval();
+        Assert.Equal(expected.Upper - expected.Lower, upper - lower, 1.0 / 32);
+
+        static void AssertEqual(double variance, double error) => Assert.Equal(Math.Sqrt(variance), error, 1e-9 * error);
+    }
+
+    [Fact]
+    public void AJointTestRefusesMoreRestrictionsThanCoefficients()
+    {
+        var fit = FitQuietRows();
+        var rows = Enumerable.Range(0, 4).Select(i => Contrast.Linear(fit.Schema, [1, i, i * i], $"row {i}"));
+        var hypothesis = Contrast.Stack([.. rows]).EqualTo();
+        Assert.Throws<ArgumentException>("hypothesis",
+            () => fit.WithErrors(ErrorMethod.UnequalVariance()).WaldTest(hypothesis));
     }
 
     [Theory]
@@ -214,19 +249,31 @@ public sealed class LostOffsetTests
     }
 
     [Theory]
-    [InlineData(PermutationScheme.FreedmanLane, 47)]
-    [InlineData(PermutationScheme.FreedmanLane, 52)]
-    [InlineData(PermutationScheme.ExchangeableResponses, 30)]
-    [InlineData(PermutationScheme.ExchangeableResponses, 40)]
-    [InlineData(PermutationScheme.ExchangeableResponses, 52)]
-    public void APermutationTestCountsTies(PermutationScheme scheme, int exponent)
+    [InlineData(PermutationScheme.FreedmanLane, 47, 0, true)]
+    [InlineData(PermutationScheme.FreedmanLane, 52, 0, true)]
+    [InlineData(PermutationScheme.FreedmanLane, 30, 1, true)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 30, 0, true)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 40, 0, true)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 52, 0, true)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 20, 1, true)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 30, 1, true)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 40, 1, true)]
+    [InlineData(PermutationScheme.FreedmanLane, 40, 0, false)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 30, 0, false)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 40, 0, false)]
+    public void APermutationTestCountsTies(PermutationScheme scheme, int exponent, double trend, bool intercept)
     {
         // Of the 216 orders, 176 have at least the observed statistic, and 48 of those equal it. Far fewer lost digits than
         // would change the statistic can break such a tie.
         double[] block = [0, 0, 0, 1, 1, 1, 3, 3, 3];
         double[] last = [0, 0, 1, 0, 0, 1, 0, 0, 1];
         double[] offset = [0.1, 0.1, 0.1, 0.3, 0.3, 0.3, 0.7, 0.7, 0.7];
-        var fit = Fit(block, last, Add(exponent, [4, 0, 2, 5, 2, 3, 3, 1, 4]), offset);
+        double[] scores = [4, 0, 2, 5, 2, 3, 3, 1, 4];
+
+        // Every order keeps the trend, and both models contain it. It makes the range so wide that the solver uses no origin.
+        var y = Add(exponent, [.. scores.Select((value, i) => (Math.ScaleB(trend, exponent) * block[i]) + value)]);
+        var fit = intercept ? Fit(block, last, y, offset) : Fit(new DesignMatrixBuilder()
+            .Continuous("constant", [.. block.Select(_ => 1.0)]).Continuous("x", block).Continuous("z", last).Build(), y, offset);
         var test = RegressionPermutationTest.Compare(Reduce(fit), fit.Specification, 216, 1, [0, 0, 0, 1, 1, 1, 2, 2, 2], scheme,
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(test.IsExact);
@@ -241,6 +288,18 @@ public sealed class LostOffsetTests
 
     private static GaussianFit Fit(DesignMatrix design, double[] y, double[]? offset) => GeneralizedLinearModel.FitGaussian(
         new RegressionSpec(design, Response.Gaussian(y), Link.Identity, offset is null ? null : Offset.Fixed(offset))).GetFitOrThrow();
+
+    // Ten noisy rows set the residual variance, so the lost digits are short for the fit. They are not short for the forty quiet
+    // rows, which alone decide the slope and its robust error.
+    private static GaussianFit FitQuietRows()
+    {
+        var rows = Enumerable.Range(0, 50).ToArray();
+        var noisy = rows.Select(i => i < 40 ? 0.0 : 1).ToArray();
+        var time = rows.Select(i => i < 40 ? (double)i : 0).ToArray();
+        var offset = rows.Select(i => 7 * i % 10 / 10.0).ToArray();
+        var y = Add(46, [.. rows.Select(i => i < 40 ? ((((i * i * 7) + (3 * i)) % 5) + (i / 4.0)) / 8 : 100.0 * (((i * i * 3) + i) % 7))]);
+        return Fit(noisy, time, y, offset);
+    }
 
     private static GaussianFit Reduce(GaussianFit fit) =>
         GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("z"))).GetFitOrThrow();

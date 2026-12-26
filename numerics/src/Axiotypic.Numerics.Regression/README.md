@@ -158,7 +158,8 @@ far from zero, subtract an origin from it.
 
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
-  near 1. If the digits that an offset lost could matter to such a test, that test uses them, even if the fit does not.
+  near 1. If the digits that an offset lost could matter to any of these tests, all of them use those digits, even if the
+  fit does not. `Covariance` then uses them too, so it always agrees with the tests.
 - `CompareNested` checks both fits. It measures the rounding of the smaller model in residual standard deviations of the
   larger one, so it can refuse a smaller model that fits far worse.
 - `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
