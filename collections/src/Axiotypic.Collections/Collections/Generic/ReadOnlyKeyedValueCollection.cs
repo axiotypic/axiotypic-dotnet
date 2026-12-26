@@ -7,7 +7,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// An ordered sequence of values with lookup by key. Equality compares the sequence of values.
+/// An ordered sequence of values with lookup by key. Equality compares values in insertion order and ignores keys.
 /// </summary>
 /// <remarks>
 /// <c>==</c> compares contents, as <c>Equals</c> does.
@@ -120,7 +120,10 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
 
 #pragma warning restore CA1033
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Checks for an equal value under the key returned by <see cref="GetKeyForItem"/>. For a null value,
+    /// searches all values without calling the key selector.
+    /// </summary>
     public bool Contains(TValue item)
     {
         if (item is null)

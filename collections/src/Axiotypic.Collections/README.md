@@ -28,9 +28,13 @@ Console.WriteLine(view.Contains(42)); // True
 
 ## Equality
 
-`Equals` and `==` give the same answer. Each type equals only its own type, so a `ValueSet<T>` never equals
-a `ReadOnlyValueSet<T>`. Use `DictionaryEqualityComparer<TKey, TValue>.Default` to compare dictionaries of
-different types:
+For the value collections in the table, `Equals` compares contents. In C#, `==` does the same when both operands have
+the declared collection type. If both operands are declared as `object`, `==` compares references.
+
+A `ValueSet<T>` never equals a `ReadOnlyValueSet<T>`. Two subclasses that inherit the same equality method can
+compare equal. For example, `ReadOnlyKeyedValueCollection<TKey, TValue>` compares values in order and ignores the keys.
+
+Use `DictionaryEqualityComparer<TKey, TValue>.Default` to compare dictionaries of different types.
 
 ```csharp
 var counts = new Dictionary<string, int> { ["a"] = 1 };
@@ -38,19 +42,22 @@ var saved = new ReadOnlyValueDictionary<string, int>(counts);
 bool same = DictionaryEqualityComparer<string, int>.Default.Equals(counts, saved); // true
 ```
 
-In F#, cast the first argument. Without the cast, F# chooses between the two dictionary interfaces only if the project
-sets `LangVersion` to `preview`.
+In F#, cast the first argument to select the overload that takes read-only dictionaries.
 
 ```fsharp
-let counts = Dictionary<string, int>(dict [ "a", 1 ])
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+let counts = Dictionary<string, int>(dict [ ("a", 1) ])
 let saved = ReadOnlyValueDictionary<string, int>(counts)
 
 let same =
     DictionaryEqualityComparer<string, int>.Default.Equals(counts :> IReadOnlyDictionary<_, _>, saved) // true
 ```
 
-Dictionaries compare keys and values by default equality, whatever comparer they use for lookup or sorting.
-Do not change a collection while it is a key in a dictionary, because its hash code changes with its contents.
+Dictionary equality uses the default equality of keys and values. For example, `"a"` and `"A"` are distinct even if
+lookups ignore case. Keep the contents of a value collection fixed while you use it as a dictionary key or a set item.
+Changing its contents can change its hash code.
 
 If collections are nested too deeply for the stack, or one contains itself, comparing, hashing or writing them can
 throw `InsufficientExecutionStackException`.
@@ -58,37 +65,51 @@ throw `InsufficientExecutionStackException`.
 ## Views and copies
 
 `Set<T>.AsReadOnly()` and `new ReadOnlyKeyedCollection<TKey, TItem>(source)` give live views.
-`ListCollection<T>.AsReadOnly()` and `ValueDictionary<TKey, TValue>.AsReadOnly()` copy their contents.
+Use the keyed view's `SyncRoot` only for locking. It can be the underlying list, and editing it bypasses the key index.
 
-The compiler decides whether a set constructor wraps or copies, from the declared type of the argument.
-`new Set<T>(source)` wraps an `ISet<T>`, and `new ReadOnlyWrappedSet<T>(source)` wraps an `IReadOnlySet<T>`.
-Both copy any other sequence, and the copy uses the default comparer. `Set<T>` also copies a
-`ReadOnlyValueSet<T>`, so that it cannot change it.
+`ListCollection<T>.AsReadOnly()` and `ValueDictionary<TKey, TValue>.AsReadOnly()` make shallow copies. Changes to the
+source collection leave the copy intact. Both collections still refer to the same objects if the items are references.
+
+`ListCollection<T>.InsertRange` and `AddRange` can read from the list they change. They buffer queries such as
+`list.Where(x => x > 0)` before changing the list. An array or a plain `List<T>` needs no temporary copy.
+
+The argument's declared type selects the constructor. `Set<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>` wraps
+an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
+copies a `ReadOnlyValueSet<T>` and keeps its comparer.
 
 ## Read-only types and `Empty`
 
-A deserializer fills a read-only value collection through `ICollection<T>`, `ISet<T>` or
-`IDictionary<TKey, TValue>`. Your code can add items or clear the collection in the same way, and the `TryAdd`
-extension method adds to a dictionary without a cast. `Remove` throws.
+Read-only value collections support deserialization through `ICollection<T>`, `ISet<T>` or `IDictionary<TKey, TValue>`.
+Callers can use those interfaces to add items or clear the collection. The dictionary indexer can replace a value,
+and the `TryAdd` extension method can add an entry without a cast. `Remove` throws `NotSupportedException`.
 
-If JSON repeats a key, a dictionary keeps the last value, but a `ReadOnlyKeyedValueCollection<TKey, TValue>` throws
-`ArgumentException`. Constructors that copy entries also throw it for a repeated key.
+With the default System.Text.Json options, a dictionary keeps the last value for a repeated key. A
+`ReadOnlyKeyedValueCollection<TKey, TValue>` throws `ArgumentException`. Constructors that copy entries also throw it
+for a repeated key.
 
 System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappedSet<T>` or
 `ReadOnlyKeyedCollection<TKey, TItem>`.
 
-Each `Empty` field holds a shared instance that rejects every change, even on a type that can change. For a read-only
-list or set, `[]` returns that same instance, so use `new()` if you need an empty one to fill through an interface. For
-a dictionary, and for any type that can change, `[]` and `new()` both give a new one.
+Each `Empty` field holds a shared instance that rejects every change. For a read-only list or set with an `Empty`
+field, `[]` returns that instance. Use `new()` to create a read-only value collection that a deserializer can fill.
+For dictionaries and mutable types, `[]` and `new()` both create a new instance.
 
 ## Sorted dictionaries
 
-`ReadOnlySortedValueDictionary<TKey, TValue>` sorts string keys by the current culture unless you pass a comparer.
-If the culture changes later, a lookup can miss a key that is there. Pass `StringComparer.Ordinal` for the same
-order and the same lookups everywhere.
+The default string order follows the current culture. If the culture changes, lookups can miss existing keys.
+Copying a `ReadOnlySortedValueDictionary<TKey, TValue>` keeps its comparer and checks the order of string keys
+that use the default comparer. Pass `StringComparer.Ordinal` for the same order and lookups across cultures.
+
+## Display
+
+`CollectionWriter.WriteToString` uses the current culture and leaves quotes and control characters unescaped.
+`MaximumCount` limits the number of items. Each item can still be any length. Use a serializer to exchange data.
+Escape untrusted text before you display it in a terminal or log.
 
 ## Array builder
 
 The experimental `Axiotypic.Collections.Memory.ArrayBuilder<T>` can grow from a caller's span into pooled storage.
 Suppress `AXIOTYPIC001` to use it. Pass the builder by reference and dispose it once. Its `Buffer` contains only
-written elements and stays valid until the next resize or disposal.
+written elements and stays valid until the next resize or disposal. `ToArray()` copies those elements. `ToMemory()`
+and `ToReadOnlyMemory()` share an owned array and copy a rented array or a caller's span. The builder clears pooled
+arrays that contain references. It does not erase bytes or other values without references.

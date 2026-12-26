@@ -29,7 +29,7 @@ public class ReadOnlyValueCollection<T>
     /// <summary>
     /// An empty <see cref="ReadOnlyValueCollection{T}"/> that every caller shares and that rejects changes.
     /// </summary>
-    // Cannot use collection expression because this is the empty used by the builder when supplied with no items.
+    // The collection expression [] would call the builder, which returns this field.
     public static readonly ReadOnlyValueCollection<T> Empty = new(isReadOnly: true);
 
     internal readonly List<T> _items;
@@ -58,8 +58,7 @@ public class ReadOnlyValueCollection<T>
     }
 
     /// <summary>
-    /// Unsafely creates a <see cref="ReadOnlyValueCollection{T}"/> using the provided list as its backing store.
-    /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
+    /// Takes ownership of the list without copying it.
     /// </summary>
     internal ReadOnlyValueCollection(List<T> items)
     {

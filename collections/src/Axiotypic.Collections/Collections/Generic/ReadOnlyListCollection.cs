@@ -39,7 +39,7 @@ public static class ReadOnlyListCollection
     }
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlyListCollection{T}"/> populated with the contents of the specified sequence.
+    /// Shares the list of another <see cref="ReadOnlyListCollection{T}"/> or copies the items of any other sequence.
     /// </summary>
     /// <typeparam name="T">The type of element stored in the collection.</typeparam>
     /// <param name="items">The elements to store in the collection.</param>
@@ -48,18 +48,16 @@ public static class ReadOnlyListCollection
     {
         ArgumentNullException.ThrowIfNull(items);
 
-        if (items is ReadOnlyListCollection<T> r)
+        if (items is ReadOnlyListCollection<T> source)
         {
-            // If the provided instance is a `ReadOnlyListCollection<T>`, then the underlying backing store can be shared.
-            return CreateUnsafe(r._items);
+            return CreateUnsafe(source._items);
         }
 
         return CreateUnsafe(items.ToList());
     }
 
     /// <summary>
-    /// Unsafely creates a <see cref="ReadOnlyListCollection{T}"/> using the provided list as its backing store.
-    /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
+    /// Takes ownership of the list without copying it. Give up all other references to the list.
     /// </summary>
 #pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
     public static ReadOnlyListCollection<T> CreateUnsafe<T>(List<T> items)

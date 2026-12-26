@@ -148,7 +148,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Searches the entire sorted collection for the specified item using the default comparer.
     /// </summary>
     /// <param name="item">The item to locate.</param>
-    /// <returns>The zero-based index of the item if found; otherwise, a negative number that is the bitwise complement of the index of the next larger item.</returns>
+    /// <returns>The index of a match or the bitwise complement of the insertion index, which can be the end of the search range.</returns>
     public int BinarySearch(T item)
     {
         return BinarySearch(0, Count, item, null);
@@ -159,7 +159,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     /// <param name="item">The item to locate.</param>
     /// <param name="comparer">The comparer to use, or <see langword="null"/> for the default.</param>
-    /// <returns>The zero-based index of the item if found; otherwise, a negative number that is the bitwise complement of the index of the next larger item.</returns>
+    /// <returns>The index of a match or the bitwise complement of the insertion index, which can be the end of the search range.</returns>
     public int BinarySearch(T item, IComparer<T>? comparer)
     {
         return BinarySearch(0, Count, item, comparer);
@@ -172,7 +172,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="count">The length of the range to search.</param>
     /// <param name="item">The item to locate.</param>
     /// <param name="comparer">The comparer to use, or <see langword="null"/> for the default.</param>
-    /// <returns>The zero-based index of the item if found; otherwise, a negative number that is the bitwise complement of the index of the next larger item.</returns>
+    /// <returns>The index of a match or the bitwise complement of the insertion index, which can be the end of the search range.</returns>
     public int BinarySearch(int index, int count, T item, IComparer<T>? comparer)
     {
         return _items.BinarySearch(index, count, item, comparer);

@@ -46,8 +46,7 @@ public class ReadOnlyListCollection<T>
     }
 
     /// <summary>
-    /// Unsafely creates a <see cref="ReadOnlyListCollection{T}"/> using the provided list as its backing store.
-    /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
+    /// Takes ownership of the list without copying it.
     /// </summary>
     internal ReadOnlyListCollection(List<T> items)
     {
@@ -61,7 +60,7 @@ public class ReadOnlyListCollection<T>
     /// <summary>
     /// Searches the entire sorted collection for the specified item using the default comparer.
     /// </summary>
-    /// <returns>The zero-based index of the item if found; otherwise, a negative number that is the bitwise complement of the index of the next larger item.</returns>
+    /// <returns>The index of a match or the bitwise complement of the insertion index, which can be the end of the search range.</returns>
     public int BinarySearch(T item)
     {
         return BinarySearch(0, Count, item, null);
