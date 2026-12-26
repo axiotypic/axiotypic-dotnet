@@ -213,6 +213,32 @@ public class TagTests
 
         Assert.False(success);
         Assert.Equal(Tag.Empty, result);
+        Assert.False(Tag.TryParse(Encoding.UTF8.GetBytes(value), null, out result));
+        Assert.Equal(Tag.Empty, result);
+    }
+
+    [Fact]
+    public void Utf8_parsing_checks_the_characters_before_copying_the_bytes()
+    {
+        var bytes = Encoding.ASCII.GetBytes(new string('a', Tag.MaxLength - 2) + "!a");
+        Assert.False(Tag.TryParse(bytes, null, out _));
+
+        var before = AllocationCounter.Start();
+        var success = Tag.TryParse(bytes, null, out var result);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.False(success);
+        Assert.Equal(Tag.Empty, result);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void Utf8_parsing_rejects_non_ascii_bytes_and_preserves_valid_tags()
+    {
+        Assert.False(Tag.TryParse("aéb"u8, null, out _));
+        Assert.False(Tag.TryParse([(byte)'a', 0xff, (byte)'b'], null, out _));
+        Assert.True(Tag.TryParse("a/1:(x)-b"u8, null, out var result));
+        Assert.Equal("a/1:(x)-b", result.ToString());
     }
 
     [Fact]
