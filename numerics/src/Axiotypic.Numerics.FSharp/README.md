@@ -17,10 +17,9 @@ let speed: float<m/s> = Measured.rate distances[0] times[0]
 let precise: decimal<s> = Measured.meanDecimal [| 1M<s>; 1.0000000000000001M<s> |]
 ```
 
-Each statistical function passes its input arrays to the corresponding `Axiotypic.Numerics`
-span kernel without copying them. The same rules apply for empty inputs, sample sizes, NaN
-and overflow. Variance and standard deviation use the sample convention.
-Correlation is Pearson's. Rate uses F# division and rejects zero exposure.
+Each statistical function passes its input arrays to the corresponding `Axiotypic.Numerics` span kernel without copying
+them. The same rules apply for empty inputs, sample sizes, NaN and overflow. Variance and standard deviation use the
+sample convention. Correlation is Pearson's. Rate uses F# division and rejects zero exposure.
 
 F# units are checked at compile time. A series stores the underlying numeric type and its
 JSON carries no unit. Keep the runtime unit definition alongside data when exchanging it.

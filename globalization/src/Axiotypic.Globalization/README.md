@@ -1,8 +1,7 @@
 # Axiotypic.Globalization
 
-Use `LanguageTag` for language tags such as `en-GB` and `zh-Hant`. Use the shorter code types
-when the field requires a particular ISO code. Use `Money` for an amount in a currency. The package
-targets .NET 11.
+Use `LanguageTag` for language tags such as `en-GB` and `zh-Hant`. Use the shorter code types when the field requires a
+particular ISO code. Use `Money` for an amount in a currency. The package targets .NET 11.
 
 | Type | Accepted input | Stored form |
 | --- | --- | --- |
@@ -29,14 +28,12 @@ var country = CountryCode.FromString("gb");
 Console.WriteLine(JsonSerializer.Serialize(country)); // "GB"
 ```
 
-Tag comparison ignores case. `ToString()` and JSON preserve the input case.
-`ToStringFormatted()` and the `N` format for character and UTF-8 buffers apply conventional
-casing to language, script and region subtags.
+Tag comparison ignores case. `ToString()` and JSON preserve the input case. `ToStringFormatted()` and the `N` format for
+character and UTF-8 buffers apply conventional casing to language, script and region subtags.
 
-The parser checks syntax and rejects repeated variants and extension singletons, such as
-`de-1901-1901` and `en-a-foo-A-bar`. It accepts private-use tags such as `x-a`.
-It does not check subtags against a registry. Its 35-character limit excludes some longer
-tags.
+The parser checks syntax and rejects repeated variants and extension singletons, such as `de-1901-1901` and
+`en-a-foo-A-bar`. It accepts private-use tags such as `x-a`. It does not check subtags against a registry. Its
+35-character limit excludes some longer tags.
 
 `GetCultureInfo` depends on the cultures available on the host, and .NET keeps each culture that it returns until the
 process ends. Check a tag that comes from outside against the cultures you support before you call it.

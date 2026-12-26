@@ -1,9 +1,8 @@
 # Shaping with OpenFontSharp and the SharpAstro lookup engine
 
-**This combination works.** OpenFontSharp can own the face, metrics and outlines. A small
-selection layer can choose a script, language system and features. SharpAstro's existing
-lookup code can then perform substitution, positioning and Arabic joining without dependencies
-on the SharpAstro graphics packages.
+**This combination works.** OpenFontSharp can own the face, metrics and outlines. A small selection layer can choose a
+script, language system and features. SharpAstro's existing lookup code can then perform substitution, positioning and
+Arabic joining without dependencies on the SharpAstro graphics packages.
 
 **The [production plan](../typography-production-plan.md) follows this approach, with [our own
 reader](../typography-shaping-comparison.md#result-of-the-reader-trial) in place of OpenFontSharp.** See the
@@ -71,11 +70,10 @@ flowchart TD
 
 ### Read one face
 
-[Hybrid.cs](Hybrid.cs) snapshots the input, checks the static sfnt signature and takes
-bounds-checked slices from the table directory. OpenFontSharp loads the same bytes in Unicode
-mapping mode with composite point alignment, original data retention disabled and
-`FontTableGroups.AdvancedLayout` skipped. The layout reader gets GSUB, GPOS and GDEF directly
-from the snapshot. This avoids building two sets of layout objects.
+[Hybrid.cs](Hybrid.cs) snapshots the input, checks the static sfnt signature and takes bounds-checked slices from the
+table directory. OpenFontSharp loads the same bytes in Unicode mapping mode with composite point alignment, original
+data retention disabled and `FontTableGroups.AdvancedLayout` skipped. The layout reader gets GSUB, GPOS and GDEF
+directly from the snapshot. This avoids building two sets of layout objects.
 
 The executor needs three things from a reader. It reads raw tables during setup, maps scalars
 to font-local glyph IDs and obtains horizontal advance widths for substituted glyphs. The
@@ -96,10 +94,9 @@ internal interface IShapingFace
 }
 ```
 
-An implementation must own the table memory for the full face lifetime. Add variation-selector
-mapping explicitly before supporting those sequences. A production face also needs limits on
-input bytes, table count, decompressed size if later admitted, glyph expansion and total work.
-Only trusted pinned fonts are appropriate inputs to this probe.
+An implementation must own the table memory for the full face lifetime. Add variation-selector mapping explicitly before
+supporting those sequences. A production face also needs limits on input bytes, table count, decompressed size if later
+admitted, glyph expansion and total work. Only trusted pinned fonts are appropriate inputs to this probe.
 
 ### Keep the execution code and replace planning
 
@@ -111,10 +108,9 @@ Only trusted pinned fonts are appropriate inputs to this probe.
 | Horizontal metrics | A small `HmtxTable` compatibility type delegates to OpenFontSharp. | Use the face contract directly in the executor. |
 | Bidi and script itemizers, rendering and codecs | Omit them. The caller supplies an itemized run. | Keep paragraph analysis and Unicode policy in Typography and all rendering in Drawing. |
 
-The trial reuses upstream type names inside an isolated executable to keep the executor
-unchanged. A distributed implementation should make these types internal and isolate their
-namespace. Avoid exposed duplicate types if an application also references SharpAstro.
-The compatibility layer is unnecessary once the upstream contracts exist.
+The trial reuses upstream type names inside an isolated executable to keep the executor unchanged. A distributed
+implementation should make these types internal and isolate their namespace. Avoid exposed duplicate types if an
+application also references SharpAstro. The compatibility layer is unnecessary once the upstream contracts exist.
 
 ## Selecting a language and features
 
@@ -127,10 +123,9 @@ determine the script of mixed text.
 1. Start with a logical run of one face, script, direction, style and language. Resolve
    language aliases and script-sensitive language candidates. The trial maps only `und`,
    `sr`, `sr-Cyrl`, `mk`, `ro`, `ur`, `tr` and `es`. Reject unmapped languages in this trial.
-2. For each of GSUB and GPOS select the script record. Use the `DFLT` script only if the
-   requested script is absent. Try the requested language system under that script, then
-   the script's default LangSys. A missing default leaves no features from that table.
-   The default is an offset in the script record. Never send `DFLT` as a language tag.
+2. For each of GSUB and GPOS select the script record. Use the `DFLT` script only if the requested script is absent.
+   Try the requested language system under that script, then the script's default LangSys. A missing default leaves no
+   features from that table. The default is an offset in the script record. Never send `DFLT` as a language tag.
 3. Use only the selected language system's features, including its required feature.
    A union with the default system could run incompatible substitutions. Record the actual
    selections independently so callers can distinguish an explicit match from a fallback.
@@ -138,32 +133,28 @@ determine the script of mixed text.
    change other features, including composition or positioning. Enabling `locl` without
    selecting that language's feature records would miss these differences.
 
-For production use a versioned BCP 47 mapping with tests covering aliases, script and region
-distinctions such as simplified and traditional Chinese, and an explicit OpenType-tag override
-for specialist applications. Preserve the requested language when falling back to another face.
-Offer strict matching as an option. Passing a culture to a number formatter remains the caller's
-responsibility.
+For production use a versioned BCP 47 mapping with tests covering aliases, script and region distinctions such as
+simplified and traditional Chinese, and an explicit OpenType-tag override for specialist applications. Preserve the
+requested language when falling back to another face. Offer strict matching as an option. Passing a culture to a number
+formatter remains the caller's responsibility.
 
-**Compile one plan per effective configuration.** Start from the default or Arabic shaping
-policy, add localized forms, then apply the caller's overrides. Retain all required lookups.
-For the [OpenType lookup order](https://learn.microsoft.com/en-us/typography/opentype/spec/chapter2),
-sort by lookup index within each stage, combine masks for shared lookups and execute them
-once per stage. Keep GSUB and GPOS separate. Preserve the Arabic shaper's per-glyph masks for
-isolated, initial, medial and final forms. An ordinary user-facing switch must never activate
-all four forms across the run.
+**Compile one plan per effective configuration.** Start from the default or Arabic shaping policy,
+add localized forms, then apply the caller's overrides. Retain all required lookups. For the
+[OpenType lookup order](https://learn.microsoft.com/en-us/typography/opentype/spec/chapter2), sort by lookup index
+within each stage, combine masks for shared lookups and execute them once per stage. Keep GSUB and GPOS separate.
+Preserve the Arabic shaper's per-glyph masks for isolated, initial, medial and final forms. An ordinary user-facing
+switch must never activate all four forms across the run.
 
-The experiment supports run-wide `0` and `1` on a small allowlist. It rejects conflicting
-settings such as `pnum=1` with `tnum=1`, unknown tags, other numeric values and explicit
-requests absent from the selected systems. Identical duplicate settings collapse to one.
-Omitting a setting preserves the shaper default. A font can accept a feature without changing
+The experiment supports run-wide `0` and `1` on a small allowlist. It rejects conflicting settings such as `pnum=1` with
+`tnum=1`, unknown tags, other numeric values and explicit requests absent from the selected systems. Identical duplicate
+settings collapse to one. Omitting a setting preserves the shaper default. A font can accept a feature without changing
 the chosen text, as Noto Sans demonstrates with `tnum`.
 
-The cache is per face. It keys on script, direction, mapped language and a sorted immutable
-representation of the overrides. The probe retains at most 64 plans per face, compiling
-additional configurations without caching. A fresh buffer per invocation prevents state
-leaking between simultaneous labels. In production benchmark pooled scratch buffers,
-use a compact structural key and include policy version and variation coordinates when
-applicable. Keep text, em size and display DPI out of static, unhinted design-space plans.
+The cache is per face. It keys on script, direction, mapped language and a sorted immutable representation of the
+overrides. The probe retains at most 64 plans per face, compiling additional configurations without caching. A fresh
+buffer per invocation prevents state leaking between simultaneous labels. In production benchmark pooled scratch
+buffers, use a compact structural key and include policy version and variation coordinates when applicable. Keep text,
+em size and display DPI out of static, unhinted design-space plans.
 
 ### Calling the prototype
 
@@ -182,12 +173,11 @@ let label = face.Shape("б", "cyrl", "sr", false, [||])
 let glyph = label.Glyphs[0].Id  // 2090u
 ```
 
-For the [public API](../typography.md#public-values) put language and immutable feature
-settings on `TextStyle`. Use a four-byte validated `OpenTypeTag` value and typed choices
-for figure spacing, figure style, ligatures and kerning. Provide array-based factories for
-F# and ordinary C# calls. Retain distinct default, enabled and disabled states. Use named
-direction values. Return unsupported features, selected fallback systems and missing glyphs
-as structured diagnostics. The fixture string syntax and exception policy are internal.
+For the [public API](../typography.md#public-values) put language and immutable feature settings on `TextStyle`. Use
+a four-byte validated `OpenTypeTag` value and typed choices for figure spacing, figure style, ligatures and kerning.
+Provide array-based factories for F# and ordinary C# calls. Retain distinct default, enabled and disabled states.
+Use named direction values. Return unsupported features, selected fallback systems and missing glyphs as structured
+diagnostics. The fixture string syntax and exception policy are internal.
 
 ### Where more engine work is required
 
@@ -203,19 +193,17 @@ as structured diagnostics. The fixture string syntax and exception policy are in
   combining class and joining to Meziantou. The replay also switches mark classification.
 * **Maintenance.** Production forks the source once and then owns it. The
   [fork policy](../typography-upstream.md) covers provenance, notices and later upstream fixes.
-* **Release checks.** Expand tests to language systems without defaults, required feature
-  conflicts, alternate language candidates, mark attachment, absent glyphs and fallback
-  across fonts. Add text-to-outline tests for both exporters, cold concurrent access,
-  memory limits, Linux and Arm64, trimming and Native AOT. Recheck dependencies and the
-  actual execution path. The assembly list alone cannot certify every code path.
+* **Release checks.** Expand tests to language systems without defaults, required feature conflicts, alternate language
+  candidates, mark attachment, absent glyphs and fallback across fonts. Add text-to-outline tests for both exporters,
+  cold concurrent access, memory limits, Linux and Arm64, trimming and Native AOT. Recheck dependencies and the actual
+  execution path. The assembly list alone cannot certify every code path.
 
 ## Replaying locally
 
-The [script](Replay.ps1) requires PowerShell 7.4 or later and the repository SDK. It reads
-local files, checks the selected source and binary hashes, builds an isolated client under
-`obj/typography-evaluation/feature-replay` and runs the C# and F# checks. No source archive,
-font, package or generated binary is tracked. There is no build or test dependency on this
-experiment.
+The [script](Replay.ps1) requires PowerShell 7.4 or later and the repository SDK. It reads local files, checks
+the selected source and binary hashes, builds an isolated client under `obj/typography-evaluation/feature-replay`
+and runs the C# and F# checks. No source archive, font, package or generated binary is tracked. There is no build
+or test dependency on this experiment.
 
 Use `obj/typography-evaluation` as the input root, or supply another root with `-Inputs`.
 The input layout is as follows.
@@ -237,11 +225,9 @@ PowerShell 7.7.1 and SDK 11.0.101. The second invocation uses a separate `featur
 to the raw comparison it reports an NFC experiment and groups the remaining differences.
 See the [results and limits](../typography-shaping-work.md#baseline).
 
-The [50 vectors](../../typography/test/Axiotypic.Typography.Tests/ReferenceValues/feature-cases.json)
-record exact face hashes. They were generated separately using
-HarfBuzz 15.0.0 via [harfbuzzjs](https://github.com/harfbuzz/harfbuzzjs) 1.6.4. Check or
-regenerate them with the [locked generator](../typography-shaping-work.md#the-reference-generator). Each run used
-the recorded text as UTF-16, an explicit script and direction, the requested language and
-only the listed feature overrides. The managed replay reads the expected values directly.
-Changing an expectation requires reviewing the source text, font version, language, features
-and reference engine together.
+The [50 vectors](../../typography/test/Axiotypic.Typography.Tests/ReferenceValues/feature-cases.json) record exact face
+hashes. They were generated separately using HarfBuzz 15.0.0 via [harfbuzzjs](https://github.com/harfbuzz/harfbuzzjs)
+1.6.4. Check or regenerate them with the [locked generator](../typography-shaping-work.md#the-reference-generator).
+Each run used the recorded text as UTF-16, an explicit script and direction, the requested language and only the listed
+feature overrides. The managed replay reads the expected values directly. Changing an expectation requires reviewing the
+source text, font version, language, features and reference engine together.

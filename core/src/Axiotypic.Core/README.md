@@ -95,9 +95,8 @@ var since = new UnboundedRange<DateOnly>(new DateOnly(2026, 1, 1), null);
 Console.WriteLine(since.Includes(new DateOnly(2026, 2, 1))); // True
 ```
 
-`default(Range<int>)` is empty. `new Range<int>(0, 0)` contains zero.
-`default(UnboundedRange<int>)` has no bounds. Both range types reject NaN bounds and exclude NaN values
-for built-in floating-point types.
+`default(Range<int>)` is empty. `new Range<int>(0, 0)` contains zero. `default(UnboundedRange<int>)` has no bounds. Both
+range types reject NaN bounds and exclude NaN values for built-in floating-point types.
 
 System.Text.Json writes a `Range<T>` of signed or unsigned 8-, 16-, 32- or 64-bit integers as a string
 such as `"3:5"`, and an empty range as `""`. For other element types, register a converter for the range.
