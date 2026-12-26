@@ -9,7 +9,7 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Values;
 
 /// <summary>
-/// An immutable series of (up to 32) characters used to identify something.
+/// Up to 32 characters after trimming whitespace. Blank text gives <see cref="Empty"/>.
 /// </summary>
 [JsonConverter(typeof(JsonStringCodeConverter))]
 [StructLayout(LayoutKind.Sequential)]
@@ -45,36 +45,27 @@ public readonly record struct Code
     {
         ArgumentNullException.ThrowIfNull(code);
 
-        code = code.Trim();
-
-        if (code.Length > MaxLength)
+        if (!TryParse(code, null, out var result))
         {
             ThrowHelper.ThrowFormatException(
                 $"The maximum length of a {nameof(Code)} is {MaxLength} characters.");
-            return; // Unreachable
         }
 
-        // An empty code is always held as null, so that it matches Empty in every comparison.
-        _code = code.Length == 0 ? null : GetText(code, code);
+        this = result;
     }
 
-    private Code(ReadOnlySpan<char> code, bool valid)
-    {
-        _code = GetText(code);
-    }
-
-    // Pass the text as a string too if there is one, so that it is kept rather than copied.
-    private static string GetText(ReadOnlySpan<char> code, string? existing = null)
+    // The code is valid and nonempty. Keep the source string only if trimming left it intact.
+    private Code(ReadOnlySpan<char> code, string? source)
     {
         ref var slot = ref s_recent[(uint)string.GetHashCode(code, StringComparison.Ordinal) % (uint)s_recent.Length];
         var text = slot;
         if (text is null || !code.SequenceEqual(text))
         {
-            text = existing ?? code.ToString();
+            text = source?.Length == code.Length ? source : code.ToString();
             slot = text;
         }
 
-        return text;
+        _code = text;
     }
 
     /// <summary>
@@ -249,7 +240,7 @@ public readonly record struct Code
         Span<char> span = stackalloc char[MaxLength];
 
         return code.TryFormat(span, out var charsWritten, null, CultureInfo.InvariantCulture)
-            ? new(span[..charsWritten], true)
+            ? new(span[..charsWritten], null)
             : ThrowHelper.ThrowFormatException<Code>(
                 $"The maximum length of a {nameof(Code)} is {MaxLength} characters");
     }
@@ -316,7 +307,9 @@ public readonly record struct Code
     public static Code Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return Parse(s.AsSpan(), provider);
+        return TryParse(s, provider, out var result)
+            ? result
+            : ThrowHelper.ThrowFormatException<Code>($"Could not parse {nameof(Code)}");
     }
 
     /// <inheritdoc/>
@@ -328,7 +321,7 @@ public readonly record struct Code
             return false;
         }
 
-        return TryParse(s.AsSpan(), provider, out result);
+        return TryParseTrimmed(s, s, out result);
     }
 
     /// <inheritdoc/>
@@ -341,6 +334,11 @@ public readonly record struct Code
 
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Code result)
+    {
+        return TryParseTrimmed(s, null, out result);
+    }
+
+    private static bool TryParseTrimmed(ReadOnlySpan<char> s, string? source, out Code result)
     {
         s = s.Trim();
 
@@ -356,7 +354,7 @@ public readonly record struct Code
             return false;
         }
 
-        result = new(s, true);
+        result = new(s, source);
         return true;
     }
 

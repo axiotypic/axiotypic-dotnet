@@ -191,6 +191,19 @@ public class UnitOfVolumeTests
     }
 
     [Fact]
+    public void CompareTo_keeps_different_quantity_kinds_distinct_in_sorted_collections()
+    {
+        UnitOfMeasure<double> mass = new UnitOfMass(1, "custom", "cu");
+        UnitOfMeasure<double> volume = new UnitOfVolume(1, "custom", "cu");
+
+        Assert.NotEqual(mass, volume);
+        Assert.NotEqual(0, mass.CompareTo(volume));
+        Assert.Equal(Math.Sign(mass.CompareTo(volume)), -Math.Sign(volume.CompareTo(mass)));
+        var units = new SortedSet<UnitOfMeasure<double>> { mass };
+        Assert.True(units.Add(volume));
+    }
+
+    [Fact]
     public void Parse_null_throws()
     {
         _ = Assert.Throws<ArgumentNullException>(() => UnitOfVolume.Parse(null!));

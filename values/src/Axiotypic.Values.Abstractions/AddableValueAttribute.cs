@@ -9,8 +9,9 @@ namespace Axiotypic.Values;
 /// increment and decrement operations.
 /// </summary>
 /// <remarks>
-/// The operators are checked: one that overflows the underlying type throws <see cref="OverflowException"/>. One whose
-/// result is not a valid value throws <see cref="ArgumentOutOfRangeException"/>.
+/// The generated operators use checked arithmetic. Integer and decimal overflow throw <see cref="OverflowException"/>.
+/// Floating-point operations can still return infinity or NaN. A result that fails validation throws
+/// <see cref="ArgumentOutOfRangeException"/>. Negation of an unsigned built-in type throws <see cref="NotImplementedException"/>.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Struct)]
 public sealed class AddableValueAttribute : ValueAttribute;

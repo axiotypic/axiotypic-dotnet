@@ -131,6 +131,75 @@ public class ValuesRegressionTests
     }
 
     [Fact]
+    public void Path_constructors_name_the_path_argument_for_invalid_segments_and_lengths()
+    {
+        foreach (var text in new[] { "a//b", new string('a', UriAsciiPath.MaxLength + 1) })
+        {
+            var ascii = AsciiString.Parse(text, CultureInfo.InvariantCulture);
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriAsciiPath(text));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriAsciiPath(ascii));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriAsciiPath(ascii.AsMemory()));
+        }
+
+        foreach (var text in new[] { "a//b", new string('a', UriSlug.MaxLength + 1) })
+        {
+            var ascii = AsciiString.Parse(text, CultureInfo.InvariantCulture);
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriSlug(text));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriSlug(ascii));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriSlug(ascii.AsMemory()));
+        }
+    }
+
+    [Fact]
+    public void Path_constructors_report_non_ascii_text_even_above_the_length_limit()
+    {
+        var text = new string('a', UriAsciiPath.MaxLength) + "é";
+        _ = Assert.Throws<FormatException>(() => new UriAsciiPath(text));
+        _ = Assert.Throws<FormatException>(() => new UriSlug(text));
+    }
+
+    [Fact]
+    public void Path_constructors_reject_oversized_input_before_copying_it()
+    {
+        const int Length = 1_000_000;
+        var text = new string('a', Length);
+        var ascii = new AsciiChar[Length];
+        var chars = new char[Length];
+
+        var before = AllocationCounter.Start();
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new UriAsciiPath(text));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new UriSlug(text));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new UriAsciiPath(ascii.AsMemory()));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new UriSlug(ascii.AsMemory()));
+#pragma warning disable CS0618 // UriPath must enforce the same bound until it is removed.
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new UriPath(chars.AsMemory()));
+#pragma warning restore CS0618
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, 0, Length - 1);
+    }
+
+    [Theory]
+    [InlineData("L", "a/b", "a/b")]
+    [InlineData("u", "A/B", "A/B")]
+    [InlineData("", "A/b", "a/b")]
+    public void Paths_honor_the_format_in_utf8(string format, string expectedPath, string expectedSlug)
+    {
+        Span<byte> buffer = stackalloc byte[3];
+        Assert.True(new UriAsciiPath("A/b").TryFormat(buffer, out var written, format, null));
+        Assert.Equal(expectedPath, System.Text.Encoding.UTF8.GetString(buffer[..written]));
+        Assert.True(new UriSlug("a/b").TryFormat(buffer, out written, format, null));
+        Assert.Equal(expectedSlug, System.Text.Encoding.UTF8.GetString(buffer[..written]));
+    }
+
+    [Fact]
+    public void Paths_reject_unknown_utf8_formats()
+    {
+        _ = Assert.Throws<FormatException>(() => UriAsciiPath.Empty.TryFormat(Span<byte>.Empty, out _, "X", null));
+        _ = Assert.Throws<FormatException>(() => UriSlug.Empty.TryFormat(Span<byte>.Empty, out _, "X", null));
+    }
+
+    [Fact]
     public void LikePattern_ConstructorNullThrowsArgumentNullException()
     {
         _ = Assert.Throws<ArgumentNullException>(() => new LikePattern(null!));

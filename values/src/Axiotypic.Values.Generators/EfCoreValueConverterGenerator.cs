@@ -86,13 +86,9 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
             // A record can derive only from another record, never from ValueConverter.
             problem = "the converter must be a class, not a record";
         }
-        else if (!syntax.Modifiers.Any(SyntaxKind.PartialKeyword))
+        else if (ValueTypesGenerator.GetPartialDeclarationProblem(syntax) is { } partialProblem)
         {
-            problem = "the class must be partial";
-        }
-        else if (GetNonPartialContainingType(syntax) is { } container)
-        {
-            problem = $"its containing type '{container.Identifier.Text}' must be partial";
+            problem = partialProblem;
         }
         else if (converter.IsStatic || converter.IsAbstract || converter.IsGenericType)
         {
@@ -152,20 +148,6 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
         }
 
         return spec;
-    }
-
-    // The generated source repeats each containing type as a partial declaration.
-    private static TypeDeclarationSyntax? GetNonPartialContainingType(SyntaxNode syntax)
-    {
-        for (var parent = syntax.Parent as TypeDeclarationSyntax; parent is not null; parent = parent.Parent as TypeDeclarationSyntax)
-        {
-            if (!parent.Modifiers.Any(SyntaxKind.PartialKeyword))
-            {
-                return parent;
-            }
-        }
-
-        return null;
     }
 
     private static bool AreIntegersOfSameSize(ITypeSymbol left, ITypeSymbol right)

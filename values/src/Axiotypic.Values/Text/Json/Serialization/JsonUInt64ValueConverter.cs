@@ -9,11 +9,14 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 
 /// <summary>
 /// A <see cref="JsonConverter{T}"/> that reads and writes <typeparamref name="TValue"/> as a JSON number
-/// using its underlying <see cref="ulong"/> representation, and supports use as a JSON property name.
+/// using its underlying <see cref="ulong"/> representation. Property names must be decimal digits
+/// with no sign, whitespace or redundant leading zeros.
 /// </summary>
 public class JsonUInt64ValueConverter<TValue> : JsonConverter<TValue>
     where TValue : struct, IValue<TValue, ulong>
 {
+    private const int MaxDigits = 20;
+
     /// <inheritdoc/>
     public override TValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -33,16 +36,15 @@ public class JsonUInt64ValueConverter<TValue> : JsonConverter<TValue>
         Type typeToConvert,
         JsonSerializerOptions options)
     {
-        var name = reader.GetString();
+        var length = JsonEscapedValue.GetBufferLength<TValue>(ref reader, MaxDigits, utf8: true);
+        Span<byte> buffer = stackalloc byte[length];
+        var name = buffer[..reader.CopyString(buffer)];
 
-        if (name is null)
-        {
-            throw new JsonException("Expected a number as property name.");
-        }
-
-        // Only the form that WriteAsPropertyName writes, so that two names cannot give one key.
-        if (!ulong.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
-            || name != value.ToString(CultureInfo.InvariantCulture)
+        // TryParse alone would accept leading zeros and trailing nulls, giving one key several spellings.
+        if (name.Length is 0 or > MaxDigits
+            || (name.Length > 1 && name[0] == (byte)'0')
+            || name.ContainsAnyExceptInRange((byte)'0', (byte)'9')
+            || !ulong.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
             || !TValue.TryFromValue(value, out var result))
         {
             throw new JsonException($"Invalid property name for {typeof(TValue).Name}.");
@@ -56,7 +58,7 @@ public class JsonUInt64ValueConverter<TValue> : JsonConverter<TValue>
     {
         ArgumentNullException.ThrowIfNull(writer);
 
-        Span<char> buffer = stackalloc char[20];
+        Span<char> buffer = stackalloc char[MaxDigits];
 
         var result = ((ulong)value).TryFormat(buffer, out var charsWritten, provider: CultureInfo.InvariantCulture);
         Debug.Assert(result);

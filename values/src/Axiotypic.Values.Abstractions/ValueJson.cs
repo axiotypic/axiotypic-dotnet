@@ -17,7 +17,8 @@ public enum ValueJson
     /// A JSON number, for a type that wraps <see cref="sbyte"/>, <see cref="byte"/>, <see cref="short"/>,
     /// <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>, <see cref="long"/>, <see cref="ulong"/>,
     /// <see cref="float"/>, <see cref="double"/> or <see cref="decimal"/>. The generator names the matching
-    /// converter, such as <c>JsonInt32ValueConverter&lt;TSelf&gt;</c>.
+    /// converter, such as <c>JsonInt32ValueConverter&lt;TSelf&gt;</c>. A floating-point number
+    /// that overflows to infinity is rejected.
     /// </summary>
     Number = 1,
 

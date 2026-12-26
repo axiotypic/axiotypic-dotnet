@@ -66,6 +66,15 @@ public class MassTests
         Assert.Equal(1500, parsed.Grams);
     }
 
+    [Theory]
+    [InlineData("12\0kg")]
+    [InlineData("12\0 kg")]
+    public void TryParse_rejects_a_null_character_before_the_unit(string value)
+    {
+        Assert.False(Mass.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var mass));
+        Assert.Equal(default, mass);
+    }
+
     [Fact]
     public void Parse_WithInvalidValue_ShouldThrowFormatException()
     {
@@ -105,11 +114,12 @@ public class MassTests
     [Fact]
     public void NonFinite_is_rejected_NegativeZero_normalizes_and_TryParse_handles_signs_exponents_and_spaces()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Mass.FromGrams(double.NaN));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Mass.FromKilograms(double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("g", () => Mass.FromGrams(double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("kg", () => Mass.FromKilograms(double.NaN));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Mass.FromGrams(double.PositiveInfinity));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Mass.FromGrams(double.NegativeInfinity));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Mass.FromKilograms(1e308));
+        var overflow = Assert.Throws<ArgumentOutOfRangeException>("kg", () => Mass.FromKilograms(1e308));
+        Assert.Equal(1e308, overflow.ActualValue);
         Assert.False(Mass.TryParse("NaN g", NumberStyles.Float, CultureInfo.InvariantCulture, out _));
         Assert.False(Mass.TryParse("Infinity g", NumberStyles.Float, CultureInfo.InvariantCulture, out _));
         Assert.False(Mass.TryParse("-Infinity g", NumberStyles.Float, CultureInfo.InvariantCulture, out _));

@@ -17,6 +17,10 @@ public sealed class LostDigitsTests
     private const double Origin = 1_750_000_000;
     private const double Middle = Origin + 20;
 
+    // Eleven rows a millisecond apart, and one 50 seconds later.
+    private static readonly double[] s_microseconds =
+        [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10_000, 50_000_000];
+
     [Theory]
     [InlineData(5e3, 3.530652645198729, 1.6807393220681266, 3.2662744455032615, 32302486367.335842)]
     [InlineData(1e6, 3.530652642146712, 1.6807393215192092, 3.2662744434975566, 1292088142966789.5)]
@@ -237,6 +241,142 @@ public sealed class LostDigitsTests
         static double GetDifference(GaussianFit fit) =>
             fit.WithErrors(ErrorMethod.UnequalVariance(LeverageCorrection.HC0))
                 .TTest(Contrast.Linear(fit.Schema, [-1, 1, 0, 0]).EqualTo()).Statistic;
+    }
+
+    [Theory]
+    [InlineData(LeverageCorrection.HC2, 3.584838300927465e-08, 0.04180112122385077)]
+    [InlineData(LeverageCorrection.HC3, 0.00014537089509066324, 0.999552185757055)]
+    public void ALeverageNearOneKeepsItsErrors(LeverageCorrection correction, double error, double probability)
+    {
+        // The last row has a leverage of 1 - 4.4e-8. Rounding in the covariance factor could change that difference by a third,
+        // and the p-value of HC2 was 0.0707 with vector instructions and 0.0354 without.
+        var fit = Fit(TwoColumns([.. s_microseconds.Select(time => 1.75e15 + time)]), [7, 4, 1, 9, 1, 3, 8, 4, 2, 0, 7, 0]);
+        var test = fit.WithErrors(ErrorMethod.UnequalVariance(correction)).GetCoefficientTest(1);
+        Assert.Equal(1, test.StandardError / error, 1e-6);
+        Assert.Equal(probability, test.PValue, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(LeverageCorrection.HC2, 127240579.87756161, 0.9542344570223391)]
+    [InlineData(LeverageCorrection.HC3, 152664063958.2724, 0.9999618313028517)]
+    public void ALeverageNearOneKeepsItsErrorsWithAnIntercept(LeverageCorrection correction, double error, double probability)
+    {
+        // The second predictor differs from the first by at most 4e-12, and by 2e-8 in the last row. That row has a leverage of
+        // 1 - 5.2e-8, and rounding made it seem to be 1.
+        double[] x = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8];
+        double[] gap = [2, 0, 1, 4, 3, 1, 0, 2, 4, 1, 3, 20000];
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x)
+            .Continuous<double>("z", [.. x.Zip(gap, (value, d) => value + Math.ScaleB(d, -40))]).Build();
+        var fit = Fit(design, [2, 7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5]);
+        var test = fit.WithErrors(ErrorMethod.UnequalVariance(correction)).GetCoefficientTest(2);
+        Assert.Equal(1, test.StandardError / error, 1e-6);
+        Assert.Equal(probability, test.PValue, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(1.75e12, 100)]
+    [InlineData(1.75e12, 60)]
+    [InlineData(1.75e15, 60_000)]
+    public void RoundingDoesNotHideALeverageOfOne(double origin, double gap)
+    {
+        // Only the last row has the second time, so the fit always passes through it. The leverage itself can round to a
+        // number below one.
+        var fit = Fit(TwoColumns([origin, origin, origin, origin, origin, origin + gap]), [3, 1, 4, 1, 5, 9]);
+        foreach (var correction in new[] { LeverageCorrection.HC2, LeverageCorrection.HC3 })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => fit.WithErrors(ErrorMethod.UnequalVariance(correction)));
+            Assert.Contains("divides by zero at row 5, because its leverage is 1", error.Message, StringComparison.Ordinal);
+        }
+
+        Assert.NotNull(fit.WithErrors(ErrorMethod.UnequalVariance(LeverageCorrection.HC0)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1.75e9)]
+    [InlineData(1.75e12)]
+    [InlineData(1.75e15)]
+    public void ALeverageIsAccurateWhereverTheOriginIs(double origin)
+    {
+        // For n rows with sum S and sum of squares Q, 1 - h = (n Q - S² - Q + 2 x S - n x²) / (n Q - S²).
+        var x = Array.ConvertAll(s_microseconds, value => (long)value);
+        var sum = x.Sum();
+        var squares = x.Sum(value => value * value);
+        var spread = x.Length * squares - sum * sum;
+        double[] moved = [.. s_microseconds.Select(time => origin + time)];
+        foreach (var design in new[] { TwoColumns(moved), new DesignMatrixBuilder().Intercept().Continuous<double>("x", moved).Build() })
+        {
+            var leverage = new FitScores(Fit(design, [7, 4, 1, 9, 1, 3, 8, 4, 2, 0, 7, 0])).Leverage;
+            for (var i = 0; i < x.Length; i++)
+            {
+                var expected = (double)(spread - squares + 2 * x[i] * sum - x.Length * x[i] * x[i]) / spread;
+                Assert.Equal(1, (1 - leverage[i]) / expected, 1e-6);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(16_384, 16, 1, 2, LeverageCorrection.HC0, 291.6132619991702)]
+    [InlineData(16_384, 16, 1, 2, LeverageCorrection.HC2, 98333.23194250051)]
+    [InlineData(16_384, 16, 1, 2, LeverageCorrection.HC3, 100695961.9669165)]
+    [InlineData(20_000, 30, 0.5, 0.5, LeverageCorrection.HC0, 3792539.356996892)]
+    [InlineData(20_000, 30, 0.5, 0.5, LeverageCorrection.HC2, 3792634.178768477)]
+    [InlineData(20_000, 30, 0.5, 0.5, LeverageCorrection.HC3, 3792729.0029108133)]
+    [InlineData(20_000, 18, 10_000, 1, LeverageCorrection.HC0, 3923.333033492896)]
+    [InlineData(20_000, 18, 10_000, 1, LeverageCorrection.HC2, 2690874.1872532507)]
+    [InlineData(20_000, 18, 10_000, 1, LeverageCorrection.HC3, 2755523893.5755167)]
+    public void ALongColumnThatRepeatsAValueKeepsItsErrors(int n, int power, double first, double second,
+        LeverageCorrection correction, double error)
+    {
+        // Every rounding of a repeated value goes the same way, so the errors of the factorization add up over the column. HC3
+        // was wrong by a factor of 2.5 or more in the first two designs. In the last one, the solver stops 1e-7 residual standard
+        // deviations or so from the least-squares solution, and HC3 multiplies that by a million.
+        double[] x = [.. Enumerable.Repeat(1.0, n)];
+        x[0] -= Math.ScaleB(1, -power);
+        x[1] += Math.ScaleB(1, -power - 10);
+        double[] y = [.. Enumerable.Range(0, n).Select(i => (double)(i % 2))];
+        (y[0], y[1]) = (first, second);
+        var test = Fit(TwoColumns(x), y).WithErrors(ErrorMethod.UnequalVariance(correction)).GetCoefficientTest(1);
+        Assert.Equal(1, test.StandardError / error, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(-1050, -600)]
+    [InlineData(900, 600)]
+    public void TheUnitsDoNotChangeTheErrorsForALeverageNearOne(int predictor, int response)
+    {
+        // The example of ALeverageNearOneKeepsItsErrors. The errors are in range, although some numbers on the way to them are
+        // not.
+        double[] x = [.. s_microseconds.Select(time => Math.ScaleB(1.75e15 + time, predictor))];
+        double[] y = [.. new double[] { 7, 4, 1, 9, 1, 3, 8, 4, 2, 0, 7, 0 }.Select(value => Math.ScaleB(value, response))];
+        var test = Fit(TwoColumns(x), y).WithErrors(ErrorMethod.UnequalVariance(LeverageCorrection.HC2)).GetCoefficientTest(1);
+        Assert.Equal(1, Math.ScaleB(test.StandardError, predictor - response) / 3.584838300927465e-08, 1e-6);
+        Assert.Equal(0.04180112122385077, test.PValue, 1e-6);
+    }
+
+    [Fact]
+    public void ACountFitHasADependableLeverageNearOne()
+    {
+        // These fits need no correction. The rows are those of ALeverageNearOneKeepsItsErrors.
+        long[] counts = [12, 9, 6, 14, 6, 8, 13, 9, 7, 5, 12, 5];
+        var trials = Array.ConvertAll(counts, _ => 20L);
+        Check(design => GeneralizedLinearModel.FitPoisson(new RegressionSpec(design, Response.Poisson(counts), Link.Log)));
+        Check(design =>
+            GeneralizedLinearModel.FitBinomial(new RegressionSpec(design, Response.Binomial(counts, trials), Link.Logit)));
+
+        static void Check<TFit>(Func<DesignMatrix, FitResult<TFit>> fit) where TFit : CountFit
+        {
+            var expected = fit(TwoColumns(s_microseconds)).GetFitOrThrow();
+            var actual = fit(TwoColumns([.. s_microseconds.Select(time => 1.75e15 + time)])).GetFitOrThrow();
+            Assert.InRange(1 - expected.Leverage[^1], 1e-8, 1e-7);
+            Assert.Equal(1, (1 - actual.Leverage[^1]) / (1 - expected.Leverage[^1]), 1e-3);
+            foreach (var correction in new[] { LeverageCorrection.HC2, LeverageCorrection.HC3 })
+            {
+                var method = ErrorMethod.UnequalVariance(correction);
+                Assert.Equal(1, actual.WithErrors(method).GetCoefficientTest(1).StandardError /
+                    expected.WithErrors(method).GetCoefficientTest(1).StandardError, 1e-3);
+            }
+        }
     }
 
     [Theory]
@@ -704,6 +844,9 @@ public sealed class LostDigitsTests
     private static DesignMatrix Line(double origin, int count) => new DesignMatrixBuilder()
         .Continuous("constant", [.. Enumerable.Repeat(1.0, count)])
         .Continuous("t", [.. Enumerable.Range(0, count).Select(i => origin + i)]).Build();
+
+    private static DesignMatrix TwoColumns(double[] x) => new DesignMatrixBuilder()
+        .Continuous<double>("one", [.. x.Select(_ => 1.0)]).Continuous<double>("x", x).Build();
 
     private static DesignMatrix Lines(double origin)
     {

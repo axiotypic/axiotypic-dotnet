@@ -34,7 +34,7 @@ public sealed class UnitCatalog
 
         throw error == UnitResolutionError.WrongKind
             ? new ArgumentException($"Unit '{code}' does not express {kind}.", nameof(code))
-            : new NotSupportedException($"Unit '{code}' is not in the catalog.");
+            : new NotSupportedException("The unit code is not in the catalog.");
     }
 
     /// <summary>Looks up a code and distinguishes unsupported codes from incompatible kinds.</summary>

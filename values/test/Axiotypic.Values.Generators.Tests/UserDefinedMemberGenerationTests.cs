@@ -89,6 +89,50 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
     }
 
     [Fact]
+    public void Explicit_object_equality_does_not_replace_the_object_override()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>, IEquatable<object>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                public bool Equals(Sample other) => _value % 10 == other._value % 10;
+
+                public override int GetHashCode() => _value % 10;
+
+                bool IEquatable<object>.Equals(object? other) => other is int number && number == _value;
+            }
+            """);
+
+        var one = Create(type, 1);
+        Assert.True(one.Equals(Create(type, 11)));
+        Assert.False(one.Equals(Create(type, 2)));
+        Assert.True(((IEquatable<object>)one).Equals(1));
+    }
+
+    [Fact]
+    public void Explicit_parsing_for_another_type_does_not_replace_the_value_parser()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>, IParsable<int>
+            {
+                public static bool IsValidValue(int value) => true;
+
+                static int IParsable<int>.Parse(string s, IFormatProvider? provider) => int.Parse(s, provider);
+
+                static bool IParsable<int>.TryParse(string? s, IFormatProvider? provider, out int result)
+                    => int.TryParse(s, provider, out result);
+            }
+            """);
+
+        Assert.Equal(Create(type, 42), Invoke(type, "Parse", [typeof(string)], null, "42"));
+    }
+
+    [Fact]
     public void Declared_object_equality_is_kept()
     {
         var type = GenerateAndLoad(

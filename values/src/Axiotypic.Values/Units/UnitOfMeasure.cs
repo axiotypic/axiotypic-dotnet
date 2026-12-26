@@ -69,8 +69,8 @@ public abstract class UnitOfMeasure<T> : IUnitOfMeasure<T>, IEquatable<UnitOfMea
     }
 
     /// <summary>
-    /// Returns a value indicating whether this unit of measure is equal to <paramref name="other"/>
-    /// by comparing <see cref="BaseUnits"/>, <see cref="Abbreviation"/> and <see cref="Name"/>.
+    /// Compares the runtime type, <see cref="BaseUnits"/>, <see cref="Abbreviation"/> and <see cref="Name"/>
+    /// for equality.
     /// </summary>
     public bool Equals(UnitOfMeasure<T>? other)
     {
@@ -97,12 +97,34 @@ public abstract class UnitOfMeasure<T> : IUnitOfMeasure<T>, IEquatable<UnitOfMea
             comparison = string.CompareOrdinal(unit1.Abbreviation, unit2.Abbreviation);
         }
 
-        return comparison != 0 ? comparison : string.CompareOrdinal(unit1.Name, unit2.Name);
+        if (comparison == 0)
+        {
+            comparison = string.CompareOrdinal(unit1.Name, unit2.Name);
+        }
+
+        if (comparison != 0)
+        {
+            return comparison;
+        }
+
+        // Custom units for different quantities can have identical scales, names and abbreviations.
+        var type1 = unit1.GetType();
+        var type2 = unit2.GetType();
+        if (type1 == type2)
+        {
+            return 0;
+        }
+
+        comparison = string.CompareOrdinal(type1.AssemblyQualifiedName, type2.AssemblyQualifiedName);
+
+        // The same type loaded in two assembly load contexts has the same name but distinct identities.
+        return comparison != 0 ? comparison : type1.TypeHandle.Value.CompareTo(type2.TypeHandle.Value);
     }
 
     /// <summary>
     /// Compares this unit of measure to <paramref name="other"/>, ordering by <see cref="BaseUnits"/>, then by
-    /// <see cref="Abbreviation"/> and then by <see cref="Name"/>. The text comparisons are ordinal.
+    /// <see cref="Abbreviation"/> and <see cref="Name"/>. Different runtime types break ties.
+    /// Text comparisons are ordinal.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public int CompareTo(UnitOfMeasure<T>? other)
