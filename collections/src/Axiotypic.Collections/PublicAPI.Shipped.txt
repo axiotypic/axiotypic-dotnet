@@ -19,8 +19,6 @@ Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.GetHashCo
 Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.GetHashCode(System.Collections.Generic.IDictionary<TKey, TValue>! obj) -> int
 Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.GetHashCode(System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>! obj) -> int
 Axiotypic.Collections.Generic.DictionaryEqualityComparer<TKey, TValue>.ValueComparer.get -> System.Collections.Generic.IEqualityComparer<TValue>!
-Axiotypic.Collections.Generic.IReadOnlyKeyedCollection<TKey, TItem>
-Axiotypic.Collections.Generic.IReadOnlyKeyedCollection<TKey, TItem>.this[TKey key].get -> TItem
 Axiotypic.Collections.Generic.ListCollection<T>
 Axiotypic.Collections.Generic.ListCollection<T>.Add(T item) -> void
 Axiotypic.Collections.Generic.ListCollection<T>.AddRange(System.Collections.Generic.IEnumerable<T>! collection) -> void

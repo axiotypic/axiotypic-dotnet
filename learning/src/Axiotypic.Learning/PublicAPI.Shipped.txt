@@ -8,6 +8,8 @@ Axiotypic.Learning.CrossValidationResult.MeanFoldScore.get -> double
 Axiotypic.Learning.CrossValidationResult.PooledScore.get -> double
 Axiotypic.Learning.CrossValidationResult.Predictions.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Learning.CrossValidationResult.Seed.get -> ulong
+Axiotypic.Learning.CrossValidationResult<TModel>
+Axiotypic.Learning.CrossValidationResult<TModel>.FoldModels.get -> System.Collections.Generic.IReadOnlyList<TModel>!
 Axiotypic.Learning.FitOptions
 Axiotypic.Learning.FitOptions.<Clone>$() -> Axiotypic.Learning.FitOptions!
 Axiotypic.Learning.FitOptions.Equals(Axiotypic.Learning.FitOptions? other) -> bool
@@ -21,6 +23,18 @@ Axiotypic.Learning.FittedPipeline<TModel>.Model.get -> TModel
 Axiotypic.Learning.FittedPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Learning.FittedPipeline<TModel>.Standardizer.get -> Axiotypic.Learning.FittedStandardizer!
 Axiotypic.Learning.FittedPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Learning.FittedSparsePipeline<TModel>
+Axiotypic.Learning.FittedSparsePipeline<TModel>.FeatureCount.get -> int
+Axiotypic.Learning.FittedSparsePipeline<TModel>.Model.get -> TModel
+Axiotypic.Learning.FittedSparsePipeline<TModel>.Predict(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.FittedSparsePipeline<TModel>.PredictInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.FittedSparsePipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Learning.FittedSparsePipeline<TModel>.Scaler.get -> Axiotypic.Learning.FittedSparseScaler!
+Axiotypic.Learning.FittedSparsePipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Learning.FittedSparseScaler
+Axiotypic.Learning.FittedSparseScaler.FeatureCount.get -> int
+Axiotypic.Learning.FittedSparseScaler.Scales.get -> System.ReadOnlySpan<double>
+Axiotypic.Learning.FittedSparseScaler.Transform(Axiotypic.Numerics.SparseMatrix<double>! features) -> Axiotypic.Numerics.SparseMatrix<double>!
 Axiotypic.Learning.FittedStandardizer
 Axiotypic.Learning.FittedStandardizer.FeatureCount.get -> int
 Axiotypic.Learning.FittedStandardizer.Means.get -> System.ReadOnlySpan<double>
@@ -28,13 +42,21 @@ Axiotypic.Learning.FittedStandardizer.Scales.get -> System.ReadOnlySpan<double>
 Axiotypic.Learning.FittedStandardizer.Transform(System.Numerics.Tensors.Tensor<double>! features) -> System.Numerics.Tensors.Tensor<double>!
 Axiotypic.Learning.FittedStandardizer.TransformInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
 Axiotypic.Learning.IRegressionModel
+Axiotypic.Learning.IRegressionModel.AcceptsMissingFeatures.get -> bool
 Axiotypic.Learning.IRegressionModel.FeatureCount.get -> int
 Axiotypic.Learning.IRegressionModel.Predict(System.Numerics.Tensors.Tensor<double>! features) -> double[]!
 Axiotypic.Learning.IRegressionModel.PredictInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
 Axiotypic.Learning.IRegressor<TModel>
+Axiotypic.Learning.IRegressor<TModel>.AcceptsMissingFeatures.get -> bool
 Axiotypic.Learning.IRegressor<TModel>.Fit(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
+Axiotypic.Learning.ISparseRegressionModel
+Axiotypic.Learning.ISparseRegressionModel.FeatureCount.get -> int
+Axiotypic.Learning.ISparseRegressionModel.Predict(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.ISparseRegressionModel.PredictInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.ISparseRegressor<TModel>
+Axiotypic.Learning.ISparseRegressor<TModel>.AcceptsMissingFeatures.get -> bool
+Axiotypic.Learning.ISparseRegressor<TModel>.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
 Axiotypic.Learning.KFoldSplit
-Axiotypic.Learning.KFoldSplit.Folds.get -> int
 Axiotypic.Learning.KFoldSplit.Shuffle.get -> bool
 Axiotypic.Learning.MeanRegressionModel
 Axiotypic.Learning.MeanRegressionModel.Mean.get -> double
@@ -69,12 +91,36 @@ Axiotypic.Learning.RidgeRegressionModel.Slopes.get -> System.ReadOnlySpan<double
 Axiotypic.Learning.RidgeRegressor
 Axiotypic.Learning.RidgeRegressor.PenalizeIntercept.get -> bool
 Axiotypic.Learning.RidgeRegressor.Penalty.get -> double
+Axiotypic.Learning.SparsePipeline
+Axiotypic.Learning.SparsePipeline.Then<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! regressor) -> Axiotypic.Learning.SparseRegressionPipeline<TModel>!
+Axiotypic.Learning.SparseRegressionPipeline<TModel>
+Axiotypic.Learning.SparseRegressionPipeline<TModel>.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.FittedSparsePipeline<TModel>!
+Axiotypic.Learning.SparseRidgeRegressionModel
+Axiotypic.Learning.SparseRidgeRegressionModel.ErrorBound.get -> double
+Axiotypic.Learning.SparseRidgeRegressionModel.FeatureCount.get -> int
+Axiotypic.Learning.SparseRidgeRegressionModel.Intercept.get -> double
+Axiotypic.Learning.SparseRidgeRegressionModel.Iterations.get -> int
+Axiotypic.Learning.SparseRidgeRegressionModel.Penalty.get -> double
+Axiotypic.Learning.SparseRidgeRegressionModel.Predict(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.SparseRidgeRegressionModel.PredictInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.SparseRidgeRegressionModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Learning.SparseRidgeRegressionModel.Slopes.get -> System.ReadOnlySpan<double>
+Axiotypic.Learning.SparseRidgeRegressionModel.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Learning.SparseRidgeRegressor
+Axiotypic.Learning.SparseRidgeRegressor.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.SparseRidgeRegressionModel!
+Axiotypic.Learning.SparseRidgeRegressor.MaxIterations.get -> int
+Axiotypic.Learning.SparseRidgeRegressor.Penalty.get -> double
+Axiotypic.Learning.SparseRidgeRegressor.Tolerance.get -> double
+Axiotypic.Learning.SparseScaler
+Axiotypic.Learning.SparseScaler.Fit(Axiotypic.Numerics.SparseMatrix<double>! features) -> Axiotypic.Learning.FittedSparseScaler!
 Axiotypic.Learning.Splits
 Axiotypic.Learning.Standardizer
 Axiotypic.Learning.Standardizer.Fit(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.Learning.FittedStandardizer!
 Axiotypic.Learning.Standardizer.FitSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features) -> Axiotypic.Learning.FittedStandardizer!
 Axiotypic.Learning.Transforms
 Axiotypic.Learning.Validation
+Axiotypic.Learning.ValidationSplit
+Axiotypic.Learning.ValidationSplit.Folds.get -> int
 override Axiotypic.Learning.FitOptions.Equals(object? obj) -> bool
 override Axiotypic.Learning.FitOptions.GetHashCode() -> int
 override Axiotypic.Learning.FitOptions.ToString() -> string!
@@ -90,11 +136,56 @@ static Axiotypic.Learning.RegressionModelExtensions.PredictInto<T>(this Axiotypi
 static Axiotypic.Learning.Regressors.Mean() -> Axiotypic.Learning.MeanRegressor!
 static Axiotypic.Learning.Regressors.OrdinaryLeastSquares() -> Axiotypic.Learning.OrdinaryLeastSquaresRegressor!
 static Axiotypic.Learning.Regressors.Ridge(double penalty, bool penalizeIntercept = false) -> Axiotypic.Learning.RidgeRegressor!
+static Axiotypic.Learning.Regressors.SparseRidge(double penalty, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.Learning.SparseRidgeRegressor!
+static Axiotypic.Learning.SparsePipeline.Load<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedSparsePipeline<TModel>!
+static Axiotypic.Learning.SparsePipeline.Start(Axiotypic.Learning.SparseScaler! transform) -> Axiotypic.Learning.SparsePipeline!
+static Axiotypic.Learning.SparseRidgeRegressionModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.SparseRidgeRegressionModel!
+static Axiotypic.Learning.Splits.FromAssignments(System.Collections.Generic.IReadOnlyList<int>! assignments) -> Axiotypic.Learning.ValidationSplit!
+static Axiotypic.Learning.Splits.GroupHoldout<T>(double share, System.Collections.Generic.IReadOnlyList<T>! groups) -> Axiotypic.Learning.ValidationSplit!
+static Axiotypic.Learning.Splits.GroupKFold<T>(int folds, System.Collections.Generic.IReadOnlyList<T>! groups, bool shuffle = true) -> Axiotypic.Learning.KFoldSplit!
+static Axiotypic.Learning.Splits.Holdout(double share) -> Axiotypic.Learning.ValidationSplit!
 static Axiotypic.Learning.Splits.KFold(int folds, bool shuffle = true) -> Axiotypic.Learning.KFoldSplit!
+static Axiotypic.Learning.Splits.StratifiedHoldout<T>(double share, System.Collections.Generic.IReadOnlyList<T>! classes) -> Axiotypic.Learning.ValidationSplit!
+static Axiotypic.Learning.Splits.StratifiedKFold<T>(int folds, System.Collections.Generic.IReadOnlyList<T>! classes, bool shuffle = true) -> Axiotypic.Learning.KFoldSplit!
+static Axiotypic.Learning.Transforms.ScaleSparse() -> Axiotypic.Learning.SparseScaler!
 static Axiotypic.Learning.Transforms.Standardize() -> Axiotypic.Learning.Standardizer!
 static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.KFoldSplit! split) -> Axiotypic.Learning.CrossValidationResult!
 static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.KFoldSplit! split, Axiotypic.Learning.FitOptions? options) -> Axiotypic.Learning.CrossValidationResult!
 static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.KFoldSplit! split, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
-static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.KFoldSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.KFoldSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
 static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.KFoldSplit! split, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult<TModel>!
+static Axiotypic.Learning.Validation.CrossValidateWithModels<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.CrossValidationResult<TModel>!
 virtual Axiotypic.Learning.RegressionMetric.Invoke(System.ReadOnlySpan<double> targets, System.ReadOnlySpan<double> predictions) -> double
+virtual Axiotypic.Learning.RegressionModel.AcceptsMissingFeatures.get -> bool
+virtual Axiotypic.Learning.Regressor<TModel>.AcceptsMissingFeatures.get -> bool
