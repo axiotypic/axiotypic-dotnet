@@ -6,6 +6,17 @@ namespace Axiotypic.Language.Annotations;
 public class NullTextTests
 {
     [Fact]
+    public void ConstructorsNameTheNullArgument()
+    {
+        Assert.Throws<ArgumentNullException>("word", () => new TokenText((string)null!));
+        Assert.Throws<ArgumentNullException>("value", () => new PosTag(null!));
+        Assert.Throws<ArgumentNullException>("value", () => new TreebankPosTag(null!));
+        Assert.Throws<ArgumentNullException>("value", () => new UniversalFeatureName(null!));
+        Assert.Throws<ArgumentNullException>("value", () => new UniversalPosTag(null!));
+        Assert.Throws<ArgumentNullException>("value", () => new UniversalRelationTag(null!));
+    }
+
+    [Fact]
     public void TryParseReturnsFalseForNull()
     {
         AssertRefusesNull<AttributeValue>();

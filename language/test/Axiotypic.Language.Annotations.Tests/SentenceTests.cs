@@ -107,10 +107,6 @@ public class SentenceTests
     [Fact]
     public void Words_AfterReplacingTokens_ReflectsTheNewTokens()
     {
-        // A record's copy constructor copies private fields too, so the cached word list used to
-        // survive `with { Tokens = … }` and report the previous sentence's words — silently, and
-        // only when Words had been read before the copy. Which is exactly what a validate-then-
-        // rewrite pipeline does.
         var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.TheCakeWasEatenByTheChildren);
 
         Assert.NotEmpty(sentence.Words);
@@ -313,6 +309,8 @@ public class SentenceTests
     [InlineData("1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\t_", "Line 1: Expected 10 columns separated by tabs, but found 11.")]
     [InlineData("1\ta\ta\tX\t\t_\t_\t_\t_\t_", "Line 1: XPOS '' is not valid.")]
     [InlineData("\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
+    [InlineData("\t#\t#\tPUNCT\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
+    [InlineData("\t\t\t\t\t\t\t\t\t", "Line 1: ID '' is not valid.")]
     [InlineData("\t\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
     [InlineData("\t1\ta", "Line 1: Expected 10 columns separated by tabs, but found 3.")]
     [InlineData("1-2\t\t_\t_\t_\t_\t_\t_\t_\t_", "Line 1: FORM '' is not valid.")]
@@ -594,6 +592,22 @@ public class SentenceTests
     {
         var conllu = Lines("# sent_id = s1", "# text = a", "# table = x\ty", Row("1", "a"), "", "");
         Assert.Equal(conllu, Sentence.FromConllu(conllu).ToString());
+    }
+
+    [Theory]
+    [InlineData("\r\n", " ")]
+    [InlineData("\nFirst.\r\n\rLast.\n", " First.  Last. ")]
+    [InlineData("a\u2028b\u0085c", "a\u2028b\u0085c")]
+    public void TryFormatKeepsOneSpaceForEachLineBreak(string text, string expected)
+    {
+        var sentence = new Sentence { Text = text, Tokens = [], Comments = [] };
+        var output = "# sent_id = 1\n# text = " + expected + "\n\n";
+        var buffer = new char[output.Length];
+
+        Assert.True(sentence.TryFormat(buffer, out var written, default, null));
+        Assert.Equal(output, new string(buffer, 0, written));
+        Assert.False(sentence.TryFormat(buffer.AsSpan(0, written - 1), out written, default, null));
+        Assert.Equal(0, written);
     }
 
     [Theory]

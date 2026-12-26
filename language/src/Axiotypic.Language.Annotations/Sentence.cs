@@ -11,7 +11,7 @@ using Axiotypic.Hashing;
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
-/// A linguistically-annotated sentence, composed of one or more <see cref="Token"/>s.
+/// An annotated sentence and its tokens.
 /// </summary>
 /// <remarks>
 /// <see cref="Id"/>, <see cref="DocumentId"/>, <see cref="Text"/> and <see cref="Comments"/> refuse half of a surrogate
@@ -53,7 +53,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     public required string Text { get; init => field = SurrogatePairs.ThrowIfIncomplete(value) ?? ""; } = "";
 
     /// <summary>
-    /// The tokens that make up the sentence. The collection refuses edits. To change the tokens, copy the sentence
+    /// A snapshot of the tokens in sentence order. The collection refuses edits. To change the tokens, copy the sentence
     /// with <c>sentence with { Tokens = [...] }</c>.
     /// </summary>
     [JsonPropertyName("tokens")]
@@ -70,7 +70,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     } = [];
 
     /// <summary>
-    /// The flattened sequence of <see cref="Word"/>s drawn from <see cref="Tokens"/>.
+    /// The words of all tokens in order, including each word of a multiword token.
     /// </summary>
     [JsonIgnore]
     public ReadOnlyValueCollection<Word> Words
@@ -93,7 +93,9 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     /// </summary>
     /// <remarks>
     /// The <c>sent_id</c>, <c>lang</c> and <c>text</c> comments come from <see cref="Id"/>, <see cref="Language"/>
-    /// and <see cref="Text"/>. The writer skips a comment here that would repeat one of them.
+    /// and <see cref="Text"/>. The writer skips a comment here that would repeat one of them. The sentence
+    /// keeps the supplied collection. JSON and CoNLL-U writers reject null comments and incomplete surrogate pairs
+    /// added through <see cref="ICollection{T}"/> with a <see cref="FormatException"/>.
     /// </remarks>
     [JsonPropertyName("comments")]
     public required ReadOnlyValueCollection<string> Comments
@@ -157,14 +159,19 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
         const int estimatedRowCharCount = 80;
-        var charCount = Text.Length + Comments.Sum(c => c.Length + 1) + (Tokens.Count * estimatedRowCharCount);
-        return ConlluText.Format(this, charCount: charCount);
+        const int maxInitialCharCount = 32 * 1024;
+
+        // A large comment can be a duplicate that the writer will omit. Let the buffer grow for comments it keeps.
+        var estimate = Text.Length + ((long)Tokens.Count * estimatedRowCharCount);
+        return ConlluText.Format(this, charCount: (int)Math.Min(estimate, maxInitialCharCount));
     }
 
-    private IEnumerable<string> OtherComments => Comments.Where(c =>
-        !TryReadComment(c, "sent_id", out _)
-        && !TryReadComment(c, "text", out _)
-        && (Language is null || !TryReadComment(c, "lang", out _)));
+    private bool IsOtherComment(string comment)
+    {
+        return !TryReadComment(comment, "sent_id", out _)
+            && !TryReadComment(comment, "text", out _)
+            && (Language is null || !TryReadComment(comment, "lang", out _));
+    }
 
     // CoNLL-U writes "# key = value", but tools vary the case and the spacing.
     private static bool TryReadComment(ReadOnlySpan<char> comment, string key, out ReadOnlySpan<char> value)
@@ -186,16 +193,30 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
 #pragma warning disable CA1033 // Only the serializer calls this, so a derived type does not need it.
     void IJsonOnSerializing.OnSerializing()
     {
-        ThrowIfACommentHasHalfASurrogatePair();
+        CheckComments(forConllu: false);
     }
 #pragma warning restore CA1033
 
     // An edit through ICollection skips the check of the property.
-    private void ThrowIfACommentHasHalfASurrogatePair()
+    private void CheckComments(bool forConllu)
     {
-        if (Comments.Any(c => !Utf16.IsValid(c)))
+        foreach (var comment in Comments)
         {
-            throw new FormatException(SurrogatePairs.ErrorMessage);
+            if (comment is null)
+            {
+                throw new FormatException("A sentence cannot contain a null comment.");
+            }
+
+            if (!Utf16.IsValid(comment))
+            {
+                throw new FormatException(SurrogatePairs.ErrorMessage);
+            }
+
+            if (forConllu && IsOtherComment(comment)
+                && (!comment.StartsWith('#', StringComparison.Ordinal) || comment.AsSpan().ContainsAny('\r', '\n')))
+            {
+                throw new FormatException("A comment must start with '#' and cannot contain a line break.");
+            }
         }
     }
 
@@ -218,17 +239,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
             throw new FormatException("A sentence ID cannot contain a line break.");
         }
 
-        if (OtherComments.Any(c => !c.StartsWith('#', StringComparison.Ordinal) || c.AsSpan().ContainsAny('\r', '\n')))
-        {
-            throw new FormatException("A comment must start with '#' and cannot contain a line break.");
-        }
-
-        ThrowIfACommentHasHalfASurrogatePair();
-
+        CheckComments(forConllu: true);
         ThrowIfNotNumberedFromOne();
-
-        // The text comment has one line, so a line break in the text becomes a space.
-        var text = Text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
 
         var writer = new ConlluWriter(destination);
 
@@ -245,14 +257,14 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
             return false;
         }
 
-        if (!(writer.TryWrite(TextPrefix) && writer.TryWrite(text) && writer.TryWrite(NewLine)))
+        if (!(writer.TryWrite(TextPrefix) && writer.TryWriteSingleLine(Text) && writer.TryWrite(NewLine)))
         {
             return false;
         }
 
-        foreach (var comment in OtherComments)
+        foreach (var comment in Comments)
         {
-            if (!(writer.TryWrite(comment) && writer.TryWrite(NewLine)))
+            if (IsOtherComment(comment) && !(writer.TryWrite(comment) && writer.TryWrite(NewLine)))
             {
                 return false;
             }
@@ -293,7 +305,9 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
         }
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns a repeatable hash of the sentence and its tokens. Comments do not contribute to this hash.
+    /// </summary>
     public ulong GetRepeatableHashCode()
     {
         var hash = RepeatableHash64Provider.Default.CombineHashCodes(
@@ -308,8 +322,6 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
         {
             hash = RepeatableHash64Provider.Default.CombineHashCodes(hash, t.GetRepeatableHashCode());
         }
-
-        // ignore comments
 
         return hash;
     }
@@ -327,7 +339,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     /// Parses one <see cref="Sentence"/> from a CoNLL-U formatted string.
     /// </summary>
     /// <exception cref="FormatException">A row is not valid, the words are not numbered in order from 1, or
-    /// there is more than one sentence. The message gives the line and, for a field, its name and value.</exception>
+    /// there is more than one sentence. For a field error the message gives the line and column name. It includes
+    /// short field values unless they contain control characters, line separators or invalid UTF-16.</exception>
     public static Sentence FromConllu(string conlluDefinition)
     {
         ArgumentNullException.ThrowIfNull(conlluDefinition);
@@ -350,9 +363,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
         {
             lineNumber++;
 
-            // Trailing spaces belong to the final MISC value.
-            var untrimmed = line;
-            line = line.TrimStart();
+            line = TrimIndent(line);
 
             if (line.IsEmpty)
             {
@@ -365,12 +376,6 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
             else if (line[0] != '#')
             {
                 hasRows = true;
-
-                // A tab before the first field means that the ID is empty, so count it.
-                if (!ConlluText.HasTenFields(line))
-                {
-                    line = untrimmed;
-                }
 
                 if (IsEmptyNode(line))
                 {
@@ -441,10 +446,31 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
         };
     }
 
+    private static ReadOnlySpan<char> TrimIndent(ReadOnlySpan<char> line)
+    {
+        // Trailing spaces belong to MISC. A leading tab in a ten-column row means the ID is missing,
+        // even if the form starts with '#' or the other fields are empty.
+        var trimmed = line.TrimStart();
+        if (trimmed.Length == line.Length || !line[..(line.Length - trimmed.Length)].Contains('\t'))
+        {
+            return trimmed;
+        }
+
+        if (ConlluText.HasTenFields(line))
+        {
+            return line;
+        }
+
+        // Keep the original column count in errors for malformed rows.
+        return trimmed.IsEmpty || trimmed[0] == '#' || ConlluText.HasTenFields(trimmed) ? trimmed : line;
+    }
+
     private static bool IsEmptyNode(ReadOnlySpan<char> row)
     {
-        return ConlluText.HasTenFields(row)
-            && TokenIndex.TryParse(new ConlluRowReader(row).Next, CultureInfo.InvariantCulture, out var index)
+        var id = new ConlluRowReader(row).Next;
+        return id.Contains('.')
+            && ConlluText.HasTenFields(row)
+            && TokenIndex.TryParse(id, CultureInfo.InvariantCulture, out var index)
             && index.IsEmptyNode;
     }
 

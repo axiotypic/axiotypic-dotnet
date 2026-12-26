@@ -3,7 +3,7 @@
 Use this .NET 11 library to read and write annotated sentences. A `Document` groups sentences with an optional
 language tag. Each `Token` holds the text as written and one or more syntactic words. For example, the single
 token "can't" can contain the words "ca" and "n't". Each `Word` can carry a lemma, part of speech, grammatical
-features and a dependency relation.
+features and a dependency relation. Use `IAnnotator` to supply an annotation service.
 
 ## Read one CoNLL-U sentence and write JSON
 
@@ -31,47 +31,56 @@ Console.WriteLine(copy!.Sentences[0].Text); // Birds fly.
 `Sentence.Tokens` retains multiword groups. `Sentence.Words` lists the words in order. A word's `HeadIndex` points to
 its parent by the one-based word index. Zero marks the root. Use `sentence.ToString()` to format a sentence as CoNLL-U.
 
-`Tokens` and `Words` refuse edits, even through `ICollection<T>`. To change them, make a copy, such as
-`sentence with { Tokens = [.. sentence.Tokens, token] }`.
+## Which collections can change
+
+`Sentence.Tokens`, `Token.Words` and the values of a feature or attribute are snapshots. To change the tokens, make a
+copy, such as `sentence with { Tokens = [.. sentence.Tokens, token] }`. The copy gets its own list of words.
+
+A document keeps the sentence collection you supply. A sentence keeps its comments. These collections, and the
+feature and attribute collections on words and tokens, can allow edits through `ICollection<T>`. Check `IsReadOnly`
+first. JSON and CoNLL-U writers reject null items. An empty collection shared by all callers refuses edits.
 
 ## How token and word attributes combine
 
-A single-word token and its word share one CoNLL-U row. The reader exposes the row's `MISC` field on both objects. When
-writing, token attributes come first and win any name conflicts. The writer then appends the remaining word attributes.
+A single-word token and its word share one CoNLL-U row. The reader gives them the same `MISC` collection. If you
+supply separate collections, the writer lists token attributes first, then word attributes with other names.
 A multiword token keeps its own row and attributes separate from its words.
 
-## Scope
+## What CoNLL-U preserves
 
-- Pass one sentence at a time to `Sentence.FromConllu`. It throws a `FormatException`
-  for a second sentence, for a row that is not valid, or for words that are not numbered in order
-  from 1. The message gives the line, the column and the value.
-- The `# sent_id`, `# lang` and `# text` comments become `Id`, `Language` and `Text`.
-  `Comments` keeps the other comments, which are written after `# text`.
-- Without a `# text` comment, the reader joins the token texts with spaces, except after
-  `SpaceAfter=No`. Without an `Id`, the writer uses `Index` as the `sent_id`.
-- CoNLL-U text does not hold the `DocumentId` or the `Index` of a sentence. JSON holds both.
-- The reader supports basic Universal Dependencies and multiword tokens. It skips enhanced dependencies (the `DEPS`
-  column), empty-node rows, and features on the row of a multiword token, such as `Typo=Yes`.
-- The reader does not check that each `HEAD` is a word in the sentence, or that the heads form a tree.
-- `_` in `LEMMA` or `XPOS` is read as no value, even if the lemma is an underscore. `UPOS` must have a value.
-- An empty `FEATS`, `DEPS` or `MISC` column is read as `_`, although CoNLL-U does not allow an empty column.
-- The writer keeps features in the order you give. Universal Dependencies requires alphabetical order.
-- Writing throws a `FormatException` for content that CoNLL-U cannot represent, such as an empty field, a tab or line
-  break in a field, a negative head, a token without consecutive words, a token of one word whose text differs from the
-  form of the word, or words that are not numbered in order from 1. A line break in `Text` is written as a space. White
-  space around `Id` and `Text` is not kept.
-- Dependency tags support one lowercase ASCII subtype after a universal base relation, such as `nmod:gen`. The reader
-  checks the syntax and the 32-character limit. The treebank defines the meaning of each subtype.
-- A name in the `MISC` column can be any text without `=`, `|`, tabs or line breaks that does not start with white
-  space. An item without `=`, such as `Compound`, is a flag: it has a name and no values. The reader rejects a sentence
-  with an empty or repeated name, although Universal Dependencies allows both.
-- Token forms and lemmas use `TokenText`, which accepts 1 to 1,024 UTF-16 code units. Language-specific tags (the `XPOS`
-  column) use `PosTag`, which accepts 1 to 64 UTF-16 code units in any script, such as `名詞-普通名詞-一般`.
-- No text can contain half of a surrogate pair, which is what remains when a string is cut in the middle
-  of a character such as an emoji. JSON and UTF-8 files cannot hold it. To replace each half with U+FFFD first,
-  use `Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text))`.
-- `IAnnotator` is the interface for supplying an annotation service. The package
-  does not include a trained language model.
+Pass one sentence at a time to `Sentence.FromConllu`. The reader supports basic
+[Universal Dependencies](https://universaldependencies.org/format.html) and multiword tokens. It skips enhanced
+dependencies (`DEPS`), empty-node rows and all fields except `ID`, `FORM` and `MISC` on multiword token rows.
+Use JSON to keep the `DocumentId` and `Index` of a sentence.
+
+- The reader takes the first `# sent_id`, `# text` and valid `# lang` as `Id`, `Text` and `Language`. It trims white
+  space around the values. The writer puts other comments after `# text` and omits comments that repeat a property.
+- Without `# text`, the reader joins token texts with spaces, except after `SpaceAfter=No`. The writer replaces each
+  CR, LF or CRLF in `Text` with one space. Without an `Id`, it uses `Index` as the `sent_id`.
+- A word needs a `UPOS` tag. The reader treats `_` in `LEMMA` or `XPOS` as a missing value, even for a literal
+  underscore. It accepts missing heads and relations. It does not check that the heads form a tree.
+- Forms and lemmas use `TokenText` (1 to 1,024 UTF-16 code units). Language-specific tags use `PosTag` (1 to 64 units
+  in any script, such as `名詞-普通名詞-一般`). The library accepts spaces in `XPOS`, although CoNLL-U disallows them.
+- Dependency tags allow one lowercase ASCII subtype after a base relation, such as `nmod:gen`. The whole tag can
+  contain up to 32 characters. Each treebank defines its subtypes.
+- In `FEATS`, each name, layer and value accepts 1 to 32 ASCII letters or digits. The writer preserves their order.
+  For Universal Dependencies, follow its capitalization rules and sort features and their values alphabetically.
+- An empty `FEATS`, `DEPS` or `MISC` field becomes `_`. The reader skips empty items between vertical bars.
+  A feature name and layer pair or a case-sensitive `MISC` name can occur only once per field.
+- A `MISC` name cannot be empty, start with white space or contain `=`, `|`, tabs or line breaks. A flag such as
+  `Compound` has no values. `Gloss=` has one empty value. Commas separate values, even in JSON.
+
+## Invalid input
+
+The reader throws `FormatException` for a second sentence, a malformed row or words numbered out of order. Word numbers
+must start at 1. In a ten-column row, a leading tab means the ID is missing, even if the form starts with `#`.
+
+Errors identify the line and, where possible, the column. They can include field values of up to 128 UTF-16 code
+units. Treat messages as input data when logging, especially if the text is private.
+
+The writer throws `FormatException` for empty fields, tabs or line breaks in fields, negative heads, tokens without
+words, gaps in word numbering or a single-word token whose text differs from its word form. Stored text must have
+complete surrogate pairs. A pair represents one character, such as an emoji, in two UTF-16 code units.
 
 `TokenIndex` adapts code from [CoNLL-U](https://github.com/ArthurDevNL/CoNLL-U).
 The package includes its MIT license in `THIRD-PARTY-NOTICES.txt`.

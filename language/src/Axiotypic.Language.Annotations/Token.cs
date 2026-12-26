@@ -9,8 +9,7 @@ using Axiotypic.Hashing;
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
-/// Carries data about a token in a sentence. Can be serialized to and from JSON
-/// and CoNLL-U Format (<see href="https://universaldependencies.org/format.html"/>).
+/// A token in a sentence, with its text, words and attributes.
 /// </summary>
 /// <remarks>
 /// The token/word model is based on the CoNLL-U format and Stanza NLP
@@ -77,7 +76,7 @@ public record Token
     public bool IsEmptyNode => Index.IsEmptyNode;
 
     /// <summary>
-    /// The syntactic words that comprise this token. The collection refuses edits. To change the words, copy the token
+    /// A snapshot of the words in this token. The collection refuses edits. To change the words, copy the token
     /// with <c>token with { Words = [...] }</c>.
     /// </summary>
     [JsonPropertyName("words")]
@@ -197,25 +196,6 @@ public record Token
         return ToString(default, CultureInfo.InvariantCulture);
     }
 
-    private Word GetSingleWordRow()
-    {
-        var word = Words[0];
-        if (Attributes.Count == 0 || Attributes.Equals(word.Attributes))
-        {
-            return word;
-        }
-
-        if (word.Attributes.Count == 0)
-        {
-            return word with { Attributes = Attributes };
-        }
-
-        return word with
-        {
-            Attributes = [.. Attributes, .. word.Attributes.Where(a => !Attributes.ContainsKey(a.Name))]
-        };
-    }
-
     private void ThrowIfNotRepresentable()
     {
         if (Words.Count == 0)
@@ -263,7 +243,7 @@ public record Token
 
         if (Words.Count == 1)
         {
-            return GetSingleWordRow().TryFormat(destination, out charsWritten, format, provider);
+            return Words[0].TryFormatRow(destination, out charsWritten, Attributes);
         }
 
         // A multiword token has a row of its own before the rows of its words. Only the ID, FORM and MISC fields of

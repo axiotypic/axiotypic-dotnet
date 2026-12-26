@@ -11,9 +11,8 @@ using Axiotypic.Values;
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
-/// A mutable collection of <see cref="WordFeature"/> values, indexed by feature name.
-/// Each feature name may appear at most once in the collection; a layered feature
-/// (<c>Number[psor]</c>) is distinct from the unlayered feature of the same name (<c>Number</c>).
+/// An ordered, editable list of features. Each name and layer pair must be unique.
+/// For example, <c>Number[psor]</c> and <c>Number</c> can both occur.
 /// </summary>
 [JsonConverter(typeof(JsonStringWordFeatureCollectionConverter))]
 [CollectionBuilder(typeof(WordFeatureCollection), nameof(Create))]
@@ -35,40 +34,29 @@ public sealed class WordFeatureCollection
     /// <summary>
     /// Initializes a new <see cref="WordFeatureCollection"/> containing the specified features.
     /// </summary>
+    /// <exception cref="ArgumentNullException">The sequence or one of its items is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">Two features have the same name and layer.</exception>
     public WordFeatureCollection(IEnumerable<WordFeature> features)
     {
         ArgumentNullException.ThrowIfNull(features);
-
         _features = [.. features];
-
-        var keys = new HashSet<WordFeatureKey>();
-
-        foreach (var feature in _features)
-        {
-            ArgumentNullException.ThrowIfNull(feature);
-
-            if (!keys.Add(feature.Key))
-            {
-                ThrowRepeatedName(feature);
-            }
-        }
+        CheckFeatures(nameof(features));
     }
 
     /// <summary>
-    /// Creates a new <see cref="WordFeatureCollection"/> containing the specified items.
+    /// Copies the items into a new collection.
     /// </summary>
+    /// <exception cref="ArgumentNullException">An item is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">Two features have the same name and layer.</exception>
     public static WordFeatureCollection Create(ReadOnlySpan<WordFeature> items)
     {
-        var list = new List<WordFeature>(items.Length);
-
-        list.AddRange(items);
-        return new(list);
+        var result = new WordFeatureCollection();
+        result._features.AddRange(items);
+        result.CheckFeatures(nameof(items));
+        return result;
     }
 
-    /// <summary>
-    /// Creates a new <see cref="WordFeatureCollection"/> containing the specified items.
-    /// </summary>
+    /// <inheritdoc cref="Create(ReadOnlySpan{WordFeature})"/>
     public static WordFeatureCollection Create(Span<WordFeature> items)
     {
         return Create((ReadOnlySpan<WordFeature>)items);
@@ -87,15 +75,7 @@ public sealed class WordFeatureCollection
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-
-            for (var i = 0; i < _features.Count; i++)
-            {
-                if (i != index && _features[i].Key == value.Key)
-                {
-                    ThrowRepeatedName(value);
-                }
-            }
-
+            EnsureDoesNotContainName(value, index);
             _features[index] = value;
         }
     }
@@ -121,12 +101,25 @@ public sealed class WordFeatureCollection
     /// </summary>
     public bool ContainsName(AlphaNumericCode name)
     {
-        return _features.Any(f => f.Key == name);
+        return ContainsKey(name);
     }
 
-    private void EnsureDoesNotContainName(WordFeature item)
+    private bool ContainsKey(WordFeatureKey key, int exceptIndex = -1)
     {
-        if (_features.Any(f => f.Key == item.Key))
+        for (var i = 0; i < _features.Count; i++)
+        {
+            if (i != exceptIndex && _features[i].Key == key)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void EnsureDoesNotContainName(WordFeature item, int exceptIndex = -1)
+    {
+        if (ContainsKey(item.Key, exceptIndex))
         {
             ThrowRepeatedName(item);
         }
@@ -175,7 +168,7 @@ public sealed class WordFeatureCollection
     /// </summary>
     public ReadOnlyWordFeatureCollection AsReadOnly()
     {
-        return [.. this];
+        return Count == 0 ? ReadOnlyWordFeatureCollection.Empty : new(_features);
     }
 
     /// <inheritdoc/>
@@ -218,7 +211,7 @@ public sealed class WordFeatureCollection
         }
 
         return ThrowHelper.ThrowFormatException<WordFeatureCollection>(
-            $"Cannot parse '{s}' as {nameof(WordFeatureCollection)}.");
+            $"Invalid {nameof(WordFeatureCollection)} value.");
     }
 
     /// <inheritdoc/>
@@ -227,12 +220,10 @@ public sealed class WordFeatureCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out WordFeatureCollection result)
     {
-        if (WordFeatureSerializer.TryDeserialize(s, out var features)
-            && !HasRepeatedKey(features))
+        result = new();
+        if (ConlluText.TryFillItems(s, trimEnd: true, result._features)
+            && result.FindRepeatedFeature(nameof(s)) is null)
         {
-            // The constructor would check the names again.
-            result = new();
-            result._features.AddRange(features);
             return true;
         }
 
@@ -240,10 +231,27 @@ public sealed class WordFeatureCollection
         return false;
     }
 
-    private static bool HasRepeatedKey(IEnumerable<WordFeature> items)
+    private void CheckFeatures(string paramName)
+    {
+        if (FindRepeatedFeature(paramName) is { } repeated)
+        {
+            ThrowRepeatedName(repeated);
+        }
+    }
+
+    private WordFeature? FindRepeatedFeature(string paramName)
     {
         var keys = new HashSet<WordFeatureKey>();
-        return !items.All(f => keys.Add(f.Key));
+        foreach (var feature in _features)
+        {
+            ArgumentNullException.ThrowIfNull(feature, paramName);
+            if (!keys.Add(feature.Key))
+            {
+                return feature;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -13,7 +13,7 @@ namespace Axiotypic.Language.Annotations;
 
 /// <summary>
 /// A language-specific part-of-speech tag, the CoNLL-U <c>XPOS</c> field. Each treebank defines its own tags,
-/// in any script, of up to <see cref="MaxSerializedCharLength"/> characters.
+/// in any script, of up to <see cref="MaxSerializedCharLength"/> UTF-16 code units.
 /// </summary>
 [EquatableValue]
 [StructLayout(LayoutKind.Sequential)]
@@ -24,7 +24,7 @@ public readonly partial struct PosTag
       IRepeatableHash64
 {
     /// <summary>
-    /// The maximum number of characters used to serialize a <see cref="PosTag"/>.
+    /// The maximum length in UTF-16 code units.
     /// </summary>
     public static int MaxSerializedCharLength => 64;
 
@@ -38,12 +38,16 @@ public readonly partial struct PosTag
     /// <summary>
     /// Initializes a new <see cref="PosTag"/> from the specified value.
     /// </summary>
-    public PosTag(string value) : this((CharSequence)value)
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The tag is empty, too long or contains half of a surrogate pair.</exception>
+    public PosTag(string value)
     {
+        ArgumentNullException.ThrowIfNull(value);
+        this = FromValue(value);
     }
 
     /// <summary>
-    /// The number of characters in the tag.
+    /// The length of the tag in UTF-16 code units.
     /// </summary>
     public int Length => _value.Length;
 

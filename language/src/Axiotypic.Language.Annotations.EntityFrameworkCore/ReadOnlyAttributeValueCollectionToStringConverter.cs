@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Collections.Generic;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -52,13 +51,12 @@ public sealed class ReadOnlyAttributeValueCollectionToStringConverter : ValueCon
     }
 
     /// <summary>
-    /// Copies the collection and each item's values for EF Core change tracking.
+    /// Copies the collection for EF Core change tracking. The copy shares the immutable attributes.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
     public static ReadOnlyAttributeValueCollection Snapshot(ReadOnlyAttributeValueCollection value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new(value.Select(static item =>
-            new AttributeValue(item.Name, ReadOnlyValueCollection.CreateRange(item.Values))));
+        return new(value);
     }
 }
