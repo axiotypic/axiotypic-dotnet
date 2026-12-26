@@ -176,12 +176,13 @@ public class EmailAddressTests
     }
 
     [Fact]
-    public void Constructor_DoesNotCopyInvalidText()
+    public void Constructors_DoNotCopyInvalidText()
     {
-        var text = new string('a', 1_000_000);
+        var text = " " + new string('a', 1_000_000);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         _ = Assert.Throws<FormatException>(() => new EmailAddress(text.AsSpan()));
+        _ = Assert.Throws<FormatException>(() => new EmailAddress(text));
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.InRange(allocated, 0, text.Length);
