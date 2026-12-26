@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.Intrinsics;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -81,6 +82,8 @@ internal sealed record CountSolution(int Iterations)
 // Generalized Linear Models, https://doi.org/10.2307/2344614.
 internal sealed class CountSolver
 {
+    private const int MinVectorColumns = 8;
+
     private readonly RegressionSpec _spec;
     private readonly CountRow[] _rows;
     private readonly int _n;
@@ -316,32 +319,83 @@ internal sealed class CountSolver
             }
         }
 
-        // Large terms cancel, so carry the rounding error of each product and sum. See Ogita, Rump and Oishi (2005),
-        // Accurate Sum and Dot Product, https://doi.org/10.1137/030601818.
-        var sums = new double[_p];
-        var errors = new double[sums.Length];
-        for (var i = 0; i < _n; i++)
+        MultiplyRows(_design, _rotation, _p);
+    }
+
+    // Replaces each row x by xW. Large terms cancel, so carry the rounding error of each product and sum. See Ogita,
+    // Rump and Oishi (2005), Accurate Sum and Dot Product, https://doi.org/10.1137/030601818.
+    internal static void MultiplyRows(Span<double> rows, ReadOnlySpan<double> rotation, int count)
+    {
+        var sums = new double[count];
+        var errors = new double[count];
+        for (var start = 0; start < rows.Length; start += count)
         {
-            var row = _design.AsSpan(i * _p, _p);
+            var row = rows.Slice(start, count);
             Array.Clear(sums);
             Array.Clear(errors);
-            for (var j = 0; j < _p; j++)
+            for (var j = 0; j < count; j++)
             {
-                var x = row[j];
-                var weights = _rotation.AsSpan(j * _p, sums.Length);
-                for (var m = 0; m < sums.Length; m++)
+                // A row of a design with categories is mostly zeros. W is finite, so they change no sum and no error.
+                if (row[j] != 0)
                 {
-                    var product = x * weights[m];
-                    var sum = sums[m];
-                    var next = sum + product;
-                    var added = next - sum;
-                    errors[m] += Math.FusedMultiplyAdd(x, weights[m], -product) + (sum - (next - added)) + (product - added);
-                    sums[m] = next;
+                    AddProducts(row[j], rotation.Slice(j * count, count), sums, errors);
                 }
             }
 
             TensorPrimitives.Add(sums, errors, row);
         }
+    }
+
+    // Adds x times each weight to its sum, and the rounding errors of the product and the sum to its error.
+    private static void AddProducts(double x, ReadOnlySpan<double> weights, Span<double> sums, Span<double> errors)
+    {
+        var m = 0;
+        // With fewer coefficients, the calls can take longer than the vectors save.
+        if (CompensatedLanes.IsHardwareAccelerated && weights.Length >= MinVectorColumns)
+        {
+            if (Vector512.IsHardwareAccelerated)
+            {
+                m = AddProducts<Vector512<double>, Lanes512>(x, weights, sums, errors, m);
+            }
+
+            m = Vector256.IsHardwareAccelerated
+                ? AddProducts<Vector256<double>, Lanes256>(x, weights, sums, errors, m)
+                : AddProducts<Vector128<double>, Lanes128>(x, weights, sums, errors, m);
+        }
+
+        for (; m < weights.Length; m++)
+        {
+            var product = x * weights[m];
+            var sum = sums[m];
+            var next = sum + product;
+            var added = next - sum;
+            errors[m] += Math.FusedMultiplyAdd(x, weights[m], -product) + (sum - (next - added)) + (product - added);
+            sums[m] = next;
+        }
+    }
+
+    // Takes whole vectors from index m through the steps of the scalar loop, in the same order, so the bits do not depend
+    // on the vector width. Returns the first index that is left.
+    private static int AddProducts<TVector, TLanes>(double x, ReadOnlySpan<double> weights, Span<double> sums,
+        Span<double> errors, int m)
+        where TVector : struct where TLanes : IDoubleLanes<TVector>
+    {
+        var factor = TLanes.Create(x);
+        for (; m <= weights.Length - TLanes.Count; m += TLanes.Count)
+        {
+            var weight = TLanes.Load(weights.Slice(m, TLanes.Count));
+            var sum = TLanes.Load(sums.Slice(m, TLanes.Count));
+            var product = TLanes.Multiply(factor, weight);
+            var next = TLanes.Add(sum, product);
+            var added = TLanes.Subtract(next, sum);
+            var error = TLanes.FusedMultiplyAdd(factor, weight, TLanes.Negate(product));
+            error = TLanes.Add(error, TLanes.Subtract(sum, TLanes.Subtract(next, added)));
+            error = TLanes.Add(error, TLanes.Subtract(product, added));
+            TLanes.Store(TLanes.Add(TLanes.Load(errors.Slice(m, TLanes.Count)), error), errors.Slice(m, TLanes.Count));
+            TLanes.Store(next, sums.Slice(m, TLanes.Count));
+        }
+
+        return m;
     }
 
     private double[] Initial()
