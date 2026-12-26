@@ -10,9 +10,11 @@
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <!-- One test checks that the compiler refuses a count distribution as a prior. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <Content Include="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/energy/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/netmc/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
   </ItemGroup>
