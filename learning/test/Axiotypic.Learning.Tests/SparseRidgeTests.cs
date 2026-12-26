@@ -372,6 +372,33 @@ public sealed class SparseRidgeTests
     }
 
     [Fact]
+    public void AStalledBoundDoesNotHideAFitThatIsGoodEnough()
+    {
+        // The squared features are near 1e20 times the penalty, so rounding decides whether the running bound falls.
+        // Which fits stall depends on the processor, but some of these always do.
+        var random = new Pcg64Dxsm(5);
+        var found = 0;
+        for (var trial = 0; trial < 3000; trial++)
+        {
+            double[] data = [.. Enumerable.Range(0, 5).Select(_ => 1e10 * random.NextDouble())];
+            double[] targets = [.. Enumerable.Range(0, 5).Select(_ => random.NextDouble())];
+            try
+            {
+                var model = Regressors.SparseRidge(1, 1e-8, 101).Fit(Sparse(data, 1), targets,
+                    cancellationToken: Token);
+                Assert.InRange(model.ErrorBound, 0, 1e-8);
+                found += model.Iterations == 100 ? 1 : 0;
+            }
+            catch (InvalidOperationException)
+            {
+                // Rounding keeps the bound above the tolerance.
+            }
+        }
+
+        Assert.NotEqual(0, found);
+    }
+
+    [Fact]
     public void AFailedFitReportsTheBoundOfItsSlopes()
     {
         // In this fit the residual that the iterations update gives a bound near 1e-10 when the slopes give 1e-8.

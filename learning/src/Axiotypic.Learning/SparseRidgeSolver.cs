@@ -159,9 +159,10 @@ internal sealed class SparseRidgeSolver
 
             // Each update of the residual adds rounding error, so this bound can be far too small, or a little too
             // large. Near the tolerance and at the last iteration, compute the residual from the slopes, and accept
-            // a solution only from that. Starting again from it costs iterations, so do that only if this bound is
-            // already within the tolerance.
-            if (bound <= 10 * settings.Tolerance || iterations == settings.MaxIterations)
+            // a solution only from that. Do so now and then too, because the bound can stall when the slopes are good
+            // enough. Starting again from the new residual costs iterations, so do that only if this bound is already
+            // within the tolerance.
+            if (bound <= 10 * settings.Tolerance || iterations % 100 == 0 || iterations == settings.MaxIterations)
             {
                 var actual = Evaluate(targets, slopes, image, scaled) / unit;
                 if (actual <= settings.Tolerance || bound <= settings.Tolerance || iterations == settings.MaxIterations)
