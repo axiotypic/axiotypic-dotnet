@@ -8,6 +8,19 @@ namespace Axiotypic.Tests.Text.Json.Serialization;
 
 public class JsonStringCharNConverterTests
 {
+    [Fact]
+    public void Write_RefusesUnpairedSurrogatesInValuesAndKeys()
+    {
+        var pair = new Char2('a', '\ud800');
+        var triple = new Char3('\udc00', 'b', 'c');
+        var slice = new CharSequence("😀")[..1];
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(pair));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(triple));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(slice));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(new Dictionary<CharSequence, int> { [slice] = 1 }));
+    }
+
     [Theory]
     [InlineData("ab")]
     [InlineData("\0\"")]
