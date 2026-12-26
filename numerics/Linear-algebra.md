@@ -209,8 +209,12 @@ let values = Array.zeroCreate<float> (lower.RowCount * lower.ColumnCount)
 lower.AsReadOnlyTensorSpan().FlattenTo(Span values) // [2, 0, 1, 2]
 ```
 
-`==` and `Equals` compare whether two matrices share storage, not their entries. Two calls of `GetL()` therefore return
-matrices that are not equal.
+`==`, `Equals` and `=` in F# compare whether two matrices share storage, not their entries. Two calls of `GetL()`
+therefore return matrices that are not equal. To compare entries, copy each matrix into an array as above, and use
+`SequenceEqual` in C# or `=` in F#.
+
+Also copy the entries to print or save them. The text of a matrix is only the name of its type, and `JsonSerializer`
+writes only its numbers of rows and columns.
 
 ## Singular value decomposition
 
