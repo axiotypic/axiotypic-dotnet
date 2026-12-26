@@ -34,7 +34,7 @@ public sealed class NutsWarmupTests
     {
         // From q = 0 and p = 1, a single step increases H by (step/sigma)^4 / 8.
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity((-0.5 / (sigma * sigma)) * x * x);
         var start = new LeapfrogIntegrator(model.Compile()).CreateState([0], [1]);
         Assert.Equal(expected, NutsWarmup.FindStepSize(start, TestContext.Current.CancellationToken));
@@ -62,7 +62,7 @@ public sealed class NutsWarmupTests
         // Starting at (0, 4) the energy increases by 2h^4. The search must halve the first step, even
         // though the constant rounds both total energies at h = 1 to the same value.
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(-0.5 * x * x - Math.ScaleB(1, 55));
         var start = new LeapfrogIntegrator(model.Compile()).CreateState([0], [4]);
         Assert.Equal(0.5, NutsWarmup.FindStepSize(start, TestContext.Current.CancellationToken));
@@ -157,7 +157,7 @@ public sealed class NutsWarmupTests
     public void WarmupAndSubsequentTransitionsReplayIncludingTheAutomaticSearch()
     {
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(-0.5 * x * x);
         var start = new LeapfrogIntegrator(model.Compile(), [4]).CreateState([1], [0]);
         var first = new Philox(317);
@@ -184,7 +184,7 @@ public sealed class NutsWarmupTests
         var design = new DesignMatrixBuilder().Intercept().Continuous("x", GaussianExample.X).Build();
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-        model.Observe("y", design, beta, GaussianExample.Y, 1);
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity), beta, 1);
         var integrator = new LeapfrogIntegrator(model.Compile(), [0.25, 1.0 / 3]);
         var start = integrator.CreateState([-3, 5], [0, 0]);
         CheckMoments(start, state =>
@@ -204,7 +204,7 @@ public sealed class NutsWarmupTests
     public void WarmedChainsRecoverTheTransformedBetaMoments()
     {
         var model = new Model();
-        var x = model.Parameter("logit");
+        var x = model.FreeParameter("logit");
         model.AddLogDensity((2 * Functions.LogLogistic(x)) + (3 * Functions.Log1mLogistic(x)));
         var start = new LeapfrogIntegrator(model.Compile()).CreateState([-4], [0]);
         CheckMoments(start, state =>

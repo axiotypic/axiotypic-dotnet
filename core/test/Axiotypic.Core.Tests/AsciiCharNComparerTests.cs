@@ -113,11 +113,13 @@ public class AsciiStringComparerTests
     [InlineData(511)]
     [InlineData(512)]
     [InlineData(513)]
-    public void IgnoreCase_HashCodesAgreeAcrossTheStackLimit(int length)
+    [InlineData(1024)]
+    [InlineData(4099)]
+    public void IgnoreCase_HashesEveryChunkAsUppercase(int length)
     {
-        var lower = (AsciiString)new string('a', length);
+        var lower = (AsciiString)(new string('a', length - 1) + "z");
 
-        Assert.Equal(AsciiStringComparer.IgnoreCase.GetHashCode(lower), AsciiStringComparer.IgnoreCase.GetHashCode(lower.ToUpper()));
+        Assert.Equal(lower.ToUpper().GetHashCode(), AsciiStringComparer.IgnoreCase.GetHashCode(lower));
     }
 
     [Fact]

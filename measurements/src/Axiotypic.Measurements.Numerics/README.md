@@ -65,8 +65,9 @@ resolve case, target and attempt identity in the application.
 
 For existing arrays call `MeasuredColumn.Project(definition, values, present, name, policy)`.
 Both arrays must have equal length. A false validity bit means the slot is ignored.
-A batch can also take a `selection` array. Selection occurs before the missing policy,
-so the exclusion report distinguishes unselected rows from omitted missing results.
+When you pass a batch or another `IMeasuredValues<T>` source to `Project`, you can also supply
+one `selection` bit per source row. The method skips unselected rows before applying the missing
+policy. The exclusion report distinguishes unselected rows from omitted missing results.
 
 | Policy | Result for a selected missing row |
 | --- | --- |
@@ -75,10 +76,14 @@ so the exclusion report distinguishes unselected rows from omitted missing resul
 | `Preserve` | Sets the separate `Present` bit to false. Fails if the default placeholder is outside the domain. |
 
 A valid zero can have the same stored representation as a placeholder. Apply the validity
-mask before passing values to raw Numerics kernels. On the projection itself, `CategoryCounts()`
-skips missing rows and `TryQuantile` returns false for an empty column or a retained missing
-result. Quantiles select observed ranks without interpolation and require an ordered scale.
-The adapter uses an explicit mask and declines NA-aware element types and NaN codes.
+mask before using the value series on its own. On the projection, `CategoryCounts()` skips
+missing rows and returns counts in declaration order, including zeros for unused categories.
+The adapter rejects element types with a built-in NA value and category codes that are NaN.
+
+`TryQuantile` requires an ordered numeric or categorical definition. It returns false for an empty
+column or any retained missing row. It selects an observed value without interpolation. For
+example, the median of four values is the second in order. With `ProjectDouble`, it ranks the
+rounded values.
 
 ## Combine variables
 

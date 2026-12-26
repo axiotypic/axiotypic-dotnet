@@ -45,7 +45,8 @@ public class DateTime64NumberTests
     {
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new DateTime64(milliseconds));
         Assert.Equal("millisecondsSinceUnixEpoch", exception.ParamName);
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => DateTime64.FromUnixTimeMilliseconds(milliseconds));
+        var factoryException = Assert.Throws<ArgumentOutOfRangeException>(() => DateTime64.FromUnixTimeMilliseconds(milliseconds));
+        Assert.Equal("milliseconds", factoryException.ParamName);
     }
 
     [Fact]
@@ -66,6 +67,7 @@ public class DateTime64NumberTests
         var value = new DateTime64(Sample + (5 * 3600 * 1000) + 123);
 
         Assert.Equal(new DateTime(2021, 5, 1), value.Date);
+        Assert.Equal(DateTimeKind.Unspecified, value.Date.Kind);
         Assert.Equal(new DateTime(2021, 5, 1, 5, 0, 0, 123, DateTimeKind.Utc), value.UtcDateTime);
         Assert.Equal(DateTimeKind.Utc, value.UtcDateTime.Kind);
         Assert.Equal(TimeSpan.Zero, value.ToDateTimeOffset().Offset);
@@ -102,8 +104,9 @@ public class DateTime64NumberTests
         Assert.Equal(Sample, DateTime64.FromUnixTimeSeconds(Sample / 1000).TotalMilliseconds);
         Assert.Equal(-5000L, DateTime64.FromUnixTimeSeconds(-5).TotalMilliseconds);
         _ = Assert.Throws<OverflowException>(() => DateTime64.FromUnixTimeSeconds(long.MaxValue));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(
             () => DateTime64.FromUnixTimeSeconds((MaxMilliseconds / 1000) + 1));
+        Assert.Equal("seconds", exception.ParamName);
     }
 
     [Fact]
@@ -223,6 +226,27 @@ public class DateTime64NumberTests
         _ = Assert.Throws<OverflowException>(() => NaScalarsMath.ShiftRightUnsigned(new DateTime64(-1), 1));
     }
 
+    [Theory]
+    [InlineData(-3L, 1, -2L)]
+    [InlineData(-1L, 16, -1L)]
+    [InlineData(16L, 2, 4L)]
+    public void Rotate_ChecksTheRangeOnlyAfterCombiningBothShifts(long milliseconds, int bits, long expected)
+    {
+        var value = new DateTime64(milliseconds);
+
+        Assert.Equal(expected, NaScalarsMath.RotateRight(value, bits).TotalMilliseconds);
+        Assert.Equal(expected, NaScalarsMath.RotateLeft(value, 64 - bits).TotalMilliseconds);
+    }
+
+    [Fact]
+    public void Rotate_WithAResultOutsideTheSupportedRange_ThrowsOverflowException()
+    {
+        var value = new DateTime64(1);
+
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.RotateRight(value, 1));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.RotateLeft(value, 63));
+    }
+
     [Fact]
     public void DivisionAndRemainder_ByZero_ThrowDivideByZeroException()
     {
@@ -325,7 +349,7 @@ public class DateTime64NumberTests
         var value = new DateTime64(5);
 
         Assert.Equal(1, value.CompareTo(null));
-        _ = Assert.Throws<ArgumentException>(() => value.CompareTo(5L));
+        _ = Assert.Throws<ArgumentException>("obj", () => value.CompareTo(5L));
         _ = Assert.Throws<ArgumentException>(() => value.CompareTo((object)DateTimeOffset.UnixEpoch));
         Assert.False(value.Equals((object)5L));
         Assert.False(value.Equals((object?)null));

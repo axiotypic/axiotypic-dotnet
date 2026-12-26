@@ -65,6 +65,34 @@ public class CatalogEncodingTests
     }
 
     [Fact]
+    public void ASeekableDocumentOverTheByteLimitIsRejectedBeforeReading()
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("prefix" + Empty));
+        stream.Position = 6;
+        var error = Assert.Throws<JsonException>(() =>
+            CatalogJson.Read(stream, new CatalogJsonLimits(Empty.Length - 1, 4, 0, 0)));
+        Assert.Equal("$", error.Path);
+        Assert.Equal(6, stream.Position);
+        Assert.Empty(CatalogJson.Read(stream, new CatalogJsonLimits(Empty.Length, 4, 0, 0)).Definitions);
+    }
+
+    [Fact]
+    public void ShortReadsWithoutALengthStillEnforceTheByteLimit()
+    {
+        using var exact = new ShortStream();
+        Assert.Empty(CatalogJson.Read(exact, new CatalogJsonLimits(Empty.Length, 4, 0, 0)).Definitions);
+        using var longer = new ShortStream();
+        Assert.Throws<JsonException>(() => CatalogJson.Read(longer, new CatalogJsonLimits(Empty.Length - 1, 4, 0, 0)));
+    }
+
+    private sealed class ShortStream() : MemoryStream(Encoding.UTF8.GetBytes(Empty))
+    {
+        public override bool CanSeek => false;
+        public override long Length => throw new NotSupportedException();
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 3)]);
+    }
+
+    [Fact]
     public void InvalidUnicodeFailsBeforeOutputEvenInTheLastDefinition()
     {
         var first = Variable.Numeric(new DefinitionId("first", 1), MeasurementScale.Ordinal, new NumericDomain<int>(1, 5));

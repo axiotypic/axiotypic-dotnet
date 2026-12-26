@@ -71,6 +71,36 @@ public class JsonStringAsciiCharNConverterTests
         });
     }
 
+    [Fact]
+    public void Converter_RejectsInvalidUtf8EvenWhenTheParserAcceptsAnyByte()
+    {
+        var options = new JsonSerializerOptions { Converters = { new RawByteConverter() } };
+        byte[] json = [(byte)'"', 0xff, (byte)'"'];
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<byte>(json, options));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(byte.MaxValue, options));
+        Assert.Equal((byte)'A', JsonSerializer.Deserialize<byte>("\"A\"", options));
+        Assert.Equal("\"A\"", JsonSerializer.Serialize((byte)'A', options));
+    }
+
+    private sealed class RawByteConverter : ByteWritingJsonConverter<byte>
+    {
+        protected override int GetMaxByteCountToWrite(byte value) => 1;
+
+        protected override bool TryParse(ReadOnlySpan<byte> data, out byte value)
+        {
+            value = data.Length == 1 ? data[0] : default;
+            return data.Length == 1;
+        }
+
+        protected override bool TryFormat(byte value, Span<byte> data, out int bytesWritten)
+        {
+            data[0] = value;
+            bytesWritten = 1;
+            return true;
+        }
+    }
+
     private sealed class Segment : ReadOnlySequenceSegment<byte>
     {
         public Segment(string text) : this(System.Text.Encoding.UTF8.GetBytes(text)) { }

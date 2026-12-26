@@ -84,7 +84,10 @@ public class CharSequenceTests
         Assert.Equal(expected == 0, left.Equals((object)right));
         Assert.Equal(expected == 0, left.Equals(y, StringComparison.Ordinal));
         Assert.Equal(expected == 0, ((IEquatable<ReadOnlyMemory<char>>)left).Equals(y.AsMemory()));
-        Assert.Equal(expected == 0, left.GetHashCode() == right.GetHashCode());
+        if (expected == 0)
+        {
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
     }
 
     [Fact]

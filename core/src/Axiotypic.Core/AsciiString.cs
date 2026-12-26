@@ -58,7 +58,7 @@ public readonly struct AsciiString
     public AsciiChar this[int i] => _value.Span[i];
 
     /// <summary>
-    /// Returns a sub-section of the current sequence as a new <see cref="AsciiString"/>.
+    /// Returns a slice that shares the original storage.
     /// </summary>
     public AsciiString Slice(int start, int length)
     {
@@ -76,7 +76,7 @@ public readonly struct AsciiString
     public int Length => _value.Length;
 
     /// <summary>
-    /// Returns the underlying <see cref="ReadOnlyMemory{T}"/> of <see cref="AsciiChar"/> values.
+    /// Returns a read-only view of the ASCII characters. The caller must leave the shared storage unchanged.
     /// </summary>
     public ReadOnlyMemory<AsciiChar> AsMemory()
     {
@@ -407,11 +407,10 @@ public readonly struct AsciiString
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        // string.Create does not call TryFormat for an empty value, so check the format here.
-        _ = ParseFormat(format);
-
-        return string.Create(_value.Length, (Value: this, format, formatProvider),
-            (buffer, state) => state.Value.TryFormat(buffer, out _, state.format, state.formatProvider));
+        // string.Create skips the callback for an empty value, so validate the format here.
+        var casing = AsciiChar.ParseFormat(format);
+        return string.Create(_value.Length, (Value: this, casing),
+            static (buffer, state) => state.Value.TryFormat(buffer, out _, state.casing));
     }
 
     /// <summary>Returns the string representation with all letters lowercased.</summary>
@@ -438,8 +437,11 @@ public readonly struct AsciiString
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        var casing = ParseFormat(format);
+        return TryFormat(destination, out charsWritten, AsciiChar.ParseFormat(format));
+    }
 
+    private bool TryFormat(Span<char> destination, out int charsWritten, char casing)
+    {
         if (_value.Length > destination.Length)
         {
             charsWritten = 0;
@@ -468,7 +470,7 @@ public readonly struct AsciiString
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        var casing = ParseFormat(format);
+        var casing = AsciiChar.ParseFormat(format);
 
         if (_value.Length > utf8Destination.Length)
         {
@@ -487,17 +489,6 @@ public readonly struct AsciiString
                 bytesWritten = _value.Length;
                 return true;
         }
-    }
-
-    private static char ParseFormat(ReadOnlySpan<char> format)
-    {
-        return format switch
-        {
-            "" => default,
-            "L" or "l" => 'L',
-            "U" or "u" => 'U',
-            _ => ThrowHelper.ThrowFormatException<char>("Expected an empty format, L, l, U or u.")
-        };
     }
 
     /// <inheritdoc/>
@@ -611,19 +602,19 @@ public readonly struct AsciiString
     /// <summary>Determines whether the sequence contains the specified subsequence.</summary>
     public bool Contains(AsciiString value)
     {
-        return Contains(value._value.Span);
+        return Contains(value.AsBytes());
     }
 
     /// <summary>Determines whether the sequence contains the specified subsequence.</summary>
     public bool Contains(ReadOnlySpan<AsciiChar> value)
     {
-        return _value.Span.IndexOf(value) >= 0;
+        return Contains(ValuesMarshal.AsBytes(value));
     }
 
     /// <summary>Determines whether the sequence contains the specified subsequence of ASCII bytes.</summary>
     public bool Contains(ReadOnlySpan<byte> value)
     {
-        return Contains(ValuesMarshal.AsAsciiChars(value));
+        return AsBytes().IndexOf(value) >= 0;
     }
 
     /// <summary>Determines whether two <see cref="AsciiString"/> values are equal.</summary>

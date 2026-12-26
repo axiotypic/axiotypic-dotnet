@@ -259,7 +259,7 @@ public sealed class ApproximateGaussianProcessTests
     public void AnInvalidDeclarationLeavesTheModelUnchanged()
     {
         var model = new Model();
-        var other = new Model().Parameter("other");
+        var other = new Model().FreeParameter("other");
         Assert.Throws<ArgumentException>("inputs", () => model.ApproximateGaussianProcess("trend", ReadOnlySpan<double>.Empty, Basis(), 1, 1));
         Assert.Throws<ArgumentNullException>("basis", () => model.ApproximateGaussianProcess("trend", [0.0], null!, 1, 1));
         Assert.Throws<ArgumentException>("lengthScale", () => model.ApproximateGaussianProcess("trend", [0.0], Basis(), other, 1));
@@ -285,8 +285,8 @@ public sealed class ApproximateGaussianProcessTests
     public void AParameterOutOfRangeRejectsThePosition(double logLengthScale, double logVariance)
     {
         var model = new Model();
-        var length = Functions.Exp(model.Parameter("length"));
-        var variance = Functions.Exp(model.Parameter("variance"));
+        var length = Functions.Exp(model.FreeParameter("length"));
+        var variance = Functions.Exp(model.FreeParameter("variance"));
         var curve = model.ApproximateGaussianProcess("trend", [0.0], Basis(), length, variance);
         var graph = Finish(model, curve);
         var gradient = new double[graph.CoordinateCount];
@@ -334,8 +334,8 @@ public sealed class ApproximateGaussianProcessTests
         static CompiledModel Declare(double observed)
         {
             var model = new Model();
-            var length = Functions.Exp(model.Parameter("length"));
-            var variance = Functions.Exp(model.Parameter("variance"));
+            var length = Functions.Exp(model.FreeParameter("length"));
+            var variance = Functions.Exp(model.FreeParameter("variance"));
             var curve = model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 1, 1), length, variance);
             model.Observe("y", new Normal(curve.Values, 1), [observed]);
             return model.Compile();

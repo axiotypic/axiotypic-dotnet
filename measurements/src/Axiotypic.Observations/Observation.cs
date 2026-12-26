@@ -44,7 +44,8 @@ public static class Observation
     /// <summary>Converts a quantity exactly to the storage unit before checking the stored amount.</summary>
     /// <exception cref="ArgumentException">The definition has no storage unit or the quantity kinds differ.</exception>
     /// <exception cref="NotSupportedException">The conversion is unsupported.</exception>
-    /// <exception cref="ArithmeticException">The conversion requires rounding or exceeds the decimal range.</exception>
+    /// <exception cref="ArithmeticException">The conversion requires rounding.</exception>
+    /// <exception cref="OverflowException">The converted amount exceeds the decimal range.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The converted amount is outside the domain.</exception>
     public static Observation<decimal> RecordQuantity(VariableDefinition<decimal> definition,
         ObservationContext context, DecimalQuantity input)

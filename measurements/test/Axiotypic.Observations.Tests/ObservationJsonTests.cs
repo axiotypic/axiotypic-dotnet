@@ -172,6 +172,79 @@ public class ObservationJsonTests
     }
 
     [Fact]
+    public void AFailedWriteIsNotRetriedWhenTheWriterIsDisposed()
+    {
+        var row = Observation.RecordStored(Practice, new ObservationContext("case"), 1m);
+        var batch = ObservationBatch.Create(Practice, Enumerable.Repeat(row, 4_000));
+        using var stream = new FailingStream();
+        var error = Assert.Throws<IOException>(() => ObservationJson.WriteBatch(stream, batch));
+        Assert.Same(stream.FirstFailure, error);
+        Assert.Equal(1, stream.Attempts);
+    }
+
+    private sealed class FailingStream : MemoryStream
+    {
+        public int Attempts { get; private set; }
+        public IOException FirstFailure { get; } = new("First failure.");
+
+        public override void Flush() => throw (++Attempts == 1 ? FirstFailure : new IOException("Retried."));
+    }
+
+    [Fact]
+    public void EmptyBatchesReachTheStreamInPartsAndRoundTrip()
+    {
+        const int Count = 4_000;
+        var empty = ObservationBatch.Create(Practice);
+        var dataset = ObservationDataset.Create(Catalog, [.. Enumerable.Repeat(empty, Count)]);
+        using var stream = new PartStream();
+        ObservationJson.WriteDataset(stream, dataset);
+        Assert.True(stream.Length > 200_000);
+        Assert.InRange(stream.LongestPart, 1, 100_000);
+
+        stream.Position = 0;
+        var restored = ObservationJson.ReadDataset(stream, new ObservationDatasetLimits(1_000_000, 12, 1, 0, Count, 0));
+        Assert.Equal(Count, restored.Batches.Count);
+        Assert.All(restored.Batches, batch => Assert.Equal(0, batch.Count));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LargeCodebooksAndDefinitionListsReachTheStreamInParts(bool codebook)
+    {
+        const int Count = 4_000;
+        var range = Enumerable.Range(1, Count);
+        var catalog = codebook
+            ? VariableCatalog.Create(Variable.Categorical(Id, MeasurementScale.Ordinal,
+                range.Select(i => new Category<int>($"key-{i}", i, "Label")).ToArray()))
+            : VariableCatalog.Create([.. range.Select(i => Variable.Numeric(new DefinitionId("rating", i),
+                MeasurementScale.Ordinal, new NumericDomain<int>(0, 5)))]);
+
+        using var stream = new PartStream();
+        CatalogJson.Write(stream, catalog);
+        Assert.True(stream.Length > 150_000);
+        Assert.InRange(stream.LongestPart, 1, 100_000);
+        stream.Position = 0;
+        var copy = CatalogJson.Read(stream, new CatalogJsonLimits(1_000_000, 12, Count, Count));
+        Assert.Equal(catalog.Definitions.Count, copy.Definitions.Count);
+        Assert.True(DefinitionCompatibility.Compare(catalog.Definitions[0], copy.Definitions[0]).HasSameRepresentation);
+
+        using var external = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(external))
+        {
+            CatalogJson.WriteDefinitions(writer, catalog);
+            Assert.Equal(0, external.Length);
+        }
+
+        using var embedded = new PartStream();
+        ObservationJson.WriteDataset(embedded, ObservationDataset.Create(catalog));
+        Assert.InRange(embedded.LongestPart, 1, 100_000);
+        embedded.Position = 0;
+        var restored = ObservationJson.ReadDataset(embedded, new ObservationDatasetLimits(1_000_000, 12, Count, Count, 0, 0));
+        Assert.Equal(catalog.Definitions.Count, restored.Catalog.Definitions.Count);
+    }
+
+    [Fact]
     public void ALongBatchReachesTheStreamInPartsAndRoundTrips()
     {
         var rows = Enumerable.Range(0, 10_000).Select(i =>

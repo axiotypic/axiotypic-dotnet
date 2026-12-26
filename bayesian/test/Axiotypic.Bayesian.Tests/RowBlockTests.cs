@@ -53,7 +53,7 @@ public sealed class RowBlockTests
         var groups = Indices(random, Rows, count);
         Compare(random, Rows, model =>
         {
-            var effect = model.Parameter("effect", new Dimension("group", count));
+            var effect = model.FreeParameter("effect", new Dimension("group", count));
             return [Sum(LogLogistic(Gather(effect, groups) * data)), Sum(-0.5 * (effect * effect))];
         });
     }
@@ -89,7 +89,7 @@ public sealed class RowBlockTests
         Compare(random, Rows, model =>
         {
             var a = model.Parameter("a", new Normal(0, 1));
-            var row = model.Parameter("row", new Dimension("row", Rows));
+            var row = model.FreeParameter("row", new Dimension("row", Rows));
             var positive = Exp(row * data);
             var terms = operation switch
             {
@@ -130,7 +130,7 @@ public sealed class RowBlockTests
         Compare(random, Rows, model =>
         {
             var a = model.Parameter("a", new Normal(0, 1));
-            var row = model.Parameter("row", new Dimension("row", Rows));
+            var row = model.FreeParameter("row", new Dimension("row", Rows));
             var fitted = model.UpdateInput(Rows, null);
             var shared = Logistic((a * row) + data);
             var twice = Sum(shared * data);
@@ -164,7 +164,7 @@ public sealed class RowBlockTests
                 // Replay the same choices for each of the two graphs.
                 var choices = new Philox(seed, 1);
                 var pair = model.Parameter("pair", new Normal(0, 1), new Dimension("pair", 2));
-                var row = model.Parameter("row", new Dimension("row", Rows));
+                var row = model.FreeParameter("row", new Dimension("row", Rows));
                 var vectors = new List<Expr> { data, row };
                 var scalars = new List<Expr> { 0.5, model.Parameter("a", new Normal(0, 1)) };
                 for (var i = 0; i < 14; i++)
@@ -206,9 +206,9 @@ public sealed class RowBlockTests
         var groups = Indices(random, Rows, count);
         Compare(random, Rows, model =>
         {
-            var scalar = model.Parameter("scalar");
-            var row = model.Parameter("row", new Dimension("row", Rows));
-            var effect = model.Parameter("effect", new Dimension("group", count));
+            var scalar = model.FreeParameter("scalar");
+            var row = model.FreeParameter("row", new Dimension("row", Rows));
+            var effect = model.FreeParameter("effect", new Dimension("group", count));
             return [Sum(LogLogistic(scalar + row + Gather(effect, groups))), Cancel(scalar), Cancel(row), Cancel(effect)];
         });
 
@@ -220,7 +220,7 @@ public sealed class RowBlockTests
     {
         const int Groups = 100_000;
         var model = new Model();
-        var effect = model.Parameter("effect", new Dimension("group", Groups));
+        var effect = model.FreeParameter("effect", new Dimension("group", Groups));
         model.AddLogDensity(Sum(Gather(effect, Indices(new Philox(1), 4096, Groups))));
         // The groups and the sum have a value and a derivative. The rest is one block of the 4,096 rows.
         Assert.Equal((2 * (Groups + 1)) + (2 * 1024), model.Compile().WorkspaceLength);
@@ -232,7 +232,7 @@ public sealed class RowBlockTests
     public void OnlyALongFactorUsesBlocks(int rows, bool blocks)
     {
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(Sum(x * Expr.Constant(Uniform(new Philox(1), rows))));
         // The whole graph holds the parameter, the data, the product and the sum, each with a derivative.
         var whole = 2 * (1 + rows + rows + 1);
@@ -245,7 +245,7 @@ public sealed class RowBlockTests
     {
         const int Rows = 5000;
         var model = new Model();
-        var row = model.Parameter("row", new Dimension("row", Rows));
+        var row = model.FreeParameter("row", new Dimension("row", Rows));
         model.AddLogDensity(Sum(new Expr((Operation)int.MaxValue, Rows, row)));
         // The whole graph holds the parameter, the operation and the sum, each with a derivative.
         Assert.Equal(2 * (Rows + Rows + 1), model.Compile().WorkspaceLength);
@@ -326,7 +326,7 @@ public sealed class RowBlockTests
         bool finiteDensity)
     {
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         // The last term is costly enough for several workers.
         model.AddLogDensity(Sum(terms(x) + LogGamma(Exp(x))));
         var target = model.Compile();

@@ -14,22 +14,24 @@ namespace Axiotypic.Measurements.Numerics;
 /// </remarks>
 internal static class OrderStatistic
 {
-    /// <summary>Returns the value at <paramref name="index"/> of the sorted values, which stay in their order.</summary>
+    /// <summary>Returns the value at <paramref name="index"/> in sorted order without changing the input.</summary>
     /// <remarks>No value may be NaN. A projection rejects it.</remarks>
     public static T Find<T>(ReadOnlySpan<T> values, int index)
     {
-        if (!HasZerosOfBothSigns(values))
+        var copy = values.ToArray();
+        if (!HasZerosOfBothSigns(values) && TryPlace(copy, index))
         {
-            var copy = values.ToArray();
-            if (TryPlace(copy, index) && !HasDecimalTwin(values, copy[index]))
+            if (!HasDecimalTwin(values, copy[index]))
             {
                 return copy[index];
             }
+
+            // Selection rearranged the values. Restore their order so sorting breaks ties as it would on the input.
+            values.CopyTo(copy);
         }
 
-        var sorted = values.ToArray();
-        Array.Sort(sorted);
-        return sorted[index];
+        Array.Sort(copy);
+        return copy[index];
     }
 
     // The numeric types that a series can hold. Selection needs a constraint that a column's type does not have.

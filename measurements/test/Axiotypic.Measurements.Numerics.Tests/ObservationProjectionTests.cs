@@ -82,6 +82,28 @@ public class ObservationProjectionTests
     }
 
     [Fact]
+    public void ProjectionErrorsNameTheSuppliedValuesMaskOrSource()
+    {
+        var count = Count("answer");
+        Assert.Throws<ProjectionException>("values", () => MeasuredColumn.Bind(count, [-1], "x"));
+        Assert.Throws<ProjectionException>("values", () =>
+            MeasuredColumn.Project(count, [-1], [true], "x", MissingPolicy.Omit));
+        Assert.Throws<ProjectionException>("present", () =>
+            MeasuredColumn.Project(count, [1], [false], "x", MissingPolicy.Reject));
+        Assert.Throws<ProjectionException>("source", () =>
+            MeasuredColumn.Project(Answers("answer", 1, null), "x", MissingPolicy.Reject));
+    }
+
+    [Fact]
+    public void ARepeatedNameDoesNotEnterTheErrorMessage()
+    {
+        const string Name = "answer\nprivate";
+        var column = MeasuredColumn.Bind(Count("answer"), [1], Name);
+        var error = Assert.Throws<ArgumentException>("columns", () => MeasuredFrame.Create(column, column));
+        Assert.DoesNotContain(Name, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FrameChecksSourceLengthsAndValidityColumnNames()
     {
         var shortColumn = MeasuredColumn.Bind(Count("first"), [1, 2], "amount");

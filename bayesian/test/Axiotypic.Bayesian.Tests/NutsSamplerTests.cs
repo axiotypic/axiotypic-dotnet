@@ -146,7 +146,7 @@ public sealed class NutsSamplerTests
         // The density x exp(-x^2 / 2) exists only for positive x, so about half of the random points fail as well.
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(Functions.Log(x) - 0.5 * x * x);
         var target = model.Compile();
         Assert.Equal(double.NegativeInfinity, target.Evaluate([0], new double[1]));
@@ -169,7 +169,7 @@ public sealed class NutsSamplerTests
     {
         var token = TestContext.Current.CancellationToken;
         var density = new Model();
-        var x = density.Parameter("x");
+        var x = density.FreeParameter("x");
         density.AddLogDensity(Functions.Log(-1 - x * x));
         var error = Assert.Throws<ArgumentException>(() =>
             NutsSampler.Sample(density.Compile(), new NutsOptions(66), cancellationToken: token));
@@ -178,7 +178,7 @@ public sealed class NutsSamplerTests
 
         // The quotient is near 1e200. Its derivative divides that by a number near 1e-300 and overflows.
         var gradient = new Model();
-        x = gradient.Parameter("x");
+        x = gradient.FreeParameter("x");
         gradient.AddLogDensity(1e-100 / (1e-300 * (1 + x * x)));
         error = Assert.Throws<ArgumentException>(() =>
             NutsSampler.Sample(gradient.Compile(), new NutsOptions(66), cancellationToken: token));
@@ -389,8 +389,8 @@ public sealed class NutsSamplerTests
     private static CompiledModel Target()
     {
         var model = new Model();
-        var x = model.Parameter("x");
-        var y = model.Parameter("y");
+        var x = model.FreeParameter("x");
+        var y = model.FreeParameter("y");
         model.AddLogDensity(-0.5 * (25 * x * x + (1.0 / 9) * y * y));
         return model.Compile();
     }
