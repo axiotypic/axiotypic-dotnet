@@ -140,6 +140,25 @@ public sealed class Expr
     public static Expr operator *(Expr left, Expr right) => Binary(Operation.Multiply, left, right);
     /// <summary>Divides the left operand by the right.</summary>
     public static Expr operator /(Expr left, Expr right) => Binary(Operation.Divide, left, right);
+    // F# does not convert a number for an operator, so each operator also takes one.
+
+    /// <summary>Adds an expression and a finite number.</summary>
+    public static Expr operator +(Expr left, double right) => left + Constant(right);
+    /// <summary>Adds a finite number and an expression.</summary>
+    public static Expr operator +(double left, Expr right) => Constant(left) + right;
+    /// <summary>Subtracts a finite number from an expression.</summary>
+    public static Expr operator -(Expr left, double right) => left - Constant(right);
+    /// <summary>Subtracts an expression from a finite number.</summary>
+    public static Expr operator -(double left, Expr right) => Constant(left) - right;
+    /// <summary>Multiplies an expression by a finite number.</summary>
+    public static Expr operator *(Expr left, double right) => left * Constant(right);
+    /// <summary>Multiplies a finite number by an expression.</summary>
+    public static Expr operator *(double left, Expr right) => Constant(left) * right;
+    /// <summary>Divides an expression by a finite number.</summary>
+    public static Expr operator /(Expr left, double right) => left / Constant(right);
+    /// <summary>Divides a finite number by an expression.</summary>
+    public static Expr operator /(double left, Expr right) => Constant(left) / right;
+
     /// <summary>Negates every value.</summary>
     public static Expr operator -(Expr value) => Unary(Operation.Negate, value);
 

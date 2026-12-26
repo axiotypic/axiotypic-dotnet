@@ -120,8 +120,8 @@ public sealed class PositiveAndUnitPriorTests
 
         // The same densities without the change of variables, on the same coordinates.
         var wrong = new Model();
-        var logit = wrong.Parameter("u");
-        var log = wrong.Parameter("v");
+        var logit = wrong.FreeParameter("u");
+        var log = wrong.FreeParameter("v");
         wrong.AddLogDensity((1.0 * Functions.LogLogistic(logit)) + (2.0 * Functions.Log1mLogistic(logit)));
         wrong.AddLogDensity(Functions.Sum(new Normal(0.4, 0.6).LogTerms(log)) - log);
         wrong.Deterministic("x", Functions.Logistic(logit));
@@ -315,7 +315,7 @@ public sealed class PositiveAndUnitPriorTests
         }
 
         var custom = new Model();
-        custom.AddLogDensity(Functions.LogGamma(custom.Parameter("z")));
+        custom.AddLogDensity(Functions.LogGamma(custom.FreeParameter("z")));
         Assert.Equal(double.NegativeInfinity, custom.Compile().Evaluate([-0.5], new double[1]));
     }
 

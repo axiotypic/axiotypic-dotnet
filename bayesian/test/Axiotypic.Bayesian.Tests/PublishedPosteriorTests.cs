@@ -131,7 +131,7 @@ public sealed class PublishedPosteriorTests
 
         // A half-Cauchy prior without its constant. The first term is the change of variables from tau to its
         // logarithm.
-        var logTau = model.Parameter("log_tau");
+        var logTau = model.FreeParameter("log_tau");
         var tau = model.Deterministic("tau", Functions.Exp(logTau));
         var ratio = tau / tauScale;
         model.AddLogDensity(logTau - Functions.Log(1 + (ratio * ratio)));
@@ -159,8 +159,8 @@ public sealed class PublishedPosteriorTests
         var model = new Model();
 
         // The coefficients have flat priors.
-        var beta = model.Parameter("beta", new Dimension("coefficient", 2));
-        var logSigma = model.Parameter("log_sigma");
+        var beta = model.FreeParameter("beta", new Dimension("coefficient", 2));
+        var logSigma = model.FreeParameter("log_sigma");
         var sigma = model.Deterministic("sigma", Functions.Exp(logSigma));
         var ratio = sigma / 2.5;
         model.AddLogDensity(logSigma - Functions.Log(1 + (ratio * ratio)));
@@ -186,8 +186,8 @@ public sealed class PublishedPosteriorTests
     {
         var y = Expr.Constant(Doubles(data.GetProperty(response)));
         var model = new Model();
-        var alpha = model.Parameter("alpha");
-        var beta = model.Parameter("beta");
+        var alpha = model.FreeParameter("alpha");
+        var beta = model.FreeParameter("beta");
         var eta = alpha + (beta * (Expr.Constant(Doubles(data.GetProperty(predictor))) / unit));
         model.AddLogDensity(Functions.Sum((y * Functions.LogLogistic(eta)) + ((1 - y) * Functions.Log1mLogistic(eta))));
         return model;

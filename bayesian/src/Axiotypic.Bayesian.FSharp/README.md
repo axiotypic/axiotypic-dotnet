@@ -93,7 +93,7 @@ let passes (counts: BinomialResponse) =
     bayes {
         let! rate = parameter "rate" (Beta(2., 2.))
         let! size = parameter "size" (LogNormal(1., 1.))
-        do! observeBetaBinomial "passes" (BetaBinomial(rate * size, (Expr.FromDouble 1. - rate) * size)) counts
+        do! observeBetaBinomial "passes" (BetaBinomial(rate * size, (1. - rate) * size)) counts
     }
 ```
 

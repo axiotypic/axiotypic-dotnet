@@ -144,6 +144,86 @@ public sealed class GroupEffectTests
         Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [u]));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GroupEffectsAndYourOwnDeviationsBothEnterThePredictor(bool counts)
+    {
+        var groups = Groups();
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var population = counts
+            ? new RegressionSpec(design, Response.Binomial([1, 2, 3], 5), Link.Logit, Offset.Fixed([0.5, 0, -0.25]))
+            : new RegressionSpec(design, Response.Gaussian([0d, 1, 2]), Link.Identity, Offset.Fixed([0.5, 0, -0.25]));
+        var spec = population.WithVarying(groups, design);
+        Expr? sd = counts ? null : 1;
+        int[] trials = counts ? [5, 5, 5] : [];
+        var together = Build(true);
+        var byHand = Build(false);
+        double[] point = [.. Enumerable.Range(0, together.CoordinateCount).Select(i => 0.3 * Math.Sin(i + 1))];
+        var gradient = new double[point.Length];
+        var expected = new double[point.Length];
+        Assert.Equal(byHand.Evaluate(point, expected), together.Evaluate(point, gradient), 12);
+        for (var i = 0; i < point.Length; i++)
+        {
+            Assert.Equal(expected[i], gradient[i], 12);
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        var means = together.Predict(together.SamplePrior(10, 3, token), token);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(means["y"].Draws(i), means["next"].Draws(i));
+        }
+
+        CompiledModel Build(bool one)
+        {
+            var model = new Model();
+            var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+            var shift = model.Parameter("shift", new Normal(0, 1), new Dimension("row", 3));
+            var u = model.GroupEffects("school", spec.Varying[0],
+                GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
+            if (one)
+            {
+                // A list works as well as a collection expression.
+                List<GroupEffect> effects = [u];
+                model.Observe("y", spec, beta, sd, additionalPredictor: shift, varying: effects);
+                model.Outcome("next", spec, design, beta, spec.Offset, trials, sd, additionalPredictor: shift, varying: effects);
+            }
+            else
+            {
+                model.Observe("y", population, beta, sd, additionalPredictor: u.Contribution + shift);
+            }
+
+            return model.Compile();
+        }
+    }
+
+    [Fact]
+    public void GroupEffectsMustMatchTheBlocksOfTheSpecification()
+    {
+        var groups = Groups();
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var population = new RegressionSpec(design, Response.Gaussian([0d, 1, 2]), Link.Identity);
+        var spec = population.WithVarying(groups, new DesignMatrixBuilder(3).Intercept().Build());
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var u = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+        var tooLong = Expr.Constant([1, 2, 3, 4]);
+
+        // The specification has a block, so its effects are not optional.
+        Assert.Throws<InvalidOperationException>(() => model.Observe("y", spec, beta, 1));
+        Assert.Throws<InvalidOperationException>(() => model.Observe("y", spec, beta, 1, varying: []));
+        Assert.Throws<InvalidOperationException>(() => model.Outcome("y", spec, design, beta, standardDeviation: 1));
+        Assert.Throws<InvalidOperationException>(() => spec.PredictMean(design, beta));
+        Assert.Throws<ArgumentException>("varying", () => model.Observe("y", population, beta, 1, varying: [u]));
+        Assert.Throws<ArgumentException>("varying", () => model.Root.Observe("y", spec, beta, 1, varying: [u, u]));
+        Assert.Throws<ArgumentException>("varying", () => model.Observe("y", spec, beta, 1, varying: [null!]));
+        Assert.Throws<ArgumentException>("additionalPredictor",
+            () => model.Observe("y", spec, beta, 1, additionalPredictor: tooLong, varying: [u]));
+        model.Observe("y", population, beta, 1, varying: []);
+        model.Observe("z", spec, beta, 1, varying: [u]);
+    }
+
     [Fact]
     public void PredictionMatchesGroupKeysAgainstSameNamedPopulationFactors()
     {

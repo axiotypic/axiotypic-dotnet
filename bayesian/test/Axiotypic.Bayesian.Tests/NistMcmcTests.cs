@@ -89,8 +89,8 @@ public sealed class NistMcmcTests
 
         // The prior density of mu and sigma is sigma to this power. The change of variables to log sigma adds one.
         var model = new Model();
-        var mu = model.Parameter("mu");
-        var logSigma = model.Parameter("log_sigma");
+        var mu = model.FreeParameter("mu");
+        var logSigma = model.FreeParameter("log_sigma");
         var sigma = model.Deterministic("sigma", Functions.Exp(logSigma));
         model.AddLogDensity((sigmaPower + 1) * logSigma);
         model.Observe("y", new Normal(mu, sigma), y);

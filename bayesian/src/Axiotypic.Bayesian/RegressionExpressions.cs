@@ -28,22 +28,31 @@ public static class RegressionExpressions
         return spec.PredictMean(spec.Design, coefficients, spec.Offset);
     }
 
-    /// <summary>Builds a mean or probability for prediction rows, using only the supplied prediction offsets.</summary>
-    public static Expr PredictMean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset = null)
-        => spec.PredictMean(rows, coefficients, offset, null);
-
     /// <summary>Conditions training means on the declared group deviations.</summary>
-    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, ReadOnlySpan<GroupEffect> varying)
+    /// <param name="spec">The training specification.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
+    public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, IReadOnlyList<GroupEffect> varying)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        return spec.PredictMean(spec.Design, coefficients, spec.Offset, null, varying, training: true);
+        ArgumentNullException.ThrowIfNull(varying);
+        return spec.PredictMean(spec.Design, coefficients, spec.Offset, null, [.. varying], training: true);
     }
 
-    /// <summary>Conditions predictions on fitted groups mapped to the new local designs.</summary>
+    /// <summary>Builds a mean or probability for prediction rows, using only the supplied prediction offsets.</summary>
+    /// <param name="spec">The training specification.</param>
+    /// <param name="rows">The new rows, encoded with the training schema.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="offset">The offsets of the new rows. Supply them only if training used the same kind of offset.</param>
+    /// <param name="varying">
+    /// One fitted group effect for each varying block of the specification, in the same order. Map each to the new rows
+    /// with <see cref="GroupEffect.ForRows"/>. Omit it if there are no blocks.
+    /// </param>
+    /// <exception cref="ArgumentException">An argument does not fit the specification or the rows.</exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
     public static Expr PredictMean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        ReadOnlySpan<GroupEffect> varying, Offset? offset = null) =>
-        spec.PredictMean(rows, coefficients, offset, null, varying);
+        Offset? offset = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        spec.PredictMean(rows, coefficients, offset, null, [.. varying ?? []]);
 
     internal static Expr PredictMean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying = default, bool training = false)
@@ -62,6 +71,7 @@ public static class RegressionExpressions
     internal static Expr LinearPredictor(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset, Expr? additionalPredictor = null, ReadOnlySpan<GroupEffect> varying = default, bool training = false)
     {
+        Expr? effects = null;
         if (varying.IsEmpty)
         {
             spec.ValidatePrediction(rows, offset);
@@ -69,10 +79,15 @@ public static class RegressionExpressions
         else
         {
             spec.ValidatePopulationRows(rows, offset);
-            additionalPredictor = GroupEffect.Combine(spec, rows, coefficients, varying, training);
+            effects = GroupEffect.Combine(spec, rows, coefficients, varying, training);
         }
 
         var linear = Functions.Dot(rows, coefficients);
+        if (effects is not null)
+        {
+            linear += effects;
+        }
+
         if (additionalPredictor is not null)
         {
             if (additionalPredictor.Length != 1 && additionalPredictor.Length != rows.RowCount)

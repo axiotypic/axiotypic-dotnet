@@ -371,7 +371,7 @@ public sealed class ObservedDistributionTests
         static double Derivative(Func<Expr, Beta> create, double observed)
         {
             var model = new Model();
-            model.Observe("y", create(model.Parameter("t")), [observed]);
+            model.Observe("y", create(model.FreeParameter("t")), [observed]);
             var gradient = new double[1];
             Assert.True(double.IsFinite(model.Compile().Evaluate([1], gradient)));
             return gradient[0];
@@ -390,7 +390,7 @@ public sealed class ObservedDistributionTests
         })
         {
             var model = new Model();
-            model.Observe("y", create(model.Parameter("s")), [observed]);
+            model.Observe("y", create(model.FreeParameter("s")), [observed]);
             var gradient = new double[1];
             Assert.Equal(-1.125e308, model.Compile().Evaluate([2], gradient), 1e294);
             Assert.Equal(1.125e308, gradient[0], 1e294);

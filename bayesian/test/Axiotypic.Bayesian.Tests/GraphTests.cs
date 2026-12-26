@@ -56,8 +56,8 @@ public sealed class GraphTests
     public void GatherAndBroadcastAccumulateEveryContribution()
     {
         var model = new Model();
-        var scale = model.Parameter("scale");
-        var z = model.Parameter("z", new Dimension("school", 3));
+        var scale = model.FreeParameter("scale");
+        var z = model.FreeParameter("z", new Dimension("school", 3));
         int[] groups = [1, 0, 1, 0, 1];
         var effects = Gather(scale * z, groups);
         model.AddLogDensity(Sum(effects * effects) + Sum(effects));
@@ -132,28 +132,29 @@ public sealed class GraphTests
         var design = Design();
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-        var foreign = new Model().Parameter("other");
+        var foreign = new Model().FreeParameter("other");
         Assert.Throws<ArgumentException>(() => Dot(Design(), beta));
         Assert.Throws<ArgumentException>(() => DesignColumn(Design(), design.Schema.Columns[1]));
         Assert.Throws<ArgumentException>(() => model.AddLogDensity(beta.Values));
         Assert.Throws<ArgumentException>(() => model.AddLogDensity(foreign));
         Assert.Throws<ArgumentException>(() => beta.Values + foreign);
         Assert.Throws<ArgumentException>(() => beta.Values + Expr.Constant([1, 2, 3]));
-        Assert.Throws<ArgumentException>(() => model.Parameter("beta"));
+        Assert.Throws<ArgumentException>(() => model.FreeParameter("beta"));
         Assert.Throws<ArgumentOutOfRangeException>(() => Gather(beta.Values, [2]));
         Assert.Throws<ArgumentOutOfRangeException>(() => new Normal(0, 0));
-        Assert.Throws<ArgumentException>(() => model.Observe("y", design, beta, [1], 1));
         Assert.Throws<ArgumentException>(() => model.Observe("y", new Normal(foreign, 1), [1]));
         Assert.Throws<ArgumentException>("observed", () => model.Observe("y", new Normal(0, 1), []));
         Assert.Throws<ArgumentException>("observed", () => model.Observe("y", new Normal(0, 1), [double.NaN]));
         var missing = new DesignMatrixBuilder().Continuous("age", new[] { double.NaN }).Build();
         var slope = model.Coefficients("slope", missing.Schema, new Normal(0, 1));
-        var exception = Assert.Throws<ArgumentException>(() => model.Observe("y", missing, slope, [1], 1));
+        var incomplete = new RegressionSpec(missing, Response.Gaussian([1d]), Link.Identity);
+        Assert.Contains("'age' at row 0",
+            Assert.Throws<ArgumentException>("spec", () => model.Observe("y", incomplete, slope, 1)).Message, StringComparison.Ordinal);
+        var exception = Assert.Throws<ArgumentException>(() => Dot(missing, slope));
         Assert.Contains("'age' at row 0", exception.Message, StringComparison.Ordinal);
-        Assert.Equal(exception.Message, Assert.Throws<ArgumentException>(() => Dot(missing, slope)).Message);
         Assert.Equal(exception.Message, Assert.Throws<ArgumentException>(() =>
             DesignColumn(missing, missing.Schema.Columns[0])).Message);
-        model.Parameter("unused");
+        model.FreeParameter("unused");
         Assert.Throws<InvalidOperationException>(() => model.Compile());
     }
 
@@ -180,7 +181,7 @@ public sealed class GraphTests
     public void InvalidPositionsAreRejectedAndDoNotContaminateTheNextEvaluation()
     {
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(Log(x));
         var target = model.Compile();
         var gradient = new double[1];
@@ -198,7 +199,7 @@ public sealed class GraphTests
     public void SharedSubexpressionsAndDeepGraphsCompileOnceAndEvaluateConcurrently()
     {
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         var shared = x * x;
         Expr sum = shared;
         for (var i = 1; i < 10000; i++)
@@ -221,7 +222,7 @@ public sealed class GraphTests
     public void LogisticDerivativeRetainsSmallPositiveTailValues()
     {
         var model = new Model();
-        model.AddLogDensity(Logistic(model.Parameter("x")));
+        model.AddLogDensity(Logistic(model.FreeParameter("x")));
         var target = model.Compile();
         var gradient = new double[1];
         Assert.Equal(1, target.Evaluate([50], gradient));
@@ -235,7 +236,7 @@ public sealed class GraphTests
     public void LogOfExpKeepsFiniteCoordinates(double point)
     {
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(Log(Exp(x)));
         var gradient = new double[1];
         Assert.Equal(point, model.Compile().Evaluate([point], gradient));
@@ -255,7 +256,7 @@ public sealed class GraphTests
         foreach (var success in new[] { true, false })
         {
             var model = new Model();
-            var x = model.Parameter("x");
+            var x = model.FreeParameter("x");
             var sign = success ? 1 : -1;
             var expected = Math.Min(0, sign * point) - logCorrection;
             var derivative = sign * (sign * point > 0 ? tail : 1) / (1 + tail);
@@ -281,7 +282,7 @@ public sealed class GraphTests
         })
         {
             var model = new Model();
-            var x = model.Parameter("x", new Dimension("site", 2));
+            var x = model.FreeParameter("x", new Dimension("site", 2));
             model.AddLogDensity(Sum(term(x)));
             var gradient = new double[2];
             Assert.Equal(-2800, model.Compile().Evaluate([-800, -1000], gradient));
@@ -295,7 +296,7 @@ public sealed class GraphTests
         foreach (var x in new[] { 0d, double.Epsilon })
         {
             var model = new Model();
-            var y = model.Parameter("y");
+            var y = model.FreeParameter("y");
             model.AddLogDensity(Expr.Constant(x) / y);
             var gradient = new double[1];
             const double Denominator = 1e-309;
@@ -305,7 +306,7 @@ public sealed class GraphTests
         }
 
         var scaled = new Model();
-        var denominator = scaled.Parameter("denominator");
+        var denominator = scaled.FreeParameter("denominator");
         scaled.AddLogDensity(1e300 * (Expr.Constant(1e-300) / denominator));
         var partial = new double[1];
         Assert.Equal(0, scaled.Compile().Evaluate([1e100], partial));
@@ -316,8 +317,8 @@ public sealed class GraphTests
     public void ScalarLeftOperandsAccumulateAcrossBroadcasts()
     {
         var model = new Model();
-        var x = model.Parameter("x");
-        var y = model.Parameter("y", new Dimension("group", 2));
+        var x = model.FreeParameter("x");
+        var y = model.FreeParameter("y", new Dimension("group", 2));
         model.AddLogDensity(Sum((x / y) - (x - y)));
         CheckGradient(model.Compile(), [2, 0.5, 3]);
     }
@@ -353,9 +354,67 @@ public sealed class GraphTests
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
         var spec = new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity);
         Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () => model.Observe("y", spec, beta, -1));
-        Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () =>
-            model.Observe("y", design, beta, GaussianExample.Y, 0));
         model.Observe("y", spec, beta, model.Parameter("sd", new HalfNormal(1)));
+    }
+
+    [Fact]
+    public void AGaussianRegressionWithoutAStandardDeviationSaysWhatIsMissing()
+    {
+        var design = Design();
+        var spec = new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity);
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var update = model.SamplePrior(4, 1, TestContext.Current.CancellationToken).BeginUpdate();
+        var fitted = update.FittedCoefficients("beta");
+        Action[] calls =
+        [
+            () => model.Observe("y", spec, beta),
+            () => model.Root.Observe("y", spec, beta),
+            () => model.Outcome("y", spec, design, beta),
+            () => update.Observe("y", spec, fitted),
+            () => update.Outcome("y", spec, design, fitted),
+        ];
+        foreach (var call in calls)
+        {
+            var error = Assert.Throws<ArgumentNullException>("standardDeviation", call);
+            Assert.Contains("Supply a standard deviation for a Gaussian response.", error.Message, StringComparison.Ordinal);
+        }
+
+        // A failed call leaves the name free.
+        model.Observe("y", spec, beta, 1);
+        update.Observe("y", spec, fitted, 1);
+    }
+
+    [Fact]
+    public void EachOperatorTakesANumberOnEitherSide()
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1), new Dimension("item", 2));
+        (string Name, Expr Value, Func<double, double> Expected)[] cases =
+        [
+            ("add", x + 2.5, value => value + 2.5),
+            ("added", 2.5 + x, value => 2.5 + value),
+            ("subtract", x - 2.5, value => value - 2.5),
+            ("subtracted", 2.5 - x, value => 2.5 - value),
+            ("multiply", x * 2.5, value => value * 2.5),
+            ("multiplied", 2.5 * x, value => 2.5 * value),
+            ("divide", x / 2.5, value => value / 2.5),
+            ("divided", 2.5 / x, value => 2.5 / value),
+        ];
+        foreach (var (name, value, _) in cases)
+        {
+            model.Deterministic(name, value);
+        }
+
+        var draws = model.SamplePrior(20, 5, TestContext.Current.CancellationToken);
+        foreach (var (name, _, expected) in cases)
+        {
+            Assert.Equal(draws["x"].Draws(1).Select(expected), draws[name].Draws(1));
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => x * double.NaN);
+        Assert.Throws<ArgumentOutOfRangeException>(() => double.PositiveInfinity - x);
+        Assert.Throws<ArgumentNullException>(() => (Expr)null! + 1.0);
     }
 
     private static DesignMatrix Design() =>
@@ -365,7 +424,8 @@ public sealed class GraphTests
     {
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-        model.Observe("y", design, beta, GaussianExample.Y, standardDeviation: 1);
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity), beta,
+            standardDeviation: 1);
         return model.Compile();
     }
 

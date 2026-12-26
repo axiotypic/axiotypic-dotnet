@@ -102,7 +102,7 @@ module GaussianFormulas =
 
 // A parameter shared by two terms receives both derivatives.
 let custom = Model()
-let theta = custom.Parameter("theta")
+let theta = custom.FreeParameter("theta")
 custom.AddLogDensity(-(theta * theta) + theta)
 let score = Array.zeroCreate<float> 1
 let result = custom.Compile().Evaluate(ReadOnlySpan<float>([| 2. |]), Span<float>(score))
@@ -303,7 +303,7 @@ module SchoolLines =
         let graph = Model()
         let beta = graph.Coefficients("beta", bound.Design.Schema, Normal(0., 1.))
         let u = graph.GroupEffects("school", bound.Varying[0], prior)
-        graph.Observe("successes", bound, beta, varying = ReadOnlySpan<GroupEffect>([| u |]))
+        graph.Observe("successes", bound, beta, varying = [| u |])
         graph.Compile()
 
     let scales: RealDistribution array = [| HalfNormal(1.); HalfNormal(0.5) |]
@@ -382,7 +382,7 @@ module ExactGaussianProcesses =
     check "latent variance" (5. / 16.) joint.Variance[0]
 
     let model = Model()
-    let noise = model.Parameter("noiseVariance")
+    let noise = model.FreeParameter("noiseVariance")
 
     model.ObserveGaussianProcess(
         "y",
