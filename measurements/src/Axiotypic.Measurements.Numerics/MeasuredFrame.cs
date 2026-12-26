@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Measurements.Numerics;
@@ -10,7 +11,7 @@ public sealed class MeasuredFrame
 {
     private MeasuredFrame(ColumnProjection[] columns, ReadOnlyDataFrame data)
     {
-        Columns = Array.AsReadOnly(columns);
+        Columns = ImmutableCollectionsMarshal.AsImmutableArray(columns);
         Data = data;
     }
 

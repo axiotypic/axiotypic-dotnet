@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Measurements;
 
@@ -30,7 +31,8 @@ public sealed class CategoryDomain<T> : IValueDomain<T> where T : notnull
             }
         }
 
-        Categories = Array.AsReadOnly(snapshot);
+        // Only the domain owns this copy. A read-only wrapper would expose it through ICollection.SyncRoot.
+        Categories = ImmutableCollectionsMarshal.AsImmutableArray(snapshot);
         IsOrdered = isOrdered;
     }
 

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Measurements;
 
 namespace Axiotypic.Observations;
@@ -11,7 +12,7 @@ public sealed class ObservationDataset
     internal ObservationDataset(VariableCatalog catalog, IObservationBatch[] batches)
     {
         Catalog = catalog;
-        Batches = Array.AsReadOnly(batches);
+        Batches = ImmutableCollectionsMarshal.AsImmutableArray(batches);
     }
 
     /// <summary>The catalog, including any definitions with no recorded rows.</summary>

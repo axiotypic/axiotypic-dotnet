@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
@@ -17,7 +18,10 @@ public sealed class VariableCatalog
     {
         ArgumentNullException.ThrowIfNull(additions, parameter);
         index = previous is null ? [] : new(previous.index);
-        var definitions = previous is null ? [] : new List<IVariableDefinition>(previous.Definitions);
+        int capacity = checked((previous?.Definitions.Count ?? 0) + additions.Length);
+        var definitions = ImmutableArray.CreateBuilder<IVariableDefinition>(capacity);
+        if (previous is not null) definitions.AddRange(previous.Definitions);
+
         for (int i = 0; i < additions.Length; i++)
         {
             var definition = additions[i];
@@ -40,7 +44,7 @@ public sealed class VariableCatalog
             }
         }
 
-        Definitions = definitions.AsReadOnly();
+        Definitions = definitions.DrainToImmutable();
     }
 
     /// <summary>Returns a catalog containing the supplied definitions.</summary>
