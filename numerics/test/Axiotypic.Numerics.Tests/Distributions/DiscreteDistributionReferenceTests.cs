@@ -28,7 +28,7 @@ public sealed class DiscreteDistributionReferenceTests
         (100, 0.37), (1000, 0.001), (1000, 0.999), (12345, 0.6789), (1_000_000, 1e-6), (1_000_000, 0.3),
         (1_000_000, 0.5), (100_000_000, 0.25), (int.MaxValue, 5e-324), (int.MaxValue, 3e-310), (int.MaxValue, 1e-300),
         (int.MaxValue, 1e-17), (int.MaxValue, 1e-9), (int.MaxValue, 1.0 / 3.0), (int.MaxValue, 1 - 1e-9),
-        (int.MaxValue, 1 - (1.0 / (1L << 53))),
+        (int.MaxValue, 1 - (1.0 / (1L << 53))), (1_687_310_042, 0.5),
     ];
 
     private static readonly int[] s_wide =
@@ -58,6 +58,10 @@ public sealed class DiscreteDistributionReferenceTests
         (1, 0.3, 0.3, true), (1, 0.3, 0.7, false), (1, 1e-20, 1e-20, true), (2, 0.5, 0.25, false), (2, 0.5, 0.25, true),
         (2, 0.5, 0.75, false), (3, 0.5, 0.5, false), (3, 0.5, 0.5, true), (3, 0.5, 0.125, true),
         (10, 0.5, 1.0 / 1024.0, true), (10, 0.5, 1.0 / 1024.0, false), (1001, 0.5, 0.5, false), (1001, 0.5, 0.5, true),
+        (4, 0.5, 0.3125, false), (4, 0.5, 0.3125, true), (2, 0.25, 0.4375, true), (1, 0.32, 0.68, false),
+        (13, Math.BitDecrement(0.5), 0.5, false), (13, Math.BitDecrement(0.5), 0.5, true),
+        (13, Math.BitIncrement(0.5), 0.5, false), (13, Math.BitIncrement(0.5), 0.5, true),
+        (1001, Math.BitDecrement(0.5), 0.5, false), (1001, Math.BitIncrement(0.5), 0.5, true),
     ];
 
     private static readonly JsonElement s_reference = ReferenceFile.Load("discrete_distributions.json");
@@ -97,16 +101,12 @@ public sealed class DiscreteDistributionReferenceTests
     {
         var distribution = Create(index);
 
-        // Near the mean, the fraction for a binomial tail takes a number of steps that grows with the square root of the
-        // trials. Their roundings add up like a random walk, so by about the square root of that number.
-        var extra = distribution is BinomialDistribution binomial ? Math.Pow(binomial.Trials, 0.25) : 0.0;
-
         foreach (var value in Values(s_distributions[index]))
         {
             var k = value.Quantile;
             AssertRelative(value.ProbabilityOfCount, distribution.Probability(k), $"{value}, probability");
-            AssertRelative(value.LowerTail, distribution.CumulativeProbability(k), $"{value}, lower", extra);
-            AssertRelative(value.UpperTail, distribution.UpperProbability(k), $"{value}, upper", extra);
+            AssertRelative(value.LowerTail, distribution.CumulativeProbability(k), $"{value}, lower");
+            AssertRelative(value.UpperTail, distribution.UpperProbability(k), $"{value}, upper");
         }
     }
 
@@ -272,10 +272,10 @@ public sealed class DiscreteDistributionReferenceTests
     /// Allows the steps that <see cref="DistributionReferenceTests"/> allows a continuous distribution. The exponent of a
     /// small probability carries its own rounding, which grows with its logarithm.
     /// </summary>
-    private static void AssertRelative(double expected, double actual, string what, double extra = 0.0)
+    private static void AssertRelative(double expected, double actual, string what)
     {
         // A probability too small for a normal number has fewer digits.
-        var steps = expected == 0.0 ? 0.0 : 64.0 + (4.0 * Math.Abs(Math.Log(expected))) + extra;
+        var steps = expected == 0.0 ? 0.0 : 64.0 + (4.0 * Math.Abs(Math.Log(expected)));
         AssertClose(expected, actual, (steps * Step * expected) + (2.0 * double.Epsilon), what);
     }
 

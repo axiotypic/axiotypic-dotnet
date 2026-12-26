@@ -149,12 +149,14 @@ public sealed class BinomialDistributionTests
     [InlineData(1e-20)]
     [InlineData(0.1)]
     [InlineData(0.3)]
+    [InlineData(0.32)]
     [InlineData(0.5)]
     [InlineData(0.9)]
     [InlineData(0.9999999999999999)]
     public void OneTrialGivesBackItsProbability(double probability)
     {
         var distribution = new BinomialDistribution(1, probability);
+        Assert.Equal(1.0 - probability, distribution.Probability(0));
         Assert.Equal(1.0 - probability, distribution.CumulativeProbability(0));
         Assert.Equal(probability, distribution.UpperProbability(0));
         Assert.Equal(probability, distribution.Probability(1));
@@ -176,6 +178,83 @@ public sealed class BinomialDistributionTests
         Assert.Equal(0.5, distribution.UpperProbability(middle));
         Assert.Equal(middle, distribution.Quantile(0.5));
         Assert.Equal(middle, distribution.UpperQuantile(0.5));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(13)]
+    [InlineData(121)]
+    [InlineData(1_000_001)]
+    [InlineData(int.MaxValue)]
+    public void TheMedianNeverFallsWhenTheSuccessProbabilityPassesAHalf(int trials)
+    {
+        // The exact probability of the middle count or less is above a half before that point, and below it after.
+        var middle = trials / 2;
+        var before = new BinomialDistribution(trials, Math.BitDecrement(0.5));
+        var after = new BinomialDistribution(trials, Math.BitIncrement(0.5));
+        Assert.True(before.CumulativeProbability(middle) >= 0.5);
+        Assert.True(before.UpperProbability(middle) <= 0.5);
+        Assert.True(after.CumulativeProbability(middle) < 0.5);
+        Assert.True(after.UpperProbability(middle) > 0.5);
+        Assert.Equal(middle, before.Quantile(0.5));
+        Assert.Equal(middle, before.UpperQuantile(0.5));
+        Assert.Equal(middle + 1, after.Quantile(0.5));
+        Assert.Equal(middle + 1, after.UpperQuantile(0.5));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 2)]
+    [InlineData(3, 2)]
+    [InlineData(3, 3)]
+    [InlineData(5, 4)]
+    public void TailsThatADoubleCanHoldAreExact(int parts, int power)
+    {
+        var probability = Math.ScaleB(parts, -power);
+        var failureParts = (1L << power) - parts;
+
+        // Add one trial at a time. The weights are integers over 2 to the power times the trials, which stays below 2^53.
+        long[] weights = [1];
+
+        for (var trials = 1; power * trials <= 52; trials++)
+        {
+            var next = new long[trials + 1];
+
+            for (var k = 0; k < trials; k++)
+            {
+                next[k] += weights[k] * failureParts;
+                next[k + 1] += weights[k] * parts;
+            }
+
+            weights = next;
+            var distribution = new BinomialDistribution(trials, probability);
+            var sum = 0L;
+
+            for (var k = 0; k < trials; k++)
+            {
+                sum += weights[k];
+                var lower = Math.ScaleB(sum, -power * trials);
+                var upper = 1.0 - lower;
+                Assert.Equal(Math.ScaleB(weights[k], -power * trials), distribution.Probability(k));
+                Assert.Equal(lower, distribution.CumulativeProbability(k));
+                Assert.Equal(upper, distribution.UpperProbability(k));
+                Assert.Equal(k, distribution.Quantile(lower));
+                Assert.Equal(k, distribution.UpperQuantile(upper));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(1_000_000)]
+    [InlineData(1_687_310_042)]
+    public void TheMiddleCountOfAnEvenNumberOfFairTrialsLeavesTwoEqualTails(int trials)
+    {
+        var distribution = new BinomialDistribution(trials, 0.5);
+        var middle = trials / 2;
+        var tail = 0.5 * (1.0 - distribution.Probability(middle));
+        Assert.Equal(tail, distribution.UpperProbability(middle), 1e-15);
+        Assert.Equal(tail, distribution.CumulativeProbability(middle - 1), 1e-15);
     }
 
     [Fact]

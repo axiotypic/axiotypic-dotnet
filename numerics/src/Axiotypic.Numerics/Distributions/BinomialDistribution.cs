@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics.Distributions;
 
 /// <summary>
@@ -9,6 +11,10 @@ namespace Axiotypic.Numerics.Distributions;
 /// </summary>
 public sealed class BinomialDistribution : DiscreteDistribution
 {
+    // The success probability is this many parts of 2 to a power. The power is zero if exact sums do not fit.
+    private readonly ulong _parts;
+    private readonly int _power;
+
     /// <summary>Initializes a binomial distribution.</summary>
     /// <param name="trials">The number of trials, which can be zero.</param>
     /// <param name="probability">The probability that a trial succeeds, from 0 to 1.</param>
@@ -23,6 +29,7 @@ public sealed class BinomialDistribution : DiscreteDistribution
             ? probability
             : throw new ArgumentOutOfRangeException(
                 nameof(probability), probability, "The probability must be between 0 and 1.");
+        (_parts, _power) = GetExactParts(trials, probability);
     }
 
     /// <summary>Gets the number of trials.</summary>
@@ -53,6 +60,11 @@ public sealed class BinomialDistribution : DiscreteDistribution
 
     private protected override double GetProbability(int k)
     {
+        if (_power > 0)
+        {
+            return GetExact(k).Probability;
+        }
+
         if (k == 0)
         {
             return GetProbabilityOfNone();
@@ -93,6 +105,12 @@ public sealed class BinomialDistribution : DiscreteDistribution
 
     private protected override (double Lower, double Upper) GetTails(int k)
     {
+        if (_power > 0)
+        {
+            var (_, lowerTail, upperTail) = GetExact(k);
+            return (lowerTail, upperTail);
+        }
+
         // At each end one tail is a single probability.
         if (k == 0)
         {
@@ -106,18 +124,88 @@ public sealed class BinomialDistribution : DiscreteDistribution
             return (GetComplement(all, GetRateOfAll()), all);
         }
 
-        // The two tails mirror each other here, so each is a half. Rounding would move the median.
-        var excess = GetExcess(Trials + 1.0, k + 1.0);
-        if (excess == 0.0 && SuccessProbability == 0.5)
+        // With as many counts up to k as above it, fair trials give two halves. Near there, calculate the difference from
+        // a half. Otherwise a rounding could put a tail on the wrong side of it, and that would move the median.
+        if (k + 1 == Trials - k && SuccessProbability is >= 0.25 and <= 0.75)
         {
-            return (0.5, 0.5);
+            return GetMiddleTails(k + 1.0);
         }
 
         // Give each trial a uniform draw, which succeeds if it is below the success probability. More than k succeed
         // when draw k + 1 in order of size is below it, and that draw has a beta distribution.
-        var (upper, lower) = new BetaFunction(k + 1.0, Trials - k).Tails(
-            SuccessProbability, FailureProbability, excess, TailScale);
+        var (upper, lower) = new BetaFunction(k + 1.0, Trials - k).TailsOfLargeShapes(
+            SuccessProbability, FailureProbability, GetExcess(Trials + 1.0, k + 1.0), TailScale);
         return (lower / TailScale, upper / TailScale);
+    }
+
+    /// <summary>
+    /// Writes a probability as an integer over a power of two, if the sums in <see cref="GetExact"/> then fit in 128
+    /// bits. This holds for up to 120 fair trials, and for up to 60 with a probability of 0.25.
+    /// </summary>
+    private static (ulong Parts, int Power) GetExactParts(int trials, double probability)
+    {
+        if (trials == 0 || probability is not (>= 1.0 / (1L << 62) and < 1.0))
+        {
+            return (0, 0);
+        }
+
+        var shift = 52 - Math.ILogB(probability);
+        var digits = (ulong)Math.ScaleB(probability, shift);
+        var zeros = BitOperations.TrailingZeroCount(digits);
+        var power = shift - zeros;
+
+        // The weights add up to 2 to the power times the trials. The next one comes from multiplying by at most the
+        // trials and by the parts.
+        var bits = (power * (trials + 1L)) + BitOperations.Log2((uint)trials) + 1;
+        return bits <= 128 ? (digits >> zeros, power) : (0, 0);
+    }
+
+    /// <summary>
+    /// Gets the probability of a count, of that or less, and of more, each rounded once. A tail that a
+    /// <see cref="double"/> can hold is then exact, so a quantile at it gives the right count.
+    /// </summary>
+    private (double Probability, double Lower, double Upper) GetExact(int k)
+    {
+        // Each weight is an integer: the number of ways, times the parts for each success and each failure.
+        var failureParts = (1UL << _power) - _parts;
+        var weight = UInt128.One;
+
+        for (var i = 0; i < Trials; i++)
+        {
+            weight *= failureParts;
+        }
+
+        var sum = weight;
+
+        for (var i = 0; i < k; i++)
+        {
+            weight = weight * (ulong)(Trials - i) * _parts / ((ulong)(i + 1) * (UInt128)failureParts);
+            sum += weight;
+        }
+
+        var bits = _power * Trials;
+        return (Scale(weight), Scale(sum), Scale((UInt128.One << bits) - sum));
+
+        double Scale(UInt128 value)
+        {
+            return Math.ScaleB((double)value, -bits);
+        }
+    }
+
+    /// <summary>Gets the two tails at the middle count of an odd number of trials.</summary>
+    /// <param name="half">The number of counts on each side, which is also both shapes of the beta distribution.</param>
+    private (double Lower, double Upper) GetMiddleTails(double half)
+    {
+        // With both shapes equal, the function at p is a half plus or minus half of the one for shapes of a half and the
+        // same shape, at (2 p - 1)². See DLMF 8.17.6, https://dlmf.nist.gov/8.17.E6. Here 2 p - 1 is exact.
+        var lean = (2.0 * SuccessProbability) - 1.0;
+        var square = lean * lean;
+        var rest = 4.0 * SuccessProbability * FailureProbability;
+        var (difference, smaller) = new BetaFunction(0.5, half).Tails(
+            square, rest, (half * square) - (0.5 * rest), TailScale);
+        var small = 0.5 * (smaller / TailScale);
+        var large = 0.5 + (0.5 * (difference / TailScale));
+        return lean <= 0.0 ? (large, small) : (small, large);
     }
 
     /// <summary>
@@ -132,7 +220,9 @@ public sealed class BinomialDistribution : DiscreteDistribution
     private double GetProbabilityOfNone()
     {
         var failure = FailureProbability;
-        return 1.0 - failure == SuccessProbability ? Math.Pow(failure, Trials) : Math.Exp(-GetRateOfNone());
+        return Trials == 1 ? failure
+            : 1.0 - failure == SuccessProbability ? Math.Pow(failure, Trials)
+            : Math.Exp(-GetRateOfNone());
     }
 
     /// <summary>Gets the negative logarithm of the probability that no trial succeeds.</summary>

@@ -55,6 +55,8 @@ BINOMIAL = [
     # The probability is too small for 1 minus it to differ from 1, or for a normal number.
     (LARGEST_COUNT, 5e-324), (LARGEST_COUNT, 3e-310), (LARGEST_COUNT, 1e-300), (LARGEST_COUNT, 1e-17),
     (LARGEST_COUNT, 1e-9), (LARGEST_COUNT, 1 / 3), (LARGEST_COUNT, 1 - 1e-9), (LARGEST_COUNT, 1 - 2**-53),
+    # A review found the largest error in a tail near a half here.
+    (1687310042, 0.5),
 ]  # fmt: skip
 
 # Trials, a success probability and a count where a search found the largest errors, for the same reason as above.
@@ -70,6 +72,10 @@ BINOMIAL_CUTOFFS = [
     (1, 0.3, 0.3, True), (1, 0.3, 0.7, False), (1, 1e-20, 1e-20, True), (2, 0.5, 0.25, False), (2, 0.5, 0.25, True),
     (2, 0.5, 0.75, False), (3, 0.5, 0.5, False), (3, 0.5, 0.5, True), (3, 0.5, 0.125, True), (10, 0.5, 2**-10, True),
     (10, 0.5, 2**-10, False), (1001, 0.5, 0.5, False), (1001, 0.5, 0.5, True),
+    (4, 0.5, 5 / 16, False), (4, 0.5, 5 / 16, True), (2, 0.25, 7 / 16, True), (1, 0.32, 0.68, False),
+    # The doubles on each side of a half.
+    (13, 0.5 - 2**-54, 0.5, False), (13, 0.5 - 2**-54, 0.5, True), (13, 0.5 + 2**-53, 0.5, False),
+    (13, 0.5 + 2**-53, 0.5, True), (1001, 0.5 - 2**-54, 0.5, False), (1001, 0.5 + 2**-53, 0.5, True),
 ]  # fmt: skip
 
 # Counts for the logarithm alone. At many of them the probability is too small for a double.

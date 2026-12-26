@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.Integration;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>The regularized incomplete beta function for one pair of shapes.</summary>
@@ -114,6 +116,71 @@ internal readonly struct BetaFunction
 
         var upper = front / Fraction(_b, _a, y, excess);
         return (whole - upper, upper);
+    }
+
+    /// <summary>
+    /// Gets the same as <see cref="Tails"/>, with an integral in place of the fraction where the shapes are large. Near
+    /// the mean the fraction then takes thousands of steps, and their roundings add up.
+    /// </summary>
+    /// <param name="x">The argument, between 0 and 1.</param>
+    /// <param name="y">1 - <paramref name="x"/>, which the caller can calculate without canceling.</param>
+    /// <param name="excess"><c>b x - a y</c>, which the caller can calculate without canceling.</param>
+    /// <param name="whole">What the two add up to, which is one or a power of two.</param>
+    public (double Lower, double Upper) TailsOfLargeShapes(double x, double y, double excess, double whole)
+    {
+        // Below this the integrand is too far from a normal curve for the rule in Integral.
+        const double SmallestCurvature = 1000.0;
+        var curvature = (_a * y * y) + (_b * x * x);
+
+        if (!(curvature >= SmallestCurvature))
+        {
+            return Tails(x, y, excess, whole);
+        }
+
+        // Integrate away from the mean, so that the tail is the smaller one or close to a half.
+        var front = Front(x, y, excess, whole);
+
+        if (excess <= 0.0)
+        {
+            var lower = front * Integral(_a, _b, x, y, -excess, curvature);
+            return (lower, whole - lower);
+        }
+
+        var upper = front * Integral(_b, _a, y, x, excess, curvature);
+        return (whole - upper, upper);
+    }
+
+    /// <summary>
+    /// Integrates the density below <paramref name="x"/>, over <see cref="Front"/>. At <c>x (1 - y r)</c> the exponent
+    /// is three terms that are all negative, so nothing cancels.
+    /// </summary>
+    /// <param name="a">The first shape.</param>
+    /// <param name="b">The second shape.</param>
+    /// <param name="x">The argument.</param>
+    /// <param name="y">1 - <paramref name="x"/>.</param>
+    /// <param name="shortfall"><c>a y - b x</c>, which is not negative.</param>
+    /// <param name="curvature"><c>a y² + b x²</c>, the second derivative of the exponent at the argument.</param>
+    private static double Integral(double a, double b, double x, double y, double shortfall, double curvature)
+    {
+        // Past an exponent of about -44 the rest is less than 1e-17 of the whole. Up to there, 32 nodes leave an error
+        // below 1e-17 for the smallest curvature that the caller allows.
+        const double Depth = 44.0;
+        var rule = GaussLegendreRule.Create(32);
+        var half = Depth / (shortfall + Math.Sqrt((shortfall * shortfall) + (2.0 * Depth * curvature)));
+        var sum = 0.0;
+
+        for (var i = 0; i < rule.Nodes.Length; i++)
+        {
+            var r = half * (1.0 + rule.Nodes[i]);
+            var below = 1.0 - (y * r);
+            var above = 1.0 + (x * r);
+            var exponent = -(shortfall * r)
+                - (a * GammaFunctions.Deviance(-y * r, below))
+                - (b * GammaFunctions.Deviance(x * r, above));
+            sum += rule.Weights[i] * Math.Exp(exponent) / (below * above);
+        }
+
+        return half * sum;
     }
 
     /// <summary>
