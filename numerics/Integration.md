@@ -218,6 +218,9 @@ not calculate x − 1 from x, because that brings the rounding back.
 var shifted = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u + 1e-15), 0, 1); // 2 − 6.3e-8
 ```
 
+With or without extrapolation, the solver can miss a very small term that makes the integral infinite. For 1/√x + 10⁻¹⁴/x
+on [0, 1], it returns 2 with the status `Converged`.
+
 ### Breakpoints
 
 If you know where a peak, a jump or a singularity lies, put a breakpoint there. The solver splits the range at each
