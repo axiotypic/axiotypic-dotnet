@@ -58,22 +58,23 @@ public sealed class OffsetDigitsTests
     [InlineData(0, 2, false, double.PositiveInfinity)]
     public void DecimalOffsetsLeaveAnExactFitExact(double level, double slope, bool intercept, double statistic)
     {
-        // Each response less its offset rounds to a point of the line. The digits lost there are only the rounding of decimals.
+        // Each response less its offset rounds to the mean of the model. The digits lost there are only the rounding of decimals.
+        // If the other term had no effect, its estimate could be about 1e-32, depending on the processor.
         double[] x = [1, 2, 3, 4, 5, 6];
-        double[] offset = [0.1, 0.4, 0.2, 0.3, 0.4, 0.1];
-        var line = Array.ConvertAll(x, value => level + slope * value);
-        var y = line.Zip(offset, (a, b) => a + b).ToArray();
-        Assert.Equal(line, y.Zip(offset, (a, b) => a - b));
+        double[] z = [0, 1, 0, 1, 0, 1];
+        double[] offset = [0.4, 0.1, 0.3, 0.3, 0.2, 0.4];
+        var means = x.Zip(z, (a, b) => level + slope * (a + b)).ToArray();
+        var y = means.Zip(offset, (a, b) => a + b).ToArray();
+        Assert.Equal(means, y.Zip(offset, (a, b) => a - b));
         Assert.Contains(y.Zip(offset, GeneralizedLinearModel.SubtractOffset), value => value.Removed != 0);
 
         var builder = new DesignMatrixBuilder();
-        var design = (intercept ? builder.Intercept() : builder).Continuous("x", x).Continuous("z", [0, 1, 0, 1, 0, 1]).Build();
+        var design = (intercept ? builder.Intercept() : builder).Continuous("x", x).Continuous("z", z).Build();
         var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity, Offset.Fixed(offset)));
         Assert.False(fit.KeepsOffsets);
         Assert.Equal(0, fit.ResidualStandardDeviation);
         Assert.Equal(statistic, fit.GetCoefficientTest(intercept ? 1 : 0).Statistic);
         var reduced = Fit(fit.Specification.Without(design.Schema.Term("z")));
-        Assert.Equal(0, reduced.ResidualStandardDeviation);
         Assert.Throws<InvalidOperationException>(() => fit.CompareNested(reduced));
     }
 
