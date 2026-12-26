@@ -516,6 +516,7 @@ public sealed class ResourceProviderOptionsTests
     [InlineData("GetString")]
     [InlineData("GetStream")]
     [InlineData("GetFormattedString")]
+    [InlineData("De\u200Bfault")]
     [InlineData("s_stringsResourceManager")]
     public void AConflictingKeyIsDiagnosedAndOtherKeysStillCompile(string key)
     {
@@ -557,6 +558,43 @@ public sealed class ResourceProviderOptionsTests
         var labels = Assert.Single(run.Result.GeneratedSources, static s => s.HintName == "App.Labels.g.cs");
         Assert.Contains("public string Messages(", labels.SourceText.ToString(), StringComparison.Ordinal);
         AssertCompiles(run.Compilation);
+    }
+
+    [Fact]
+    public void FormattingCharactersStayInResourcesButNotInGeneratedIdentifiers()
+    {
+        const string text = "First\u200DName = {culture\u200BInfo}";
+        var run = Run(Provider, text, new Dictionary<string, string>());
+
+        Assert.Empty(run.Result.Diagnostics);
+        var method = Assert.IsAssignableFrom<IMethodSymbol>(Assert.Single(
+            run.Compilation.GetTypeByMetadataName("App.Messages")!.GetMembers("FirstName")));
+        Assert.Equal<string>(["cultureInfo", "cultureInfo_"], method.Parameters.Select(static p => p.Name));
+        var literals = Assert.Single(run.Result.GeneratedSources).SyntaxTree.GetRoot(TestContext.Current.CancellationToken)
+            .DescendantTokens().Where(static token => token.IsKind(SyntaxKind.StringLiteralToken)).Select(static token => token.ValueText);
+        Assert.Contains("First\u200DName", literals);
+        Assert.Contains("culture\u200BInfo", literals);
+        AssertCompiles(run.Compilation);
+    }
+
+    [Fact]
+    public void TwoKeysCannotGenerateTheSameCSharpName()
+    {
+        var run = Run(Provider, "First\u200DName = first\nFirstName = second", new Dictionary<string, string>());
+
+        Assert.Equal("AXRG0006", Assert.Single(run.Result.Diagnostics).Id);
+        AssertCompiles(run.Compilation);
+    }
+
+    [Fact]
+    public void DiagnosticPositionsFollowSourceLinesInsideAResourceValue()
+    {
+        const string text = "Key = first\u2028{}";
+        var run = Run(Provider, text, new Dictionary<string, string>());
+
+        var diagnostic = Assert.Single(run.Result.Diagnostics);
+        Assert.Equal("AXRG0003", diagnostic.Id);
+        Assert.Equal(new LinePositionSpan(new LinePosition(1, 0), new LinePosition(1, 2)), diagnostic.Location.GetLineSpan().Span);
     }
 
     [Fact]
@@ -628,23 +666,26 @@ public sealed class ResourceProviderOptionsTests
     [InlineData("int //")]
     [InlineData("int /*")]
     [InlineData("List<int")]
-    public void APlaceholderTypeMustBeATypeName(string type)
+    [InlineData("System.\u2028#if ALT\u2028Version\u2028#else\u2028String\u2028#endif\u2028[]")]
+    [InlineData("int*")]
+    [InlineData("delegate*<void>")]
+    [InlineData("System.Collections.Generic.List<>")]
+    [InlineData("int[2]")]
+    [InlineData("ReadOnlySpan<char>?")]
+    [InlineData("global::System.ReadOnlySpan<char>?")]
+    [InlineData("System.ReadOnlySpan<char>?")]
+    public void APlaceholderMustHaveASupportedType(string type)
     {
-        const string providers = """
-            namespace App;
-            public sealed class Strings;
-
-            [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
-            public partial class Messages;
-            """;
+        ArgumentNullException.ThrowIfNull(type);
         var text = $"Plain = Hello!\nTyped = {{first}} {{second:{type}}}";
 
-        var run = Run(providers, text, new Dictionary<string, string>());
+        var run = Run(Provider, text, new Dictionary<string, string>());
 
         var diagnostic = Assert.Single(run.Result.Diagnostics);
         Assert.Equal("AXRG0015", diagnostic.Id);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Contains($"'{type}'", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        var displayed = type.Replace("\u2028", @"\u2028", StringComparison.Ordinal);
+        Assert.Contains($"'{displayed}'", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.Equal($"{{second:{type}}}", SourceText.From(text).ToString(diagnostic.Location.SourceSpan));
         var generated = Assert.Single(run.Result.GeneratedSources).SourceText.ToString();
         Assert.DoesNotContain("public string Typed(", generated, StringComparison.Ordinal);
@@ -653,21 +694,17 @@ public sealed class ResourceProviderOptionsTests
 
     [Theory]
     [InlineData("global::System.Version")]
+    [InlineData("dynamic")]
+    [InlineData("dynamic?")]
+    [InlineData("dynamic ?")]
+    [InlineData("ref int")]
     [InlineData("System.Collections.Generic.List<int?>")]
     [InlineData("ReadOnlySpan<char>")]
     [InlineData("int[]")]
     [InlineData("(int, string)")]
-    public void APlaceholderCanHaveAnyTypeName(string type)
+    public void SupportedPlaceholderTypesCompile(string type)
     {
-        const string providers = """
-            namespace App;
-            public sealed class Strings;
-
-            [Axiotypic.Localization.Resources.ResourceProvider(typeof(Strings))]
-            public partial class Messages;
-            """;
-
-        var run = Run(providers, $"Typed = {{value:{type}}}", new Dictionary<string, string>());
+        var run = Run(Provider, $"Typed = {{value:{type}}}", new Dictionary<string, string>());
 
         Assert.Empty(run.Result.Diagnostics);
         Assert.Contains("public string Typed(", Assert.Single(run.Result.GeneratedSources).SourceText.ToString(), StringComparison.Ordinal);

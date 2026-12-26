@@ -338,6 +338,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
 
         // The build ignores case and embeds only the first of two such keys.
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var methods = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var line in GetLines(content))
         {
@@ -348,7 +349,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (keys.Add(resourceItem!.Key))
+            if (keys.Add(resourceItem!.Key) && methods.Add(resourceItem.MethodName))
             {
                 items.Add(resourceItem);
             }

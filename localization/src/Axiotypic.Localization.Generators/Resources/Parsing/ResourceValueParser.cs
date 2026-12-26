@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Axiotypic.Localization.Generators.Resources.Parsing;
@@ -52,7 +53,6 @@ internal static class ResourceValueParser
 
         if (delimiterIndex < 0)
         {
-            // Not a key-value pair.
             resourceItem = null;
             return false;
         }
@@ -62,7 +62,8 @@ internal static class ResourceValueParser
         var keyLength = delimiterIndex > 0 && span[delimiterIndex - 1] == ' ' ? delimiterIndex - 1 : delimiterIndex;
         var key = span.Slice(0, keyLength).ToString();
 
-        if (!IsValidResourceKey(key) || key == providerName)
+        var methodName = SyntaxFacts.IsValidIdentifier(key) ? Identifiers.CSharpName(key) : string.Empty;
+        if (!IsValidMethodName(methodName) || methodName == providerName)
         {
             reportDiagnostic(diagnostics.InvalidKey(filePath, line, key));
             resourceItem = null;
@@ -70,23 +71,62 @@ internal static class ResourceValueParser
         }
 
         var offset = delimiterIndex + 1;
-        var valueSpan = span.Slice(offset);
-
-        // Keep diagnostic offsets relative to the original line after trimming.
-        var withoutLeadingWhitespace = valueSpan.TrimStart();
-        var trimmedLeadingCharCount = valueSpan.Length - withoutLeadingWhitespace.Length;
-        offset += trimmedLeadingCharCount;
-
-        var trimmedValue = withoutLeadingWhitespace.TrimEnd();
-
-        if (!TryParseValue(trimmedValue, filePath, line, offset, diagnostics, reportDiagnostic, out var holes))
+        var value = DecodeValue(span.Slice(offset), out var positions);
+        if (!TryParseValue(value, filePath, line, offset, diagnostics, reportDiagnostic, out var holes, positions))
         {
             resourceItem = null;
             return false;
         }
 
-        resourceItem = ResourceItem.Create(key, holes);
+        resourceItem = new ResourceItem(key, methodName, holes);
         return true;
+    }
+
+    // MSBuild's GenerateResource.ReadTextResources interprets escapes once, in values only.
+    // Map decoded boundaries back to the original line so diagnostics include the entire escape.
+    private static ReadOnlySpan<char> DecodeValue(ReadOnlySpan<char> text, out int[]? positions)
+    {
+        if (text.IndexOf('\\') < 0)
+        {
+            positions = null;
+            return text;
+        }
+
+        positions = new int[text.Length + 1];
+        var decoded = new char[text.Length];
+        var count = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            positions[count] = i;
+            var c = text[i];
+            if (c == '\\' && i + 1 < text.Length)
+            {
+                var escape = text[++i];
+                if (escape == 'u' && text.Length - i > 4
+                    && ushort.TryParse(text.Slice(i + 1, 4).ToString(), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code))
+                {
+                    c = (char)code;
+                    i += 4;
+                }
+                else
+                {
+                    // MSBuild reports malformed escapes when it embeds the file.
+                    c = escape switch
+                    {
+                        'n' => '\n',
+                        'r' => '\r',
+                        't' => '\t',
+                        '\\' or '"' => escape,
+                        _ => text[--i],
+                    };
+                }
+            }
+
+            decoded[count++] = c;
+        }
+
+        positions[count] = text.Length;
+        return decoded.AsSpan(0, count);
     }
 
     public static bool TryParseValue(
@@ -100,195 +140,142 @@ internal static class ResourceValueParser
         return TryParseValue(source, path, line, offset, Diagnostics.Default, reportDiagnostic, out holes);
     }
 
-    internal static bool TryParseValue(
+    private static bool TryParseValue(
         ReadOnlySpan<char> source,
         string path,
         TextLine line,
         int offset,
         Diagnostics diagnostics,
         Action<Diagnostic> reportDiagnostic,
-        out ReadOnlyCollection<Hole> holes)
+        out ReadOnlyCollection<Hole> holes,
+        int[]? positions = null)
     {
         if (reportDiagnostic is null)
         {
             throw new ArgumentNullException(nameof(reportDiagnostic));
         }
 
-        List<Hole> holesList = [];
+        int Position(int index) => offset + (positions?[index] ?? index);
 
-        var sourceIndex = 0;
+        List<Hole> parsed = [];
         var anyErrors = false;
-
-        while (sourceIndex < source.Length)
+        var index = 0;
+        while (index < source.Length)
         {
-            var braceOffset = source.Slice(sourceIndex).IndexOfAny('{', '}');
-            if (braceOffset < 0)
+            var next = source.Slice(index).IndexOfAny('{', '}');
+            if (next < 0)
             {
                 break;
             }
 
-            sourceIndex += braceOffset;
-            var braceChar = source[sourceIndex];
-
-            if (sourceIndex + 1 < source.Length && source[sourceIndex + 1] == braceChar)
+            index += next;
+            var brace = source[index];
+            if (index + 1 < source.Length && source[index + 1] == brace)
             {
-                sourceIndex += 2;
+                index += 2;
                 continue;
             }
 
-            if (braceChar == '}')
+            var start = Position(index);
+            index++;
+            if (brace == '}')
             {
-                var start = sourceIndex + offset;
-                reportDiagnostic(diagnostics.UnescapedClosingBrace(path, line, start, start + 1));
+                reportDiagnostic(diagnostics.UnescapedClosingBrace(path, line, start, Position(index)));
                 anyErrors = true;
-                sourceIndex++;
                 continue;
             }
 
-            var slice = source.Slice(sourceIndex);
-            var afterOpen = slice.Slice(1);
-            var nextBraceOffset = afterOpen.IndexOfAny('{', '}');
-
-            if (nextBraceOffset < 0)
+            var length = source.Slice(index).IndexOfAny('{', '}');
+            if (length < 0 || source[index + length] == '{')
             {
-                var start = sourceIndex + offset;
-                var end = source.Length + offset;
-                reportDiagnostic(diagnostics.UnclosedHole(path, line, start, end));
+                // Resume at the next opening brace to diagnose the rest of the line.
+                index = length < 0 ? source.Length : index + length;
+                reportDiagnostic(diagnostics.UnclosedHole(path, line, start, Position(index)));
                 anyErrors = true;
-                break;
-            }
-
-            if (afterOpen[nextBraceOffset] == '{')
-            {
-                var start = sourceIndex + offset;
-                var end = start + nextBraceOffset + 1;
-                reportDiagnostic(diagnostics.UnclosedHole(path, line, start, end));
-                anyErrors = true;
-                sourceIndex += nextBraceOffset + 1;
                 continue;
             }
 
-            var closeIndex = nextBraceOffset + 1;
-            var step = closeIndex + 1;
-
-            if (closeIndex == 1)
+            var contents = source.Slice(index, length);
+            index += length + 1;
+            var end = Position(index);
+            var separator = contents.IndexOf(':');
+            if (contents.IsEmpty)
             {
-                // Empty hole "{}"
-                var start = sourceIndex + offset;
-                var end = start + step;
                 reportDiagnostic(diagnostics.EmptyHole(path, line, start, end));
                 anyErrors = true;
-                sourceIndex += step;
                 continue;
             }
 
-            // Slice over the innards of the hole (excluding the enclosing brackets)
-            var holeContents = slice.Slice(1, closeIndex - 1);
-
-            var separatorIndex = holeContents.IndexOf(':');
-
-            if (separatorIndex == 0)
+            if (separator == 0)
             {
-                // No name before the separator "{:"
-                var start = sourceIndex + offset;
-                var end = start + step;
                 reportDiagnostic(diagnostics.NoNameInHole(path, line, start, end));
                 anyErrors = true;
-                sourceIndex += step;
                 continue;
             }
 
-            var type = separatorIndex < 0 ? null : holeContents.Slice(separatorIndex + 1).Trim().ToString();
-
+            var type = separator < 0 ? null : contents.Slice(separator + 1).Trim().ToString();
             if (type is "")
             {
-                // No type after the separator "{name:}"
-                var start = sourceIndex + offset;
-                var end = start + step;
                 reportDiagnostic(diagnostics.NoTypeInHole(path, line, start, end));
                 anyErrors = true;
-                sourceIndex += step;
                 continue;
             }
 
-            var rawName = (separatorIndex < 0 ? holeContents : holeContents.Slice(0, separatorIndex)).ToString();
+            var rawName = (separator < 0 ? contents : contents.Slice(0, separator)).ToString();
             if (!TryGetNormalizedHoleName(rawName, out var name))
             {
-                var start = sourceIndex + offset;
-                var end = start + step;
                 reportDiagnostic(diagnostics.InvalidHoleName(path, line, start, end, rawName));
                 anyErrors = true;
-                sourceIndex += step;
                 continue;
             }
 
             if (type is not null && !IsTypeName(type))
             {
-                var start = sourceIndex + offset;
-                var end = start + step;
                 reportDiagnostic(diagnostics.InvalidHoleType(path, line, start, end, type));
                 anyErrors = true;
-                sourceIndex += step;
                 continue;
             }
 
-            if (anyErrors)
+            if (parsed.Any(h => h.Name == name && !string.Equals(h.Type, type, StringComparison.OrdinalIgnoreCase)))
             {
-                // If we've emitted an error, do not emit information about the line
-                // which contained error-producing holes so we don't generate code.
-                //
-                // We do, however, want to continue, so we can report all errors for
-                // a given line.
-                sourceIndex += step;
-                continue;
-            }
-
-            if (holesList.Any(h => h.Name == name && !string.Equals(h.Type, type, StringComparison.OrdinalIgnoreCase)))
-            {
-                var start = sourceIndex + offset;
-                var end = start + step;
                 reportDiagnostic(diagnostics.ConflictingTypeConstraint(path, line, start, end, name));
                 anyErrors = true;
-                sourceIndex += step;
                 continue;
             }
 
-            holesList.Add(new Hole
-            {
-                Name = name,
-                TokenName = rawName,
-                Type = type
-            });
-
-            sourceIndex += step;
+            parsed.Add(new Hole(name, rawName, type));
         }
 
-        if (anyErrors)
-        {
-            holes = new ReadOnlyCollection<Hole>([]);
-            return false;
-        }
-
-        holes = new ReadOnlyCollection<Hole>(holesList);
-        return true;
+        holes = anyErrors ? new ReadOnlyCollection<Hole>([]) : parsed.AsReadOnly();
+        return !anyErrors;
     }
 
-    private static bool IsValidResourceKey(string key)
+    private static bool IsValidMethodName(string name)
     {
-        return !string.IsNullOrEmpty(key)
-            && key[0] != '@'
-            && key is not ("Default" or "ResourceManager" or "LookupCulture" or "PresentationCulture" or "SetLookupCulture"
-                or "GetString" or "GetStream" or "GetFormattedString" or "s_stringsResourceManager")
-            && SyntaxFacts.IsValidIdentifier(key)
-            && !SyntaxFacts.IsReservedKeyword(SyntaxFacts.GetKeywordKind(key));
+        return name.Length != 0 && name[0] != '@'
+            && !Identifiers.IsGeneratedMember(name)
+            && name is not ("LookupCulture" or "PresentationCulture" or "GetString" or "GetStream" or "GetFormattedString")
+            && !SyntaxFacts.IsReservedKeyword(SyntaxFacts.GetKeywordKind(name));
     }
 
     private static bool IsTypeName(string text)
     {
         var type = SyntaxFactory.ParseTypeName(text, consumeFullText: true);
 
-        // The type goes into a parameter list, where a comment after it could hide the rest of the line.
-        return !type.ContainsDiagnostics && type.Span == type.FullSpan;
+        // The formatting handler cannot take pointers or open generic types.
+        // Directives can change the type when the host compiles the generated file.
+        return !type.ContainsDiagnostics && !type.ContainsDirectives && type.Span == type.FullSpan
+            && !type.DescendantNodesAndSelf().Any(static node => node is
+                PointerTypeSyntax or FunctionPointerTypeSyntax or OmittedTypeArgumentSyntax
+                || node is ArrayRankSpecifierSyntax rank && rank.Sizes.Any(static size => size is not OmittedArraySizeExpressionSyntax))
+            && !(type is NullableTypeSyntax nullable && IsCharacterSpan(nullable.ElementType));
+    }
+
+    private static bool IsCharacterSpan(TypeSyntax type)
+    {
+        var name = type.ToString();
+        return name is GlobalTypes.ReadOnlySpanChar or "System.ReadOnlySpan<char>"
+            || (TypeConstraints.Lookup.TryGetValue(name, out var alias) && alias == GlobalTypes.ReadOnlySpanChar);
     }
 
     private static bool TryGetNormalizedHoleName(string rawName, out string name)
@@ -299,7 +286,9 @@ internal static class ResourceValueParser
             return false;
         }
 
-        if (int.TryParse(rawName, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
+        // The numeric parser accepts trailing null characters, which are part of the resource token.
+        if (rawName[0] is >= '0' and <= '9' && rawName[rawName.Length - 1] != '\0'
+            && int.TryParse(rawName, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
         {
             name = $"arg{index}";
             return true;
@@ -313,6 +302,7 @@ internal static class ResourceValueParser
             return false;
         }
 
+        identifier = Identifiers.CSharpName(identifier);
         identifier = char.IsUpper(identifier[0])
             ? $"{char.ToLower(identifier[0], CultureInfo.InvariantCulture)}{identifier.Substring(1)}"
             : identifier;
@@ -323,5 +313,4 @@ internal static class ResourceValueParser
 
         return true;
     }
-
 }

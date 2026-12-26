@@ -15,6 +15,7 @@ EmptyType = {amount:}
 EmptyName = {:decimal}
 NestedHole = {Name{Other}}
 AliasNames = {name} et {Name}
+EscapedTokens = {count} pour {name}
 ParameterlessEscaped = {{un}} et {{deux}}
 SatelliteOnlyEscaped = {{satellite}}
 EqualsSign ==a==b

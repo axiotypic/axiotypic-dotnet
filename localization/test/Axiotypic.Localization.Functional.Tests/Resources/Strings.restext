@@ -23,6 +23,7 @@ NestedHole = {Name}
 ReservedNames = {format} / {cultureInfo} / {__format} / {class} / {0}
 __AxiotypicResourceFormatEnumerator = resource-name
 AliasNames = {Name} / {name}
+EscapedTokens = \u007bna\u006De\u007D\n{count\u003Aint} \\u007b
 ParameterlessEscaped = {{alpha}} and {{beta}}
 SatelliteOnlyEscaped = plain
 VerbatimAndNullableHoles = {@foo} / {foo} / {@cultureInfo} / {date:DateOnly?} / {id:Guid?}

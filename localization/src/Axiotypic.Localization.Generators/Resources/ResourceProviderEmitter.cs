@@ -12,7 +12,7 @@ internal static class ResourceProviderEmitter
     public static string Emit(ResourceProviderInformation model, IEnumerable<ResourceItem> resourceItems)
     {
         var items = resourceItems.ToArray();
-        var reservedNames = new HashSet<string>(items.Select(item => item.Key), StringComparer.Ordinal);
+        var reservedNames = new HashSet<string>(items.Select(item => item.MethodName), StringComparer.Ordinal);
         reservedNames.UnionWith(model.MemberNames);
         _ = reservedNames.Add(model.ProviderName);
         var identifier = Identifiers.Escape(model.ProviderName);
@@ -88,8 +88,9 @@ internal static class ResourceProviderEmitter
         var methodParameters = parameters.Select(p => p.ToString())
             .Concat([$"{GlobalTypes.CultureInfo}? {culture} = null"]);
 
-        _ = builder.AppendLine($"    /// <summary>Gets the resource with the key '{item.Key}'.</summary>");
-        _ = builder.AppendLine($"    public string {item.Key}({string.Join(", ", methodParameters)})");
+        var displayKey = item.Key == item.MethodName ? item.Key : SymbolDisplay.FormatLiteral(item.Key, quote: false);
+        _ = builder.AppendLine($"    /// <summary>Gets the resource with the key '{displayKey}'.</summary>");
+        _ = builder.AppendLine($"    public string {item.MethodName}({string.Join(", ", methodParameters)})");
         _ = builder.AppendLine("    {");
         if (parameters.Length == 0)
         {
@@ -134,7 +135,7 @@ internal static class ResourceProviderEmitter
         {
             var parameter = parameters[i];
             var holes = item.Holes.Where(h => h.Name == parameter.Name).ToArray();
-            foreach (var tokenName in holes.Select(h => h.TokenName ?? h.Name).Distinct())
+            foreach (var tokenName in holes.Select(static h => h.TokenName).Distinct(StringComparer.Ordinal))
             {
                 _ = builder.AppendLine($"                    case {SymbolDisplay.FormatLiteral(tokenName, quote: true)}:");
             }
@@ -146,7 +147,9 @@ internal static class ResourceProviderEmitter
             _ = builder.AppendLine("                        {");
             _ = builder.AppendLine($"                            throw new global::System.FormatException(\"Resource '\" + {key} + \"' has an incompatible placeholder type.\");");
             _ = builder.AppendLine("                        }");
-            _ = builder.AppendLine($"                        {result}.AppendFormatted({parameter.Name});");
+            // A ref struct cannot be the receiver of a dynamic call.
+            var argument = parameter.Type is "dynamic" or "dynamic?" ? "(object?)" + parameter.Name : parameter.Name;
+            _ = builder.AppendLine($"                        {result}.AppendFormatted({argument});");
             _ = builder.AppendLine($"                        {found[i]} = true;");
             _ = builder.AppendLine("                        break;");
         }
