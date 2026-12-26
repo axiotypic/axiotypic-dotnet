@@ -10,6 +10,7 @@ open System.Diagnostics
 open System.IO
 open System.Numerics.Tensors
 open Axiotypic.Learning
+open Axiotypic.Numerics
 open Xunit
 
 [<Literal>]
@@ -44,6 +45,10 @@ let private newRows =
     let large = Math.ScaleB(1., 100)
     matrix 2 [| large; -3. * large; 0.; 0.; 0.1; 0.7; 5.; -2. |]
 
+let private sparse (values: Tensor<double>) =
+    let dense = values.AsReadOnlyTensorSpan()
+    SparseMatrix.FromDense &dense
+
 let private bits (values: double[]) = values |> Array.collect (fun value -> BitConverter.GetBytes value)
 
 let private saveAll folder =
@@ -61,6 +66,20 @@ let private saveAll folder =
     save "leastSquares" (start.Then(Regressors.OrdinaryLeastSquares()).Fit(uneven, targets))
     save "mean" (start.Then(Regressors.Mean()).Fit(uneven, targets))
 
+    let saveSparse name (write: Stream -> unit) (model: ISparseRegressionModel) =
+        using (File.Create(Path.Combine(folder, name + ".pipeline"))) write
+        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (model.Predict(sparse newRows)))
+
+    // The coefficients of the second one are too small for a double to hold all their digits.
+    let plan = Regressors.SparseRidge(penalty = 0.3)
+
+    let scaled = SparsePipeline.Start(Transforms.ScaleSparse()).Then(plan).Fit(sparse uneven, ReadOnlySpan targets)
+
+    saveSparse "sparse" scaled.Save scaled
+    let small = targets |> Array.map (fun target -> Math.ScaleB(target, -1060))
+    let smallSparse = plan.Fit(sparse uneven, ReadOnlySpan small)
+    saveSparse "smallSparse" smallSparse.Save smallSparse
+
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let pipeline = Pipeline.Load<'Model> file
@@ -68,11 +87,18 @@ let private check<'Model when 'Model :> IRegressionModel> folder name =
     let wide = matrix 3 [| 1.; 2.; 3. |]
     Assert.Throws<ArgumentException>(fun () -> pipeline.Predict wide |> ignore) |> ignore
 
+let private checkSparse folder name (load: Stream -> #ISparseRegressionModel) =
+    use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
+    let model = load file
+    Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (model.Predict(sparse newRows)))
+    let wide = sparse (matrix 3 [| 1.; 2.; 3. |])
+    Assert.Throws<ArgumentException>(fun () -> model.Predict wide |> ignore) |> ignore
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(10, Directory.GetFiles(folder).Length))
+        Assert.Equal(14, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -83,7 +109,9 @@ let Load () =
         check<RidgeRegressionModel> folder "solved"
         check<RidgeRegressionModel> folder "uneven"
         check<OrdinaryLeastSquaresRegressionModel> folder "leastSquares"
-        check<MeanRegressionModel> folder "mean")
+        check<MeanRegressionModel> folder "mean"
+        checkSparse folder "sparse" SparsePipeline.Load<SparseRidgeRegressionModel>
+        checkSparse folder "smallSparse" SparseRidgeRegressionModel.Load)
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =

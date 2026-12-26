@@ -373,6 +373,19 @@ public sealed class SavedFileTests
         }
     }
 
+    [Theory]
+    [InlineData("test.model", 2, "UnknownType")]
+    [InlineData("test.model", 1, "UnknownVersion")]
+    [InlineData("test.other", 2, "UnknownFormat")]
+    public void TheFormatAndVersionAreCheckedBeforeTheTypesThatTheFormatUses(string name, int version, string word)
+    {
+        // The file has an array of true and false values. Another format, or a later version, can use that type.
+        var doubles = new SavedFormat(name, version, SavedElementType.Float64);
+        using var stream = Open(Build(SmallHeader, SmallManifest, s_smallData), seekable: false);
+        var error = Assert.Throws<FormatException>(() => SavedFile.Read(stream, doubles, SavedFileLimits.Default));
+        Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ArraysMustHaveTheTypeAndShapeThatTheFormatExpects()
     {
