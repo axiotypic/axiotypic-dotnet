@@ -157,6 +157,12 @@ model with an intercept puts them back after it subtracts an origin from the res
 adds what they contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in
 neither.
 
+Decimal numbers such as 0.1 have no exact `double`, so an offset often takes digits from ordinary data too. That
+matters if the model fits the response less the offset exactly. The fit then compares the lost digits with the range
+of the responses and the range of the offsets, and ignores a range of zero. If every lost part is at most 1.5e-8 of the
+smaller range, it is noise, and the fit stays exact. `GetCoefficientTest` then gives an infinite t, or `NaN` if the
+estimate is zero, and an F test throws.
+
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
   near 1.

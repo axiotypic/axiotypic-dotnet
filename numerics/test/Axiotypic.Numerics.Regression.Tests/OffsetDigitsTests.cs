@@ -52,6 +52,58 @@ public sealed class OffsetDigitsTests
             Response.Gaussian(Array.ConvertAll(x, value => origin + value)), Link.Identity, Offset.Fixed(offset)));
     }
 
+    [Theory]
+    [InlineData(31, 0, true, double.NaN)]
+    [InlineData(31, 2, true, double.PositiveInfinity)]
+    [InlineData(0, 2, false, double.PositiveInfinity)]
+    public void DecimalOffsetsLeaveAnExactFitExact(double level, double slope, bool intercept, double statistic)
+    {
+        // Each response less its offset rounds to a point of the line. The digits lost there are only the rounding of decimals.
+        double[] x = [1, 2, 3, 4, 5, 6];
+        double[] offset = [0.1, 0.4, 0.2, 0.3, 0.4, 0.1];
+        var line = Array.ConvertAll(x, value => level + slope * value);
+        var y = line.Zip(offset, (a, b) => a + b).ToArray();
+        Assert.Equal(line, y.Zip(offset, (a, b) => a - b));
+        Assert.Contains(y.Zip(offset, GeneralizedLinearModel.SubtractOffset), value => value.Removed != 0);
+
+        var builder = new DesignMatrixBuilder();
+        var design = (intercept ? builder.Intercept() : builder).Continuous("x", x).Continuous("z", [0, 1, 0, 1, 0, 1]).Build();
+        var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity, Offset.Fixed(offset)));
+        Assert.False(fit.KeepsOffsets);
+        Assert.Equal(0, fit.ResidualStandardDeviation);
+        Assert.Equal(statistic, fit.GetCoefficientTest(intercept ? 1 : 0).Statistic);
+        var reduced = Fit(fit.Specification.Without(design.Schema.Term("z")));
+        Assert.Equal(0, reduced.ResidualStandardDeviation);
+        Assert.Throws<InvalidOperationException>(() => fit.CompareNested(reduced));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DecimalOffsetsLeaveAnExactMeanExact(bool constant)
+    {
+        double[] offset = constant ? [0.1, 0.1, 0.1, 0.1] : [0.1, 0.4, 0.2, 0.3];
+        var y = Array.ConvertAll(offset, value => 31 + value);
+        Assert.Contains(y.Zip(offset, GeneralizedLinearModel.SubtractOffset), value => value.Removed != 0);
+        var fit = Fit(new RegressionSpec(new DesignMatrixBuilder(4).Intercept().Build(), Response.Gaussian(y), Link.Identity,
+            Offset.Fixed(offset)));
+        Assert.Equal(31, fit.Coefficients[0]);
+        Assert.Equal(0, fit.ResidualStandardDeviation);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1L << 52)]
+    public void AConstantOffsetCanHideDifferencesBetweenResponses(double offset)
+    {
+        // The sum of 2⁵² + 1 and 2⁵² rounds to 2⁵³, so the responses then all look the same.
+        var fit = Fit(new RegressionSpec(new DesignMatrixBuilder().Intercept().Continuous("x", [0, 0, 1, 1]).Build(),
+            Response.Gaussian([Large, Large + 1, Large, Large + 1]), Link.Identity,
+            Offset.Fixed([-offset, -offset, -offset, -offset])));
+        Assert.Equal(1, fit.ResidualSumOfSquares, 1e-14);
+        Assert.Equal(offset != 1, fit.KeepsOffsets);
+    }
+
     [Fact]
     public void AnOffsetThatLosesLittleDoesNotChangeTheFit()
     {

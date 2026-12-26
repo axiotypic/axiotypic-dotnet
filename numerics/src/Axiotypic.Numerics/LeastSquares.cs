@@ -238,15 +238,16 @@ public sealed class LeastSquares
     }
 
     // The caller can have rounded each response, and then gives the part that the rounding removed. A correction uses that part.
-    // Other fits use it if restore is true. If restore is null, they use it if it is long enough to change the tests.
+    // Other fits use it if restore is true. If restore is null, they use it if it is long enough to change the tests. If the
+    // part is only noise, a fit without residuals stays exact.
     internal MultipleLinearRegressionResult Fit<T>(ReadOnlySpan<T> response, bool correct = true,
-        ReadOnlySpan<double> removed = default, bool? restore = null) where T : struct, INumberBase<T>
+        ReadOnlySpan<double> removed = default, bool? restore = null, bool isNoise = false) where T : struct, INumberBase<T>
     {
         var lengths = MeasureColumns();
         var degreesOfFreedom = RowCount - ColumnCount;
         var solution = SolveCore(response, regression: true, restore == true ? removed : default);
         if (!Correct(response, removed, ref solution) && restore is null &&
-            IsLong(ScaledNorm.Measure(removed), solution.ResidualNorm, degreesOfFreedom))
+            IsLong(ScaledNorm.Measure(removed), solution.ResidualNorm, degreesOfFreedom, isNoise))
         {
             solution = SolveCore(response, regression: true, removed);
             Correct(response, removed, ref solution);
@@ -281,7 +282,7 @@ public sealed class LeastSquares
     // Solves a model that has only an intercept. The mean of a large response rounds to a double, and then each residual has that
     // error. If the caller removed a part from the response, this subtracts an origin first and puts the part back.
     internal static LeastSquaresResult SolveMean(in ReadOnlyTensorSpan<double> ones, ReadOnlySpan<double> response,
-        ReadOnlySpan<double> removed, bool? restore)
+        ReadOnlySpan<double> removed, bool? restore, bool isNoise)
     {
         var solution = Solve(ones, response);
         if (removed.IsEmpty || restore == false)
@@ -293,7 +294,8 @@ public sealed class LeastSquares
         norm.Add(ScaledNorm.Measure(removed));
         norm.Add(new Scaled(solution.Coefficients[0] * RegressionRounding.UnitRoundoff * Math.Sqrt(response.Length), 0).Normalize());
         var origin = new SampleCenter<double, double>(response).Origin;
-        if (origin == 0 || (restore is null && !IsLong(norm.Length, solution.ScaledResidualNorm, solution.DegreesOfFreedom)))
+        if (origin == 0 ||
+            (restore is null && !IsLong(norm.Length, solution.ScaledResidualNorm, solution.DegreesOfFreedom, isNoise)))
         {
             return solution;
         }
@@ -315,10 +317,11 @@ public sealed class LeastSquares
     }
 
     // Whether an error of this length could change the tests. Without residuals or degrees of freedom, there is no standard
-    // deviation to compare with, so any error counts.
-    private static bool IsLong(Scaled error, Scaled residualNorm, int degreesOfFreedom) => error.Value != 0 &&
-        (degreesOfFreedom == 0 || residualNorm.Value == 0 ||
-            !(error.Ratio(residualNorm) * Math.Sqrt(degreesOfFreedom) <= RegressionRounding.Largest));
+    // deviation to compare with. Any error then counts, except noise in a fit that has degrees of freedom but no residuals.
+    private static bool IsLong(Scaled error, Scaled residualNorm, int degreesOfFreedom, bool isNoise) => error.Value != 0 &&
+        (degreesOfFreedom == 0 || (residualNorm.Value == 0
+            ? !isNoise
+            : !(error.Ratio(residualNorm) * Math.Sqrt(degreesOfFreedom) <= RegressionRounding.Largest)));
 
     private Scaled[] MeasureColumns()
     {
