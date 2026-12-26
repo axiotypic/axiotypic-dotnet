@@ -298,7 +298,7 @@ public sealed class LogSumExpTests
         model.Observe("y", new Normal(mean, 1e-9), [0.0]);
         var draws = model.SamplePrior(20, 1, token);
         var expected = draws["x"].Draws();
-        Assert.Equal(expected, model.PredictExpected(draws, token)["y"].Draws());
+        Assert.Equal(expected, model.PredictExpectedResponse(draws, token)["y"].Draws());
         var simulated = model.Simulate(draws, 2, token)["y"].Draws();
         var next = draws["next"].Draws();
         for (var i = 0; i < expected.Length; i++)
@@ -312,7 +312,7 @@ public sealed class LogSumExpTests
         var z = impossible.Parameter("z", new Normal(0, 1));
         impossible.Outcome("y", new Normal(LogAddExp(Log(0), LogOf(z - 1000)), 1), 1);
         var positions = impossible.SamplePrior(2, 1, token);
-        Assert.Throws<ArithmeticException>(() => impossible.PredictExpected(positions, token));
+        Assert.Throws<ArithmeticException>(() => impossible.PredictExpectedResponse(positions, token));
         Assert.Throws<ArithmeticException>(() => impossible.Simulate(positions, 1, token));
     }
 
@@ -372,7 +372,7 @@ public sealed class LogSumExpTests
         model.Deterministic("values", curve.Values);
         model.Outcome("y", new Normal(LogAddExp(Log(0), curve.Values), 1), 3);
         var draws = model.SamplePrior(10, 3, token);
-        var means = model.PredictExpected(draws, token)["y"];
+        var means = model.PredictExpectedResponse(draws, token)["y"];
         for (var i = 0; i < 3; i++)
         {
             Assert.Equal(draws["values"].Draws(i), means.Draws(i));
@@ -395,7 +395,7 @@ public sealed class LogSumExpTests
         var outcome = new Model();
         outcome.Outcome("next", new Normal(Overflow(outcome.Parameter("x", new Normal(-1, 0.01))), 1), 1);
         var draws = outcome.SamplePrior(2, 1, token);
-        Assert.Throws<ArithmeticException>(() => outcome.PredictExpected(draws, token));
+        Assert.Throws<ArithmeticException>(() => outcome.PredictExpectedResponse(draws, token));
 
         var update = fit.BeginUpdate();
         update.AddLogLikelihood(Overflow(update.Retain("x")));

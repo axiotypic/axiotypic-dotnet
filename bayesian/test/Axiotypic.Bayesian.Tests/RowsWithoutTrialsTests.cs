@@ -140,7 +140,7 @@ public sealed class RowsWithoutTrialsTests
         model.Outcome("same", new Binomial(rate), [0, 40]);
         model.Outcome("varied", new BetaBinomial(rate * 5, (1 - rate) * 5), [0, 40]);
         var draws = model.SamplePrior(50, 3, token);
-        var (expected, simulated) = (model.PredictExpected(draws, token), model.Simulate(draws, 4, token));
+        var (expected, simulated) = (model.PredictExpectedResponse(draws, token), model.Simulate(draws, 4, token));
         foreach (var name in new[] { "hits", "same", "varied" })
         {
             Assert.All(expected[name].Draws(0), x => Assert.Equal(0, x));

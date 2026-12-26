@@ -100,11 +100,15 @@ void Check(string label, RegressionSpec spec, int columns, double[] beta, double
         response.Successes.SequenceEqual(successCounts) && response.Trials.SequenceEqual(trialCounts),
         $"{label}: the link or the counts differ.");
 
-    var means = spec.PredictMean(design.Schema.BindCoefficients(beta));
+    var coefficients = design.Schema.BindCoefficients(beta);
+    var eta = spec.LinearPredictor(coefficients);
+    var means = spec.PredictMean(coefficients);
     Require(means.Length == logOdds.Length, $"{label}: found {means.Length} predictions.");
     for (var row = 0; row < means.Length; row++)
     {
         var expected = 1 / (1 + Math.Exp(-logOdds[row]));
+        Require(Math.Abs(eta[row] - logOdds[row]) <= Tolerance, $"{label}: unexpected log odds in row {row}.");
+        Require(spec.InverseLink(eta[row]) == means[row], $"{label}: the inverse link differs in row {row}.");
         Require(Math.Abs(means[row] - expected) <= Tolerance,
             $"{label}: expected the prediction {expected:R} in row {row}, found {means[row]:R}.");
     }

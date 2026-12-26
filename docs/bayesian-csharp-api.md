@@ -272,7 +272,7 @@ var sensors = new Model();
 Station(sensors.Scope("left"));
 Station(sensors.Scope("right"));
 var fit = sensors.Sample(new NutsOptions(11));
-var means = sensors.PredictExpected(fit);
+var means = sensors.PredictExpectedResponse(fit);
 var readings = sensors.Simulate(fit, 12);
 ```
 

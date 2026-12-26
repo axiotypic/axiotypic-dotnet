@@ -30,7 +30,7 @@ density at one point and the prediction there may differ from the expected value
 
 Then they check the draws, the predicted means and the simulated observations at x = 2. The C# model declares the new
 row with `Outcome`. The F# model declares `future.y` with `scope` and `outcomeValues` inside `bayes`. Both use
-`PredictExpected` and `Simulate` on the original model. These rules were fixed before the first run and follow the
+`PredictExpectedResponse` and `Simulate` on the original model. These rules were fixed before the first run and follow the
 [check against published posteriors][published].
 
 - **Chains.** Four chains of 20,000 draws after a warm-up of 1,000, with fixed seeds that each program prints.

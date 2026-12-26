@@ -49,11 +49,11 @@ public sealed partial class CompiledModel
         return new PriorDraws(seed, variables, Parameters);
     }
 
-    /// <summary>Returns named calculations and conditional response means in the original joint draw order.</summary>
+    /// <summary>Returns named calculations and expected responses, including expected successes, per joint draw.</summary>
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
     /// </exception>
-    public Predictions PredictExpected(ParameterDraws source, CancellationToken cancellationToken = default)
+    public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
     /// <summary>Returns expected responses conditional on seeded draws of previously unseen group effects.</summary>
@@ -61,7 +61,7 @@ public sealed partial class CompiledModel
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
     /// </exception>
-    public Predictions PredictExpectedWithNewGroups(ParameterDraws source, ulong seed,
+    public Predictions PredictExpectedResponseWithNewGroups(ParameterDraws source, ulong seed,
         CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken, groupSeed: seed);
 
@@ -123,7 +123,8 @@ public sealed partial class CompiledModel
         groupSeed ??= seed;
         if (groupCount != 0 && groupSeed is null)
         {
-            throw new InvalidOperationException("Use PredictExpectedWithNewGroups or Simulate with a seed for unseen groups.");
+            throw new InvalidOperationException(
+                "Use PredictExpectedResponseWithNewGroups or Simulate with a seed for unseen groups.");
         }
 
         // Stream selection belongs to the declaration even if all its keys happen to be fitted.

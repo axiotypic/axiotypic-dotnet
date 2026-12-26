@@ -135,7 +135,7 @@ let checkDraws spec =
     let byChain (variable: VariableDraws) element = variable.ByChain element |> Array.ofSeq
     let intercept = byChain fit["beta"] 0
     let slope = byChain fit["beta"] 1
-    let mean = byChain (model.PredictExpected(fit)["future.y"]) 0
+    let mean = byChain (model.PredictExpectedResponse(fit)["future.y"]) 0
 
     // The predicted mean must use the two coefficients of its own draw.
     for chain in 0 .. fit.Chains - 1 do

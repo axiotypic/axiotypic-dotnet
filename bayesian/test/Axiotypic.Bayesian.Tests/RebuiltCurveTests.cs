@@ -31,7 +31,7 @@ public sealed class RebuiltCurveTests
             var curve = update.FittedCurve("trend", inputs);
             update.Deterministic("rebuilt", curve.Values);
             update.Deterministic("at", update.FittedCurve("trend", [0.0]).At(inputs));
-            var predictions = update.PredictExpected(posterior, Token);
+            var predictions = update.PredictExpectedResponse(posterior, Token);
             AssertSameBits(posterior[name], predictions["rebuilt"]);
             AssertSameBits(posterior[name], predictions["at"]);
         }
@@ -148,7 +148,7 @@ public sealed class RebuiltCurveTests
         var update = draws.BeginUpdate();
         update.Deterministic("firstRebuilt", update.FittedCurve("first", s_other).Values);
         update.Deterministic("secondRebuilt", update.FittedCurve("second", s_other).Values);
-        var rebuilt = update.PredictExpected(draws, Token);
+        var rebuilt = update.PredictExpectedResponse(draws, Token);
         foreach (var name in new[] { "first", "second" })
         {
             AssertSameBits(draws[name + "Values"], draws.PredictCurve(name, s_other, Token)[name]);
@@ -249,7 +249,7 @@ public sealed class RebuiltCurveTests
         AssertSameBits(expected, posterior.PredictCurve("trend", days, Token)["trend"]);
         var update = posterior.BeginUpdate();
         update.Deterministic("rebuilt", update.FittedCurve("trend", days).Values);
-        AssertSameBits(expected, update.PredictExpected(posterior, Token)["rebuilt"]);
+        AssertSameBits(expected, update.PredictExpectedResponse(posterior, Token)["rebuilt"]);
     }
 
     /*

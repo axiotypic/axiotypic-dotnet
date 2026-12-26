@@ -80,6 +80,20 @@ public sealed class BinomialResponseTests
     }
 
     [Fact]
+    public void ChangingTheNumberOfTrialsLeavesTheLogOddsAndProbabilityAlone()
+    {
+        var design = new DesignMatrixBuilder(2).Intercept().Build();
+        var spec = new RegressionSpec(design, Response.Binomial([6, 1], [20, 5]), Link.Logit);
+        var logOdds = Math.Log(3d / 7);
+        var beta = design.Schema.BindCoefficients([logOdds]);
+        var eta = spec.LinearPredictor(beta);
+
+        Assert.Equal([logOdds, logOdds], eta);
+        Assert.Equal(0.3, spec.InverseLink(eta[0]), 1e-12);
+        Assert.Equal(spec.PredictMean(beta), Array.ConvertAll(eta, spec.InverseLink));
+    }
+
+    [Fact]
     public void BernoulliIsOneTrialAndLogitIsStableInBothTails()
     {
         var y = Series.Create([0, 1], name: "y");
@@ -89,7 +103,11 @@ public sealed class BinomialResponseTests
             Formula.Bernoulli("y").On(Formula.Continuous<double>("x")).Bind(frame) })
         {
             Assert.Equal([1, 1], ((BinomialResponse)spec.Response).Trials.ToArray());
-            Assert.Equal([0, 1], spec.PredictMean(spec.Design.Schema.BindCoefficients([1])));
+            var beta = spec.Design.Schema.BindCoefficients([1]);
+            var eta = spec.LinearPredictor(beta);
+            Assert.Equal([-1000, 1000], eta);
+            Assert.Equal([0, 1], Array.ConvertAll(eta, spec.InverseLink));
+            Assert.Equal([0, 1], spec.PredictMean(beta));
         }
     }
 

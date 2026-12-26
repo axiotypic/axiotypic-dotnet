@@ -97,7 +97,9 @@ public sealed class VaryingTests
         Assert.Equal(-3, selected.Varying[1].Design[1, 0]);
         Assert.Equal([0, 3, 0], Assert.IsType<PoissonResponse>(selected.Response).Counts.ToArray());
         Assert.Equal([Math.Log(4), 0, Math.Log(4)], selected.Offset!.Values.ToArray());
-        Assert.Throws<InvalidOperationException>(() => selected.PredictMean(selected.Design.Schema.BindCoefficients([1])));
+        var beta = selected.Design.Schema.BindCoefficients([1]);
+        Assert.Throws<InvalidOperationException>(() => selected.LinearPredictor(beta));
+        Assert.Throws<InvalidOperationException>(() => selected.PredictMean(beta));
     }
 
     [Fact]

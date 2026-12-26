@@ -93,7 +93,7 @@ public sealed class PositiveAndUnitPriorTests
         var prior = model.SamplePrior(400, 5, token);
         Assert.Contains(0, prior["p"].Draws());
         Assert.Contains(1, prior["p"].Draws());
-        var again = model.PredictExpected(prior, token);
+        var again = model.PredictExpectedResponse(prior, token);
         Assert.Equal(prior["logP"].Draws(), again["logP"].Draws());
         Assert.Equal(prior["logQ"].Draws(), again["logQ"].Draws());
         Assert.Contains(prior["logP"].Draws(), x => x < -800);
@@ -206,7 +206,7 @@ public sealed class PositiveAndUnitPriorTests
         var expected = source["rate"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
         Assert.Equal(expected, updated["rate"].Summary().Mean, 11);
         Assert.Equal(source["logQ"].Draws(), updated["again"].Draws());
-        Assert.Equal(source["logQ"].Draws(), batch.PredictExpected(updated, token)["again"].Draws());
+        Assert.Equal(source["logQ"].Draws(), batch.PredictExpectedResponse(updated, token)["again"].Draws());
 
         // Copies of the rows keep the log odds, through a resample, repeated rows and moves.
         var next = updated.Resample(3, token).BeginUpdate();
