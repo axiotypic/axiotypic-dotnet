@@ -48,6 +48,17 @@ public sealed class PoissonDistributionTests
         }
     }
 
+    [Theory]
+    [InlineData(3e-09, 2.9999999955e-09)]
+    [InlineData(2e-08, 1.99999998e-08)]
+    [InlineData(1e-05, 9.999950000166666e-06)]
+    [InlineData(0.001, 0.0009995001666250085)]
+    public void AnyEventsAtAllKeepTheDigitsOfASmallMean(double mean, double expected)
+    {
+        // These are 1 - exp(-mean) to 50 digits. The formula changes at 1e-8.
+        Assert.Equal(expected, new PoissonDistribution(mean).UpperProbability(0), 4e-16 * expected);
+    }
+
     [Fact]
     public void TheReadmeExampleHasTheseResults()
     {

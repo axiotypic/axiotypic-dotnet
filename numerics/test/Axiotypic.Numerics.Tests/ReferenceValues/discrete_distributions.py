@@ -1,17 +1,19 @@
 """Writes the values that DiscreteDistributionReferenceTests compares with.
 
 Run `uv run --locked discrete_distributions.py` in this directory. mpmath works out each probability from the textbook
-formula, and takes every mean as the exact value of its double. The two tails come from separate sums of positive terms,
-so neither loses digits. The script stops if they do not add up to one, or if SciPy disagrees. The sums for the largest
-means have about a million terms, so it uses every processor core.
+formula, and takes every mean and success probability as the exact value of its double. The two tails come from
+separate sums of positive terms, so neither loses digits. The script stops if they do not add up to one, or if SciPy
+disagrees. The sums for the largest variances have about a million terms, so it uses every processor core.
 """
 
 import json
 from concurrent.futures import ProcessPoolExecutor
+from fractions import Fraction
 from importlib.metadata import version
+from math import comb
 from pathlib import Path
 
-from mpmath import exp, log, loggamma, mp, mpf, sqrt
+from mpmath import exp, log, log1p, loggamma, mp, mpf, sqrt
 from scipy import stats
 
 # The logarithms of the largest probabilities have 11 digits before the point, and these cancel.
@@ -46,6 +48,30 @@ POISSON_CUTOFFS = [
     (94, 5e-324, True, 669),
 ]  # fmt: skip
 
+# Trials and a success probability.
+BINOMIAL = [
+    (1, 0.3), (2, 0.5), (10, 0.1), (10, 0.9), (10, 1e-300), (10, 1 - 2**-53), (20, 0.5), (61, 0.01), (100, 0.37),
+    (1000, 0.001), (1000, 0.999), (12345, 0.6789), (10**6, 1e-6), (10**6, 0.3), (10**6, 0.5), (10**8, 0.25),
+    # The probability is too small for 1 minus it to differ from 1, or for a normal number.
+    (LARGEST_COUNT, 5e-324), (LARGEST_COUNT, 3e-310), (LARGEST_COUNT, 1e-300), (LARGEST_COUNT, 1e-17),
+    (LARGEST_COUNT, 1e-9), (LARGEST_COUNT, 1 / 3), (LARGEST_COUNT, 1 - 1e-9), (LARGEST_COUNT, 1 - 2**-53),
+]  # fmt: skip
+
+# Trials, a success probability and a count where a search found the largest errors, for the same reason as above.
+BINOMIAL_POINTS = [
+    (72378, 0.1, 4793), (5001, 0.7, 2312), (38563, 0.1, 2207), (33120, 0.7582862448415943, 27833),
+    (40543, 0.2, 5314), (3195, 0.7564388642564496, 1504), (9551, 0.4939558447895311, 6435),
+    (79499, 0.8959446695225791, 74003), (3120, 0.9357176611191482, 2989),
+]  # fmt: skip
+
+# Trials, a success probability, a probability, and whether it is in the upper tail. A tail equals the probability or
+# is within a rounding of it, so an error of one rounding can move the quantile. Exact fractions give the answer.
+BINOMIAL_CUTOFFS = [
+    (1, 0.3, 0.3, True), (1, 0.3, 0.7, False), (1, 1e-20, 1e-20, True), (2, 0.5, 0.25, False), (2, 0.5, 0.25, True),
+    (2, 0.5, 0.75, False), (3, 0.5, 0.5, False), (3, 0.5, 0.5, True), (3, 0.5, 0.125, True), (10, 0.5, 2**-10, True),
+    (10, 0.5, 2**-10, False), (1001, 0.5, 0.5, False), (1001, 0.5, 0.5, True),
+]  # fmt: skip
+
 # Counts for the logarithm alone. At many of them the probability is too small for a double.
 WIDE = [0, 1, 2, 10, 58, 59, 60, 1000, 10**6, 10**9, LARGEST_COUNT]
 
@@ -54,15 +80,46 @@ class Poisson:
     def __init__(self, mean):
         self.mean = mpf(mean)
         self.variance = self.mean
+        self.lean = 1
+        self.largest = None
         self.numerator, self.denominator = float(mean).as_integer_ratio()
         self.scipy = stats.poisson(mean)
 
     def log_probability(self, k):
         return k * log(self.mean) - self.mean - loggamma(k + 1)
 
+    def logarithms(self, k):
+        """The size of the logarithms that SciPy subtracts."""
+        return k * abs(log(self.mean)) + self.mean
+
     def next_ratio(self, k):
         """The probability of k + 1 over the probability of k, as two integers."""
         return self.numerator, self.denominator * (k + 1)
+
+
+class Binomial:
+    def __init__(self, trials, probability):
+        self.trials = trials
+        self.probability = mpf(probability)
+        self.mean = trials * self.probability
+        self.variance = self.mean * (1 - self.probability)
+        self.lean = 1 - 2 * self.probability
+        self.largest = trials
+        self.numerator, self.denominator = float(probability).as_integer_ratio()
+        self.scipy = stats.binom(trials, probability)
+
+    def log_probability(self, k):
+        n = self.trials
+        ways = loggamma(n + 1) - loggamma(k + 1) - loggamma(n - k + 1)
+        return ways + k * log(self.probability) + (n - k) * log1p(-self.probability)
+
+    def next_ratio(self, k):
+        """The probability of k + 1 over the probability of k, as two integers. It is zero at the largest count."""
+        return (self.trials - k) * self.numerator, (k + 1) * (self.denominator - self.numerator)
+
+    def logarithms(self, k):
+        """The size of the logarithms that SciPy subtracts."""
+        return self.trials * log(self.trials + 1) + k * abs(log(self.probability))
 
 
 def tails(distribution, k):
@@ -76,7 +133,7 @@ def tails(distribution, k):
 
     # Start this sum from k + 1, because k can be far more likely than anything above it.
     first, whole = distribution.next_ratio(k)
-    upper, term, i = UNITS, UNITS, k + 1
+    upper, term, i = UNITS, UNITS if first else 0, k + 1
     while term:
         numerator, denominator = distribution.next_ratio(i)
         term = term * numerator // denominator
@@ -99,7 +156,9 @@ def quantile(distribution, p, upper):
 
     # Start near the normal quantile and walk to the exact count, one probability at a time.
     z = float(stats.norm.isf(p)) * (1 if upper else -1)
-    k = max(int(distribution.mean + z * sqrt(distribution.variance) + (z * z - 1) / 6), 0)
+    k = max(int(distribution.mean + z * sqrt(distribution.variance) + distribution.lean * (z * z - 1) / 6), 0)
+    if distribution.largest is not None:
+        k = min(k, distribution.largest)
     lower, above = tails(distribution, k)
     while not is_reached(lower, above):
         k += 1
@@ -119,12 +178,18 @@ def quantile(distribution, p, upper):
     return k, (lower, above)
 
 
-def point(mean, k):
-    distribution = Poisson(mean)
+def poisson_point(mean, k):
+    return {"mean": mean, **point(Poisson(mean), k)}
+
+
+def binomial_point(trials, probability, k):
+    return {"trials": trials, "successProbability": probability, **point(Binomial(trials, probability), k)}
+
+
+def point(distribution, k):
     lower, upper = tails(distribution, k)
     log_probability = distribution.log_probability(k)
     return {
-        "mean": mean,
         "count": k,
         "probability": float(exp(log_probability)),
         "logProbability": float(log_probability),
@@ -145,6 +210,15 @@ def cutoff(mean, p, upper, k):
     }
 
 
+def binomial_cutoff(trials, probability, p, upper):
+    success = Fraction(probability)
+    lower, k = (1 - success) ** trials, 0
+    while (1 - lower > Fraction(p)) if upper else (lower < Fraction(p)):
+        k += 1
+        lower += comb(trials, k) * success**k * (1 - success) ** (trials - k)
+    return {"trials": trials, "successProbability": probability, "probability": p, "upper": upper, "quantile": k}
+
+
 def check(ours, theirs, tolerance, what):
     if not abs(ours - mpf(float(theirs))) <= tolerance * abs(ours):
         raise ValueError(f"{what}: {float(ours)!r}, but SciPy gives {theirs!r}")
@@ -152,6 +226,11 @@ def check(ours, theirs, tolerance, what):
 
 def poisson_entry(mean):
     return entry(f"Poisson {float(mean)!r}", Poisson(mean))
+
+
+def binomial_entry(parameters):
+    trials, probability = parameters
+    return entry(f"Binomial {trials} {probability!r}", Binomial(trials, probability))
 
 
 def entry(name, distribution):
@@ -177,7 +256,7 @@ def entry(name, distribution):
             # is out by a relative 1.4e-6, and a numerical integral of the gamma density agrees with the value here.
             if min(lower, above) > 1e-9 and distribution.mean < 1e5:
                 # It subtracts logarithms this large to get the probability.
-                rounding = 8 * mpf(2) ** -53 * (1 + k * abs(log(distribution.mean)) + distribution.mean)
+                rounding = 8 * mpf(2) ** -53 * (1 + distribution.logarithms(k))
                 what = f"{name} at {k}"
                 check(lower, distribution.scipy.cdf(k), 1e-9, f"{what}, lower")
                 check(above, distribution.scipy.sf(k), 1e-9, f"{what}, upper")
@@ -186,21 +265,27 @@ def entry(name, distribution):
                 check(log_probability, distribution.scipy.logpmf(k), tolerance, f"{what}, logarithm")
                 checked += 1
     print(f"{name}: {len(values)} counts, and SciPy checked {checked}")
+    largest = distribution.largest
+    wide = WIDE if largest is None else sorted({k for k in [*WIDE, largest - 1, largest] if k <= largest})
     return {
         "name": name,
         "values": values,
-        "logProbabilities": [{"count": k, "logProbability": float(distribution.log_probability(k))} for k in WIDE],
+        "logProbabilities": [{"count": k, "logProbability": float(distribution.log_probability(k))} for k in wide],
     }
 
 
 if __name__ == "__main__":
     with ProcessPoolExecutor() as pool:
-        entries = list(pool.map(poisson_entry, POISSON))
+        poisson = pool.map(poisson_entry, POISSON)
+        binomial = pool.map(binomial_entry, BINOMIAL)
+        entries = [*poisson, *binomial]
     document = {
         "versions": {p: version(p) for p in ("mpmath", "scipy")},
         "distributions": entries,
-        "poissonPoints": [point(*p) for p in POISSON_POINTS],
+        "poissonPoints": [poisson_point(*p) for p in POISSON_POINTS],
         "poissonCutoffs": [cutoff(*c) for c in POISSON_CUTOFFS],
+        "binomialPoints": [binomial_point(*p) for p in BINOMIAL_POINTS],
+        "binomialCutoffs": [binomial_cutoff(*c) for c in BINOMIAL_CUTOFFS],
     }
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (Path(__file__).parent / "discrete_distributions.json").write_text(text, encoding="utf-8", newline="\n")

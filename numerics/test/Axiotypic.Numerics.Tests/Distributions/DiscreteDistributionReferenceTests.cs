@@ -22,6 +22,18 @@ public sealed class DiscreteDistributionReferenceTests
         1e8 + 0.5, 1.5e9 + (1.0 / 3.0), int.MaxValue,
     ];
 
+    private static readonly (int Trials, double Probability)[] s_binomial =
+    [
+        (1, 0.3), (2, 0.5), (10, 0.1), (10, 0.9), (10, 1e-300), (10, 1 - (1.0 / (1L << 53))), (20, 0.5), (61, 0.01),
+        (100, 0.37), (1000, 0.001), (1000, 0.999), (12345, 0.6789), (1_000_000, 1e-6), (1_000_000, 0.3),
+        (1_000_000, 0.5), (100_000_000, 0.25), (int.MaxValue, 5e-324), (int.MaxValue, 3e-310), (int.MaxValue, 1e-300),
+        (int.MaxValue, 1e-17), (int.MaxValue, 1e-9), (int.MaxValue, 1.0 / 3.0), (int.MaxValue, 1 - 1e-9),
+        (int.MaxValue, 1 - (1.0 / (1L << 53))),
+    ];
+
+    private static readonly int[] s_wide =
+        [0, 1, 2, 10, 58, 59, 60, 1000, 1_000_000, 1_000_000_000, int.MaxValue];
+
     private static readonly (double Mean, int Count)[] s_poissonPoints =
     [
         (30.999999999999996, 62), (91.50001025491473, 60), (174.8707405291187, 113), (601.5289189211927, 1671),
@@ -34,27 +46,48 @@ public sealed class DiscreteDistributionReferenceTests
         (94, double.Epsilon, true, 669),
     ];
 
+    private static readonly (int Trials, double Probability, int Count)[] s_binomialPoints =
+    [
+        (72378, 0.1, 4793), (5001, 0.7, 2312), (38563, 0.1, 2207), (33120, 0.7582862448415943, 27833),
+        (40543, 0.2, 5314), (3195, 0.7564388642564496, 1504), (9551, 0.4939558447895311, 6435),
+        (79499, 0.8959446695225791, 74003), (3120, 0.9357176611191482, 2989),
+    ];
+
+    private static readonly (int Trials, double SuccessProbability, double Probability, bool Upper)[] s_binomialCutoffs =
+    [
+        (1, 0.3, 0.3, true), (1, 0.3, 0.7, false), (1, 1e-20, 1e-20, true), (2, 0.5, 0.25, false), (2, 0.5, 0.25, true),
+        (2, 0.5, 0.75, false), (3, 0.5, 0.5, false), (3, 0.5, 0.5, true), (3, 0.5, 0.125, true),
+        (10, 0.5, 1.0 / 1024.0, true), (10, 0.5, 1.0 / 1024.0, false), (1001, 0.5, 0.5, false), (1001, 0.5, 0.5, true),
+    ];
+
     private static readonly JsonElement s_reference = ReferenceFile.Load("discrete_distributions.json");
 
     private static readonly JsonElement[] s_distributions =
         [.. s_reference.GetProperty("distributions").EnumerateArray()];
 
     // The cases come from this file and not from the reference, so that a case missing there fails.
-    public static TheoryData<int> Cases => [.. Enumerable.Range(0, s_poisson.Length)];
+    public static TheoryData<int> Cases => [.. Enumerable.Range(0, s_poisson.Length + s_binomial.Length)];
 
     [Fact]
     public void TheReferenceHasEveryCaseAndNoOther()
     {
-        Assert.Equal(s_poisson, s_distributions.Select(d => Mean(d)));
+        var expectedNames = s_poisson.Select(m => ("Poisson", 0, m))
+            .Concat(s_binomial.Select(b => ("Binomial", b.Trials, b.Probability)));
+        Assert.Equal(expectedNames, s_distributions.Select(Parameters));
 
         foreach (var distribution in s_distributions)
         {
             // The upper quantiles of the largest mean do not fit in an Int32, apart from the one for a half.
-            var expected = Mean(distribution) == int.MaxValue
+            var (name, trials, parameter) = Parameters(distribution);
+            var expected = name == "Poisson" && parameter == int.MaxValue
                 ? s_probabilities.Select(p => (false, p)).Append((true, 0.5))
                 : s_probabilities.Select(p => (false, p)).Concat(s_probabilities.Select(p => (true, p)));
             Assert.Equal(expected, Values(distribution).Select(v => (v.Upper, v.Probability)));
-            Assert.Equal(11, distribution.GetProperty("logProbabilities").GetArrayLength());
+
+            IEnumerable<int> counts = name == "Poisson"
+                ? s_wide
+                : s_wide.Where(k => k <= trials).Concat([trials - 1, trials]).Distinct().Order();
+            Assert.Equal(counts, LogProbabilities(distribution).Select(v => v.Count));
         }
     }
 
@@ -62,14 +95,18 @@ public sealed class DiscreteDistributionReferenceTests
     [MemberData(nameof(Cases))]
     public void ProbabilitiesAndTailsMatchTheReference(int index)
     {
-        var distribution = new PoissonDistribution(s_poisson[index]);
+        var distribution = Create(index);
+
+        // Near the mean, the fraction for a binomial tail takes a number of steps that grows with the square root of the
+        // trials. Their roundings add up like a random walk, so by about the square root of that number.
+        var extra = distribution is BinomialDistribution binomial ? Math.Pow(binomial.Trials, 0.25) : 0.0;
 
         foreach (var value in Values(s_distributions[index]))
         {
             var k = value.Quantile;
             AssertRelative(value.ProbabilityOfCount, distribution.Probability(k), $"{value}, probability");
-            AssertRelative(value.LowerTail, distribution.CumulativeProbability(k), $"{value}, lower");
-            AssertRelative(value.UpperTail, distribution.UpperProbability(k), $"{value}, upper");
+            AssertRelative(value.LowerTail, distribution.CumulativeProbability(k), $"{value}, lower", extra);
+            AssertRelative(value.UpperTail, distribution.UpperProbability(k), $"{value}, upper", extra);
         }
     }
 
@@ -77,9 +114,8 @@ public sealed class DiscreteDistributionReferenceTests
     [MemberData(nameof(Cases))]
     public void LogProbabilitiesMatchTheReference(int index)
     {
-        var distribution = new PoissonDistribution(s_poisson[index]);
-        var wide = s_distributions[index].GetProperty("logProbabilities").EnumerateArray()
-            .Select(v => (v.GetProperty("count").GetInt32(), v.GetProperty("logProbability").GetDouble()));
+        var distribution = Create(index);
+        var wide = LogProbabilities(s_distributions[index]);
 
         foreach (var (k, expected) in Values(s_distributions[index]).Select(v => (v.Quantile, v.LogProbability)).Concat(wide))
         {
@@ -94,7 +130,7 @@ public sealed class DiscreteDistributionReferenceTests
     [MemberData(nameof(Cases))]
     public void QuantilesMatchTheReference(int index)
     {
-        var distribution = new PoissonDistribution(s_poisson[index]);
+        var distribution = Create(index);
 
         foreach (var value in Values(s_distributions[index]))
         {
@@ -112,28 +148,32 @@ public sealed class DiscreteDistributionReferenceTests
         Assert.Equal(
             s_poissonPoints, points.Select(p => (p.GetProperty("mean").GetDouble(), p.GetProperty("count").GetInt32())));
 
-        foreach (var point in points)
+        foreach (var (point, (mean, k)) in points.Zip(s_poissonPoints))
         {
-            var mean = point.GetProperty("mean").GetDouble();
-            var k = point.GetProperty("count").GetInt32();
-            var distribution = new PoissonDistribution(mean);
-            var what = FormattableString.Invariant($"Poisson({mean:R}) at {k}");
-
             // The exponent is (mean - k) - k ln(mean / k). Each of these two parts rounds about twice, and what they
             // lose does not cancel when they do.
-            var steps = 64.0 + (2.0 * (Math.Abs(mean - k) + (k * Math.Abs(Math.Log(mean / k)))));
-            AssertPoint("probability", distribution.Probability(k));
-            AssertPoint("lowerTail", distribution.CumulativeProbability(k));
-            AssertPoint("upperTail", distribution.UpperProbability(k));
+            var parts = Math.Abs(mean - k) + (k * Math.Abs(Math.Log(mean / k)));
+            AssertPoint(point, new PoissonDistribution(mean), k, 64.0 + (2.0 * parts));
+        }
+    }
 
-            var logProbability = point.GetProperty("logProbability").GetDouble();
-            AssertClose(logProbability, distribution.LogProbability(k), steps * Step, $"{what}, logarithm");
+    [Fact]
+    public void BinomialPointsWhereTheExponentLosesDigitsMatchTheReference()
+    {
+        var points = s_reference.GetProperty("binomialPoints").EnumerateArray().ToArray();
+        Assert.Equal(s_binomialPoints, points.Select(p => (
+            p.GetProperty("trials").GetInt32(),
+            p.GetProperty("successProbability").GetDouble(),
+            p.GetProperty("count").GetInt32())));
 
-            void AssertPoint(string name, double actual)
-            {
-                var expected = point.GetProperty(name).GetDouble();
-                AssertClose(expected, actual, steps * Step * expected, $"{what}, {name}");
-            }
+        foreach (var (point, (trials, probability, k)) in points.Zip(s_binomialPoints))
+        {
+            // The exponent has the two parts of the Poisson one for the successes, and again for the failures.
+            var successes = trials * probability;
+            var parts = (2.0 * Math.Abs(successes - k))
+                + (k * Math.Abs(Math.Log(successes / k)))
+                + ((trials - k) * Math.Abs(Math.Log((trials - successes) / (trials - k))));
+            AssertPoint(point, new BinomialDistribution(trials, probability), k, 64.0 + (2.0 * parts));
         }
     }
 
@@ -157,11 +197,63 @@ public sealed class DiscreteDistributionReferenceTests
         }
     }
 
-    private static double Mean(JsonElement distribution)
+    [Fact]
+    public void BinomialQuantilesThatOneRoundingCanMoveMatchTheReference()
+    {
+        var cutoffs = s_reference.GetProperty("binomialCutoffs").EnumerateArray().ToArray();
+        Assert.Equal(s_binomialCutoffs, cutoffs.Select(c => (
+            c.GetProperty("trials").GetInt32(),
+            c.GetProperty("successProbability").GetDouble(),
+            c.GetProperty("probability").GetDouble(),
+            c.GetProperty("upper").GetBoolean())));
+
+        foreach (var (cutoff, (trials, success, probability, isUpper)) in cutoffs.Zip(s_binomialCutoffs))
+        {
+            var distribution = new BinomialDistribution(trials, success);
+            var expected = cutoff.GetProperty("quantile").GetInt32();
+            var actual = isUpper ? distribution.UpperQuantile(probability) : distribution.Quantile(probability);
+            Assert.True(expected == actual, $"{cutoff}: got {actual}.");
+        }
+    }
+
+    private static void AssertPoint(JsonElement point, DiscreteDistribution distribution, int k, double steps)
+    {
+        AssertPart("probability", distribution.Probability(k));
+        AssertPart("lowerTail", distribution.CumulativeProbability(k));
+        AssertPart("upperTail", distribution.UpperProbability(k));
+
+        var logProbability = point.GetProperty("logProbability").GetDouble();
+        AssertClose(logProbability, distribution.LogProbability(k), steps * Step, $"{point}, logarithm");
+
+        void AssertPart(string name, double actual)
+        {
+            var expected = point.GetProperty(name).GetDouble();
+            AssertClose(expected, actual, steps * Step * expected, $"{point}, {name}");
+        }
+    }
+
+    private static DiscreteDistribution Create(int index)
+    {
+        if (index < s_poisson.Length)
+        {
+            return new PoissonDistribution(s_poisson[index]);
+        }
+
+        var (trials, probability) = s_binomial[index - s_poisson.Length];
+        return new BinomialDistribution(trials, probability);
+    }
+
+    private static (string Name, int Trials, double Parameter) Parameters(JsonElement distribution)
     {
         var name = distribution.GetProperty("name").GetString()!.Split(' ');
-        Assert.Equal("Poisson", name[0]);
-        return double.Parse(name[1], CultureInfo.InvariantCulture);
+        var trials = name.Length == 3 ? int.Parse(name[1], CultureInfo.InvariantCulture) : 0;
+        return (name[0], trials, double.Parse(name[^1], CultureInfo.InvariantCulture));
+    }
+
+    private static IEnumerable<(int Count, double Expected)> LogProbabilities(JsonElement distribution)
+    {
+        return distribution.GetProperty("logProbabilities").EnumerateArray()
+            .Select(v => (v.GetProperty("count").GetInt32(), v.GetProperty("logProbability").GetDouble()));
     }
 
     private static IEnumerable<Value> Values(JsonElement distribution)
@@ -180,10 +272,10 @@ public sealed class DiscreteDistributionReferenceTests
     /// Allows the steps that <see cref="DistributionReferenceTests"/> allows a continuous distribution. The exponent of a
     /// small probability carries its own rounding, which grows with its logarithm.
     /// </summary>
-    private static void AssertRelative(double expected, double actual, string what)
+    private static void AssertRelative(double expected, double actual, string what, double extra = 0.0)
     {
         // A probability too small for a normal number has fewer digits.
-        var steps = expected == 0.0 ? 0.0 : 64.0 + (4.0 * Math.Abs(Math.Log(expected)));
+        var steps = expected == 0.0 ? 0.0 : 64.0 + (4.0 * Math.Abs(Math.Log(expected))) + extra;
         AssertClose(expected, actual, (steps * Step * expected) + (2.0 * double.Epsilon), what);
     }
 
