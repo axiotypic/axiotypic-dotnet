@@ -45,10 +45,17 @@ public sealed partial class Interpolation
     }
 
     // A slope from the caller, or from a much narrower interval beside this one, can take the curve out of range
-    // between two knots.
+    // between two knots. A coefficient that is not finite always does.
     private bool CanOverflowBetweenKnots()
     {
         const double Limit = 1e300;
+        // Most fits stay far below the limit even if the largest coefficient applied across all the samples.
+        var range = _x[^1] - _x[0];
+        if ((_storesSlopes ? range : range * range) * VectorKernels.MaxAbs(_coefficients) < Limit)
+        {
+            return false;
+        }
+
         for (var i = 1; i < _x.Length; i++)
         {
             var width = _x[i] - _x[i - 1];

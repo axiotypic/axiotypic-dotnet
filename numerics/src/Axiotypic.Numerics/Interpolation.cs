@@ -131,9 +131,9 @@ public sealed partial class Interpolation
                 break;
         }
 
-        if (!VectorKernels.AllFinite(_coefficients) || CanOverflowBetweenKnots())
+        if (CanOverflowBetweenKnots())
         {
-            throw new ArithmeticException("A cubic coefficient is outside the supported numeric range.");
+            throw new ArithmeticException("The curve is outside the supported numeric range.");
         }
     }
 

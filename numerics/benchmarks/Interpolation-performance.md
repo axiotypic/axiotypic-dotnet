@@ -105,6 +105,49 @@ times per query in nanoseconds.
 | 1,024 | 25.4 | 34.5 | 71.5 | 55.1 |
 | 4,096 | 23.5 | 32.6 | 85.8 | 68.2 |
 
+### Repeating curves, Akima fits and solving
+
+These are the means of two runs before and two runs after the change that added these methods, in microseconds, on a
+shared x64 Linux machine. The older methods take about the same time.
+
+| Method | Length | Before | After | Allocated |
+| --- | ---: | ---: | ---: | ---: |
+| FitLinear | 128 | 0.57, 0.56 | 0.61, 0.57 | 2.13 KB |
+| FitSpline | 128 | 2.58, 2.62 | 2.62, 2.28 | 3.15 KB |
+| FitPchip | 128 | 2.17, 2.17 | 2.00, 2.04 | 3.15 KB |
+| FitPeriodicSpline | 128 | | 4.09, 3.88 | 3.15 KB |
+| FitAkima | 128 | | 1.39, 1.12 | 3.15 KB |
+| EvaluateLinear | 128 | 0.91, 1.00 | 0.90, 0.95 | 0 B |
+| EvaluateSpline | 128 | 1.15, 1.15 | 1.02, 1.15 | 0 B |
+| EvaluatePchip | 128 | 1.37, 1.30 | 1.29, 1.22 | 0 B |
+| EvaluateSplineRandom | 128 | 3.34, 3.23 | 3.27, 3.17 | 0 B |
+| EvaluateLinearZeros | 128 | 1.41, 1.41 | 1.36, 1.37 | 0 B |
+| EvaluatePeriodicSpline | 128 | | 3.17, 2.98 | 0 B |
+| DifferentiateSpline | 128 | 1.25, 1.30 | 1.34, 1.26 | 0 B |
+| IntegrateSpline | 128 | 0.79, 0.92 | 0.79, 1.08 | 0 B |
+| SolvePchip | 128 | | 2.00, 2.06 | 200 B |
+| FitLinear | 4096 | 18.6, 19.9 | 21.5, 20.1 | 64.13 KB |
+| FitSpline | 4096 | 78.9, 79.4 | 81.7, 78.3 | 96.15 KB |
+| FitPchip | 4096 | 68.1, 67.6 | 57.8, 62.8 | 96.15 KB |
+| FitPeriodicSpline | 4096 | | 104, 106 | 96.15 KB |
+| FitAkima | 4096 | | 44.7, 44.8 | 96.15 KB |
+| EvaluateLinear | 4096 | 30.6, 30.5 | 30.1, 32.7 | 0 B |
+| EvaluateSpline | 4096 | 36.0, 36.2 | 35.8, 36.0 | 0 B |
+| EvaluatePchip | 4096 | 43.2, 41.1 | 41.2, 40.3 | 0 B |
+| EvaluateSplineRandom | 4096 | 244, 187 | 253, 251 | 0 B |
+| EvaluateLinearZeros | 4096 | 45.4, 46.1 | 39.0, 42.7 | 0 B |
+| EvaluatePeriodicSpline | 4096 | | 98.0, 93.3 | 0 B |
+| DifferentiateSpline | 4096 | 45.8, 48.2 | 42.1, 47.1 | 0 B |
+| IntegrateSpline | 4096 | 34.2, 31.8 | 35.2, 34.9 | 0 B |
+| SolvePchip | 4096 | | 59.3, 46.8 | 200 B |
+
+A periodic fit solves the same equations as a natural spline, and solves them once more to join the ends. A query far
+from the samples takes about 2.7 times as long as one inside them, because finding its place in the first period needs a
+division and three corrections for rounding. It still allocates nothing.
+
+`Solve` looks at every interval, which took 11 to 16 ns each here. It skips an interval that cannot reach the value. Its
+200 bytes are the list and array that hold the result.
+
 ## Reproduce
 
 The [benchmark source](Axiotypic.Numerics.Benchmarks/InterpolationBenchmarks.cs) runs in Release mode. Mean and standard

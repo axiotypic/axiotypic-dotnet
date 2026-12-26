@@ -107,9 +107,13 @@ double weekly = day.Integral(0, 168, Extrapolation.Periodic) / 168; // the mean 
 ```
 
 `SplineBoundaryCondition.Periodic` makes the slope and curvature the same at both ends, so the curve repeats without a
-corner. It throws `NumericsArgumentException` unless the first and last values are equal. `Extrapolation.Periodic`
-repeats any curve. Other curves can have a corner where two periods meet, or a jump if the end values differ. The result
-at `End` is the last value. At every other place where two periods meet, it is the first value.
+corner. It throws `NumericsArgumentException` unless the first and last values are equal. Copy the first value rather
+than calculate it again, because rounding can change it. For example, `Math.Sin(2 * Math.PI)` is about −2.4e−16 instead
+of zero. SciPy accepts a difference that small.
+
+`Extrapolation.Periodic` repeats any curve. Other curves can have a corner where two periods meet, or a jump if the end
+values differ. The result at `End` is the last value. At every other place where two periods meet, it is the first
+value.
 
 ### Slopes and areas
 
