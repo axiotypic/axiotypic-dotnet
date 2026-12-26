@@ -52,8 +52,9 @@ public readonly partial struct UriSlug
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriSlug"/>.
     /// </exception>
-    public UriSlug(AsciiString path) : this(path, false)
+    public UriSlug(AsciiString path)
     {
+        this = UriPathHelper.Create<UriSlug>(path);
     }
 
     /// <summary>

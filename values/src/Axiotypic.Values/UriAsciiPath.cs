@@ -60,8 +60,9 @@ public readonly partial struct UriAsciiPath
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriAsciiPath"/>.
     /// </exception>
-    public UriAsciiPath(AsciiString path) : this(path, false)
+    public UriAsciiPath(AsciiString path)
     {
+        this = UriPathHelper.Create<UriAsciiPath>(path);
     }
 
     /// <summary>

@@ -9,6 +9,14 @@ namespace Axiotypic.Values;
 
 internal static class UriPathHelper
 {
+    public static TPath Create<TPath>(AsciiString path)
+        where TPath : struct, IValue<TPath, AsciiString>
+    {
+        return TPath.TryFromValue(path, out var result)
+            ? result
+            : throw new ArgumentOutOfRangeException(nameof(path), $"Invalid {typeof(TPath).Name} path.");
+    }
+
     public static AsciiString ParseAscii(string path, int maxLength)
     {
         ArgumentNullException.ThrowIfNull(path);

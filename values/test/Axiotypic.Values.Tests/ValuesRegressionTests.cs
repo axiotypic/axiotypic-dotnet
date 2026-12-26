@@ -131,6 +131,26 @@ public class ValuesRegressionTests
     }
 
     [Fact]
+    public void Path_constructors_name_the_path_argument_for_invalid_segments_and_lengths()
+    {
+        foreach (var text in new[] { "a//b", new string('a', UriAsciiPath.MaxLength + 1) })
+        {
+            var ascii = AsciiString.Parse(text, CultureInfo.InvariantCulture);
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriAsciiPath(text));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriAsciiPath(ascii));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriAsciiPath(ascii.AsMemory()));
+        }
+
+        foreach (var text in new[] { "a//b", new string('a', UriSlug.MaxLength + 1) })
+        {
+            var ascii = AsciiString.Parse(text, CultureInfo.InvariantCulture);
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriSlug(text));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriSlug(ascii));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => new UriSlug(ascii.AsMemory()));
+        }
+    }
+
+    [Fact]
     public void Path_constructors_report_non_ascii_text_even_above_the_length_limit()
     {
         var text = new string('a', UriAsciiPath.MaxLength) + "é";
