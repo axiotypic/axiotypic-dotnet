@@ -78,26 +78,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <summary>
     /// Gets a read-only collection of the keys for items in this collection.
     /// </summary>
-    public IReadOnlyCollection<TKey> Keys => field ??= new KeyCollection(_dictionary);
-
-    // Dictionary.Keys exposes the dictionary through ICollection.SyncRoot, allowing callers
-    // to insert values under keys that do not match GetKeyForItem. Keep lookup and iteration live.
-    private sealed class KeyCollection(Dictionary<TKey, TValue> dictionary) : IReadOnlyCollection<TKey>, ICollection<TKey>, ICollection
-    {
-        public int Count => dictionary.Count;
-        public bool IsReadOnly => true;
-        public bool Contains(TKey item) => dictionary.ContainsKey(item);
-        public void CopyTo(TKey[] array, int arrayIndex) => dictionary.Keys.CopyTo(array, arrayIndex);
-        void ICollection.CopyTo(Array array, int index) => ((ICollection)dictionary.Keys).CopyTo(array, index);
-        bool ICollection.IsSynchronized => false;
-        object ICollection.SyncRoot => this;
-        public IEnumerator<TKey> GetEnumerator() => dictionary.Keys.GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-
-        void ICollection<TKey>.Add(TKey item) => throw ReadOnlyGuard.Error();
-        void ICollection<TKey>.Clear() => throw ReadOnlyGuard.Error();
-        bool ICollection<TKey>.Remove(TKey item) => throw ReadOnlyGuard.Error();
-    }
+    public IReadOnlyCollection<TKey> Keys => field ??= new DictionaryView<TKey>(_dictionary.Keys);
 
     /// <summary>
     /// When implemented in a derived class, returns the key for the specified item.

@@ -110,10 +110,9 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         }
     }
 
-    // A dictionary view exposes its backing collection as ICollection.SyncRoot. Keep Empty isolated.
-    private ICollection<TKey> KeyCollection => _isReadOnly ? Array.Empty<TKey>() : _inner.Keys;
+    private DictionaryView<TKey> KeyCollection => field ??= new(_inner.Keys);
 
-    private ICollection<TValue> ValueCollection => _isReadOnly ? Array.Empty<TValue>() : _inner.Values;
+    private DictionaryView<TValue> ValueCollection => field ??= new(_inner.Values);
 
     /// <inheritdoc/>
     public IEnumerable<TKey> Keys => KeyCollection;
