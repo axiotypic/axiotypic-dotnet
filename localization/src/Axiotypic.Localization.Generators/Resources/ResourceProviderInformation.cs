@@ -29,6 +29,8 @@ internal sealed record ResourceProviderInformation
 
     public Location? UnsupportedDeclaration { get; set; }
 
+    public Location? UnsupportedResource { get; set; }
+
     public EquatableArray<string> ContainingTypeDeclarations { get; set; } = EquatableArray<string>.Empty;
 
     public EquatableArray<string> MemberNames { get; set; } = EquatableArray<string>.Empty;

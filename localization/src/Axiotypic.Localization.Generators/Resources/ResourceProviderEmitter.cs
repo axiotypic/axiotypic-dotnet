@@ -15,10 +15,7 @@ internal static class ResourceProviderEmitter
         var reservedNames = new HashSet<string>(items.Select(item => item.Key), StringComparer.Ordinal);
         reservedNames.UnionWith(model.MemberNames);
         _ = reservedNames.Add(model.ProviderName);
-        var identifier = SyntaxFacts.GetKeywordKind(model.ProviderName) != SyntaxKind.None
-            || SyntaxFacts.GetContextualKeywordKind(model.ProviderName) != SyntaxKind.None
-            ? "@" + model.ProviderName
-            : model.ProviderName;
+        var identifier = Identifiers.Escape(model.ProviderName);
         var enumeratorName = AvailableName("__AxiotypicResourceFormatEnumerator", reservedNames);
         var unescapeName = AvailableName("__AxiotypicResourceUnescape", reservedNames);
         var namespaceDeclaration = string.IsNullOrEmpty(model.ProviderNamespace)

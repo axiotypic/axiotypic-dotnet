@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Axiotypic.Localization.Generators.Resources;
@@ -80,12 +81,16 @@ internal sealed class Diagnostics(string prefix)
 
     public string InvalidHoleTypeDiagnosticId => GetId(15);
 
+    public string UnsupportedResourceDiagnosticId => GetId(16);
+
+    public string InvalidBaseTypeDiagnosticId => GetId(17);
+
     public Diagnostic FailedToReadFile(string path)
     {
         return Create(
             FailedToReadFileDiagnosticId,
             "Failed to read file",
-            "Failed to read file '{0}'. Are you missing an AdditionalFile in your project file? Some operating systems are case-sensitive.",
+            "Could not read the additional file '{0}'.",
             DiagnosticSeverity.Warning,
             Location.None,
             path);
@@ -215,7 +220,7 @@ internal sealed class Diagnostics(string prefix)
             "The diagnostic prefix '{0}' set by ResourceProviderDiagnosticPrefix is not an ASCII letter followed by letters, digits or underscores. The default prefix is used instead.",
             DiagnosticSeverity.Warning,
             Location.None,
-            prefix);
+            SymbolDisplay.FormatLiteral(prefix, quote: false));
     }
 
     public Diagnostic UnsupportedProvider(Location location, string name)
@@ -223,10 +228,31 @@ internal sealed class Diagnostics(string prefix)
         return Create(
             UnsupportedProviderDiagnosticId,
             "Unsupported resource provider declaration",
-            "Declare '{0}' as a non-generic partial class. Providers cannot be records, abstract, static, file-local or inside a file-local type.",
+            "Declare '{0}' as a non-generic, concrete partial class with a name distinct from its generated members. All containing types must be partial. No type in the chain can be file-local.",
             DiagnosticSeverity.Error,
             location,
             name);
+    }
+
+    public Diagnostic UnsupportedResource(Location location, string name)
+    {
+        return Create(
+            UnsupportedResourceDiagnosticId,
+            "Unsupported resource type",
+            "The resource type '{0}' and its containing types cannot be generic or file-local.",
+            DiagnosticSeverity.Error,
+            location,
+            name);
+    }
+
+    public Diagnostic InvalidBaseType()
+    {
+        return Create(
+            InvalidBaseTypeDiagnosticId,
+            "Invalid resource provider base class",
+            "Set ResourceProviderBase to a type name with '.' between namespaces and '+' before nested types.",
+            DiagnosticSeverity.Error,
+            Location.None);
     }
 
     private static Diagnostic Create(
