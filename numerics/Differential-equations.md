@@ -110,9 +110,11 @@ when the root mean square of the scaled errors is at most one. The higher-order 
 
 The bounds apply to the difference between successive representable times. For example, near 1e16 the spacing is 2. A
 requested step of 3 can round to 2 or 4. If neither fits the bounds, the solver returns `StepSizeUnderflow` at the last
-accepted time. The final step can be shorter than `MinStep` to reach the target. Fixed steps end on a grid anchored at
-the initial time. Rounding can make one longer than `MaxStep` or shorter than `MinStep`, by one part in a billion or, if
-that is larger, by the spacing of doubles at that time.
+accepted time. The final step can be shorter than `MinStep` to reach the target.
+
+Fixed steps end on a grid anchored at the initial time. To keep rounding from shifting the grid, the solver allows a
+step to fall outside the bounds by about one part in a billion of the step size. It also allows one spacing of doubles
+at the larger absolute time limit if that spacing is at most 1/1,024 of the step size.
 
 Tolerances must be finite and non-negative, with at least one positive per component. Use a positive absolute tolerance
 near zero. `LastErrorNorm` gives the scaled estimate for the last accepted adaptive step before any event truncation.

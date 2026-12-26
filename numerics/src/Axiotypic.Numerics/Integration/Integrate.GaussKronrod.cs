@@ -21,9 +21,10 @@ public static partial class Integrate
     /// <remarks>
     /// Bisects the interval with the largest estimated error until the total estimated error
     /// is at most max(absolute tolerance, relative tolerance times the absolute integral).
-    /// If the two rules disagree on the first estimate, it tries to bisect before it accepts that estimate,
-    /// whatever the tolerance. If both limits are infinite and no breakpoint lies between them, it splits the range at
-    /// zero and checks each side separately.
+    /// On each initial interval it tries to bisect even within tolerance if the rules differ by at least a 200th of
+    /// the integrated absolute deviation from the mean and that deviation exceeds the roundoff floor.
+    /// If both limits are infinite and no breakpoint lies between them, it splits the range at zero and checks each
+    /// side separately.
     /// Infinite tails use a rational transformation. Endpoints are never sampled, so the function can be infinite there.
     /// If the interval beside a limit or a breakpoint is too narrow to split and its error is over the tolerance, the solver
     /// predicts the integral there from those of the intervals next to it. It assumes that a trend which holds as close to
@@ -79,8 +80,7 @@ public static partial class Integrate
 
         var total = NewSum();
         var error = NewSum();
-        // A first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Try to split
-        // each first panel whose two rules disagree before accepting an estimate, as QUADPACK does.
+        // An unresolved first panel can meet the absolute tolerance because its nodes barely touch a peak.
         var unresolved = 0;
         Panel panel = default;
         PriorityQueue<Panel, double>? queue = count == 1 ? null : new();

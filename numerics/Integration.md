@@ -118,9 +118,9 @@ subinterval with the largest estimated error and replaces its contribution with 
 30 calls. Before it returns, it adds up the remaining subintervals again, so no rounding error from a replaced one is
 left.
 
-The first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Both rules are then near
-zero, and so is their difference. If they differ by at least a 200th of the absolute deviation, the solver tries a split
-before it accepts the estimate. On the whole real line, it checks each tail separately.
+A first estimate can meet the absolute tolerance because its nodes barely touch a peak. Both rules are then near zero,
+and so is their difference. The solver tries a split if the rules differ by at least a 200th of the absolute deviation
+and that deviation exceeds the roundoff floor. On the whole real line, it checks each tail separately.
 [QUADPACK](https://www.netlib.org/quadpack/dqagse.f) has the same check, but adds the two tails together first.
 
 A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian `1/(1-t)²`. At the first split, the half
@@ -145,10 +145,9 @@ an absolute tolerance, an integral that is zero because its parts cancel does no
 
 The first estimate takes 15 calls for each interval, so 15 for a finite range, or 30 for the two tails of the whole
 line. With n breakpoints in use, it takes 15(n + 1). Each split takes 30 calls and adds one subinterval. If a half is
-too narrow to sample, the split fails without a call. The default `MaxIntervals` allows at most 1,023 splits, so the
-solver stops by 30,705 calls, before the default `MaxEvaluations`. [Extrapolation](#endpoint-singularities) takes no
-calls and puts one subinterval in place of several, so it leaves room for a few more splits. To limit the calls, set
-`MaxEvaluations`.
+too narrow to sample, the split fails without a call. Starting with one interval, the default `MaxIntervals` allows
+1,023 splits (30,705 calls in total) without [extrapolation](#endpoint-singularities). Extrapolation replaces several
+subintervals with one and frees space for more splits. To limit the calls, set `MaxEvaluations`.
 
 | `IntegrationStatus` | Interpretation |
 | --- | --- |
@@ -158,9 +157,8 @@ calls and puts one subinterval in place of several, so it leaves room for a few 
 | `NonFiniteValue` | The integrand or a quadrature calculation produced a non-finite value. |
 | `NotStarted` | A default-initialized result. |
 
-Use `Converged` to decide whether to retry, not the estimated error alone. If the two rules disagree on a first estimate
-and a work limit leaves no room to split it, the status is `IntervalLimit` or `EvaluationLimit`, even when the error is
-within the tolerance.
+Check `Converged` before using the result. If a work limit prevents a required first split, the status is
+`IntervalLimit` or `EvaluationLimit`, even when the error is within the tolerance.
 
 On a work or precision limit, inspect the last complete estimate and its `Subintervals` count. If the first complete
 estimate was impossible, or a sample was non-finite, the adaptive result has NaN for the value and error.
