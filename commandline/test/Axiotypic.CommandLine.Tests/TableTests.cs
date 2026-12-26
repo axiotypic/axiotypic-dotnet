@@ -127,6 +127,53 @@ public sealed class TableTests
     [Fact]
     public void A_table_needs_a_column() => Assert.Throws<ArgumentException>(() => new Table<int>([1]));
 
+    [Fact]
+    public void A_null_column_is_refused_before_the_table_is_read() =>
+        Assert.Throws<ArgumentException>("columns", () => new Table<int>([1], [null!]));
+
+    [Fact]
+    public void A_null_note_is_refused_when_the_notes_are_set() =>
+        Assert.Throws<ArgumentException>("value", () => Table([], notes: [null!]));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reader_cannot_replace_a_column_or_escaped_text(bool encode)
+    {
+        var source = Table([("a\nb", 1, null)], notes: ["First"]);
+        var table = encode ? EncodedTable.Of(source, Encoding.Latin1) : source;
+
+        Assert.Multiple(
+            () => Check(table.Columns),
+            () => Check(table.Rows),
+            () => Check(table.Rows[0]),
+            () => Check(table.Notes));
+
+        static void Check<T>(IReadOnlyList<T> values)
+        {
+            if (values is IList<T> list)
+            {
+                Assert.Throws<NotSupportedException>(() => list[0] = values[0]);
+            }
+
+            if (values is System.Collections.ICollection collection)
+            {
+                // A read-only wrapper can still expose the array it wraps.
+                try
+                {
+                    if (collection.SyncRoot is System.Collections.IList storage)
+                    {
+                        Assert.Throws<NotSupportedException>(() => storage[0] = values[0]);
+                    }
+                }
+                catch (NotSupportedException)
+                {
+                    // The collection has no synchronization object.
+                }
+            }
+        }
+    }
+
     private static Table<(string File, int Lines, string? Note)> Table(
         (string File, int Lines, string? Note)[] rows, string? title = null, string[]? notes = null, string? message = null) => new(
         rows,
