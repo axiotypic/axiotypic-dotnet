@@ -200,14 +200,14 @@ public sealed partial class CholeskyFactorization
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is not in [0, 1).</exception>
     public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
         in ReadOnlyTensorSpan<T> matrix, double relativeTolerance) where T : struct, INumberBase<T> =>
-        CreatePivoted(matrix, relativeTolerance, CancellationToken.None);
+        CreatePivoted(matrix, relativeTolerance, null, CancellationToken.None);
 
     /// <summary>
     /// Factors the symmetric matrix that one triangle of a square matrix gives, with scaled diagonal pivoting.
     /// </summary>
     /// <remarks>
-    /// The other triangle is not read, so its entries can differ or be NaN. The pivots and the results are those of
-    /// <see cref="CreatePivoted{T}(in ReadOnlyTensorSpan{T}, double)"/> for the symmetric matrix.
+    /// The other triangle is not read, so its entries can differ or be NaN. The pivots, the results and any exception are
+    /// those of <see cref="CreatePivoted{T}(in ReadOnlyTensorSpan{T}, double)"/> for the symmetric matrix.
     /// </remarks>
     /// <param name="matrix">A nonempty square matrix that holds the triangle.</param>
     /// <param name="relativeTolerance">A finite threshold in [0, 1). Each selected ratio must exceed it.</param>
@@ -217,13 +217,9 @@ public sealed partial class CholeskyFactorization
     /// <paramref name="relativeTolerance"/> is not in [0, 1), or <paramref name="triangle"/> is not a named value.
     /// </exception>
     public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
-        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, Triangle triangle) where T : struct, INumberBase<T>
-    {
-        var (order, _) = DenseMatrix.Shape(matrix, square: true);
-        var symmetric = DenseMatrix.CopyTriangle(matrix, order, triangle);
-        return CreatePivoted(new ReadOnlyTensorSpan<double>(symmetric, [order, order]), relativeTolerance,
-            CancellationToken.None);
-    }
+        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, Triangle triangle)
+        where T : struct, INumberBase<T> =>
+        CreatePivoted(matrix, relativeTolerance, triangle, CancellationToken.None);
 
     private ReadOnlyTensorSpan<double> FactorView => new(_factor, [Order, Order]);
 

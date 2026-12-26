@@ -15,13 +15,20 @@ public sealed partial class CholeskyFactorization
     // Each entry of L starts as an entry of the matrix. The products of the earlier columns are subtracted one at a
     // time, in order, with one rounding each. The blocks change only when that happens. The factor, the choice of each
     // pivot and any exception are therefore the same for every block width and vector width.
+    //
+    // With a triangle, the other one is not read. Without one, both are read and must agree.
     internal static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
-        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, CancellationToken cancellationToken)
-        where T : struct, INumberBase<T>
+        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, Triangle? triangle,
+        CancellationToken cancellationToken) where T : struct, INumberBase<T>
     {
         if (!double.IsFinite(relativeTolerance) || relativeTolerance < 0 || relativeTolerance >= 1)
         {
             throw new ArgumentOutOfRangeException(nameof(relativeTolerance));
+        }
+
+        if (triangle is Triangle named)
+        {
+            DenseMatrix.CheckTriangle(named);
         }
 
         var (n, _) = DenseMatrix.Shape(matrix, square: true);
@@ -46,7 +53,8 @@ public sealed partial class CholeskyFactorization
         // of an invalid matrix is read only once it is needed, so that the first fault in the order of the pivots is
         // reported. A single block needs no other column before then.
         var values = new double[n * n];
-        var isValid = TryCopy(matrix, n, values, cancellationToken) && IsSymmetric(values, n, cancellationToken);
+        var isValid = TryCopy(matrix, n, triangle, values, cancellationToken)
+            && (triangle is not null || IsSymmetric(values, n, cancellationToken));
         var norm = isValid ? ConditionEstimate.Norm(values, n) : default;
         var scales = isValid ? ChooseScales(original, n, 1) : null;
         if (scales is not null)
@@ -56,16 +64,16 @@ public sealed partial class CholeskyFactorization
         }
 
         var permutation = DenseMatrix.IdentityPermutation(n);
-        if (!TryFactorPivoted(matrix, relativeTolerance, isValid, values, original, residuals, scales, permutation,
-            cancellationToken))
+        if (!TryFactorPivoted(matrix, relativeTolerance, triangle, isValid, values, original, residuals, scales,
+            permutation, cancellationToken))
         {
             // The matrix is not positive definite. Without scales the entry that overflowed can be finite, and another
             // fault is then found later. Report the one that is found without them.
-            if (scales is not null && TryCopy(matrix, n, values, cancellationToken))
+            if (scales is not null && TryCopy(matrix, n, triangle, values, cancellationToken))
             {
                 CopyDiagonal(values, original, residuals);
-                TryFactorPivoted(matrix, relativeTolerance, isValid, values, original, residuals, scales: null,
-                    permutation, cancellationToken);
+                TryFactorPivoted(matrix, relativeTolerance, triangle, isValid, values, original, residuals,
+                    scales: null, permutation, cancellationToken);
             }
 
             ThrowNotPositiveDefinite();
@@ -89,9 +97,9 @@ public sealed partial class CholeskyFactorization
 
     // Replaces the matrix with its factor, and reorders the permutation and the scales with the rows. Returns false if
     // an entry of the factor is not finite.
-    private static bool TryFactorPivoted<T>(in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, bool isValid,
-        double[] values, Span<double> original, Span<double> residuals, double[]? scales, int[] permutation,
-        CancellationToken cancellationToken) where T : struct, INumberBase<T>
+    private static bool TryFactorPivoted<T>(in ReadOnlyTensorSpan<T> matrix, double relativeTolerance,
+        Triangle? triangle, bool isValid, double[] values, Span<double> original, Span<double> residuals,
+        double[]? scales, int[] permutation, CancellationToken cancellationToken) where T : struct, INumberBase<T>
     {
         var n = permutation.Length;
         // Without vectors the blocks cost more than they save.
@@ -125,7 +133,8 @@ public sealed partial class CholeskyFactorization
 
                 if (!isValid)
                 {
-                    ReadColumn(matrix, permutation.AsSpan(i + 1), permutation[i], values.AsSpan(i * n + i + 1));
+                    ReadColumn(matrix, permutation.AsSpan(i + 1), permutation[i], triangle,
+                        values.AsSpan(i * n + i + 1));
                 }
 
                 if (!FactorColumn(values, n, start, i, residuals))
@@ -203,7 +212,7 @@ public sealed partial class CholeskyFactorization
     }
 
     // Returns false, and leaves the copy incomplete, if an entry is not finite or its conversion fails.
-    private static bool TryCopy<T>(in ReadOnlyTensorSpan<T> matrix, int n, double[] values,
+    private static bool TryCopy<T>(in ReadOnlyTensorSpan<T> matrix, int n, Triangle? triangle, double[] values,
         CancellationToken cancellationToken) where T : struct, INumberBase<T>
     {
         const int MostRows = 32;
@@ -213,7 +222,11 @@ public sealed partial class CholeskyFactorization
             var rows = Math.Min(MostRows, n - start);
             try
             {
-                if (rows == n)
+                if (triangle is Triangle source)
+                {
+                    DenseMatrix.CopyTriangleRows(matrix, n, source, start, start + rows, values);
+                }
+                else if (rows == n)
                 {
                     // If the matrix is small, a slice or another copy of the view takes longer than the rest.
                     DenseMatrix.CopyTo(matrix, n, n, values);
@@ -232,15 +245,28 @@ public sealed partial class CholeskyFactorization
             }
         }
 
+        if (triangle is Triangle copied)
+        {
+            DenseMatrix.CopyMirrorImage(values, n, copied);
+        }
+
         return true;
     }
 
-    // Reads the given rows of a column, and checks them against its mirror image.
+    // Reads the given rows of a column from one triangle, or from both to check that they agree.
     private static void ReadColumn<T>(in ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<int> rows, int column,
-        Span<double> entries) where T : struct, INumberBase<T>
+        Triangle? triangle, Span<double> entries) where T : struct, INumberBase<T>
     {
         for (var i = 0; i < rows.Length; i++)
         {
+            if (triangle is Triangle source)
+            {
+                var isStored = rows[i] > column == (source == Triangle.Lower);
+                entries[i] = DenseMatrix.Read(isStored ? matrix[rows[i], column] : matrix[column, rows[i]],
+                    nameof(matrix));
+                continue;
+            }
+
             entries[i] = DenseMatrix.Read(matrix[rows[i], column], nameof(matrix));
             if (entries[i] != DenseMatrix.Read(matrix[column, rows[i]], nameof(matrix)))
             {

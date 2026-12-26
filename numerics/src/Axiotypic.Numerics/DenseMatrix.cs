@@ -42,12 +42,25 @@ internal static class DenseMatrix
         [CallerArgumentExpression(nameof(matrix))] string? name = null)
         where T : struct, INumberBase<T>
     {
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)triangle, (uint)Triangle.Upper, nameof(triangle));
+        CheckTriangle(triangle);
         var result = new double[checked(order * order)];
-        for (var i = 0; i < order; i++)
+        CopyTriangleRows(matrix, order, triangle, 0, order, result, name);
+        CopyMirrorImage(result, order, triangle);
+        return result;
+    }
+
+    public static void CheckTriangle(Triangle triangle) =>
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)triangle, (uint)Triangle.Upper, nameof(triangle));
+
+    /// <summary>Copies the part of the given rows that is in one triangle, and leaves the rest of the result.</summary>
+    public static void CopyTriangleRows<T>(in ReadOnlyTensorSpan<T> matrix, int order, Triangle triangle, int first,
+        int last, Span<double> result, [CallerArgumentExpression(nameof(matrix))] string? name = null)
+        where T : struct, INumberBase<T>
+    {
+        for (var i = first; i < last; i++)
         {
             var (start, length) = triangle == Triangle.Lower ? (0, i + 1) : (i, order - i);
-            var destination = result.AsSpan(i * order + start, length);
+            var destination = result.Slice(i * order + start, length);
             if (typeof(T) == typeof(double) && matrix.TryGetSpan([i, start], length, out var row))
             {
                 SpanViews.As<T, double>(row).CopyTo(destination);
@@ -60,13 +73,10 @@ internal static class DenseMatrix
                 destination[j] = Read(matrix[i, start + j], name);
             }
         }
-
-        CopyMirrorImage(result, order, triangle);
-        return result;
     }
 
     // Goes through the matrix a tile at a time, because a column has each entry in another cache line.
-    private static void CopyMirrorImage(Span<double> matrix, int order, Triangle source)
+    public static void CopyMirrorImage(Span<double> matrix, int order, Triangle source)
     {
         const int TileWidth = 16;
         for (var top = 0; top < order; top += TileWidth)
