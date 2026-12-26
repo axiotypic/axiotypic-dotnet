@@ -88,6 +88,7 @@ public sealed class SparseScaler
         private double _mean;
         private double _deviations;
         private double _squares;
+        private double _squaresLost;
 
         internal void Include(double value)
         {
@@ -127,12 +128,29 @@ public sealed class SparseScaler
 
         internal void AddDeviation(double value)
         {
-            var deviation = (value * _unit) - _mean;
+            value *= _unit;
+            var deviation = value - _mean;
+            var back = deviation - value;
+            var rounding = value - (deviation - back) - (_mean + back);
             _deviations += deviation;
-            _squares += deviation * deviation;
+            AddSquares(deviation, rounding, 1);
         }
 
-        internal readonly double Scale(int rows)
+        // Adds the square of deviation + rounding a number of times. Keeping what each step rounds away gives the sum
+        // about twice the digits of a double. A scale at the smallest normal number then does not fall below it, and a
+        // zero counts the same whether the matrix stores it or not.
+        private void AddSquares(double deviation, double rounding, double times)
+        {
+            var square = deviation * deviation;
+            var squareLost = Math.FusedMultiplyAdd(deviation, deviation, -square) + (2 * deviation * rounding);
+            var product = times * square;
+            var productLost = Math.FusedMultiplyAdd(times, square, -product) + (times * squareLost);
+            var sum = _squares + product;
+            _squaresLost += (_squares >= product ? _squares - sum + product : product - sum + _squares) + productLost;
+            _squares = sum;
+        }
+
+        internal double Scale(int rows)
         {
             if (_unit == 0)
             {
@@ -143,8 +161,9 @@ public sealed class SparseScaler
             // exact, so their sum corrects for its rounding.
             double zeros = rows - _count;
             var deviations = _deviations - (zeros * _mean);
-            var squares = _squares + (zeros * _mean * _mean);
-            return Math.ScaleB(Math.Sqrt((squares - (deviations * deviations / rows)) / rows), _exponent);
+            AddSquares(-_mean, 0, zeros);
+            var squares = _squares + (_squaresLost - (deviations * deviations / rows));
+            return Math.ScaleB(Math.Sqrt(squares / rows), _exponent);
         }
     }
 }

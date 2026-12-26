@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
@@ -10,14 +9,8 @@ namespace Axiotypic.Learning;
 public sealed class FittedSparseScaler
 {
     private readonly double[] _scales;
-    private readonly double[] _factors;
 
-    internal FittedSparseScaler(double[] scales)
-    {
-        _scales = scales;
-        _factors = new double[scales.Length];
-        TensorPrimitives.Divide(1, scales, _factors);
-    }
+    internal FittedSparseScaler(double[] scales) => _scales = scales;
 
     /// <summary>Number of training features.</summary>
     public int FeatureCount => _scales.Length;
@@ -26,8 +19,7 @@ public sealed class FittedSparseScaler
     public ReadOnlySpan<double> Scales => _scales;
 
     /// <summary>Divides each value by the scale of its column and returns the result as a new matrix.</summary>
-    /// <remarks>The result stores the same entries as the input, so every other value stays zero. Each value is
-    /// multiplied by the rounded reciprocal of the scale, so its last digit can differ from that of a division.</remarks>
+    /// <remarks>The result stores the same entries as the input, so every other value stays zero.</remarks>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a
     /// value is not finite.</exception>
     /// <exception cref="OverflowException">A scaled value is outside the finite double range.</exception>
@@ -40,7 +32,18 @@ public sealed class FittedSparseScaler
 
     internal SparseMatrix<double> TransformValidated(SparseMatrix<double> features)
     {
-        var scaled = features.ScaleColumns(_factors);
+        // Multiplying by a rounded reciprocal would be faster, but near the largest double it can overflow where the
+        // quotient does not, or hide that the quotient does.
+        var source = features.Values;
+        var columns = features.ColumnIndices;
+        var values = new double[source.Length];
+        for (var k = 0; k < values.Length; k++)
+        {
+            values[k] = source[k] / _scales[columns[k]];
+        }
+
+        var scaled = SparseMatrix.FromCompressedRows<double>(features.RowCount, FeatureCount, features.RowOffsets,
+            columns, values);
         if (SparseData.FindNonfinite(scaled) is var (row, column))
         {
             throw new OverflowException($"Scaled value at row {row}, column {column} is outside the finite double range.");

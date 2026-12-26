@@ -168,6 +168,12 @@ printfn $"The scale of word 2 is {scaledModel.Scaler.Scales[2]:F3}" // 1.247
 penalty. The predictions therefore match those of `Transforms.Standardize()` with `Regressors.Ridge` on a dense tensor,
 up to the tolerance and rounding.
 
+**Very small spreads.** Dividing without subtracting the mean can round different values to the same number. Take four
+values of 1.7 and the next larger double. After scaling, all five are equal, so the fit cannot tell the last row apart.
+`ErrorBound` does not show this, because it applies to the matrix that is already scaled. If the values of a column
+differ by little more than the gap between neighboring doubles, use `Transforms.Standardize()` with `Regressors.Ridge`
+on a dense tensor.
+
 **Scaling does not always help.** It makes rare words large. A word that appears once in one of 10,000 documents gets
 the value 100 there, so the penalty hardly limits its slope. Try the plan with and without scaling, and give each its
 own penalties, because the same number means something else after scaling. In a test on made-up counts of 100,000 words

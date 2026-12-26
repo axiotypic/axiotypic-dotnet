@@ -73,7 +73,7 @@ public sealed class FittedSparsePipeline<TModel> : ISparseRegressionModel where 
     /// <summary>Scales learned on the training partition.</summary>
     public FittedSparseScaler Scaler { get; }
 
-    /// <summary>The fitted predictor. Its coefficients refer to scaled features.</summary>
+    /// <summary>The fitted predictor. Its coefficients refer to scaled features, and so does any error bound.</summary>
     public TModel Model { get; }
 
     /// <inheritdoc/>
@@ -89,6 +89,14 @@ public sealed class FittedSparsePipeline<TModel> : ISparseRegressionModel where 
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, the
     /// destination has the wrong length, or a value is not finite.</exception>
     /// <exception cref="OverflowException">A scaled value is outside the finite double range.</exception>
-    public void PredictInto(SparseMatrix<double> features, Span<double> destination) =>
+    public void PredictInto(SparseMatrix<double> features, Span<double> destination)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        if (features.RowCount != destination.Length)
+        {
+            throw new ArgumentException("Supply one destination element per row.", nameof(destination));
+        }
+
         Model.PredictInto(Scaler.Transform(features), destination);
+    }
 }

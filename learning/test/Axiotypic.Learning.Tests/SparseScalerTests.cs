@@ -117,8 +117,8 @@ public sealed class SparseScalerTests
     [InlineData(1e300, 100_000)]
     public void ScalesStayAccurateFarFromOne(double unit, double offset)
     {
-        // An offset fills the columns, and they then vary by far less than their size. Adding up the squares of 5,000 rows
-        // can round by 5,000 · 2⁻⁵³, or 6 · 10⁻¹³, of their sum.
+        // An offset fills the columns, and they then vary by far less than their size. The tolerance leaves room for
+        // rounding in the dense standardizer. The sparse scales are closer to the exact ones.
         var random = new Pcg64Dxsm(7);
         double[] dense = [.. Enumerable.Range(0, 3 * 5_000).Select(
             _ => ((random.NextDouble() < 0.2 ? random.NextInt32(1, 9) : 0) + offset) * unit)];
@@ -140,6 +140,40 @@ public sealed class SparseScalerTests
             var error = Assert.Throws<OverflowException>(() => Transforms.ScaleSparse().Fit(Sparse([1, value, 1, 0], 2)));
             Assert.Contains("column 1", error.Message, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData(-1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 0)]
+    [InlineData(1, 2, -1, 2, -1, 2, 1, 1, 2, 1, 2, 1, 3, 2, 2, 2, 1, 1)]
+    public void AScaleOfExactlyTheSmallestNormalNumberIsAccepted(params int[] multiples)
+    {
+        // The population variance of these integers is exactly one. An ordinary sum of the squares rounds to less.
+        ArgumentNullException.ThrowIfNull(multiples);
+        var smallest = Math.ScaleB(1, -1022);
+        double[] values = [.. multiples.Select(multiple => multiple * smallest)];
+        Assert.Equal([smallest], Transforms.ScaleSparse().Fit(Sparse(values, 1)).Scales);
+        Assert.Equal([smallest], Transforms.ScaleSparse().Fit(StoreEveryValue(values, 1)).Scales);
+    }
+
+    [Fact]
+    public void StoredZerosDoNotChangeAnyScale()
+    {
+        var random = new Pcg64Dxsm(11);
+        double[] dense = [.. Enumerable.Range(0, 300 * 50).Select(
+            _ => random.NextDouble() < 0.4 ? 0 : random.NextDouble() + 3)];
+        Assert.Equal(Transforms.ScaleSparse().Fit(Sparse(dense, 50)).Scales,
+            Transforms.ScaleSparse().Fit(StoreEveryValue(dense, 50)).Scales);
+    }
+
+    [Fact]
+    public void TransformingOverflowsOnlyWhereTheQuotientDoes()
+    {
+        // Multiplying by the rounded reciprocal of the scale gets both of these wrong.
+        var scaler = Transforms.ScaleSparse().Fit(Sparse([0, 1.8], 1));
+        Assert.Equal([double.MaxValue], scaler.Transform(Sparse([0.9 * double.MaxValue], 1)).Values);
+
+        scaler = Transforms.ScaleSparse().Fit(Sparse([0, 0.18], 1));
+        Assert.Throws<OverflowException>(() => scaler.Transform(Sparse([Math.ScaleB(0.09, 1024)], 1)));
     }
 
     [Fact]
@@ -177,6 +211,22 @@ public sealed class SparseScalerTests
         fitted.PredictInto(query, destination);
         AssertClose(expected, destination, 1e-15);
         Assert.Empty(fitted.Predict(SparseMatrix.FromCompressedRows<double>(0, 2, [0], [], [])));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void AWrongDestinationLengthFailsBeforeTheModelWrites(int length)
+    {
+        // This model does not check the length itself.
+        var x = Sparse([1, 2], 1);
+        var fitted = SparsePipeline.Start(Transforms.ScaleSparse()).Then(new RecordingRegressor())
+            .Fit(x, [1, 2], cancellationToken: Token);
+        var destination = new double[length];
+        Array.Fill(destination, -1);
+        Assert.Throws<ArgumentException>("destination", () => fitted.PredictInto(x, destination));
+        Assert.All(destination, value => Assert.Equal(-1, value));
+        Assert.Throws<ArgumentNullException>("features", () => fitted.PredictInto(null!, destination));
     }
 
     [Fact]
@@ -237,6 +287,13 @@ public sealed class SparseScalerTests
 
     private static SparseMatrix<double> Sparse(double[] dense, int columns) =>
         SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(dense, [dense.Length / columns, columns]));
+
+    private static SparseMatrix<double> StoreEveryValue(double[] dense, int columns)
+    {
+        var rows = dense.Length / columns;
+        return SparseMatrix.FromCompressedRows<double>(rows, columns, [.. Enumerable.Range(0, rows + 1).Select(row => row * columns)],
+            [.. Enumerable.Range(0, dense.Length).Select(k => k % columns)], dense);
+    }
 
     private static double[] Dense(SparseMatrix<double> features) =>
         [.. from row in Enumerable.Range(0, features.RowCount)
