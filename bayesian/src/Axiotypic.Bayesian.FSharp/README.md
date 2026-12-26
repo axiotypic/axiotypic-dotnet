@@ -3,6 +3,44 @@
 Use `bayes` to compose reusable F# model fragments over the [Bayesian graph](../Axiotypic.Bayesian/README.md). Reference
 this project from source. Packaging remains disabled. The core has no dependency on F#.
 
+## Predict the next nine tosses
+
+In [the globe example](../Axiotypic.Bayesian/README.md#predict-the-next-nine-tosses), six of nine tosses land on water.
+Start with a uniform prior on the probability of water. Register the observed count inside `bayes`.
+
+```fsharp
+open System
+open Axiotypic.Modeling
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+
+let counts = Response.Binomial(ReadOnlySpan<int>([| 6 |]), 9)
+let model =
+    bayes {
+        let! p = parameter "p" (Beta(1., 1.))
+        do! observeSuccesses "water" (new Binomial(p)) counts
+    }
+    |> build
+
+let prior = model.SamplePrior(20000, 1UL)
+let before = model.Simulate(prior, 2UL).["water"].Draws()
+let options = NutsOptions(3UL, Chains = 4, Draws = 2000, TargetAcceptance = 0.9)
+let fit = model.Sample(options)
+let summary = fit["p"].Summary()
+let expected = model.PredictExpected(fit).["water"].Draws()
+let after = model.Simulate(fit, 4UL).["water"].Draws()
+printfn "Divergences %d, R-hat %f, mean p %f" fit.Divergences summary.RankNormalizedRHat summary.Mean
+```
+
+`SamplePrior` ignores the observed count. In `before`, all ten counts are equally likely. The fit uses the observation.
+Check [sampling diagnostics](../Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision) before using the
+draws. The posterior mean probability is 7/11. The expected counts in `expected` and the replicated counts in `after`
+both average 63/11 in theory. Replication adds observation noise. See the
+[executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/GlobeTests.fs) and the
+[multilevel QuickStart](../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs).
+
+## Compose model fragments
+
 ```fsharp
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp

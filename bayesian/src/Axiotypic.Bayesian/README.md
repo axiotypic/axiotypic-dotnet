@@ -7,9 +7,48 @@ compare models, update with new data and save the draws. The project has packagi
 F# callers can use the graph directly or compose models with the optional
 [computation expression](../Axiotypic.Bayesian.FSharp/README.md).
 
+## Predict the next nine tosses
+
+In the globe example from Richard McElreath's *Statistical Rethinking*, a tossed globe lands with water under a finger
+six times in nine tosses. Suppose each toss is independent given the same unknown probability of water, p. A uniform
+prior on p gives equal probability to intervals of equal width. What counts would we expect in nine new tosses, before
+and after learning from the six hits?
+
+```csharp
+using Axiotypic.Bayesian;
+using Axiotypic.Modeling;
+
+var model = new Model();
+var p = model.Parameter("p", new Beta(1, 1));
+model.Observe("water", new Binomial(p), Response.Binomial([6], 9));
+
+var prior = model.SamplePrior(20_000, 1);
+var before = model.Simulate(prior, 2)["water"].Draws();
+var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000, TargetAcceptance = 0.9 });
+var summary = fit["p"].Summary();
+var expected = model.PredictExpected(fit)["water"].Draws();
+var after = model.Simulate(fit, 4)["water"].Draws();
+Console.WriteLine($"Divergences {fit.Divergences}, R-hat {summary.RankNormalizedRHat}, mean p {summary.Mean}");
+```
+
+- `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on
+  earlier parameters. `Observe` registers evidence. `SamplePrior` ignores that evidence. Simulating from these prior
+  draws gives `before`. Every count from 0 through 9 has probability 1/10.
+- `Sample` uses the evidence to produce a `Posterior` containing joint draws. Check divergences, R-hat and effective
+  sample sizes [before interpreting the draws](#check-convergence-and-sampling-precision). Six hits and three misses
+  give a Beta(7, 4) posterior with mean 7/11.
+- At each draw, `PredictExpected` returns the expected count 9p. `Simulate` replicates the row with fresh binomial
+  noise. The replicated count has a beta-binomial distribution. Both arrays have theoretical mean 63/11. Their
+  variances are 189/121 and 420/121 respectively. The second includes the variation in nine actual tosses.
+- Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
+  a calculation, such as the probability of at least one hit. Neither operation adds evidence.
+
+See the [F# version](../Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses) and the
+[checks against exact results](../../test/Axiotypic.Bayesian.Tests/GlobeTests.cs).
+
 ## Start with a complete program
 
-QuickStart estimates a success rate for each of eight groups, and how much the groups vary. It predicts the rate of a new
+For a multilevel example, QuickStart estimates a success rate for each of eight groups, and how much the groups vary. It predicts the rate of a new
 group, then saves the draws and loads them again. Read it in
 [C#](../../samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs) or
 [F#](../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs), and run it from the root of the repository:
@@ -66,7 +105,9 @@ float[] change = [1f, 0.2f, -0.7f, -0.4f];
 var model = new Model();
 var mean = model.Parameter("mean", new Normal(0, 1));
 model.Observe("change", new Normal(mean, 1), change);
-model.ObserveGaussianProcess("trend", days, change, lengthScale: 1, variance: 1, noiseVariance: 0.1);
+// An alternative model for the same measurements.
+var trend = new Model();
+trend.ObserveGaussianProcess("trend", days, change, lengthScale: 1, variance: 1, noiseVariance: 0.1);
 ```
 
 The conversion can round. A `double` has 53 bits of precision, so a `long` beyond 2⁵³ or a `decimal` such as `0.1m` can
@@ -663,8 +704,15 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
 `Observe` takes the same distributions as `Parameter`. Use `Beta` for shares and rates, `LogNormal` for positive amounts
 such as costs, and `HalfNormal` for sizes without a sign, such as absolute errors. `Outcome` declares new rows.
 
-In this library a **distribution** is the object that you pass in, such as `new Normal(mean, 1)`. A **likelihood** is the
-number that it gives once the data are fixed. `LogLikelihood` returns the logarithm of that number for each draw.
+A **sampling distribution** assigns probability mass or density to possible observations for fixed parameters.
+Fix the observations and the same formula gives the **likelihood** as a function of the parameters. At each posterior
+draw, `LogLikelihood` evaluates the log likelihood of one named response by observation unit, including constants.
+
+In the [globe example](#predict-the-next-nine-tosses), the likelihood at p = 1/2 is 84/512. The sampler works with
+log odds. A compiled model's `Evaluate` returns the log target in those coordinates, including priors, observation
+terms, any custom factors and the log Jacobians of parameter transformations. For a proper posterior this is its log
+density up to an additive constant. At log odds zero the uniform prior has density 1 and the Jacobian p(1 − p) is
+1/4, so `Evaluate` returns log(84/2048).
 
 ```csharp
 var clicks = new Model();
