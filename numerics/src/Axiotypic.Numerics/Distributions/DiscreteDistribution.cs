@@ -173,11 +173,7 @@ public abstract class DiscreteDistribution
     /// <summary>Gets 1 minus a probability, from the probability and its negative logarithm.</summary>
     private protected static double GetComplement(double probability, double rate)
     {
-        // This is 1 - exp(-r). Near zero the subtraction would lose digits. Below 1e-8 the third term of the series,
-        // r³ / 6, is too small to matter.
-        return probability <= 0.5 ? 1.0 - probability
-            : rate < 1e-8 ? rate - (0.5 * rate * rate)
-            : 2.0 * Math.Sinh(0.5 * rate) * Math.Exp(-0.5 * rate);
+        return probability <= 0.5 ? 1.0 - probability : GammaFunctions.OneMinusExpNegative(rate);
     }
 
     private static void ValidateProbability(double probability)

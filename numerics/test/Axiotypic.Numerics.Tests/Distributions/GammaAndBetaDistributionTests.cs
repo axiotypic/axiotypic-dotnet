@@ -71,6 +71,15 @@ public sealed class GammaAndBetaDistributionTests
     }
 
     [Fact]
+    public void Exponential_KeepsTheSmallestPositiveProbability()
+    {
+        // The next term in 1 - exp(-x) is -x² / 2, too small to change even the last bit.
+        var exponential = new ExponentialDistribution(1);
+        Assert.Equal(double.Epsilon, exponential.CumulativeProbability(double.Epsilon));
+        Assert.Equal(3 * double.Epsilon, exponential.CumulativeProbability(3 * double.Epsilon));
+    }
+
+    [Fact]
     public void Exponential_FarOut_CorrectsTheRoundingOfTheProduct()
     {
         // 0.1 times 7001 rounds, and the exponential multiplies the error by 700. The reference is mpmath's, for the
@@ -185,6 +194,30 @@ public sealed class GammaAndBetaDistributionTests
                 AssertRelative(f.UpperProbability(x), beta.UpperProbability(share), 1e-12);
             }
         }
+    }
+
+    [Fact]
+    public void BetaAndF_WithLargeEqualShapes_KeepBothTailsAtTheCenter()
+    {
+        // Symmetry puts half the mass on each side. The continued fraction can lose more than 1e-13 here.
+        var beta = new BetaDistribution(5e14, 5e14);
+        var f = new FDistribution(1e15, 1e15);
+        Assert.Equal(0.5, beta.CumulativeProbability(0.5), 2e-15);
+        Assert.Equal(0.5, beta.UpperProbability(0.5), 2e-15);
+        Assert.Equal(0.5, f.CumulativeProbability(1), 2e-15);
+        Assert.Equal(0.5, f.UpperProbability(1), 2e-15);
+    }
+
+    [Fact]
+    public void Beta_WithLargeUnequalShapes_KeepsTheSmallerTailOnEitherSide()
+    {
+        // mpmath integrated the density at 65 digits, in standard deviations from the mean out to ±20.
+        // The arguments are the exact values of the doubles. Even 0.4 lies a little above the mean.
+        var beta = new BetaDistribution(2e14, 3e14);
+        AssertRelative(0.18065521425639885, beta.CumulativeProbability(0.39999998), 5e-15);
+        AssertRelative(0.49999999716779046, beta.UpperProbability(0.4), 5e-15);
+        AssertRelative(0.18065521385615208, beta.UpperProbability(0.40000002), 5e-15);
+        AssertRelative(2.5051674057226134e-6, beta.UpperProbability(0.4000001), 2e-14);
     }
 
     [Fact]
