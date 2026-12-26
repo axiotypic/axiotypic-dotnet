@@ -9,6 +9,14 @@ internal static partial class NormalFunctions
     /// <summary>The square root of 2π.</summary>
     public const double SqrtTwoPi = 2.5066282746310005;
 
+    /// <summary>The natural logarithm of the square root of 2π.</summary>
+    public const double LogSqrtTwoPi = 0.91893853320467274;
+
+    /// <summary>
+    /// Above this, half the square of a quotient needs <see cref="LargeHalfSquare"/>. It overflows at about 1.9e154.
+    /// </summary>
+    public const double LargeQuotient = 1e154;
+
     // The quantile has one series within 0.375 of a probability of 1/2, by the square of that distance, and more in the
     // tails, by r = √(-ln p). The first of those runs from √(ln 8), where the center ends, to 4.
     private const double CenterWidth = 0.375;
@@ -53,6 +61,31 @@ internal static partial class NormalFunctions
 
         var (exponent, correction) = HalfSquare(y);
         return GammaFunctions.ScaledExp(exponent, correction / SqrtTwoPi, scale);
+    }
+
+    /// <summary>
+    /// Gets <c>(d / s)² / 2</c> for a quotient over <see cref="LargeQuotient"/> in size. The result is near the end of
+    /// the range of a <see cref="double"/>, where the rounding of the quotient could carry it over.
+    /// </summary>
+    /// <param name="difference">The number d, rounded.</param>
+    /// <param name="remainder">What the rounding of d leaves out.</param>
+    /// <param name="scale">The positive number s.</param>
+    public static double LargeHalfSquare(double difference, double remainder, double scale)
+    {
+        var z = difference / scale;
+
+        // Half the square of this is out of range, and the steps below need a finite product.
+        if (Math.Abs(z) >= 2e154)
+        {
+            return double.PositiveInfinity;
+        }
+
+        // Work with a sixteenth of the result, so that only the last step can overflow.
+        var rest = (Math.FusedMultiplyAdd(-z, scale, difference) + remainder) / scale;
+        var (half, sixteenth) = (0.5 * z, 0.0625 * z);
+        var product = half * sixteenth;
+        var error = Math.FusedMultiplyAdd(half, sixteenth, -product) + (sixteenth * rest);
+        return 16.0 * (product + error);
     }
 
     /// <summary>

@@ -18,7 +18,7 @@ public readonly record struct FittedInterval(double Mean, double Lower, double U
 public sealed partial class GaussianFit
 {
     // The predictors are the usual cause. The last sentences are for a fit in which they are not.
-    private const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
+    internal const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
         "If the response is not far from zero either, the model fits it almost exactly.";
 
     // An overall test with a smaller p-value than this rejects at any level in use.
@@ -378,10 +378,10 @@ public sealed partial class GaussianFit
     /// <remarks>
     /// Let A be the design that the solver used, and F the covariance factor. If F were exact, the columns of Q = A F would have
     /// a length of one and be at right angles, and QᵀQ would be the identity. The rounding of F grows with the condition number
-    /// of A, and also with the number of rows if a long column repeats a value. But whatever F is, the leverage of a row q of Q
-    /// is q (QᵀQ)⁻¹ qᵀ, and the row that gives the right error with F is q (QᵀQ)⁻¹. The residuals e are at right angles to the
-    /// columns, so any part Q (QᵀQ)⁻¹ Qᵀe is a step that the solver left out. HC3 can multiply it by up to 2²⁶. Each row of Q is
-    /// right to the last digit or so, because its products are added up with compensation.
+    /// of A. But whatever F is, the leverage of a row q of Q is q (QᵀQ)⁻¹ qᵀ, and the row that gives the right error with F is
+    /// q (QᵀQ)⁻¹. The residuals e are at right angles to the columns, so any part Q (QᵀQ)⁻¹ Qᵀe is a step that the solver left
+    /// out. HC3 can multiply it by up to 2²⁶. Each row of Q is right to the last digit or so, because its products are added up
+    /// with compensation.
     /// </remarks>
     private void CorrectScores(Span<double> rows, Span<double> scores, Span<double> leverage)
     {
@@ -681,12 +681,19 @@ public sealed partial class GaussianFit
     /// <param name="statistic">The root of the statistic, if only a change relative to it matters.</param>
     internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1)
     {
-        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
-        var largest = LargestMovement * Math.Max(1, statistic);
-        if (!(Add(RoundingLimit, reduced?.RoundingLimit) <= largest) && !(Add(Rounding, reduced?.Rounding) <= largest))
+        if (!HasDigits(reduced, statistic))
         {
             throw new InvalidOperationException(LostGaussianDigits);
         }
+    }
+
+    /// <summary>Whether rounding is too small to change a test.</summary>
+    /// <inheritdoc cref="RequireDigits"/>
+    internal bool HasDigits(GaussianFit? reduced = null, double statistic = 1)
+    {
+        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
+        var largest = LargestMovement * Math.Max(1, statistic);
+        return Add(RoundingLimit, reduced?.RoundingLimit) <= largest || Add(Rounding, reduced?.Rounding) <= largest;
 
         // The movement of the nested fit has other units. If it has only an intercept, its movement is the rounding of that. The
         // residuals do not have this error if an origin was subtracted first, and the comparison needs only them.

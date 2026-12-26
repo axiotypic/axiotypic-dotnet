@@ -18,11 +18,29 @@ def curves(name, x, y, rng):
     points = np.r_[x, grid, grid[0], x[0] - 0.5 * widths[0], x[-1] + widths[-1]]
     rng.shuffle(points)
     linear = interpolate.make_interp_spline(x, y, k=1)
+    spline = interpolate.CubicSpline(x, y)
+    natural = interpolate.CubicSpline(x, y, bc_type="natural")
+    pchip = interpolate.PchipInterpolator(x, y)
+
+    def tangent(curve):
+        # SciPy has no straight continuation. Build it from the value and slope at the nearest end.
+        end = np.clip(points, x[0], x[-1])
+        return curve(end) + curve(end, 1) * (points - end)
+
+    # Pairs of shuffled points give limits in either order, within one interval, across several and beyond the ends.
+    limits = np.r_[[(x[0], x[-1]), (x[0] - widths[0], x[-1] + 0.5 * widths[-1])], np.c_[points[:-1], points[1:]][:20]]
+
+    def integral(curve):
+        return [curve.integrate(a, b) for a, b in limits]
+
     return dict(name=name, x=x, y=y, points=points, linear=linear(points),
                 clamped=np.interp(points, x, y),
-                spline=interpolate.CubicSpline(x, y)(points),
-                natural=interpolate.CubicSpline(x, y, bc_type="natural")(points),
-                pchip=interpolate.PchipInterpolator(x, y)(points))
+                spline=spline(points), natural=natural(points), pchip=pchip(points),
+                tangents=dict(spline=tangent(spline), natural=tangent(natural), pchip=tangent(pchip)),
+                derivatives=dict(linear=[linear(points, 1)], spline=[spline(points, n) for n in (1, 2, 3)],
+                                 natural=[natural(points, 1)], pchip=[pchip(points, n) for n in (1, 2, 3)]),
+                limits=limits, integrals=dict(linear=integral(linear), spline=integral(spline),
+                                              natural=integral(natural), pchip=integral(pchip)))
 
 
 def averages(name, values):
