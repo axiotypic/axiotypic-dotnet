@@ -11,12 +11,12 @@ public sealed class ProcessTextResult : ProcessResult
     /// <summary>Initializes a result. A test that stands in for <see cref="IProcessRunner"/> can make one.</summary>
     /// <param name="program">The program, as <see cref="ProcessCommand.Program"/> named it.</param>
     /// <param name="exitCode">The program's exit code.</param>
-    /// <param name="lines">The lines that the program wrote.</param>
+    /// <param name="lines">The lines that the program wrote. The result copies the sequence.</param>
     public ProcessTextResult(string program, int exitCode, IEnumerable<ProcessOutputLine> lines)
         : base(program, exitCode)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        Lines = Array.AsReadOnly(lines.ToArray());
+        Lines = [.. lines];
     }
 
     /// <summary>

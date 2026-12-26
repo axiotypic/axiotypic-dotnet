@@ -57,15 +57,26 @@ internal static class DisplayText
     /// <summary>The same, but line breaks and tabs can stay. A carriage return on its own is not a line break.</summary>
     private static string Escape(string text, bool keepsLines)
     {
-        if (!text.Any(IsActive))
-        {
-            return text;
-        }
-
-        var escaped = new StringBuilder(text.Length + 8);
+        StringBuilder? escaped = null;
+        var start = 0;
         for (var index = 0; index < text.Length; index++)
         {
             var character = text[index];
+            if (char.IsSurrogate(character))
+            {
+                if (char.IsSurrogatePair(text, index))
+                {
+                    index++;
+                    continue;
+                }
+            }
+            else if (!IsActive(character))
+            {
+                continue;
+            }
+
+            escaped ??= new StringBuilder(text.Length);
+            _ = escaped.Append(text, start, index - start);
             _ = character switch
             {
                 '\n' or '\t' when keepsLines => escaped.Append(character),
@@ -73,12 +84,14 @@ internal static class DisplayText
                 '\n' => escaped.Append("\\n"),
                 '\r' => escaped.Append("\\r"),
                 '\t' => escaped.Append("\\t"),
-                _ when IsActive(character) => escaped.Append(CultureInfo.InvariantCulture, $"\\u{(int)character:X4}"),
-                _ => escaped.Append(character),
+                // A strict Unicode writer would reject a lone surrogate, even in an error message.
+                _ when char.IsSurrogate(character) => escaped.Append('\uFFFD'),
+                _ => escaped.Append(CultureInfo.InvariantCulture, $"\\u{(int)character:X4}"),
             };
+            start = index + 1;
         }
 
-        return escaped.ToString();
+        return escaped?.Append(text, start, text.Length - start).ToString() ?? text;
     }
 
     /// <summary>
@@ -97,12 +110,14 @@ internal static class DisplayText
         var shown = new StringBuilder(text.Length);
         foreach (var rune in text.EnumerateRunes())
         {
-            var character = rune.ToString();
             if (rune.IsAscii)
             {
-                _ = shown.Append(character);
+                _ = shown.Append((char)rune.Value);
+                continue;
             }
-            else if (Written(encoding, character) is { } written && !written.Any(IsActive))
+
+            var character = rune.ToString();
+            if (Written(encoding, character) is { } written && !written.Any(IsActive))
             {
                 _ = shown.Append(written);
             }
@@ -159,11 +174,17 @@ internal static class DisplayText
     /// </summary>
     public static IReadOnlyList<string> Wrap(string text, int width)
     {
+        // Check the whole value once. Scanning the remainder for each line would make long values expensive.
+        var isAscii = Ascii.IsValid(text);
+        if (isAscii && text.Length <= width)
+        {
+            return [text];
+        }
+
         var lines = new List<string>();
         var rest = text.AsSpan();
-        for (int fit; (fit = LengthWithin(rest, width)) < rest.Length;)
+        for (int fit; (fit = LengthWithin(rest, width, isAscii, out var space)) < rest.Length;)
         {
-            var space = rest[..(fit + 1)].LastIndexOf(' ');
             lines.Add(rest[..(space > 0 ? space : fit)].ToString());
             rest = rest[(space > 0 ? space + 1 : fit)..];
         }
@@ -176,13 +197,28 @@ internal static class DisplayText
         return lines;
     }
 
-    /// <summary>The length of the longest start of the text that fits. It has at least one character.</summary>
-    private static int LengthWithin(ReadOnlySpan<char> text, int width)
+    /// <summary>How much text fits, and the last space a line break can replace, including one just beyond the limit.</summary>
+    private static int LengthWithin(ReadOnlySpan<char> text, int width, bool isAscii, out int space)
     {
+        if (isAscii)
+        {
+            // Every character of escaped ASCII text takes one cell, and every space stands alone.
+            var fit = Math.Min(text.Length, Math.Max(1, width));
+            space = fit < text.Length ? text[..(fit + 1)].LastIndexOf(' ') : -1;
+            return fit;
+        }
+
         var length = 0;
+        space = -1;
         for (var used = 0; length < text.Length;)
         {
             var element = text.Slice(length, StringInfo.GetNextTextElementLength(text[length..]));
+            // A space with a combining mark must stay with the mark.
+            if (element is " ")
+            {
+                space = length;
+            }
+
             used += ElementWidth(element);
             if (used > width && length > 0)
             {
@@ -200,7 +236,8 @@ internal static class DisplayText
     /// kind can show the text in another order than it has.
     /// </summary>
     private static bool IsActive(char character) =>
-        char.IsControl(character) || character is '\u2028' or '\u2029' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+        char.IsControl(character) || character is '\u2028' or '\u2029'
+            or '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 
     /// <summary>The width of what a reader sees as one character. It can be several, such as a letter and its accent.</summary>
     private static int ElementWidth(ReadOnlySpan<char> element)

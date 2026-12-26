@@ -85,14 +85,12 @@ internal static class LinuxProcessTree
             return seen.Count > count;
         }
 
-        // Only the waiting counts, and not the time to look at a process. With hundreds of them, that alone takes longer than
-        // the patience.
+        // Charge only the wait between inspections. Reading the state of many threads can use the whole budget.
         bool ComesToRest(int id)
         {
             var spinner = default(SpinWait);
             while (true)
             {
-                var start = Stopwatch.GetTimestamp();
                 var progress = getProgress(id);
                 if (progress is StopProgress.AtRest)
                 {
@@ -105,6 +103,7 @@ internal static class LinuxProcessTree
                     return false;
                 }
 
+                var start = Stopwatch.GetTimestamp();
                 spinner.SpinOnce();
                 left -= Stopwatch.GetElapsedTime(start);
             }
