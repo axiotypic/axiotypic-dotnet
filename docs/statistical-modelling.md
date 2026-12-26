@@ -768,7 +768,7 @@ normalModel.Observe("value", gaussian, coefficients, standardDeviation: sigma);
 
 For a [hierarchical model](bayesian-fsharp-api.md#fit-a-hierarchical-model), `Observe` accepts an `additionalPredictor`
 with one value per row, as in `model.Observe(name, spec, beta, additionalPredictor: delta)`. It adds the row-wise
-expression to the fixed predictor and offset before applying the link. For a formula with varying blocks,
+expression to the fixed predictor and offset before applying the inverse link. For a formula with varying blocks,
 [`GroupEffects`](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) builds that expression. The
 public Bayesian graph owns the group dimension, gather and observation operations so direct C# and F# consumers
 can construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable
@@ -785,6 +785,80 @@ probability by trials. An update conditions on new evidence. To use saved draws 
 the schema and check its compatibility first.
 Keep raw observations out of the saved schema. Record the link, family and offset convention in the model
 description. A saved coefficient vector alone cannot reconstruct the design.
+
+### Which prediction do you need?
+
+The numeric and symbolic `PredictMean` methods both apply the inverse link. They share the same units, so you can check
+an expression against known coefficients before fitting. To inspect the linear predictor, record it directly with
+`Deterministic`. This also works for a model built without a regression formula.
+
+Suppose the probability of success at zero dose is known to be 0.3. Fix the baseline log odds at log(3/7) and estimate
+the change in log odds per unit of dose. The first two rows both have dose zero. They differ in their numbers of trials.
+
+| Quantity | Where to find it | 20 trials | 5 trials |
+| --- | --- | ---: | ---: |
+| Linear predictor η | `draws["eta"]` | −0.847298 | −0.847298 |
+| Probability per trial p | `draws["p"]` | 0.3 | 0.3 |
+| Expected number of successes np | `expected` | 6 | 1.5 |
+| Replicated number of successes | `counts` | Integer from 0 to 20 | Integer from 0 to 5 |
+
+```csharp
+using Axiotypic.Bayesian;
+using Axiotypic.Modeling;
+
+var baseline = Math.Log(3d / 7);
+var design = new DesignMatrixBuilder().Continuous<double>("dose", [0, 0, 1]).Build();
+var response = Response.Binomial([6, 1, 4], [20, 5, 10]);
+var offset = Offset.Fixed([baseline, baseline, baseline]);
+var spec = new RegressionSpec(design, response, Link.Logit, offset);
+var model = new Model();
+var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+model.Deterministic("eta", Functions.Dot(design, beta) + baseline);
+var p = model.Deterministic("p", spec.PredictMean(beta));
+model.Deterministic("change", Functions.Gather(p, [2]) - Functions.Gather(p, [0]));
+model.Observe("y", spec, beta);
+
+var draws = model.SamplePrior(16, 42);
+var expected = model.PredictExpected(draws)["y"];
+var counts = model.Simulate(draws, 43)["y"];
+```
+
+```fsharp
+open System
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open Axiotypic.Modeling
+
+let baseline = log (3. / 7.)
+let design = DesignMatrixBuilder().Continuous<float>("dose", ReadOnlySpan<float>([| 0.; 0.; 1. |])).Build()
+let response = Response.Binomial(ReadOnlySpan<int>([| 6; 1; 4 |]), ReadOnlySpan<int>([| 20; 5; 10 |]))
+let offset = Offset.Fixed<float>(ReadOnlySpan<float>(Array.create 3 baseline))
+let spec = RegressionSpec(design, response, Link.Logit, offset)
+let program =
+    bayes {
+        let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
+        let! _ = deterministic "eta" (Functions.Dot(design, beta) + baseline)
+        let! p = deterministic "p" (spec.PredictMean(beta))
+        let at row = Functions.Gather(p, ReadOnlySpan<int>([| row |]))
+        let! _ = deterministic "change" (at 2 - at 0)
+        do! observe "y" spec beta
+    }
+let model = build program
+let draws = model.SamplePrior(16, 42UL)
+let expected = model.PredictExpected(draws)["y"]
+let counts = model.Simulate(draws, 43UL)["y"]
+```
+
+Each expected count is conditional on one joint draw. Here `expected.Summary(2).Mean` averages over **prior** draws
+at dose one. To average over the **posterior**, fit the model and use
+`model.PredictExpected(fit)["y"].Summary(2).Mean` in C# or `model.PredictExpected(fit).["y"].Summary(2).Mean` in F#.
+The summary uses the draw weights. Pass the fit to `Simulate` to replicate counts from the posterior predictive
+distribution. To compare probabilities, apply the inverse link to each predictor before subtracting, as in `change`.
+
+`Functions.Dot` gives only Xβ. When recording η, add each group contribution, the `additionalPredictor` and the offset
+once. `PredictMean` includes these terms when supplied. For Gaussian data with the identity link, η is the mean. For
+Poisson data, exponentiating η includes the exposure when the offset is its logarithm. More generally, the distribution
+determines the response mean. For `LogNormal(μ, σ)` it is `exp(μ + σ²/2)`.
 
 ## Sequential updates
 

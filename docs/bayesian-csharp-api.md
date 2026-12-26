@@ -52,6 +52,22 @@ count. Schools B and A share the same population intercept but have different de
 B, add element 0 of the saved `beta` to element 1 of `intercepts` within each draw and apply the inverse logit. The core
 adds any fixed offset and `delta` once, then evaluates the likelihood using the specification's link.
 
+## Supply a number or an expression
+
+Each distribution has one constructor. Each `DistributionInput` is a number or an expression. You can mix them in either
+order. A number becomes a constant in the graph. An expression keeps its model and element names.
+
+```csharp
+var priorModel = new Model();
+var scale = priorModel.Parameter("scale", new HalfNormal(1));
+var mu = priorModel.Parameter("mu", new Normal(0, scale));
+var shape = priorModel.Parameter("shape", new LogNormal(mu, 0.5));
+var rate = priorModel.Parameter("rate", new Beta(shape, 8));
+```
+
+The distribution checks the arguments. For example, `new Beta(shape, double.NaN)` throws
+`ArgumentOutOfRangeException` naming `beta`. A null expression or a default input gives `ArgumentNullException`.
+
 ## Declare a component with a method
 
 Put the following application code in a separate file with the same namespace imports.
@@ -215,10 +231,14 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. Both take any `RealDistribution`. |
 | `scope.Deterministic`, `Observe` | Apply the same qualification to saved values and likelihoods. `Observe` takes any `RealDistribution` for continuous data, any `SuccessDistribution` for successes in known numbers of trials and any `CountDistribution` for other counts. |
 | `scope.CorrelationMatrix`, `GroupEffects` | Declare a joint correlation prior or a complete varying block. |
+| `scope.FreeParameter`, `AddLogDensity` | Declare real values without a prior and add a scalar log factor to the model. |
+| `scope.GaussianProcess`, `ObserveGaussianProcess` | Declare an exact latent curve or integrate it out in a joint likelihood. |
+| `scope.ApproximateGaussianProcess` | Declare a curve on a finite basis. |
+| `scope.Outcome` | Register future continuous values, successes, counts or regression rows without adding evidence. |
 | `scope.OutcomeWithNewGroups` | Declare a prediction for rows that can have unseen groups. |
 
-A scope only declares parts of a model. Gaussian processes, `Outcome` and `FreeParameter`, which declares a parameter
-without a prior, are on `Model` alone. So are compilation and sampling.
+A scope only declares parts of a model. Compile, sample, evaluate predictions and inspect log likelihoods on the
+complete `Model`.
 
 - A segment cannot be blank or contain a dot or a control character. The scope joins segments with `.`. The model
   compares full names with ordinal comparison across all declarations, including names passed directly to `Model`.
@@ -231,6 +251,34 @@ without a prior, are on `Model` alone. So are compilation and sampling.
   anything. An expression from another model is an error.
 - `Effects`, `Line`, `Build` and the record belong in application code. C# needs no equivalent of
   `Step<T>`, custom delegate or second model builder.
+
+### Predict from a reusable component
+
+Each station estimates its own mean and predicts one more reading. The future row contributes no evidence. The custom
+factor gives the free parameter a standard normal prior up to a constant. In an ordinary model use `Parameter` with a
+`Normal` prior so the model can also draw from that prior.
+
+```csharp
+static void Station(ModelScope station)
+{
+    var mu = station.FreeParameter("mu");
+    station.AddLogDensity(-0.5 * mu * mu);
+    var reading = new Normal(mu, 1);
+    station.Observe("y", reading, [1d]);
+    station.Outcome("next", reading, 1);
+}
+
+var sensors = new Model();
+Station(sensors.Scope("left"));
+Station(sensors.Scope("right"));
+var fit = sensors.Sample(new NutsOptions(11));
+var means = sensors.PredictExpected(fit);
+var readings = sensors.Simulate(fit, 12);
+```
+
+At each draw, `means["left.next"]` uses `left.mu` and `means["right.next"]` uses `right.mu`. `Simulate` adds observation
+noise. See the [F# component](bayesian-fsharp-api.md#predict-from-a-reusable-component) for the same declarations inside
+`bayes`.
 
 ### Exchange components across languages
 

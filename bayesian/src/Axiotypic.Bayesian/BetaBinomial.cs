@@ -17,11 +17,16 @@ public sealed class BetaBinomial : SuccessDistribution
     /// <summary>Specifies the two positive shapes, each common to all rows or with one value per row.</summary>
     /// <param name="alpha">The first shape α. Raising it raises the probability of success.</param>
     /// <param name="beta">The second shape β. Raising it lowers the probability of success.</param>
-    public BetaBinomial(Expr alpha, Expr beta) : base((nameof(alpha), alpha), (nameof(beta), beta))
+    /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite or a constant shape is not positive.
+    /// </exception>
+    public BetaBinomial(DistributionInput alpha, DistributionInput beta)
+        : base(alpha.Named(nameof(alpha)), beta.Named(nameof(beta)))
     {
-        DistributionInputs.CheckPositive(alpha, nameof(alpha));
-        DistributionInputs.CheckPositive(beta, nameof(beta));
-        Probability = alpha / (alpha + beta);
+        DistributionInputs.CheckPositive(Inputs[0], nameof(alpha));
+        DistributionInputs.CheckPositive(Inputs[1], nameof(beta));
+        Probability = Inputs[0] / (Inputs[0] + Inputs[1]);
     }
 
     internal override string Name => "BetaBinomial";
@@ -46,7 +51,7 @@ public sealed class BetaBinomial : SuccessDistribution
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] > 0 && inputs[1] > 0;
 
     internal override int Draw(ReadOnlySpan<double> inputs, int trials, IRandomSource rng) =>
-        rng.NextBinomial(trials, VariableDraws.Logistic(rng.NextBetaLogit(inputs[0], inputs[1])));
+        trials == 0 ? 0 : rng.NextBinomial(trials, VariableDraws.Logistic(rng.NextBetaLogit(inputs[0], inputs[1])));
 }
 
 /// <summary>Checks shared by every distribution. They run before a name is reserved.</summary>

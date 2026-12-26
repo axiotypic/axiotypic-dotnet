@@ -295,6 +295,7 @@ words:
   - maxiter
   - maxls
   - maxsteps
+  - McElreath
   - mcmc
   - mcse
   - meziantou

@@ -20,7 +20,8 @@ let ``A program declares the same curve as the shared graph`` () =
 
     let program =
         bayes {
-            let! length = parameter "length" (LogNormal(0., 0.5))
+            let logLength = log 4.
+            let! length = parameter "length" (LogNormal(logLength, 0.25))
             let! sd = parameter "sd" (HalfNormal 1.)
             let! trend = scope "clinic" (approximateGaussianProcess "trend" inputs basis length (sd * sd))
             do! observeSuccesses "y" (new Binomial(Functions.Logistic trend.Values)) counts
@@ -29,7 +30,7 @@ let ``A program declares the same curve as the shared graph`` () =
         }
 
     let model = Model()
-    let length = model.Parameter("length", LogNormal(0., 0.5))
+    let length = model.Parameter("length", LogNormal(Expr.FromDouble(log 4.), 0.25))
     let sd = model.Parameter("sd", HalfNormal(1.))
     let trend =
         model
