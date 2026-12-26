@@ -107,7 +107,8 @@ var mean = model.Parameter("mean", new Normal(0, 1));
 model.Observe("change", new Normal(mean, 1), change);
 // An alternative model for the same measurements.
 var trend = new Model();
-trend.ObserveGaussianProcess("trend", days, change, lengthScale: 1, variance: 1, noiseVariance: 0.1);
+var length = trend.Parameter("length", new HalfNormal(1));
+trend.ObserveGaussianProcess("trend", days, change, length, variance: 1, noiseVariance: 0.1);
 ```
 
 The conversion can round. A `double` has 53 bits of precision, so a `long` beyond 2⁵³ or a `decimal` such as `0.1m` can

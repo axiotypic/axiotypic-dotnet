@@ -72,6 +72,22 @@ public sealed class NumericInputTests
     }
 
     [Fact]
+    public void IntegerDaysAndFloatMeasurementsGiveTheSameJointDensityAsDoubles()
+    {
+        int[] days = [0, 1, 2, 3];
+        float[] change = [1f, 0.2f, -0.7f, -0.4f];
+        var trend = new Model();
+        var length = trend.Parameter("length", new HalfNormal(1));
+        trend.ObserveGaussianProcess("trend", days, change, length, variance: 1, noiseVariance: 0.1);
+
+        var converted = new Model();
+        var scale = converted.Parameter("length", new HalfNormal(1));
+        converted.ObserveGaussianProcess("trend", [0d, 1, 2, 3], Array.ConvertAll(change, double.CreateChecked),
+            scale, variance: 1, noiseVariance: 0.1);
+        Assert.Equal(Density(converted), Density(trend));
+    }
+
+    [Fact]
     public void UpdatesGiveTheResultsOfTheConvertedValues()
     {
         Check<int>([1, 4]);
