@@ -17,10 +17,9 @@ For mini-batches, compute a gradient and pass it to an SGD or Adam step.
 
 ## Batch losses
 
-Each call returns a `double` loss and writes the derivative with respect to each **score**.
-Use `float` or `double` for scores and gradients. By default `LossReduction.Mean` divides both
-by the number of observations, including for a short final batch. Use `LossReduction.Sum` for
-a summed objective such as a negative log likelihood.
+Each call returns a `double` loss and writes the derivative with respect to each **score**. Use `float` or `double` for
+scores and gradients. By default `LossReduction.Mean` divides both by the number of observations, including for a short
+final batch. Use `LossReduction.Sum` for a summed objective such as a negative log likelihood.
 
 | Method | Per-observation loss | Derivative before reduction |
 | --- | --- | --- |
@@ -70,11 +69,10 @@ let loss, output = evaluate ()
 - Supply a nonempty batch and at least two classes for multiclass loss. The gradient must
   match the score shape. It may overwrite the exact score view, as in the C# example.
   Use separate storage for targets and labels. Partial overlap and broadcast outputs are invalid.
-- Pass raw logits. The binary calculation uses the signed margin. The multiclass calculation
-  shifts each row by its maximum and keeps the leading exponential separate, preserving small
-  losses and derivatives when the winning probability rounds to one. Both calculations
-  scale tiny probabilities before summing or averaging them so that individual terms
-  can contribute even when they would round to zero on their own.
+- Pass raw logits. The binary calculation uses the signed margin. The multiclass calculation shifts each row by
+  its maximum and keeps the leading exponential separate, preserving small losses and derivatives when the winning
+  probability rounds to one. Both calculations scale tiny probabilities before summing or averaging them so that
+  individual terms can contribute even when they would round to zero on their own.
 - The kernels check shapes, labels, overlap and finite inputs before writing. A loss outside
   double range returns positive infinity. A squared-error derivative too large for the output
   throws `OverflowException` before writing. Check the returned loss before updating a model.
@@ -89,9 +87,8 @@ Start a separate state for each fit. Supply the derivative of a loss to **minimi
 For a mean loss, divide by the actual batch size once. The [batch losses](#batch-losses) do this by default.
 Accumulate contributions from repeated uses of a shared weight into one gradient slot.
 
-The following step freezes an intercept and clips the trainable gradient `[3, -4]`
-to length 1. The original norm is 5. Both examples update the slopes to about
-`[-0.25, 0.25]`. The frozen gradient of 99 has no effect.
+The following step freezes an intercept and clips the trainable gradient `[3, -4]` to length 1. The original norm is 5.
+Both examples update the slopes to about `[-0.25, 0.25]`. The frozen gradient of 99 has no effect.
 
 ```csharp
 using Axiotypic.Numerics.Optimization;
@@ -122,14 +119,12 @@ let saved = state.Copy()
 - `Start` copies finite `float` or `double` parameters and the block layout. The default is
   one trainable block. Otherwise the positive block lengths must cover the vector in order,
   with at least one trainable block. The layout stays fixed for the life of the state.
-- `Step` checks the entire gradient for finite entries, computes the Euclidean norm over
-  trainable slots and applies one common clipping factor before updating any moments.
-  A norm beyond the range of `double` returns positive infinity. Clipping still works.
-  An invalid input or overflowing update leaves the state unchanged.
-- `Parameters` is a borrowed read-only view. Use it before the next step or call
-  `ToArray()` for an independent scoring snapshot. `Copy()` makes an independent
-  in-memory continuation including the rule, parameters, history and `StepCount`.
-  Use separate copies for parallel runs.
+- `Step` checks the entire gradient for finite entries, computes the Euclidean norm over trainable slots and applies
+  one common clipping factor before updating any moments. A norm beyond the range of `double` returns positive infinity.
+  Clipping still works. An invalid input or overflowing update leaves the state unchanged.
+- `Parameters` is a borrowed read-only view. Use it before the next step or call `ToArray()` for an independent
+  scoring snapshot. `Copy()` makes an independent in-memory continuation including the rule, parameters, history and
+  `StepCount`. Use separate copies for parallel runs.
 - The caller chooses the batch, stopping condition and learning rate schedule.
   A rate supplied to `Step` applies once. To reproduce a run, also preserve the data order,
   next batch and random source state. Alternatively, derive each batch from a fixed
@@ -140,21 +135,18 @@ let saved = state.Copy()
 With clipped gradient g and step size η, SGD accumulates velocity v = μv + g from
 zero and subtracts ηv. Set `momentum` to zero for plain SGD.
 
-[Adam](https://arxiv.org/abs/1412.6980) defaults to η = 0.001, β₁ = 0.9,
-β₂ = 0.999 and ε = 1e−8. For bias-corrected mean m and root mean square r,
-each step subtracts `η × m / (r + ε)`. The correction uses the running sum of
-geometric weights, avoiding subtraction of nearly equal powers. Storing the root
-mean square avoids forming the square of an extreme gradient. If the quotient
-alone would overflow or lose precision through underflow, the update combines
-its scale with the learning rate before applying it.
+[Adam](https://arxiv.org/abs/1412.6980) defaults to η = 0.001, β₁ = 0.9, β₂ = 0.999 and ε = 1e−8. For bias-corrected
+mean m and root mean square r, each step subtracts `η × m / (r + ε)`. The correction uses the running sum of geometric
+weights, avoiding subtraction of nearly equal powers. Storing the root mean square avoids forming the square of an
+extreme gradient. If the quotient alone would overflow or lose precision through underflow, the update combines its
+scale with the learning rate before applying it.
 
 History and norm calculations use double precision. Each accepted update rounds
 the parameters to their declared precision.
 
-The [reference tests](test/Axiotypic.Numerics.Tests/Optimization/StochasticOptimizerReferenceTests.cs)
-compare every step with NumPy using explicit bias correction. SciPy checks Gaussian
-and logistic gradients by finite differences. See the [step benchmarks](benchmarks/Stochastic-optimizers-performance.md)
-for timing and memory use.
+The [reference tests](test/Axiotypic.Numerics.Tests/Optimization/StochasticOptimizerReferenceTests.cs) compare every
+step with NumPy using explicit bias correction. SciPy checks Gaussian and logistic gradients by finite differences. See
+the [step benchmarks](benchmarks/Stochastic-optimizers-performance.md) for timing and memory use.
 
 ## L-BFGS
 
@@ -202,35 +194,30 @@ let fit = Lbfgs.Minimize(loss, ReadOnlySpan<float>([| 0.0; 0.0 |]), options)
 if not fit.Converged then failwithf "Search stopped with %A" fit.Status
 ```
 
-L-BFGS approximates the inverse Hessian using recent changes in the parameters and their
-gradients. The two-loop recursion costs O(nm) time and storage for n parameters and m
-saved pairs. Each search owns its result vector and rents temporary storage from the array
-pool. The initial vector is copied. Never retain references to the callback buffers.
+L-BFGS approximates the inverse Hessian using recent changes in the parameters and their gradients. The two-loop
+recursion costs O(nm) time and storage for n parameters and m saved pairs. Each search owns its result vector and rents
+temporary storage from the array pool. The initial vector is copied. Never retain references to the callback buffers.
 
-The line search checks the strong Wolfe conditions with sufficient decrease coefficient
-`1e-4` and curvature coefficient `0.9`. A summed loss can round up slightly even when the
-gradient has almost vanished. If the predicted decrease and absolute change are both
-within `2^-46 * abs(previous loss)`, a trial can also pass the decrease test by halving the
+The line search checks the strong Wolfe conditions with sufficient decrease coefficient `1e-4` and curvature coefficient
+`0.9`. A summed loss can round up slightly even when the gradient has almost vanished. If the predicted decrease and
+absolute change are both within `2^-46 * abs(previous loss)`, a trial can also pass the decrease test by halving the
 gradient infinity norm. The curvature condition still applies.
 
-A loss with more rounding error than that can end the search with `LineSearchFailed` or
-`Stagnation` close to the minimum. First look for cancellation in the loss, for example between
-correlated predictors, and remove it. If the gradient is still more accurate than the loss, search
-again from the last point x₀ with gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the
-loss. This is the change in a quadratic, so it is only valid near the minimum. Reject a trial if
-its true loss rises by more than the rounding error. The
+A loss with more rounding error than that can end the search with `LineSearchFailed` or `Stagnation` close
+to the minimum. First look for cancellation in the loss, for example between correlated predictors, and
+remove it. If the gradient is still more accurate than the loss, search again from the last point x₀ with
+gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the loss. This is the change in a quadratic, so
+it is only valid near the minimum. Reject a trial if its true loss rises by more than the rounding error. The
 [mixed-model solver](src/Axiotypic.Numerics.Regression/README.md#estimation-and-limits) does this.
 
-After a trial overshoots, interpolation chooses the next step between the best step so far and the
-overshoot. The search bisects that bracket instead if the overshoot gave a non-finite value or the
-bracket has barely shrunk. Until a trial in the current search has reduced the loss enough, it
-divides a step that gives a non-finite value by ten, because the domain can be far smaller than
-that step. An objective can therefore return infinity or NaN outside its domain.
+After a trial overshoots, interpolation chooses the next step between the best step so far and the overshoot. The search
+bisects that bracket instead if the overshoot gave a non-finite value or the bracket has barely shrunk. Until a trial
+in the current search has reduced the loss enough, it divides a step that gives a non-finite value by ten, because the
+domain can be far smaller than that step. An objective can therefore return infinity or NaN outside its domain.
 
-Far from a minimum, the saved pairs can describe the wrong curvature. When a line search
-along a quasi-Newton direction fails, the solver drops the pairs and tries steepest descent
-once from the same point. A second failure in a row ends the search. The extra trials count
-toward `MaxEvaluations`.
+Far from a minimum, the saved pairs can describe the wrong curvature. When a line search along a quasi-Newton direction
+fails, the solver drops the pairs and tries steepest descent once from the same point. A second failure in a row ends
+the search. The extra trials count toward `MaxEvaluations`.
 
 | Option | Default | Effect |
 | --- | ---: | --- |
@@ -240,12 +227,11 @@ toward `MaxEvaluations`.
 | `MaxEvaluations` | 10,000 | Total objective calls including the start and rejected trials |
 | `MaxLineSearchEvaluations` | 40 | Limit on trial steps per search direction |
 
-Supply a nonempty, finite starting vector. Use consistent scales for the parameters and choose
-a gradient tolerance appropriate to the units and magnitude of the loss. For maximum
-likelihood estimation, minimize the negative log likelihood and supply its gradient.
-Fit positive parameters in log coordinates
-when appropriate and apply the chain rule. For a nonconvex loss, compare several starting
-points. A small gradient alone cannot distinguish a local minimum from a saddle point.
+Supply a nonempty, finite starting vector. Use consistent scales for the parameters and choose a gradient tolerance
+appropriate to the units and magnitude of the loss. For maximum likelihood estimation, minimize the negative log
+likelihood and supply its gradient. Fit positive parameters in log coordinates when appropriate and apply the
+chain rule. For a nonconvex loss, compare several starting points. A small gradient alone cannot distinguish a
+local minimum from a saddle point.
 
 ## L-BFGS-B
 
@@ -263,25 +249,21 @@ if (!bounded.Converged)
 var optimum = bounded.Point.Span; // (1, -1)
 ```
 
-Equal finite bounds fix a parameter. The solver projects the finite starting vector onto
-the box before the first call and keeps every trial feasible. Write every component of
-the gradient, including derivatives for fixed parameters. With all bounds infinite,
-the search uses `Lbfgs.Minimize` directly.
+Equal finite bounds fix a parameter. The solver projects the finite starting vector onto the box before the first call
+and keeps every trial feasible. Write every component of the gradient, including derivatives for fixed parameters. With
+all bounds infinite, the search uses `Lbfgs.Minimize` directly.
 
-The solver follows the projected steepest descent path to the first local minimum of
-its quadratic model, the generalized Cauchy point. It then uses conjugate gradients to
-refine the step in the free coordinates. The line search can accept a feasible endpoint
-when the objective is still decreasing there. As in L-BFGS, a failed search drops the
-saved pairs and tries once more. Storage grows linearly with the number of parameters
-for a fixed `HistorySize`. With n parameters and m saved pairs, an iteration can take
-O(nm²) time against O(nm) for L-BFGS, so a long history costs more here.
+The solver follows the projected steepest descent path to the first local minimum of its quadratic model, the
+generalized Cauchy point. It then uses conjugate gradients to refine the step in the free coordinates. The line
+search can accept a feasible endpoint when the objective is still decreasing there. As in L-BFGS, a failed search
+drops the saved pairs and tries once more. Storage grows linearly with the number of parameters for a fixed
+`HistorySize`. With n parameters and m saved pairs, an iteration can take O(nm²) time against O(nm) for L-BFGS,
+so a long history costs more here.
 
-For a bounded search, `LbfgsOptions.GradientTolerance` applies to
-`ProjectedGradientNorm`, the infinity norm of `x - project(x - gradient)`. At the
-example optimum the first derivative is −2. Increasing x would reduce the loss but
-would leave the box, so that component contributes zero to the projected norm. A
-narrow box also limits the projected norm. Choose the tolerance in light of both
-parameter ranges and loss scaling.
+For a bounded search, `LbfgsOptions.GradientTolerance` applies to `ProjectedGradientNorm`, the infinity norm of
+`x - project(x - gradient)`. At the example optimum the first derivative is −2. Increasing x would reduce the loss but
+would leave the box, so that component contributes zero to the projected norm. A narrow box also limits the projected
+norm. Choose the tolerance in light of both parameter ranges and loss scaling.
 
 ## Nonlinear least squares
 
@@ -315,24 +297,20 @@ var parameters = fit.Point.Span; // (8, log(2))
 var residualSumOfSquares = 2 * fit.Cost;
 ```
 
-For m observations and n parameters, fill all m residuals and all m × n derivatives.
-The Jacobian is row-major, with the derivative of residual i with respect to parameter j
-at `i * n + j`. Use the same sign convention for residuals and derivatives. For weighted
-least squares, multiply each residual and the corresponding row of derivatives by the
-square root of its weight. The returned `Residuals` belong to the returned `Point`.
-`ResidualNorm` is their Euclidean norm.
+For m observations and n parameters, fill all m residuals and all m × n derivatives. The Jacobian is row-major, with
+the derivative of residual i with respect to parameter j at `i * n + j`. Use the same sign convention for residuals and
+derivatives. For weighted least squares, multiply each residual and the corresponding row of derivatives by the square
+root of its weight. The returned `Residuals` belong to the returned `Point`. `ResidualNorm` is their Euclidean norm.
 
-If derivatives are unavailable, supply just the residuals. Central differences usually
-cost two extra calls per parameter at each linearization. When only one perturbed
-point gives finite residuals, the solver uses a one-sided difference. All probes count
-toward the evaluation budget.
+If derivatives are unavailable, supply just the residuals. Central differences usually cost two extra calls per
+parameter at each linearization. When only one perturbed point gives finite residuals, the solver uses a one-sided
+difference. All probes count toward the evaluation budget.
 
-Each perturbation is `DifferenceStep` times the absolute parameter, or times one at zero.
-A step of the fit can cancel nearly all of a parameter and leave only rounding error. A
-perturbation relative to that would measure rounding, not a derivative. The solver then uses
-the size from before that step, with a relative step no larger than the default. For a
-nonzero parameter smaller in magnitude than `DifferenceStep`, rounding can still erase every
-difference. The solver then tries the absolute `DifferenceStep` once.
+Each perturbation is `DifferenceStep` times the absolute parameter, or times one at zero. A step of the fit can cancel
+nearly all of a parameter and leave only rounding error. A perturbation relative to that would measure rounding, not a
+derivative. The solver then uses the size from before that step, with a relative step no larger than the default. For a
+nonzero parameter smaller in magnitude than `DifferenceStep`, rounding can still erase every difference. The solver then
+tries the absolute `DifferenceStep` once.
 
 ```csharp
 void Residuals(ReadOnlySpan<double> point, Span<double> residuals)
@@ -346,15 +324,12 @@ void Residuals(ReadOnlySpan<double> point, Span<double> residuals)
 var numerical = LevenbergMarquardt.Minimize(Residuals, [6, 0.5], observed.Length);
 ```
 
-The trust region uses Jacobian column norms to scale each parameter. A parameter counts
-toward the step tolerance only once a residual has depended on it. If its derivatives stay
-zero, it keeps its starting value.
-Each linearization uses column-pivoted Householder QR. Givens rotations update the
-triangular system as the damping changes. This dense method needs O(mn + n²) storage. If
-the Jacobian lacks full column rank, several parameter vectors may give the same
-predictions. Check identifiability before interpreting individual estimates. For
-parameter bounds, minimize the squared loss with L-BFGS-B and supply the gradient `Jᵀr`
-for the half-squared loss.
+The trust region uses Jacobian column norms to scale each parameter. A parameter counts toward the step tolerance
+only once a residual has depended on it. If its derivatives stay zero, it keeps its starting value. Each linearization
+uses column-pivoted Householder QR. Givens rotations update the triangular system as the damping changes. This dense
+method needs O(mn + n²) storage. If the Jacobian lacks full column rank, several parameter vectors may give the same
+predictions. Check identifiability before interpreting individual estimates. For parameter bounds, minimize the squared
+loss with L-BFGS-B and supply the gradient `Jᵀr` for the half-squared loss.
 
 | `LevenbergMarquardtOptions` | Default | Effect |
 | --- | ---: | --- |
@@ -380,32 +355,27 @@ var bisected = RootFinding.Bisection(x => Math.Cos(x) - x, 0, 1, options);
 var minimum = ScalarMinimization.Brent(x => x + 2 / x, 0.1, 10, options);
 ```
 
-The first two calls solve `cos(x) = x` near 0.7390851332. The third minimizes
-`x + 2/x` at the square root of two. Both Brent methods use interpolation, with
-different safeguards for each task.
+The first two calls solve `cos(x) = x` near 0.7390851332. The third minimizes `x + 2/x` at the square root of two. Both
+Brent methods use interpolation, with different safeguards for each task.
 
-- **Roots.** Brent–Dekker tries a secant or inverse quadratic step, falling back to
-  bisection when a step is unsafe or makes too little progress. Bisection always halves
-  the bracket. An exact zero ends the search immediately, including at an endpoint.
-  Otherwise, the result reports the final endpoint with the smaller absolute residual.
-  A sign change across a discontinuity can converge to a point where the function has no
-  zero. A root of even multiplicity may have no sign change.
-- **Minima.** Brent's minimizer tries the vertex of a parabola through three samples
-  and uses golden-section steps when interpolation is unsuitable. It evaluates the
-  lower and upper bounds first, so a monotone function can return an endpoint exactly.
-  Isolate a single minimum and choose a scale that preserves differences in function
-  values. Ties on a flat region away from the minimum can discard the optimum.
+- **Roots.** Brent–Dekker tries a secant or inverse quadratic step, falling back to bisection when a step is unsafe
+  or makes too little progress. Bisection always halves the bracket. An exact zero ends the search immediately,
+  including at an endpoint. Otherwise, the result reports the final endpoint with the smaller absolute residual.
+  A sign change across a discontinuity can converge to a point where the function has no zero. A root of even
+  multiplicity may have no sign change.
+- **Minima.** Brent's minimizer tries the vertex of a parabola through three samples and uses golden-section steps
+  when interpolation is unsuitable. It evaluates the lower and upper bounds first, so a monotone function can return an
+  endpoint exactly. Isolate a single minimum and choose a scale that preserves differences in function values. Ties on a
+  flat region away from the minimum can discard the optimum.
 
-Use finite bounds with `lowerBound < upperBound`. The default tolerance on position is
-`1e-12 + 1e-12 * abs(X)`. The two terms use `AbsoluteTolerance` and `RelativeTolerance`
-respectively. Each must be finite and non-negative, with at least one positive. Use an
-absolute tolerance appropriate to the scale of the problem near zero.
+Use finite bounds with `lowerBound < upperBound`. The default tolerance on position is `1e-12 + 1e-12 * abs(X)`. The two
+terms use `AbsoluteTolerance` and `RelativeTolerance` respectively. Each must be finite and non-negative, with at least
+one positive. Use an absolute tolerance appropriate to the scale of the problem near zero.
 
-The root search stops when the interval width meets the tolerance. The minimizer stops
-when the distances from the best sample to both bounds meet it. A side with no interior
-representable value needs no more work. Always check `Value` if a small function residual
-matters. Near a smooth minimum, distinct positions can round to the same objective value,
-so the final interval alone cannot certify the error in the estimate.
+The root search stops when the interval width meets the tolerance. The minimizer stops when the distances from the best
+sample to both bounds meet it. A side with no interior representable value needs no more work. Always check `Value` if a
+small function residual matters. Near a smooth minimum, distinct positions can round to the same objective value, so the
+final interval alone cannot certify the error in the estimate.
 
 Each search allows 200 iterations and 500 evaluations by default. An endpoint call uses
 one evaluation. Each subsequent interior call counts as both an iteration and an evaluation.
@@ -448,36 +418,30 @@ uv run --locked losses.py
 uv run --locked stochastic_optimizers.py
 ```
 
-- SciPy's L-BFGS-B with no bounds supplies unconstrained solutions for chained Rosenbrock
-  functions and least-squares designs, including rank deficiency. NumPy's `lstsq` independently
-  checks the minimum-norm fits obtained from zero.
-- L-BFGS-B tests compare bounded Rosenbrock and least-squares solutions with SciPy.
-  For small linear problems, an independent NumPy calculation enumerates feasible faces
-  of the box and solves for their free coordinates.
-- Nonlinear least-squares tests compare both derivative modes with SciPy's
-  `least_squares(method="lm")` using complex-step derivatives. NumPy's `lstsq`
-  checks the linear cases, including designs with columns on different scales.
-- Gaussian likelihood tests compare the fitted coefficients and log scale with NumPy least
-  squares and SciPy's normal log density. Both root methods solve the scale score equation,
-  while the scalar minimizer fits the same log scale directly. Logistic tests cover fits with
-  and without a penalty, including separated responses. SciPy solves the score equations.
-  Central differences check the gradients at the start and at the fitted point. A Poisson
-  fit with a log link must reach SciPy's solution from a grid of distant starting points.
+- SciPy's L-BFGS-B with no bounds supplies unconstrained solutions for chained Rosenbrock functions and least-squares
+  designs, including rank deficiency. NumPy's `lstsq` independently checks the minimum-norm fits obtained from zero.
+- L-BFGS-B tests compare bounded Rosenbrock and least-squares solutions with SciPy. For small linear problems, an
+  independent NumPy calculation enumerates feasible faces of the box and solves for their free coordinates.
+- Nonlinear least-squares tests compare both derivative modes with SciPy's `least_squares(method="lm")` using
+  complex-step derivatives. NumPy's `lstsq` checks the linear cases, including designs with columns on different scales.
+- Gaussian likelihood tests compare the fitted coefficients and log scale with NumPy least squares and SciPy's normal
+  log density. Both root methods solve the scale score equation, while the scalar minimizer fits the same log scale
+  directly. Logistic tests cover fits with and without a penalty, including separated responses. SciPy solves the score
+  equations. Central differences check the gradients at the start and at the fitted point. A Poisson fit with a log link
+  must reach SciPy's solution from a grid of distant starting points.
 - The scalar minimization cases compare positions and values with SciPy's `minimize_scalar`, explicitly
   checking endpoints, and with independently calculated optima. Root tests compare both
   methods with SciPy's `brentq` and `bisect`, and polynomial zeros with NumPy's `roots`.
 
 ### NIST nonlinear regression
 
-The [NIST StRD collection](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml) supplies
-27 models, 2,176 observations and two starting vectors per model. The generator reads the
-original files online, or from a local directory with `--nist-directory PATH`. The .NET tests
-run offline. They check the analytic Jacobians by central differences and recover the published
-parameter standard errors using the Jacobian pseudoinverse at each certified solution.
-Nelson fits the logarithm of the response. For Rat43 the
-[certified table](https://www.itl.nist.gov/div898/strd/nls/data/LINKS/v-ratkowsky3.shtml)
-gives 11 residual degrees of freedom, consistent with 15 observations and four parameters.
-The raw file lists nine.
+The [NIST StRD collection](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml) supplies 27 models,
+2,176 observations and two starting vectors per model. The generator reads the original files online, or
+from a local directory with `--nist-directory PATH`. The .NET tests run offline. They check the analytic
+Jacobians by central differences and recover the published parameter standard errors using the Jacobian
+pseudoinverse at each certified solution. Nelson fits the logarithm of the response. For Rat43 the
+[certified table](https://www.itl.nist.gov/div898/strd/nls/data/LINKS/v-ratkowsky3.shtml) gives 11 residual degrees of
+freedom, consistent with 15 observations and four parameters. The raw file lists nine.
 
 | Solver and starting point | Check against the certified coefficients and residual sum of squares |
 | --- | --- |
@@ -487,10 +451,9 @@ The raw file lists nine.
 | Levenberg–Marquardt, analytic Jacobian, start 1, with an unused parameter | Coefficients of all 27 models |
 | L-BFGS-B, start 2 | 17 positive-parameter models with bounds that contain the certified fit |
 
-The Levenberg–Marquardt tests use tighter tolerances than the defaults and allow 3,000
-accepted steps. The unused parameter adds a zero column to the Jacobian.
-Lanczos1 has a residual sum of squares near `1.43e-25`, so its comparison includes a small
-absolute tolerance for rounding in the residuals.
+The Levenberg–Marquardt tests use tighter tolerances than the defaults and allow 3,000 accepted steps. The unused
+parameter adds a zero column to the Jacobian. Lanczos1 has a residual sum of squares near `1.43e-25`, so its comparison
+includes a small absolute tolerance for rounding in the residuals.
 
 The bounded tests express each parameter in units of its starting value, constrain it
 to between 0.01 and 4 times that value and scale the loss by the initial sum of squares.

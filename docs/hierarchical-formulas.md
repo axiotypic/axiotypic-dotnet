@@ -3,11 +3,10 @@
 **Available from source.** See the [working Bayesian example](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models)
 and [F# checks](design-graph.fsx). The [F# computation expression](bayesian-fsharp-api.md) uses the same graph.
 
-Use `Varying(terms, group, covariance)` in the
-[formula API](statistical-modelling.md#composing-a-model-with-operators) in `Axiotypic.Modeling`.
-Use `terms | group` as optional C# syntax for the default covariance. The formula describes which
-coefficients vary together and how observations share them. Priors and fitting methods belong to the
-inference packages.
+Use `Varying(terms, group, covariance)` in the [formula API](statistical-modelling.md#composing-a-model-with-operators)
+in `Axiotypic.Modeling`. Use `terms | group` as optional C# syntax for the default covariance. The formula
+describes which coefficients vary together and how observations share them. Priors and fitting methods
+belong to the inference packages.
 
 ## One line per school
 
@@ -20,10 +19,9 @@ logit(pᵢ) = β₀ + β₁ xᵢ + aⱼ + bⱼ xᵢ        j = school of row i
 yᵢ ~ Binomial(nᵢ, pᵢ)
 ```
 
-The distinction between one and two bars in
-[`lme4`](https://lme4.github.io/lme4/reference/lmer.html) matters here. For the numeric age predictor,
-one bar allows a correlation between the two deviations. Two bars constrain it to zero. Both choices
-allow partial pooling. For this grouped binomial example, the corresponding R fits would use
+The distinction between one and two bars in [`lme4`](https://lme4.github.io/lme4/reference/lmer.html) matters here.
+For the numeric age predictor, one bar allows a correlation between the two deviations. Two bars constrain it to
+zero. Both choices allow partial pooling. For this grouped binomial example, the corresponding R fits would use
 [`glmer`](https://lme4.github.io/lme4/reference/glmer.html).
 
 ```r
@@ -100,10 +98,9 @@ Each entry below is a term to **add** to the desired population terms. Let `ageT
 - **Centering.** Independence applies at the declared age origin. [Moving that origin](bayesian-correlated-effects.md#what-the-priors-mean)
   changes the covariance between the two deviations. Recentering and again assuming independence generally
   changes the model.
-- **Several factors.** Add `Varying(Intercept, examiner)` alongside the school term when examiners
-  work across schools. For nested classes supply a second grouping series with a distinct key for each
-  school and class pair. Separate blocks have no cross-block covariance parameters. The row keys define
-  membership, including nesting.
+- **Several factors.** Add `Varying(Intercept, examiner)` alongside the school term when examiners work across schools.
+  For nested classes supply a second grouping series with a distinct key for each school and class pair. Separate blocks
+  have no cross-block covariance parameters. The row keys define membership, including nesting.
 - **Several terms for one factor.** Adding `Varying(Intercept, school)` and `Varying(ageTerm, school)`
   creates two one-column blocks. This gives the diagonal model with the same Gaussian scale assumptions.
   Preserve the separate blocks for naming and prior assignment. Reject overlapping columns in different
@@ -188,11 +185,10 @@ Expose `RegressionSpec.Varying` as an `IReadOnlyList<VaryingBlock>`. The block's
 Keep the underlying `GroupIndex<TKey>` for typed keys and equality. Group membership uses declared
 categories. Require explicit levels for an unclassified series and preserve unused levels.
 
-A block with *q* local columns and *J* groups uses a coefficient array **U** of shape `[J, q]`.
-For each row add the dot product of `W[i, :]` and `U[codes[i], :]` to the population predictor.
-Sum the block contributions and include the fixed offset once before applying the inverse link.
-This is equivalent to multiplying by the expanded random-effects design **Z**. There is no need
-to allocate a dense six-by-six **Z** here or a large matrix of zeros in a larger study.
+A block with *q* local columns and *J* groups uses a coefficient array **U** of shape `[J, q]`. For each row add the dot
+product of `W[i, :]` and `U[codes[i], :]` to the population predictor. Sum the block contributions and include the fixed
+offset once before applying the inverse link. This is equivalent to multiplying by the expanded random-effects design
+**Z**. There is no need to allocate a dense six-by-six **Z** here or a large matrix of zeros in a larger study.
 
 - Give each bound block an identity within its specification. Preserve ordered column identities,
   key types, key order and equality. Reuse the same learned transformation wherever a descriptor
@@ -248,22 +244,19 @@ model. Check prior count and covariance compatibility before registering paramet
 delegate to the same operations on [`ModelScope`](bayesian-csharp-api.md#a-shared-scope-for-c-and-f).
 
 For an unstructured block with two or more columns, use
-[`GaussianGroupPrior.Correlated`](bayesian-correlated-effects.md#declare-the-model) with a prior on each
-scale and one joint prior on the correlation matrix. The [two-slope example](multiple-varying-slopes.md)
-shows how to add a predictor to a correlated block or give it a separate block. A diagonal prior
-supplied to an unstructured pair is an error.
-Reject unsupported covariance structures before fitting. Do not silently substitute independent
-effects. Keep the `additionalPredictor` route for hand-built components on a
-population-only specification. Never consume a formula block twice or allow a bare extra expression to
-stand in for a missing block.
+[`GaussianGroupPrior.Correlated`](bayesian-correlated-effects.md#declare-the-model) with a prior on each scale and
+one joint prior on the correlation matrix. The [two-slope example](multiple-varying-slopes.md) shows how to add a
+predictor to a correlated block or give it a separate block. A diagonal prior supplied to an unstructured pair is an
+error. Reject unsupported covariance structures before fitting. Do not silently substitute independent effects. Keep the
+`additionalPredictor` route for hand-built components on a population-only specification. Never consume a formula block
+twice or allow a bare extra expression to stand in for a missing block.
 
-**Prediction.** Transform both designs with their training schemas and map new group keys to the fitted
-axis. Specify whether to condition on an existing school, set deviations to zero or integrate over the
-group distribution. Reject a plain `PredictMean` call on a mixed model until the caller makes this
-choice explicit. With a logit link, a probability at zero deviations can differ from the average
-probability across schools. Reject unknown keys by default. For Bayesian models use
-[seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups)
-to draw one vector of deviations per new key, block and joint draw.
+**Prediction.** Transform both designs with their training schemas and map new group keys to the fitted axis. Specify
+whether to condition on an existing school, set deviations to zero or integrate over the group distribution. Reject a
+plain `PredictMean` call on a mixed model until the caller makes this choice explicit. With a logit link, a probability
+at zero deviations can differ from the average probability across schools. Reject unknown keys by default. For Bayesian
+models use [seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups) to
+draw one vector of deviations per new key, block and joint draw.
 
 ## Acceptance checks and delivery
 
@@ -273,10 +266,8 @@ to draw one vector of deviations per new key, block and joint draw.
 2. Match the [independent graph fixture](bayesian-fsharp-api.md#known-answers). Its two population
    coefficients, two scales and six standardized deviations give ten unconstrained coordinates. Require
    logits `[−0.75, 0.5, 0.25, 0.25, 1, 0.75]` and compare log densities and gradients at fixed positions.
-3. For a correlated fixture keep the same scales and standardized vectors. Set `ρ = 0.6` and compute
-   `a = σₐ z₁` and `b = σᵦ (0.6 z₁ + 0.8 z₂)`. Require logits `[−0.6, 0.3, 0.25, 0.1, 0.95, 0.75]`.
-   Setting `ρ = 0` must recover the diagonal predictors. Check the correlation prior and its transform
-   separately.
+3. For a correlated fixture keep the same scales and standardized vectors. Set `ρ = 0.6` and compute `a = σₐ z₁` and
+   `b = σᵦ (0.6 z₁ + 0.8 z₂)`. Require logits `[−0.6, 0.3, 0.25, 0.1, 0.95, 0.75]`. Setting `ρ = 0` must recover the
+   diagonal predictors. Check the correlation prior and its transform separately.
 4. The frequentist solver has separate [checks](../numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
-   against reference fits on larger identifiable data. The six rows are a check of model construction
-   and arithmetic.
+   against reference fits on larger identifiable data. The six rows are a check of model construction and arithmetic.

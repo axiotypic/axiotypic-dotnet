@@ -1,10 +1,9 @@
 # Stochastic optimizer performance
 
-[StochasticOptimizerBenchmarks](Axiotypic.Numerics.Benchmarks/StochasticOptimizerBenchmarks.cs)
-measures one warm `Step` with a precomputed gradient. Each call validates the gradient,
-measures its norm, updates the optimizer history and writes all parameters. Setup creates
-the states and checks a clipped Adam update analytically. Computing gradients, choosing
-batches and copying state are outside the timed region.
+[StochasticOptimizerBenchmarks](Axiotypic.Numerics.Benchmarks/StochasticOptimizerBenchmarks.cs) measures one warm `Step`
+with a precomputed gradient. Each call validates the gradient, measures its norm, updates the optimizer history and
+writes all parameters. Setup creates the states and checks a clipped Adam update analytically. Computing gradients,
+choosing batches and copying state are outside the timed region.
 
 All 16 cases measured zero managed bytes allocated per call after warm-up. Entries
 are mean ± standard deviation in microseconds per update.
@@ -20,11 +19,10 @@ Both precisions use double precision for norms and optimizer history. The float 
 also convert gradients and parameters. Some short runs had substantial variation.
 The measurements do not establish a consistent timing difference between the two Adam cases.
 
-The state keeps two parameter buffers so it can reject a failed step without applying
-a partial update. Momentum adds two velocity buffers. Adam uses two buffers each for
-the first moment and root mean square. For n double parameters, the corresponding
-array payloads are 16n, 32n and 48n bytes for SGD, momentum and Adam. This excludes
-object headers, the block layout, the caller's gradient and any saved copies.
+The state keeps two parameter buffers so it can reject a failed step without applying a partial update. Momentum adds
+two velocity buffers. Adam uses two buffers each for the first moment and root mean square. For n double parameters, the
+corresponding array payloads are 16n, 32n and 48n bytes for SGD, momentum and Adam. This excludes object headers, the
+block layout, the caller's gradient and any saved copies.
 
 ## Reproduce
 

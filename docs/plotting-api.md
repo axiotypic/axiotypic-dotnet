@@ -10,12 +10,11 @@ only existing numerical operations.
 
 ## One fit in two languages
 
-Fit once, then draw the observations and the fitted line. Both examples keep the original integer
-coordinates, give the line a finite domain and write the same figure to a caller-owned `Stream`.
-A call with no style uses the [default face](typography.md#a-default-face) and a logical size of
-640 × 480. A second overload takes a size and a `TextStyle` built from the caller's own
-[font face](typography.md#first-independent-use).
-`PlotSvg` is a convenience wrapper around the [Drawing](drawing.md) SVG writer.
+Fit once, then draw the observations and the fitted line. Both examples keep the original integer coordinates,
+give the line a finite domain and write the same figure to a caller-owned `Stream`. A call with no style uses the
+[default face](typography.md#a-default-face) and a logical size of 640 × 480. A second overload takes a size and a
+`TextStyle` built from the caller's own [font face](typography.md#first-independent-use). `PlotSvg` is a convenience
+wrapper around the [Drawing](drawing.md) SVG writer.
 
 ```csharp
 using Axiotypic;
@@ -89,13 +88,12 @@ passes its own style everywhere can trim the embedded font away.
 
 ### SVG, PNG and in-memory bitmaps
 
-Prepare the figure once and choose an output when rendering. The SVG lines belong to the first
-release. The raster lines arrive with the next increment. They are shown now so that the layout
-contract is reviewed against both writers. These examples assume separate
-caller-owned streams `svg` and `png`, a text style and the optional managed `Axiotypic.Drawing.Raster`
-package. Layout returns a picture and plot-specific coordinate queries. Both languages use the same
-.NET types for streams, spans and pixel storage. The API requires no UI framework, graphics
-context or native handle.
+Prepare the figure once and choose an output when rendering. The SVG lines belong to the first release. The
+raster lines arrive with the next increment. They are shown now so that the layout contract is reviewed against
+both writers. These examples assume separate caller-owned streams `svg` and `png`, a text style and the optional
+managed `Axiotypic.Drawing.Raster` package. Layout returns a picture and plot-specific coordinate queries.
+Both languages use the same .NET types for streams, spans and pixel storage. The API requires no UI framework,
+graphics context or native handle.
 
 ```csharp
 using Axiotypic.Drawing;
@@ -125,11 +123,10 @@ let copyPreview (destination: byte[]) stride =
     bitmap.CopyPixelsTo(Span<byte>(destination), stride)
 ```
 
-The PNG is 2400 × 1600 pixels. The preview is 1200 × 800. Both keep the same logical size,
-ticks, font sizes and margins. Use the pixel copy for a UI or image pipeline that already accepts
-pixels. The destination takes four bytes per pixel in RGBA order, with straight alpha, top row
-first. The stride is the byte distance between row starts. For this preview it must be at least
-4800 bytes. Validate the required length with checked arithmetic before writing any row.
+The PNG is 2400 × 1600 pixels. The preview is 1200 × 800. Both keep the same logical size, ticks, font sizes and
+margins. Use the pixel copy for a UI or image pipeline that already accepts pixels. The destination takes four bytes per
+pixel in RGBA order, with straight alpha, top row first. The stride is the byte distance between row starts. For this
+preview it must be at least 4800 bytes. Validate the required length with checked arithmetic before writing any row.
 Dispose the rendered bitmap after copying. PNG export handles its own temporary storage.
 
 Also offer `Rasterizer.RenderInto` for synchronous drawing into a caller-owned `Span<byte>`.
@@ -139,9 +136,8 @@ caller can reuse them. A typed `ReadOnlySpan<Rgba32>` row on the owned bitmap ca
 without copying. Its lifetime ends with the bitmap. Avoid exposing a mutable backing array.
 
 Keep `SvgWriter.Write` fully vector by default. A later [mixed export](plotting-rendering.md#bitmap-and-vector-export)
-can select layers by key, for example the observations in a scatter plot, and retain vector axes,
-text and the fitted line. Keep this choice on the export request so the same figure can still
-produce a fully vector file.
+can select layers by key, for example the observations in a scatter plot, and retain vector axes, text and the fitted
+line. Keep this choice on the export request so the same figure can still produce a fully vector file.
 
 ### Small public surface
 
@@ -157,23 +153,21 @@ produce a fully vector file.
 
 `Plot` and `Mark` are factories. With arrays, `Plot.Line(x, y)` means
 `Panel.Create(Mark.Line(Column.Copy(x), Column.Copy(y)))`, so the two give equal panels. Figures, panels, layers,
-axes and columns are equal when they describe the same thing with equal data.
-The `Plot` type shares its name with its namespace, `Axiotypic.Plot`. Test builds in both languages
-compiled `Plot.Points(x, y)` and `Plot.points x y` after a normal import. The exception is C# code inside
-another `Axiotypic` namespace, such as `Axiotypic.Learning`, where `Plot` means the namespace. There, put
-`using Axiotypic.Plot;` after the namespace declaration.
+axes and columns are equal when they describe the same thing with equal data. The `Plot` type shares its name with its
+namespace, `Axiotypic.Plot`. Test builds in both languages compiled `Plot.Points(x, y)` and `Plot.points x y` after a
+normal import. The exception is C# code inside another `Axiotypic` namespace, such as `Axiotypic.Learning`, where `Plot`
+means the namespace. There, put `using Axiotypic.Plot;` after the namespace declaration.
 
 Layers paint in insertion order. A later grid can take existing panels unchanged. This keeps a
 call to `Add` unambiguous when the page contains multiple plots. Expose read-only access to layers
 and a way to replace a layer by its stable key. All `With…`, `Add` and replacement operations
 return new values and share unchanged data. Two views can display the same figure independently.
 
-Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a
-single snapshot. Let callers provide keys across refreshes. Validate uniqueness within the parent.
-A layer with no key gets one from its place in the panel, such as `layer-1`. It gets a new one in another
-panel. The call that repeats a key throws an argument error. A replacement takes over the key of the old
-layer, unless the caller gave it one of its own.
-Titles, translated labels and palette positions can change without breaking selection.
+Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a single snapshot.
+Let callers provide keys across refreshes. Validate uniqueness within the parent. A layer with no key gets one from
+its place in the panel, such as `layer-1`. It gets a new one in another panel. The call that repeats a key throws an
+argument error. A replacement takes over the key of the old layer, unless the caller gave it one of its own. Titles,
+translated labels and palette positions can change without breaking selection.
 
 ### Make the language boundary deliberate
 
@@ -196,9 +190,8 @@ each example in a compiled consumer and in F# Interactive before publishing the 
 
 ## Typed input paths
 
-The common entry point is a pair of columns of independent types. Do not require both coordinates to
-implement the same numeric interface. A date and a decimal, a category and a count, and an integer
-and a double are routine combinations.
+The common entry point is a pair of columns of independent types. Do not require both coordinates to implement the same
+numeric interface. A date and a decimal, a category and a count, and an integer and a double are routine combinations.
 
 | Source | C# sketch | F# sketch |
 | --- | --- | --- |
@@ -213,18 +206,16 @@ and a double are routine combinations.
 | Existing numeric points | `Plot.Points(points)` | `Plot.ofPoints points` |
 | Application records | `Plot.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plot.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
 
-For `IReadOnlyDataFrame`, create a source that resolves typed handles by name or position, checks
-`IReadOnlySeries<T>` once and snapshots each selected column on first use. Require the caller to
-keep the frame stable until all selected columns have been read. Reject an absent name, ambiguous
-name or mismatched element type at binding. Retain names and labels for default guides. Offer an
-explicit projection for an unsupported type. For record inputs, project all requested columns in
-one enumeration using the supplied selectors.
+For `IReadOnlyDataFrame`, create a source that resolves typed handles by name or position, checks `IReadOnlySeries<T>`
+once and snapshots each selected column on first use. Require the caller to keep the frame stable until all selected
+columns have been read. Reject an absent name, ambiguous name or mismatched element type at binding. Retain names
+and labels for default guides. Offer an explicit projection for an unsupported type. For record inputs, project all
+requested columns in one enumeration using the supplied selectors.
 
-Every path copies except `Column.Share`. An `ImmutableArray<T>` cannot change through its own
-members, so the column keeps the caller's storage with no copy. A caller with a large array that
-it will never write again can wrap it once with `ImmutableCollectionsMarshal.AsImmutableArray`.
-That call is the caller's promise, and the name says so. Do not add a sharing overload for a
-plain array or `Memory<T>`.
+Every path copies except `Column.Share`. An `ImmutableArray<T>` cannot change through its own members, so the column
+keeps the caller's storage with no copy. A caller with a large array that it will never write again can wrap it once
+with `ImmutableCollectionsMarshal.AsImmutableArray`. That call is the caller's promise, and the name says so. Do not add
+a sharing overload for a plain array or `Memory<T>`.
 
 ### Two columns from a frame
 
@@ -291,11 +282,10 @@ let result = bars |> Panel.single |> Figure.single |> Figure.prepare
 let table = result.Table("heights")
 ```
 
-Find a table by the key of the layer that produced it. A position such as `Tables[0]` changes
-when someone adds a layer in front. `Tables` still lists every table in paint order for a
-caller that wants them all. An unknown key is an argument error that names the keys present.
-Layer keys are unique within a panel only. When two panels of a figure hold the same layer key,
-`result.Table` reports the ambiguity, and the caller asks the prepared panel for the table.
+Find a table by the key of the layer that produced it. A position such as `Tables[0]` changes when someone adds a
+layer in front. `Tables` still lists every table in paint order for a caller that wants them all. An unknown key is an
+argument error that names the keys present. Layer keys are unique within a panel only. When two panels of a figure hold
+the same layer key, `result.Table` reports the ambiguity, and the caller asks the prepared panel for the table.
 
 The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. The
 density heights are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a
@@ -367,21 +357,18 @@ Ordinary numeric arrays and display titles alone cannot restore them. Require a 
 to retain checked units after `toPanel` or when mixing independently authored layers.
 
 For runtime data, use an optional adapter over
-[Measurements.Numerics](../measurements/src/Axiotypic.Measurements.Numerics/README.md).
-A projected quantity from C# should need only `Column.FromMeasured(projection)`. In F# offer
-`Column.ofMeasured projection` and checked decimal bindings using
-[Values.FSharp](../values/src/Axiotypic.Values.FSharp/README.md). Preserve units, precision,
-validity, category keys and original source indices. Require a common unit for a shared axis,
-or an explicit conversion with a rounding policy. Reject a numeric mean of nominal codes.
-For ordered categories use ranks for ordering and observed-category summaries. Never interpolate
-their codes as magnitudes.
+[Measurements.Numerics](../measurements/src/Axiotypic.Measurements.Numerics/README.md). A projected quantity from C#
+should need only `Column.FromMeasured(projection)`. In F# offer `Column.ofMeasured projection` and checked decimal
+bindings using [Values.FSharp](../values/src/Axiotypic.Values.FSharp/README.md). Preserve units, precision, validity,
+category keys and original source indices. Require a common unit for a shared axis, or an explicit conversion
+with a rounding policy. Reject a numeric mean of nominal codes. For ordered categories use ranks for ordering and
+observed-category summaries. Never interpolate their codes as magnitudes.
 
 ## Errors, rendering and updates
 
-Use ordinary argument errors for invalid factory calls such as different lengths. When a figure
-combines inputs, report all resolvable errors together. `Prepare` and `Layout` throw a `PlotException`
-that holds the diagnostics. `TryPrepare` and `TryLayout` return the same diagnostics as values.
-`Figure.tryPrepare` and `Figure.tryLayout` return an F# `Result`.
+Use ordinary argument errors for invalid factory calls such as different lengths. When a figure combines inputs, report
+all resolvable errors together. `Prepare` and `Layout` throw a `PlotException` that holds the diagnostics. `TryPrepare`
+and `TryLayout` return the same diagnostics as values. `Figure.tryPrepare` and `Figure.tryLayout` return an F# `Result`.
 
 A `PlotDiagnostic` has a code, a message and, where they apply, the panel, layer, channel and original
 row. Callers test the code and never the message. When Typography declines a label, `Label` holds the
@@ -424,9 +411,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
         | NonNull text -> eprintfn "%A: %s %A" diagnostic.Code diagnostic.Message text.Code
 ```
 
-Distinguish invalid data,
-an empty selection, precision loss and an unsupported host feature. A drawing backend cannot fix
-invalid input by omitting a layer.
+Distinguish invalid data, an empty selection, precision loss and an unsupported host feature. A drawing backend cannot
+fix invalid input by omitting a layer.
 
 Two mismatches need a named diagnostic, since the type system cannot catch them at the call.
 
@@ -441,11 +427,10 @@ Two mismatches need a named diagnostic, since the type system cannot catch them 
   `PlotLayout.Diagnostics` then says which labels were replaced.
 
 A convenience writer prepares and lays out the figure once. Reuse `PreparedFigure` for several sizes, the data table and
-application integration. In a Windows application, a local helper such as
-`WinUiChart.TryBind(chart, prepared)` checks the host's capabilities and returns specific reasons
-on failure. This helper and the Windows SDK dependency belong to the app. Let the caller opt into
-a portable view explicitly. A successful binding owns subscriptions until disposed. Replacing the
-figure preserves compatible view state by key.
+application integration. In a Windows application, a local helper such as `WinUiChart.TryBind(chart, prepared)` checks
+the host's capabilities and returns specific reasons on failure. This helper and the Windows SDK dependency belong to
+the app. Let the caller opt into a portable view explicitly. A successful binding owns subscriptions until disposed.
+Replacing the figure preserves compatible view state by key.
 
 Keep the following behaviors in the paired example suite from the first release.
 

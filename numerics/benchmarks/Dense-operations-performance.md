@@ -1,19 +1,16 @@
 # Dense matrix operations and batched solves
 
-On this Windows x64 machine the 256 by 256 matrix product took 2.00 ms in double
-precision and 1.07 ms in single precision, with an earlier product kernel. For a
-lower triangular factor of order 128, batching 128 columns took 212 µs compared with
-501 µs for individual columns. For a single column use the vector API. The timings
-below are the mean ± standard deviation in microseconds per call. All 50 cases
-measured zero managed bytes allocated per call after warm-up. Renting workspace on a
-cold call or recovering from extreme arithmetic can allocate.
+On this Windows x64 machine the 256 by 256 matrix product took 2.00 ms in double precision and 1.07 ms in single
+precision, with an earlier product kernel. For a lower triangular factor of order 128, batching 128 columns took 212 µs
+compared with 501 µs for individual columns. For a single column use the vector API. The timings below are the mean ±
+standard deviation in microseconds per call. All 50 cases measured zero managed bytes allocated per call after warm-up.
+Renting workspace on a cold call or recovering from extreme arithmetic can allocate.
 
 ## Matrix products
 
-[DenseProductBenchmarks](Axiotypic.Numerics.Benchmarks/DenseProductBenchmarks.cs)
-compares `Matrix.Multiply` with a scalar three-loop implementation using the same
-arrays, precision and physical layout. Each case checks the output against the
-scalar loop before timing. Speedup is the scalar mean divided by the product mean.
+[DenseProductBenchmarks](Axiotypic.Numerics.Benchmarks/DenseProductBenchmarks.cs) compares `Matrix.Multiply` with a
+scalar three-loop implementation using the same arrays, precision and physical layout. Each case checks the output
+against the scalar loop before timing. Speedup is the scalar mean divided by the product mean.
 
 | Shape | A | B | Layout |
 | --- | ---: | ---: | --- |
@@ -36,26 +33,21 @@ scalar loop before timing. Speedup is the scalar mean divided by the product mea
 | float | Tall | 4924.042 ± 105.022 | 572.047 ± 11.059 | 8.61× |
 | float | Transposed | 1166.517 ± 15.034 | 342.362 ± 48.462 | 3.41× |
 
-A product with at least 16 rows, 32 terms in each sum and 10,000 scalar products in
-all works in blocks. The kernel copies 128 terms of up to 256 columns of the right
-operand to contiguous storage, so that they stay in cache. It then adds the products
-of four rows and three vectors of columns at a time. It uses fused multiply-add where
-the processor has it, and 512-bit vectors where .NET reports that they are fast and
-there are at least two of them to fill. The rows of a transposed left operand are
-copied as well, unless there are only one or two vectors of columns. The kernel
+A product with at least 16 rows, 32 terms in each sum and 10,000 scalar products in all works in blocks. The kernel
+copies 128 terms of up to 256 columns of the right operand to contiguous storage, so that they stay in cache. It then
+adds the products of four rows and three vectors of columns at a time. It uses fused multiply-add where the processor
+has it, and 512-bit vectors where .NET reports that they are fast and there are at least two of them to fill. The
+rows of a transposed left operand are copied as well, unless there are only one or two vectors of columns. The kernel
 applies α and β once, to the whole sum.
 
-Smaller products use a simpler loop over four rows and one vector of columns. A
-transposed right operand can instead put both inputs of each dot product in
-contiguous storage. The product then reads 32 rows of that operand at a time, which
-keeps them in cache. Except in the smallest products, other layouts use dot products
-of blocks copied to contiguous storage.
+Smaller products use a simpler loop over four rows and one vector of columns. A transposed right operand can
+instead put both inputs of each dot product in contiguous storage. The product then reads 32 rows of that
+operand at a time, which keeps them in cache. Except in the smallest products, other layouts use dot products of
+blocks copied to contiguous storage.
 
-The Windows times above come from an earlier kernel, the one at commit `22f4ec0`. The
-times below compare it with the current one, on one thread of a shared 4-core Intel
-Xeon virtual machine at 2.10 GHz, with Linux x64 and .NET 11.0.1. The runs with
-256-bit vectors set `DOTNET_EnableAVX512=0`. The transposed case does not use this
-kernel.
+The Windows times above come from an earlier kernel, the one at commit `22f4ec0`. The times below compare it with the
+current one, on one thread of a shared 4-core Intel Xeon virtual machine at 2.10 GHz, with Linux x64 and .NET 11.0.1.
+The runs with 256-bit vectors set `DOTNET_EnableAVX512=0`. The transposed case does not use this kernel.
 
 | Precision | Shape | Earlier (µs) | 256-bit (µs) | Speedup | 512-bit (µs) | Speedup |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -84,23 +76,20 @@ multiplies two contiguous square matrices, A and B.
 | float | 1024, A transposed | 164.7 ± 3.1 | 36.5 ± 0.1 | 4.51× | 24.3 ± 0.1 | 6.78× |
 | float | 2048, A transposed | 1648.3 ± 18.3 | 331.1 ± 6.6 | 4.98× | 229.6 ± 1.5 | 7.18× |
 
-A separate program compared the best times of 160 narrow products, with 4 to 32
-columns and 16 to 400 rows. Of those that use this kernel, two were more than 3%
-slower than before. Both took about 5% longer: 16 × 300 by 300 × 7 in double
-precision, and 16 × 300 by 300 × 12 in single precision. A product with fewer
-columns than one `Vector<T>` holds does not use this kernel.
+A separate program compared the best times of 160 narrow products, with 4 to 32 columns and 16 to 400 rows. Of those
+that use this kernel, two were more than 3% slower than before. Both took about 5% longer: 16 × 300 by 300 × 7 in
+double precision, and 16 × 300 by 300 × 12 in single precision. A product with fewer columns than one `Vector<T>`
+holds does not use this kernel.
 
-The runs in the last two tables added `--inProcess` to the command below. To time the
-earlier kernel, copy both benchmark files into the same project in a checkout of its
-commit.
+The runs in the last two tables added `--inProcess` to the command below. To time the earlier kernel, copy both
+benchmark files into the same project in a checkout of its commit.
 
 ## Solves and symmetric operations
 
-[DenseSolveBenchmarks](Axiotypic.Numerics.Benchmarks/DenseSolveBenchmarks.cs)
-uses A = I + 11ᵀ of order 128, where 1 is the vector of ones. Setup verifies the
-log determinant against log(129) and each full solve against the analytical
-inverse I − 11ᵀ/129. Factorizations and destination allocation happen in setup.
-All solves use double precision. Each column of B is one right-hand side.
+[DenseSolveBenchmarks](Axiotypic.Numerics.Benchmarks/DenseSolveBenchmarks.cs) uses A = I + 11ᵀ of order 128, where 1
+is the vector of ones. Setup verifies the log determinant against log(129) and each full solve against the analytical
+inverse I − 11ᵀ/129. Factorizations and destination allocation happen in setup. All solves use double precision.
+Each column of B is one right-hand side.
 
 | Operation | 1 column (µs) | 16 columns (µs) | 128 columns (µs) |
 | --- | ---: | ---: | ---: |
@@ -115,21 +104,17 @@ All solves use double precision. Each column of B is one right-hand side.
 | MatrixVector | 0.364 ± 0.061 | 0.925 ± 0.105 | 2.293 ± 0.010 |
 | TriangularBatch | 9.353 ± 0.017 | 49.285 ± 2.162 | 207.644 ± 1.794 |
 
-- `LowerColumns` gathers each column, calls `SolveLower` in place and scatters
-  the answer. `LowerBatch` solves the same problem with `SolveLowerMany`.
-  `TriangularBatch` uses an explicit lower factor produced in setup.
-- Cholesky, LU and column-pivoted QR solve AX = B from stored factors.
-  The batch processes up to 32 columns at a time. The cost of preparing a panel
-  outweighs the savings for one column on this machine.
-- `Gram` computes BᵀB. `RankUpdate` computes BᵀB − C using the lower triangle
-  of C. `MatrixVector` multiplies B by a vector of matching length.
-  `LogDeterminant` always reads the same factor, independent of column count.
+- `LowerColumns` gathers each column, calls `SolveLower` in place and scatters the answer. `LowerBatch` solves the same
+  problem with `SolveLowerMany`. `TriangularBatch` uses an explicit lower factor produced in setup.
+- Cholesky, LU and column-pivoted QR solve AX = B from stored factors. The batch processes up to 32 columns at a time.
+  The cost of preparing a panel outweighs the savings for one column on this machine.
+- `Gram` computes BᵀB. `RankUpdate` computes BᵀB − C using the lower triangle of C. `MatrixVector` multiplies B by a
+  vector of matching length. `LogDeterminant` always reads the same factor, independent of column count.
 
-The times of the batches come from an earlier loop, which read and wrote the sums of an
-equation once for each row already solved. The current loop does that only for the first
-few equations and where the processor has no fused multiply-add for vectors. For the
-others it keeps the sums of up to eight vectors of columns in registers while it goes
-through all of the solved rows.
+The times of the batches come from an earlier loop, which read and wrote the sums of an equation once for each row
+already solved. The current loop does that only for the first few equations and where the processor has no fused
+multiply-add for vectors. For the others it keeps the sums of up to eight vectors of columns in registers while
+it goes through all of the solved rows.
 
 ## Reproduce
 
@@ -143,9 +128,7 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
     --artifacts BenchmarkDotNet.Artifacts/DenseOperations
 ```
 
-BenchmarkDotNet 0.16.0-preview.2 ran on Windows 11 with an Intel Core Ultra 9
-285H, .NET 11.0.1 x64 and SDK 11.0.101. Each case used one launch and three
-warm-ups followed by five measured iterations targeting 150 ms. These short
-runs characterize this machine. Compare both timing and accuracy on the intended
-hardware before choosing a layout. See [dense linear algebra](../Linear-algebra.md)
-for precision, overlap and shape rules.
+BenchmarkDotNet 0.16.0-preview.2 ran on Windows 11 with an Intel Core Ultra 9 285H, .NET 11.0.1 x64 and SDK 11.0.101.
+Each case used one launch and three warm-ups followed by five measured iterations targeting 150 ms. These short runs
+characterize this machine. Compare both timing and accuracy on the intended hardware before choosing a layout. See
+[dense linear algebra](../Linear-algebra.md) for precision, overlap and shape rules.

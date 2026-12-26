@@ -10,7 +10,6 @@ static bool Accepts<TValue>(int number) where TValue : struct, IValue<TValue, in
     => TValue.IsValidValue(number);
 ```
 
-For a generated wrapper, reference `Axiotypic.Values` and `Axiotypic.Values.Generators`.
-The former includes these abstractions as a dependency and supplies the runtime converters.
-Pair the marker attribute with its interface, such as `[ComparableValue]` with
-`IComparableValue<TSelf, T>`. Use the wrapper itself for `TSelf`.
+For a generated wrapper, reference `Axiotypic.Values` and `Axiotypic.Values.Generators`. The former includes these
+abstractions as a dependency and supplies the runtime converters. Pair the marker attribute with its interface, such as
+`[ComparableValue]` with `IComparableValue<TSelf, T>`. Use the wrapper itself for `TSelf`.
