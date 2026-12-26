@@ -19,9 +19,10 @@ In a .NET 11 project named `Example`, add both packages and the resource files t
 
 Embed every language. Pass only the neutral file to the generator as an additional file.
 
-In `Resources/Strings.cs`, use the project's root namespace followed by the folder name. The marker class must be
-top-level, have the same name as the neutral file and live beside it. The build does not check that its full name
-matches the embedded file. A mismatch makes each generated method throw `MissingManifestResourceException`.
+In `Resources/Strings.cs`, use the project's root namespace followed by the folder name. Put a non-generic marker class
+beside the neutral file and give them the same name. With the default build settings, use a top-level class so that its
+full name matches the embedded resource name. The generator cannot check this match. If the names differ, a lookup can
+throw `MissingManifestResourceException`.
 
 ```csharp
 using Axiotypic.Localization.Resources;
@@ -61,26 +62,35 @@ var score = Messages.Default.Score("Ada", 12, french);
 
 ## Provider and key names
 
-Use a non-generic partial class that can be instantiated with `new()`. Records, abstract classes, static classes,
-file-local classes and classes inside a file-local type cannot serve as providers. You can escape a keyword in C# with
-`@`. For example, the resource type `@string` reads `string.restext`.
+Use a non-generic partial class that can create its own default instance with `new()`. Records, abstract classes and
+static classes cannot serve as providers. If you nest the provider, mark each containing type `partial`. The generator
+writes a separate file, so it cannot use file-local types. You can escape a keyword in C# with `@`. For example, the
+marker `@string` reads `string.restext`.
 
-Each key becomes a method. Choose a valid C# identifier distinct from the provider's name. Keys that differ only by
-case are duplicates. Start the key at the beginning of the line and put at most one space before the `=`: the build
-skips an indented line and keeps extra spaces as part of the key. The first `=` ends the key, and any other `=` is
-part of the value. The provider reserves `Default`, `ResourceManager`, `s_stringsResourceManager`, `LookupCulture`,
-`PresentationCulture`, `SetLookupCulture`, `GetString`, `GetStream` and `GetFormattedString`.
+Each key becomes a method. Use an unescaped C# identifier distinct from the provider's name. Keys that differ only by
+case are duplicates. Start the key at the beginning of the line and put at most one space before the `=`. The build
+skips indented lines and keeps extra spaces as part of the key. Only the first `=` separates the key from its value.
+
+The generator reserves `Default`, `ResourceManager`, `s_stringsResourceManager` and `SetLookupCulture` for its own
+members. Avoid those names for both providers and keys. Keys also cannot be `LookupCulture`, `PresentationCulture`,
+`GetString`, `GetStream` or `GetFormattedString`. The generator keeps Unicode formatting characters in resource keys and
+placeholder spellings. C# ignores them in identifiers, so two different keys can produce the same method name.
 
 ## Placeholders and cultures
 
 - `{name}` takes a `ReadOnlySpan<char>`. To format a value, add its type, such as `{points:int}` or `{day:DateOnly}`.
   Spaces around the type are ignored. A numbered placeholder such as `{0}` becomes the parameter `arg0`.
-- Type names that work alone are the C# keywords, `Guid`, `Uri`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`
-  and `TimeSpan`. Give any other type its full name, such as `{version:System.Version}`. The text after `:` is always a
-  type, so .NET format strings and alignment, such as `{0:N2}` and `{0,10}`, do not work.
-- A translation can repeat or move a placeholder. Keep its original name and case. Omit the type or
-  keep the original type. Write `{{` and `}}` for literal braces. The build decodes `\u007b` to a single
-  brace, which would start a placeholder. Braces inside an argument stay literal.
+- The generator removes a leading `@` and lowercases the first character if it is uppercase. For example, `{Name}`,
+  `{name}` and `{@name}` share one argument. Use the same type for all occurrences in the neutral file.
+- Use C# type keywords or the short names `Guid`, `Uri`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`,
+  `TimeSpan` and `ReadOnlySpan<char>`. Give other types their full names, such as `{version:System.Version}`. The
+  compiler checks that the type exists and can be formatted. The text after `:` names a type. Composite formats
+  and alignment such as `{0:N2}` and `{0,10}` do not work here.
+- A translation can repeat or move a placeholder. Match a spelling and case used in the neutral file. Omit the type or
+  repeat it. The generator ignores case when comparing type annotations.
+- The generator decodes escapes once, just as the build does. For example, `\u007bname\u007d` means
+  `{name}`, while `\\u007b` prints the six characters `\u007b`. Write `{{` and `}}` for literal braces. Braces in
+  argument values stay literal.
 - Without an explicit culture, the provider looks up the message in the current UI culture and formats
   values in the current culture. The optional last argument overrides both.
 - The generator checks the neutral file at compile time. A translation that drops a required parameter,
@@ -95,7 +105,7 @@ part of the value. The provider reserves `Default`, `ResourceManager`, `s_string
 | AXRG0003 | Error | Empty placeholder |
 | AXRG0004 | Error | Missing placeholder name |
 | AXRG0005 | Error | Missing type after `:` |
-| AXRG0006 | Error | Duplicate key, ignoring case |
+| AXRG0006 | Error | Duplicate key ignoring case or duplicate generated method name |
 | AXRG0007 | Error | Invalid or indented key, reserved name or key matching the provider's name |
 | AXRG0008 | Warning | No matching additional file |
 | AXRG0009 | Error | Conflicting types for one parameter |
@@ -104,7 +114,9 @@ part of the value. The provider reserves `Default`, `ResourceManager`, `s_string
 | AXRG0012 | Error | Invalid placeholder name or index |
 | AXRG0013 | Warning | Invalid diagnostic prefix. The generator uses `AXRG` |
 | AXRG0014 | Error | Unsupported provider declaration |
-| AXRG0015 | Error | Placeholder type that is not a C# type name |
+| AXRG0015 | Error | Invalid placeholder type syntax or unsupported parameter form, such as a pointer |
+| AXRG0016 | Error | Generic or file-local resource marker or containing type |
+| AXRG0017 | Error | Invalid base class name in `ResourceProviderBase` |
 
 AXRG0002 is retired. It reported a line with more than one `=`, which is now accepted.
 
