@@ -40,9 +40,20 @@ about 160 ns longer if earlier code used 256-bit registers and no `vzeroupper` i
 The adaptive and composite rules now reset the registers before they call the integrand. On the same machine, that took
 the Gaussian row from 73,466.0 ns to 8,551.0 ns. With PGO off, the row took 12,744.9 ns before and 12,385.6 ns after.
 
-An earlier version of this table came from Windows 11 on an Intel Core Ultra 9 285H. It showed a similar extra cost per
-call for the Gaussian and for the composite and adaptive rules on sine. The cause there has not been checked, and the
-change has not been measured on Windows.
+On Windows, the rows for sine were affected too. On an Intel Core i9-14900K with Windows 11 and .NET 11.0.1, the job
+below with `--affinity 4` gave these means:
+
+| Method and integrand | Before | After |
+| --- | ---: | ---: |
+| Trapezoid, sine | 5,968 ns | 437 ns |
+| Simpson, sine | 5,949 ns | 458 ns |
+| Gauss–Legendre, sine | 91 ns | 92 ns |
+| Gauss–Kronrod, sine | 1,409 ns | 115 ns |
+| Gauss–Kronrod, Gaussian | 39,097 ns | 4,527 ns |
+
+The change does not affect the Gauss–Legendre rule. An earlier version of the table under [Functions](#functions) came
+from Windows 11 on an Intel Core Ultra 9 285H and showed a similar extra cost per call. Neither the cause nor the change
+has been checked on that processor.
 
 ## Samples
 

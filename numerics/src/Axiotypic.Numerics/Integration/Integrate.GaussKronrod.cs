@@ -3,6 +3,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Axiotypic.Numerics.Integration;
 
@@ -341,11 +342,12 @@ public static partial class Integrate
     // costs about 160 ns more until a VZEROUPPER instruction resets the mark. .NET has no method for that instruction.
     // The .NET 11 JIT leaves it out before a native math call if the method only clears memory. It also leaves it out
     // before a delegate call, although a delegate made from Math.Exp runs the native code directly. It does add one at
-    // the end of a method that uses Vector256, so this method uses Vector256 and must not be inlined.
+    // the end of a method that uses Vector256, so this method uses Vector256 and must not be inlined. It checks for AVX
+    // because Vector256.IsHardwareAccelerated is false without AVX2, and the JIT clears memory with AVX alone.
     // Call it after the last struct or buffer is cleared and before the first sample.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool ClearUpperVectorState(double value) =>
-        Vector256.IsHardwareAccelerated && Vector256.EqualsAll(Vector256.Create(value), Vector256<double>.Zero);
+        Avx.IsSupported && Vector256.EqualsAll(Vector256.Create(value), Vector256<double>.Zero);
 
     private static FloatingPointSummation<double> NewSum() => new(SummationCompensation.KahanBabushkaNeumaier);
 
