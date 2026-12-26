@@ -3,6 +3,44 @@
 Use `bayes` to compose reusable F# model fragments over the [Bayesian graph](../Axiotypic.Bayesian/README.md). Reference
 this project from source. Packaging remains disabled. The core has no dependency on F#.
 
+## Predict the next nine tosses
+
+In [the globe example](../Axiotypic.Bayesian/README.md#predict-the-next-nine-tosses), six of nine tosses land on water.
+Start with a uniform prior on the probability of water. Register the observed count inside `bayes`.
+
+```fsharp
+open System
+open Axiotypic.Modeling
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+
+let counts = Response.Binomial(ReadOnlySpan<int>([| 6 |]), 9)
+let model =
+    bayes {
+        let! p = parameter "p" (Beta(1., 1.))
+        do! observeSuccesses "water" (new Binomial(p)) counts
+    }
+    |> build
+
+let prior = model.SamplePrior(20000, 1UL)
+let before = model.Simulate(prior, 2UL).["water"].Draws()
+let options = NutsOptions(3UL, Chains = 4, Draws = 2000, TargetAcceptance = 0.9)
+let fit = model.Sample(options)
+let summary = fit["p"].Summary()
+let expected = model.PredictExpected(fit).["water"].Draws()
+let after = model.Simulate(fit, 4UL).["water"].Draws()
+printfn "Divergences %d, R-hat %f, mean p %f" fit.Divergences summary.RankNormalizedRHat summary.Mean
+```
+
+`SamplePrior` ignores the observed count. In `before`, all ten counts are equally likely. The fit uses the observation.
+Check [sampling diagnostics](../Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision) before using the
+draws. The posterior mean probability is 7/11. The expected counts in `expected` and the replicated counts in `after`
+both average 63/11 in theory. Replication adds observation noise. See the
+[executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/GlobeTests.fs) and the
+[multilevel QuickStart](../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs).
+
+## Compose model fragments
+
 ```fsharp
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
@@ -47,7 +85,7 @@ Use `observeNumeric` for an array of another number type, such as `int` or
 let counts =
     bayes {
         let! mean = parameter "mean" (Normal(0., 10.))
-        do! observeNumeric "counts" (Normal(mean, Expr.FromDouble 1.)) [| 3; 5; 4 |]
+        do! observeNumeric "counts" (Normal(mean, 1.)) [| 3; 5; 4 |]
     }
 ```
 
@@ -74,8 +112,11 @@ shows the group keys. See
   `ArgumentException`. Group keys count as names. To change the order, use `Functions.Gather`. `coefficients` pairs
   inputs with the columns by position and compares no names. See
   [Pair the inputs of a distribution](../Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution).
-- Give the type of an argument that you pass on to a distribution, as in `let spread (scale: float) = ...`. `HalfNormal`
-  takes a float or an `Expr`, and F# cannot choose between them without the type (FS0041).
+- A `DistributionInput` is a number or an expression. Use `Normal(0., scale)` or `Normal(mean, 1.)` directly.
+  For arithmetic or an overloaded method, bind the result first. For example, use `let mean = a + b` followed by
+  `Normal(mean, 1.)`. F# can otherwise try to resolve the calculation as a `DistributionInput`.
+  With `let spread scale = HalfNormal scale`, F# infers `DistributionInput` and warns at `spread 1.` (FS3391).
+  Give the argument a type, as in `let spread (scale: float) = HalfNormal scale`.
 - To choose between two kinds of prior, give the type of the result:
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`. The same applies to data.
 - A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
@@ -92,7 +133,8 @@ let passes (counts: BinomialResponse) =
     bayes {
         let! rate = parameter "rate" (Beta(2., 2.))
         let! size = parameter "size" (LogNormal(1., 1.))
-        do! observeSuccesses "passes" (BetaBinomial(rate * size, (1. - rate) * size)) counts
+        let alpha, beta = rate * size, (1. - rate) * size
+        do! observeSuccesses "passes" (BetaBinomial(alpha, beta)) counts
     }
 ```
 
@@ -134,7 +176,8 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     bayes {
         let! background = parameter "background" (HalfNormal 5.)
         let! gain = parameter "gain" (HalfNormal 5.)
-        do! observeCounts "events" (Poisson(background + gain * strength)) counts
+        let rate = background + gain * strength
+        do! observeCounts "events" (Poisson rate) counts
     }
 ```
 
@@ -151,7 +194,8 @@ open Axiotypic.Numerics.GaussianProcesses
 let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
 let curve =
     bayes {
-        let! length = parameter "length" (LogNormal(log 4., 0.25))
+        let logLength = log 4.
+        let! length = parameter "length" (LogNormal(logLength, 0.25))
         let! sd = parameter "sd" (HalfNormal 1.)
         let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
         do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]

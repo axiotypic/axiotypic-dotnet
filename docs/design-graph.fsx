@@ -237,13 +237,14 @@ check
 let later = updated.BeginUpdate()
 let saved = later.Retain("beta")
 let shift = later.Parameter("shift", Normal(0., 1.))
-later.Observe("new", Normal(Functions.Sum(saved) + shift, Expr.FromDouble 1.), ReadOnlySpan<float>([| 3. |]))
+let laterMean = Functions.Sum(saved) + shift
+later.Observe("new", Normal(laterMean, 1.), ReadOnlySpan<float>([| 3. |]))
 let expanded = later.Update(drawsEach = 3, seed = 81UL)
 if expanded.UpdateCount <> 2u || expanded.Draws <> 3 * posterior.Draws then failwith "Update indices"
 check "total weight" 1. (expanded.Weights() |> Array.sum)
 printfn "F# posterior update passed. Pareto k %.4f." updated.UpdateDiagnostics.WeightCheck.ParetoK
 
-later.Outcome("next", Normal(Functions.Sum(saved) + shift, Expr.FromDouble 1.), 1)
+later.Outcome("next", Normal(laterMean, 1.), 1)
 let selected = expanded.Resample(seed = 82UL)
 let moved = later.ResampleAndMove(expanded, moves = 4, stepSize = 0.3, seed = 82UL)
 let replayed = expanded.Resample(seed = 82UL)

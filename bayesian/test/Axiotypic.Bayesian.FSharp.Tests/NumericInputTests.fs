@@ -80,10 +80,8 @@ let ``observeNumeric matches observeValues and copies its array`` () =
 [<Fact>]
 let ``Constant accepts floats and other numbers`` () =
     let expected = observed (fun model prior -> model.Observe("y", Normal(Expr.Constant floats, 1.), floats))
-    Assert.Equal<float>(
-        expected,
-        observed (fun model prior -> model.Observe("y", Normal(Expr.Constant(ReadOnlySpan singles), 1.), floats))
-    )
+    let mean = Expr.Constant(ReadOnlySpan singles)
+    Assert.Equal<float>(expected, observed (fun model prior -> model.Observe("y", Normal(mean, 1.), floats)))
     Assert.Equal(1, Expr.Constant(3.).Length)
 
 [<Fact>]
@@ -119,7 +117,8 @@ let ``process declarations accept floats and other numbers`` () =
     let first = model.GaussianProcess("first", x, one, one, jitter = 1e-9)
     let second = model.GaussianProcess("second", ReadOnlySpan xs, one, one, jitter = 1e-9)
     model.Observe("a", Normal(first.At(x), one), floats)
-    model.Observe("b", Normal(second.At(ReadOnlySpan xs), one), floats)
+    let mean = second.At(ReadOnlySpan xs)
+    model.Observe("b", Normal(mean, one), floats)
     model.ObserveGaussianProcess("c", x, floats, one, one, one, jitter = 1e-9)
     model.ObserveGaussianProcess("d", ReadOnlySpan xs, ReadOnlySpan singles, one, one, one, jitter = 1e-9)
     let draws = model.SamplePrior(4, 9UL)
@@ -131,3 +130,23 @@ let ``process declarations accept floats and other numbers`` () =
     let gradient = density model
     // Both curves have the same data and start at the same point, so their gradients match.
     Assert.Equal<float>(gradient[1..3], gradient[4..6])
+
+[<Fact>]
+let ``distribution arguments accept floats and expressions in either order`` () =
+    let spread (scale: float) = HalfNormal scale
+    let model = Model()
+    let scale = model.Parameter("scale", spread 1.)
+    let mu = model.Parameter("mu", Normal(0., scale))
+    let shape = model.Parameter("shape", LogNormal(mu, 0.5))
+    let rate = model.Parameter("rate", Beta(shape, 8.))
+    let trials = ReadOnlySpan<int>([| 10 |])
+    model.Outcome("counts", BetaBinomial(2., shape), trials)
+    model.Outcome("hits", Binomial rate, trials)
+    model.Outcome("events", Poisson scale, 1)
+    let draws = model.SamplePrior(4, 13UL)
+    let means = model.PredictExpected(draws)
+    Assert.Equal<float>(draws["scale"].Draws(0), means["events"].Draws(0))
+
+    Assert.Throws<ArgumentOutOfRangeException>("beta", fun () -> Beta(shape, nan) |> ignore) |> ignore
+    Assert.Throws<ArgumentOutOfRangeException>("mean", fun () -> Normal(infinity, scale) |> ignore) |> ignore
+    Assert.Throws<ArgumentOutOfRangeException>("rate", fun () -> Poisson nan |> ignore) |> ignore

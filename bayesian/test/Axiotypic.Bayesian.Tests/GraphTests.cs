@@ -73,6 +73,84 @@ public sealed class GraphTests
     }
 
     [Fact]
+    public void AnUnusedFreeElementAllowsEvaluationButPreventsSampling()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var options = new NutsOptions(17) { Chains = 1, Warmup = 10, Draws = 4 };
+        var model = new Model();
+        var z = model.FreeParameter("z", new Dimension("site", 2));
+        model.Observe("y", new Normal(Gather(z, [0]), 1), [1d]);
+        var target = model.Compile();
+        var gradient = new double[2];
+        Assert.Equal(target.Evaluate([0, 0], gradient), target.Evaluate([0, 20], gradient));
+        Assert.Equal([1, 0], gradient);
+
+        var error = Assert.Throws<InvalidOperationException>(() => target.Sample(options, cancellationToken: token));
+        Assert.Contains("z[1]", error.Message, StringComparison.Ordinal);
+        Assert.Equal(error.Message, Assert.Throws<InvalidOperationException>(() =>
+            NutsSampler.Sample(target, options, cancellationToken: token)).Message);
+
+        // An output can read the missing element without changing the density.
+        var other = model.Deterministic("other", Gather(z, [1]));
+        Assert.Equal(error.Message, Assert.Throws<InvalidOperationException>(() =>
+            model.Sample(options, cancellationToken: token)).Message);
+
+        // The new factor completes the model. The original snapshot still has a flat direction.
+        model.Observe("next", new Normal(other, 1), [2d]);
+        var fit = model.Sample(options, cancellationToken: token);
+        Assert.Equal(fit["z"].Draws(1), fit["other"].Draws());
+        Assert.Throws<InvalidOperationException>(() => target.Sample(options, cancellationToken: token));
+    }
+
+    [Fact]
+    public void ABlockedFactorCanOmitAnElementEvenWhenItHasManyRows()
+    {
+        var model = new Model();
+        model.Parameter("a", new Normal(0, 1));
+        var z = model.FreeParameter("z", new Dimension("group", 3));
+        var indices = new int[4096];
+        indices[^1] = 2;
+        var values = Gather(z, indices);
+        model.AddLogDensity(Sum(-0.5 * values * values));
+        var options = new NutsOptions(3) { Chains = 1, Warmup = 2, Draws = 2 };
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            model.Sample(options, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("z[1]", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AllDensityUsesOfAFreeVectorCountTogether()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var options = new NutsOptions(18) { Chains = 1, Warmup = 10, Draws = 4 };
+        var model = new Model();
+        var site = new Dimension("site", 2);
+        var z = model.FreeParameter("z", site);
+        model.Observe("first", new Normal(Gather(z, [0, 0]), 1), [1d, 2d]);
+        var other = Gather(z, [1]);
+        model.AddLogDensity(-0.5 * other * other);
+        Assert.Equal(options.Draws, model.Sample(options, cancellationToken: token).Draws);
+
+        // A proper prior covers the second element even when only the first is observed.
+        var varying = new Model();
+        var effect = varying.Parameter("effect", new Normal(0, 1), site);
+        varying.Observe("y", new Normal(Gather(effect, [0]), 1), [1d]);
+        Assert.Equal(options.Draws, varying.Sample(options, cancellationToken: token).Draws);
+    }
+
+    [Fact]
+    public void AWholeVectorUseCanHaveZeroGradientAtTheStartingPoint()
+    {
+        var model = new Model();
+        var z = model.FreeParameter("z", new Dimension("site", 2));
+        model.Observe("one", new Normal(Gather(z, [0]), 1), [0d]);
+        model.Observe("both", new Normal(z, 1), [0d, 0d]);
+        var options = new NutsOptions(19) { Chains = 1, Warmup = 10, Draws = 4 };
+        var fit = model.Sample(options, [[0, 0]], TestContext.Current.CancellationToken);
+        Assert.Equal(options.Draws, fit.Draws);
+    }
+
+    [Fact]
     public void NonCenteredHierarchyMatchesCentralDifferences()
     {
         var design = Design();

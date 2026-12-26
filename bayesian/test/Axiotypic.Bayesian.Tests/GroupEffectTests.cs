@@ -257,6 +257,24 @@ public sealed class GroupEffectTests
         {
             var recorded = draws.GetDraw(0, d);
             var expected = responses.GetDraw(0, d);
+            // The first new row has x = 2. Reconstruct its predictor independently so two
+            // prediction paths cannot agree just because they both count a deviation twice.
+            var eta = recorded["beta", 0] + 2 * recorded["beta", 1];
+            if (grouped)
+            {
+                // The new rows are C and A. The fitted levels are A, B and C.
+                eta += recorded["school.intercept.effect", 2] + 2 * recorded["school.slope.effect", 2];
+            }
+
+            eta += recorded["common"];
+            var first = response switch
+            {
+                "binomial" => 1 / (1 + Math.Exp(-(eta + 0.1))),
+                "Poisson" => 2 * Math.Exp(eta),
+                _ => eta,
+            };
+            Close(first, recorded["nextMean", 0]);
+
             for (var i = 0; i < 3; i++)
             {
                 Close(expected["y", i], recorded["yMean", i] * (response == "binomial" ? 5 : 1));

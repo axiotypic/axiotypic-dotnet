@@ -36,6 +36,55 @@ public sealed class RegressionExpressionTests
     }
 
     [Fact]
+    public void BinomialTrialsScaleTheExpectedCountButLeaveTheLogOddsAndProbabilityAlone()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var baseline = Math.Log(3d / 7);
+        var design = new DesignMatrixBuilder().Continuous<double>("dose", [0, 0, 1]).Build();
+        var response = Response.Binomial([6, 1, 4], [20, 5, 10]);
+        var offset = Offset.Fixed([baseline, baseline, baseline]);
+        var spec = new RegressionSpec(design, response, Link.Logit, offset);
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        model.Deterministic("eta", Functions.Dot(design, beta) + baseline);
+        var p = model.Deterministic("p", spec.PredictMean(beta));
+        model.Deterministic("change", Functions.Gather(p, [2]) - Functions.Gather(p, [0]));
+        model.Observe("y", spec, beta);
+
+        var draws = model.SamplePrior(16, 42, token);
+        var expected = model.PredictExpected(draws, token);
+        var counts = model.Simulate(draws, 43, token);
+        for (var d = 0; d < draws.Draws; d++)
+        {
+            var draw = draws.GetDraw(0, d);
+            var numeric = spec.PredictMean(design.Schema.BindCoefficients([draw["beta"]]));
+            var means = expected.GetDraw(0, d);
+            var sample = counts.GetDraw(0, d);
+            for (var row = 0; row < 3; row++)
+            {
+                Assert.Equal(numeric[row], draw["p", row], 1e-12);
+                var count = sample["y", row];
+                Assert.InRange(count, 0d, response.Trials[row]);
+                Assert.Equal(Math.Floor(count), count);
+            }
+
+            // At zero dose only the fixed log odds enter the predictor.
+            for (var row = 0; row < 2; row++)
+            {
+                Assert.Equal(-0.8472978604, draw["eta", row], 1e-10);
+                Assert.Equal(0.3, draw["p", row], 1e-12);
+            }
+
+            Assert.Equal(6d, means["y", 0], 1e-12);
+            Assert.Equal(1.5, means["y", 1], 1e-12);
+            var odds = 3d / 7 * Math.Exp(draw["beta"]);
+            var treated = odds / (1 + odds);
+            Assert.Equal(treated - 0.3, draw["change"], 1e-12);
+            Assert.Equal(10 * treated, means["y", 2], 1e-12);
+        }
+    }
+
+    [Fact]
     public void ATrainingOffsetAndRowDeviationsEnterTheLikelihoodExactlyOnce()
     {
         var spec = Example();

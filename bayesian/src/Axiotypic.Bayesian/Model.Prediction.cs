@@ -21,10 +21,16 @@ public sealed partial class Model
         => Compile().SamplePrior(draws, seed, cancellationToken);
 
     /// <summary>Evaluates named calculations and expected responses, including expected success counts.</summary>
+    /// <exception cref="ArgumentException">
+    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// </exception>
     public Predictions PredictExpected(ParameterDraws source, CancellationToken cancellationToken = default)
         => Compile().PredictExpected(source, cancellationToken);
 
     /// <summary>Replicates observations and future outcomes once per joint parameter draw.</summary>
+    /// <exception cref="ArgumentException">
+    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// </exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Compile().Simulate(source, seed, cancellationToken);
 

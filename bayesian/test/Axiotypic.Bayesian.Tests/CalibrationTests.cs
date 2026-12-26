@@ -92,6 +92,7 @@ public sealed class CalibrationTests
     [InlineData(Family.Poisson)]
     public void TheHierarchicalModelIsCalibratedInALongRun(Family family)
     {
+        // The calibration workflow supplies the run number unless a specific seed is requested.
         var seed = Environment.GetEnvironmentVariable("CALIBRATION_SEED") is { Length: > 0 } text
             ? uint.Parse(text, CultureInfo.InvariantCulture)
             : Seed;

@@ -7,10 +7,49 @@ compare models, update with new data and save the draws. The project has packagi
 F# callers can use the graph directly or compose models with the optional
 [computation expression](../Axiotypic.Bayesian.FSharp/README.md).
 
+## Predict the next nine tosses
+
+In the globe example from *Statistical Rethinking* by Richard McElreath, you toss a globe and catch it nine times.
+Your finger lands on water six times. Suppose the tosses are independent given a fixed probability of water, p.
+A uniform prior on p gives equal probability to intervals of equal width. What counts would we expect in nine new
+tosses, before and after learning from the six hits?
+
+```csharp
+using Axiotypic.Bayesian;
+using Axiotypic.Modeling;
+
+var model = new Model();
+var p = model.Parameter("p", new Beta(1, 1));
+model.Observe("water", new Binomial(p), Response.Binomial([6], 9));
+
+var prior = model.SamplePrior(20_000, 1);
+var before = model.Simulate(prior, 2)["water"].Draws();
+var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000, TargetAcceptance = 0.9 });
+var summary = fit["p"].Summary();
+var expected = model.PredictExpected(fit)["water"].Draws();
+var after = model.Simulate(fit, 4)["water"].Draws();
+Console.WriteLine($"Divergences {fit.Divergences}, R-hat {summary.RankNormalizedRHat}, mean p {summary.Mean}");
+```
+
+- `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on
+  earlier parameters. `Observe` registers evidence. `SamplePrior` ignores that evidence. Simulating from these prior
+  draws gives `before`. Every count from 0 through 9 has probability 1/10.
+- `Sample` uses the evidence to produce a `Posterior` containing joint draws. Check divergences, R-hat and effective
+  sample sizes [before interpreting the draws](#check-convergence-and-sampling-precision). Six hits and three misses
+  give a Beta(7, 4) posterior with mean 7/11.
+- At each draw, `PredictExpected` returns the expected count 9p. `Simulate` replicates the row with fresh binomial
+  noise. The replicated count has a beta-binomial distribution. Both arrays have theoretical mean 63/11. Their
+  variances are 189/121 and 420/121 respectively. The second includes the variation in nine actual tosses.
+- Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
+  a calculation, such as the probability of at least one hit. Neither operation adds evidence.
+
+See the [F# version](../Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses) and the
+[checks against exact results](../../test/Axiotypic.Bayesian.Tests/GlobeTests.cs).
+
 ## Start with a complete program
 
-QuickStart estimates a success rate for each of eight groups, and how much the groups vary. It predicts the rate of a new
-group, then saves the draws and loads them again. Read it in
+The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary.
+It predicts the rate of a new group, then saves the draws and loads them again. Read it in
 [C#](../../samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs) or
 [F#](../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs), and run it from the root of the repository:
 
@@ -66,7 +105,9 @@ float[] change = [1f, 0.2f, -0.7f, -0.4f];
 var model = new Model();
 var mean = model.Parameter("mean", new Normal(0, 1));
 model.Observe("change", new Normal(mean, 1), change);
-model.ObserveGaussianProcess("trend", days, change, lengthScale: 1, variance: 1, noiseVariance: 0.1);
+// An alternative model for the same measurements.
+var trend = new Model();
+trend.ObserveGaussianProcess("trend", days, change, lengthScale: 1, variance: 1, noiseVariance: 0.1);
 ```
 
 The conversion can round. A `double` has 53 bits of precision, so a `long` beyond 2⁵³ or a `decimal` such as `0.1m` can
@@ -250,7 +291,8 @@ let model =
     build (
         bayes {
             let! level = parameter "level" (Normal(0., 1.5))
-            let! length = parameter "length" (LogNormal(log 4., 0.25))
+            let logLength = log 4.
+            let! length = parameter "length" (LogNormal(logLength, 0.25))
             let! sd = parameter "sd" (HalfNormal 1.)
             let! trend = approximateGaussianProcess "trend" age basis length (sd * sd)
             do! observeSuccesses "recovered" (Binomial(Functions.Logistic(level + trend.Values))) recovered
@@ -503,6 +545,16 @@ indices and at a scalar used across a vector. For a custom target declare real c
 Jacobian yourself for any transformation you introduce when defining a density on another scale.
 Without such a factor, the prior density of a free parameter is flat.
 
+Suppose `z` is a free vector of length two and the log density reads only `Functions.Gather(z, [0])`. The density is
+constant along `z[1]`, so its integral diverges. You can compile and evaluate this expression. NUTS refuses to sample
+and names the unused element. Saving `z[1]` as an output leaves the problem in place. Give the vector a proper prior,
+include the missing element in a suitable density or remove it.
+
+This check covers vectors read only by direct gathers in the density. A nested gather can hide an unused element.
+For example, `Functions.Gather(Functions.Gather(z, [0, 1]), [0])` reads both elements in the inner gather, so the
+check passes even though only the first contributes to the result. You still need to check that the posterior is
+proper and the model is identifiable.
+
 ### Choose a prior
 
 `Parameter` takes any continuous distribution. The sampler moves along the whole real line, so the model chooses a
@@ -663,8 +715,15 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
 `Observe` takes the same distributions as `Parameter`. Use `Beta` for shares and rates, `LogNormal` for positive amounts
 such as costs, and `HalfNormal` for sizes without a sign, such as absolute errors. `Outcome` declares new rows.
 
-In this library a **distribution** is the object that you pass in, such as `new Normal(mean, 1)`. A **likelihood** is the
-number that it gives once the data are fixed. `LogLikelihood` returns the logarithm of that number for each draw.
+A **sampling distribution** assigns probability mass or density to possible observations for fixed parameters.
+Fix the observations and the same formula gives the **likelihood** as a function of the parameters. At each posterior
+draw, `LogLikelihood` evaluates the log likelihood of one named response by observation unit, including constants.
+
+In the [globe example](#predict-the-next-nine-tosses), the likelihood at p = 1/2 is 84/512. The sampler works with
+log odds. A compiled model's `Evaluate` returns the log target in those coordinates, including priors, observation
+terms, any custom factors and the log Jacobians of parameter transformations. For a proper posterior this is its log
+density up to an additive constant. At log odds zero the uniform prior has density 1 and the Jacobian p(1 − p) is
+1/4, so `Evaluate` returns log(84/2048).
 
 ```csharp
 var clicks = new Model();
@@ -680,7 +739,8 @@ let clicks =
     bayes {
         let! center = parameter "center" (Beta(2., 2.))
         let! strength = parameter "strength" (LogNormal(2., 1.))
-        let shares = Beta(center * strength, (1. - center) * strength)
+        let alpha, beta = center * strength, (1. - center) * strength
+        let shares = Beta(alpha, beta)
         do! observeValues "share" shares [| 0.12; 0.31; 0.22; 0.18 |]
     }
     |> build
@@ -1325,6 +1385,45 @@ outputs keep its weights and joint indices. Use `ChainValues` for [draw, observa
 draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memory work only with the model that made
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
+
+### Predict with an earlier fit
+
+Adding `Deterministic`, `Outcome` or `OutcomeWithNewGroups` leaves the fitted density unchanged. Adding data with
+`Observe` or a factor with `AddLogDensity` changes it. After such a change, `PredictExpected`,
+`PredictExpectedWithNewGroups` and `Simulate` reject the earlier in-memory `Posterior` with `ArgumentException`.
+`Keep` preserves this check. To predict from the original fit, keep the compiled model that you fitted.
+
+For example, with a standard normal prior on the mean and unit observation variance, observing 0 gives a posterior
+mean of 0 and variance of 1/2. Observing 9 as well gives a posterior mean of 3 and variance of 1/3. Prediction alone
+cannot make that change. Here we refit to include both observations.
+
+```csharp
+var experiment = new Model();
+var mu = experiment.Parameter("mu", new Normal(0, 1));
+var response = new Normal(mu, 1);
+experiment.Observe("first", response, [0d]);
+var original = experiment.Compile();
+var earlier = original.Sample(new NutsOptions(12));
+experiment.Observe("second", response, [9d]);
+var firstOnly = original.PredictExpected(earlier);
+var both = experiment.Sample(new NutsOptions(13));
+```
+
+```fsharp
+let experiment = Model()
+let mu = experiment.Parameter("mu", Normal(0., 1.))
+let response = Normal(mu, Expr.FromDouble 1.)
+experiment.Observe("first", response, System.ReadOnlySpan<float>([| 0. |]))
+let original = experiment.Compile()
+let earlier = original.Sample(NutsOptions(12UL))
+experiment.Observe("second", response, System.ReadOnlySpan<float>([| 9. |]))
+let firstOnly = original.PredictExpected(earlier)
+let both = experiment.Sample(NutsOptions(13UL))
+```
+
+Prior draws ignore observations. For [updated draws](#update-a-posterior-with-new-evidence) and resampled draws,
+prediction uses the supplied rows and weights. Check which evidence the update included. A saved file cannot establish
+that you used the same training data. [After reloading](#save-and-reload-draws), check the data and priors yourself.
 
 ### Predict at new rows
 

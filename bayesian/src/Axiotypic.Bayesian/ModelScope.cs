@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
 
@@ -27,6 +28,13 @@ public sealed partial class ModelScope
 
     /// <summary>Creates a child scope without registering any parameters.</summary>
     public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
+
+    /// <summary>Declares real values with a flat prior. A free parameter prevents prior sampling.</summary>
+    public Expr FreeParameter(string name, Dimension? dimension = null) =>
+        _model.FreeParameter(Qualify(name), dimension);
+
+    /// <summary>Adds one scalar log factor to the shared model. A custom factor prevents prior sampling.</summary>
+    public void AddLogDensity(Expr factor) => _model.AddLogDensity(factor);
 
     /// <summary>Declares independent values in this scope with any continuous prior.</summary>
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
@@ -87,18 +95,55 @@ public sealed partial class ModelScope
         Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
         _model.Observe(Qualify(name), spec, coefficients, standardDeviation, additionalPredictor, varying);
 
+    /// <summary>Declares continuous prediction rows in this scope without adding evidence.</summary>
+    public void Outcome(string name, RealDistribution distribution, int count) =>
+        _model.Outcome(Qualify(name), distribution, count);
+
+    /// <summary>Declares a prediction of successes in this scope. Copies one positive trial count per row.</summary>
+    public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
+        _model.Outcome(Qualify(name), distribution, trials);
+
+    /// <summary>Declares prediction rows for counts with no known upper limit in this scope.</summary>
+    public void Outcome(string name, CountDistribution distribution, int count) =>
+        _model.Outcome(Qualify(name), distribution, count);
+
+    /// <summary>Declares regression predictions for new rows in this scope without adding evidence.</summary>
+    /// <remarks>
+    /// Supply new offsets when the specification has them, trials for binomial rows and a standard deviation for
+    /// Gaussian rows. Map each group effect to the new rows with <see cref="GroupEffect.ForRows"/>.
+    /// </remarks>
+    public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        _model.Outcome(Qualify(name), spec, rows, coefficients, offset, trials, standardDeviation,
+            additionalPredictor, varying);
+
     /// <summary>Declares a scoped prediction that can simulate deviations for previously unseen groups.</summary>
     public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         ReadOnlySpan<PredictiveGroup> varying, Offset? offset = null, ReadOnlySpan<int> trials = default,
         Expr? standardDeviation = null) =>
         _model.OutcomeWithNewGroups(Qualify(name), spec, rows, coefficients, varying, offset, trials, standardDeviation);
 
-    private string Qualify(string segment)
+    /// <summary>Declares an exact latent curve in this scope, with one value per distinct input.</summary>
+    /// <remarks>The model saves the curve under its qualified name and its coordinates under that name plus .z.</remarks>
+    public GaussianProcess GaussianProcess(string name, ReadOnlySpan<double> inputs, Expr lengthScale, Expr variance,
+        GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential, double jitter = 0) =>
+        _model.GaussianProcess(Qualify(name), inputs, lengthScale, variance, kernel, jitter);
+
+    /// <summary>Integrates out a Gaussian process and registers its joint likelihood in this scope.</summary>
+    /// <remarks>Noise is an observation variance. Jitter adjusts only the training covariance.</remarks>
+    public void ObserveGaussianProcess(string name, ReadOnlySpan<double> inputs, ReadOnlySpan<double> observed,
+        Expr lengthScale, Expr variance, Expr noiseVariance, Expr? mean = null,
+        GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential, double jitter = 0) =>
+        _model.ObserveGaussianProcess(Qualify(name), inputs, observed, lengthScale, variance, noiseVariance,
+            mean, kernel, jitter);
+
+    private string Qualify(string segment, [CallerArgumentExpression(nameof(segment))] string? parameterName = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(segment);
+        ArgumentException.ThrowIfNullOrWhiteSpace(segment, parameterName);
         if (segment.Contains('.', StringComparison.Ordinal) || segment.Any(char.IsControl))
         {
-            throw new ArgumentException("Use a single name without dots or control characters.", nameof(segment));
+            throw new ArgumentException("Use a single name without dots or control characters.", parameterName);
         }
 
         return _prefix + segment;

@@ -16,23 +16,20 @@ public sealed class Beta : RealDistribution
     private readonly Expr _alpha;
     private readonly Expr _beta;
 
-    /// <summary>Specifies two fixed positive shapes.</summary>
+    /// <summary>Specifies two positive shapes.</summary>
     /// <param name="alpha">The first shape α. Raising it raises the values.</param>
     /// <param name="beta">The second shape β. Raising it lowers the values.</param>
-    public Beta(double alpha, double beta)
-        : this(DistributionInputs.Constant(alpha, nameof(alpha)), DistributionInputs.Constant(beta, nameof(beta)))
+    /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite or a constant shape is not positive.
+    /// </exception>
+    public Beta(DistributionInput alpha, DistributionInput beta)
+        : base(alpha.Named(nameof(alpha)), beta.Named(nameof(beta)))
     {
-    }
-
-    /// <summary>Specifies two positive shapes that can depend on other parameters.</summary>
-    /// <param name="alpha">The first shape α. Raising it raises the values.</param>
-    /// <param name="beta">The second shape β. Raising it lowers the values.</param>
-    public Beta(Expr alpha, Expr beta) : base((nameof(alpha), alpha), (nameof(beta), beta))
-    {
-        DistributionInputs.CheckPositive(alpha, nameof(alpha));
-        DistributionInputs.CheckPositive(beta, nameof(beta));
-        _alpha = alpha;
-        _beta = beta;
+        _alpha = Inputs[0];
+        _beta = Inputs[1];
+        DistributionInputs.CheckPositive(_alpha, nameof(alpha));
+        DistributionInputs.CheckPositive(_beta, nameof(beta));
     }
 
     internal override string Name => "Beta";
