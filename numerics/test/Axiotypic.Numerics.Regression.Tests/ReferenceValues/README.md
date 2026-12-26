@@ -14,6 +14,7 @@ The Regression tests compare their results with the JSON files in this directory
 | `check_real_data.py` | Nothing | Compares `real_data.json` with fits that mpmath makes to 50 digits. |
 | `gaussian_mixed.R` | `gaussian_mixed.json` | Three [NIST datasets](#gaussian-mixed-models) and fits from `nlme` and `lme4`. |
 | `gaussian_mixed.jl` | `gaussian_mixed_julia.json` | Fits to the same rows from [MixedModels.jl](https://juliastats.org/MixedModels.jl/stable/). |
+| `count_mixed.jl` and `count_mixed.R` | `count_mixed.json` | Two [Poisson mixed models](#poisson-mixed-models) from MixedModels.jl and `glmmTMB`. |
 
 The data in the first three files are synthetic, and each script makes its own. The C# tests repeat the same numbers or
 formulas, except that those of `robust_errors.json` read the data from the file. lme4, lmerTest, pbkrtest and sandwich
@@ -59,6 +60,7 @@ The check allows for rounding, which differs between processors and between line
 | Deviance and log likelihood in `real_data.json` | 5e-13 of the value |
 | Everything else in `real_data.json` | None |
 | Gaussian mixed models on NIST data | [Limits for both programs](#gaussian-mixed-models) |
+| Poisson mixed models on published counts | [Limits for both programs](#poisson-mixed-models) |
 
 The likelihood of a mixed model is nearly flat at its maximum, so a search that only compares likelihoods stops at a
 point that can change with the platform. `mixed_models.R` therefore ends each search with a Newton step. Every tolerance
@@ -181,6 +183,46 @@ the differences between the two programs before comparing the library with eithe
 | Group variances and standard errors for the crossed fit | 1.4e-6 | 2e-5 |
 | Remaining coefficients, standard errors, variances and first fitted values | 1.8e-8 | 1e-7 |
 
+## Poisson mixed models
+
+Both scripts read the [published tables](#published-datasets) in `real_data.json`. Each table has its citation, scan,
+retrieval date and license there. The scripts and the .NET tests each build the observations from the table.
+
+- In `smallpoxHampstead`, the response is the number of deaths. The log of the number of cases is an offset. Doubling
+  the number of cases doubles the expected deaths at the same rate. Vaccination has one coefficient, with no vaccination
+  as the reference. The intercept varies across the four combinations of sex and age. This Poisson fit checks the offset.
+  The binomial fit above accounts for the upper bound on deaths.
+- In `alphaParticles`, each of the 2,608 intervals contributes its particle count, including zero. The intercept varies
+  across the four experiments. The estimated variance between experiments on the log scale is about 0.00045. The test
+  checks that the solver does not round this small variance to zero.
+
+Both engines use the log link and the Laplace approximation to integrate out the group effects. In MixedModels.jl,
+`fast=false` puts the fixed effects in the outer search and `nAGQ=1` selects Laplace. The scripts report each group's
+most likely deviation from the intercept, called its mode, in order of first appearance.
+
+Use the R setup above and the Julia version in `Manifest.toml`. Run these commands from this directory to install the
+locked Julia packages and pipe the fits to R.
+
+```shell
+julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=. count_mixed.jl | Rscript count_mixed.R --check
+```
+
+R requires the engines to agree before it checks or writes the file. The .NET tests repeat that check before comparing
+each fit with both engines. These absolute limits were set from the differences between engines before the first .NET
+comparison. The check on a repeat run uses the same limits as the comparison between engines.
+
+| Quantity | Largest difference between engines, rounded up | Limit between engines | Limit for .NET |
+| --- | --- | --- | --- |
+| Fixed coefficients and group modes | 2.6e-7 | 1e-6 | 1e-5 |
+| Group variance | 5e-9 | 2e-8 | 2e-7 |
+| Log likelihood | 1.9e-10 | 1e-9 | 1e-8 |
+
+The largest difference was in the intercept for the particle counts. Near the maximum, the log likelihood changes
+little as the intercept moves. To check the effect of the search, we repeated both R fits with `optim`, method `BFGS`
+and `reltol = 1e-13`. The largest difference from Julia fell to 7.6e-8 for the coefficients and 6.4e-12 for the log
+likelihood. The file uses the default optimizer of `glmmTMB`.
+
 ## Update the values
 
 Edit a script and run it without `--check`. With nothing changed, it should leave its file as it was, apart from the
@@ -190,7 +232,7 @@ To move to newer packages, change the date in the repository URL in `renv.lock`,
 
 ```shell
 Rscript -e 'renv::load()' -e 'renv::update(prompt = FALSE)' -e 'options(renv.lockfile.version = 1)' \
-  -e 'renv::snapshot(packages = c("jsonlite", "lme4", "lmerTest", "nlme", "pbkrtest", "renv", "sandwich"), prompt = FALSE)'
+  -e 'renv::snapshot(packages = c("codetools", "glmmTMB", "jsonlite", "lme4", "lmerTest", "nlme", "pbkrtest", "renv", "sandwich"), prompt = FALSE)'
 ```
 
 Run the checks next, and explain any value that moved before you write the files. Commit `renv.lock` and the JSON
