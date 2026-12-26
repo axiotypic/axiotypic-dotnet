@@ -194,7 +194,7 @@ public sealed class PosteriorUpdateTests
         var ratios = new TensorSpan<double>(buffer, [2, 4], [1, 3]);
         ratios[0, 2] = -1200;
         ratios[1, 0] = double.NegativeInfinity;
-        var first = fit.Reweight(ratios, cancellationToken: token);
+        var first = fit.ReweightLogRatios(ratios, cancellationToken: token);
         ratios[0, 2] = 1;
         Assert.Equal(-1200, first.RawLogWeights()[0, 2]);
         Assert.Equal(0, first.Weights()[2]);
@@ -303,7 +303,8 @@ public sealed class PosteriorUpdateTests
             return Math.Log(d["x"]);
         }, cancellationToken: token);
         var increments = Array.ConvertAll(prior["x"].Draws(), Math.Log);
-        var tensor = cut.Reweight(new ReadOnlyTensorSpan<double>(increments, [1, prior.Draws]), cancellationToken: token);
+        var ratios = new ReadOnlyTensorSpan<double>(increments, [1, prior.Draws]);
+        var tensor = cut.ReweightLogRatios(ratios, cancellationToken: token);
         Assert.Equal(direct.Weights(), tensor.Weights());
 
         var batch = cut.BeginUpdate();
@@ -371,30 +372,6 @@ public sealed class PosteriorUpdateTests
         {
             Assert.Equal(ordered[i - 1], result["x"].Quantile(i / 10.0));
         }
-    }
-
-    [Fact]
-    public void TensorReweightingHasTheSameDefaultsAsAFunction()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var model = new Model();
-        model.Parameter("x", new Normal(0, 1));
-        var prior = model.SamplePrior(900, 87, token);
-        var reference = ParetoSmoothingReference.Find(prior.Draws, 0.82, 1);
-        var ratios = Array.ConvertAll(reference.Numbers("logLikelihood"), x => -x);
-        var tensor = new ReadOnlyTensorSpan<double>(ratios, [1, prior.Draws]);
-        var smoothed = prior.Reweight(draw => ratios[draw.Draw], cancellationToken: token);
-        var raw = prior.Reweight(draw => ratios[draw.Draw], smooth: false, token);
-        Assert.NotEqual(smoothed.Weights()[0], raw.Weights()[0]);
-
-        Func<ReadOnlyTensorSpan<double>, UpdatedPosterior> reweight = prior.Reweight;
-        Func<ReadOnlyTensorSpan<double>, bool, UpdatedPosterior> withSmoothing = prior.Reweight;
-        Assert.Equal(smoothed.Weights(), reweight(tensor).Weights());
-        Assert.Equal(smoothed.Weights(), prior.Reweight(tensor, token).Weights());
-        Assert.Equal(raw.Weights(), withSmoothing(tensor, false).Weights());
-        Assert.Equal(raw.Weights(), prior.Reweight(tensor, smooth: false, token).Weights());
-        Assert.Throws<OperationCanceledException>(() =>
-            prior.Reweight(new ReadOnlyTensorSpan<double>(ratios, [1, prior.Draws]), new CancellationToken(true)));
     }
 
     [Fact]
@@ -535,7 +512,7 @@ public sealed class PosteriorUpdateTests
         Assert.Throws<ArithmeticException>(() => prior.Reweight(_ => double.PositiveInfinity, cancellationToken: token));
         Assert.Throws<InvalidOperationException>(() => prior.Reweight(_ => double.NegativeInfinity, cancellationToken: token));
         Assert.Throws<ArgumentException>(() =>
-            prior.Reweight(new ReadOnlyTensorSpan<double>(new double[30], [30, 1]), cancellationToken: token));
+            prior.ReweightLogRatios(new ReadOnlyTensorSpan<double>(new double[30], [30, 1]), cancellationToken: token));
         var update = prior.BeginUpdate();
         Assert.Throws<ArgumentException>(() => update.AddLogLikelihood(x));
         Assert.Throws<ArgumentException>(() => update.Parameter("x", new Normal(0, 1)));

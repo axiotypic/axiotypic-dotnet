@@ -260,8 +260,8 @@ The core README says
 
 ## Reweight draws
 
-Give `Reweight` a function of one joint draw or a tensor of log ratios in chain and draw order. For example, suppose
-another instrument measures the sensor mean as 0.5 with a known standard deviation of 1.
+Give `Reweight` a function of one joint draw. For example, suppose another instrument measures the sensor mean as 0.5
+with a known standard deviation of 1.
 
 ```fsharp
 let updated =
@@ -272,8 +272,9 @@ let updated =
 let check = updated.UpdateDiagnostics.WeightCheck
 ```
 
-The normalizing constant cancels. Both forms accept `smooth = false` and a `cancellationToken`. See the
-[weight checks][core-weights] before using the result.
+The normalizing constant cancels. If you already have a tensor of log ratios in chain and draw order, pass it to
+`ReweightLogRatios`. Both methods accept `smooth = false` and a `cancellationToken`. See the [weight checks][core-weights]
+before using the result.
 
 ## Save and reload draws
 

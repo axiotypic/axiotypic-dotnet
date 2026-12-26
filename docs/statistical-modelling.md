@@ -868,8 +868,9 @@ For `LogNormal(μ, σ)` it is `exp(μ + σ²/2)`.
 ## Sequential updates
 
 Start a new batch with `posterior.BeginUpdate()`. Use `FittedCoefficients` with the training schema,
-retain the variables needed later, and add only the new likelihood. Alternatively use `Reweight` on
-paired draws or a tensor of log increments. The [update API](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence)
+retain the variables needed later, and add only the new likelihood. Alternatively, call `Reweight` with a function
+of each joint draw or `ReweightLogRatios` with a tensor of log increments in `[chain, draw]` order.
+The [update API](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence)
 keeps raw log ratios for subsequent updates and normalized weights for summaries and predictions.
 New conditional parameters may expand each source draw. Sampler trajectories belong to the original fit.
 
