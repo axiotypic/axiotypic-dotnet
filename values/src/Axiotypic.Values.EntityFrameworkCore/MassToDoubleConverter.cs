@@ -39,6 +39,7 @@ public sealed class MassToDoubleConverter : ValueConverter<Mass, double>
     /// </summary>
     /// <param name="value">The stored value.</param>
     /// <returns>The value that <paramref name="value"/> stores.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The stored number of grams is not finite.</exception>
     public static Mass FromStore(double value)
     {
         return Mass.FromGrams(value);
