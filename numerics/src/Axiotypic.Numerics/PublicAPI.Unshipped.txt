@@ -270,6 +270,7 @@
 *REMOVED*~override Axiotypic.Numerics.ShapiroWilkTestResult.ToString() -> string
 *REMOVED*~override Axiotypic.Numerics.TTestResult.Equals(object obj) -> bool
 *REMOVED*~override Axiotypic.Numerics.TTestResult.ToString() -> string
+Axiotypic.Numerics.CholeskyFactorization.EstimateReciprocalConditionNumber() -> double
 Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.Distributions.BetaDistribution
 Axiotypic.Numerics.Distributions.BetaDistribution.Alpha.get -> double
@@ -340,6 +341,7 @@ Axiotypic.Numerics.Interpolation.Derivative(double point, int order = 1, Axiotyp
 Axiotypic.Numerics.Interpolation.End.get -> double
 Axiotypic.Numerics.Interpolation.Integral(double lower, double upper, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double
 Axiotypic.Numerics.Interpolation.Start.get -> double
+Axiotypic.Numerics.LuFactorization.EstimateReciprocalConditionNumber() -> double
 Axiotypic.Numerics.NumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
 Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.TensorSpan<T>
 Axiotypic.Numerics.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomStreamOperation

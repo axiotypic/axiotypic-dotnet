@@ -130,11 +130,15 @@ words:
   - dendrograms
   - densification
   - derivs
+  - dgecon
+  - dgetrf
   - diag
   - docfx
   - dois
   - dormand
   - doublings
+  - dpocon
+  - dpotrf
   - drit
   - dxsm
   - ebfmi
@@ -144,6 +148,7 @@ words:
   - eigenpairs
   - eigenproblems
   - eigh
+  - eigsy
   - eigvals
   - elementwise
   - elpd
@@ -205,6 +210,7 @@ words:
   - harfbuzzjs
   - hazen
   - hbopen
+  - Higham
   - Hillstrom
   - hinkley
   - hmean
@@ -502,6 +508,7 @@ words:
   - unprofiled
   - unsmoothed
   - upem
+  - uplo
   - vander
   - vehtari
   - volterra

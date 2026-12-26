@@ -22,6 +22,9 @@ For a symmetric matrix of order 32, computing eigenvalues took 144 µs and compu
 values-only path used about half the managed memory. Treat small timing differences cautiously given the variation
 between iterations in these short runs.
 
+The order 32 times that include an SVD come from sweeps alone. The library now
+[rotates](../Linear-algebra.md#singular-value-decomposition) a 128 by 32 matrix in blocks first, which takes less time.
+
 | Method | Order | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
 | SingularValues | 8 | 6,796.4 ns | 110.59 ns | 2312 B |

@@ -13,12 +13,17 @@ internal static class Jacobi
     public static double[] Identity(int order)
     {
         var result = new double[checked(order * order)];
+        Identity(result, order);
+        return result;
+    }
+
+    public static void Identity(Span<double> matrix, int order)
+    {
+        matrix.Clear();
         for (var i = 0; i < order; i++)
         {
-            result[i * order + i] = 1;
+            matrix[i * order + i] = 1;
         }
-
-        return result;
     }
 
     // The direct form 1 / sqrt(1 + t²) is too large on average for a small tangent. Every rotation would
@@ -62,10 +67,10 @@ internal static class Jacobi
         return result;
     }
 
-    public static void SwapColumns(double[] matrix, int rows, int p, int q)
+    public static void SwapColumns(Span<double> matrix, int rows, int p, int q)
     {
-        var x = matrix.AsSpan(p * rows, rows);
-        var y = matrix.AsSpan(q * rows, rows);
+        var x = matrix.Slice(p * rows, rows);
+        var y = matrix.Slice(q * rows, rows);
         for (var i = 0; i < rows; i++)
         {
             (x[i], y[i]) = (y[i], x[i]);

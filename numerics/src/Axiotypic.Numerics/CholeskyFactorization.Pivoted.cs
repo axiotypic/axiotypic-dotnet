@@ -47,6 +47,7 @@ public sealed partial class CholeskyFactorization
         // reported. A single block needs no other column before then.
         var values = new double[n * n];
         var isValid = TryCopy(matrix, n, values, cancellationToken) && IsSymmetric(values, n, cancellationToken);
+        var norm = isValid ? ConditionEstimate.Norm(values, n) : default;
         var scales = isValid ? ChooseScales(original, n, 1) : null;
         if (scales is not null)
         {
@@ -75,7 +76,7 @@ public sealed partial class CholeskyFactorization
             RestoreFactor(values, n, scales, cancellationToken);
         }
 
-        return (new CholeskyFactorization(values, n), permutation);
+        return (new CholeskyFactorization(values, n, norm), permutation);
     }
 
     private static void CopyDiagonal(ReadOnlySpan<double> values, Span<double> original, Span<double> residuals)
