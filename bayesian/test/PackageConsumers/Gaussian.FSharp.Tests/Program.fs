@@ -43,8 +43,9 @@ let program (spec: RegressionSpec) =
     bayes {
         let! beta = coefficients "beta" spec.Design.Schema standard
         do! observeGaussian "y" spec beta (Expr.FromDouble 1.)
-        let! _ = deterministic "mean" (spec.PredictMean(spec.Design.Schema.Transform future, beta))
-        return ()
+        let rows = spec.Design.Schema.Transform future
+        let! _ = deterministic "mean" (spec.PredictMean(rows, beta))
+        do! outcomeGaussian "future" spec (PredictionRows rows) beta (Expr.FromDouble 1.)
     }
 
 let evaluate (target: CompiledModel) (position: float array) =
@@ -146,10 +147,7 @@ let checkDraws spec =
                 let found = text expected + ", found " + text (mean[chain][draw])
                 failwith ("draws: expected a mean at 2 to be " + found + ".")
 
-    // An update declares the new observation, because a computation expression cannot.
-    let next = fit.BeginUpdate()
-    next.Outcome("future", Normal(next.Fitted "mean", Expr.FromDouble 1.), 1)
-    let observation = byChain (next.Simulate(fit, simulationSeed)["future"]) 0
+    let observation = byChain (model.Simulate(fit, simulationSeed)["future"]) 0
 
     moments "intercept" (9. / 4.) (1. / 4.) intercept
     moments "slope" 1. (1. / 3.) slope
