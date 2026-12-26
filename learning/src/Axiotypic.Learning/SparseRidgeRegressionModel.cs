@@ -8,7 +8,7 @@ namespace Axiotypic.Learning;
 
 /// <summary>A fitted ridge predictor for sparse features.</summary>
 /// <remarks>It owns its state, so several threads can predict at once. It keeps no training rows.</remarks>
-public sealed class SparseRidgeRegressionModel
+public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
 {
     private readonly double[] _slopes;
 

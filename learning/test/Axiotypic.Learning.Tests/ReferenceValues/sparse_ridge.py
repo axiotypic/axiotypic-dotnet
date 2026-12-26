@@ -1,4 +1,4 @@
-"""Write exact ridge fits to small sparse problems.
+"""Write exact ridge fits to small sparse problems, and exact predictions from cross-validation.
 
 Every input is a double, and so a fraction. Elimination with fractions gives the slopes and the intercept without
 rounding, and each is rounded once at the end. scikit-learn's Ridge minimizes the same loss, so it checks the meaning of
@@ -13,6 +13,9 @@ from pathlib import Path
 import numpy as np
 from scipy import sparse
 from sklearn.linear_model import Ridge
+from sklearn.model_selection import KFold, cross_val_predict
+
+FOLDS = 4
 
 
 def solve(matrix, right):
@@ -71,6 +74,20 @@ def problems():
     yield "a column that is a multiple of another", x, targets(x), 0.125
 
 
+def held_out_predictions(x, y, penalty):
+    """Predict each row from an exact fit to the other folds. Each fold is a block of neighboring rows."""
+    folds = KFold(FOLDS)
+    predictions = np.empty(len(y))
+    for train, test in folds.split(x):
+        intercept, slopes = exact_fit(x[train], y[train], penalty)
+        for row in test:
+            terms = zip(x[row].tolist(), slopes, strict=True)
+            predictions[row] = float(intercept + sum(Fraction(value) * slope for value, slope in terms))
+    peer = cross_val_predict(Ridge(alpha=penalty, solver="cholesky"), x, y, cv=folds)
+    np.testing.assert_allclose(peer, predictions, rtol=1e-8)
+    return predictions.tolist()
+
+
 def case(name, x, y, penalty):
     intercept, slopes = exact_fit(x, y, penalty)
     features = sparse.csr_array(x)
@@ -82,6 +99,7 @@ def case(name, x, y, penalty):
         "name": name, "rows": x.shape[0], "columns": x.shape[1], "penalty": penalty,
         "offsets": features.indptr.tolist(), "indices": features.indices.tolist(), "values": features.data.tolist(),
         "targets": y.tolist(), "intercept": float(intercept), "slopes": [float(slope) for slope in slopes],
+        "folds": FOLDS, "held_out": held_out_predictions(x, y, penalty),
     }
 
 

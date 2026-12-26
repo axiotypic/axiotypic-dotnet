@@ -12,7 +12,7 @@ namespace Axiotypic.Learning;
 /// <see cref="SparseRidgeRegressionModel.ErrorBound"/> is at most the tolerance. Its memory grows with the numbers of
 /// rows, columns and stored entries. It never forms a dense matrix.
 /// </remarks>
-public sealed class SparseRidgeRegressor
+public sealed class SparseRidgeRegressor : ISparseRegressor<SparseRidgeRegressionModel>
 {
     internal SparseRidgeRegressor(double penalty, double tolerance, int maxIterations)
     {
@@ -60,9 +60,7 @@ public sealed class SparseRidgeRegressor
         ArgumentNullException.ThrowIfNull(features);
         cancellationToken.ThrowIfCancellationRequested();
         _ = FitOptions.Resolve(options);
-        DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
-        SparseData.CheckFeatures(features);
-        DenseData.CheckTargets(targets);
+        SparseData.ValidateTraining(features, targets);
         return SparseRidgeSolver.Fit(features, targets, this, cancellationToken);
     }
 }

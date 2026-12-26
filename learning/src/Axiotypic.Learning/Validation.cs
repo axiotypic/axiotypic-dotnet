@@ -8,7 +8,7 @@ using System.Runtime.ExceptionServices;
 namespace Axiotypic.Learning;
 
 /// <summary>Evaluates a regressor by fitting it afresh on each training partition.</summary>
-public static class Validation
+public static partial class Validation
 {
     /// <summary>Fits and tests a plan on each fold of a split, and scores it with root mean squared error.</summary>
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
@@ -85,6 +85,38 @@ public static class Validation
 
         var run = FitOptions.Resolve(options);
         var (rows, columns) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets);
+        return Run(rows, targets, split, metric, run, FitAndPredict, cancellationToken);
+
+        double[] FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
+        {
+            var model = plan.Fit(SelectRows(trainRows), trainTargets, fitOptions, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var estimates = new double[testRows.Length];
+            model.PredictInto(SelectRows(testRows).AsReadOnlyTensorSpan(), estimates);
+            return estimates;
+        }
+
+        Tensor<double> SelectRows(int[] selected)
+        {
+            var source = features.AsReadOnlyTensorSpan();
+            var copy = new double[checked(selected.Length * columns)];
+            for (var i = 0; i < selected.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                DenseData.CopyRow(source, selected[i], copy.AsSpan(i * columns, columns));
+            }
+
+            return Tensor.Create(copy, [selected.Length, columns]);
+        }
+    }
+
+    // Fits to the training rows and returns one prediction for each test row. Both sets of rows are in source order.
+    private delegate double[] FoldFit(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions);
+
+    // Runs the folds on data that are already checked. Every kind of features follows the same rules here.
+    private static CrossValidationResult Run(int rows, double[] targets, ValidationSplit split, RegressionMetric metric,
+        FitOptions run, FoldFit fitAndPredict, CancellationToken cancellationToken)
+    {
         if (split.RowCount is { } expected && expected != rows)
         {
             throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}.", nameof(split));
@@ -157,39 +189,27 @@ public static class Validation
         {
             cancellationToken.ThrowIfCancellationRequested();
             var testCount = heldOutCounts[fold];
-            var trainCount = rows - testCount;
-            var trainFeatures = new double[checked(trainCount * columns)];
-            var trainTargets = new double[trainCount];
-            var testFeatures = new double[checked(testCount * columns)];
-            var testTargets = new double[testCount];
+            var trainRows = new int[rows - testCount];
+            var trainTargets = new double[trainRows.Length];
             var testRows = new int[testCount];
-            var source = features.AsReadOnlyTensorSpan();
+            var testTargets = new double[testCount];
             var trainIndex = 0;
             var testIndex = 0;
             for (var row = 0; row < rows; row++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var heldOut = assignments[row] == fold;
-                var index = heldOut ? testIndex++ : trainIndex++;
-                var destination = heldOut ? testFeatures : trainFeatures;
-                DenseData.CopyRow(source, row, destination.AsSpan(index * columns, columns));
-
-                if (heldOut)
+                if (assignments[row] == fold)
                 {
-                    testRows[index] = row;
-                    testTargets[index] = targets[row];
+                    testRows[testIndex] = row;
+                    testTargets[testIndex++] = targets[row];
                 }
                 else
                 {
-                    trainTargets[index] = targets[row];
+                    trainRows[trainIndex] = row;
+                    trainTargets[trainIndex++] = targets[row];
                 }
             }
 
-            var training = Tensor.Create(trainFeatures, [trainCount, columns]);
-            var model = plan.Fit(training, trainTargets, fitOptions, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            var estimates = new double[testCount];
-            model.PredictInto(testFeatures.AsReadOnlyTensorSpan([testCount, columns]), estimates);
+            var estimates = fitAndPredict(trainRows, trainTargets, testRows, fitOptions);
             cancellationToken.ThrowIfCancellationRequested();
             scores[fold] = metric(testTargets, estimates);
             for (var i = 0; i < testCount; i++)

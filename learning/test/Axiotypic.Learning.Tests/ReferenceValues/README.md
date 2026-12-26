@@ -1,7 +1,8 @@
 # Learning reference values
 
-[`SparseRidgeTests`](../SparseRidgeTests.cs) compares our sparse ridge regression with `sparse_ridge.json`.
-`sparse_ridge.py` writes that file. The .NET build and tests only read the JSON, so they do not need Python.
+[`SparseRidgeTests`](../SparseRidgeTests.cs) and [`SparseValidationTests`](../SparseValidationTests.cs) compare our sparse
+ridge regression with `sparse_ridge.json`. `sparse_ridge.py` writes that file. The .NET build and tests only read the
+JSON, so they do not need Python.
 
 The script solves each problem with fractions, so it does not round until it writes each result as a double. It then
 checks the results against two solvers of
@@ -16,9 +17,13 @@ The example data is made up, from a fixed seed. The five problems have:
 - a constant column and an empty one;
 - a column that is a multiple of another.
 
-The test does not use a fixed tolerance. Each fit reports a bound on its distance from the exact fit, and the test checks
-that the distance is within that bound, for tolerances from 0.1 to 10⁻¹². It allows 10⁻¹³ for rounding in the
-predictions, which are about 40.
+The script also runs cross-validation with four folds of neighboring rows. It fits each problem without one fold, again
+with fractions, and predicts that fold. scikit-learn's `cross_val_predict` gives the same predictions.
+
+The test of a single fit does not use a fixed tolerance. Each fit reports a bound on its distance from the exact fit,
+and the test checks that the distance is within that bound, for tolerances from 0.1 to 10⁻¹². It allows 10⁻¹³ for
+rounding in the predictions, which are about 40. That bound does not cover held-out rows, so the test of cross-validation
+allows 10⁻⁹.
 
 ## Update the values
 

@@ -8,6 +8,13 @@ namespace Axiotypic.Learning;
 
 internal static class SparseData
 {
+    internal static void ValidateTraining(SparseMatrix<double> features, ReadOnlySpan<double> targets)
+    {
+        DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
+        CheckFeatures(features);
+        DenseData.CheckTargets(targets);
+    }
+
     internal static void CheckFeatures(SparseMatrix<double> features)
     {
         if (TensorPrimitives.IsFiniteAll(features.Values))
