@@ -75,6 +75,8 @@ shows the group keys. See
   inputs with the columns by position and compares no names. See
   [Pair the inputs of a distribution](../Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution).
 - A `DistributionInput` is a number or an expression. Use `Normal(0., scale)` or `Normal(mean, 1.)` directly.
+  For arithmetic or an overloaded method, bind the result first. For example, use `let mean = a + b` followed by
+  `Normal(mean, 1.)`. F# can otherwise try to resolve the calculation as a `DistributionInput`.
   With `let spread scale = HalfNormal scale`, F# infers `DistributionInput` and warns at `spread 1.` (FS3391).
   Give the argument a type, as in `let spread (scale: float) = HalfNormal scale`.
 - To choose between two kinds of prior, give the type of the result:
@@ -93,7 +95,8 @@ let passes (counts: BinomialResponse) =
     bayes {
         let! rate = parameter "rate" (Beta(2., 2.))
         let! size = parameter "size" (LogNormal(1., 1.))
-        do! observeSuccesses "passes" (BetaBinomial(rate * size, (1. - rate) * size)) counts
+        let alpha, beta = rate * size, (1. - rate) * size
+        do! observeSuccesses "passes" (BetaBinomial(alpha, beta)) counts
     }
 ```
 
@@ -135,7 +138,8 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     bayes {
         let! background = parameter "background" (HalfNormal 5.)
         let! gain = parameter "gain" (HalfNormal 5.)
-        do! observeCounts "events" (Poisson(background + gain * strength)) counts
+        let rate = background + gain * strength
+        do! observeCounts "events" (Poisson rate) counts
     }
 ```
 

@@ -276,6 +276,9 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   needs an expression, so pass `Expr.FromDouble 1.`.
 - A distribution takes a number or an expression for each `DistributionInput`. Mix them in either order, for example
   `Beta(2., 8.)`, `Beta(shape, 8.)` or `Beta(2., shape)`. A bad number raises an error naming its argument.
+- Bind arithmetic and overloaded calls before passing the result to a distribution. For example, use
+  `let mean = a + b` followed by `Normal(mean, 1.)`. In `Normal(a + b, 1.)`, F# can infer the wrong result type
+  for the addition. An explicit `DistributionInput.FromExpr(a + b)` also fixes the expected type.
 - In `let spread scale = HalfNormal scale`, F# infers `DistributionInput` for `scale`. Calling `spread 1.` then gives
   warning FS3391. Write `let spread (scale: float) = HalfNormal scale` for a numeric helper, or use `(scale: Expr)`
   to accept an expression.

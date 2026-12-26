@@ -80,10 +80,8 @@ let ``observeNumeric matches observeValues and copies its array`` () =
 [<Fact>]
 let ``Constant accepts floats and other numbers`` () =
     let expected = observed (fun model prior -> model.Observe("y", Normal(Expr.Constant floats, 1.), floats))
-    Assert.Equal<float>(
-        expected,
-        observed (fun model prior -> model.Observe("y", Normal(Expr.Constant(ReadOnlySpan singles), 1.), floats))
-    )
+    let mean = Expr.Constant(ReadOnlySpan singles)
+    Assert.Equal<float>(expected, observed (fun model prior -> model.Observe("y", Normal(mean, 1.), floats)))
     Assert.Equal(1, Expr.Constant(3.).Length)
 
 [<Fact>]
@@ -119,7 +117,8 @@ let ``process declarations accept floats and other numbers`` () =
     let first = model.GaussianProcess("first", x, one, one, jitter = 1e-9)
     let second = model.GaussianProcess("second", ReadOnlySpan xs, one, one, jitter = 1e-9)
     model.Observe("a", Normal(first.At(x), one), floats)
-    model.Observe("b", Normal(second.At(ReadOnlySpan xs), one), floats)
+    let mean = second.At(ReadOnlySpan xs)
+    model.Observe("b", Normal(mean, one), floats)
     model.ObserveGaussianProcess("c", x, floats, one, one, one, jitter = 1e-9)
     model.ObserveGaussianProcess("d", ReadOnlySpan xs, ReadOnlySpan singles, one, one, one, jitter = 1e-9)
     let draws = model.SamplePrior(4, 9UL)

@@ -680,7 +680,8 @@ let clicks =
     bayes {
         let! center = parameter "center" (Beta(2., 2.))
         let! strength = parameter "strength" (LogNormal(2., 1.))
-        let shares = Beta(center * strength, (1. - center) * strength)
+        let alpha, beta = center * strength, (1. - center) * strength
+        let shares = Beta(alpha, beta)
         do! observeValues "share" shares [| 0.12; 0.31; 0.22; 0.18 |]
     }
     |> build

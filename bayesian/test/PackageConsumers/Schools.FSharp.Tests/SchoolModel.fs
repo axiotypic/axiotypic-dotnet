@@ -83,7 +83,7 @@ let twoFactors firstIndex secondIndex =
 let centered groups (priorScale: float) =
     bayes {
         let! scale = parameter "scale" (HalfNormal priorScale)
-        let! effect = parameterBy "effect" groups (Normal(Expr.FromDouble 0., scale))
+        let! effect = parameterBy "effect" groups (Normal(0., scale))
 
         return { Scale = scale; ByGroup = effect; ByRow = byRow groups effect }
     }
