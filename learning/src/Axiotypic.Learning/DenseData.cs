@@ -29,6 +29,20 @@ internal static class DenseData
     internal static void CopyRow(in ReadOnlyTensorSpan<double> features, int row, Span<double> destination) =>
         ReadRow(features, row, destination).CopyTo(destination);
 
+    internal static double[] CopyRows(in ReadOnlyTensorSpan<double> features, int[] rows,
+        CancellationToken cancellationToken = default)
+    {
+        var columns = checked((int)features.Lengths[1]);
+        var values = new double[checked(rows.Length * columns)];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CopyRow(features, rows[i], values.AsSpan(i * columns, columns));
+        }
+
+        return values;
+    }
+
     // Copies only a strided column. Otherwise returns the column itself.
     internal static ReadOnlySpan<double> ReadColumn(in ReadOnlyTensorSpan<double> features, int column,
         Span<double> scratch) => TensorViews.ReadLane(features, [0, column], 0, scratch);

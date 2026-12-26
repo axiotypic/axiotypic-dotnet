@@ -1,0 +1,423 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Learning;
+
+public sealed class WeightedMetricsTests
+{
+    private static readonly Dictionary<string, (RegressionMetric Plain, WeightedRegressionMetric Weighted)> s_metrics = new()
+    {
+        ["mean absolute error"] = (Metrics.MeanAbsoluteError, Metrics.MeanAbsoluteError),
+        ["median absolute error"] = (Metrics.MedianAbsoluteError, Metrics.MedianAbsoluteError),
+        ["root mean squared error"] = (Metrics.RootMeanSquaredError, Metrics.RootMeanSquaredError),
+        ["R squared"] = (Metrics.RSquared, Metrics.RSquared),
+        ["ROC area"] = (Metrics.AreaUnderRocCurve, Metrics.AreaUnderRocCurve),
+        ["average precision"] = (Metrics.AveragePrecision, Metrics.AveragePrecision),
+        ["log loss"] = (Metrics.LogLoss, Metrics.LogLoss),
+        ["Brier score"] = (Metrics.BrierScore, Metrics.BrierScore),
+    };
+
+    public static TheoryData<string> Names => [.. s_metrics.Keys];
+
+    [Fact]
+    public void FourRowsGiveTheValuesFoundByHand()
+    {
+        double[] labels = [0, 0, 1, 1];
+        double[] scores = [0.1, 0.4, 0.35, 0.8];
+        double[] weights = [1, 2, 1, 1];
+
+        // The pairs have weights 1, 1, 2 and 2, and one with weight 2 is in the wrong order. The precisions of the
+        // positive rows are 1 and 2 / 4.
+        Assert.Equal(2.0 / 3, Metrics.AreaUnderRocCurve(labels, scores, weights), 1e-15);
+        Assert.Equal(0.75, Metrics.AveragePrecision(labels, scores, weights), 1e-15);
+        Assert.Equal(-Math.Log(0.9 * 0.6 * 0.6 * 0.35 * 0.8) / 5, Metrics.LogLoss(labels, scores, weights), 1e-15);
+        Assert.Equal(0.479995, Metrics.LogLoss(labels, scores, weights), 5e-7);
+        Assert.Equal(0.1585, Metrics.BrierScore(labels, scores, weights), 1e-15);
+
+        // The errors are 1, 2 and 6, and the targets 0, 2 and 6 have a weighted mean of 3.
+        double[] targets = [0, 2, 6];
+        double[] predictions = [1, 0, 0];
+        double[] counts = [1, 1.5, 1.5];
+        Assert.Equal(13.0 / 4, Metrics.MeanAbsoluteError(targets, predictions, counts), 1e-15);
+        Assert.Equal(2, Metrics.MedianAbsoluteError(targets, predictions, counts));
+        Assert.Equal(Math.Sqrt(61.0 / 4), Metrics.RootMeanSquaredError(targets, predictions, counts), 1e-15);
+        Assert.Equal(1 - 61.0 / 24, Metrics.RSquared(targets, predictions, counts), 1e-15);
+    }
+
+    [Fact]
+    public void ScoresAgreeWithExactValuesAndScikitLearn()
+    {
+        var reference = ReferenceFile.Load("weights.json");
+        var (targets, predictions, weights) = (Values("targets"), Values("predictions"), Values("weights"));
+        var (labels, scores) = (Values("labels"), Values("scores"));
+        var numbers = reference.GetProperty("number_scores");
+        var yesOrNo = reference.GetProperty("label_scores");
+        Assert.Equal(numbers.GetProperty("mean_absolute_error").GetDouble(),
+            Metrics.MeanAbsoluteError(targets, predictions, weights), 1e-14);
+        Assert.Equal(numbers.GetProperty("root_mean_squared_error").GetDouble(),
+            Metrics.RootMeanSquaredError(targets, predictions, weights), 1e-14);
+        Assert.Equal(numbers.GetProperty("r_squared").GetDouble(), Metrics.RSquared(targets, predictions, weights), 1e-14);
+        Assert.Equal(yesOrNo.GetProperty("roc_area").GetDouble(), Metrics.AreaUnderRocCurve(labels, scores, weights), 1e-14);
+        Assert.Equal(yesOrNo.GetProperty("average_precision").GetDouble(), Metrics.AveragePrecision(labels, scores, weights), 1e-14);
+        Assert.Equal(yesOrNo.GetProperty("log_loss").GetDouble(), Metrics.LogLoss(labels, scores, weights), 1e-14);
+        Assert.Equal(yesOrNo.GetProperty("brier").GetDouble(), Metrics.BrierScore(labels, scores, weights), 1e-14);
+
+        double[] Values(string name) => ReferenceFile.Doubles(reference.GetProperty(name));
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void AWeightActsAsThatManyCopiesOfTheRow(string name)
+    {
+        var (plain, weighted) = s_metrics[name];
+        for (ulong seed = 1; seed <= 50; seed++)
+        {
+            var (labels, scores, weights) = Example(seed);
+            var copies = Copies(weights);
+            var expected = plain(Take(labels, copies), Take(scores, copies));
+            Assert.Equal(expected, weighted(labels, scores, weights), 1e-14);
+
+            // A power of two changes the size of every weight and nothing else.
+            foreach (var exponent in (int[])[-1000, 1000])
+            {
+                double[] scaled = [.. weights.Select(weight => Math.ScaleB(weight, exponent))];
+                Assert.Equal(weighted(labels, scores, weights), weighted(labels, scores, scaled));
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void TheOrderOfTheRowsChangesNothing(string name)
+    {
+        var weighted = s_metrics[name].Weighted;
+        var (labels, scores, _) = Example(3);
+        var random = new Philox(4);
+        double[] weights = [.. labels.Select(_ => random.NextDouble())];
+        var expected = weighted(labels, scores, weights);
+        for (var round = 0; round < 20; round++)
+        {
+            int[] order = [.. Enumerable.Range(0, labels.Length).OrderBy(_ => random.NextDouble())];
+            Assert.Equal(expected, weighted(Take(labels, order), Take(scores, order), Take(weights, order)));
+        }
+    }
+
+    [Fact]
+    public void TheOrderOfEqualScoresCannotChangeARoundedTotal()
+    {
+        // A compensated sum of these weights is 1 in this order, and the next double in the opposite one.
+        var tiny = Math.ScaleB(1, -107);
+        double[] weights = [1, Math.ScaleB(1, -53), tiny, tiny, tiny, tiny];
+        double[] ones = [1, 1, 1, 1, 1, 1];
+        var expected = Metrics.Rank(ones, ones, weights).TotalWeight;
+        Array.Reverse(weights);
+        Assert.Equal(expected, Metrics.Rank(ones, ones, weights).TotalWeight);
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void ARowWithWeightZeroChangesNothing(string name)
+    {
+        var weighted = s_metrics[name].Weighted;
+        double[] labels = [0, 0, 1, 1, 1];
+        double[] scores = [0.1, 0.4, 0.35, 0.8, 0.5];
+        double[] weights = [1.5, 2, 0.25, 1, 3];
+        var expected = weighted(labels, scores, weights);
+
+        // The added row has the worst possible prediction. Its log loss is infinite.
+        Assert.Equal(expected, weighted([1, .. labels, 0], [0, .. scores, 1], [0, .. weights, -0.0]));
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void WeightsOfOneGiveTheBitsOfTheScoreWithoutWeights(string name)
+    {
+        var (plain, weighted) = s_metrics[name];
+        var (labels, scores, _) = Example(5);
+        double[] ones = [.. labels.Select(_ => 1.0)];
+        Assert.Equal(plain(labels, scores), weighted(labels, scores, ones));
+        Assert.Equal(plain(labels.AsSpan(1), scores.AsSpan(1)), weighted(labels, scores, [0, .. ones.AsSpan(1)]));
+
+        // Any other size can only change the rounding.
+        foreach (var weight in (double[])[0.1, 3, 1e-300])
+        {
+            Assert.Equal(plain(labels, scores), weighted(labels, scores, [.. ones.Select(_ => weight)]), 1e-15);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void WeightsThatAreNotValidFail(string name)
+    {
+        var weighted = s_metrics[name].Weighted;
+        double[] labels = [0, 1, 1];
+        double[] scores = [0.25, 0.5, 0.75];
+        foreach (var weight in (double[])[-1, -double.Epsilon, double.NaN, double.PositiveInfinity])
+        {
+            CheckError([1, weight, 0], "The weight at row 1 must be finite and not negative.");
+        }
+
+        CheckError([0, 0, 0], "At least one weight must be above 0.");
+        CheckError([1, 1], "Supply one weight for each row.");
+        CheckError([], "Supply one weight for each row.");
+
+        // A row with weight 0 must still be valid.
+        _ = Assert.Throws<ArgumentException>(() => weighted([0, double.NaN, 1], scores, [1, 0, 1]));
+        _ = Assert.Throws<ArgumentException>(() => weighted(labels, [0.25, double.NaN, 0.75], [1, 0, 1]));
+        _ = Assert.Throws<ArgumentException>(() => weighted([], [], []));
+
+        void CheckError(double[] weights, string message)
+        {
+            var error = Assert.Throws<ArgumentException>(nameof(weights), () => weighted(labels, scores, weights));
+            Assert.StartsWith(message, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TheMedianAveragesTwoErrorsOnlyAtExactlyHalfOfTheWeight()
+    {
+        double[] zeros = new double[4];
+        double[] errors = [4, -1, 3, -2];
+        Assert.Equal(2.5, Metrics.MedianAbsoluteError(zeros, errors, [1, 1, 3, 3]));
+        Assert.Equal(3, Metrics.MedianAbsoluteError(zeros, errors, [1, 1, 3, 2.5]));
+        Assert.Equal(2, Metrics.MedianAbsoluteError(zeros, errors, [1, 1, 3, 3.5]));
+
+        // The doubles 0.1 and 0.2 add up to slightly more than 0.3 does, although their rounded sum hides by how much.
+        Assert.Equal(2, Metrics.MedianAbsoluteError(zeros, [1, 2, 3, 3], [0.1, 0.2, 0.3, 0]));
+
+        // One heavy row decides, wherever it is.
+        Assert.Equal(1, Metrics.MedianAbsoluteError(zeros, errors, [1, 9, 1, 1]));
+        Assert.Equal(4, Metrics.MedianAbsoluteError(zeros, errors, [9, 1, 1, 1]));
+        Assert.Equal(1, Metrics.MedianAbsoluteError([0], [1], [2]));
+
+        // Rounded sums cannot order weights this different.
+        Assert.Equal(1, Metrics.MedianAbsoluteError([0, 0, 0], [1, 2, 3], [1, 1 - Math.ScaleB(1, -53), double.Epsilon]));
+        Assert.Equal(1.5, Metrics.MedianAbsoluteError([0, 0, 0], [1, 2, 3], [1, 1 - Math.ScaleB(1, -53), Math.ScaleB(1, -53)]));
+    }
+
+    [Fact]
+    public void ExtremeValuesStayInRange()
+    {
+        const double max = double.MaxValue;
+        double[] weights = [1, 3];
+        Assert.Equal(max, Metrics.MeanAbsoluteError([max, 0], [0, max], weights));
+        Assert.Equal(max, Metrics.RootMeanSquaredError([max, 0], [0, max], weights));
+        Assert.Equal(max, Metrics.MedianAbsoluteError([max, 0], [0, max], weights));
+        Assert.Equal(max / 2, Metrics.MeanAbsoluteError([max, 0], [-max, 0], weights));
+        Assert.Equal(max, Metrics.RootMeanSquaredError([max, 0], [-max, 0], weights));
+        Assert.Equal(0, Metrics.MedianAbsoluteError([max, 0], [-max, 0], weights));
+        Assert.Equal(double.PositiveInfinity, Metrics.MeanAbsoluteError([max, 0], [-max, max], weights));
+        Assert.Equal(-3, Metrics.RSquared([max, -max], [-max, max], [1, 1 + double.Epsilon]));
+        Assert.Equal(-3, Metrics.RSquared([max, -max, max, -max], [-max, max, -max, max], [1, 2, 2, 1]), 1e-14);
+
+        const double tiny = double.Epsilon;
+        Assert.Equal(2 * tiny, Metrics.MeanAbsoluteError([8 * tiny, 0], [0, 0], weights));
+        Assert.Equal(4 * tiny, Metrics.RootMeanSquaredError([8 * tiny, 0], [0, 0], weights));
+        Assert.Equal(-3, Metrics.RSquared([0, tiny], [tiny, tiny], [3, 1]), 1e-14);
+        Assert.Equal(-3, Metrics.RSquared([0, tiny], [tiny, tiny], [3 * tiny, tiny]), 1e-14);
+        Assert.Equal(0.25, Metrics.BrierScore([0, 1], [0.5, 1], [tiny, 0]));
+        Assert.Equal(0.75, Metrics.AreaUnderRocCurve([0, 1, 1], [2, 2, 3], [tiny, tiny, tiny]));
+
+        // The square of the smaller error, and the product with the smaller weight, are below the smallest double.
+        Assert.Equal(1e-200, Metrics.RootMeanSquaredError([1e-200, 1], [0, 1], [1, 1e-30]), 1e-214);
+        Assert.Equal(Math.Sqrt(2) * 1e-200, Metrics.RootMeanSquaredError([1e-200, 1], [0, 0], [1e300, 1e-100]), 1e-214);
+
+        // Beside the large error, the square of the small one is a subnormal number with only three digits.
+        Assert.Equal(1e-160 * Math.Sqrt(1 + tiny / 1e-160 / 1e-160),
+            Metrics.RootMeanSquaredError([1e-160, 1], [0, 0], [1, tiny]), 1e-174);
+        Assert.Equal(0, Metrics.RootMeanSquaredError([1, 2], [1, 2], weights));
+        Assert.Equal(1, Metrics.RSquared([1, 2], [1, 2], weights));
+    }
+
+    [Fact]
+    public void ScoresThatNeedBothKindsOfRowAreNaNWithoutThem()
+    {
+        // Only a row with weight 0 has another label or another target.
+        Assert.Equal(double.NaN, Metrics.AreaUnderRocCurve([0, 1, 1], [0.1, 0.2, 0.3], [0, 1, 2]));
+        Assert.Equal(1, Metrics.AveragePrecision([0, 1, 1], [0.1, 0.2, 0.3], [0, 1, 2]));
+        Assert.Equal(double.NaN, Metrics.AveragePrecision([0, 0, 1], [0.1, 0.2, 0.3], [2, 1, 0]));
+        Assert.Equal(double.NaN, Metrics.RSquared([1, 3, 3], [1, 3, 3], [0, 1, 2]));
+        Assert.Equal(double.PositiveInfinity, Metrics.LogLoss([1, 1], [0, 1], [1e-300, 1]));
+    }
+
+    [Fact]
+    public void ARankingOfWeightedRowsActsAsOneOfCopies()
+    {
+        for (ulong seed = 1; seed <= 50; seed++)
+        {
+            var (labels, scores, weights) = Example(seed);
+            var copies = Copies(weights);
+            var expected = Metrics.Rank(Take(labels, copies), Take(scores, copies));
+            var actual = Metrics.Rank(labels, scores, weights);
+            Assert.Equal(weights.Count(weight => weight > 0), actual.RowCount);
+            Assert.Equal(weights.Where((weight, row) => weight > 0 && labels[row] == 1).Count(), actual.PositiveCount);
+            Assert.Equal(expected.RowCount, expected.TotalWeight);
+            Assert.Equal(expected.PositiveCount, expected.PositiveWeight);
+            Assert.Equal(expected.TotalWeight, actual.TotalWeight);
+            Assert.Equal(expected.PositiveWeight, actual.PositiveWeight);
+            Assert.Equal(expected.AreaUnderRocCurve, actual.AreaUnderRocCurve, 1e-14);
+            Assert.Equal(expected.AveragePrecision, actual.AveragePrecision, 1e-14);
+            Assert.Equal(expected.GetRocCurve(), actual.GetRocCurve());
+            Assert.Equal(expected.GetPrecisionRecallCurve(), actual.GetPrecisionRecallCurve());
+            for (var count = 1; count <= expected.RowCount; count++)
+            {
+                Check(expected.Top(count), actual.Top(count));
+                Check(expected.Top(count), actual.TopShare((double)count / expected.RowCount));
+            }
+
+            for (var groups = 1; groups <= actual.RowCount; groups++)
+            {
+                if (expected.RowCount % groups == 0)
+                {
+                    Assert.All(expected.Divide(groups).Zip(actual.Divide(groups)), pair => Check(pair.First, pair.Second));
+                }
+            }
+
+            _ = Assert.Throws<ArgumentOutOfRangeException>("count", () => actual.Top(expected.RowCount + 1));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("count", () => actual.Top(0));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("groups", () => actual.Divide(actual.RowCount + 1));
+        }
+
+        static void Check(RankedRows expected, RankedRows actual)
+        {
+            Assert.Equal(expected.Count, expected.Weight);
+            Assert.Equal((expected.HighestScore, expected.LowestScore), (actual.HighestScore, actual.LowestScore));
+            Assert.Equal(expected.Weight, actual.Weight, 1e-13);
+            Assert.Equal(expected.MeanScore, actual.MeanScore, 1e-14);
+            Assert.Equal(expected.Positives, actual.Positives, 1e-13);
+            Assert.Equal(expected.Precision, actual.Precision, 1e-13);
+            Assert.Equal(expected.Recall, actual.Recall, 1e-13);
+        }
+    }
+
+    [Fact]
+    public void ACutCanTakeAPartOfARow()
+    {
+        var ranking = Metrics.Rank([1, 0, 0, 1], [0.9, 0.6, 0.6, 0.2], [0.5, 1, 0.5, 2]);
+        Assert.Equal((4, 2, 4.0, 2.5), (ranking.RowCount, ranking.PositiveCount, ranking.TotalWeight, ranking.PositiveWeight));
+
+        // The first row is whole, and the two equal scores give half a unit of their one and a half.
+        AssertClose(new RankedRows(3, 0.9, 0.6, 0.75, 0.5, 0.5, 0.2, 2) { Weight = 1 }, ranking.Top(1));
+        AssertClose(new RankedRows(4, 0.9, 0.2, 1.55 / 3, 1.5, 0.5, 0.6, 1) { Weight = 3 }, ranking.Top(3));
+        AssertClose(new RankedRows(3, 0.9, 0.6, 0.675, 0.5, 0.25, 0.2, 0) { Weight = 2 }, ranking.TopShare(0.5));
+        AssertClose(new RankedRows(1, 0.9, 0.9, 0.9, 0.2, 1, 0.08, 1) { Weight = 0.2 }, ranking.TopShare(0.05));
+
+        // The last row fills half of the ranking, so it belongs to two groups of four.
+        var groups = ranking.Divide(4);
+        Assert.Equal([3, 2, 1, 1], groups.Select(group => group.Count));
+        Assert.Equal([2, 2, 1, 1], groups.Select(group => group.TiedRows));
+        Assert.All(groups, group => Assert.Equal(1, group.Weight, 1e-15));
+        Assert.Equal([0.5, 0, 1, 1], groups.Select(group => group.Precision));
+
+        static void AssertClose(RankedRows expected, RankedRows actual)
+        {
+            Assert.Equal((expected.Count, expected.TiedRows), (actual.Count, actual.TiedRows));
+            Assert.Equal((expected.HighestScore, expected.LowestScore), (actual.HighestScore, actual.LowestScore));
+            Assert.Equal(expected.MeanScore, actual.MeanScore, 1e-15);
+            Assert.Equal(expected.Positives, actual.Positives, 1e-15);
+            Assert.Equal(expected.Precision, actual.Precision, 1e-15);
+            Assert.Equal(expected.Recall, actual.Recall, 1e-15);
+            Assert.Equal(expected.Weight, actual.Weight, 1e-15);
+        }
+    }
+
+    [Fact]
+    public void WeightsThatAddUpToLessThanOneNeedAShare()
+    {
+        var ranking = Metrics.Rank([1, 0], [2, 1], [0.25, 0.5]);
+        var error = Assert.Throws<ArgumentOutOfRangeException>("count", () => ranking.Top(1));
+        Assert.Contains($"between 1 and the total weight, {0.75}.", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0.375, ranking.TopShare(0.5).Weight);
+        Assert.Equal(1.0 / 3, ranking.TopShare(1).Precision, 1e-15);
+    }
+
+    [Fact]
+    public void WeightsOfOneRankAsRowsWithoutWeights()
+    {
+        // Seven rows do not divide evenly. Without weights the first group takes the extra row.
+        double[] labels = [1, 0, 1, 0, 0, 1, 0, 1];
+        double[] scores = [7, 6, 5, 4, 3, 2, 1, 9];
+        var expected = Metrics.Rank(labels.AsSpan(0, 7), scores.AsSpan(0, 7));
+        var actual = Metrics.Rank(labels, scores, [1, 1, 1, 1, 1, 1, 1, 0]);
+        Assert.Equal(expected.Divide(2), actual.Divide(2));
+        Assert.Equal([4, 3], actual.Divide(2).Select(group => group.Weight));
+        Assert.Equal(expected.TopShare(0.5), actual.TopShare(0.5));
+
+        // Equal weights of another size do not round, so the fourth row is in both groups.
+        var doubled = Metrics.Rank(labels.AsSpan(0, 7), scores.AsSpan(0, 7), [2, 2, 2, 2, 2, 2, 2]);
+        Assert.Equal([7, 7], doubled.Divide(2).Select(group => group.Weight));
+        Assert.Equal([4, 4], doubled.Divide(2).Select(group => group.Count));
+    }
+
+    [Fact]
+    public void RoundingDoesNotDivideARow()
+    {
+        // The running sums of 0.1 are not exact, and neither are tenths of the total.
+        double[] labels = [.. Enumerable.Range(0, 30).Select(row => row % 3 == 0 ? 1.0 : 0)];
+        double[] scores = [.. Enumerable.Range(0, 30).Select(row => 30.0 - row)];
+        double[] weights = [.. labels.Select(_ => 0.1)];
+        var ranking = Metrics.Rank(labels, scores, weights);
+        for (var groups = 1; groups <= 30; groups++)
+        {
+            if (30 % groups == 0)
+            {
+                Assert.All(ranking.Divide(groups), group => Assert.Equal((30 / groups, 0), (group.Count, group.TiedRows)));
+            }
+        }
+
+        for (var count = 1; count <= 30; count++)
+        {
+            Assert.Equal((count, 0), (ranking.TopShare(count / 30.0).Count, ranking.TopShare(count / 30.0).TiedRows));
+        }
+
+        Assert.Equal((20, 0), (ranking.Top(2).Count, ranking.Top(2).TiedRows));
+    }
+
+    [Fact]
+    public void LightRowsBelongToARunBesideHeavyOnes()
+    {
+        // One unit is too small to change a running sum of 10^20, but the rows still count.
+        var ranking = Metrics.Rank([1, 0, 1, 0, 1], [5, 4, 3, 2, 1], [1, 1e20, 1, 1e20, 1]);
+        var all = ranking.TopShare(1);
+        Assert.Equal((5, 5.0, 1.0, 0), (all.Count, all.HighestScore, all.LowestScore, all.TiedRows));
+        Assert.Equal((3, 1), (all.Positives, all.Recall));
+        var halves = ranking.Divide(2);
+        Assert.Equal([3, 2], halves.Select(group => group.Count));
+        Assert.Equal([2, 1], halves.Select(group => group.Positives));
+    }
+
+    [Fact]
+    public void ARankingKeepsWeightsOfAnySize()
+    {
+        double[] labels = [1, 0, 1, 0];
+        double[] scores = [4, 3, 2, 1];
+        var large = Metrics.Rank(labels, scores, [1e308, 1e308, 1e308, 5e307]);
+        Assert.Equal(double.PositiveInfinity, large.TotalWeight);
+        Assert.Equal(2.0 / 3, large.AreaUnderRocCurve, 1e-15);
+        Assert.Equal(5.0 / 6, large.AveragePrecision, 1e-15);
+        Assert.Equal(0.5, large.TopShare(2 / 3.5).Precision, 1e-14);
+
+        // The weight of a class does not matter for the area, even if it is tiny beside the other.
+        var uneven = Metrics.Rank(labels, scores, [1e-200, 1e100, 1e-200, 5e99]);
+        Assert.Equal(2.0 / 3, uneven.AreaUnderRocCurve, 1e-15);
+        Assert.Equal(1.5e100, uneven.TotalWeight, 1e85);
+        Assert.Equal(2e-200, uneven.PositiveWeight, 1e-214);
+    }
+
+    // Twelve rows with scores of one decimal, often equal, and whole weights from 0 to 3.
+    private static (double[] Labels, double[] Scores, double[] Weights) Example(ulong seed)
+    {
+        var random = new Philox(seed);
+        double[] scores = [.. Enumerable.Range(0, 12).Select(_ => Math.Round(0.05 + 0.9 * random.NextDouble(), 1))];
+        double[] labels = [.. scores.Select((score, row) => row < 2 ? row : random.NextDouble() < score ? 1.0 : 0)];
+        double[] weights = [.. scores.Select((_, row) => row < 2 ? 2 : Math.Floor(4 * random.NextDouble()))];
+        return (labels, [.. scores.Select(score => Math.Clamp(score, 0.1, 0.9))], weights);
+    }
+
+    private static int[] Copies(double[] weights) =>
+        [.. Enumerable.Range(0, weights.Length).SelectMany(row => Enumerable.Repeat(row, (int)weights[row]))];
+
+    private static double[] Take(double[] values, int[] rows) => [.. rows.Select(row => values[row])];
+}

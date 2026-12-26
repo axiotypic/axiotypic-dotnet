@@ -101,6 +101,27 @@ regressor. It has its own name, because F# 11 cannot choose between two overload
 passes on a parameter without a type. A sparse regressor can also opt in through `AcceptsMissingFeatures`. A stored NaN
 means a missing value. An unstored entry is zero. `ScaleSparse` requires finite values.
 
+Row weights are a capability that a plan declares through `IWeightedRegressor<TModel>`. This is a second interface,
+because applications already implement `IRegressor<TModel>`.
+
+```csharp
+public interface IWeightedRegressor<out TModel> : IRegressor<TModel> where TModel : IRegressionModel
+{
+    bool AcceptsWeights => true;
+    TModel FitWeighted(Tensor<double> features, double[] targets, double[] weights, FitOptions? options = null,
+                       CancellationToken cancellationToken = default);
+}
+```
+
+`AcceptsWeights` can differ between two plans of one type. `Regressor<TModel>` implements the interface and answers
+`false`, and a pipeline gives the answer of its last step. `Regressor<TModel>` leaves out the rows with weight zero
+before it calls `FitWeightedCore`. If every other weight is one, it calls `FitCore`, so those weights give the same bits
+as none.
+
+`FitWeighted` and `CrossValidateWeighted` have names of their own. An overload of `Fit` would make the existing call
+`Fit(x, y, null)` ambiguous between the weights and the options. F# also cannot choose between two overloads when a
+function passes on a parameter without a type.
+
 `FitOptions` supplies the worker limit and [run seed](machine-learning-execution.md#random-streams).
 Memory budgets and reproducibility modes are planned. Algorithm-specific settings such as the penalty
 belong to the immutable estimator. Concrete estimators provide `FitSpan` for borrowed double-precision
@@ -124,9 +145,10 @@ input type at compile time where possible. Check dimensionality and names before
 * **Task capabilities.** A classifier exposes labels and class order. Raw scores, calibrated probabilities, intervals,
   marginal distributions and joint draws are opt-in capabilities. Distinguish a logit from a probability. For binary
   classification record the positive label, threshold and tie rule. A clustering result can expose assignments alone.
-* **Weights.** Introduce explicit sample weights when the estimator and all relevant steps
-  support them. Specify loss normalization, finite nonnegative weights and positive total weight.
-  Reject unsupported weighted fits. Preserve group IDs, offsets, trial counts and exposure separately.
+* **Weights.** A row with weight `w` has the effect of `w` copies of that row. Require finite weights of zero or more
+  with a total above zero, and name the row of a bad one. The loss is a weighted sum and not a mean, so doubling every
+  weight has the effect of halving a penalty. Reject weights if any step cannot use them, and never ignore them.
+  Preserve group IDs, offsets, trial counts and exposure separately.
 
 ### Numerical choices that change the answer
 
@@ -157,6 +179,12 @@ then receive identical slopes. If there are no varying columns, the coefficient 
 Write `W = n` and `D = 1` for an unpenalized intercept, or `W = nD + λ` when penalized. Eliminating the
 intercept gives cross terms `C(x,z) = W Σxz − D (Σx)(Σz)`. If every `C(x,y)` vanishes, the varying slopes
 are zero and the intercept is `Σy / W`.
+
+With row weights `v`, the cross terms are `C(x,z) = W Σvxz − D (Σvx)(Σvz)`, with `W = Σv` or `W = DΣv + λ`. The
+provisional QR solution uses rows times `√v`. The sums stay exact, so ridge refines a weighted fit by the same rules.
+Least squares has no such refinement. In a trial with 200 random problems of 12 rows and 3 features, its relative error
+stayed near 10⁻¹² for weights with ratios up to 10²⁴. It came close to 10⁻³ at 10⁴⁰, and some designs then counted as
+rank-deficient.
 
 **Refinement.** The QR solution is provisional. Ridge recomputes slopes from exact sums and products when a
 group's effect is small next to the responses, when large terms cancel in the intercept, on a training row or

@@ -123,9 +123,11 @@ public static partial class Validation
 
         var run = FitOptions.Resolve(options);
         SparseData.ValidateTraining(features, targets, plan.AcceptsMissingFeatures);
-        return Run<TModel>(features.RowCount, targets, split, metric, run, FitAndPredict, keepModels, cancellationToken);
+        return Run<TModel>(features.RowCount, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
+            FitAndPredict, keepModels, cancellationToken);
 
-        (TModel, double[]) FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
+        (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
+            FitOptions fitOptions)
         {
             var model = plan.Fit(SelectRows(trainRows), trainTargets, fitOptions, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();

@@ -534,7 +534,8 @@ the file must have the Kenward-Roger adjustment, because no .NET array can hold 
 
 ## The fields of a pipeline
 
-Learning owns `axiotypic.pipeline`. Version 1 has these fields, and all are always present:
+Learning owns `axiotypic.pipeline`. Version 2 adds the optional field `weighted` to the exact sums of ridge, and changes
+nothing else. The library writes version 2 and reads both. A pipeline has these fields, and all are always present:
 
 | Field | Content |
 | --- | --- |
@@ -547,7 +548,7 @@ This ridge model has one feature and has solved its coefficients exactly:
 ```json
 {
   "format": "axiotypic.pipeline",
-  "version": 1,
+  "version": 2,
   "features": 1,
   "elementType": "float64",
   "steps": [
@@ -618,6 +619,11 @@ integer with an exponent is odd, or it is zero and its exponent is zero. Its val
      penalty if the intercept is penalized.
   4. Σxz for each pair of columns, by row of the upper triangle, with the diagonal.
 
+**Weights in `sums`.** If the fit had a row weight other than 0 and 1, `weighted` is `true`. It is otherwise absent.
+Every sum above then has the weight v of the row as another factor: `Σvy`, `Σvx`, `W Σvxy − D Σvx Σvy` and `Σvxz`. W is
+D times the total weight, plus the penalty if the intercept is penalized. A last item holds the total weight Σv, which
+must be positive. `observations` is still a number of rows, without those of weight 0.
+
 **Columns in `sums`.** Ridge treats proportional columns as one group and leaves constant columns out. If a fit has
 either, `groups` gives the group of each feature, or -1 for a constant column. `representatives` gives the feature
 that stands for each group, and the sums use only these. Two more fields are optional:
@@ -676,8 +682,8 @@ and then one `sparseRidge`. All their fields are always present.
 digits. The model then predicts from these values and not from the rounded public ones.
 
 **Why a separate format.** Version 0.22.0 of Learning reads version 1 of `axiotypic.pipeline`. New steps in that format
-would need version 2. A writer writes only the newest version, so version 0.22.0 could then read no new dense file,
-although nothing in those files had changed.
+would have needed a new version. A writer writes only the newest version, so version 0.22.0 could then have read no new
+dense file, although nothing in those files had changed.
 
 **Checks.** Every number is finite. The penalty is positive, and `iterations` and `errorBound` are not negative. Each
 scale is positive and at least the smallest normal `float64`. The exponents are from -2048 to 2048, and no coefficient can

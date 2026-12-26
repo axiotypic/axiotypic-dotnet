@@ -454,6 +454,64 @@ such a probability slightly, so that the loss of that row is about 36.
 `CrossValidate`, with labels as the targets. Use `Splits.StratifiedKFold`, so that every fold has rows of both kinds.
 The last two refuse a prediction below 0 or above 1, which a regression model can make.
 
+## Weight the rows
+
+Give each row a weight to make it count for more or less than one. A row with weight 3 has the same effect as three
+copies of that row, and a row with weight 0 has no effect. A weight does not have to be a whole number.
+
+```csharp
+double[] weights = [1, 2, 1];
+
+var weightedModel = plan.FitWeighted(x, y, weights);
+double weightedPrediction = weightedModel.Predict(query)[0]; // 4.964
+
+var weightedReport = Validation.CrossValidateWeighted(plan, x, y, weights, Splits.KFold(3),
+    Metrics.MeanAbsoluteError);
+double weightedError = weightedReport.PooledScore; // 1.75
+
+double[] labelWeights = [1, 2, 1, 1];
+double weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights); // 0.667
+```
+
+```fsharp
+let weights = [| 1.; 2.; 1. |]
+
+let weightedModel = plan.FitWeighted(x, y, weights)
+let weightedPrediction = weightedModel.Predict(column [| 2. |])[0] // 4.964
+
+let weightedMeanAbsoluteError =
+    WeightedRegressionMetric(fun targets predictions weights ->
+        Metrics.MeanAbsoluteError(targets, predictions, weights))
+let weightedReport =
+    Validation.CrossValidateWeighted(plan, x, y, weights, Splits.KFold(3), weightedMeanAbsoluteError)
+let weightedError = weightedReport.PooledScore // 1.75
+
+let labelWeights = [| 1.; 2.; 1.; 1. |]
+let weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights) // 0.667
+```
+
+Each weight must be finite and 0 or more, and at least one must be above 0. A bad weight raises `ArgumentException`,
+which names the row. The features and the target of a row with weight 0 must still be valid.
+
+**The penalty.** Ridge adds its penalty to a sum over the rows, not to a mean. The size of the weights therefore matters
+as well as their ratios: if you double every weight, that has the same effect as halving the penalty. To use only the
+ratios, divide the weights by their mean first. The mean and least squares models use only the ratios.
+
+**Which plans accept weights.** `AcceptsWeights` says whether a plan does. The mean, least squares and ridge regressors
+do, and `Standardize` then uses a weighted mean and standard deviation. If a step cannot use the weights, the fit raises
+`NotSupportedException` and never ignores them. This covers a Gaussian process. Sparse plans have no weighted fit yet.
+To support weights in your own regressor, derive it from `Regressor<TModel>` and override `AcceptsWeights` and
+`FitWeightedCore`, or implement `IWeightedRegressor<TModel>`.
+
+**In validation.** `CrossValidateWeighted` uses one set of weights for both the fits and the scores. Pass
+`WeightUse.FitOnly` or `WeightUse.ScoreOnly` to use them in one place. Any plan works with `ScoreOnly`. The weights do
+not change the folds. If every held-out row of a fold has weight 0, the score of that fold is `NaN`, and so is
+`MeanFoldScore`. If every training row of a fold has weight 0, the run fails and names the fold.
+
+**In a ranking.** Every metric takes the weights as its last argument, and so does `Rank`. `Top(100)` then selects a
+total weight of 100, and `TopShare` a share of the total weight. `Divide` makes groups of equal weight. A cut can take a
+part of one row. `TiedRows` is then at least 1, and `Weight` gives the total weight of the selected rows.
+
 ## Save and load a pipeline
 
 Save a fitted pipeline to predict in another program or on another day.

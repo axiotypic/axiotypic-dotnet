@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
@@ -16,6 +15,11 @@ namespace Axiotypic.Learning;
 /// scales. Column-pivoted QR checks the reduced design's rank and normally fits one
 /// slope per group, with one extra row per fitted penalty. A numerically rank-deficient
 /// reduced design raises <see cref="InvalidOperationException"/>.
+/// <para>
+/// A fit with weights uses the weighted sum of squared residuals, Σw(y − b − xᵀβ)². This is a sum and not a mean, so the
+/// size of the weights matters. Doubling every weight has the same effect as halving the penalty. If the weights should
+/// only be relative, divide them by their mean first.
+/// </para>
 /// </remarks>
 public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
 {
@@ -39,6 +43,19 @@ public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
     /// <inheritdoc/>
     protected override RidgeRegressionModel FitCore(in ReadOnlyTensorSpan<double> features,
         ReadOnlySpan<double> targets, FitOptions options, CancellationToken cancellationToken)
+        => Fit(features, targets, [], options, cancellationToken);
+
+    /// <inheritdoc/>
+    public override bool AcceptsWeights => true;
+
+    /// <inheritdoc/>
+    protected override RidgeRegressionModel FitWeightedCore(in ReadOnlyTensorSpan<double> features,
+        ReadOnlySpan<double> targets, ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
+        => Fit(features, targets, weights, options, cancellationToken);
+
+    // Without weights the span is empty.
+    private RidgeRegressionModel Fit(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
+        ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
     {
         var featureCount = (int)features.Lengths[1];
         var rows = (long)targets.Length + featureCount + (PenalizeIntercept ? 1 : 0);
@@ -50,13 +67,17 @@ public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
         var groups = new RidgeColumns(features, PenalizeIntercept, cancellationToken);
         if (groups.Count == 0 && !PenalizeIntercept)
         {
-            return new RidgeRegressionModel(TrainingMean.Compute(targets).Mean, Penalty, featureCount);
+            var (mean, _) = weights.IsEmpty ? TrainingMean.Compute(targets) : WeightedMoments.Mean(targets, weights);
+            return new RidgeRegressionModel(mean, Penalty, featureCount);
         }
 
         // Retain the rank check even for a constant optimum. In an accepted
         // fit, opposing QR coefficients can hide an exactly zero slope vector.
-        var solver = groups.Count == 0 ? null : Factor(features, targets.Length, groups, cancellationToken);
-        var statistics = new RidgeStatistics(features, targets, Penalty, PenalizeIntercept, groups,
+        var solver = groups.Count == 0 || !weights.IsEmpty
+            ? null : Factor(features, targets.Length, groups, cancellationToken);
+        var weighted = groups.Count == 0 || weights.IsEmpty
+            ? null : FactorWeighted(features, weights, groups, cancellationToken);
+        var statistics = new RidgeStatistics(features, targets, weights, Penalty, PenalizeIntercept, groups,
             options.MaxDegreeOfParallelism, cancellationToken);
         if (statistics.IsConstant)
         {
@@ -64,13 +85,16 @@ public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
             return new RidgeRegressionModel(constant, Penalty, PenalizeIntercept);
         }
 
-        Debug.Assert(solver is not null);
-        var predictor = TryFitPredictor(solver, targets, groups.InterceptShift);
+        var predictor = weighted is null
+            ? TryFitPredictor(solver!, solver!.FitPredictor<double>, targets, groups.InterceptShift)
+            : TryFitPredictor(weighted.Solver, weighted.FitPredictor, targets, groups.InterceptShift);
         var coefficients = RidgeRefinement.Fit(features, targets, statistics, predictor, cancellationToken);
         return new RidgeRegressionModel(coefficients, Penalty, PenalizeIntercept);
     }
 
-    private static MultipleLinearRegressionPredictor? TryFitPredictor(LeastSquares solver,
+    private delegate MultipleLinearRegressionPredictor PredictorFit(ReadOnlySpan<double> targets);
+
+    private static MultipleLinearRegressionPredictor? TryFitPredictor(LeastSquares solver, PredictorFit fit,
         ReadOnlySpan<double> targets, int interceptShift)
     {
         // An ill-conditioned solve can lose significant bits even in large
@@ -83,7 +107,7 @@ public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
         MultipleLinearRegressionPredictor predictor;
         try
         {
-            predictor = solver.FitPredictor(targets);
+            predictor = fit(targets);
         }
         catch (OverflowException)
         {
@@ -142,19 +166,25 @@ public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
             design = new ReadOnlyTensorSpan<double>(values, [rowCount, columns]);
         }
 
-        var root = Math.Sqrt(Penalty);
-        var penaltyRoots = new double[columns];
-        if (PenalizeIntercept)
-        {
-            penaltyRoots[0] = root / groups.InterceptNorm;
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return LeastSquares.CreateRidge(design, !PenalizeIntercept, PenaltyRoots(groups).AsSpan(1 - first));
+    }
 
+    private WeightedLeastSquares FactorWeighted(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> weights,
+        RidgeColumns groups, CancellationToken cancellationToken) => new(features, groups.Representatives, weights,
+            PenalizeIntercept ? Math.ScaleB(1, groups.InterceptShift) : null, PenaltyRoots(groups), cancellationToken);
+
+    // The intercept comes first. Its entry is 0 if it has no penalty.
+    private double[] PenaltyRoots(RidgeColumns groups)
+    {
+        var root = Math.Sqrt(Penalty);
+        var roots = new double[groups.Count + 1];
+        roots[0] = PenalizeIntercept ? root / groups.InterceptNorm : 0;
         for (var group = 0; group < groups.Count; group++)
         {
-            penaltyRoots[group + first] = root / groups.RelativeNorm(group);
+            roots[group + 1] = root / groups.RelativeNorm(group);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        return LeastSquares.CreateRidge(design, !PenalizeIntercept, penaltyRoots);
+        return roots;
     }
 }
