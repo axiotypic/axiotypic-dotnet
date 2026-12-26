@@ -88,11 +88,30 @@ public static partial class Validation
     /// rules for rows that no fold holds out, several workers, failed folds and cancellation are the same too.
     /// </remarks>
     /// <exception cref="ArgumentException">The split does not suit the number of rows, there are no columns, the number of
-    /// targets differs from the number of rows, or a value is not finite.</exception>
+    /// targets differs from the number of rows, a target is not finite, a feature is infinite, or a feature is missing
+    /// and the plan does not accept it.</exception>
     [OverloadResolutionPriority(-3)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
         FitOptions? options, CancellationToken cancellationToken)
+        where TModel : ISparseRegressionModel
+        => Validate(plan, features, targets, split, metric, options, keepModels: false, cancellationToken);
+
+    /// <summary>Scores a sparse plan with the specified metric and keeps each fold's fitted model.</summary>
+    /// <remarks>The same rules as for <c>CrossValidate</c> apply. Each model stays in memory as long as the result does.</remarks>
+    /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target
+    /// is not finite, a feature is infinite, or a feature is missing and the plan does not accept it.</exception>
+    [OverloadResolutionPriority(-3)]
+    public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
+        FitOptions? options, CancellationToken cancellationToken)
+        where TModel : ISparseRegressionModel
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, metric, options,
+            keepModels: true, cancellationToken);
+
+    private static CrossValidationResult Validate<TModel>(ISparseRegressor<TModel> plan,
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
+        FitOptions? options, bool keepModels, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -103,16 +122,16 @@ public static partial class Validation
         cancellationToken.ThrowIfCancellationRequested();
 
         var run = FitOptions.Resolve(options);
-        SparseData.ValidateTraining(features, targets);
-        return Run(features.RowCount, targets, split, metric, run, FitAndPredict, cancellationToken);
+        SparseData.ValidateTraining(features, targets, plan.AcceptsMissingFeatures);
+        return Run<TModel>(features.RowCount, targets, split, metric, run, FitAndPredict, keepModels, cancellationToken);
 
-        double[] FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
+        (TModel, double[]) FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
         {
             var model = plan.Fit(SelectRows(trainRows), trainTargets, fitOptions, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var estimates = new double[testRows.Length];
             model.PredictInto(SelectRows(testRows), estimates);
-            return estimates;
+            return (model, estimates);
         }
 
         SparseMatrix<double> SelectRows(int[] selected)

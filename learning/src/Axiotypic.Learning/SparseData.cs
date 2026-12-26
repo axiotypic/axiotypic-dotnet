@@ -1,17 +1,17 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
 internal static class SparseData
 {
-    internal static void ValidateTraining(SparseMatrix<double> features, ReadOnlySpan<double> targets)
+    internal static void ValidateTraining(SparseMatrix<double> features, ReadOnlySpan<double> targets,
+        bool acceptsMissingFeatures = false)
     {
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
-        CheckFeatures(features);
+        CheckFeatures(features, acceptsMissingFeatures);
         DenseData.CheckTargets(targets);
     }
 
@@ -25,18 +25,19 @@ internal static class SparseData
         CheckFeatures(features);
     }
 
-    internal static void CheckFeatures(SparseMatrix<double> features)
+    internal static void CheckFeatures(SparseMatrix<double> features, bool acceptsMissingFeatures = false)
     {
-        if (FindNonfinite(features) is var (row, column))
+        if (FindInvalidFeature(features, acceptsMissingFeatures) is var (row, column))
         {
             throw new ArgumentException($"Feature at row {row}, column {column} must be finite.", nameof(features));
         }
     }
 
-    // Gets the position of the first value that is not finite, or null.
-    internal static (int Row, int Column)? FindNonfinite(SparseMatrix<double> features)
+    // Gets the position of the first invalid value, or null.
+    internal static (int Row, int Column)? FindInvalidFeature(SparseMatrix<double> features,
+        bool acceptsMissingFeatures = false)
     {
-        if (TensorPrimitives.IsFiniteAll(features.Values))
+        if (DenseData.AreValidFeatures(features.Values, acceptsMissingFeatures))
         {
             return null;
         }
@@ -46,7 +47,7 @@ internal static class SparseData
             var values = features.RowValues(row);
             for (var k = 0; k < values.Length; k++)
             {
-                if (!double.IsFinite(values[k]))
+                if (!DenseData.IsValidFeature(values[k], acceptsMissingFeatures))
                 {
                     return (row, features.RowColumns(row)[k]);
                 }
