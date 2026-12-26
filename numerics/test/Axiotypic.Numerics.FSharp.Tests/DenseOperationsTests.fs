@@ -86,6 +86,14 @@ let ``factor a matrix through its tensor view`` () =
     Assert.Equal(1., covariances[1, 1])
 
 [<Fact>]
+let ``read entries of an inverse`` () =
+    let matrix = ReadOnlyTensorSpan<double>([| 4.; 2.; 2.; 5. |], ReadOnlySpan [| 2n; 2n |])
+    let covariance = CholeskyFactorization.Create(&matrix).GetInverse()
+    Assert.Equal<double>([| 0.3125; -0.125 |], covariance.RowSpan(0).ToArray())
+    Assert.Equal(0.5, sqrt covariance[1, 1])
+    Assert.Equal(0.25, LuFactorization.Create(&matrix).GetInverse()[1, 1])
+
+[<Fact>]
 let ``multiply a sparse matrix by a vector and by a tensor`` () =
     // Two documents, and the number of times that each contains each of four words.
     let counts =

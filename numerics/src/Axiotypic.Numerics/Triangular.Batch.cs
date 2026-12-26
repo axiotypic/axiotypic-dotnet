@@ -57,6 +57,54 @@ public static partial class Triangular
         }
     }
 
+    // Solve for consecutive columns of the identity. The first rows of the lower solve are known zeros.
+    internal static void InvertPanel(ReadOnlyTensorSpan<double> factors, Span<double> panel, int width, int first,
+        bool unitLower)
+    {
+        panel.Clear();
+        for (var j = 0; j < width; j++)
+        {
+            panel[(first + j) * width + j] = 1;
+        }
+
+        Span<bool> lower = stackalloc bool[width];
+        Span<bool> upper = stackalloc bool[width];
+        try
+        {
+            SubstitutePanel(factors[first.., first..], panel[(first * width)..], width, Triangle.Lower,
+                unitDiagonal: unitLower, underflowed: lower);
+            SubstitutePanel(factors, panel, width, Triangle.Upper, underflowed: upper);
+        }
+        catch (OverflowException)
+        {
+            // An intermediate can overflow even when the inverse is bounded. The interrupted panel is
+            // incomplete, so repeat all its columns and check the range of the final entries below.
+            lower.Fill(true);
+            upper.Clear();
+        }
+
+        // A tiny component can become significant again after division by a small pivot. Repeat the
+        // affected columns, keeping a separate exponent until the last equation has been solved.
+        var order = panel.Length / width;
+        for (var j = 0; j < width; j++)
+        {
+            if (!lower[j] && !upper[j])
+            {
+                continue;
+            }
+
+            using var buffer = new PooledBuffer<double>(order);
+            var column = buffer.Values;
+            column.Clear();
+            column[first + j] = 1;
+            var exponents = SubstituteScaled(factors, column, unitLower, useDot: false);
+            for (var i = 0; i < order; i++)
+            {
+                panel[i * width + j] = DenseMatrix.CheckResult(Math.ScaleB(column[i], exponents?[i] ?? 0));
+            }
+        }
+    }
+
     internal static void SubstitutePanel<T>(ReadOnlyTensorSpan<T> matrix, Span<double> panel, int width,
         Triangle triangle, bool transpose = false, bool unitDiagonal = false, Span<bool> underflowed = default)
         where T : struct, INumberBase<T>

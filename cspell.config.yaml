@@ -304,6 +304,7 @@ words:
   - mcmc
   - mcse
   - meziantou
+  - mgcv
   - michelso
   - Milnes
   - minibatch
@@ -360,6 +361,7 @@ words:
   - nrank
   - nstr
   - nullability
+  - Nychka
   - Olsson
   - opset
   - opsets
@@ -414,6 +416,7 @@ words:
   - recentering
   - reff
   - refreshable
+  - Reinsch
   - relinks
   - rels
   - reml
@@ -525,6 +528,7 @@ words:
   - vander
   - vehtari
   - volterra
+  - Wahba
   - wampler
   - warmups
   - warnaserror
