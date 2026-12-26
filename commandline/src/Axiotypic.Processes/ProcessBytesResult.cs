@@ -6,6 +6,7 @@ using System.Text;
 namespace Axiotypic.Processes;
 
 /// <summary>How a program ended, and the bytes that it wrote.</summary>
+/// <remarks>The constructor keeps both buffers. Do not change or reuse them while the result is in use.</remarks>
 public sealed class ProcessBytesResult : ProcessResult
 {
     /// <summary>Initializes a result. A test that stands in for <see cref="IProcessRunner"/> can make one.</summary>

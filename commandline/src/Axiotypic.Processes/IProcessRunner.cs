@@ -6,10 +6,10 @@ namespace Axiotypic.Processes;
 /// <summary>Finds and runs other programs. A test can put its own in place of <see cref="ProcessRunner"/>.</summary>
 public interface IProcessRunner
 {
-    /// <summary>Finds the file that a run would start, without starting it.</summary>
+    /// <summary>Finds a candidate file without starting it. Startup can still fail.</summary>
     /// <param name="program">A name to look for in <c>PATH</c>, or a full path.</param>
     /// <returns>The program's full path, or <see langword="null"/> if there is none.</returns>
-    /// <exception cref="ArgumentException"><paramref name="program"/> is empty or a relative path.</exception>
+    /// <exception cref="ArgumentException"><paramref name="program"/> is blank, contains a null character or is a relative path.</exception>
     /// <exception cref="ProcessStartException">The program is there, but Windows cannot start it without a shell, as with
     /// a batch file.</exception>
     string? Find(string program);
