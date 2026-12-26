@@ -20,11 +20,21 @@ result differs from `EmailAddress.Empty`. Equality is case-sensitive even in the
 To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer. This package supplies the runtime
 converters and references `Axiotypic.Values.Abstractions` and `Axiotypic.Core`.
 
+## JSON strings and dictionary keys
+
+The string converters for wrappers check the length **after** decoding JSON escapes. For example, a `Label` can hold
+120 UTF-16 code units, even if each one takes six bytes to escape. A supplementary Unicode character counts as two
+code units. The converters reject malformed Unicode with `JsonException` on input and output. Replacing a malformed
+character could turn two dictionary keys into the same property name.
+
+Use a nullable type for an optional value that rejects empty text. For example, `Tag.Empty`, `Identifier.Empty` and
+`Label.Empty` write `""`, which their parsers reject. A nullable property can store `null` and read it back.
+
 ## Dates and ages
 
-`DateMonthOnly` writes a Gregorian month as `yyyy-MM`. `YearDate` represents a full date,
-a year alone or an empty value. When parsing a full date, it requires the day and a
-four-digit year. A timestamp keeps its written date regardless of the offset.
+`DateMonthOnly` writes a Gregorian month as `yyyy-MM`. `YearDate` represents a full date, a year alone or an empty value.
+A full date needs a day and a four-digit year. An accepted timestamp keeps its written date regardless of the offset,
+even at `24:00` or when rounding the seconds would move it to the next day.
 
 In JSON, `YearDate` writes full dates as `"yyyy-MM-dd"`, years as numbers and empty
 values as `""`. The number `1` is a legacy spelling of the empty value, so year one
@@ -54,7 +64,7 @@ if (!UnitConverter.TryConvertExact(tick, KnownUnits.Minute, out var result, out 
 
 Exact conversion uses integer ratios. A repeating decimal or a result needing more precision than a `decimal` can
 hold gives `Inexact`. A magnitude outside its range gives `Overflow`. The other failure reasons are `WrongKind` and
-`UnsupportedConversion`. On failure the Try method returns false and a null result. Invalid arguments still throw.
+`UnsupportedConversion`. On failure `TryConvertExact` returns `false` and a null result. Null arguments still throw.
 
 `ConvertRounded` rounds once to 0–28 decimal places using the specified mode. It throws if the result would require
 further rounding to fit a decimal. Keep the original quantity if later calculations need its full precision.

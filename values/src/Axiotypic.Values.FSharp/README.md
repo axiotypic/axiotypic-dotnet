@@ -1,8 +1,8 @@
 # Axiotypic.Values.FSharp
 
-Use this optional companion to move between F# measured decimals and runtime quantities
-in `Axiotypic.Values`. The binding records the unit when the compiler erases the annotation.
-The reverse operation checks the kind and converts the amount before attaching a measure.
+F# checks units of measure at compile time and erases them at runtime. Use `UnitBindings.ofDecimal` to store the unit
+alongside the amount in a `DecimalQuantity`. To get a measured decimal back, `inExact` and `tryInExact` check the
+quantity kind and convert the amount to the requested unit.
 
 ```fsharp
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols

@@ -154,9 +154,13 @@ and `FromStore` methods, which EF Core compiled models call. It picks the first 
 | A type `TValue` converts to and from         | Uses the value type's conversions            | Uses the value type's conversions           |
 | A type `T` converts to and from              | Converts through `T`                         | Converts through `T`                        |
 
-Numeric conversions are `checked` for overflow, except between integers of the same size, such as `ulong` stored as
-`long`, which keep every bit. A conversion from a fractional type to an integer type drops the fraction, so `1.99`
-stored as `int` is read back as `1`.
+For the underlying value, the converter calls `ConvertTo` and the validating cast through `IValue<TSelf, T>`.
+Hand-written types can implement these members explicitly.
+
+Conversions between signed and unsigned integers of the same width keep every bit. This covers 8, 16, 32, 64 and
+128-bit pairs and the native pair `nint` and `nuint`. For example, a converter stores `ulong.MaxValue` as `-1` in a
+`long` column. Other numeric conversions use a checked context, including conversions between native and fixed-width
+integers. Converting a fractional value to an integer drops the fraction, so `1.99` stored as `int` reads back as `1`.
 
 Stored text that is not a valid value throws `FormatException` from `Parse`.
 
@@ -174,6 +178,8 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 
 ### Customization hooks
 
+- Implement `IsValidValue(T)` publicly or implement `IValue<TSelf, T>.IsValidValue` explicitly. Generated code uses
+  the interface implementation even when the struct has another overload.
 - Define a static `GetString(string)` or `GetString(ReadOnlySpan<char>)` method returning `string` on the struct to
   route formatted strings through interning or pooling.
 - Define `Equals(TSelf)`, `CompareTo(TSelf)`, `GetHashCode()`, `TryFormat`, `ToString`, `Parse` or `TryParse` on the
