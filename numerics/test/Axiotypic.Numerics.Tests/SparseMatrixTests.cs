@@ -48,6 +48,19 @@ public sealed class SparseMatrixTests
     }
 
     [Fact]
+    public void DenseInputWithNoRowsOrNoColumnsKeepsItsShape()
+    {
+        // No array can hold a row this long, but there is no row to read.
+        var wide = SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [0, int.MaxValue]));
+        Assert.Equal((0, int.MaxValue, 0), (wide.RowCount, wide.ColumnCount, wide.StoredCount));
+        Assert.Equal([0], wide.RowOffsets);
+
+        var tall = SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [3, 0]));
+        Assert.Equal((3, 0, 0), (tall.RowCount, tall.ColumnCount, tall.StoredCount));
+        Assert.Equal([0, 0, 0, 0], tall.RowOffsets);
+    }
+
+    [Fact]
     public void ChangingTheInputsDoesNotChangeTheMatrix()
     {
         int[] offsets = [0, 1, 2];
@@ -266,6 +279,40 @@ public sealed class SparseMatrixTests
         Assert.All(expected.Zip(actual), e => Assert.Equal(e.First, e.Second, 1e-13));
     }
 
+    [Theory]
+    [InlineData(false, 1, 0)] // Each row is adjacent in memory.
+    [InlineData(true, 1, 0)]
+    [InlineData(false, 2, 1)] // Every other element of a row, with a gap after it.
+    [InlineData(true, 2, 1)]
+    public void MultipliesByAnOperandWiderThanTheWorkspace(bool transpose, int step, int gap)
+    {
+        // Two blocks of 1,024 columns and part of a third. The integers are small enough for the sums to be exact.
+        const int K = 2051;
+        var matrix = Example();
+        var (rows, inner) = transpose ? (4, 3) : (3, 4);
+        var stride = K * step + gap;
+        var right = Enumerable.Range(0, inner * stride).Select(e => (double)(e * 37 % 101)).ToArray();
+        var output = Enumerable.Range(0, rows * stride).Select(e => (double)(e % 7)).ToArray();
+        var expected = (double[])output.Clone();
+        for (var i = 0; i < rows; i++)
+        {
+            for (var j = 0; j < K; j++)
+            {
+                var sum = 0.0;
+                for (var k = 0; k < inner; k++)
+                {
+                    sum += (transpose ? matrix[k, i] : matrix[i, k]) * right[k * stride + j * step];
+                }
+
+                expected[i * stride + j * step] = 2 * sum - expected[i * stride + j * step];
+            }
+        }
+
+        Matrix.Multiply(matrix, new ReadOnlyTensorSpan<double>(right, [inner, K], [stride, step]),
+            new TensorSpan<double>(output, [rows, K], [stride, step]), 2, -1, transpose);
+        Assert.Equal(expected, output);
+    }
+
     [Fact]
     public void RefusesProductsThatDoNotFit()
     {
@@ -301,6 +348,10 @@ public sealed class SparseMatrixTests
             () => SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(one, [1, length], [0, 0])));
         Assert.Throws<NumericsArgumentException>("matrix",
             () => SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(one, [Array.MaxLength, 1], [0, 0])));
+        Assert.Throws<NumericsArgumentException>("matrix",
+            () => SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(one, [1, int.MaxValue], [0, 0])));
+        Assert.Throws<NumericsArgumentException>("matrix",
+            () => SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [length, 0])));
         Assert.Throws<NumericsArgumentException>("right", () => Matrix.Multiply(Example(),
             new ReadOnlyTensorSpan<double>(one, [length, 1], [0, 0]), new TensorSpan<double>(new double[3], [3, 1])));
         Assert.Throws<NumericsArgumentException>("right", () => Matrix.Multiply(Example(),

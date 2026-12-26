@@ -170,19 +170,21 @@ public static class SparseMatrix
 
     /// <summary>Creates a matrix that stores the nonzero elements of a rank-two tensor.</summary>
     /// <remarks>NaN is stored. Negative zero is not.</remarks>
-    /// <exception cref="NumericsArgumentException">The tensor does not have two dimensions, or it has more rows,
-    /// columns or nonzero elements than an array can hold.</exception>
+    /// <exception cref="NumericsArgumentException">The tensor does not have two dimensions, or it is too large. It can
+    /// have up to <see cref="int.MaxValue"/> columns. Its rows, the elements of one row and the nonzero elements must
+    /// each fit in an array.</exception>
     public static SparseMatrix<T> FromDense<T>(in ReadOnlyTensorSpan<T> matrix)
         where T : struct, IFloatingPointIeee754<T>
     {
         var (rows, columns) = Dimensions(matrix);
-        if (rows >= Array.MaxLength || columns > Array.MaxLength)
+        if (rows >= Array.MaxLength || (rows > 0 && columns > Array.MaxLength))
         {
             throw new NumericsArgumentException("The matrix has too many rows or columns.", nameof(matrix));
         }
 
+        // With no rows, the scratch storage below would be for a row that does not exist.
         var offsets = new int[rows + 1];
-        if (columns == 0)
+        if (rows == 0 || columns == 0)
         {
             return new SparseMatrix<T>(columns, offsets, [], []);
         }
@@ -223,8 +225,8 @@ public static class SparseMatrix
         return new SparseMatrix<T>(columns, offsets, columnIndices, values);
     }
 
-    // A tensor can have more rows or columns than an int can count, even without the storage for them if a stride is zero.
-    // Check before the conversion, which would throw an OverflowException that does not name the argument.
+    // A tensor can have more rows or columns than an int can count, even without the storage for them if a stride is
+    // zero. Check before the conversion, which would throw an OverflowException that does not name the argument.
     internal static (int Rows, int Columns) Dimensions<T>(in ReadOnlyTensorSpan<T> matrix,
         [CallerArgumentExpression(nameof(matrix))] string? name = null)
     {

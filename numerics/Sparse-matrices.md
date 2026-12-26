@@ -40,8 +40,9 @@ includes it.
 ## Multiply
 
 `Matrix.MultiplyVector` and `Matrix.Multiply` accept a sparse matrix on the left and write a dense result. They take the
-same α, β and transpose arguments as the [dense products](Linear-algebra.md#matrix-products), with the same rules for
-shapes and overlap.
+same α and β arguments as the [dense products](Linear-algebra.md#matrix-products), with the same rules for shapes and
+overlap. An argument can transpose the sparse matrix, but there is no `transposeRight`. To transpose the right operand,
+pass a view of it with its lengths and strides exchanged.
 
 ```csharp
 using System.Numerics.Tensors;
@@ -54,14 +55,20 @@ Matrix.MultiplyVector(counts, [1, 1], totals, 1, 0, transpose: true); // [5, 2, 
 var weights = new ReadOnlyTensorSpan<double>(new double[] { 1, 0, 0, 1, 1, 1, 0, 2 }, [4, 2]);
 var output = new TensorSpan<double>(new double[4], [2, 2]);
 Matrix.Multiply(counts, weights, output); // rows [5, 4], [0, 2]
+
+// The transpose of a 2 by 4 matrix, whose rows are 4 elements apart.
+double[] stored = [1, 0, 1, 0, 0, 1, 1, 2];
+var transposed = new ReadOnlyTensorSpan<double>(stored, [4, 2], [1, 4]);
+Matrix.Multiply(counts, transposed, output); // rows [5, 4], [0, 2]
 ```
 
 An entry that is not stored adds nothing to a product, even where the other operand is NaN or infinite. A dense product
 would multiply that value by zero and return NaN. A stored zero does return NaN. Check the other operand first if it
 might hold such values.
 
-The products do not allocate once the shared array pool holds enough scratch storage. A transposed matrix product needs
-the most, about 32 values for each column of the sparse matrix.
+The products do not allocate once the shared array pool holds enough scratch storage. A product with a vector needs at
+most one value for each column of the sparse matrix. A product with a dense matrix needs at most 2,048 values, unless
+the sparse matrix is transposed. Then it needs up to 32 for each column of the sparse matrix, and 32 more.
 
 ## Select rows and scale columns
 

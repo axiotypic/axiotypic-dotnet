@@ -9,8 +9,8 @@ namespace Axiotypic.Numerics;
 
 public static partial class Matrix
 {
-    // An expression such as new(values, [2, 2]) converts to any type, and the compiler would choose a sparse matrix over a
-    // tensor for it. The lower priority of these overloads leaves such calls to the dense products.
+    // An expression such as new(values, [2, 2]) converts to any type, and the compiler would choose a sparse matrix over
+    // a tensor for it. The lower priority of these overloads leaves such calls to the dense products.
     //
     // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them. The
     // priority already decides between a sparse matrix and a tensor, so these keep the defaults of the other products.
@@ -201,34 +201,42 @@ public static partial class Matrix
 
 #pragma warning restore RS0026
 
-    // Each row of the result is a sum of multiples of rows of the right operand.
+    // Each row of the result is a sum of multiples of rows of the right operand. Taking a block of columns at a time
+    // limits the workspace to two rows of that block, however wide the operand is.
     private static void MultiplyRows<T>(SparseMatrix<T> left, in ReadOnlyTensorSpan<T> right,
         in TensorSpan<T> destination, T alpha, T beta) where T : struct, IFloatingPointIeee754<T>
     {
         // Finding a row through the view can take longer than multiplying it.
-        var width = (int)destination.Lengths[1];
+        var total = (int)destination.Lengths[1];
         var adjacent = TryGetStorage(right, false, out var storage, out var rowStride, out var columnStride)
-            && (columnStride == 1 || width == 1);
-        using var scratch = new PooledBuffer<T>(width);
-        using var copy = new PooledBuffer<T>(adjacent ? 0 : width);
-        var sums = scratch.Values;
-        for (var i = 0; i < left.RowCount; i++)
+            && (columnStride == 1 || total == 1);
+        var limit = Math.Min(total, BlockLength);
+        using var scratch = new PooledBuffer<T>(adjacent ? limit : 2 * limit);
+        for (var start = 0; start < total;)
         {
-            sums.Fill(T.Zero);
-            var columns = left.RowColumns(i);
-            var values = left.RowValues(i);
-            for (var k = 0; k < columns.Length; k++)
+            var width = Math.Min(limit, total - start);
+            var sums = scratch.Values[..width];
+            var block = Block(right, 1, start, width);
+            for (var i = 0; i < left.RowCount; i++)
             {
-                var row = adjacent
-                    ? storage.Slice(columns[k] * rowStride, width)
-                    : ReadVector(right, 1, columns[k], copy.Values);
-                AddMultiple(row, values[k], sums);
+                sums.Fill(T.Zero);
+                var columns = left.RowColumns(i);
+                var values = left.RowValues(i);
+                for (var k = 0; k < columns.Length; k++)
+                {
+                    var row = adjacent
+                        ? storage.Slice(columns[k] * rowStride + start, width)
+                        : ReadVector(block, 1, columns[k], scratch.Values[limit..]);
+                    AddMultiple(row, values[k], sums);
+                }
+
+                for (var j = 0; j < width; j++)
+                {
+                    WriteProduct(ref destination[i, start + j], sums[j], alpha, beta);
+                }
             }
 
-            for (var j = 0; j < width; j++)
-            {
-                WriteProduct(ref destination[i, j], sums[j], alpha, beta);
-            }
+            start += width;
         }
     }
 
@@ -241,7 +249,7 @@ public static partial class Matrix
         var columns = (int)destination.Lengths[1];
         var limit = Math.Min(columns, (int)Math.Clamp(Array.MaxLength / (height + 1L), 1, PanelWidth));
         using var scratch = new PooledBuffer<T>(checked((height + 1) * limit));
-        for (var start = 0; start < columns; start += limit)
+        for (var start = 0; start < columns;)
         {
             var width = Math.Min(limit, columns - start);
             var sums = scratch.Values[..(height * width)];
@@ -265,6 +273,8 @@ public static partial class Matrix
                     WriteProduct(ref destination[i, start + j], sums[i * width + j], alpha, beta);
                 }
             }
+
+            start += width;
         }
     }
 
