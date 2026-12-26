@@ -117,6 +117,11 @@ subinterval with the largest estimated error and replaces its contribution with 
 A split costs 30 calls. Before it returns, it adds up the remaining subintervals again, so no rounding error
 from a replaced one is left.
 
+The first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Both rules are then near
+zero, and so is their difference. If they differ by at least a 200th of the absolute deviation, the solver tries a split
+before it accepts the estimate. On the whole real line, it checks each tail separately.
+[QUADPACK](https://www.netlib.org/quadpack/dqagse.f) has the same check, but adds the two tails together first.
+
 A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian `1/(1-t)²`. At the first split, the half
 nearest infinity switches to `s = 1-t`, with `x = a ± (1-s)/s` and absolute Jacobian `1/s²`. This keeps the nodes
 distinct during deep refinement of slowly decaying tails. The whole real line uses two independent tails from zero.
@@ -130,15 +135,28 @@ Integrands must be integrable on each tail. This routine does not compute a Cauc
 | `MaxEvaluations` | 100,000 | Maximum callback count |
 
 The solver accepts a total estimated error at most `max(AbsoluteTolerance, RelativeTolerance * abs(Value))`. Keep at
-least one tolerance positive. Use an absolute tolerance when the integral may be near zero.
+least one tolerance positive. Use an absolute tolerance when the integral may be near zero. For a density, or another
+integrand that is never negative, set `AbsoluteTolerance` to 0, so that a small first estimate cannot meet it. Without
+an absolute tolerance, an integral that is zero because its parts cancel does not converge, and usually stops with
+`RoundoffLimit`.
+
+The first estimate takes 15 calls for one interval, or 30 for the two tails of the whole line. The default
+`MaxIntervals` allows at most 1,023 splits of one interval, or 1,022 of two tails, at up to 30 calls each. The solver
+therefore stops by 30,705 calls, before the default `MaxEvaluations`. To limit the calls, set `MaxEvaluations` below
+that. Do not work out the calls from `Subintervals`. If only the left half of a range is wide enough to sample, the
+split fails after 15 calls and adds no subinterval.
 
 | `IntegrationStatus` | Interpretation |
 | --- | --- |
-| `Converged` | The error estimate met the tolerance. |
-| `IntervalLimit`, `EvaluationLimit` | The next complete step would exceed the budget. |
+| `Converged` | The solver accepted the estimate, and its error met the tolerance. |
+| `IntervalLimit`, `EvaluationLimit` | The next complete step would exceed the budget. The error can still be within the tolerance. |
 | `RoundoffLimit` | A node reached an endpoint, including after mapping an infinite tail, or repeated refinements stalled near the roundoff floor. |
 | `NonFiniteValue` | The integrand or a quadrature calculation produced a non-finite value. |
 | `NotStarted` | A default-initialized result. |
+
+Use `Converged` to decide whether to retry, not the estimated error alone. If the two rules disagree on a first estimate
+and a work limit leaves no room to split it, the status is `IntervalLimit` or `EvaluationLimit`, even when the error is
+within the tolerance.
 
 On a work or precision limit, inspect the last complete estimate and its `Subintervals` count. If the first complete
 estimate was impossible, or a sample was non-finite, the adaptive result has NaN for the value and error.
@@ -146,10 +164,37 @@ estimate was impossible, or a sample was non-finite, the adaptive result has NaN
 All function rules take deterministic callbacks. Exceptions propagate. Reversing the integration limits reverses the
 sign. Equal finite limits return zero without calling the function. Only the adaptive rule accepts infinite limits.
 
-**Error estimates are heuristic.** Both rules can miss a narrow peak, especially on a very wide interval. Split
-the integral at known discontinuities, peaks and interior singularities. For endpoint singularities, prefer the
-adaptive rule, which samples only the interior, or use a change of variable. Check difficult results at a second
-tolerance or against a different method.
+**Error estimates are heuristic.** Both rules can miss a narrow peak, especially on a very wide interval. Split the
+integral at known discontinuities, peaks and interior singularities. Check difficult results at a second tolerance or
+against a different method.
+
+**Peaks far from zero.** The first nodes on an infinite range lie mostly near zero, or near the finite limit. If every
+one of them misses the peak, the result is 0 with the status `Converged`, whatever the tolerance. If they barely touch
+it, one split may not be enough. At the default tolerances, the solver finds a normal density with mean 35 and standard
+deviation 1. With mean 36, it returns about 1e-11 with the status `Converged`. Split at the peak, which puts nodes on
+both sides of it.
+
+```csharp
+// A normal density with mean 1000 and standard deviation 1. In one call, the result is 0.
+Func<double, double> density = x => Math.Exp(-0.5 * (x - 1000) * (x - 1000)) / Math.Sqrt(2 * Math.PI);
+var below = Integrate.GaussKronrod(density, double.NegativeInfinity, 1000); // 0.5
+var above = Integrate.GaussKronrod(density, 1000, double.PositiveInfinity); // 0.5
+```
+
+The nearest first node is about 0.004 from the split, whatever the width of the peak. If the peak is much narrower than
+that, the nodes miss it again, and the result is still 0. In that case, integrate over z = (x − peak) / width, and
+multiply the result by the width.
+
+**Endpoint singularities.** The adaptive rule samples only the interior, so the integrand can be infinite at a limit.
+Doubles are closest together near zero, so the solver can refine further there than near any other limit. At the default
+tolerances it converges for 1/√x on [0, 1], but stops with `RoundoffLimit` for 1/√(x − 1) on [1, 2]. Move the
+singularity to zero with a change of variable, and write the integrand in the new variable. Do not calculate x − 1 from
+x, because that brings the rounding back.
+
+```csharp
+// 1/√(x − 1) on [1, 2], with u = x − 1.
+var root = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u), 0, 1); // 2
+```
 
 ## Validation
 

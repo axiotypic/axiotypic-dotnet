@@ -44,6 +44,47 @@ public sealed class InterpolationReferenceTests
     }
 
     [Theory]
+    [MemberData(nameof(Curves))]
+    public void DerivativesTangentsAndIntegrals_MatchSciPy(string name)
+    {
+        var reference = ReferenceFile.Find(s_reference.GetProperty("curves"), name);
+        var x = ReferenceFile.Doubles(reference.GetProperty("x"));
+        var y = ReferenceFile.Doubles(reference.GetProperty("y"));
+        var points = ReferenceFile.Doubles(reference.GetProperty("points"));
+        var limits = reference.GetProperty("limits").EnumerateArray().Select(ReferenceFile.Doubles).ToArray();
+        Check(Interpolation.Linear(x, y), "linear");
+        Check(Interpolation.CubicSpline(x, y), "spline");
+        Check(Interpolation.CubicSpline(x, y, SplineBoundaryCondition.Natural), "natural");
+        Check(Interpolation.Pchip(x, y), "pchip");
+
+        void Check(Interpolation curve, string key)
+        {
+            var order = 0;
+            double largest = 0;
+            foreach (var derivative in reference.GetProperty("derivatives").GetProperty(key).EnumerateArray())
+            {
+                order++;
+                var actual = curve.Derivative(points, order, Extrapolation.Extend);
+                // A parabola has no third derivative, but SciPy leaves the rounding of the lower ones in its place.
+                largest = Math.Max(largest, ReferenceFile.Doubles(derivative).Max(Math.Abs));
+                AssertClose(derivative, actual, 1e-12 * largest);
+                for (var i = 0; i < actual.Length; i++)
+                {
+                    Assert.Equal(curve.Derivative(points[i], order, Extrapolation.Extend), actual[i]);
+                }
+            }
+
+            var integrals = reference.GetProperty("integrals").GetProperty(key);
+            AssertClose(integrals, [.. limits.Select(l => curve.Integral(l[0], l[1], Extrapolation.Extend))],
+                1e-12 * ReferenceFile.Doubles(integrals).Max(Math.Abs));
+            if (reference.GetProperty("tangents").TryGetProperty(key, out var tangent))
+            {
+                AssertClose(tangent, curve.Evaluate(points, Extrapolation.Tangent));
+            }
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(Averages))]
     public void MovingAverage_MatchesNumPyConvolutionAndSciPyFilter(string name)
     {
@@ -68,6 +109,16 @@ public sealed class InterpolationReferenceTests
             var copy = values.ToArray();
             MovingAverage.Exponential(copy, alpha, copy);
             Assert.Equal(result, copy);
+        }
+    }
+
+    // Uneven knots give derivatives and areas of very different sizes, and SciPy's rounding follows the largest.
+    private static void AssertClose(JsonElement expected, double[] actual, double tolerance)
+    {
+        Assert.Equal(expected.GetArrayLength(), actual.Length);
+        for (var i = 0; i < actual.Length; i++)
+        {
+            Assert.Equal(expected[i].GetDouble(), actual[i], tolerance);
         }
     }
 

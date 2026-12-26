@@ -226,6 +226,30 @@ public sealed class GammaAndBetaDistributionTests
         AssertRelative(1 / (4 * 1e15), new BetaDistribution(5e14, 5e14).Variance);
     }
 
+    [Fact]
+    public void LogDensity_OfALargeGammaShape_CorrectsForTheRoundingOfTheProduct()
+    {
+        // The rounding of the rate times the value moves the logarithm by 2e-8 here.
+        var gamma = new GammaDistribution(5e14, 0.02);
+        AssertRelative(-477.94273516876540936, gamma.LogDensity(24999966229134244), 1e-14);
+    }
+
+    [Fact]
+    public void LogDensity_WhereTheRateTimesTheValueOverflows_IsNegativeInfinity()
+    {
+        Assert.Equal(double.NegativeInfinity, new GammaDistribution(0.5, 10).LogDensity(1e308));
+        Assert.Equal(double.NegativeInfinity, new GammaDistribution(2.5, 10).LogDensity(1e308));
+        Assert.Equal(double.NegativeInfinity, new ExponentialDistribution(10).LogDensity(1e308));
+    }
+
+    [Fact]
+    public void LogDensity_OfABetaShapeNearOne_KeepsDigitsNearZero()
+    {
+        // The logarithm of the value is -690. It almost cancels.
+        AssertRelative(1.0979233464729209328, new BetaDistribution(1.000001, 3).LogDensity(1e-300), 4e-15);
+        AssertRelative(1.0986122886661096914, new BetaDistribution(1, 3).LogDensity(1e-12), 4e-15);
+    }
+
     [Theory]
     [InlineData(0.0)]
     [InlineData(-1.0)]

@@ -120,6 +120,7 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [tensor reductions](../numerics/benchmarks/Tensor-reductions-performance.md),
 [dense linear algebra](../numerics/benchmarks/Linear-algebra-performance.md),
 [matrix products and batched solves](../numerics/benchmarks/Dense-operations-performance.md),
+[sparse matrix products](../numerics/Sparse-matrices.md#choose-between-sparse-and-dense),
 [least squares and regression](../numerics/benchmarks/Least-squares-performance.md),
 [Learning pipelines and Gaussian processes](../learning/benchmarks/Learning-performance.md),
 [SVD, symmetric eigenproblems and minimum-norm solves](../numerics/benchmarks/Spectral-performance.md),

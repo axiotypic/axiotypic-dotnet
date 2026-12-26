@@ -220,6 +220,7 @@ words:
   - iinfo
   - ILGPU
   - indelvi
+  - indptr
   - inlines
   - inspectable
   - interp
@@ -473,7 +474,9 @@ words:
   - temme
   - tetrachoric
   - tibshirani
+  - toarray
   - tobytes
+  - tocsr
   - toeplitz
   - treebank
   - triang

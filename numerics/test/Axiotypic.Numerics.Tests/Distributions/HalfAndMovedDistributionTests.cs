@@ -6,6 +6,26 @@ namespace Axiotypic.Numerics.Distributions;
 /// <summary>Checks the half-normal, the half-t and the t distribution with a location and a scale.</summary>
 public sealed class HalfAndMovedDistributionTests
 {
+    [Fact]
+    public void HalfNormal_LogDensityNearTheEndOfTheRange_IsThatOfTheNormal()
+    {
+        foreach (var scale in new[] { 0.7, 1.1, 3.0, 7.0 })
+        {
+            var half = new HalfNormalDistribution(scale);
+            var normal = new NormalDistribution(0, scale);
+
+            // Half the square of this over the scale is just below the largest double. The logarithm of two is too small to
+            // change it.
+            var x = scale * 1.896150381621835e154;
+
+            for (var i = 0; i < 12; i++)
+            {
+                Assert.Equal(normal.LogDensity(x), half.LogDensity(x));
+                x = Math.BitIncrement(x);
+            }
+        }
+    }
+
     private static readonly double[] s_values = [1e-12, 0.03, 0.6, 0.7, 0.8, 1.0, 2.5, 9.0, 30.0];
 
     [Fact]

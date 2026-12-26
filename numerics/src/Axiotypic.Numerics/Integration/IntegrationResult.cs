@@ -9,13 +9,15 @@ public enum IntegrationStatus
     /// <summary>A default-initialized result.</summary>
     NotStarted,
 
-    /// <summary>The estimated absolute error met the requested tolerance.</summary>
+    /// <summary>The solver accepted the estimate, and its estimated absolute error met the tolerance.</summary>
     Converged,
 
-    /// <summary>Refinement would exceed the subinterval limit.</summary>
+    /// <summary>Refinement would exceed the subinterval limit. The estimated error can still be within the
+    /// tolerance.</summary>
     IntervalLimit,
 
-    /// <summary>The remaining budget cannot cover a complete quadrature step.</summary>
+    /// <summary>The remaining budget cannot cover a complete quadrature step. The estimated error can still be within
+    /// the tolerance.</summary>
     EvaluationLimit,
 
     /// <summary>The integrand or the quadrature produced a non-finite value.</summary>
@@ -34,7 +36,11 @@ public enum IntegrationStatus
 public readonly record struct IntegrationResult(
     double Value, double EstimatedAbsoluteError, int Evaluations, int Subintervals, IntegrationStatus Status)
 {
-    /// <summary>Whether the estimated error satisfied the requested tolerance.</summary>
+    /// <summary>Whether the solver accepted the estimate.</summary>
+    /// <remarks>
+    /// This can be false when the estimated error is within the tolerance. It happens if the two rules disagree on a
+    /// first estimate and a work limit leaves no room to split it.
+    /// </remarks>
     public bool Converged => Status == IntegrationStatus.Converged;
 }
 
