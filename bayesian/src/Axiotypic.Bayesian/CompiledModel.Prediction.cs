@@ -99,6 +99,8 @@ public sealed partial class CompiledModel
             throw new InvalidOperationException("Declare outcomes or observations before simulation, or outputs for prediction.");
         }
 
+        // Reject an incompatible fit before allocating a result for every row of every draw.
+        var inputs = update is null ? Bind(source, cancellationToken) : null;
         if (!seed.HasValue)
         {
             AllocateOutputs(Outputs, variables, 0, source.Chains, source.Draws);
@@ -127,7 +129,6 @@ public sealed partial class CompiledModel
         // Stream selection belongs to the declaration even if all its keys happen to be fitted.
         var drawNoise = seed.HasValue && _outcomes.Any(outcome => outcome.UseDrawStream);
         var innovations = new double[groupCount];
-        var inputs = update is null ? Bind(source, cancellationToken) : null;
         var bindings = update is null ? [] : BindUpdate(source, update, laws, !seed.HasValue);
         var position = new double[CoordinateCount];
         var workspace = new double[size];

@@ -37,6 +37,8 @@ public sealed class PredictionSourceTests
             model.AddLogDensity(-0.5 * (mu - 9) * (mu - 9));
         }
 
+        // This scalar declaration stores only a row count. Sizing its buffer before checking the fit would overflow.
+        model.Outcome("large", new Normal(mu, 1), int.MaxValue);
         var changed = model.Compile();
         Assert.Throws<ArgumentException>("source", () => model.PredictExpected(fit, token));
         Assert.Throws<ArgumentException>("source", () => changed.PredictExpectedWithNewGroups(kept, 42, token));
