@@ -74,7 +74,7 @@ package yet, but you can build it from source.
 
 | Directory | Family |
 | --- | --- |
-| `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md) (in development, no package yet) |
+| `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md) and [F# computation expressions for the models](bayesian/src/Axiotypic.Bayesian.FSharp/README.md) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |

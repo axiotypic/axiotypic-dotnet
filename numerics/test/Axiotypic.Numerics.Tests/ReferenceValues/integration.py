@@ -119,6 +119,22 @@ def breakpoint_integrals():
         yield dict(name=name, lower=a, upper=b, points=points, expected=expected, scipy=value, scipyError=error)
 
 
+def singular_integrals():
+    # Each integrand is infinite at a limit other than zero, where doubles are too coarse to subdivide far enough.
+    cases = [
+        ("shifted-root", lambda x: 1/math.sqrt(x-1), 1, 2, 2),
+        ("arcsine", lambda x: 1/math.sqrt(x*(1-x)), 0, 1, math.pi),
+        ("shifted-beta", lambda x: (x-5)**-0.4*(6-x)**-0.6, 5, 6, special.beta(0.6, 0.4)),
+        ("shifted-gamma", lambda x: math.exp(2-x)*(x-2)**-0.4, 2, math.inf, special.gamma(0.6)),
+        ("shifted-tail", lambda x: 1/((x-2)**0.6*(x-1)), 2, math.inf, special.beta(0.4, 0.6)),
+    ]
+    for name, f, a, b, expected in cases:
+        value, error = integrate.quad(f, a, b, epsabs=1e-10, epsrel=1e-10, limit=250)
+        np.testing.assert_allclose(value, expected, atol=1e-10, rtol=1e-10)
+        yield dict(name=name, lower=a, upper=b if math.isfinite(b) else None,
+                   expected=expected, scipy=value, scipyError=error)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--print-rule", action="store_true", help="Derive the embedded 7/15 rule")
@@ -127,6 +143,7 @@ if __name__ == "__main__":
     else:
         result = dict(versions={name: version(name) for name in ("numpy", "scipy")},
                       samples=list(samples()), legendre=list(legendre()), integrals=list(integrals()),
-                      breakpointIntegrals=list(breakpoint_integrals()))
+                      breakpointIntegrals=list(breakpoint_integrals()),
+                      singularIntegrals=list(singular_integrals()))
         Path(__file__).with_suffix(".json").write_text(
             json.dumps(result, allow_nan=False, indent=2) + "\n", encoding="utf-8", newline="\n")

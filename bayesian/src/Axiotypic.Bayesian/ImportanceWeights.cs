@@ -46,6 +46,9 @@ public closed partial class ParameterDraws
     /// <summary>Begins a graph for new observations and optional new conditional parameters.</summary>
     public UpdateModel BeginUpdate() => new(this);
 
+    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
+    // Here the first argument decides. No value is both a function and a tensor.
+#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     /// <summary>Applies an incremental log likelihood or log importance ratio to each joint draw.</summary>
     /// <remarks>Supply only the increment. Negative infinity excludes a draw. NaN and positive infinity are invalid.</remarks>
     public UpdatedPosterior Reweight(Func<JointDraw, double> logRatio, bool smooth = true,
@@ -89,6 +92,7 @@ public closed partial class ParameterDraws
 
         return new UpdatedPosterior(this, Variables.ToArray(), Parameters, raw, Seed, smooth, cancellationToken);
     }
+#pragma warning restore RS0026
 
     // A finite log weight can recover even if its normalized weight rounded to zero.
     internal bool IsExcluded(int chain, int draw) => Importance?.Raw[chain * Draws + draw] == double.NegativeInfinity;
@@ -114,7 +118,7 @@ public closed partial class ParameterDraws
 /// <summary>Reweighted joint draws. Original sampler statistics stay on the original fit.</summary>
 public sealed partial class UpdatedPosterior : ParameterDraws
 {
-    internal UpdatedPosterior(ParameterDraws source, VariableDraws[] variables, IReadOnlyList<ParameterBlock> parameters,
+    internal UpdatedPosterior(ParameterDraws source, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
         double[] raw, ulong seed, bool smooth, CancellationToken token, object? updateId = null)
         : base(source.Seed, variables, parameters, new ImportanceWeights(raw, source, smooth, token), source)
     {

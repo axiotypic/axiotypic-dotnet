@@ -382,9 +382,9 @@ public sealed class GaussianProcessPrediction
         throw new InvalidOperationException("Request joint predictions to obtain a covariance."), [_mean.Length, _mean.Length]);
 
     /// <summary>Samples one correlated curve or observation vector from a joint prediction.</summary>
-    public double[] Sample(IRandomSource random)
+    public double[] Sample(IRandomSource rng)
     {
-        ArgumentNullException.ThrowIfNull(random);
+        ArgumentNullException.ThrowIfNull(rng);
         if (_covariance is null)
         {
             throw new InvalidOperationException("Request joint predictions to draw a correlated sample.");
@@ -424,7 +424,7 @@ public sealed class GaussianProcessPrediction
             }
 
             var root = Math.Sqrt(diagonal);
-            var innovation = NormalDistribution.Standard.Sample(random);
+            var innovation = NormalDistribution.Standard.Sample(rng);
             for (var i = 0; i < n; i++)
             {
                 column[i] = active[i] ? 0 : residual[i * n + pivot] / root;

@@ -1,7 +1,7 @@
 # A common API for statistical models
 
-**Implementation status.** Four projects are available from source. Modeling and
-Regression are packages. Bayesian and its F# companion have no package yet.
+**Implementation status.** Four projects are packages. Version 0.22.0 and earlier do not include Bayesian or its F#
+companion.
 
 - [Modeling](../numerics/src/Axiotypic.Modeling/README.md) provides the design builder, formulas over series
   and frames, Gaussian, binomial and Poisson responses, offsets and contrasts.
@@ -362,8 +362,8 @@ All of these projects are available from source.
 | `bayesian/src/Axiotypic.Bayesian.FSharp` | Bayesian, Modeling | F# computation expression and functions |
 
 Keep Regression and Bayesian independent. The common project has no reference to a fitted result, an expression
-graph or a sampler. The Bayesian project supplies the expression overloads of `Evaluate` and `PredictMean` as
-extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
+graph or a sampler. Bayesian supplies `LinearPredictor`, `InverseLink` and the expression overloads of `Evaluate` and
+`PredictMean` as extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
 [least-squares and multiple regression APIs](../numerics/Least-squares.md). Regression uses those
 results for Gaussian models and adds term metadata, contrast tests and schema-based predictions.
 
@@ -788,21 +788,22 @@ description. A saved coefficient vector alone cannot reconstruct the design.
 
 ### Which prediction do you need?
 
-The numeric and symbolic `PredictMean` methods both apply the inverse link. They share the same units, so you can check
-an expression against known coefficients before fitting. To inspect the linear predictor, record it directly with
-`Deterministic`. This also works for a model built without a regression formula.
+With symbolic coefficients, `spec.LinearPredictor(beta)` gives η and `spec.InverseLink(eta)` applies the inverse link.
+Use `spec.PredictMean(beta)` to do both in one call. The numeric and symbolic versions of `PredictMean` return the same
+units. In a binomial regression, η is the log odds and the inverse link gives the probability of success per trial.
 
 Suppose the probability of success at zero dose is known to be 0.3. Fix the baseline log odds at log(3/7) and estimate
 the change in log odds per unit of dose. The first two rows both have dose zero. They differ in their numbers of trials.
 
 | Quantity | Where to find it | 20 trials | 5 trials |
 | --- | --- | ---: | ---: |
-| Linear predictor η | `draws["eta"]` | −0.847298 | −0.847298 |
+| Linear predictor η | `draws["eta"]` | −0.8472978604 | −0.8472978604 |
 | Probability per trial p | `draws["p"]` | 0.3 | 0.3 |
 | Expected number of successes np | `expected` | 6 | 1.5 |
 | Replicated number of successes | `counts` | Integer from 0 to 20 | Integer from 0 to 5 |
 
 ```csharp
+using System;
 using Axiotypic.Bayesian;
 using Axiotypic.Modeling;
 
@@ -813,8 +814,8 @@ var offset = Offset.Fixed([baseline, baseline, baseline]);
 var spec = new RegressionSpec(design, response, Link.Logit, offset);
 var model = new Model();
 var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-model.Deterministic("eta", Functions.Dot(design, beta) + baseline);
-var p = model.Deterministic("p", spec.PredictMean(beta));
+var eta = model.Deterministic("eta", spec.LinearPredictor(beta));
+var p = model.Deterministic("p", spec.InverseLink(eta));
 model.Deterministic("change", Functions.Gather(p, [2]) - Functions.Gather(p, [0]));
 model.Observe("y", spec, beta);
 
@@ -837,8 +838,8 @@ let spec = RegressionSpec(design, response, Link.Logit, offset)
 let program =
     bayes {
         let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
-        let! _ = deterministic "eta" (Functions.Dot(design, beta) + baseline)
-        let! p = deterministic "p" (spec.PredictMean(beta))
+        let! eta = deterministic "eta" (spec.LinearPredictor(beta))
+        let! p = deterministic "p" (spec.InverseLink(eta))
         let at row = Functions.Gather(p, ReadOnlySpan<int>([| row |]))
         let! _ = deterministic "change" (at 2 - at 0)
         do! observe "y" spec beta
@@ -855,10 +856,14 @@ at dose one. To average over the **posterior**, fit the model and use
 The summary uses the draw weights. Pass the fit to `Simulate` to replicate counts from the posterior predictive
 distribution. To compare probabilities, apply the inverse link to each predictor before subtracting, as in `change`.
 
-`Functions.Dot` gives only Xβ. When recording η, add each group contribution, the `additionalPredictor` and the offset
-once. `PredictMean` includes these terms when supplied. For Gaussian data with the identity link, η is the mean. For
-Poisson data, exponentiating η includes the exposure when the offset is its logarithm. More generally, the distribution
-determines the response mean. For `LogNormal(μ, σ)` it is `exp(μ + σ²/2)`.
+Use `.Draws(0)` on each result for the first row. Recording η directly preserves finite log odds even when the probability
+rounds to zero or one.
+
+`LinearPredictor` and `PredictMean` take the same offsets, group effects and `additionalPredictor`. Each contribution
+enters η once. For new rows, supply fresh offsets and map fitted effects with `ForRows`. `InverseLink` only transforms
+the supplied expression. For Gaussian data with the identity link, η is the mean. For Poisson data, exp(η) includes
+the exposure when the offset is its logarithm. More generally, the distribution determines the response mean.
+For `LogNormal(μ, σ)` it is `exp(μ + σ²/2)`.
 
 ## Sequential updates
 
@@ -884,7 +889,8 @@ interpreting the comparison. See the [worked example and diagnostics](../bayesia
 The [implementation plan](statistical-modelling-plan.md) covers the remaining
 work and the migration of NetMC. Both inference packages are checked on the
 [same Gaussian model](statistical-modelling-plan.md#shared-gaussian-acceptance-test). Use the examples below for
-generalized models. Splines, sparse matrices and a formula parser need separate designs.
+generalized models. Splines, sparse matrices and a formula parser need separate designs. The design for
+[smoothing splines](smoothing-splines.md) covers one curve on its own, not a curve inside a model.
 
 ### Acceptance examples
 

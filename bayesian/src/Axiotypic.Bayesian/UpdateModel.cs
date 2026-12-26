@@ -179,7 +179,7 @@ public sealed partial class UpdateModel
 }
 
 internal sealed record UpdatePlan(int CoordinateCount, (VariableDraws Variable, int Offset)[] Inputs,
-    VariableDraws[] Retained, ParameterBlock[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
+    VariableDraws[] Retained, ModelParameter[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
     ObservedFactor[] Continuous, OutcomeSpec[] Outcomes, Expr? Target, object DensityId);
 
 public sealed partial class Model

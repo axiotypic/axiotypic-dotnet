@@ -282,8 +282,9 @@ let ``Trial counts scale expected successes while the probability stays fixed`` 
     let program =
         bayes {
             let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
-            let! _ = deterministic "eta" (Functions.Dot(design, beta) + baseline)
-            let! p = deterministic "p" (spec.PredictMean(beta))
+            let! eta = deterministic "eta" (spec.LinearPredictor(beta))
+            let! p = deterministic "p" (spec.InverseLink(eta))
+            let! _ = deterministic "direct" (spec.PredictMean(beta))
             let at row = Functions.Gather(p, ReadOnlySpan<int>([| row |]))
             let! _ = deterministic "change" (at 2 - at 0)
             do! observe "y" spec beta
@@ -291,18 +292,116 @@ let ``Trial counts scale expected successes while the probability stays fixed`` 
     let model = build program
     let draws = model.SamplePrior(16, 42UL)
     let expected = model.PredictExpected(draws)["y"]
-    let counts = model.Simulate(draws, 43UL)["y"]
+    let simulated = model.Simulate(draws, 43UL)["y"]
 
     for row in 0..1 do
         let trials = if row = 0 then 20. else 5.
-        Assert.All(draws["eta"].Draws(row), (fun x -> Assert.Equal(-0.8472978604, x, 1e-10)))
+        Assert.All(draws["eta"].Draws(row), (fun x -> Assert.Equal(-0.8472978603872037, x, 1e-12)))
         Assert.All(draws["p"].Draws(row), (fun p -> Assert.Equal(0.3, p, 1e-12)))
         Assert.All(expected.Draws(row), (fun x -> Assert.Equal(0.3 * trials, x, 1e-12)))
-        Assert.All(counts.Draws(row), (fun k -> Assert.True(k >= 0. && k <= trials && k = floor k)))
+        Assert.True((simulated.Draws(row) |> Array.distinct).Length > 1)
+        Assert.All(simulated.Draws(row), (fun k -> Assert.True(k >= 0. && k <= trials && k = floor k)))
 
-    for beta, change in Seq.zip (draws["beta"].Draws()) (draws["change"].Draws()) do
+    for d in 0 .. draws.Draws - 1 do
+        let draw = draws.GetDraw(0, d)
+        let beta = draw["beta"]
+        let numeric = spec.PredictMean(design.Schema.BindCoefficients(ReadOnlySpan<float>([| beta |])))
+        for i in 0..2 do
+            Assert.Equal(numeric[i], draw["p", i], 1e-12)
+            Assert.Equal(numeric[i], draw["direct", i], 1e-12)
         let odds = 3. / 7. * exp beta
-        Assert.Equal(odds / (1. + odds) - 0.3, change, 1e-12)
+        Assert.Equal(baseline + beta, draw["eta", 2], 1e-12)
+        Assert.Equal(odds / (1. + odds) - 0.3, draw["change"], 1e-12)
+
+[<Fact>]
+let ``A finite predictor survives rounding to zero or one`` () =
+    let design = DesignMatrixBuilder().Continuous<float>("dose", [| 0.; 0. |]).Build()
+    let spec = RegressionSpec(design, Response.Bernoulli([| 0; 1 |]), Link.Logit)
+    let model = Model()
+    let beta = model.Coefficients("beta", design.Schema, Normal(0., 1.))
+    let eta = spec.LinearPredictor(beta, additionalPredictor = Expr.Constant([| -1000.; 1000. |]))
+    model.Deterministic("eta", eta) |> ignore
+    model.Deterministic("p", spec.InverseLink(eta)) |> ignore
+    let draw = model.SamplePrior(1, 42UL).GetDraw(0, 0)
+    Assert.Equal(-1000., draw["eta", 0])
+    Assert.Equal(1000., draw["eta", 1])
+    Assert.Equal(0., draw["p", 0])
+    Assert.Equal(1., draw["p", 1])
+
+[<Fact>]
+let ``The identity and log links use the offsets of the requested rows`` () =
+    let design = DesignMatrixBuilder(2).Intercept().Build()
+    let rows = design.Schema.Transform(2)
+    let gaussian = RegressionSpec(design, Response.Gaussian([| 1.; 2. |]), Link.Identity, Offset.Fixed([| 1.; -2. |]))
+    let poisson = RegressionSpec(design, Response.Poisson([| 2; 4 |]), Link.Log, Offset.LogExposure([| 2.; 4. |]))
+    let exposure = Offset.LogExposure([| 3.; 5. |])
+    let model = Model()
+    let beta = model.Coefficients("beta", design.Schema, Normal(0., 0.25))
+    let mu = gaussian.LinearPredictor(beta)
+    Assert.Same(mu, gaussian.InverseLink(mu))
+    model.Deterministic("mu", mu) |> ignore
+    model.Deterministic("direct", gaussian.PredictMean(beta)) |> ignore
+    let eta = poisson.LinearPredictor(rows, beta, offset = exposure)
+    model.Deterministic("eta", eta) |> ignore
+    model.Deterministic("lambda", poisson.InverseLink(eta)) |> ignore
+    model.Deterministic("events", poisson.PredictMean(rows, beta, exposure)) |> ignore
+    let draws = model.SamplePrior(16, 42UL)
+
+    for d in 0 .. draws.Draws - 1 do
+        let draw = draws.GetDraw(0, d)
+        let b = draw["beta"]
+        let values = design.Schema.BindCoefficients(ReadOnlySpan<float>([| b |]))
+        let heights = gaussian.PredictMean(values)
+        let events = poisson.PredictMean(rows, values, exposure)
+        for i in 0..1 do
+            let time = if i = 0 then 3. else 5.
+            Assert.Equal(b + (if i = 0 then 1. else -2.), draw["mu", i], 1e-12)
+            Assert.Equal(heights[i], draw["mu", i], 1e-12)
+            Assert.Equal(heights[i], draw["direct", i], 1e-12)
+            Assert.Equal(b + log time, draw["eta", i], 1e-12)
+            Assert.Equal(time * exp b, draw["lambda", i], 1e-12)
+            Assert.Equal(events[i], draw["lambda", i], 1e-12)
+            Assert.Equal(events[i], draw["events", i], 1e-12)
+
+[<Fact>]
+let ``Group deviations follow the new row order before applying the inverse link`` () =
+    let groups = GroupIndex.Create(Series.Create([| "A"; "B" |], name = "site"), [| "A"; "B" |])
+    let design = DesignMatrixBuilder(2).Intercept().Build()
+    let offset = Offset.Fixed([| 0.2; -0.4 |])
+    let response = Response.Binomial([| 1; 3 |], [| 20; 5 |])
+    let spec = RegressionSpec(design, response, Link.Logit, offset).WithVarying(groups, design)
+    let model = Model()
+    let beta = model.Coefficients("beta", design.Schema, Normal(0., 1.))
+    let u = model.GroupEffects("site", spec.Varying[0], GaussianGroupPrior.Diagonal(HalfNormal(0.5)))
+    let delta = Expr.Constant([| 0.1; -0.25 |])
+    model.Deterministic("baseEta", spec.LinearPredictor(beta, [| u |])) |> ignore
+    model.Deterministic("eta", spec.LinearPredictor(beta, delta, [| u |])) |> ignore
+
+    let rows = design.Schema.Transform(2)
+    let mapped = u.ForRows(rows, groups.Map(ReadOnlySpan<string>([| "B"; "A" |])))
+    let fresh = Offset.Fixed([| 0.4; -0.8 |])
+    let next = spec.LinearPredictor(rows, beta, fresh, delta, [| mapped |])
+    model.Deterministic("next", spec.InverseLink(next)) |> ignore
+    model.Deterministic("direct", spec.PredictMean(rows, beta, fresh, delta, [| mapped |])) |> ignore
+    let draws = model.SamplePrior(16, 42UL)
+
+    for d in 0 .. draws.Draws - 1 do
+        let draw = draws.GetDraw(0, d)
+        let level i = draw["beta"] + draw["site.intercept.scale"] * draw["site.intercept.z", i]
+        let logistic x = 1. / (1. + exp -x)
+        Assert.Equal(level 0 + 0.2, draw["baseEta", 0], 1e-12)
+        Assert.Equal(level 0 + 0.2 + 0.1, draw["eta", 0], 1e-12)
+        Assert.Equal(level 1 - 0.4 - 0.25, draw["eta", 1], 1e-12)
+        Assert.Equal(logistic (level 1 + 0.4 + 0.1), draw["next", 0], 1e-12)
+        Assert.Equal(logistic (level 0 - 0.8 - 0.25), draw["next", 1], 1e-12)
+        for i in 0..1 do
+            Assert.Equal(draw["direct", i], draw["next", i], 1e-12)
+
+    Assert.Throws<ArgumentException>(
+        "varying",
+        (fun () -> spec.LinearPredictor(rows, beta, fresh, delta, [| u |]) |> ignore)
+    )
+    |> ignore
 
 [<Fact>]
 let ``A recorded probability takes group effects and your own deviations`` () =
