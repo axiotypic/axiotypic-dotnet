@@ -148,12 +148,14 @@ predictor is more than about 3e13 times its standard deviation. Unix times in se
 Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
 model again. With an intercept, the solver subtracts origins itself, so this error is rare. If two predictors nearly
 repeat each other, keep only one of them. A model with only an intercept has no second number, so if the response is
-far from zero, subtract an origin from it.
+far from zero, subtract an origin from it. If the model has an offset, the fit does this for its residuals where they
+need it, so `CompareNested` can accept the model as the smaller one.
 
 An offset can take digits too. The fit subtracts it from the response, and a `double` near 4.5e15 cannot hold a
 fraction that is left. If those digits could move the fitted values by more than 0.01 residual standard deviations, a
 model with an intercept puts them back after it subtracts an origin from the response. A model without an intercept
-uses them in the second number.
+adds what they contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in
+neither.
 
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
@@ -170,8 +172,7 @@ uses them in the second number.
   do not. It throws only if rounding could change its p-value by more than 1% of its size, and the p-value could be
   above 1e-10. In a fit that the other tests refuse, its statistic can be too small.
 - `PairsBootstrap` checks each interval on its own, even if the model has an intercept, because it adds up rounded
-  coefficients, one number for each. Without an intercept, a refit also loses the digits that an offset takes from a
-  very large response. It calculates the estimates of each refit again, with nearly all of the rounding
+  coefficients, one number for each. It calculates the estimates of each refit again, with nearly all of the rounding
   taken out. It throws if that changes the estimate, its standard error or a limit by more than 0.01 standard errors.
   A single coefficient has no terms that cancel, so it stays accurate for a much steeper trend.
 - A loaded fit gives the same result as the original, because the [saved

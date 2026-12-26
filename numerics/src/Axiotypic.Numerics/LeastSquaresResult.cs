@@ -15,6 +15,7 @@ public class LeastSquaresResult
         : this(solution.Estimates.Coefficients, solution.Fitted, solution.Residuals,
             solution.Estimates.Coefficients.Length, solution.ResidualNorm)
     {
+        IsComplete = solution.IsComplete;
     }
 
     internal LeastSquaresResult(double[] coefficients, double[] fitted, double[] residuals,
@@ -46,6 +47,9 @@ public class LeastSquaresResult
 
     /// <summary>Residual degrees of freedom, observation count minus rank.</summary>
     public int DegreesOfFreedom => ObservationCount - Rank;
+
+    // Whether the residuals hold what the caller removed from each response by rounding it.
+    internal bool IsComplete { get; init; }
 
     // The state behind the residual properties, for saving. ResidualNorm can round or leave the range of a double.
     internal Scaled ScaledResidualNorm => _norm;

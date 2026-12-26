@@ -174,7 +174,7 @@ public static class GeneralizedLinearModel
             // Let the regression solver center the predictors when there is an intercept.
             // A constant-only fit has no predictor matrix, so solve its explicit column of ones.
             result = intercept && spec.Design.ColumnCount == 1
-                ? LeastSquares.Solve(design, y)
+                ? LeastSquares.SolveMean(design, y, removed, restore)
                 : LeastSquares.CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, y, intercept)
                     .Fit<double>(y, correct, removed, restore);
         }

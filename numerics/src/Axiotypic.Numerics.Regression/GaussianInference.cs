@@ -31,7 +31,7 @@ public sealed partial class GaussianFit
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
 
     /// <summary>Whether the residuals have the digits that the response lost when the offsets were subtracted.</summary>
-    internal bool KeepsOffsets => Specification.Offset is not null && Solution is MultipleLinearRegressionResult { IsComplete: true };
+    internal bool KeepsOffsets => Specification.Offset is not null && Solution.IsComplete;
 
     /// <summary>Whether a response that is made from the fitted means could lose too many of their digits.</summary>
     /// <remarks>
@@ -513,9 +513,20 @@ public sealed partial class GaussianFit
         RequireTrainingData();
         RequireFTest();
         var omitted = CheckNested(reduced);
-        RequireDigits(reduced);
-        return Compare(reduced, omitted);
+        // Each fit decides by its own residuals whether it needs the digits that the offsets take. The statistic compares the
+        // residuals of both, so they need the same response.
+        var full = this;
+        if (full.KeepsOffsets != reduced.KeepsOffsets)
+        {
+            (full, reduced) = (full.KeepOffsets(), reduced.KeepOffsets());
+        }
+
+        full.RequireDigits(reduced);
+        return full.Compare(reduced, omitted);
     }
+
+    private GaussianFit KeepOffsets() => KeepsOffsets ? this
+        : (GaussianFit)GeneralizedLinearModel.FitCore(Specification, correct: true, restore: true).GetFitOrThrow();
 
     /// <summary>Makes the same comparison without a check for rounding.</summary>
     /// <remarks>
@@ -631,8 +642,11 @@ public sealed partial class GaussianFit
             throw new InvalidOperationException(LostGaussianDigits);
         }
 
-        // The movement of the nested fit has other units.
+        // The movement of the nested fit has other units. If it has only an intercept, its movement is the rounding of that. The
+        // residuals do not have this error if an origin was subtracted first, and the comparison needs only them.
         double Add(RegressionRounding own, RegressionRounding? nested) =>
-            nested is { } other ? own.Movement + other.Movement * reduced!.Sigma.Ratio(Sigma) : own.Movement;
+            nested is { } other && !(reduced!.State.Slopes is null && reduced.KeepsOffsets)
+                ? own.Movement + other.Movement * reduced.Sigma.Ratio(Sigma)
+                : own.Movement;
     }
 }

@@ -90,30 +90,99 @@ public sealed class OffsetDigitsTests
         Assert.Equal(488, test.Extreme);
     }
 
-    [Fact]
-    public void APairsBootstrapKeepsTheFractionsOrRefuses()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.375)]
+    [InlineData(1L << 48)]
+    [InlineData(Large)]
+    [InlineData(1L << 56)]
+    public void AConstantOffsetDoesNotChangeAComparisonWithAnIntercept(double offset)
     {
-        var expected = Resample(0, intercept: true);
-        var actual = Resample(Large, intercept: true);
+        // A double near 2⁵⁶ is a multiple of 16, so each response less the offset has the same double.
+        var fit = Fit(new RegressionSpec(new DesignMatrixBuilder().Intercept().Continuous("x", [0, 0, 1, 1]).Build(),
+            Response.Gaussian([0, 1, 2, 3]), Link.Identity, Offset.Fixed([offset, offset, offset, offset])));
+        var reduced = Fit(fit.Specification.Without(fit.Schema.Term("x")));
+        Assert.Equal(5, reduced.ResidualSumOfSquares, 1e-13);
+        Assert.Equal(8, fit.CompareNested(reduced).Statistic, 1e-12);
+        foreach (var scheme in Enum.GetValues<PermutationScheme>())
+        {
+            var test = RegressionPermutationTest.Compare(reduced, fit.Specification, 24, 3, scheme: scheme,
+                cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(8, test.Statistic, 1e-12);
+            Assert.Equal(8, test.Extreme);
+        }
+
+        var simulated = ParametricBootstrapTest.Compare(reduced, fit, 99, 3, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(8, simulated.Statistic, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(Large + 8)]
+    public void BothFitsOfAComparisonKeepTheSameDigits(double origin)
+    {
+        // The residuals of the smaller model are 13 times as long, so the lost digits matter only to the larger one.
+        double[] x = [0, 0, 1, 1];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("z", [0, 1, 1, 0]).Continuous("x", x).Build();
+        var fit = Fit(new RegressionSpec(design, Response.Gaussian([origin + 2, origin - 2, origin + 53, origin + 49]),
+            Link.Identity, Offset.Fixed(Array.ConvertAll(x, value => 0.25 * value))));
+        var reduced = Fit(fit.Specification.Without(design.Schema.Term("x")));
+        Assert.False(reduced.KeepsOffsets);
+        Assert.Equal(origin != 0, fit.KeepsOffsets);
+        Assert.Equal(160.97265625, fit.CompareNested(reduced).Statistic, 1e-10);
+        Assert.Equal(160.97265625, Math.Pow(fit.GetCoefficientTest(2).Statistic, 2), 1e-10);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APairsBootstrapKeepsTheFractionsOfAnOffset(bool intercept)
+    {
+        // Without an intercept, the rounding of the responses is nearly as large as the standard error.
+        var expected = Resample(0);
+        var actual = Resample(Large);
+        Assert.Equal(expected.Estimate, actual.Estimate, 1e-12);
         Assert.Equal(expected.Lower, actual.Lower, 1e-12);
         Assert.Equal(expected.Upper, actual.Upper, 1e-12);
         Assert.Equal(expected.StandardError, actual.StandardError, 1e-12);
 
-        // Without an intercept, the solver subtracts no origin, and each refit has one number for a coefficient.
-        Assert.Equal(expected.Lower, Resample(0, intercept: false).Lower, 1e-12);
-        Assert.Throws<InvalidOperationException>(() => Resample(Large, intercept: false));
-
-        static BootstrapResult Resample(double origin, bool intercept)
+        BootstrapResult Resample(double origin)
         {
-            var x = Enumerable.Range(0, 24).Select(i => (double)(i % 4)).ToArray();
+            var index = Enumerable.Range(0, 24).ToArray();
             var builder = new DesignMatrixBuilder();
-            var design = (intercept ? builder.Intercept() : builder.Continuous("one", Array.ConvertAll(x, _ => 1.0)))
-                .Continuous("x", x).Build();
-            var y = Enumerable.Range(0, 24).Select(i => origin + i * 7 % 5).ToArray();
-            var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity,
-                Offset.Fixed(Array.ConvertAll(x, value => 0.375 * value))));
+            var design = (intercept ? builder.Intercept() : builder.Continuous("one", Array.ConvertAll(index, _ => 1.0)))
+                .Continuous("x", Array.ConvertAll(index, i => i % 2.0)).Build();
+            var fit = Fit(new RegressionSpec(design,
+                Response.Gaussian(Array.ConvertAll(index, i => origin + 8 + i % 2 + (i < 4 ? 1 : 0))), Link.Identity,
+                Offset.Fixed(Array.ConvertAll(index, i => (i < 4 ? 0.375 : -0.125) - 0.25 * (i % 2)))));
             return PairsBootstrap.ConfidenceIntervals(fit, 199, 3, cancellationToken: TestContext.Current.CancellationToken).Intervals[1];
         }
+    }
+
+    [Fact]
+    public void AFitWithoutAnInterceptKeepsTheFractionsOfAnOffset()
+    {
+        // The response less the offset is on a line. A double can hold 2⁵⁰ - 0.375 but not 2⁵² - 0.375, and there the residuals
+        // are only the rounding of the coefficients.
+        double[] x = [0, 1, 2, 3, 0, 1, 2, 3];
+        var exact = FitLine(1L << 50);
+        Assert.Equal(5, exact.Coefficients[1], 1e-12);
+        Assert.Equal(0, exact.ResidualSumOfSquares);
+        var rounded = FitLine(Large);
+        Assert.Equal(5, rounded.Coefficients[1], 1e-12);
+        Assert.Throws<InvalidOperationException>(() => rounded.GetCoefficientTest(1));
+
+        // Two rows leave no residual degrees of freedom.
+        var saturated = Fit(new RegressionSpec(Ones([0, 1]), Response.Gaussian([Large, Large + 1]), Link.Identity,
+            Offset.Fixed([0.375, 0.125])));
+        Assert.Equal(1.25, saturated.Coefficients[1], 1e-12);
+
+        GaussianFit FitLine(double origin) => Fit(new RegressionSpec(Ones(x),
+            Response.Gaussian(Array.ConvertAll(x, value => origin + 5 * value)), Link.Identity,
+            Offset.Fixed(Array.ConvertAll(x, _ => 0.375))));
+
+        static DesignMatrix Ones(double[] x) =>
+            new DesignMatrixBuilder().Continuous("one", Array.ConvertAll(x, _ => 1.0)).Continuous("x", x).Build();
     }
 
     private static GaussianFit Fit(RegressionSpec spec) => GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();

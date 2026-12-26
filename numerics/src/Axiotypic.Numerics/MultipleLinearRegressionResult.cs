@@ -24,9 +24,8 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     private readonly RegressionRounding _rounding;
 
     internal MultipleLinearRegressionResult(LeastSquares.Solution fit, bool intercept,
-        double[] origins, int[] exponents, QrFactorization qr, ReadOnlySpan<Scaled> lengths, bool isComplete = true) : base(fit)
+        double[] origins, int[] exponents, QrFactorization qr, ReadOnlySpan<Scaled> lengths) : base(fit)
     {
-        IsComplete = isComplete;
         _predictor = new MultipleLinearRegressionPredictor(fit.Estimates, intercept, origins, exponents);
         _standardErrors = new double[Rank];
         _statistics = new double[Rank];
@@ -68,9 +67,6 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     // The state that predictions and ApplyCovarianceFactor read, for saving. The factor is empty for a saturated fit.
     // These are views of the arrays, which nothing changes after the constructor.
     internal MultipleLinearRegressionPredictor Predictor => _predictor;
-
-    // Whether the residuals hold what the caller removed from each response by rounding it.
-    internal bool IsComplete { get; }
 
     internal ReadOnlyMemory<double> CovarianceFactor => _factor;
 
