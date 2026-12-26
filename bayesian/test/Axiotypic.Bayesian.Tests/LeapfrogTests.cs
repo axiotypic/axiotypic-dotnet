@@ -129,7 +129,7 @@ public sealed class LeapfrogTests
     public void WarmupStepSizeSearchCanRestartAfterDomainFailure()
     {
         var model = new Model();
-        model.AddLogDensity(Functions.Log(model.Parameter("x")));
+        model.AddLogDensity(Functions.Log(model.FreeParameter("x")));
         var integrator = new LeapfrogIntegrator(model.Compile());
         var state = integrator.CreateState([1], [-2]);
         var before = state.Copy();

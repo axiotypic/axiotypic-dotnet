@@ -63,8 +63,8 @@ module ModelProgram =
     /// Register a binomial likelihood whose logit or probability is any expression.
     val observeBinomial: name: string -> likelihood: BinomialLikelihood -> counts: BinomialResponse -> Step<unit>
 
-    /// Population coefficients in schema order.
-    val coefficients: name: string -> schema: DesignSchema -> prior: Normal -> Step<CoefficientExpr>
+    /// One coefficient for each column of a design, with any continuous prior.
+    val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>
     /// A constant expression for an encoded design column.
     val designColumn: design: DesignMatrix -> column: DesignColumn -> Expr
     /// Gather fitted group effects into observation order.

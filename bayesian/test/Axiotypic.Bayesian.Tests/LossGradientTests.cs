@@ -28,7 +28,8 @@ public sealed class LossGradientTests
         }
         else
         {
-            model.Observe("y", design, beta, GaussianExample.Y, standardDeviation: 1);
+            model.Observe("y", new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity), beta,
+                standardDeviation: 1);
         }
 
         var graph = model.Compile();

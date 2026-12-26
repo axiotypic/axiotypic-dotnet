@@ -240,7 +240,7 @@ public sealed class PredictiveTests
         Assert.Throws<ArithmeticException>(() => model.Simulate(prior, 1, token));
         Assert.Throws<ArgumentOutOfRangeException>(() => model.SamplePrior(0, 1, token));
         var other = new Model();
-        var free = other.Parameter("x");
+        var free = other.FreeParameter("x");
         other.Observe("y", new Normal(free, 1), [1d]);
         Assert.Throws<ArgumentException>(() => other.Predict(prior, token));
         Assert.Throws<InvalidOperationException>(() => other.SamplePrior(2, 1, token));
