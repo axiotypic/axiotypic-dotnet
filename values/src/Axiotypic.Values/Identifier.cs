@@ -93,11 +93,6 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// </remarks>
     public static readonly Identifier Empty;
 
-    private Identifier(ReadOnlyMemory<AsciiChar> value)
-    {
-        _value = new(value);
-    }
-
     /// <summary>
     /// Gets the total number of ASCII characters in the identifier, including any prefix.
     /// </summary>
@@ -186,6 +181,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// through <see cref="MaxIdLength"/>.</exception>
     public static Identifier New(int length)
     {
+        Guard.IsBetweenOrEqualTo(length, MinIdLength, MaxIdLength);
         return New(length, ReadOnlySpan<byte>.Empty);
     }
 
@@ -213,7 +209,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
         Guard.IsBetweenOrEqualTo(idLength, MinIdLength, MaxIdLength);
 
         Span<byte> utf8 = stackalloc byte[MaxPrefixLength];
-        return New(idLength, EncodePrefix(prefix, utf8));
+        return Create(idLength, EncodePrefix(prefix, utf8), nameof(prefix));
     }
 
     private static ReadOnlySpan<byte> EncodePrefix(ReadOnlySpan<char> prefix, Span<byte> utf8)
@@ -239,33 +235,36 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     {
         Guard.IsBetweenOrEqualTo(idLength, MinIdLength, MaxIdLength);
 
-        var identifier = Allocate(utf8Prefix, idLength, out var id);
-
-        // Cryptographically random, with every character equally likely.
-        RandomNumberGenerator.GetItems(ValidIdBytes, ValuesMarshal.AsBytes(id));
-
-        return new(identifier);
+        return Create(idLength, utf8Prefix, nameof(utf8Prefix));
     }
 
-    // The span is the part of the identifier that follows the prefix and its delimiter.
-    private static Memory<AsciiChar> Allocate(ReadOnlySpan<byte> utf8Prefix, int idLength, out Span<AsciiChar> id)
+    // The length is checked by the public overload. Only the final AsciiString needs its own array.
+    private static Identifier Create(int idLength, ReadOnlySpan<byte> prefix, string prefixName, Guid? uuid = null)
     {
-        if (!utf8Prefix.IsEmpty && !IsValidPrefix(utf8Prefix))
+        Span<byte> buffer = stackalloc byte[MaxLength];
+        var start = 0;
+        if (!prefix.IsEmpty)
         {
-            ThrowHelper.ThrowArgumentException(nameof(utf8Prefix), $"Invalid {nameof(Identifier)} prefix.");
+            if (!prefix.TryCopyTo(buffer[..MaxPrefixLength]) || !IsValidPrefix(buffer[..prefix.Length]))
+            {
+                ThrowHelper.ThrowArgumentException(prefixName, $"Invalid {nameof(Identifier)} prefix.");
+            }
+
+            buffer[prefix.Length] = (byte)PrefixDelimiter;
+            start = prefix.Length + 1;
         }
 
-        var idStartIndex = utf8Prefix.IsEmpty ? 0 : utf8Prefix.Length + 1;
-        var identifier = new AsciiChar[idStartIndex + idLength];
-
-        if (idStartIndex > 0)
+        var id = buffer.Slice(start, idLength);
+        if (uuid is { } value)
         {
-            utf8Prefix.CopyTo(ValuesMarshal.AsBytes(identifier.AsSpan()));
-            identifier[idStartIndex - 1] = (AsciiChar)PrefixDelimiter;
+            WriteUuid(value, id);
+        }
+        else
+        {
+            RandomNumberGenerator.GetItems(ValidIdBytes, id);
         }
 
-        id = identifier.AsSpan(idStartIndex);
-        return identifier;
+        return new(AsciiString.Parse(buffer[..(start + idLength)], CultureInfo.InvariantCulture), skipValidation: true);
     }
 
     /// <summary>
@@ -302,7 +301,7 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     public static Identifier FromUuid(ReadOnlySpan<char> prefix, Guid value)
     {
         Span<byte> utf8 = stackalloc byte[MaxPrefixLength];
-        return FromUuid(EncodePrefix(prefix, utf8), value);
+        return Create(UuidIdLength, EncodePrefix(prefix, utf8), nameof(prefix), value);
     }
 
     /// <summary>
@@ -319,28 +318,28 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// <exception cref="ArgumentException">The prefix is not empty and is not valid.</exception>
     public static Identifier FromUuid(ReadOnlySpan<byte> utf8Prefix, Guid value)
     {
-        Debug.Assert(ValidIdBytes.Length == ValidIdByteCount);
+        return Create(UuidIdLength, utf8Prefix, nameof(utf8Prefix), value);
+    }
 
-        var identifier = Allocate(utf8Prefix, UuidIdLength, out var id);
+    private static void WriteUuid(Guid value, Span<byte> id)
+    {
+        Debug.Assert(ValidIdBytes.Length == ValidIdByteCount && id.Length == UuidIdLength);
 
         Span<byte> bytes = stackalloc byte[16];
         var written = value.TryWriteBytes(bytes, bigEndian: true, out _);
         Debug.Assert(written);
 
-        // Big-endian on both the encode and decode side keeps the encoding
-        // platform-independent.
+        // Use the byte order of the printed UUID on every platform.
         var remaining = BinaryPrimitives.ReadUInt128BigEndian(bytes);
 
         for (var i = UuidIdLength - 1; i >= 0; i--)
         {
-            id[i] = (AsciiChar)ValidIdBytes[(int)(remaining % (uint)ValidIdByteCount)];
+            id[i] = ValidIdBytes[(int)(remaining % (uint)ValidIdByteCount)];
             remaining /= (uint)ValidIdByteCount;
         }
 
         // 62^22 > 2^128, so 22 digits always suffice.
         Debug.Assert(remaining == 0);
-
-        return new(identifier);
     }
 
     /// <summary>
