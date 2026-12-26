@@ -83,6 +83,105 @@ public sealed class PosteriorUpdateTests
         Assert.InRange(Math.Abs(summary.StandardDeviation - refit["p"].Summary().StandardDeviation), 0, 0.005);
     }
 
+    [Theory]
+    [InlineData(49)]
+    [InlineData(10_000)]
+    public void AnEventContainingEveryEquallyWeightedDrawHasProbabilityOne(int count)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        // Even a perfect sum of 49 copies of the rounded 1/49 falls short of one.
+        var draws = model.SamplePrior(count, 13, token).Reweight(_ => 0, cancellationToken: token);
+
+        Assert.Equal(1, draws.Probability(_ => true));
+        Assert.Equal(1, draws["x"].Probability(_ => true));
+    }
+
+    [Fact]
+    public void WeightedEventsVisitEachPositiveWeightOnceInDrawOrder()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1), new Dimension("pair", 2));
+        var fit = model.Sample(new NutsOptions(17) { Chains = 2, Warmup = 20, Draws = 128 }, cancellationToken: token);
+        var draws = fit.Reweight(d => d.Draw % 2 == 0 ? 0 : double.NegativeInfinity,
+            smooth: false, cancellationToken: token);
+        var expected = fit["x"].Draws(1).Where((_, i) => i % 2 == 0).ToArray();
+        foreach (var hits in new[] { 0, 1, 7, 8, 9, 100, 128 })
+        {
+            var visited = new List<double>();
+            var probability = draws["x"].Probability(Match, 1);
+            Assert.Equal(expected, visited);
+            Assert.Equal(hits / 128.0, probability);
+            visited.Clear();
+            Assert.Equal(probability, draws.Probability(d => Match(d["x", 1])));
+            Assert.Equal(expected, visited);
+
+            bool Match(double value)
+            {
+                visited.Add(value);
+                return visited.Count <= hits;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(64)]
+    [InlineData(68)]
+    public void WeightedEventsKeepSmallMatchesAcrossTheFirstMiss(int miss)
+    {
+        // The eight small matches together add one step at 0.5. With 128 draws,
+        // the fourth match switches to masked addition.
+        var weights = new double[128];
+        var small = Math.ScaleB(1, -56);
+        Array.Fill(weights, small, 0, 5);
+        Array.Fill(weights, small, 64, 5);
+        weights[0] = 0.5;
+        weights[miss] = 1 - Math.BitIncrement(0.5);
+        var variable = new PosteriorVariable(2, 64, "x", 1, null, null, false);
+        variable.Store(miss / 64, miss % 64, [1], ParameterTransform.Identity);
+        var weighted = variable.WithEstimation(weights, RowOrder.Steps);
+
+        Assert.Equal(Math.BitIncrement(0.5), weighted.Probability(value => value == 0));
+    }
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(128)]
+    [InlineData(512)]
+    public void EventMassPreservesSmallWeightsAcrossTheSwitch(int draws)
+    {
+        // Each small match is an eighth of a step at 0.5. Together they contribute one step.
+        var mass = new EventMass(draws);
+        mass.Add(0.5, true);
+        for (var i = 0; i < 8; i++)
+        {
+            mass.Add(Math.ScaleB(1, -56), true);
+        }
+
+        mass.Add(1 - Math.BitIncrement(0.5), false);
+        Assert.Equal(Math.BitIncrement(0.5), mass.Probability);
+    }
+
+    [Fact]
+    public void SummaryAndQuantileKeepTheOriginalDrawWeights()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var draws = model.SamplePrior(32, 19, token).Reweight(d => d.Draw % 3 == 0 ? double.NegativeInfinity : d["x"],
+            smooth: false, cancellationToken: token);
+        var weights = draws.Weights();
+        var variable = draws["x"];
+        var first = variable.Summary();
+        var lower = variable.Quantile((1 - 0.9) / 2);
+        Assert.Equal(first.Lower, lower);
+        Assert.Equal(first, variable.Summary());
+        Assert.Equal(weights, draws.Weights());
+    }
+
     [Fact]
     public void TensorRatiosPreserveChainOrderAndAllowWeightsToRecoverAfterUnderflow()
     {

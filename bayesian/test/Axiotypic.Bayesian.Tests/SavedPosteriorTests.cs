@@ -410,6 +410,20 @@ public sealed class SavedPosteriorTests
     }
 
     [Fact]
+    public void LoadingDiagnosticsDoesNotCopyEveryColumn()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var options = new NutsOptions(7) { Chains = 1, Warmup = 5, Draws = 8192, MaxDepth = 1 };
+        var bytes = Save(model.Sample(options, cancellationToken: Token));
+
+        // Each draw takes 49 bytes in the file and 56 in the result. Allow space for the header and manifest,
+        // but not another 41 bytes per draw for a second copy of the diagnostic columns.
+        var allocated = AllocationCounter.Allocated(() => Load<Posterior>(bytes));
+        Assert.InRange(allocated, 0, 5L * bytes.Length / 2);
+    }
+
+    [Fact]
     public void AnEnergyForEachOriginalDrawIsRequired()
     {
         // The file has 20 original draws for each chain and 80 later ones.

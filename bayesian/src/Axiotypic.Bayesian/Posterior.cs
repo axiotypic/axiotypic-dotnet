@@ -150,8 +150,15 @@ public readonly record struct PosteriorDraw
     /// <summary>Gets the zero-based draw index within the chain.</summary>
     public int Draw { get; }
     /// <summary>Gets the selected scalar or vector element at this draw.</summary>
-    public double this[string name, int element] => _posterior[name].ChainValues(Chain)[Draw, element];
+    public double this[string name, int element] => _posterior[name].Row(Chain, Draw)[element];
     /// <summary>Gets a scalar value. For a vector supply an explicit element index.</summary>
-    public double this[string name] => _posterior[name].Length == 1 ? this[name, 0]
-        : throw new ArgumentException("Supply an element index for a vector variable.", nameof(name));
+    public double this[string name]
+    {
+        get
+        {
+            var row = _posterior[name].Row(Chain, Draw);
+            return row.Length == 1 ? row[0]
+                : throw new ArgumentException("Supply an element index for a vector variable.", nameof(name));
+        }
+    }
 }

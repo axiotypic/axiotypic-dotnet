@@ -77,6 +77,130 @@ public sealed class ModelComparisonTests
     }
 
     [Fact]
+    public void GroupingSingletonsOnlyChangesTheKeys()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 2, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density,
+            [1, 2, 3, 4, 5, 6], 3, null);
+        var grouped = rows.ByGroup([7, -1, 3]);
+        Assert.Equal([7, -1, 3], grouped.Units);
+        Assert.Same(rows.Values, grouped.Values);
+        Assert.Throws<ArgumentException>(() => grouped.ByGroup([1, 1, 1]));
+    }
+
+    [Fact]
+    public void PairsAndSingletonsKeepTheirKeysAndDrawOrder()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 2, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density,
+            [1, 2, 3, 4, -1, 10, 20, 30, 40, 50], 5, null);
+
+        var grouped = rows.ByGroup([-1, 9, 9, 4, -1]);
+        Assert.Equal([-1, 9, 4], grouped.Units);
+        Assert.Equal([0, 5, 4, 60, 50, 40], grouped.Values);
+    }
+
+    [Fact]
+    public void GroupingRetainsSmallLogDensitiesWhenOtherTermsCancel()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 2, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var small = Math.ScaleB(1, -48);
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density,
+            [512, 4, small, -512, -512, -1, -small, 512], 4, null);
+
+        var joint = rows.ByGroup([7, 3, 7, 7]).AsTensorSpan();
+        Assert.Equal(small, joint[0, 0, 0]);
+        Assert.Equal(-small, joint[0, 1, 0]);
+        Assert.Equal(4, joint[0, 0, 1]);
+        Assert.Equal(-1, joint[0, 1, 1]);
+    }
+
+    [Fact]
+    public void AFiniteGroupCanHaveAnOverflowingIntermediateInTwoSum()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 5, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        // Adding -1.5 units in the last place to MaxValue rounds up. Subtracting that addend then overflows.
+        var first = -Math.ScaleB(3, 970);
+        var values = Enumerable.Repeat(new[] { first, double.MaxValue, -double.MaxValue }, fit.Draws)
+            .SelectMany(row => row).ToArray();
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density, values, 3, null);
+        Assert.All(rows.ByGroup([0, 0, 0]).Values, value => Assert.Equal(first, value));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(1025)]
+    public void GroupingKeepsObservationOrderWhenReversingItWouldOverflow(int observations)
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 5, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var labels = new int[observations];
+        labels[1] = 7;
+        var values = new double[observations * fit.Draws];
+        for (var d = 0; d < fit.Draws; d++)
+        {
+            var offset = d * observations;
+            values[offset] = -double.MaxValue;
+            values[offset + 1] = d;
+            values[offset + 2] = values[offset + 3] = double.MaxValue;
+        }
+
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density, values, observations, null);
+        var grouped = rows.ByGroup(labels).AsTensorSpan();
+        for (var d = 0; d < fit.Draws; d++)
+        {
+            Assert.Equal(double.MaxValue, grouped[0, d, 0]);
+            Assert.Equal(d, grouped[0, d, 1]);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(256)]
+    [InlineData(257)]
+    public void GroupingPreservesSmallTermsAcrossDrawsAndChains(int groups)
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 3, Draws = 5, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var keys = Enumerable.Range(0, groups).ToArray();
+        var labels = keys.SelectMany(i => new[] { i, i }).Concat(keys).ToArray();
+        var values = new double[labels.Length * fit.Chains * fit.Draws];
+        for (var d = 0; d < fit.Chains * fit.Draws; d++)
+        {
+            var offset = d * labels.Length;
+            for (var i = 0; i < groups; i++)
+            {
+                values[offset + 2 * i] = 1e30;
+                values[offset + 2 * i + 1] = d * groups + i + 1;
+                values[offset + 2 * groups + i] = -1e30;
+            }
+        }
+
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density, values, labels.Length, null);
+        var grouped = rows.ByGroup(labels);
+        Assert.Equal(Enumerable.Range(1, groups * fit.Chains * fit.Draws).Select(i => (double)i), grouped.Values);
+    }
+
+    [Fact]
     public void PoissonUsesLogMeansAtUnderflowAndRetainsLogFactorials()
     {
         var token = TestContext.Current.CancellationToken;
@@ -93,7 +217,9 @@ public sealed class ModelComparisonTests
             var x = fit.GetDraw(0, d)["beta"];
             Assert.Equal(x - 1000, terms[0, d, 0]);
             var logRate = x + Math.Log(2);
-            Assert.Equal(4 * logRate - Math.Exp(logRate) - Math.Log(24), terms[0, d, 1], 12);
+            // The response sums log(2), log(3) and log(4). Computing log(24) rounds only once.
+            var expected = 4 * logRate - Math.Exp(logRate) - Math.Log(24);
+            Assert.Equal(expected, terms[0, d, 1], 8 * (Math.BitIncrement(expected) - expected));
         }
 
         Assert.True(double.IsFinite(ll.Loo(token).Elpd));

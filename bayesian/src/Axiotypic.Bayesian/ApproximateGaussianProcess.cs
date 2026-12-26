@@ -4,7 +4,6 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
@@ -54,7 +53,7 @@ public sealed class ApproximateGaussianProcess
     /// many distinct inputs for one array of basis functions.</exception>
     public Expr At(ReadOnlySpan<double> inputs)
     {
-        // Points that already have a value share it, so the graph evaluates each of them once.
+        // If every point already has a value, the graph can reuse the whole set.
         var rows = new int[inputs.Length];
         var known = !inputs.IsEmpty;
         for (var i = 0; known && i < rows.Length; i++)
@@ -89,25 +88,9 @@ internal sealed class CurvePoints
 
     internal CurvePoints(HilbertSpaceBasis basis, ReadOnlySpan<double> inputs)
     {
-        if (inputs.IsEmpty)
-        {
-            throw new ArgumentException("Supply one or more inputs.", nameof(inputs));
-        }
-
-        _rows = new int[inputs.Length];
-        var points = new List<double>();
-        for (var i = 0; i < inputs.Length; i++)
-        {
-            if (Index.TryAdd(inputs[i], points.Count))
-            {
-                points.Add(inputs[i]);
-            }
-
-            _rows[i] = Index[inputs[i]];
-        }
-
+        (Index, var points, _rows) = CurveInputs.Group(inputs);
         // One column per basis function, as Operation.Dot reads its matrix. The basis refuses an input outside the interval.
-        var count = points.Count;
+        var count = points.Length;
         if ((long)count * basis.Count > Array.MaxLength)
         {
             throw new ArgumentOutOfRangeException(nameof(inputs), count,
@@ -117,12 +100,11 @@ internal sealed class CurvePoints
         _functions = new double[count * basis.Count];
         _unique = count == _rows.Length ? [] : new double[count];
         // An axis of length one must have a stride of zero.
-        basis.Evaluate(points.ToArray(), new TensorSpan<double>(_functions, [count, basis.Count],
+        basis.Evaluate(points, new TensorSpan<double>(_functions, [count, basis.Count],
             [count == 1 ? 0 : 1, basis.Count == 1 ? 0 : count]));
     }
 
-    // Many different numbers can share a default hash code, and each lookup would then search them all.
-    internal Dictionary<double, int> Index { get; } = new(SeededEqualityComparer<double>.Instance);
+    internal Dictionary<double, int> Index { get; }
 
     internal int RowCount => _rows.Length;
 

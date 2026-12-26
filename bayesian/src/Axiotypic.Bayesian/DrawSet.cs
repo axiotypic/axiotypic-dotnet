@@ -52,6 +52,8 @@ public closed class DrawSet
     /// <summary>Gets a named variable using ordinal matching.</summary>
     public PosteriorVariable this[string name] => _lookup[name];
 
+    internal PosteriorVariable? FindVariable(string name) => _lookup.GetValueOrDefault(name);
+
     private protected PosteriorVariable[] Select(string[] names)
     {
         ArgumentNullException.ThrowIfNull(names);
@@ -77,27 +79,38 @@ public closed class DrawSet
     public double Probability(Func<PosteriorDraw, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        var count = 0.0;
-        for (var c = 0; c < Chains; c++)
+        var weights = Importance?.Normalized;
+        var chains = Chains;
+        var draws = Draws;
+        var mass = new EventMass(weights?.Length ?? 0);
+        long count = 0;
+        for (var c = 0; c < chains; c++)
         {
-            for (var d = 0; d < Draws; d++)
+            for (var d = 0; d < draws; d++)
             {
-                var weight = Importance?.Normalized[c * Draws + d] ?? 1;
-                if (weight > 0 && predicate(new PosteriorDraw(this, c, d)))
+                if (weights is null)
                 {
-                    count += weight;
+                    count += predicate(new PosteriorDraw(this, c, d)) ? 1 : 0;
+                }
+                else
+                {
+                    var weight = weights[c * draws + d];
+                    if (weight > 0)
+                    {
+                        mass.Add(weight, predicate(new PosteriorDraw(this, c, d)));
+                    }
                 }
             }
         }
 
-        return Importance is null ? count / ((double)Chains * Draws) : Math.Clamp(count, 0, 1);
+        return weights is null ? count / ((double)chains * draws) : mass.Probability;
     }
 
     /// <summary>Summarizes all elements with equal-tailed intervals and diagnostics for the current weights.</summary>
     public IReadOnlyList<ElementSummary> Summary(double level = 0.9)
     {
-        // Every element has the same number of draws, so all of them can share the normal scores of the ranks.
-        var knownScores = new double[checked(Chains * Draws)];
+        // Every element has the same draw order and count, so all can share the normal scores of the ranks.
+        var knownScores = Variables[0].CreateRankCache();
         return Variables.SelectMany(v => v.Summaries(level, knownScores)).ToArray();
     }
 

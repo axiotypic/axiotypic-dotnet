@@ -234,7 +234,8 @@ functions delegate to the core, which differentiates the joint transformation.
 ## Public surface
 
 Open the namespace `Axiotypic.Bayesian.FSharp` so a single `open` brings the functions into scope.
-See the [compiled signatures](../bayesian/src/Axiotypic.Bayesian.FSharp/Bayes.fsi).
+See the signatures for [model declarations](../bayesian/src/Axiotypic.Bayesian.FSharp/Bayes.fsi)
+and [curves](../bayesian/src/Axiotypic.Bayesian.FSharp/Curves.fsi).
 Generic group keys follow the constraints of
 `IReadOnlySeries<'Key>`. `Step<'T>` and `BayesBuilder` live in the companion. The remaining domain types
 are public .NET types shared with C#.
@@ -252,6 +253,7 @@ observeValues             : string -> RealDistribution -> float array -> Step<un
 observeNumeric            : string -> RealDistribution -> 'T array -> Step<unit>
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
 observeBinomial           : string -> BinomialLikelihood -> BinomialResponse -> Step<unit>
+approximateGaussianProcess: string -> float array -> HilbertSpaceBasis -> Expr -> Expr -> Step<ApproximateGaussianProcess>
 
 coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr
@@ -298,7 +300,7 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 - `observe` and `observeWithEffects` accept families fully specified by the response and link.
   Gaussian variants require an explicit standard deviation after the coefficients, followed by the
   additional predictor if present. Pass a positive constant or a symbolic scale. Reject a missing or
-  inapplicable scale. An additional predictor must have one value per observation.
+  inapplicable scale. An additional predictor can have one common value or one value per observation.
 - `designColumn` and `byRow` are ordinary graph expressions. They declare no variables. Components such as `varying` and
   `schoolEffects` are your own code.
 

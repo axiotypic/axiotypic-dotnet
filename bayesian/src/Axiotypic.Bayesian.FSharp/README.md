@@ -33,9 +33,9 @@ independent parameters with qualified names. Use `return!` to delegate to anothe
 component and `do!` to register a likelihood. A construction-time `if` can control an
 optional declaration. Symbolic expressions belong to one graph.
 
-`observeValues` copies the input array when the step is created. Inside a delayed
-`bayes` body this happens at build time. Copy mutable data before creating the program
-if subsequent builds should see the same values. Sampling is always explicit.
+`observeValues`, `observeNumeric` and `approximateGaussianProcess` copy their input arrays when the step
+is created. Inside a delayed `bayes` body this happens at build time. Copy mutable data before creating
+the program if subsequent builds should see the same values. Sampling is always explicit.
 
 `observeValues` takes any continuous distribution and an array of floats. Each value must be one that the distribution can
 give. For example, a `Beta` value is more than 0 and less than 1. See the
@@ -190,6 +190,8 @@ The core README says
 F# saves and loads draws with the same members as C#, and each language can read the files of the other:
 
 ```fsharp
+open System.IO
+
 let save (path: string) (draws: ParameterDraws) =
     use file = File.Create path
     draws.Save file
@@ -215,6 +217,8 @@ Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to
 with the reloaded draws. It must match the file:
 
 ```fsharp
+open System
+
 let predict (build: unit -> Model) (loaded: Posterior) =
     let model = build ()
     model.PredictGaussianProcess("y", loaded, ReadOnlySpan [| 0.25; 3. |], seed = Nullable 5UL)

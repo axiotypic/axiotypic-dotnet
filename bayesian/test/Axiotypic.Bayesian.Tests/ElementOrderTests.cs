@@ -206,6 +206,24 @@ public sealed class ElementOrderTests
     }
 
     [Fact]
+    public void TheLogOfALookupKeepsTheModelAndTheNamesOfTheNewRows()
+    {
+        var model = new Model();
+        var groups = Create(s_names, keys: true);
+        var x = model.Parameter("x", new Normal(0, 1), groups);
+        var reversed = new Dimension("site", s_reversed);
+        var probabilities = Functions.Gather(Functions.Logistic(x), [1, 2, 0]);
+        var rows = Functions.Gather(1 - probabilities, [1, 0, 2]);
+        var logged = Functions.Log(model.Deterministic("rows", rows, reversed));
+
+        Assert.Throws<ArgumentException>("value", () => new Model().Deterministic("other", logged));
+        Assert.Throws<ArgumentException>("effect", () => Functions.ByRow(groups.Groups!, logged));
+        Assert.Throws<ArgumentException>("prior",
+            () => model.Parameter("y", new Normal(logged, 1), new Dimension("site", s_names)));
+        model.Parameter("y", new Normal(logged, 1), reversed);
+    }
+
+    [Fact]
     public void ALogOfASumKeepsNamesOnlyWhereItPairsElements()
     {
         var reversed = new Dimension("site", s_reversed);

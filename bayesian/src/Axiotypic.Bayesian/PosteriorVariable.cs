@@ -172,6 +172,8 @@ public sealed partial class PosteriorVariable
         return new(_values[chain], [DrawsPerChain, Length]);
     }
 
+    internal ReadOnlySpan<double> Row(int chain, int draw) => _values[chain].AsSpan(draw * Length, Length);
+
     /// <summary>Copies every element to [chain, draw, element], including strided destinations.</summary>
     public void CopyDrawsTo(TensorSpan<double> destination)
     {
@@ -293,7 +295,7 @@ public sealed partial class PosteriorVariable
 
         var values = Draws(element);
         return _weights is null ? SpanPrimitives.Quantile<double>(values, probability)
-            : ImportanceWeights.Quantiles(values, _weights, probability, probability).Lower;
+            : ImportanceWeights.Quantiles(values, _weights.ToArray(), probability, probability).Lower;
     }
 
     /// <summary>Estimates the probability of an event for a single element.</summary>
@@ -301,28 +303,93 @@ public sealed partial class PosteriorVariable
     {
         ArgumentNullException.ThrowIfNull(predicate);
         CheckElement(element);
-        var count = 0.0;
-        for (var c = 0; c < Chains; c++)
+        if (_weights is not null)
         {
-            var chain = _values[c];
-            for (var i = element; i < chain.Length; i += Length)
+            return WeightedProbability(predicate, element, _weights);
+        }
+
+        long count = 0;
+        foreach (var chain in _values)
+        {
+            for (var d = 0; d < DrawsPerChain; d++)
             {
-                var weight = _weights?[c * DrawsPerChain + i / Length] ?? 1;
-                if (weight > 0 && predicate(chain[i]))
-                {
-                    count += weight;
-                }
+                count += predicate(chain[d * Length + element]) ? 1 : 0;
             }
         }
 
-        return _weights is null ? count / ((double)Chains * DrawsPerChain) : Math.Clamp(count, 0, 1);
+        return count / ((double)Chains * DrawsPerChain);
+    }
+
+    private double WeightedProbability(Func<double, bool> predicate, int element, ReadOnlySpan<double> weights)
+    {
+        var mass = new EventMass(weights.Length);
+        var offset = 0;
+        foreach (var chain in _values)
+        {
+            var rows = weights.Slice(offset, DrawsPerChain);
+            var d = 0;
+            if (!mass.HasMiss)
+            {
+                // An event covering the support needs no summation. On the first miss,
+                // sum the matching prefix without repeating any predicate calls.
+                for (; d < rows.Length; d++)
+                {
+                    if (rows[d] > 0 && !predicate(chain[d * Length + element]))
+                    {
+                        mass.StartAfterMiss(weights[..(offset + d)]);
+                        d++;
+                        break;
+                    }
+                }
+            }
+
+            // Only a match can end the sparse phase. Once it ends, mask the
+            // remaining contributions without checking the threshold again.
+            var index = element + d * Length;
+            if (mass.IsSparse)
+            {
+                while (d < rows.Length)
+                {
+                    var weight = rows[d++];
+                    var included = weight > 0 && predicate(chain[index]);
+                    index += Length;
+                    if (!included)
+                    {
+                        continue;
+                    }
+
+                    mass.AddMatch(weight);
+                    if (!mass.IsSparse)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            foreach (var weight in rows[d..])
+            {
+                if (weight > 0)
+                {
+                    mass.AddMasked(weight, predicate(chain[index]));
+                }
+
+                index += Length;
+            }
+
+            offset += rows.Length;
+        }
+
+        return mass.Probability;
     }
 
     /// <summary>Gets summaries in element order, with a central interval of the specified probability.</summary>
     public IReadOnlyList<ElementSummary> Summaries(double level = 0.9) =>
-        Summaries(level, new double[checked(Chains * DrawsPerChain)]).ToArray();
+        Summaries(level, CreateRankCache()).ToArray();
 
-    internal IEnumerable<ElementSummary> Summaries(double level, double[] knownScores) =>
+    internal double[]? CreateRankCache() => _weights is null && _order == RowOrder.Steps && DrawsPerChain >= 4
+        ? new double[checked(Chains * DrawsPerChain)] : null;
+
+    internal IEnumerable<ElementSummary> Summaries(double level, double[]? knownScores) =>
         Enumerable.Range(0, Length).Select(i => Summary(i, level, knownScores));
 
     /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
@@ -348,10 +415,13 @@ public sealed partial class PosteriorVariable
         var tail = (1 - level) / 2;
         if (_weights is not null)
         {
+            // Once ESS has consumed the residuals, reuse their space for the weights sorted with the draws.
+            var scratch = new double[values.Length];
             var size = _order != RowOrder.Steps ? double.NaN
-                : ChainDiagnostics.EffectiveSampleSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths));
+                : ChainDiagnostics.WeightedSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths), scratch);
             var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
-            var (lower, upper) = ImportanceWeights.Quantiles(values, _weights, tail, 1 - tail);
+            _weights.CopyTo(scratch, 0);
+            var (lower, upper) = ImportanceWeights.Quantiles(values, scratch, tail, 1 - tail);
             return new ElementSummary(Name, mean, deviation, lower, upper, size, double.NaN) { Element = label };
         }
 
@@ -366,7 +436,7 @@ public sealed partial class PosteriorVariable
             _ => ((RHat: double.NaN, EffectiveSampleSize: double.NaN), RankDiagnostics.Undefined),
         };
         var spread = values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values);
-        var average = ImportanceWeights.CorrectMean(SpanPrimitives.Mean<double>(values), spread, values, null, values.Length);
+        var average = CorrectedMean(values, spread);
         return new ElementSummary(Name, average, spread,
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
@@ -376,6 +446,23 @@ public sealed partial class PosteriorVariable
             BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,
         };
+    }
+
+    private static double CorrectedMean(ReadOnlySpan<double> values, double standardDeviation)
+    {
+        // Adding the average deviation from the rounded mean restores lost digits, unless the
+        // deviations are larger than the mean and their own rounding can add more error.
+        var mean = SpanPrimitives.Mean<double>(values);
+        if (!(Math.Abs(mean) >= standardDeviation))
+        {
+            return mean;
+        }
+
+        // A power of two keeps the sum in range. A single deviation can still overflow for opposite signs.
+        var unit = Math.ScaleB(1, -Math.Clamp(Math.ILogB(mean), -1000, 1000));
+        var sum = InterleavedSums.Deviations(values, mean, unit).Sum;
+        var corrected = mean + sum / values.Length / unit;
+        return double.IsFinite(corrected) ? corrected : mean;
     }
 
     private void CheckElement(int element)

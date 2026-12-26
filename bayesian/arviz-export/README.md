@@ -31,7 +31,10 @@ For prior draws, add `group="prior"` to the ArviZ call.
 `write_netcdf` turns off the mark for missing values that xarray adds to a file, because the draws have none. Open the
 file with `xarray.open_datatree("schools.nc")`.
 
-A netCDF file holds the group keys and element names, just as the saved draws do. Both can be names of people.
+The `training_data` attribute describes the saved file. It is `derived` if the file includes log likelihoods or
+kept variables marked as having a value per training row. The script checks this mark even though the tree leaves
+log likelihoods out. A mark of `none` does not mean the data are anonymous. Group keys and element names in the tree
+and netCDF file can be names of people.
 
 ## What the tree holds
 

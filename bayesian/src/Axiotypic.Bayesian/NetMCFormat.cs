@@ -7,7 +7,7 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>Reads format 1 of NetMC, one JSON object with every number as text.</summary>
+/// <summary>Reads format 1 of NetMC, one JSON object with nonfinite numbers written as strings.</summary>
 /// <remarks>
 /// The layout is that of SavedDraws.cs in NetMC, https://github.com/frankbuckley/netmc, at commit c73a1b9884f2. The file
 /// uses its British spelling.

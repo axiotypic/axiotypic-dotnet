@@ -53,7 +53,7 @@ public sealed partial class UpdateModel
         for (var j = 0; j < fresh.Length; j++)
         {
             var name = plan.Parameters[j].Name;
-            fresh[j] = updated.Variables.FirstOrDefault(v => v.Name == name)
+            fresh[j] = updated.FindVariable(name)
                 ?? throw new ArgumentException($"Keep '{name}' to initialize the moves.", nameof(updated));
         }
 

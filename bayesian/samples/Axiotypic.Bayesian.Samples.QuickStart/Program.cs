@@ -30,22 +30,17 @@ var prediction = PredictNewGroup(fit);
 Print([.. fit.Summary(), prediction["newRate"].Summary()]);
 Console.WriteLine($"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences");
 
-// Save the draws, so that another program can use them without fitting again.
-var path = Path.GetTempFileName();
-using (var file = File.Create(path))
+// Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
+var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose))
 {
     fit.Save(file);
-}
-
-using (var file = File.OpenRead(path))
-{
+    file.Position = 0;
     var loaded = ParameterDraws.Load<Posterior>(file);
     var same = loaded.Summary().SequenceEqual(fit.Summary())
         && PredictNewGroup(loaded).Summary().SequenceEqual(prediction.Summary());
     Console.WriteLine($"Same answers from the saved file: {same}");
 }
-
-File.Delete(path);
 
 // A new group has no data, so its deviation comes from the prior. Each draw pairs a new deviation with the average and
 // the spread of one draw from the fit. The result covers both what the fit does not know and how groups differ.

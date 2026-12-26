@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Bayesian;
 
 /// <summary>Reversible leapfrog steps for a separable Hamiltonian with constant diagonal inverse mass.</summary>
@@ -228,6 +230,14 @@ public sealed class LeapfrogState
     public double KineticEnergy { get; private set; }
     /// <summary>Gets kinetic energy minus log density.</summary>
     public double Hamiltonian { get; private set; }
+
+    // Retain the exact remainder at each endpoint. Subtracting only the rounded Hamiltonians loses
+    // small steps at a large offset. Subtracting the components first can instead lose a small endpoint.
+    internal (double Total, double Remainder) Energy => (Hamiltonian,
+        FloatingPointSummation<double>.RoundingError(KineticEnergy, -LogDensity, Hamiltonian));
+
+    internal double EnergyChange((double Total, double Remainder) start) =>
+        (Hamiltonian - start.Total) + (Energy.Remainder - start.Remainder);
 
     /// <summary>Copies the current state for an independent trajectory without reevaluating the target.</summary>
     public LeapfrogState Copy()

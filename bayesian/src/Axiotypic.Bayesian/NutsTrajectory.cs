@@ -141,10 +141,11 @@ public sealed class NutsTrajectory
     }
 
     // Scratch and counters belong to one transition. No state is shared between calls.
-    private sealed class Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start, CancellationToken cancellationToken)
+    private ref struct Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start, CancellationToken cancellationToken)
     {
         private readonly Stack<LeapfrogState> _available = new();
-        private readonly double _initialEnergy = start.Hamiltonian;
+        // The starting state itself can be recycled after a doubling.
+        private readonly (double Total, double Remainder) _initialEnergy = start.Energy;
         private int _steps;
         private double _acceptance;
         private double _increase;
@@ -245,7 +246,7 @@ public sealed class NutsTrajectory
             var size = forward ? settings.StepSize : -settings.StepSize;
             cancellationToken.ThrowIfCancellationRequested();
             var error = settings.Integrator.TryStep(next, size)
-                ? next.Hamiltonian - _initialEnergy : double.PositiveInfinity;
+                ? next.EnergyChange(_initialEnergy) : double.PositiveInfinity;
             if (!double.IsFinite(error))
             {
                 _increase = double.PositiveInfinity;
