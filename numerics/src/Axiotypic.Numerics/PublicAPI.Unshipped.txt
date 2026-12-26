@@ -292,6 +292,16 @@ Axiotypic.Numerics.Distributions.ContinuousDistribution.Sample(System.Span<doubl
 Axiotypic.Numerics.Distributions.ContinuousDistribution.Sample(int count, Axiotypic.Numerics.IRandomSource! rng) -> double[]!
 Axiotypic.Numerics.Distributions.ContinuousDistribution.UpperProbability(double x) -> double
 Axiotypic.Numerics.Distributions.ContinuousDistribution.UpperQuantile(double probability) -> double
+Axiotypic.Numerics.Distributions.DiscreteDistribution
+Axiotypic.Numerics.Distributions.DiscreteDistribution.CumulativeProbability(int k) -> double
+Axiotypic.Numerics.Distributions.DiscreteDistribution.LogProbability(int k) -> double
+Axiotypic.Numerics.Distributions.DiscreteDistribution.Probability(int k) -> double
+Axiotypic.Numerics.Distributions.DiscreteDistribution.Quantile(double probability) -> int
+Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(int count, Axiotypic.Numerics.IRandomSource! rng) -> int[]!
+Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(System.Numerics.Tensors.TensorSpan<int> destination, Axiotypic.Numerics.IRandomSource! rng) -> void
+Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(System.Span<int> destination, Axiotypic.Numerics.IRandomSource! rng) -> void
+Axiotypic.Numerics.Distributions.DiscreteDistribution.UpperProbability(int k) -> double
+Axiotypic.Numerics.Distributions.DiscreteDistribution.UpperQuantile(double probability) -> int
 Axiotypic.Numerics.Distributions.ExponentialDistribution
 Axiotypic.Numerics.Distributions.ExponentialDistribution.ExponentialDistribution(double rate) -> void
 Axiotypic.Numerics.Distributions.ExponentialDistribution.Rate.get -> double
@@ -323,6 +333,8 @@ Axiotypic.Numerics.Distributions.LogNormalDistribution.LogNormalDistribution(dou
 Axiotypic.Numerics.Distributions.LogNormalDistribution.LogStandardDeviation.get -> double
 Axiotypic.Numerics.Distributions.NormalDistribution
 Axiotypic.Numerics.Distributions.NormalDistribution.NormalDistribution(double mean, double standardDeviation) -> void
+Axiotypic.Numerics.Distributions.PoissonDistribution
+Axiotypic.Numerics.Distributions.PoissonDistribution.PoissonDistribution(double mean) -> void
 Axiotypic.Numerics.Distributions.StudentTDistribution
 Axiotypic.Numerics.Distributions.StudentTDistribution.DegreesOfFreedom.get -> double
 Axiotypic.Numerics.Distributions.StudentTDistribution.Location.get -> double
@@ -526,6 +538,9 @@ abstract Axiotypic.Numerics.Distributions.ContinuousDistribution.Maximum.get -> 
 abstract Axiotypic.Numerics.Distributions.ContinuousDistribution.Mean.get -> double
 abstract Axiotypic.Numerics.Distributions.ContinuousDistribution.Minimum.get -> double
 abstract Axiotypic.Numerics.Distributions.ContinuousDistribution.Variance.get -> double
+abstract Axiotypic.Numerics.Distributions.DiscreteDistribution.Mean.get -> double
+abstract Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(Axiotypic.Numerics.IRandomSource! rng) -> int
+abstract Axiotypic.Numerics.Distributions.DiscreteDistribution.Variance.get -> double
 override Axiotypic.Numerics.Distributions.BetaDistribution.Maximum.get -> double
 override Axiotypic.Numerics.Distributions.BetaDistribution.Mean.get -> double
 override Axiotypic.Numerics.Distributions.BetaDistribution.Minimum.get -> double
@@ -568,6 +583,9 @@ override Axiotypic.Numerics.Distributions.NormalDistribution.Mean.get -> double
 override Axiotypic.Numerics.Distributions.NormalDistribution.Minimum.get -> double
 override Axiotypic.Numerics.Distributions.NormalDistribution.StandardDeviation.get -> double
 override Axiotypic.Numerics.Distributions.NormalDistribution.Variance.get -> double
+override Axiotypic.Numerics.Distributions.PoissonDistribution.Mean.get -> double
+override Axiotypic.Numerics.Distributions.PoissonDistribution.Sample(Axiotypic.Numerics.IRandomSource! rng) -> int
+override Axiotypic.Numerics.Distributions.PoissonDistribution.Variance.get -> double
 override Axiotypic.Numerics.Distributions.StudentTDistribution.Maximum.get -> double
 override Axiotypic.Numerics.Distributions.StudentTDistribution.Mean.get -> double
 override Axiotypic.Numerics.Distributions.StudentTDistribution.Minimum.get -> double
@@ -739,6 +757,7 @@ static Axiotypic.Numerics.Statistics.TTestResult.operator ==(Axiotypic.Numerics.
 static Axiotypic.Numerics.SymmetricEigenDecomposition.ComputeEigenvalues<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.Triangle triangle) -> double[]!
 static Axiotypic.Numerics.SymmetricEigenDecomposition.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.Triangle triangle) -> Axiotypic.Numerics.SymmetricEigenDecomposition!
 virtual Axiotypic.Numerics.Distributions.ContinuousDistribution.StandardDeviation.get -> double
+virtual Axiotypic.Numerics.Distributions.DiscreteDistribution.StandardDeviation.get -> double
 ~override Axiotypic.Numerics.Statistics.BootstrapResult.Equals(object obj) -> bool
 ~override Axiotypic.Numerics.Statistics.BootstrapResult.ToString() -> string
 ~override Axiotypic.Numerics.Statistics.ChiSquaredTestResult.Equals(object obj) -> bool

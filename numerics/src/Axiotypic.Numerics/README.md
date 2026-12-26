@@ -740,10 +740,10 @@ calls. Bounded integers use rejection sampling, so the number of words consumed 
 four-word block by discarding any unused words, then skips n blocks. Both discard any saved
 32-bit half. Calling either method with zero still discards buffered values.
 
-Distribution sampling applies `Quantile` to uniform draws, redrawing zero to avoid the lower endpoint. Scalar, array and
-span calls consume the same sequence. NumPy's specialized distribution samplers can consume different draws. To compare
-in Python, apply SciPy's `ppf` to the same uniforms. Floating-point quantiles can differ slightly across platforms.
-`NextBinomial` uses a different method from NumPy, so its draws differ too.
+Sampling from a continuous distribution applies `Quantile` to uniform draws, redrawing zero to avoid the lower endpoint.
+Scalar, array and span calls consume the same sequence. NumPy's specialized distribution samplers can consume different
+draws. To compare in Python, apply SciPy's `ppf` to the same uniforms. Floating-point quantiles can differ slightly
+across platforms. `NextBinomial` uses a different method from NumPy, so its draws differ too.
 
 ## Bootstrap, jackknife and permutation tests
 
@@ -1065,6 +1065,59 @@ compared about 50,000 random cases with exact values. The shapes and degrees of 
 probability or density had a relative error above 1e-12. None was above 2e-13 for probabilities from 1e-8 and at least one
 degree of freedom or a shape of a half. The largest errors come from the product of the value and the rate, or its ratio
 to the scale. The rounding of either is like a change in the last digit of the value.
+
+### Counts
+
+`PoissonDistribution` describes a number of events in a fixed time, when they happen independently and at a constant
+average rate. Its mean can be any number from 0 to `int.MaxValue`. A count is an `int`.
+
+| Method | SciPy name | Result |
+| --- | --- | --- |
+| `Probability(k)` | `pmf` | The probability of exactly `k` |
+| `LogProbability(k)` | `logpmf` | The natural logarithm of that probability |
+| `CumulativeProbability(k)` | `cdf` | The probability of `k` or less |
+| `UpperProbability(k)` | `sf` | The probability of more than `k` |
+| `Quantile(p)` | `ppf` | The smallest count whose `CumulativeProbability` is at least `p` |
+| `UpperQuantile(p)` | `isf` | The smallest count whose `UpperProbability` is at most `p` |
+
+```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
+
+var calls = new PoissonDistribution(mean: 6); // Calls in an hour.
+var ten = calls.Probability(10);              // 0.041
+var moreThanTen = calls.UpperProbability(10); // 0.043
+var tenOrMore = calls.UpperProbability(9);    // 0.084
+var enough = calls.UpperQuantile(0.01);       // 12, so more than 12 calls come in at most 1% of hours.
+int[] hours = calls.Sample(1000, new Philox(seed: 42));
+```
+
+```fsharp
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
+
+let calls = PoissonDistribution(mean = 6.)  // Calls in an hour.
+let ten = calls.Probability 10              // 0.041
+let moreThanTen = calls.UpperProbability 10 // 0.043
+let tenOrMore = calls.UpperProbability 9    // 0.084
+let enough = calls.UpperQuantile 0.01       // 12, so more than 12 calls come in at most 1% of hours.
+let hours = calls.Sample(1000, Philox(seed = 42))
+```
+
+`UpperProbability(k)` leaves out `k` itself. The probability of at least `k` is `UpperProbability(k - 1)`.
+
+To compare how well distributions fit some counts, add up `LogProbability` for each, as with
+[log densities](#log-densities). It stays finite where the probability is too small for a `double`. It is minus infinity
+for a count that is not possible, such as one below zero.
+
+The quantile of 0 is 0, the smallest count. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)`
+throw `OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that
+limit has. A probability that is NaN or outside 0 to 1 throws `ArgumentOutOfRangeException`.
+
+`Sample` draws the same counts as `NextPoisson` from the same source. It does not apply `Quantile` to a uniform draw.
+
+Compared with exact values, the largest relative error found is 1.5e-14 for probabilities from 1e-8, and 9e-13 for
+those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
 
 ### Priors for correlation matrices
 
