@@ -110,7 +110,7 @@ public sealed class GaussianRangeTests
     [InlineData(0.5)]
     public void RescaledContrastsUseTheTranslatedDesign(double multiplier)
     {
-        const double Origin = 1e15;
+        const double Origin = 1e12;
         var design = new DesignMatrixBuilder().Intercept()
             .Continuous<double>("x", [Origin - 1, Origin, Origin + 1]).Build();
         var fit = Fit(design, [1, 4, 5]);

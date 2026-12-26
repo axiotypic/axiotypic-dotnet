@@ -35,6 +35,8 @@ Axiotypic.Numerics.Regression.MixedModelFit.Save(System.IO.Stream! destination, 
 Axiotypic.Numerics.Regression.MixedModelFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Regression.MixedModelMethod.AdaptiveQuadrature = 4 -> Axiotypic.Numerics.Regression.MixedModelMethod
 Axiotypic.Numerics.Regression.PairsBootstrap.Intervals.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.Statistics.BootstrapResult>!
+Axiotypic.Numerics.Regression.RankDeficient.AliasedColumn.get -> Axiotypic.Modeling.DesignColumn?
+Axiotypic.Numerics.Regression.RankDeficient.AliasedColumn.init -> void
 Axiotypic.Numerics.Regression.RegressionFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Numerics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Regression.RegressionFit.WithErrors(Axiotypic.Numerics.Regression.ErrorMethod! method) -> Axiotypic.Numerics.Regression.RobustInference!
