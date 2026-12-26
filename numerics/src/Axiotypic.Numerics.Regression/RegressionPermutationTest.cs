@@ -125,6 +125,7 @@ public sealed class RegressionPermutationTest
             }
 
             large.CheckNested(small);
+            var rows = new Lazy<IdenticalRows>(() => new IdenticalRows(reduced.Specification, full));
             // The permutations keep one number for each weight. The original order must tie with itself, so the observed fits do
             // the same.
             (small, large) = (small.IsCorrected ? Uncorrected(small.Specification) : small,
@@ -132,11 +133,9 @@ public sealed class RegressionPermutationTest
             if (PredictorOrigins.Subtract(small.Specification, large.Specification) is { } moved)
             {
                 (small, large) = (Uncorrected(moved.Small), Uncorrected(moved.Large));
-                full = large.Specification;
             }
 
             observed = GaussianStatistic(small.Solution, large.Solution);
-            var restrictions = large.Rank - small.Rank;
             var means = residuals || full.Offset is not null ? small.GetMeanRounding(large.Sigma) : 0;
             var movement = small.GetNestedMovement(small.Rounding, large.Sigma);
             if (!double.IsNaN(observed) && !(Math.Max(means, movement) <= StatisticTies.LargestPermutationError))
@@ -151,7 +150,6 @@ public sealed class RegressionPermutationTest
                 var response = RegressionFit.SubtractMeans(original, small.Coefficients);
                 (small, large) = (Uncorrected(small.Specification.WithResponse(response, offset: null)),
                     Uncorrected(large.Specification.WithResponse(response, offset: null)));
-                full = large.Specification;
                 observed = GaussianStatistic(small.Solution, large.Solution);
                 if (!double.IsNaN(observed) && small.HasOnlyRounding(original))
                 {
@@ -160,8 +158,7 @@ public sealed class RegressionPermutationTest
                 }
             }
 
-            var factor = Math.Max(small.Rounding.Factor, large.Rounding.Factor);
-            evaluate = new GaussianPermutations(small, full, residuals, observed, restrictions, factor).Evaluate;
+            evaluate = new GaussianPermutations(small, large, residuals, rows).Evaluate;
         }
 
         if (double.IsNaN(observed) || (reduced is CountFit && !double.IsFinite(observed)))
@@ -293,31 +290,41 @@ public sealed class RegressionPermutationTest
         private readonly GaussianResponse _original;
         private readonly Offset? _offset;
         private readonly bool _residuals;
+        private readonly Lazy<IdenticalRows> _rows;
         private readonly double _observed;
-        private readonly int _restrictions;
-        private readonly double _factor;
-        private readonly double _exact;
-        private readonly double _undefined;
+        private readonly double _scale;
+        private readonly double _length;
+        private readonly double _square;
+        private readonly double _error;
+        private readonly (double Lowest, double Highest)? _bounds;
         private readonly FixedDesign _reduced;
         private readonly FixedDesign _full;
 
-        internal GaussianPermutations(GaussianFit small, RegressionSpec full, bool residuals, double observed, int restrictions,
-            double factor)
+        internal GaussianPermutations(GaussianFit small, GaussianFit large, bool residuals, Lazy<IdenticalRows> rows)
         {
+            var full = large.Specification;
             _small = small;
             _original = (GaussianResponse)full.Response;
             _offset = full.Offset;
             _residuals = residuals;
-            _observed = observed;
-            _restrictions = restrictions;
-            _factor = factor;
-            // A model can fit some orders exactly. Rounding then leaves residuals of up to about the factor times the length of the
-            // response of the order. The rounding of the means adds up to its own limit. The 10 is a margin.
-            _exact = 10 * (factor + StatisticTies.LargestPermutationError);
-            // If the smaller model does, F is 0/0. The response of each order has about the length of the observed residuals.
-            _undefined = small.Solution.LogResidualNorm + Math.Log(_exact);
+            _rows = rows;
             _reduced = new(small.Specification.Design);
             _full = new(full.Design);
+            _observed = GaussianStatistic(small.Solution, large.Solution);
+            _scale = Math.Sqrt((double)large.DegreesOfFreedom / (large.Rank - small.Rank));
+
+            // The unit of all lengths here is the length of the observed residuals of the smaller model. An order permutes these, so
+            // they have the same length in each order. The fit of an order moves by up to about the factor times that length, along
+            // the columns of the smaller model. That is at right angles to the residuals and to the tested term, so the squares
+            // add up. Rounding of the responses can go in any direction. Each 10 is a margin. In random designs of 4 to 6 rows,
+            // the bounds were first wrong at about 1.7 times the factor and at 0.1 times the rounding of the responses.
+            _length = small.LogResidualNorm;
+            var factor = Math.Max(small.GetDesignFactor(), large.GetDesignFactor());
+            _square = 10 * factor * (10 * factor);
+            var means = residuals || _offset is not null ? small.GetMeanRounding(small.Sigma) : 0;
+            _error = 10 * GaussianFit.UnitRoundoff +
+                (means + small.GetNestedMovement(small.Rounding, small.Sigma)) / Math.Sqrt(small.DegreesOfFreedom);
+            _bounds = GetBounds(small.Solution, large.Solution, _observed);
         }
 
         internal double Evaluate(int[] order)
@@ -348,39 +355,42 @@ public sealed class RegressionPermutationTest
             }
 
             var reduced = _reduced.Solve(_reduced.Shifts ? shifted : values);
-            if (reduced.LogResidualNorm <= _undefined)
-            {
-                return double.NaN;
-            }
-
-            var statistic = GaussianStatistic(reduced, _full.Solve(_full.Shifts ? shifted : values));
-            return IsDecided(statistic) ? statistic : double.NaN;
+            var larger = _full.Solve(_full.Shifts ? shifted : values);
+            var statistic = GaussianStatistic(reduced, larger);
+            return IsDecided(statistic, GetBounds(reduced, larger, statistic)) ? statistic
+                : _rows.Value.KeepsStatistic(order) ? _observed : double.NaN;
         }
 
-        // Whether rounding cannot change how a statistic compares with the observed one. A tie counts as decided.
-        private bool IsDecided(double statistic)
+        // Gets the lowest and the highest F that rounding could hide, or null if the smaller model could fit the order exactly, which
+        // makes F 0/0.
+        private (double Lowest, double Highest)? GetBounds(LeastSquaresResult small, LeastSquaresResult large, double statistic)
         {
-            var smaller = Math.Min(statistic, _observed);
-            if (statistic == _observed || !double.IsFinite(smaller))
+            var reduced = Math.Exp(small.LogResidualNorm - _length);
+            if (Shorten(reduced) == 0)
             {
-                return true;
+                return null;
             }
 
-            // In units of the residuals of the larger model, the length of the response of an order is about this.
-            var length = Math.Sqrt(Math.Max(1, smaller * _restrictions));
-            if (!(_exact * length < 1))
-            {
-                // The larger model could also fit the order exactly, which makes F infinite.
-                return false;
-            }
+            // The root of F is the length of the difference between the residuals over the length of those of the larger model.
+            var length = Math.Exp(large.LogResidualNorm - _length);
+            var difference = double.IsFinite(statistic) ? Math.Sqrt(statistic) / _scale * length : reduced;
+            var lowest = _scale * Shorten(difference) / (length + _error);
+            var highest = _scale * (difference + _error) / Shorten(length);
+            return (lowest * lowest, highest * highest);
+        }
 
-            // Rounding moves the fitted values by about the factor times that length. Nearly all of the movement is in the columns of
-            // the smaller model, at right angles to the tested term and the residuals, so the relative error of F grows with its
-            // square. The response of the order is rounded too, and that error can lie along the residuals.
-            var movement = _factor * length;
-            var error = 10 * (movement * movement + GaussianFit.UnitRoundoff * length);
-            var gap = Math.Abs(statistic - _observed) / Math.Max(1, smaller);
-            return gap <= StatisticTies.PermutationTolerance || gap > error;
+        // Gets the shortest length that rounding could turn into this one.
+        private double Shorten(double length) => Math.Max(0, Math.Sqrt(Math.Max(0, length * length - _square)) - _error);
+
+        // Whether rounding cannot change how a statistic compares with the observed one. The larger model fits both orders exactly if
+        // both are infinite.
+        private bool IsDecided(double statistic, (double Lowest, double Highest)? bounds)
+        {
+            return bounds is { } order && _bounds is { } observed && (statistic >= GetCutoff(_observed)
+                ? order.Lowest >= GetCutoff(observed.Highest) || double.IsPositiveInfinity(_observed)
+                : order.Highest < GetCutoff(observed.Lowest));
+
+            static double GetCutoff(double value) => StatisticTies.GetCutoff(value, StatisticTies.PermutationTolerance);
         }
     }
 

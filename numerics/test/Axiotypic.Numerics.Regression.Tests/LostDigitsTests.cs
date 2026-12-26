@@ -582,6 +582,73 @@ public sealed class LostDigitsTests
         Assert.Equal(2, test.Extreme + test.Failed);
     }
 
+    // The columns of the larger model, the responses, the blocks, and how many of the orders have at least the observed F in rational
+    // arithmetic in Python. The last column is tested.
+    public static TheoryData<double[][], double[], int[], int, int> OrdersThatNeedBounds => new()
+    {
+        // The other order has the same F, but the smaller model leaves only 1/17 of the length of the permuted residuals.
+        {
+            [[1750000000005, 1750000000001, 1750000000005, 1750000000005],
+                [1750000000001, 1750000000001, 1750000000000, 1750000000000], [0, 2, 1, 2]],
+            [3, 0, 1, 1], [0, 0, 1, 2], 2, 2
+        },
+        // F is smaller for the other order, by a part of 4e-9. Rounding of the residuals makes the two the same.
+        {
+            [[1750000002, 1750000005, 1750000005, 1750000005], [1750000000, 1750000002, 1750000003, 1750000003], [1, 0, 2, 1]],
+            [32771, 49155, 32768, 32771], [0, 1, 2, 0], 1, 2
+        },
+        // The columns nearly repeat each other, so rounding could decide nearly every F.
+        { [[1, 2, 3, 4], [1e14, 2e14 + 1, 3e14, 4e14]], [1, 2, 3, 2], [0, 0, 1, 2], 1, 2 },
+        // One order has an F of 0, but rounding along the columns of the smaller model makes it larger than the observed one.
+        {
+            [[1, 2, 0, 1], [1000000000, 2000000001, 1, 1000000001], [1, 2, 1, 1]],
+            [2, 32770, 49154, 49152], [0, 0, 0, 0], 20, 24
+        },
+        // Rounding makes the observed F smaller, by a part of 0.0014. Two other orders have an F between the exact one and that.
+        {
+            [[1750000003, 1750000002, 1750000004, 1750000002], [1750000002, 1750000003, 1750000001, 1750000001], [2, 0, 2, 0]],
+            [2000002, 0, 2000002, 2], [0, 0, 0, 0], 2, 24
+        },
+        // The larger model fits two orders exactly. It leaves no residuals in the original one, but rounding leaves some in the other.
+        { [[2, 3, 4, 0], [2000001, 3000001, 4000001, 0]], [2000004, 3000004, 4000004, 0], [0, 0, 0, 0], 2, 24 },
+    };
+
+    [Theory]
+    [MemberData(nameof(OrdersThatNeedBounds))]
+    public void ThePValueBoundsOfAPermutationTestHoldTheExactPValue(double[][] columns, double[] response, int[] blocks, int extreme,
+        int orders)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        var builder = new DesignMatrixBuilder();
+        for (var j = 0; j < columns.Length; j++)
+        {
+            builder.Continuous($"x{j}", columns[j]);
+        }
+
+        var design = builder.Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(response), Link.Identity);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term($"x{columns.Length - 1}"))).GetFitOrThrow();
+        var test = RegressionPermutationTest.Compare(small, spec, 24, 5, blocks, PermutationScheme.FreedmanLane,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(orders, test.Permutations);
+        Assert.InRange((double)extreme / orders, test.LowerBound, test.UpperBound);
+        // The original order always counts.
+        Assert.InRange(test.Extreme, 1, orders);
+        Assert.Equal(test.Statistic, test.Statistics[0]);
+    }
+
+    [Theory]
+    [InlineData(PermutationScheme.ExchangeableResponses)]
+    [InlineData(PermutationScheme.FreedmanLane)]
+    public void APermutationTestCountsAnExchangeOfIdenticalRowsAsATie(PermutationScheme scheme)
+    {
+        // F is so large that rounding could hide a difference between two orders. The last two rows have the same time, so an exchange
+        // of these cannot change F. In rational arithmetic in Python, no other order has at least the observed F.
+        var design = new DesignMatrixBuilder().Intercept().Continuous("time", [0, 1, 2, 3, 3]).Build();
+        var test = CompareOrders(design, "time", [1, 1000000, 2000002, 3000001, 3000003], scheme);
+        Assert.Equal((2, 0), (test.Extreme, test.Failed));
+    }
+
     [Fact]
     public void APermutationTestRefusesAnExactFitWithRoundedResiduals()
     {
@@ -648,6 +715,29 @@ public sealed class LostDigitsTests
         var design = new DesignMatrixBuilder().Continuous("ones", [1, 1, 1, 1]).Continuous("t", [1, 2, 3, 4])
             .Continuous("x", [0, 0, 0, 1]).Build();
         HasUndefinedOrders(design, Array.ConvertAll(rest, value => level + value), 0.2, 20, 2);
+    }
+
+    [Fact]
+    public void AnUndefinedPermutationDoesNotCountIfTheObservedStatisticIsZero()
+    {
+        // The counts come from rational arithmetic in Python.
+        var design = new DesignMatrixBuilder().Continuous("ones", [1, 1, 1, 1]).Continuous("t", [2000, 2003, 2003, 2000])
+            .Continuous("x", [0, 0, 1, 1]).Build();
+        HasUndefinedOrders(design, [2, 1, 2, 1], 0, 16, 8);
+    }
+
+    [Fact]
+    public void APermutationTestAllowsForTheRoundingOfModerateMeans()
+    {
+        // The means are too small to be left out. Their rounding keeps the smaller model from an exact fit of the second order, for
+        // which F is 0/0 in rational arithmetic in Python.
+        var design = new DesignMatrixBuilder().Continuous("ones", [1, 1, 1, 1]).Continuous("t", [1, 4, 5, 4])
+            .Continuous("x", [2, 0, 1, 0]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([1, 3000, 4003, 3002]), Link.Identity);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var test = RegressionPermutationTest.Compare(small, spec, 2, 5, [0, 0, 2, 3], PermutationScheme.FreedmanLane,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal((1, 1), (test.Extreme, test.Failed));
     }
 
     [Theory]

@@ -171,11 +171,13 @@ subtract an origin from the response first.
 - `RegressionPermutationTest` solves again for each permutation and keeps one number for each coefficient. To keep the
   rounding small, it can [leave out the means](#resampling-tests-with-large-means) of the smaller model. If that model
   has a constant but no intercept, for example one column for each group, the test also measures columns such as Unix
-  times from their own origin. Neither changes F. A permutation counts as failed if rounding could decide whether its
-  statistic is at least the observed one, or could hide that a model fits it exactly. This is most likely if columns
-  nearly repeat each other. Without a constant, an example is two columns of Unix times in milliseconds that are only a
-  few milliseconds apart. The test throws if the residuals of the smaller model could be only rounding. An example is
-  decimal numbers on a straight line, which a computer rounds one by one.
+  times from their own origin. Neither changes F. The test then finds the lowest and the highest F that rounding could
+  hide. A permutation counts as failed if these do not show whether its F is at least the observed one, or if F could be
+  0/0. This is most likely if columns nearly repeat each other. Without a constant, an example is two columns of Unix
+  times in milliseconds that are only a few milliseconds apart. A tie can also be undecided if F is very large, such
+  as 1e9. A permutation that only exchanges responses between rows with the same predictors is always a tie. The test
+  throws if the residuals of the smaller model could be only rounding. An example is decimal numbers on a straight
+  line, which a computer rounds one by one.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
   and the same noise, so rounding changes their statistics as little as the observed one. It also has a limit of its own
   for [large means](#resampling-tests-with-large-means).

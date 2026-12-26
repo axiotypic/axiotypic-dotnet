@@ -99,13 +99,29 @@ public sealed partial class GaussianFit
             return new(movement, 0);
         }
 
+        return MeasureColumns(slopes) is { } lengths ? Measure(slopes, lengths)
+            : new(double.PositiveInfinity, double.PositiveInfinity);
+    }
+
+    /// <summary>Gets the factor of <see cref="Rounding"/> from the design alone.</summary>
+    /// <remarks>An exact fit has no rounding, but fits of the same design to other responses can have it.</remarks>
+    internal double GetDesignFactor()
+    {
+        return State.Slopes is not { } slopes ? UnitRoundoff
+            : MeasureColumns(slopes) is { } lengths ? RegressionRounding.GetFactorChange(lengths, slopes.Factor.Span)
+            : double.PositiveInfinity;
+    }
+
+    // Gets the length of each column of the design that the solver used, or null if the covariance factor is singular.
+    private Scaled[]? MeasureColumns(GaussianSlopes slopes)
+    {
         // The covariance factor is P R⁻¹ for the QR factorization A P = Q R of the design that the solver used. Its inverse is
         // R Pᵀ, whose columns have the lengths of those of A. A loaded fit has no rows, and this gives it the same result.
         var p = Rank;
         var factor = LuFactorization.Create(new ReadOnlyTensorSpan<double>(slopes.Factor.Span, [p, p]));
         if (factor.HasZeroPivot)
         {
-            return new(double.PositiveInfinity, double.PositiveInfinity);
+            return null;
         }
 
         var inverse = new double[checked(p * p)];
@@ -127,7 +143,7 @@ public sealed partial class GaussianFit
             lengths[j] = norm.Length;
         }
 
-        return Measure(slopes, lengths);
+        return lengths;
     }
 
     private RegressionRounding Measure(GaussianSlopes slopes, Scaled[] lengths) => RegressionRounding.Measure(
