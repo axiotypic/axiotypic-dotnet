@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Measurements;
+using Axiotypic.Testing;
 using Axiotypic.Values.Units;
 
 namespace Axiotypic.Observations.Tests;
@@ -73,6 +74,31 @@ public class ObservationTests
             () => Observation.RecordQuantity(Practice, Context, tooLong)).ParamName);
         Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(
             () => Observation.RecordStored(Practice, Context, 300m)).ParamName);
+    }
+
+    [Fact]
+    public void RecordingInTheStorageUnitNeedsOnlyTheObservationAndStillChecksBounds()
+    {
+        var input = new DecimalQuantity(1.50m, KnownUnits.Minute);
+        var stored = Observation.RecordQuantity(Practice, Context, input);
+        Assert.True(Observation.TryRecordQuantity(Practice, Context, input, out var attempted, out var issue));
+        Assert.Null(issue);
+        Assert.Equal(decimal.GetBits(input.Amount), decimal.GetBits(stored.Value));
+        Assert.Equal(decimal.GetBits(input.Amount), decimal.GetBits(attempted.Value));
+
+        long bytes = AllocationCounter.Allocated(() => Observation.RecordStored(Practice, Context, input.Amount));
+        Assert.Equal(bytes, AllocationCounter.Allocated(() => Observation.RecordQuantity(Practice, Context, input)));
+        Assert.Equal(bytes, AllocationCounter.Allocated(() =>
+        {
+            Observation.TryRecordQuantity(Practice, Context, input, out var row, out _);
+            return row!;
+        }));
+
+        var outside = new DecimalQuantity(241m, KnownUnits.Minute);
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => Observation.RecordQuantity(Practice, Context, outside));
+        Assert.False(Observation.TryRecordQuantity(Practice, Context, outside, out var failed, out issue));
+        Assert.Null(failed);
+        Assert.Equal("OutOfDomain", issue.Code);
     }
 
     [Fact]
