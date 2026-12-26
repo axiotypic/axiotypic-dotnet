@@ -407,13 +407,25 @@ public sealed class ProcessEndingTests
     public async Task The_time_to_look_at_processes_does_not_shorten_the_wait_for_one_that_is_blocked()
     {
         using var program = StartWithTwoChildren(out var blocked, out var other);
-        var progress = new SlowProgress { Delay = TimeSpan.FromMilliseconds(300), [blocked] = (StopProgress.Blocked, TimeSpan.FromMilliseconds(50)) };
+        var checks = 0;
 
-        var isInReach = LinuxProcessTree.Kill(program, progress.Get, limit: TimeSpan.FromSeconds(20));
+        var isInReach = LinuxProcessTree.Kill(program, Progress, limit: TimeSpan.FromSeconds(20));
 
         Assert.True(isInReach);
-        Assert.Contains(blocked, progress.AtRest);
+        Assert.Equal(3, checks);
         await TestProgram.AssertEndedAsync(program.Id, blocked, other);
+
+        StopProgress Progress(int id)
+        {
+            if (id != blocked || ++checks == 3)
+            {
+                return StopProgress.AtRest;
+            }
+
+            // One inspection lasts longer than the 200 ms allowed for waiting between inspections.
+            Thread.Sleep(300);
+            return StopProgress.Blocked;
+        }
     }
 
     [Fact]
@@ -626,9 +638,6 @@ public sealed class ProcessEndingTests
         private readonly Dictionary<int, (StopProgress Progress, TimeSpan Time)> _slow = [];
         private readonly Dictionary<int, Stopwatch> _asked = [];
 
-        /// <summary>How long each look at a process takes.</summary>
-        public TimeSpan Delay { get; init; }
-
         /// <summary>The processes that were at rest when the kill last looked at them.</summary>
         public HashSet<int> AtRest { get; } = [];
 
@@ -640,7 +649,6 @@ public sealed class ProcessEndingTests
 
         public StopProgress Get(int id)
         {
-            Thread.Sleep(Delay);
             _ = _asked.TryAdd(id, Stopwatch.StartNew());
             if (_slow.TryGetValue(id, out var slow) && (slow.Time == Timeout.InfiniteTimeSpan || _asked[id].Elapsed < slow.Time))
             {
