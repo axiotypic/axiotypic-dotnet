@@ -57,6 +57,18 @@ public sealed class NutsWarmupTests
     }
 
     [Fact]
+    public void TheStepSearchCanSeeAnEnergyChangeBelowThePrecisionOfTheHamiltonian()
+    {
+        // Starting at (0, 4) the energy increases by 2h^4. The search must halve the first step, even
+        // though the constant rounds both total energies at h = 1 to the same value.
+        var model = new Model();
+        var x = model.Parameter("x");
+        model.AddLogDensity(-0.5 * x * x - Math.ScaleB(1, 55));
+        var start = new LeapfrogIntegrator(model.Compile()).CreateState([0], [4]);
+        Assert.Equal(0.5, NutsWarmup.FindStepSize(start, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void AnUnboundedSearchFailsClearly()
     {
         var start = new LeapfrogIntegrator(new Flat()).CreateState([0], [1]);

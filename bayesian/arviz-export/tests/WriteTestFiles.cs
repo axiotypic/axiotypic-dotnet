@@ -41,6 +41,7 @@ var draws = new Dictionary<string, ParameterDraws>
     ["weighted"] = weighted,
     ["resampled"] = weighted.Resample(5),
     ["moved"] = batch.ResampleAndMove(weighted, 2, 0.2),
+    ["tuned"] = batch.ResampleAndMove(weighted, 2),
 };
 
 var expected = new JsonObject();

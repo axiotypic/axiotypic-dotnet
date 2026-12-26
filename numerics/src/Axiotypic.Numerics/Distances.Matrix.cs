@@ -213,8 +213,10 @@ public static partial class Distances
     /// <summary>
     /// Writes the strict upper triangle of a symmetric, zero-diagonal matrix to a non-overlapping destination.
     /// </summary>
-    /// <exception cref="NumericsArgumentException">The matrix is not square and symmetric with a zero diagonal, or the
-    /// destination is too short or overlaps it.</exception>
+    /// <remarks>Checks the entire matrix before writing the first distance.</remarks>
+    /// <exception cref="NumericsArgumentException">The matrix must be nonempty, square and symmetric with a zero
+    /// diagonal. The destination must have enough space and must not overlap the matrix.</exception>
+    /// <exception cref="OverflowException">There are more than 65,536 rows.</exception>
     public static void ToCondensed(in ReadOnlyTensorSpan<double> square, Span<double> destination)
     {
         MatrixLanes<double>.Validate(square);
@@ -227,7 +229,7 @@ public static partial class Distances
         var required = CondensedLength(n);
         ValidateLength(destination, required);
         GuardMatrix.EnsureNoOverlap(square, destination[..required]);
-        var index = 0;
+        var stored = Matrix.TryGetStorage(square, false, out var values, out var rowStep, out var columnStep);
         for (var i = 0; i < n; i++)
         {
             if (square[i, i] != 0)
@@ -237,14 +239,33 @@ public static partial class Distances
 
             for (var j = i + 1; j < n; j++)
             {
-                var value = square[i, j];
-                if (!value.Equals(square[j, i]))
+                var symmetric = stored
+                    ? values[i * rowStep + j * columnStep].Equals(values[j * rowStep + i * columnStep])
+                    : square[i, j].Equals(square[j, i]);
+                if (!symmetric)
                 {
                     throw new NumericsArgumentException("The matrix must be symmetric.", nameof(square));
                 }
-
-                destination[index++] = value;
             }
+        }
+
+        for (var i = 0; i < n - 1; i++)
+        {
+            var count = n - i - 1;
+            if (square.Strides[1] == 1)
+            {
+                square.GetSpan([i, i + 1], count).CopyTo(destination);
+            }
+            else
+            {
+                for (var j = 0; j < count; j++)
+                {
+                    var column = i + j + 1;
+                    destination[j] = stored ? values[i * rowStep + column * columnStep] : square[i, column];
+                }
+            }
+
+            destination = destination[count..];
         }
     }
 

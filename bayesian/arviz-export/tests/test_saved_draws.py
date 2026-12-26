@@ -21,7 +21,7 @@ from saved_draws import SavedDrawsError, read_draws, write_netcdf
 
 ACCEPTED = [name for name in EXPECTED if name != "weighted"]
 FITS = [name for name in EXPECTED if "sampler" in EXPECTED[name]]
-RESAMPLED = ["resampled", "moved"]
+RESAMPLED = ["resampled", "moved", "tuned"]
 
 pytestmark = pytest.mark.filterwarnings("ignore:The variable 'cost/benefit':UserWarning")
 
@@ -152,8 +152,33 @@ def test_a_dimension_cannot_replace_a_sample_dimension(path, name, sample):
 def test_training_rows_can_have_element_names(path):
     file = SavedFile("prior")
     file.content["dimensions"][1]["trainingRows"] = True
+    file.manifest["trainingData"] = "derived"
     posterior = read_draws(file.write(path))["prior"]
     assert posterior["site"].values.tolist() == file.content["dimensions"][1]["elementNames"]
+    assert posterior.attrs["training_data"] == "derived"
+
+
+@pytest.mark.parametrize(
+    ("name", "mark"), [("dimensions", "none"), ("scored", "none"), ("prior", "derived"), ("prior", "rows")]
+)
+def test_the_training_data_mark_must_match_the_saved_draws(path, name, mark):
+    file = SavedFile(name)
+    file.manifest["trainingData"] = mark
+    assert_refused(file.write(path), "InvalidValue")
+
+
+def test_a_parameter_that_was_not_kept_contributes_no_training_values(path):
+    file = SavedFile("prior")
+    file.content["dimensions"][1]["trainingRows"] = True
+    del file.content["variables"][2], file.arrays["values.2"], file.arrays["coordinates.2"]
+    assert read_draws(file.write(path))["prior"].attrs["training_data"] == "none"
+
+
+def test_a_parameter_that_was_not_kept_still_needs_a_distinct_name(path):
+    file = SavedFile("prior")
+    parameters = file.content["parameters"]
+    parameters.append(parameters[0])
+    assert_refused(file.write(path), "RepeatedKey")
 
 
 def test_a_name_that_a_tree_cannot_hold_is_replaced_with_a_warning(path):
@@ -636,6 +661,7 @@ def remove_energy(content):
         ("prior", set_field("variables", 0, "parameter", value=1), "InvalidValue"),
         ("prior", set_field("dimensions", 1, "length", value=3), "DimensionMismatch"),
         ("prior", set_field("dimensions", 1, "elementNames", value=["a", "a"]), "RepeatedKey"),
+        ("prior", set_field("dimensions", 1, "elementNames", value=["a", " "]), "InvalidText"),
         ("prior", set_field("dimensions", 1, "trainingRows", value=False), "InvalidValue"),
         ("hierarchical", set_field("dimensions", 2, "trainingRows", value=True), "InvalidValue"),
         ("hierarchical", set_field("dimensions", 2, "elementNames", value=["a", "b", "c", "d"]), "InvalidValue"),
@@ -645,6 +671,7 @@ def remove_energy(content):
         ("hierarchical", set_field("schemas", 1, "groups", 0, "name", value="class"), "DimensionMismatch"),
         ("prior", set_field("schemas", 0, "version", value=2), "UnknownVersion"),
         ("prior", set_field("schemas", 0, "columns", value=["one"]), "DimensionMismatch"),
+        ("prior", set_field("schemas", 0, "columns", 0, value=" "), "InvalidText"),
         ("prior", set_field("parameters", 0, "transform", value="exp"), "UnknownType"),
         ("prior", set_field("parameters", 0, "name", value="scale"), "RepeatedKey"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B"]), "DimensionMismatch"),
@@ -652,6 +679,8 @@ def remove_energy(content):
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", 1]), "InvalidValue"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "type", value="date"), "UnknownType"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "comparer", value="tr-TR"), "UnsupportedComparer"),
+        ("moved", set_field("separateChains", value=False), None),
+        ("moved", set_field("separateChains", value=0), "InvalidValue"),
         ("scored", set_field("sampler", "terminations", value=["turning"]), None),
         ("scored", set_field("sampler", "terminations", value=[]), "InvalidValue"),
         ("scored", set_field("sampler", "terminations", value=["turning", "turning"]), "RepeatedKey"),
@@ -799,7 +828,9 @@ def test_names_that_clash_do_not_take_long(path):
     with pytest.warns(UserWarning):
         tree = read_draws(path)
     assert time.process_time() - start < 30
-    assert len(tree["prior"].data_vars) == len(names)
+    prefix = "_" * 12
+    renamed = [prefix, *(f"{prefix}_{number}" for number in range(count + 2, 2 * count + 1))]
+    assert list(tree["prior"].data_vars) == renamed + names[count:]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot open a pipe by its number.")

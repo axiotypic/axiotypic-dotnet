@@ -1,10 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
-using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
@@ -116,51 +114,45 @@ public static partial class Matrix
         where T : struct, IFloatingPointIeee754<T>
     {
         var width = Math.Min(length, BlockLength);
-        var buffer = ArrayPool<T>.Shared.Rent(checked(order * (width + 1)));
-        try
+        using var scratch = new PooledBuffer<T>(checked(order * (width + 1)));
+        var buffer = scratch.Values;
+        var diagonal = buffer.Slice(order * width, order);
+        for (var start = 0; start < length;)
         {
-            var diagonal = buffer.AsSpan(order * width, order);
-            for (var start = 0; start < length;)
+            var end = start + Math.Min(width, length - start);
+            var block = Block(matrix, dimension, start, end - start);
+            for (var i = 0; i < order; i++)
             {
-                var end = start + Math.Min(width, length - start);
-                var block = Block(matrix, dimension, start, end - start);
-                for (var i = 0; i < order; i++)
-                {
-                    CopyVector(block, dimension, i, buffer.AsSpan(i * width, end - start));
-                }
+                CopyVector(block, dimension, i, buffer.Slice(i * width, end - start));
+            }
 
-                for (var first = 0; first < order; first += PanelWidth)
+            for (var first = 0; first < order; first += PanelWidth)
+            {
+                for (var i = first; i < order; i++)
                 {
-                    for (var i = first; i < order; i++)
+                    var left = buffer.Slice(i * width, end - start);
+                    var last = Math.Min(i, first + PanelWidth - 1);
+                    for (var j = first; j <= last; j++)
                     {
-                        var left = buffer.AsSpan(i * width, end - start);
-                        var last = Math.Min(i, first + PanelWidth - 1);
-                        for (var j = first; j <= last; j++)
+                        var sum = TensorPrimitives.Dot<T>(left, buffer.Slice(j * width, end - start));
+                        if (start > 0)
                         {
-                            var sum = TensorPrimitives.Dot<T>(left, buffer.AsSpan(j * width, end - start));
-                            if (start > 0)
-                            {
-                                sum += PartialSum(destination, diagonal, i, j, triangle);
-                            }
+                            sum += PartialSum(destination, diagonal, i, j, triangle);
+                        }
 
-                            if (end < length)
-                            {
-                                PartialSum(destination, diagonal, i, j, triangle) = sum;
-                            }
-                            else
-                            {
-                                StoreSymmetric(destination, i, j, alpha * sum, beta, triangle);
-                            }
+                        if (end < length)
+                        {
+                            PartialSum(destination, diagonal, i, j, triangle) = sum;
+                        }
+                        else
+                        {
+                            StoreSymmetric(destination, i, j, alpha * sum, beta, triangle);
                         }
                     }
                 }
-
-                start = end;
             }
-        }
-        finally
-        {
-            ArrayPool<T>.Shared.Return(buffer, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
+
+            start = end;
         }
     }
 

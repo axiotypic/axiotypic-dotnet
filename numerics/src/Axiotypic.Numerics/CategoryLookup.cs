@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>Maps nonmissing keys to stable zero-based positions in a chosen order.</summary>
@@ -88,7 +90,8 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
             }
         }
 
-        Keys = Array.AsReadOnly(snapshot);
+        // The snapshot belongs to the lookup. A read-only wrapper exposes it through ICollection.SyncRoot.
+        Keys = ImmutableCollectionsMarshal.AsImmutableArray(snapshot);
     }
 
     /// <summary>Gets the equality or sort order that decides which keys match.</summary>

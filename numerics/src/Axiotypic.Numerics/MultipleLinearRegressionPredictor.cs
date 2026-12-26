@@ -149,9 +149,7 @@ public sealed class MultipleLinearRegressionPredictor
             {
                 // Outside the training range, subtraction can lose the query or the origin.
                 // Recover the rounding error with FastTwoSum and weight it separately.
-                var error = Math.Abs(scaled) >= Math.Abs(predictorOrigin)
-                    ? (scaled - offset) - predictorOrigin
-                    : scaled - (offset + predictorOrigin);
+                var error = FloatingPointSummation<double>.RoundingError(scaled, -predictorOrigin, offset);
                 if (error != 0 && !TryAddProduct(ref corrections, ref correctionMagnitude, error, weight))
                 {
                     retry = true;

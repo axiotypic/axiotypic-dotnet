@@ -68,7 +68,7 @@ public closed partial class ParameterDraws
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var full = name + Model.CoefficientSuffix;
-        var variable = Variables.FirstOrDefault(v => v.Name == full)
+        var variable = FindVariable(full)
             ?? throw new ArgumentException($"The draws do not hold '{full}'. Give the name of an approximate curve, " +
                 "and keep its coefficients.", nameof(name));
         return variable.Dimension is { HoldsCoefficients: true } ? variable

@@ -40,21 +40,37 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
     public static LinuxProcess? Find(int id) => Read(id, $"/proc/{id}/stat");
 
     /// <summary>
-    /// Whether each thread of a process has stopped or ended. A process that gets the signal to stop while it starts another
-    /// one finishes that first.
+    /// How far a process has come since it got the signal to stop. One that gets it while it starts another process finishes
+    /// that first.
     /// </summary>
     /// <exception cref="IOException">This program has too many files open.</exception>
-    public static bool IsAtRest(int id)
+    public static StopProgress GetStopProgress(int id)
     {
+        var progress = StopProgress.AtRest;
         try
         {
-            return Directory.EnumerateDirectories($"/proc/{id}/task")
-                .All(thread => Read(id, $"{thread}/stat") is not { State: var state } || state is 'T' or 't' || HasEnded(state));
+            foreach (var thread in Directory.EnumerateDirectories($"/proc/{id}/task"))
+            {
+                if (Read(id, $"{thread}/stat") is not { State: var state } || state is 'T' or 't' || HasEnded(state))
+                {
+                    continue;
+                }
+
+                // The signal wakes a thread that sleeps in any other way.
+                if (state is not 'D')
+                {
+                    return StopProgress.Running;
+                }
+
+                progress = StopProgress.Blocked;
+            }
         }
         catch (Exception exception) when (IsOutOfSight(exception))
         {
-            return true;
+            return StopProgress.AtRest;
         }
+
+        return progress;
     }
 
     private static bool HasEnded(char state) => state is 'Z' or 'X' or 'x';

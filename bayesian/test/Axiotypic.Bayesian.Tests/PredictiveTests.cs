@@ -170,7 +170,10 @@ public sealed class PredictiveTests
             for (var d = 0; d < fit.Draws; d++)
             {
                 var rate = Math.Exp(fit.GetDraw(c, d)["beta"]);
-                Assert.Equal(rate * 4, expected["new"].ChainValues(c)[d, 0], 12);
+                // The model evaluates exp(beta + log(4)). Allow for rounding the logarithm, the sum
+                // and both exponentials, even when the answers straddle a decimal rounding boundary.
+                var mean = rate * 4;
+                Assert.Equal(mean, expected["new"].ChainValues(c)[d, 0], 8 * (Math.BitIncrement(mean) - mean));
                 Assert.Equal(rng.NextPoisson(rate), simulated["events"].ChainValues(c)[d, 0]);
                 Assert.Equal(rng.NextPoisson(rate * 2), simulated["events"].ChainValues(c)[d, 1]);
                 Assert.Equal(rng.NextPoisson(rate * 4), simulated["new"].ChainValues(c)[d, 0]);

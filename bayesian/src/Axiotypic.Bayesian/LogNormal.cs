@@ -8,7 +8,8 @@ namespace Axiotypic.Bayesian;
 /// <summary>Independent positive values whose logarithms are Gaussian.</summary>
 /// <remarks>
 /// With a log mean μ and a log standard deviation σ the median is exp(μ), the mean is exp(μ + σ² / 2) and the variance
-/// is (exp(σ²) − 1) exp(2 μ + σ²). As a prior, the unconstrained coordinate is the logarithm.
+/// is (exp(σ²) − 1) exp(2 μ + σ²). As a prior, the unconstrained coordinate is the logarithm. An observed value cannot be
+/// 0, because a logarithm is never minus infinity.
 /// </remarks>
 public sealed class LogNormal : RealDistribution
 {
@@ -36,12 +37,23 @@ public sealed class LogNormal : RealDistribution
         _logSd = logSd;
     }
 
+    internal override string Name => "LogNormal";
     internal override Support Support => Support.Positive;
-    internal override Expr Mean => Functions.Exp(_logMean + (0.5 * (_logSd * _logSd)));
+    internal override string Range => "more than 0";
+    internal override Expr Mean => Functions.Exp(_logMean + ((0.5 * _logSd) * _logSd));
     internal override string InputName => "scale";
 
     // The density of x has a factor 1 / x, and the change of variables d exp(u) / du = exp(u) cancels it.
     internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(_normal.LogTerms(coordinates));
+
+    internal override bool Contains(double value) => value > 0;
+
+    internal override Expr ObservedTerms(Expr observed)
+    {
+        // The density of x is that of its logarithm times 1 / x.
+        var logs = Expr.Constant(Array.ConvertAll(observed.Data!, Math.Log));
+        return _normal.LogTerms(logs) - logs;
+    }
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => _normal.Accepts(inputs);
 

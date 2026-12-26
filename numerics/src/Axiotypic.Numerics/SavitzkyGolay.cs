@@ -277,8 +277,8 @@ public sealed class SavitzkyGolay
         }
 
         destination = destination[..values.Length];
-        var inPlace = values.Overlaps(destination, out var offset);
-        if (inPlace && offset != 0)
+        var inPlace = values == destination;
+        if (!inPlace && values.Overlaps(destination))
         {
             throw new NumericsArgumentException("Supply separate storage or filter in place.", nameof(destination));
         }
@@ -503,7 +503,7 @@ public sealed class SavitzkyGolay
             var x = window[i];
             var y = sign * window[window.Length - 1 - i];
             var pair = x + y;
-            var error = Math.Abs(x) >= Math.Abs(y) ? (x - pair) + y : (y - pair) + x;
+            var error = FloatingPointSummation<double>.RoundingError(x, y, pair);
             var product = _weights[i] * pair;
             sum.Add(product);
             sum.Add(Math.FusedMultiplyAdd(_weights[i], pair, -product));

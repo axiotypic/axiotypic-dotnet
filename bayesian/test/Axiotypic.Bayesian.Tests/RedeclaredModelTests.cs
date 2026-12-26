@@ -25,6 +25,7 @@ public class RedeclaredModelTests
         AssertSamePredictions(() => Items());
         AssertSamePredictions(() => Curve());
         AssertSamePredictions(() => Process());
+        AssertSamePredictions(Amounts);
     }
 
     // Each kind of draws, from the first model and then from a second one that shares no objects with it.
@@ -90,6 +91,16 @@ public class RedeclaredModelTests
     }
 
     [Fact]
+    public void AFiniteTotalCannotHideAnInvalidStepAfterReload()
+    {
+        var loaded = Reload(Fit(Process()));
+        var changed = Process();
+        // A reciprocal maps the overflowing exponential back to zero, leaving the final sum unchanged.
+        changed.AddLogDensity(1 / Functions.Exp(1000));
+        AssertMismatch("log density", () => changed.PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token));
+    }
+
+    [Fact]
     public void ALatentCurveWithOtherPointsFails()
     {
         var loaded = Reload(Fit(Curve()));
@@ -97,7 +108,7 @@ public class RedeclaredModelTests
         AssertMismatch("curve 'curve'", () => Curve(kernel: GaussianProcessKernel.Matern52).Predict(loaded, Token));
         AssertMismatch("omit 'curve'", () => Curve().Predict(loaded.Keep("length", "curve.z"), Token));
 
-        // The first draw has no weight, so the check skips it.
+        // The first draw is permanently excluded, so the check skips it.
         var weighted = Reload(Fit(Curve()).Reweight(draw => draw is { Chain: 0, Draw: 0 } ? double.NegativeInfinity : 0,
             cancellationToken: Token));
         _ = Curve().Predict(weighted, Token);
@@ -124,6 +135,12 @@ public class RedeclaredModelTests
                     var loaded = Reload(fit);
                     _ = predict(declare(inputs), loaded);
                     AssertMismatch("in the file", () => predict(declare(moved), loaded));
+
+                    // An unseeded prediction still uses a draw whose weight rounded to zero.
+                    var weighted = Reload(fit.Reweight(draw => draw.Draw == 2 ? -2000 : 0, smooth: false, cancellationToken: Token));
+                    Assert.Equal(0, weighted.Weights()[2]);
+                    _ = predict(declare(inputs), weighted);
+                    AssertMismatch("in the file", () => predict(declare(moved), weighted));
                     return;
                 }
             }
@@ -485,6 +502,20 @@ public class RedeclaredModelTests
         var scale = model.Parameter("scale", new HalfNormal(1));
         model.Deterministic("double", 2 * item);
         model.Observe("y", new Normal(item, scale), new double[count]);
+        return model;
+    }
+
+    // Data and new rows from each continuous distribution whose values have limits.
+    private static Model Amounts()
+    {
+        var model = new Model();
+        var size = model.Parameter("size", new LogNormal(0, 0.5));
+        model.Observe("errors", new HalfNormal(size), [0, 0.4, 1.7]);
+        model.Observe("costs", new LogNormal(size, 1), [0.6, 5.2]);
+        model.Observe("shares", new Beta(size, 2), [0.1, 0.45, 0.8]);
+        model.Outcome("next error", new HalfNormal(size), 2);
+        model.Outcome("next cost", new LogNormal(size, 1), 2);
+        model.Outcome("next share", new Beta(size, 2), 2);
         return model;
     }
 

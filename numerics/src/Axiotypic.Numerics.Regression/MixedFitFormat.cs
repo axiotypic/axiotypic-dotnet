@@ -1,8 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
@@ -239,7 +240,7 @@ internal static class MixedFitFormat
         return new SmallSampleOutcome<T>(FitFormat.ReadWord(word, s_problems, item => item.Name).Problem);
     }
 
-    private static ReadOnlyCollection<FittedGroupEffects> ReadVarying(SavedFile file, SavedField field, ModelSchema schema)
+    private static ImmutableArray<FittedGroupEffects> ReadVarying(SavedFile file, SavedField field, ModelSchema schema)
     {
         if (field.Count() != schema.Varying.Count)
         {
@@ -248,7 +249,7 @@ internal static class MixedFitFormat
         }
 
         var position = 0;
-        return Array.AsReadOnly(field.Items(item =>
+        return ImmutableCollectionsMarshal.AsImmutableArray(field.Items(item =>
         {
             item.CheckObject("singular", "covariance", "modes");
             var block = schema.Varying[position++];

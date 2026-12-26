@@ -125,9 +125,15 @@ public static class NutsWarmup
 
     // Keep position, momentum and initial Hamiltonian fixed while bracketing acceptance 1/2.
     // A failed trial counts as rejection. Never use a failed proposal to initialize a trajectory.
-    internal static double FindStepSize(LeapfrogState start, CancellationToken cancellationToken)
+    internal static double FindStepSize(LeapfrogState start, CancellationToken cancellationToken) =>
+        TryFindStepSize(start, cancellationToken) ?? throw new InvalidOperationException(
+            "Cannot bracket an initial step size. Check the target or supply an initial step size.");
+
+    // Null if the step leaves the representable range first.
+    internal static double? TryFindStepSize(LeapfrogState start, CancellationToken cancellationToken)
     {
         var trial = start.Copy();
+        var initialEnergy = start.Energy;
         var step = 1.0;
         bool? increasing = null;
         while (true)
@@ -135,7 +141,7 @@ public static class NutsWarmup
             cancellationToken.ThrowIfCancellationRequested();
             start.CopyTo(trial);
             var error = start.Integrator.TryStep(trial, step)
-                ? trial.Hamiltonian - start.Hamiltonian : double.PositiveInfinity;
+                ? trial.EnergyChange(initialEnergy) : double.PositiveInfinity;
             var finite = double.IsFinite(error);
             var accepted = finite && error < Math.Log(2);
             if (increasing is null)
@@ -150,7 +156,7 @@ public static class NutsWarmup
             step = increasing.Value ? step * 2 : step / 2;
             if (!double.IsFinite(step) || 0.5 * step == 0)
             {
-                throw new InvalidOperationException("Cannot bracket an initial step size. Check the target or supply an initial step size.");
+                return null;
             }
         }
     }

@@ -102,6 +102,18 @@ public sealed class SamplerEnergyTests
         Assert.Equal(2, Diagnostics([0, double.Epsilon]).Ebfmi(0));
     }
 
+    [Fact]
+    public void ComputingTheFractionAllocatesNothing()
+    {
+        var sampler = Diagnostics(Enumerable.Range(0, 4096).Select(i => (double)i).ToArray());
+        var expected = sampler.Ebfmi(0);
+        var before = AllocationCounter.Start();
+        var actual = sampler.Ebfmi(0);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(expected, actual);
+        Assert.Equal(0, allocated);
+    }
+
     [Theory]
     [InlineData(4.5)]
     [InlineData(0.0, 0.0, 0.0)]

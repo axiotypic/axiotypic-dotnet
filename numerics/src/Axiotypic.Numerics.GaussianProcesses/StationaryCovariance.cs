@@ -55,7 +55,7 @@ public sealed class StationaryCovariance
     {
         CheckInput(x, nameof(x));
         CheckInput(y, nameof(y));
-        return Covariance(x, y);
+        return EvaluateFinite(x, y);
     }
 
     /// <summary>Fills a symmetric training covariance without observation noise or jitter.</summary>
@@ -71,7 +71,7 @@ public sealed class StationaryCovariance
         {
             for (var j = 0; j <= i; j++)
             {
-                destination[i, j] = destination[j, i] = Covariance(inputs[i], inputs[j]);
+                destination[i, j] = destination[j, i] = EvaluateFinite(inputs[i], inputs[j]);
             }
         }
     }
@@ -91,7 +91,7 @@ public sealed class StationaryCovariance
         {
             for (var j = 0; j < second.Length; j++)
             {
-                destination[i, j] = Covariance(first[i], second[j]);
+                destination[i, j] = EvaluateFinite(first[i], second[j]);
             }
         }
     }
@@ -117,7 +117,8 @@ public sealed class StationaryCovariance
         destination.Fill(Variance);
     }
 
-    private double Covariance(double x, double y)
+    // Both inputs must already have been checked for finiteness.
+    internal double EvaluateFinite(double x, double y)
     {
         var r = Math.Abs(LengthScaling.Difference(x, y, LengthScale));
         var exponent = Kernel switch
@@ -128,7 +129,9 @@ public sealed class StationaryCovariance
         };
         if (exponent <= 700)
         {
-            return Variance * Correlation(Kernel, x, y, LengthScale, out _);
+            var decay = Math.Exp(-exponent);
+            return Variance * (Kernel == GaussianProcessKernel.SquaredExponential
+                ? decay : MaternCorrelation(Kernel, exponent, decay));
         }
 
         // Even the largest variance rounds to zero here. This also keeps an infinite distance out of the product below.
@@ -202,14 +205,11 @@ public sealed class StationaryCovariance
 
         var t = (kernel == GaussianProcessKernel.Matern32 ? Math.Sqrt(3) : Math.Sqrt(5)) * r;
         decay = double.IsNaN(decay) ? Math.Exp(-t) : decay;
-        // For nearby inputs, rounding can take the Matérn 5/2 product just above 1. Limit both.
-        if (kernel == GaussianProcessKernel.Matern32)
-        {
-            derivative = t * t * decay;
-            return Math.Min(1, (1 + t) * decay);
-        }
-
-        derivative = t * t * (1 + t) * decay / 3;
-        return Math.Min(1, (1 + t + t * t / 3) * decay);
+        derivative = kernel == GaussianProcessKernel.Matern32 ? t * t * decay : t * t * (1 + t) * decay / 3;
+        return MaternCorrelation(kernel, t, decay);
     }
+
+    // For nearby inputs, rounding can take the Matérn 5/2 product just above 1. Limit both.
+    private static double MaternCorrelation(GaussianProcessKernel kernel, double t, double decay) =>
+        Math.Min(1, (kernel == GaussianProcessKernel.Matern32 ? 1 + t : 1 + t + t * t / 3) * decay);
 }

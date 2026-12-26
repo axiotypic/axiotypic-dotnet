@@ -29,7 +29,8 @@ public class ProcessResult
     /// Whether the program, or something that it had started, may still be running although the run had to stop it. It was
     /// running after <see cref="ProcessCommand.StopTimeout"/>, or the system refused to stop it. This is also
     /// <see langword="true"/> if nothing shows whether all of it has ended. That is so on Windows if the run could not use a
-    /// job, and on Linux if this program had too many files open to look.
+    /// job. It is also so on Linux if this program had too many files open to look, or if the machine was so busy that
+    /// something could not be stopped within 10 seconds and may have started another program.
     /// </summary>
     /// <remarks>
     /// On Linux and macOS, a run in the terminal does not see a program whose parent had already ended. Any other run sees one

@@ -199,7 +199,7 @@ public sealed partial class MixedModelFit
     {
         StudentTInference.ValidateLevel(level);
 
-        var critical = new StudentTDistribution(degrees).UpperQuantile((1 - level) / 2);
-        return (Math.FusedMultiplyAdd(-critical, error, estimate), Math.FusedMultiplyAdd(critical, error, estimate));
+        var critical = StudentTInference.GetCentralQuantile(new StudentTDistribution(degrees), level);
+        return StudentTInference.GetCentralInterval(estimate, error, critical);
     }
 }

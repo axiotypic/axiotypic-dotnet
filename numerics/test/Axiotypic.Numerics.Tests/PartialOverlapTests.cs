@@ -1,0 +1,64 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
+using CommunityToolkit.HighPerformance;
+
+namespace Axiotypic.Numerics;
+
+public sealed class PartialOverlapTests
+{
+    [Fact]
+    public void AByteOffsetIsNotAnInPlaceOperation()
+    {
+        double[] data = [1, 2, 3, 4];
+        var curve = Interpolation.Linear([1, 3], [2, 6]);
+        var filter = SavitzkyGolay.Create(3, 1);
+        Assert.Throws<NumericsArgumentException>("destination", () =>
+            curve.Evaluate(data.AsSpan(0, 3), ShiftByOneByte<double>(data)));
+        Assert.Throws<NumericsArgumentException>("destination", () =>
+            filter.Filter(data.AsSpan(0, 3), ShiftByOneByte<double>(data)));
+        Assert.Throws<NumericsArgumentException>("destination", () =>
+            MovingAverage.Simple(data, 2, ShiftByOneByte<double>(data)));
+        Assert.Equal([1.0, 2, 3, 4], data);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AdditionRejectsOverlappingBytesBeforeWriting(int stride)
+    {
+        NaInt<int>[] data = [1, 2, 3, 4];
+        Assert.Throws<NumericsArgumentException>("destination", () =>
+        {
+            var input = data.AsReadOnlyTensorSpan([2], [stride]);
+            var destination = new TensorSpan<NaInt<int>>(ShiftByOneByte<NaInt<int>>(data), [2], [stride]);
+            NaNumberPrimitives.Add(input, input, destination);
+        });
+        Assert.Equal([1, 2, 3, 4], data);
+    }
+
+    [Fact]
+    public void AddingToAStridedMatrixCannotOverwritePartOfTheLastRow()
+    {
+        int[] data = [1, 2, 3, 4, 5, 6];
+        Assert.Throws<ArgumentException>("destination", () =>
+        {
+            var shifted = ShiftByOneByte<int>(data);
+            var input = Span2D<int>.DangerousCreate(ref shifted[0], 2, 1, 1);
+            var destination = Span2D<int>.DangerousCreate(ref data[3], 2, 1, 1);
+            NumericMatrixPrimitives.Add(input, 1, destination);
+        });
+        Assert.Equal([1, 2, 3, 4, 5, 6], data);
+    }
+
+    private static Span<T> ShiftByOneByte<T>(Span<T> data) where T : unmanaged
+    {
+        // SAFETY: the cast keeps only complete elements inside the array. The tests use numeric types.
+        unsafe
+        {
+            return MemoryMarshal.Cast<byte, T>(MemoryMarshal.AsBytes(data)[1..]);
+        }
+    }
+}

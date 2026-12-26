@@ -75,6 +75,29 @@ let ``Summaries show group keys and element names`` () =
         )
 
 [<Fact>]
+let ``Moves tune themselves unless the caller fixes the step size`` () =
+    let model = Model()
+    model.Parameter("center", prior) |> ignore
+    let batch = model.SamplePrior(200, 61UL).BeginUpdate()
+    let effect = batch.Parameter("effect", Normal(batch.Retain "center", Expr.FromDouble 1.))
+    batch.Observe("y", Normal(effect, Expr.FromDouble 0.1), ReadOnlySpan<float>([| 1.5 |]))
+    let updated = batch.Update()
+
+    let moved = batch.ResampleAndMove(updated, moves = 2)
+    let tuning = nonNull (nonNull moved.MoveDiagnostics).Tuning
+    Assert.True tuning.Succeeded
+    Assert.Null tuning.Warning
+    let scale = Assert.Single tuning.Scales
+    Assert.Equal(("effect", 0), (scale.Parameter, scale.Element))
+    Assert.InRange(scale.Value, 0.05, 0.2)
+
+    let fixedStep = batch.ResampleAndMove(updated, moves = 2, stepSize = 0.05)
+    let diagnostics = nonNull fixedStep.MoveDiagnostics
+    Assert.Equal(0.05, diagnostics.StepSize)
+    Assert.Null diagnostics.Tuning
+    Assert.Contains("only one chain", nonNull fixedStep.RHatUnavailableReason)
+
+[<Fact>]
 let ``A failed graph does not poison a reusable component`` () =
     let declare = parameter "a" prior
     let repeated =
@@ -474,6 +497,44 @@ let ``A prior can be an argument, a piped value or a choice between two kinds`` 
         expected.Parameter("share", Beta(2., 8.), site) |> ignore
         let q = [| 0.4; -0.7; 1.1 |]
         Assert.Equal<float * float array>(evaluate expected q, evaluate (build (declare wide)) q)
+
+[<Fact>]
+let ``Any continuous distribution describes data, outcomes and scores in a fit and an update`` () =
+    let shares = [| 0.2; 0.35; 0.1; 0.6 |]
+    let program =
+        bayes {
+            let! size = parameter "size" (LogNormal(1., 0.5))
+            do! observeValues "shares" (Beta(size, Expr.FromDouble 4.)) shares
+            do! observeNumeric "costs" (LogNormal(size, Expr.FromDouble 1.)) [| 3; 12; 40 |]
+            do! observeValues "errors" (HalfNormal size) [| 0.; 1.5 |]
+        }
+    let actual = build program
+    let expected = Model()
+    let size = expected.Parameter("size", LogNormal(1., 0.5))
+    expected.Observe("shares", Beta(size, Expr.FromDouble 4.), ReadOnlySpan<float>(shares))
+    expected.Observe("costs", LogNormal(size, Expr.FromDouble 1.), ReadOnlySpan<int>([| 3; 12; 40 |]))
+    expected.Observe("errors", HalfNormal(size), ReadOnlySpan<float>([| 0.; 1.5 |]))
+    Assert.Equal<float * float array>(evaluate expected [| 0.4 |], evaluate actual [| 0.4 |])
+
+    let fit = actual.Sample(NutsOptions(11UL, Chains = 2, Warmup = 200, Draws = 100))
+    for name, distribution in [ "shares", "Beta"; "costs", "LogNormal"; "errors", "HalfNormal" ] do
+        let likelihood = actual.LogLikelihood(fit, name)
+        Assert.Equal(distribution, likelihood.Distribution)
+        Assert.Equal(LikelihoodKind.Density, likelihood.Kind)
+        Assert.True(Double.IsFinite(likelihood.Loo().Elpd))
+    Assert.All(actual.Simulate(fit, 12UL).["shares"].Draws(1), (fun x -> Assert.InRange(x, 0., 1.)))
+
+    let batch = fit.BeginUpdate()
+    let known = batch.Retain "size"
+    batch.Observe("more", Beta(known, Expr.FromDouble 4.), ReadOnlySpan<float>([| 0.3 |]))
+    batch.Outcome("next", HalfNormal(known), 2)
+    let updated = batch.Update()
+    Assert.All(batch.Simulate(updated, 13UL).["next"].Draws(), (fun x -> Assert.True(x >= 0.)))
+    let means = batch.Predict(updated).["next"].Draws()
+    Assert.Equal(sqrt (2. / Math.PI) * updated["size"].Draws()[3], means[3], 12)
+
+    let outside = observeValues "shares" (Beta(2., 2.)) [| 0.5; 1. |]
+    Assert.Throws<ArgumentException>("observed", (fun () -> build outside |> ignore)) |> ignore
 
 [<Fact>]
 let ``sums of logarithms take terms whose exponentials round to zero`` () =

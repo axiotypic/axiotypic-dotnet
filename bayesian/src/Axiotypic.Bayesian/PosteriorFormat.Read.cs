@@ -59,7 +59,7 @@ internal static partial class PosteriorFormat
         {
             _content.CheckObject("format", "version", "kind", "chains", "draws", "seed", "randomStreams", "moveCount",
                 "schemas", "dimensions", "parameters", "variables", "sampler", "update", "weightCheck", "weights",
-                "resampling", "moves", "sources", "rowIds", "logLikelihoods", "import");
+                "resampling", "moves", "sources", "separateChains", "rowIds", "logLikelihoods", "import");
             var kindField = _content.Required("kind");
             var kind = kindField.Text();
             if (kind is not (PriorKind or PosteriorKind or UpdatedKind or ResampledKind or ImportedKind))
@@ -95,9 +95,9 @@ internal static partial class PosteriorFormat
             var variables = ReadVariables(parameters, schemas, dimensions);
             CheckUsed("schemas", schemas);
             CheckUsed("dimensions", dimensions);
-            var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps) : null;
+            var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps, parameters) : null;
             var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves, import), sampler,
-                importance, _lineage, ReadRowIds(original), import);
+                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains(import));
             return kind switch
             {
                 PriorKind => new PriorDraws(saved),
@@ -129,6 +129,9 @@ internal static partial class PosteriorFormat
             // Selection keeps the identity of each row, and a move makes new rows.
             var selected = kind == ResampledKind && _content.Optional("moves") is null;
             Part("rowIds", selected, selected || (kind == UpdatedKind && particles));
+
+            // A selection alone never keeps the chains apart.
+            Part("separateChains", false, updated && !selected);
             if (kind == PriorKind && _chains != 1)
             {
                 throw _content.Required("chains").Invalid("one chain of prior draws");
@@ -159,7 +162,8 @@ internal static partial class PosteriorFormat
             // A move follows a selection, and only a selection carries an earlier failure forward. A selection before an
             // import left no record of the sources.
             if (_content.Required("moveCount").Integer<int>() > (import?.MoveCount ?? 0) ||
-                _content.Required("update").Required("earlierWeightFailure").Boolean())
+                _content.Required("update").Required("earlierWeightFailure").Boolean() ||
+                _content.Optional("separateChains") is not null)
             {
                 _ = _content.Required("sources");
             }
@@ -331,8 +335,8 @@ internal static partial class PosteriorFormat
         private ImportanceWeights ReadWeights(SavedField field, WeightCheck check, int original, bool independent)
         {
             field.CheckObject("rawLogWeights", "normalized");
-            var raw = Values<double>(field.Required("rawLogWeights"), Rows);
-            var normalized = Values<double>(field.Required("normalized"), Rows);
+            var raw = Values<double>(field.Required("rawLogWeights"), Rows).ToArray();
+            var normalized = Values<double>(field.Required("normalized"), Rows).ToArray();
             var excluded = Array.ConvertAll(raw, double.IsNegativeInfinity);
             if (Array.Exists(raw, value => double.IsNaN(value) || double.IsPositiveInfinity(value)) ||
                 Array.TrueForAll(excluded, value => value))
@@ -632,7 +636,7 @@ internal static partial class PosteriorFormat
                     _ => throw Unknown(kindField, "kind of likelihood"),
                 };
                 var length = Whole(item.Required("length"), 1);
-                var groups = item.Optional("groups") is { } reference ? Values<int>(reference, [length]) : null;
+                var groups = item.Optional("groups") is { } reference ? Values<int>(reference, [length]).ToArray() : null;
                 if (groups is not null && CountDistinct(groups) != length)
                 {
                     throw item.Required("groups").Invalid("a different key for each group");
@@ -640,7 +644,7 @@ internal static partial class PosteriorFormat
 
                 var values = Values<double>(item.Required("values"), [_chains, _draws, length], double.IsFinite, "finite numbers");
                 return new PointwiseLogLikelihood(source, item.Required("name").NonblankText(),
-                    item.Required("distribution").NonblankText(), kind, values, length, groups);
+                    item.Required("distribution").NonblankText(), kind, values.ToArray(), length, groups);
             });
             return items.DistinctBy(item => item.Name, StringComparer.Ordinal).Count() == items.Length
                 ? source.WithLogLikelihoods(items)
@@ -702,10 +706,10 @@ internal static partial class PosteriorFormat
             return (int)Whole(field, known, update?.Update > (import?.UpdateCount ?? 0) + 1 ? int.MaxValue : known);
         }
 
-        private MoveDiagnostics ReadMoves(SavedField field)
+        private MoveDiagnostics ReadMoves(SavedField field, ParameterBlock[] parameters)
         {
             field.CheckObject("movesPerParticle", "stepSize", "maxDepth", "transitions", "divergences", "maximumDepthHits",
-                "meanAcceptance", "parentAcceptanceRate", "distinctParents", "rejectedStarts", "rejectedMass");
+                "meanAcceptance", "parentAcceptanceRate", "distinctParents", "rejectedStarts", "rejectedMass", "tuning");
             var sweeps = Whole(field.Required("movesPerParticle"), 1);
             var particles = (long)_chains * _draws;
             var transitions = Whole(field.Required("transitions"), 1, long.MaxValue);
@@ -721,7 +725,34 @@ internal static partial class PosteriorFormat
             {
                 RejectedStarts = Whole(field.Required("rejectedStarts"), 0),
                 RejectedMass = Fraction(field.Required("rejectedMass")),
+                Tuning = field.Optional("tuning") is { } tuning ? ReadTuning(tuning, parameters) : null,
             };
+        }
+
+        private MoveTuning ReadTuning(SavedField field, ParameterBlock[] parameters)
+        {
+            field.CheckObject("succeeded", "transitions", "divergences", "meanAcceptance", "distinctStarts", "newParameters",
+                "scales");
+
+            // An update adds its new parameters after all the others.
+            var added = parameters[^Whole(field.Required("newParameters"), 1, parameters.Length)..];
+            var values = Values<double>(field.Required("scales"), [added.Sum(parameter => parameter.Length)],
+                value => double.IsFinite(value) && value > 0, "positive numbers");
+            var scales = new MoveScale[values.Length];
+            var index = 0;
+            foreach (var parameter in added)
+            {
+                for (var element = 0; element < parameter.Length; element++)
+                {
+                    scales[index] = new MoveScale(parameter.Name, element, values[index]);
+                    index++;
+                }
+            }
+
+            var transitions = Whole(field.Required("transitions"), 0);
+            return new MoveTuning(field.Required("succeeded").Boolean(), transitions,
+                Whole(field.Required("divergences"), 0, transitions), Fraction(field.Required("meanAcceptance")),
+                Whole(field.Required("distinctStarts"), 1, MoveTuning.Runs), Array.AsReadOnly(scales));
         }
 
         private ParticleLineage? ReadSources(int originalDraws)
@@ -743,7 +774,41 @@ internal static partial class PosteriorFormat
                 next += source == next ? 1 : 0;
             }
 
-            return new ParticleLineage(sources);
+            return new ParticleLineage(sources.ToArray());
+        }
+
+        // R-hat would compare a draw with its own copy if two chains shared a source.
+        private bool ReadSeparateChains(ImportedRun? import)
+        {
+            if (_content.Optional("separateChains") is not { } field || !field.Boolean())
+            {
+                return false;
+            }
+
+            // Only moves keep the chains apart, and they make new rows. After a selection from all chains, no two chains need
+            // share a source, so the row numbers and the count of moves must agree too.
+            if (_content.Optional("rowIds") is not null ||
+                _content.Required("moveCount").Integer<int>() <= (import?.MoveCount ?? 0))
+            {
+                throw field.Invalid("false, because a selection from all chains came after any moves");
+            }
+
+            var groups = _lineage!.Groups;
+            var draws = groups.Length / _chains;
+            var owners = new int[_lineage.Counts.Length];
+            Array.Fill(owners, -1);
+            for (var i = 0; i < groups.Length; i++)
+            {
+                var chain = i / draws;
+                if (owners[groups[i]] >= 0 && owners[groups[i]] != chain)
+                {
+                    throw field.Invalid("false, because two chains share a source");
+                }
+
+                owners[groups[i]] = chain;
+            }
+
+            return _chains > 1 ? true : throw field.Invalid("false, because there is one chain");
         }
 
         private int[]? ReadRowIds(int originalDraws)
@@ -753,7 +818,7 @@ internal static partial class PosteriorFormat
                 return null;
             }
 
-            var rows = Values<int>(field, Rows, value => value >= 0, "numbers of zero or more");
+            var rows = Values<int>(field, Rows, value => value >= 0, "numbers of zero or more").ToArray();
             CheckCopies(field, rows, _lineage!.Groups, _draws / originalDraws, "one source for all copies of a row");
             return rows;
         }
@@ -781,7 +846,7 @@ internal static partial class PosteriorFormat
             field.CheckObject("seed", "distinctAncestors", "ancestors");
             var candidates = (long)_chains * update.OutputDraws;
             var ancestors = Values<int>(field.Required("ancestors"), Rows, value => value >= 0 && value < candidates,
-                "positions of draws before the selection");
+                "positions of draws before the selection").ToArray();
             var count = field.Required("distinctAncestors");
             var distinct = Whole(count, 1, CountDistinct(ancestors));
 
@@ -793,6 +858,12 @@ internal static partial class PosteriorFormat
                 {
                     throw count.Invalid("the number of different row numbers");
                 }
+            }
+
+            // The sources give the fitted rows after the last swap, so they do not show where a draw started.
+            if (saved.SeparateChains && ancestors.Where((ancestor, i) => ancestor / update.OutputDraws != i / _draws).Any())
+            {
+                throw _content.Required("separateChains").Invalid("false, because a draw started from another chain");
             }
 
             var resampling = new ResamplingDiagnostics(field.Required("seed").Integer<ulong>(), ancestors.Length, distinct);
@@ -817,11 +888,23 @@ internal static partial class PosteriorFormat
             }
         }
 
-        private T[] Values<T>(SavedField field, int[] shape, Predicate<T>? valid = null, string expected = "")
+        // Borrow the columns while assembling diagnostic records. Only arrays that the draws keep need a copy.
+        private ReadOnlySpan<T> Values<T>(SavedField field, int[] shape, Predicate<T>? valid = null, string expected = "")
             where T : unmanaged
         {
-            var values = file.Values<T>(field, shape).ToArray();
-            return valid is null || Array.TrueForAll(values, valid) ? values : throw field.Invalid(expected);
+            var values = file.Values<T>(field, shape).Span;
+            if (valid is not null)
+            {
+                foreach (var value in values)
+                {
+                    if (!valid(value))
+                    {
+                        throw field.Invalid(expected);
+                    }
+                }
+            }
+
+            return values;
         }
 
         private static T[] ReadItems<T>(SavedField? list, Func<SavedField, T> read)

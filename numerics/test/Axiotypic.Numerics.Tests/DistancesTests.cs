@@ -574,6 +574,40 @@ public sealed class DistancesTests
     }
 
     [Fact]
+    public void CondensingValidatesTheWholeMatrixBeforeWriting()
+    {
+        double[] data = [0, 1, 2, 1, 0, 3, 2, 3, 4];
+        double[] output = [-1, -1, -1, -1];
+        Assert.Throws<NumericsArgumentException>("square", () =>
+            Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3]), output));
+        Assert.Equal<double[]>([-1, -1, -1, -1], output);
+
+        data[8] = 0;
+        data[7] = 4;
+        Assert.Throws<NumericsArgumentException>("square", () =>
+            Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3], [1, 3]), output));
+        Assert.Equal<double[]>([-1, -1, -1, -1], output);
+
+        data[7] = 3;
+        Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3], [1, 3]), output);
+        Assert.Equal<double[]>([1, 2, 3, -1], output);
+    }
+
+    [Fact]
+    public void CondensingPreservesTheUpperTriangleOfAPaddedView()
+    {
+        // Opposite zeros compare equal, but the result must come from the upper triangle.
+        double[] data = [0, -0.0, 2, 99, 0, 0, double.NaN, 99, 2, double.NaN, 0];
+        double[] output = [-1, -1, -1, -1];
+        Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3], [4, 1]), output);
+        Assert.Equal<double[]>([0, 2, double.NaN, -1], output);
+        Assert.True(double.IsNegative(output[0]));
+        Distances.ToCondensed(new ReadOnlyTensorSpan<double>(data, [3, 3], [1, 4]), output);
+        Assert.Equal<double[]>([0, 2, double.NaN, -1], output);
+        Assert.False(double.IsNegative(output[0]));
+    }
+
+    [Fact]
     public void SquareConversionRejectsInvalidShapesDiagonalSymmetryAndOverlap()
     {
         Assert.Throws<NumericsArgumentException>("condensed", () => Distances.ToSquare([1, 2], new double[9]));

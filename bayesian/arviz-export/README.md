@@ -31,7 +31,10 @@ For prior draws, add `group="prior"` to the ArviZ call.
 `write_netcdf` turns off the mark for missing values that xarray adds to a file, because the draws have none. Open the
 file with `xarray.open_datatree("schools.nc")`.
 
-A netCDF file holds the group keys and element names, just as the saved draws do. Both can be names of people.
+The `training_data` attribute describes the saved file. It is `derived` if the file includes log likelihoods or
+kept variables marked as having a value per training row. The script checks this mark even though the tree leaves
+log likelihoods out. A mark of `none` does not mean the data are anonymous. Group keys and element names in the tree
+and netCDF file can be names of people.
 
 ## What the tree holds
 
@@ -100,8 +103,9 @@ energy increase of each transition, or the checks of an update.
 
 ## Resampled draws
 
-These draws are in no order, so R-hat and the effective sample size mean nothing for them. The tree gives them the one
-dimension `sample`. In ArviZ 1.4.0:
+The draws of a chain are in no order, so the effective sample size means nothing for them. The tree gives them the one
+dimension `sample`. It therefore has no R-hat, even if each chain moved only its own draws. .NET gives R-hat for those
+draws. In ArviZ 1.4.0:
 
 - `az.summary(tree)`, `az.rhat(tree)`, `az.ess(tree)` and `az.mcse(tree)` give an error.
 - `az.summary(tree, kind="stats", sample_dims="sample")` gives means and intervals.

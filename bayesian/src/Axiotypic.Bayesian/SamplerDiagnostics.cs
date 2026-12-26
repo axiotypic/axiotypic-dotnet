@@ -37,33 +37,38 @@ public sealed class SamplerDiagnostics
     public double Ebfmi(int chain)
     {
         var records = Statistics(chain);
-        var energies = new double[records.Length];
         var maximum = 0.0;
-        for (var i = 0; i < energies.Length; i++)
+        foreach (ref readonly var record in records)
         {
-            energies[i] = records[i].Energy;
-            maximum = Math.Max(maximum, Math.Abs(energies[i]));
+            maximum = Math.Max(maximum, Math.Abs(record.Energy));
         }
 
-        // Scale by an exact power of two, so that no square overflows or rounds to zero. Subtract the first energy, so
-        // that the spread of equal energies is exactly zero.
-        var shift = maximum == 0 ? 0 : -Math.ILogB(maximum);
-        var first = Math.ScaleB(energies[0], shift);
+        if (maximum == 0)
+        {
+            return double.NaN;
+        }
+
+        // Even the smallest subnormal can be squared after scaling by 2^1023. Subtract the first
+        // energy so that the spread of equal energies is exactly zero.
+        var scale = Math.ScaleB(1, Math.Min(1023, -Math.ILogB(maximum)));
+        var first = records[0].Energy * scale;
         var sum = 0.0;
-        for (var i = 0; i < energies.Length; i++)
+        var changes = 0.0;
+        var previous = 0.0;
+        for (var i = 1; i < records.Length; i++)
         {
-            energies[i] = Math.ScaleB(energies[i], shift) - first;
-            sum += energies[i];
+            var current = records[i].Energy * scale - first;
+            var change = current - previous;
+            changes += change * change;
+            sum += current;
+            previous = current;
         }
 
-        var mean = sum / energies.Length;
-        var changes = 0.0;
+        var mean = sum / records.Length;
         var spread = 0.0;
-        for (var i = 0; i < energies.Length; i++)
+        foreach (ref readonly var record in records)
         {
-            var change = energies[i] - energies[Math.Max(i - 1, 0)];
-            var distance = energies[i] - mean;
-            changes += change * change;
+            var distance = record.Energy * scale - first - mean;
             spread += distance * distance;
         }
 

@@ -347,8 +347,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         return values[^1];
     }
 
-    // Returns the density without the reverse pass, and does not reject the position. A factor in blocks still runs its
-    // own rows backward. The workspace needs its full length, and its derivatives mean nothing afterward.
+    // Check the same forward values as EvaluateCore. A later step can turn an infinity back into a finite
+    // total. Only factors in blocks run their rows backward, so the workspace holds no usable gradient.
     private double EvaluateDensity(ReadOnlySpan<double> position, Span<double> workspace)
     {
         var values = workspace[.._size];
@@ -357,10 +357,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             if (step.Blocks is { } blocks)
             {
                 values[step.Start] = blocks.Evaluate(values, workspace.Slice(_size, _size), workspace[(2 * _size)..]);
+                if (!double.IsFinite(values[step.Start]))
+                {
+                    return double.NegativeInfinity;
+                }
             }
-            else
+            else if (!TryForward(step, position, values))
             {
-                step.Forward(position, values, values.Slice(step.Start, step.Node.Length));
+                return double.NegativeInfinity;
             }
         }
 
@@ -564,6 +568,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     var split = node.Right!.Left!.Length;
                     BetaKernels.LogDensity(x, y[..split], y[split..], output);
                     return;
+                case Operation.BetaData:
+                    BetaKernels.LogDataDensity(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        x, y, output);
+                    return;
                 case Operation.BetaBinomial:
                     BetaKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), x, y, output);
@@ -573,6 +581,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.BinomialOfLog:
                     BinomialKernels.LogProbability(node.Data, x, isLog: true, output);
+                    return;
+                case Operation.BinomialOfLogit:
+                    BinomialKernels.LogitTerms(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), output);
                     return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");
@@ -721,6 +733,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     BetaKernels.AccumulateDensityDerivatives(upstream, x, y[..split], y[split..], dx,
                         rightActive ? dy[..split] : default, rightActive ? dy[split..] : default);
                     return;
+                case Operation.BetaData:
+                    BetaKernels.AccumulateDataDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, y, dx, dy);
+                    return;
                 case Operation.BetaBinomial:
                     BetaKernels.AccumulateProbabilityDerivatives(upstream, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), x, y, dx, dy);
@@ -756,6 +771,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.BinomialOfLog:
                     BinomialKernels.AccumulateDerivatives(upstream, node.Data, x, isLog: true, dx);
+                    return;
+                case Operation.BinomialOfLogit:
+                    BinomialKernels.AccumulateLogitDerivatives(x, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 1, first, upstream.Length), upstream, dx);
                     return;
                 case Operation.PartialCorrelation:
                     for (var i = 0; i < dx.Length; i++)

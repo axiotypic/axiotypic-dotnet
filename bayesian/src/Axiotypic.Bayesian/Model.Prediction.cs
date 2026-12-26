@@ -33,9 +33,12 @@ public sealed partial class Model
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Compile().Simulate(source, seed, cancellationToken);
 
-    /// <summary>Declares Gaussian prediction rows without adding evidence to the model.</summary>
-    public void Outcome(string name, Normal distribution, int count)
-        => GaussianOutcome(name, distribution, count, useDrawStream: false);
+    /// <summary>Declares prediction rows with any continuous distribution, without adding evidence to the model.</summary>
+    /// <param name="name">The name of the outcome.</param>
+    /// <param name="distribution">The distribution. Each input is common to all rows or has one value per row.</param>
+    /// <param name="count">The positive number of rows.</param>
+    public void Outcome(string name, RealDistribution distribution, int count)
+        => ContinuousOutcome(name, distribution, count, useDrawStream: false);
 
     /// <summary>Declares beta-binomial prediction rows without adding evidence to the model.</summary>
     /// <param name="name">The name of the outcome.</param>
@@ -71,7 +74,7 @@ public sealed partial class Model
         }
     }
 
-    private void GaussianOutcome(string name, Normal distribution, int count, bool useDrawStream)
+    private void ContinuousOutcome(string name, RealDistribution distribution, int count, bool useDrawStream)
     {
         ArgumentNullException.ThrowIfNull(distribution);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
@@ -123,7 +126,7 @@ public sealed partial class Model
         if (spec.Response is GaussianResponse)
         {
             ArgumentNullException.ThrowIfNull(standardDeviation);
-            GaussianOutcome(name, RegressionResponse(mean, standardDeviation, rows.RowCount), rows.RowCount, useDrawStream);
+            ContinuousOutcome(name, RegressionResponse(mean, standardDeviation, rows.RowCount), rows.RowCount, useDrawStream);
             return;
         }
 

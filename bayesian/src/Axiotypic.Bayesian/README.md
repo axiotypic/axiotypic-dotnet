@@ -76,7 +76,7 @@ name of the argument. The failed call adds nothing to the model.
 
 These calls accept other types:
 
-- `Observe` with a `Normal` likelihood on `Model`, `ModelScope` and `UpdateModel`
+- `Observe` with a continuous distribution on `Model`, `ModelScope` and `UpdateModel`
 - `Expr.Constant` with a vector
 - `GaussianProcess`, `ObserveGaussianProcess` and `PredictGaussianProcess` on `Model`
 - `ApproximateGaussianProcess` on `Model` and `ModelScope`, and `At` on the curve that it returns
@@ -212,8 +212,9 @@ the cause. Choose jitter in variance units relative to the kernel variance.
 
 `ClampedVariances` counts negative prediction variances rounded to zero within the
 estimated roundoff bound. This bound accounts for amplification by the interpolation
-weights. Larger negative variances fail. Joint sampling uses the predictive covariance
-scale to decide when the remaining positive pivots are negligible.
+weights. Larger negative variances fail. Joint sampling compares each remaining positive pivot
+with the original predictive variance at that query. A point far from the training data can
+have much more uncertainty than a nearby point.
 
 See [the conditioning equations](../../../docs/gaussian-processes.md#exact-conditioning),
 [Murray's Cholesky derivatives](https://arxiv.org/abs/1602.07527) and
@@ -640,17 +641,67 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
 - σ, α and β must be positive and finite. A constant that is not throws `ArgumentException` or a subclass before the
   name is reserved. If an expression gives a value that is not positive, the density rejects that position. A prior
   draw or an update throws `ArithmeticException`.
-- A beta value very close to 0 or 1 can round to 0 or 1 in the draws. The model keeps the log odds, so
-  `Functions.Log(p)` and `Functions.Log(1 - p)` stay finite if `p` is the beta value itself. An update keeps them too,
-  so `p` can be `batch.Fitted("rate")`. To use one value per group, take the logarithm before you look up the rows, as
-  in `Functions.ByRow(groups, Functions.Log(1 - p))`. The logarithm of a value that was already looked up can be
-  infinite.
+- A beta draw can round to 0 or 1. The model keeps the log odds, so `Functions.Log(p)` and `Functions.Log(1 - p)`
+  stay finite for a beta parameter, including one read with `batch.Fitted("rate")`. You can take the logarithm
+  before or after a lookup with `Functions.Gather` or `Functions.ByRow`. For example, use
+  `Functions.Log(1 - Functions.ByRow(groups, p))` for the log probability of failure in each row.
 - `1 - p` rounds to 0 where the log odds of p are above about 36.7. The density then rejects a shape such as
-  `(1 - p) * k`, so the fit leaves out those values of p. If your data or prior favor values that close to 1, write
-  `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
+  `(1 - p) * k`, so the fit leaves out those values of p, and an update throws. If your data or prior favor values that
+  close to 1, write `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
+
+## Fit continuous data
+
+`Observe` takes the same distributions as `Parameter`. Use `Beta` for shares and rates, `LogNormal` for positive amounts
+such as costs, and `HalfNormal` for sizes without a sign, such as absolute errors. `Outcome` declares new rows.
+
+```csharp
+var clicks = new Model();
+var center = clicks.Parameter("center", new Beta(2, 2));
+var strength = clicks.Parameter("strength", new LogNormal(2, 1));
+var shares = new Beta(center * strength, (1 - center) * strength);
+clicks.Observe("share", shares, [0.12, 0.31, 0.22, 0.18]);
+clicks.Outcome("next", shares, count: 2);
+```
+
+```fsharp
+let clicks =
+    bayes {
+        let! center = parameter "center" (Beta(2., 2.))
+        let! strength = parameter "strength" (LogNormal(2., 1.))
+        let shares = Beta(center * strength, (Expr.FromDouble 1. - center) * strength)
+        do! observeValues "share" shares [| 0.12; 0.31; 0.22; 0.18 |]
+    }
+    |> build
+```
+
+Each value must be one that the distribution can give. Any other value throws `ArgumentException`, and the model does not
+change. The message gives the index of a finite value.
+
+| Distribution | Accepts | At the limits |
+| --- | --- | --- |
+| `Normal` | Any finite value | |
+| `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
+| `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
+| `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
+
+- **Shares of exactly 0 or 1.** These are often counts, such as 0 clicks from 40 views. Fit the counts with
+  [a binomial](#fit-counts-with-any-probability) or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial). A
+  value that was rounded to 0 is a different problem. Moving it to a small number such as 0.001 can change the fit, so
+  try more than one number.
+- Each log density includes every constant, and is a density of the value itself, not of its logarithm or log odds. You
+  can therefore [compare](#compare-predictive-accuracy) different distributions of the same values, such as a `Normal`
+  and a `LogNormal`.
+- Each input has one value for all rows or one per row. If an expression gives a scale or a shape that is not positive,
+  a fit rejects the position. An update, `Predict` and `Simulate` throw `ArithmeticException`, even if only one draw has
+  such a value. An input of `1 - p` [can round to 0](#use-log-normal-and-beta-priors) for a beta value p.
+- `Predict` returns the mean of each row. The mean of a log-normal value is exp(μ + σ²/2), which overflows for a large
+  μ or σ, such as a σ above 37.7 with a μ of 0. One such draw stops the whole call with `ArithmeticException`. A wide
+  prior on σ, such as `LogNormal(0, 1)`, often gives one among a few thousand prior draws. Use a narrower prior, or
+  `Simulate`, which fails only if a simulated value overflows.
+- A simulated beta value can round to exactly 0 or 1, and a simulated log-normal value to 0. `Observe` refuses these.
 
 ## Fit counts with any probability
 
@@ -823,12 +874,16 @@ var integrator = new LeapfrogIntegrator(target, [0.25, 1.0 / 3]);
 var start = integrator.CreateState([1, 2], [0.5, -1]);
 var endpoint = start.Copy();
 bool advanced = integrator.TryStep(endpoint, stepSize: 0.05);
-double energyChange = endpoint.Hamiltonian - start.Hamiltonian;
+double energyChange = (endpoint.KineticEnergy - start.KineticEnergy) - (endpoint.LogDensity - start.LogDensity);
 ```
 
 For position q, momentum p and inverse mass W, the Hamiltonian is ½ pᵀ W p − log π(q).
 The gradient is that of the log density. The momentum updates therefore add half the signed step
 times this gradient. Position advances by the full step times W p using the intermediate momentum.
+The example estimates the energy change from the two components. The Hamiltonians can round to
+the same value at a large offset, and the changes in the components can also round to the same
+value. NUTS keeps the rounding error of each Hamiltonian to handle both cases. In a custom target,
+omit constants large enough to hide changes in the log density itself.
 
 - `CreateState` copies the coordinates and evaluates the initial density and gradient once.
   Inverse masses must be finite and positive. Position, momentum and inverse mass have the target's
@@ -1053,7 +1108,7 @@ var (rankRHat, bulkEss, tailEss) = ChainDiagnostics.EvaluateRanks(chains);
 [ChainDiagnostics](ChainDiagnostics.cs) takes one scalar quantity across chains.
 A single chain's `[draw, element]` view has a different meaning. The methods accept
 strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize` also accept
-equal-length arrays. Summaries use sample standard deviation, linearly interpolated
+equal-length arrays. Unweighted summaries use sample standard deviation, linearly interpolated
 equal-tailed bounds (90% by default) and Monte Carlo standard error of the mean.
 
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting
@@ -1071,8 +1126,10 @@ starts. Check divergences, depth limits and several parameters together.
 
 [Rank diagnostics](RankDiagnostics.cs) follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221).
 Use `EvaluateRanks` for all three together, or request each by name. They also appear
-on each unweighted chain summary. Weighted draws and resampled particles report `NaN`
-for all three. The Monte Carlo standard error of the mean continues to use mean ESS.
+on each unweighted chain summary. Weighted draws and particles resampled across chains report
+`NaN` for all three. After [resampling and moving](#compare-chains-after-moves) or
+[importing moved draws](#import-a-fit-from-netmc), rank-normalized R-hat is available
+if the chains stayed separate. The Monte Carlo standard error of the mean uses mean ESS.
 
 - `RankNormalizedRHat` takes the larger split R-hat from normal scores of the draws
   and of absolute deviations from the pooled median. Folding helps detect differences
@@ -1182,9 +1239,10 @@ double replicatedValue = after["y"].ChainValues(0)[20, 2];
   prevents direct prior sampling because the sampler cannot infer a generative law from a density.
 - `Predict` returns deterministic calculations and the conditional mean of each response on its
   observed scale. For binomial and beta-binomial data this is trials times mean probability. Use `spec.PredictMean(beta)`
-  in a named deterministic calculation for the probability per trial.
+  in a named deterministic calculation for the probability per trial. A half-normal, log-normal or beta response has the
+  mean of [its distribution](#fit-continuous-data).
 - `Simulate` draws each response once per joint draw. Gaussian process responses preserve the
-  joint covariance. Ordinary Gaussian outcomes add independent observation errors.
+  joint covariance. Other continuous outcomes are independent between rows, given the parameters.
   Binomial and beta-binomial outcomes use their own trial counts and Poisson outcomes use their
   exposure-adjusted means. Count generation uses Numerics' `NextBinomial` and `NextPoisson`.
   An invalid scale, non-finite predictor or unrepresentable count stops simulation.
@@ -1216,7 +1274,8 @@ var simulatedCounts = logistic.Simulate(fitted, seed: 124)["future"];
 
 The new outcome appears alongside the training responses. Earlier compiled snapshots remain unchanged.
 Supply fresh offsets or log exposures if training used them. For Gaussian regression supply the scale
-and use `Outcome(name, new Normal(mean, sd), count)` for a custom mean with group effects.
+and use `Outcome(name, new Normal(mean, sd), count)` for a custom mean with group effects. `Outcome` takes any other
+continuous distribution in the same way.
 
 With a Beta(12, 12) posterior on a rate, the expected number in 20 trials has variance 4.
 The simulated count has variance 8.8 because it also includes the conditional variance, averaging 4.8.
@@ -1249,7 +1308,7 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   the result, including any dimension and coefficient labels. `RetainAll()` carries all variables forward.
   `FittedCoefficients` checks the design schema when used in a regression. Only expressions from
   the new graph can be combined. Declare a fresh name for each new variable.
-- `Observe` supports Gaussian, grouped binomial, beta-binomial and Poisson observations. Use
+- `Observe` supports any continuous distribution, and grouped binomial, beta-binomial and Poisson counts. Use
   `AddLogLikelihood` for a custom scalar increment. New parameters and deterministic expressions
   appear in the result automatically. Keep at least one variable.
 - `UpdatedPosterior` supports `Keep`, summaries, joint events, prediction and further updates.
@@ -1305,21 +1364,40 @@ counts for the new trial counts. Poisson predictions include the new exposure.
 ### Resample and move
 
 Inspect `expanded.UpdateDiagnostics` first. If the new effect has poor coverage, the same
-batch can resample and run conditional MCMC. For example, the following uses a fixed step
-size of 0.1 on the unconstrained scale and 10 sweeps for every selected particle. A trajectory has at most 8 doublings
-unless you pass `maxDepth`.
+batch can resample and run conditional MCMC. This call makes 10 recorded sweeps for every
+selected particle, and tunes its own step size first.
+A trajectory has at most 8 doublings unless you pass `maxDepth`.
 
 ```csharp
-var moved = group.ResampleAndMove(expanded, moves: 10, stepSize: 0.1, seed: 131);
+var moved = group.ResampleAndMove(expanded, moves: 10, seed: 131);
 var selection = moved.ResamplingDiagnostics;
 var transitions = moved.MoveDiagnostics!;
+var tuning = transitions.Tuning!;
+Console.WriteLine($"Step {transitions.StepSize}, acceptance {transitions.MeanAcceptance}. {tuning.Warning}");
+foreach (var scale in tuning.Scales)
+{
+    Console.WriteLine($"{scale.Parameter}[{scale.Element}]: {scale.Value}");
+}
+
 var afterMoves = group.Simulate(moved, seed: 132)["nextVisit"].Summary();
 var followingBatch = moved.BeginUpdate();
 ```
 
+```fsharp
+let moved = group.ResampleAndMove(expanded, moves = 10, seed = 131UL)
+let tuning = nonNull (nonNull moved.MoveDiagnostics).Tuning
+
+for scale in tuning.Scales do
+    printfn "%s[%d]: %g" scale.Parameter scale.Element scale.Value
+```
+
+To fix the step size, pass it: `group.ResampleAndMove(expanded, moves: 10, stepSize: 0.1)`. Every new
+parameter then moves on the same scale, and `Tuning` is null.
+
 For selection alone call `expanded.Resample(seed: 131)`. This also works with direct
-`Reweight` results and batches without new parameters. Both paths use one global
-[systematic resample](https://arxiv.org/abs/cs/0507025) of the **raw** cumulative weights.
+`Reweight` results and batches without new parameters. Both paths use a
+[systematic resample](https://arxiv.org/abs/cs/0507025) of the **raw** cumulative weights. `Resample` makes one for all
+chains, and `ResampleAndMove` makes one for each chain.
 Each output row starts from a complete joint draw. `Ancestors` gives the pre-move indices
 in the weighted sample, flattened in chain-major order. The result has the original number
 of draws per chain, even after proposal expansion. All particles have equal mass. The next
@@ -1332,7 +1410,7 @@ draws, keep every new parameter and leave its priors and evidence unchanged.
 Before selecting rows for moves, the batch checks the conditional density and gradient at
 each finite-weight proposal. A finite likelihood can hide overflow in an intermediate
 calculation. Such proposals receive zero selection mass for moves alone. Check
-`MoveDiagnostics.RejectedStarts` and `RejectedMass` (the fraction of raw mass removed).
+`MoveDiagnostics.RejectedStarts` and `RejectedMass` (the fraction of raw mass removed, averaged over the chains).
 If mass was lost, the target has been restricted numerically. Stabilize the expression,
 for example with `Functions.Logistic`, and rerun the update. When no valid start remains
 the exception identifies the first rejected chain and draw. Ordinary `Resample` and the
@@ -1340,7 +1418,7 @@ original weighted draws are unchanged.
 
 Each sweep
 
-1. holds the fitted row fixed and runs one unit-mass NUTS transition on the new parameters,
+1. holds the fitted row fixed and runs one NUTS transition on the new parameters,
    including their priors, transformation Jacobians and new evidence, then
 2. proposes a fitted row from the source's raw mass. This proposal cancels the source mass
    in the Metropolis ratio. The conditional priors and new likelihood still enter the ratio.
@@ -1355,13 +1433,89 @@ source. When those draws miss a population region, refit jointly with all the da
   reports the distinct final fitted rows, acceptance for each kernel, divergences and depth
   limits. Copies of the same row count once, even across successive resampling steps.
   Move diagnostics are null after selection alone. `MoveCount` accumulates sweeps per particle.
-- The step size is fixed without warm-up. Check divergences and compare results across seeds
-  and sweep counts. A high parent acceptance rate can include rediscovering the same row.
+- Check divergences and compare results across seeds and sweep counts. A high parent acceptance rate can include
+  rediscovering the same row.
   Resampling alone can duplicate a single row many times.
-- Particles share ancestors. Storage order does not define a Markov chain, so R-hat, chain
-  ESS and Monte Carlo standard error are NaN for these rows, their predictions and later
-  reweightings. The weight ESS measures concentration of mass only.
-  [Imported draws that moved](#import-a-fit-from-netmc) keep their chains apart, so they do have R-hat.
+- Storage order does not define a Markov chain, so chain ESS and Monte Carlo standard error are NaN
+  for these rows, their predictions and later reweightings. The weight ESS measures concentration
+  of mass only. R-hat is also NaN, unless the [chains are separate](#compare-chains-after-moves).
+
+**How the call tunes itself.** Unless you pass `stepSize`, eight separate runs choose one step size, and one scale for
+each element of each new parameter. The recorded sweeps start again from the selected rows, and no draw of a tuning run
+is in the result. The settings never change during the recorded sweeps, because settings that follow the draws they move
+could bias them.
+
+- Each run starts from one of the selected draws, spaced evenly over the chains, and keeps its fitted row. The step
+  size follows the [warm-up](#adapt-the-step-size-during-warm-up), with a target acceptance of 0.8.
+- The scales start from the spread of the new parameters in `expanded`. Each run takes 100 transitions. Two windows, 16
+  to 35 and 36 to 75, replace the scales with the standard deviation inside the runs.
+- A scale is on the unconstrained scale: the logarithm of a positive value, or the log odds of a value between 0 and 1.
+  The step size is a multiple of it.
+- One scale for each element cannot follow a strong correlation. The step size then shrinks. Raise `maxDepth` if
+  `MaximumDepthHits` is high.
+- Tuning takes 800 transitions, whatever the number of draws, and less than twice that if some runs stay in place. A
+  sweep takes one for each draw. In an example with 4,000 draws and one new effect, tuning added 7 to 24 ms. With 1,000
+  draws and 50 new effects it added about 50 ms. Neither was longer than three recorded sweeps, so tuning matters only
+  for a call with few draws and few sweeps.
+
+**When tuning fails.** The call still returns. `Tuning.Succeeded` is false, `Tuning.Warning` says so in a sentence, and
+the next update keeps the failed weight check. There are two causes:
+
+- More than a fifth of the runs stayed in place, in any element of a new parameter, during their last 25 transitions.
+  The recorded sweeps then use the settings of the other runs, if there are any.
+- The recorded sweeps left more than a quarter of the draws of any chain where they started. The selected draws can lie
+  far out in a steep tail, where the density needs much smaller steps than near the posterior. The summaries are then
+  wrong. One such chain is enough, because every chain has equal mass.
+
+Refit the model with the new parameters and all the data. More sweeps rarely help. In one example, a new group had no
+events in 10,000 units of exposure. After 50 sweeps, 3,999 of 4,000 draws had not moved, and the mean of its log rate was
+-4.7 instead of -7.9.
+
+A smaller share in place gives no warning, and the mean can still be wrong. In a trial with one chain, 13% of the draws
+stayed in place and the mean was off by one standard deviation. With several chains, also check
+[R-hat](#compare-chains-after-moves).
+
+Tuning can also succeed when the sweeps are too few. If `ResamplingDiagnostics.DistinctAncestors` is low, run the call
+again with more sweeps and compare the results. `Tuning.DistinctStarts` counts the different draws that the runs started
+from.
+
+#### Compare chains after moves
+
+R-hat compares chains, so it means something only if the chains share no draws. With one selection for all chains, a
+heavy draw can fill several of them. They then agree because they hold copies, even if the moves did nothing. A swap of
+the fitted row would also mix the chains, and hide that the original chains disagreed.
+
+`ResampleAndMove` therefore gives each chain its own selection. A chain selects from its own weighted draws, and takes
+fitted rows only from its own source draws. `HasSeparateChains` is then true, and `Summary` gives R-hat. This does not
+depend on whether you pass `stepSize`. If a chain has no valid draw to start from, the call throws an
+`InvalidOperationException` that names the chain.
+
+R-hat is still NaN in these cases, and `RHatUnavailableReason` says which one applies:
+
+- The draws have one chain, as prior draws do.
+- The draws, or their source, went through `Resample`. That method selects across all chains.
+- A chain has fewer than four draws.
+
+```csharp
+Console.WriteLine(moved.RHatUnavailableReason ?? $"R-hat {moved["effect"].Summary().RankNormalizedRHat}");
+```
+
+```fsharp
+match moved.RHatUnavailableReason with
+| null -> printfn "R-hat %f" (moved["effect"].Summary().RankNormalizedRHat)
+| reason -> printfn "%s" reason
+```
+
+Read R-hat with care:
+
+- **Check every parameter, also the fitted ones.** A new parameter can look settled while a fitted one does not.
+- **It cannot show a fault that all chains share.** If every chain of the original fit missed a region, so do the moved
+  draws, and R-hat can be near 1.
+- **Every chain has equal mass,** as in an ordinary fit. A chain that is stuck in a poor place keeps its full share of the
+  draws, even if the new evidence speaks against it. A high R-hat warns of this.
+- **It does not replace the other checks.** Look at the divergences and at `DistinctParents` too.
+- **A high value can come from too few sweeps.** Run the call again with more, and compare.
+- **The draws of a chain are not in time order,** so ESS stays NaN.
 
 ### Supply log importance ratios directly
 
@@ -1417,7 +1571,8 @@ draws alone omit those weights, so export the matching weights for external calc
 
 ## Save and reload draws
 
-Save any draws to a stream, and load them later in C# or F#. The type argument says which kind of draws to expect.
+Save draws to a stream and load them later in C# or F#. The type argument says which kind of draws to expect.
+For an [approximate curve](#save-a-model-with-an-approximate-curve), first leave out the basis variables.
 
 ```csharp
 using (var file = File.Create("schools.axiotypic"))
@@ -1476,7 +1631,8 @@ check that it matches the file.
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
 - the element names of a parameter, or their order, if both the model and the file have names
-- the values of a latent curve, which the model calculates again for every draw
+- the values of a latent curve, which the model calculates again for every draw except those permanently
+  excluded by a log weight of minus infinity
 
 These methods do not compare the element names of a calculation, because the model calculates its values again. If a
 calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
@@ -1624,13 +1780,13 @@ draws and the same update of the converted file give the same bits.
 - **Whether a variable has a value for each training row.** `TrainingData` is therefore `Derived`.
 
 **Moved draws.** If the weights of an update are too uneven, NetMC selects draws by weight and moves them. The draws
-then have equal weights, and `Import.MoveCount` says how often the update moved each one. They differ from the draws of
-[`ResampleAndMove`](#resample-and-move) here:
+then have equal weights, and `Import.MoveCount` says how often the update moved each one. As with
+[`ResampleAndMove`](#resample-and-move) here, each chain selects from its own draws. The file says less about it:
 
 | | Imported draws that moved | Draws of `ResampleAndMove` |
 | --- | --- | --- |
-| Selection | Within each chain | Across all chains |
-| R-hat | Yes, with two or more chains | NaN, because the chains can share ancestors |
+| Selection | Within each chain | Within each chain |
+| R-hat | Yes, with two or more chains | The same, unless the source went through `Resample` |
 | Effective sample size | NaN | NaN |
 | `MoveDiagnostics` | None. The file has only the number of moves. | Step size, acceptance, divergences and more |
 
@@ -1688,7 +1844,7 @@ one unit of this response is held out. Check that they do not leak that unit's o
 `AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order.
 `CopyTo(destination)` accepts a writable view of that shape, including strided storage.
 The tensor needs eight bytes per value. The posterior's equal weights remain separate in
-`Source`. One Gaussian value, one Poisson count or one entire binomial or beta-binomial count is one observation.
+`Source`. One continuous value, one Poisson count or one entire binomial or beta-binomial count is one observation.
 To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`.
 This sums the log likelihoods within each draw before scoring. Group keys follow first appearance.
 
@@ -1741,10 +1897,15 @@ half-normal or log-normal element takes one normal value. A beta element takes o
 Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
 is drawn again. A correlation prior draws one logit per partial correlation, in element order. Each logit takes two
-uniform values for every try, and one more for its sign after the accepted try. A beta-binomial outcome takes a beta draw
-and then a binomial count for each row.
+uniform values for every try, and one more for its sign after the accepted try. A row of a continuous outcome takes the
+same values as an element of that prior. A beta-binomial outcome takes a beta draw and then a binomial count for each
+row.
 
-Global resampling uses child zero. Update prediction uses the declaring batch's update number.
+`ResampleAndMove` gives the recorded sweeps of chain c the child index c of operation 3. Tuning uses the next index,
+which is the number of chains. It takes one value to pick its starts, then the values of its transitions.
+
+Global resampling uses child zero of operation 6. For moves, chain c uses child c. Update prediction uses
+the declaring batch's update number.
 For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per
 joint draw, with child index `chain * drawsPerChain + draw`. Allocate deviations in outcome
 declaration order, then block order, first occurrence of the new key and local column order.

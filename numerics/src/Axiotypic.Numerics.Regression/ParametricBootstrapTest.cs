@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -20,7 +21,7 @@ public sealed partial class ParametricBootstrapTest
     {
         Statistic = statistic;
         Seed = seed;
-        Replicates = Array.AsReadOnly(replicates);
+        Replicates = ImmutableCollectionsMarshal.AsImmutableArray(replicates);
         var cutoff = StatisticTies.GetCutoff(statistic, StatisticTies.BootstrapTolerance);
         foreach (var replicate in replicates)
         {

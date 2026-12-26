@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -34,7 +34,7 @@ public sealed class RegressionPermutationTest
         Scheme = scheme;
         Seed = seed;
         IsExact = exact;
-        Statistics = Array.AsReadOnly(statistics);
+        Statistics = ImmutableCollectionsMarshal.AsImmutableArray(statistics);
         var cutoff = StatisticTies.GetCutoff(observed, StatisticTies.PermutationTolerance);
         Failed = statistics.Count(double.IsNaN);
         Extreme = statistics.Count(x => x >= cutoff);

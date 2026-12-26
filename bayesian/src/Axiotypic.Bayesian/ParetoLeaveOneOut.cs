@@ -66,7 +66,7 @@ internal static class ParetoLeaveOneOut
         }
 
         // Scale the ratios so their maximum is one. Use positive excesses in increasing order.
-        // With too few distinct tail observations, retain the unsmoothed estimate and flag it.
+        // The fit needs five observations above the cutoff and at least two different ratios among them.
         if (count < 5 || negativeLogRatios[0] == negativeLogRatios[count - 1])
         {
             return (double.PositiveInfinity, []);

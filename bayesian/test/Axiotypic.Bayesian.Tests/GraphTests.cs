@@ -269,6 +269,27 @@ public sealed class GraphTests
     }
 
     [Fact]
+    public void LogProbabilitiesKeepBothTailsThroughLookups()
+    {
+        // The probabilities round to zero. Their logarithms and their slopes are still finite.
+        foreach (var term in new Func<Expr, Expr>[]
+        {
+            x => Log(Gather(Exp(x), [1, 0, 1])),
+            x => Log(Gather(Logistic(x), [1, 0, 1])),
+            x => Log(1 - Gather(Logistic(-x), [1, 0, 1])),
+            x => Log(Gather(1 - Gather(Logistic(-x), [1, 0]), [0, 1, 0])),
+        })
+        {
+            var model = new Model();
+            var x = model.Parameter("x", new Dimension("site", 2));
+            model.AddLogDensity(Sum(term(x)));
+            var gradient = new double[2];
+            Assert.Equal(-2800, model.Compile().Evaluate([-800, -1000], gradient));
+            Assert.Equal([1, 2], gradient);
+        }
+    }
+
+    [Fact]
     public void DenominatorGradientSurvivesOverflowAndUnderflowInIntermediateRatios()
     {
         foreach (var x in new[] { 0d, double.Epsilon })
