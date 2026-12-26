@@ -11,6 +11,33 @@ public class InkBoundsTests
 
     private static readonly SizeD s_page = new(100, 100);
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(5, 3)]
+    public void AStrokeRoundsHalfItsWidthOutward(int width, int expected)
+    {
+        var bounds = OfStroke(Line(default, new(0, 1)), new(Colors.Black, width * double.Epsilon));
+
+        Assert.Equal(-expected * double.Epsilon, bounds.X);
+        Assert.Equal(expected * double.Epsilon, bounds.Right);
+    }
+
+    [Theory]
+    [InlineData(0.5, 1)]
+    [InlineData(-0.5, 1)]
+    [InlineData(1, 1)]
+    [InlineData(1.25, 2)]
+    public void ScalingATinyPictureKeepsBothEdges(double scale, int expected)
+    {
+        // Even half the smallest step on either side of zero needs a full step to enclose it.
+        var child = Build(builder => builder.FillRectangle(new(-double.Epsilon, 0, 2 * double.Epsilon, 1), Colors.Red));
+        var bounds = Of(builder => builder.DrawPicture(child, Affine2D.Scaling(scale, 1)));
+
+        Assert.Equal(-expected * double.Epsilon, bounds.X);
+        Assert.Equal(expected * double.Epsilon, bounds.Right);
+    }
+
     [Fact]
     public void AStrokeReachesHalfItsWidth()
     {

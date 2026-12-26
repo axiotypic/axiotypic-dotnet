@@ -40,10 +40,11 @@ internal static class Ink
         var reach = Math.Max(
             pen.Cap == LineCap.Square ? Math.Sqrt(2) : 1,
             pen.Join == LineJoin.Miter && HasCorner(path) ? pen.MiterLimit : 1);
-        reach = MultiplyUp(pen.Width / 2, reach);
+        // Halving the width first would round the thinnest stroke to zero.
+        reach = Outward.MultiplyUp(pen.Width, reach / 2);
         return RectD.FromCorners(
-            new(AddDown(bounds.X, -reach), AddDown(bounds.Y, -reach)),
-            new(AddUp(bounds.Right, reach), AddUp(bounds.Bottom, reach)));
+            new(Outward.AddDown(bounds.X, -reach), Outward.AddDown(bounds.Y, -reach)),
+            new(Outward.AddUp(bounds.Right, reach), Outward.AddUp(bounds.Bottom, reach)));
     }
 
     /// <summary>Finds the ink of copies of a shape, given the ink of one at the origin.</summary>
@@ -64,8 +65,8 @@ internal static class Ink
         }
 
         return RectD.FromCorners(
-            new(AddDown(left, one.X), AddDown(top, one.Y)),
-            new(AddUp(right, one.Right), AddUp(bottom, one.Bottom)));
+            new(Outward.AddDown(left, one.X), Outward.AddDown(top, one.Y)),
+            new(Outward.AddUp(right, one.Right), Outward.AddUp(bottom, one.Bottom)));
     }
 
     internal static RectD? OfNested(Picture picture, Affine2D transform, RectD? clip)
@@ -100,13 +101,12 @@ internal static class Ink
     /// <summary>Finds the smallest and largest <c>x * fromX + y * fromY + offset</c> in a rectangle.</summary>
     private static (double Low, double High) Range(RectD area, double fromX, double fromY, double offset)
     {
-        var low = AddDown(
-            Math.Min(MultiplyDown(area.X, fromX), MultiplyDown(area.Right, fromX)),
-            Math.Min(MultiplyDown(area.Y, fromY), MultiplyDown(area.Bottom, fromY)));
-        var high = AddUp(
-            Math.Max(MultiplyUp(area.X, fromX), MultiplyUp(area.Right, fromX)),
-            Math.Max(MultiplyUp(area.Y, fromY), MultiplyUp(area.Bottom, fromY)));
-        return (AddDown(low, offset), AddUp(high, offset));
+        // A negative factor reverses the two ends. Only two opposite corners can set the range.
+        var (x0, x1) = fromX < 0 ? (area.Right, area.X) : (area.X, area.Right);
+        var (y0, y1) = fromY < 0 ? (area.Bottom, area.Y) : (area.Y, area.Bottom);
+        var low = Outward.AddDown(Outward.MultiplyDown(x0, fromX), Outward.MultiplyDown(y0, fromY));
+        var high = Outward.AddUp(Outward.MultiplyUp(x1, fromX), Outward.MultiplyUp(y1, fromY));
+        return (Outward.AddDown(low, offset), Outward.AddUp(high, offset));
     }
 
     /// <summary>Says whether a test holds for the points of any contour, including its control points.</summary>
@@ -201,39 +201,6 @@ internal static class Ink
         // Every double has a leading 1 that is not stored, except the smallest ones, whose exponent is zero.
         var whole = exponent == 0 ? digits : new BigInteger(digits | (1L << 52)) << (exponent - 1);
         return value < 0 ? -whole : whole;
-    }
-
-    private static double AddDown(double first, double second)
-    {
-        var sum = first + second;
-        return Finite.Result(LostInSum(first, second, sum) < 0 ? Math.BitDecrement(sum) : sum);
-    }
-
-    private static double AddUp(double first, double second)
-    {
-        var sum = first + second;
-        return Finite.Result(LostInSum(first, second, sum) > 0 ? Math.BitIncrement(sum) : sum);
-    }
-
-    private static double MultiplyDown(double first, double second)
-    {
-        var product = first * second;
-        return Finite.Result(
-            Math.FusedMultiplyAdd(first, second, -product) < 0 ? Math.BitDecrement(product) : product);
-    }
-
-    private static double MultiplyUp(double first, double second)
-    {
-        var product = first * second;
-        return Finite.Result(
-            Math.FusedMultiplyAdd(first, second, -product) > 0 ? Math.BitIncrement(product) : product);
-    }
-
-    /// <summary>Finds exactly what rounding took from a sum. This is Knuth's two-sum method.</summary>
-    private static double LostInSum(double first, double second, double sum)
-    {
-        var addedToFirst = sum - first;
-        return first - (sum - addedToFirst) + (second - addedToFirst);
     }
 
     /// <summary>Says whether any line or curve carries on into another, or back to its start.</summary>
