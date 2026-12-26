@@ -16,7 +16,11 @@ public sealed class DistributionReferenceTests
     private static readonly JsonElement s_distributions =
         ReferenceFile.Load("distributions.json").GetProperty("distributions");
 
+    private static readonly JsonElement s_fits = ReferenceFile.Load("distributions.json").GetProperty("fits");
+
     public static TheoryData<string> Names => ReferenceFile.Names(s_distributions);
+
+    public static TheoryData<string> FitNames => ReferenceFile.Names(s_fits);
 
     [Theory]
     [MemberData(nameof(Names))]
@@ -74,6 +78,45 @@ public sealed class DistributionReferenceTests
             Assert.True(
                 Math.Abs(actual - expected) <= limit,
                 $"{what}: expected a log density of {expected:R}, got {actual:R}, and the limit is {limit:E1}.");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FitNames))]
+    public void FromInterval_MatchesTheReference(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        var fit = ReferenceFile.Find(s_fits, name);
+        var (lower, upper) = (fit.GetProperty("lower").GetDouble(), fit.GetProperty("upper").GetDouble());
+        var level = fit.GetProperty("level").GetDouble();
+        var expected = ReferenceFile.Doubles(fit.GetProperty("parameters"));
+        var sensitivity = ReferenceFile.Doubles(fit.GetProperty("sensitivity"));
+
+        ContinuousDistribution distribution = name.StartsWith("Gamma", StringComparison.Ordinal)
+            ? GammaDistribution.FromInterval(lower, upper, level)
+            : BetaDistribution.FromInterval(lower, upper, level);
+
+        double[] actual = distribution switch
+        {
+            GammaDistribution gamma => [gamma.Shape, gamma.Rate],
+            BetaDistribution beta => [beta.Alpha, beta.Beta],
+            _ => [],
+        };
+
+        Assert.Equal(expected.Length, actual.Length);
+
+        // The ends have their own rounding, as the arguments of the tails do.
+        var tail = 0.5 * (1.0 - level);
+        var condition = 2.0 * Math.Max(
+            lower * distribution.Density(lower), upper * distribution.Density(upper)) / tail;
+
+        for (var i = 0; i < expected.Length; i++)
+        {
+            // The sensitivity is how far a relative error in the tails moves a parameter.
+            var limit = 16.0 + (sensitivity[i] * (Limit(distribution, tail) + condition));
+            Assert.True(limit < 1e8, $"The limit is {limit}.");
+            AssertClose(expected[i], actual[i], limit, $"parameter {i}");
         }
     }
 

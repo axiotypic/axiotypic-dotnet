@@ -9,8 +9,8 @@ import json
 from importlib.metadata import version
 from pathlib import Path
 
-from mpmath import beta, erf, erfc, exp, expm1, findroot, gamma, log, mp, mpf, pi, sqrt, workdps
-from scipy import stats
+from mpmath import beta, erf, erfc, exp, expm1, findroot, gamma, log, matrix, mp, mpf, pi, sqrt, workdps
+from scipy import optimize, stats
 
 mp.dps = 50
 
@@ -24,6 +24,12 @@ BETA = [(0.005, 3), (0.3, 0.3), (0.5, 0.5), (1, 1), (1, 10), (2, 5), (10, 1), (3
         (5e5, 5e5)]  # fmt: skip
 MOVED_STUDENT_T = [(0.4, 0, 3), (1, 10, 2), (4, -3, 0.5), (30, 1e6, 1000)]
 HALF_STUDENT_T = [(0.5, 1), (1, 25), (3, 2.5), (30, 0.1), (1e6, 1)]
+
+# The lower end, the upper end and the level of ranges to fit.
+GAMMA_RANGES = [(1, 8, 0.9), (0.5, 40, 0.95), (1e-30, 1, 0.9), (1e-9, 3, 0.5), (2, 3, 0.01), (99, 101, 0.8),
+                (1e200, 3e200, 0.999999), (1, 1.001, 0.95)]  # fmt: skip
+BETA_RANGES = [(0.1, 0.4, 0.9), (0.4, 0.6, 0.95), (0.001, 0.02, 0.8), (0.97, 0.9999, 0.9), (0.02, 0.98, 0.5),
+               (1e-6, 0.5, 0.9), (0.2, 0.3, 0.01), (0.05, 0.9, 0.999999), (0.499, 0.501, 0.95)]  # fmt: skip
 
 
 def positive_series(ratio):
@@ -352,6 +358,75 @@ def entry(name, parameters, distribution):
     return {"name": " ".join([name, *map(repr, parameters)]), "points": points, "far": far, "quantiles": quantiles}
 
 
+def fit(name, create, scipy_tails, start, bounds):
+    """The two parameters that leave out the same probability on each side of a range."""
+    lower, upper, level = bounds
+    # As a double calculates it. For most levels the subtraction rounds.
+    tail = 0.5 * (1.0 - level)
+
+    def misses(*logs):
+        distribution = create(*[exp(p) for p in logs])
+        return [
+            log(tails(distribution, mpf(lower))[0] / mpf(tail)),
+            log(tails(distribution, mpf(upper))[1] / mpf(tail)),
+        ]
+
+    # SciPy finds the parameters on its own, and Newton's method then adds the digits.
+    def scipy_misses(logs):
+        below, above = scipy_tails(*[float(exp(p)) for p in logs], lower, upper)
+        return [float(log(max(below, 1e-300) / tail)), float(log(max(above, 1e-300) / tail))]
+
+    found = optimize.root(scipy_misses, [float(log(p)) for p in start], method="hybr", tol=1e-12)
+    if max(map(abs, scipy_misses(found.x))) > 1e-6:
+        raise ValueError(f"SciPy found no {name} for {bounds}: {found.message}")
+    solution = findroot(misses, [mpf(p) for p in found.x], tol=1e-60, maxsteps=30)
+    if max(abs(a - b) for a, b in zip(solution, found.x, strict=True)) > 1e-5:
+        raise ValueError(f"SciPy disagrees about the {name} for {bounds}.")
+
+    # How far a relative error in the tails moves the logarithms of the parameters.
+    step = mpf(10) ** -20
+    columns = []
+    for i in range(2):
+        moved = [solution[j] + (step if i == j else 0) for j in range(2)]
+        columns.append([(a - b) / step for a, b in zip(misses(*moved), misses(*solution), strict=True)])
+    inverse = matrix([[columns[0][0], columns[1][0]], [columns[0][1], columns[1][1]]]) ** -1
+    parameters = [float(exp(p)) for p in solution]
+    print(name, bounds, parameters, flush=True)
+    return {
+        "name": " ".join([name, *map(repr, bounds)]),
+        "lower": float(lower),
+        "upper": float(upper),
+        "level": level,
+        "parameters": parameters,
+        "sensitivity": [float(abs(inverse[i, 0]) + abs(inverse[i, 1])) for i in range(2)],
+    }
+
+
+def fit_gamma(bounds):
+    lower, upper, level = bounds
+    spread = float(log(mpf(upper) / lower)) / (2 * stats.norm.isf(0.5 * (1 - level)))
+    shape = (1 + (1 + 4 * spread**2) ** 0.5) / (2 * spread**2)
+    rate = float(stats.gamma.isf(0.5 * (1 - level), shape)) / upper
+
+    def scipy_tails(a, b, low, high):
+        return stats.gamma.cdf(low * b, a), stats.gamma.sf(high * b, a)
+
+    return fit("Gamma", Gamma, scipy_tails, (shape, rate), bounds)
+
+
+def fit_beta(bounds):
+    lower, upper, level = bounds
+    logits = [float(log(mpf(x) / (1 - mpf(x)))) for x in (lower, upper)]
+    spread = (logits[1] - logits[0]) / (2 * stats.norm.isf(0.5 * (1 - level)))
+    odds = float(exp(sum(logits) / 2))
+    start = ((1 + odds) / spread**2, (1 + 1 / odds) / spread**2)
+
+    def scipy_tails(a, b, low, high):
+        return stats.beta.cdf(low, a, b), stats.beta.sf(high, a, b)
+
+    return fit("Beta", BetaShares, scipy_tails, start, bounds)
+
+
 if __name__ == "__main__":
     entries = [entry("Normal", [], Normal())]
     entries += [entry("ChiSquared", [df], ChiSquared(df)) for df in CHI_SQUARED]
@@ -366,6 +441,7 @@ if __name__ == "__main__":
     document = {
         "versions": {p: version(p) for p in ("mpmath", "scipy")},
         "distributions": entries,
+        "fits": [fit_gamma(r) for r in GAMMA_RANGES] + [fit_beta(r) for r in BETA_RANGES],
     }
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (Path(__file__).parent / "distributions.json").write_text(text, encoding="utf-8", newline="\n")

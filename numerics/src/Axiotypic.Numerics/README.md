@@ -898,28 +898,57 @@ pass, such as the limits of a 90% range, it understates the risk. The mode can e
 finite and differ, because an amount that is known has no density.
 
 The parameters of a log-normal distribution are not the mean and standard deviation of the amount.
-`FromMeanAndStandardDeviation` starts from those. A range takes a short calculation:
+`FromMeanAndStandardDeviation` starts from those.
 
 ```csharp
 var income = LogNormalDistribution.FromMeanAndStandardDeviation(mean: 200, standardDeviation: 50);
 var good = income.UpperProbability(250); // 0.152
-
-// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
-var z = NormalDistribution.Standard.Quantile(0.95);
-var demand = new LogNormalDistribution(
-    (Math.Log(80) + Math.Log(150)) / 2, (Math.Log(150) - Math.Log(80)) / (2 * z));
-var middle = demand.Quantile(0.5); // 109.5
 ```
 
 ```fsharp
 let income = LogNormalDistribution.FromMeanAndStandardDeviation(mean = 200., standardDeviation = 50.)
 let good = income.UpperProbability 250. // 0.152
-
-// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
-let z = NormalDistribution.Standard.Quantile 0.95
-let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80.) / (2. * z))
-let middle = demand.Quantile 0.5 // 109.5
 ```
+
+#### From a range
+
+It is often easier to say that an amount is between two values in 90% of cases than to name its parameters.
+`FromInterval` finds the parameters. The normal, t, log-normal, gamma and beta distributions have it.
+
+```csharp
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+var demand = LogNormalDistribution.FromInterval(lower: 80, upper: 150, level: 0.9);
+var middle = demand.Quantile(0.5);                             // 109.5
+
+var wait = GammaDistribution.FromInterval(1, 8, 0.9);          // Shape 2.90 and rate 0.769.
+var share = BetaDistribution.FromInterval(0.1, 0.4, 0.9);      // Shapes 4.78 and 15.56.
+var change = StudentTDistribution.FromInterval(4, -5, 5, 0.9); // Four degrees of freedom.
+var (low, high) = wait.GetInterval(0.9);                       // 1 and 8.
+```
+
+```fsharp
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+let demand = LogNormalDistribution.FromInterval(lower = 80., upper = 150., level = 0.9)
+let middle = demand.Quantile 0.5                                // 109.5
+
+let wait = GammaDistribution.FromInterval(1., 8., 0.9)          // Shape 2.90 and rate 0.769.
+let share = BetaDistribution.FromInterval(0.1, 0.4, 0.9)        // Shapes 4.78 and 15.56.
+let change = StudentTDistribution.FromInterval(4., -5., 5., 0.9) // Four degrees of freedom.
+let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
+```
+
+- **The two sides are equal.** The probability that is left is always split in half. PreliZ's `maxent` splits it in
+  another way for a distribution that leans to one side, so its parameters differ.
+- **The range does not choose the distribution.** Between 1 and 8 in 90% of cases, a value above 15 has a probability of
+  0.4% for a log-normal distribution, 0.07% for a gamma and 0.00004% for a normal one. The normal distribution also gives
+  a value below zero 1.7%. Compare the parts that matter to you.
+- **A range can have no fit.** Ends that are very close together or far apart can need a gamma or beta shape out of
+  range. `FromInterval` then throws `ArgumentOutOfRangeException`.
+
+Of 9,000 random ranges for the log-normal, gamma and beta distributions, with levels from 0.01 to 0.999999, 318 had no
+fit. For the others, the largest relative difference between an end and what `GetInterval` gives back was 2e-13.
+
+#### Accuracy
 
 Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
 large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is

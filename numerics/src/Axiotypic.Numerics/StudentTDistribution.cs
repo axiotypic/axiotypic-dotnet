@@ -83,6 +83,32 @@ public sealed class StudentTDistribution : ContinuousDistribution
 
     private HalfStudentTDistribution Magnitude => _magnitude ??= new HalfStudentTDistribution(DegreesOfFreedom, 1.0);
 
+    /// <summary>
+    /// Creates the distribution that puts a value between <paramref name="lower"/> and <paramref name="upper"/> with
+    /// probability <paramref name="level"/>, and leaves out the same probability on each side.
+    /// </summary>
+    /// <remarks>
+    /// The location is halfway between the ends. A range alone does not say how far beyond it a value can be, so choose
+    /// the degrees of freedom. <see cref="ContinuousDistribution.GetInterval"/> gives the range back, apart from the
+    /// rounding of the parameters.
+    /// </remarks>
+    /// <param name="degreesOfFreedom">The degrees of freedom, from 0.01 to 1e15.</param>
+    /// <param name="lower">The lower end of the range.</param>
+    /// <param name="upper">The upper end of the range, which is above the lower one.</param>
+    /// <param name="level">The probability, such as 0.9 for a range with 5% below it and 5% above it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The degrees of freedom are out of range, an end is not finite,
+    /// <paramref name="upper"/> is not above <paramref name="lower"/>, <paramref name="level"/> is not between 0 and 1, or
+    /// no scale in the range of a <see cref="double"/> fits.</exception>
+    public static StudentTDistribution FromInterval(double degreesOfFreedom, double lower, double upper, double level)
+    {
+        _ = ValidateDegreesOfFreedom(degreesOfFreedom, nameof(degreesOfFreedom));
+        IntervalFit.Validate(lower, upper, level, double.NegativeInfinity, double.PositiveInfinity);
+
+        var (center, halfWidth) = IntervalFit.GetCenter(lower, upper);
+        var distance = new HalfStudentTDistribution(degreesOfFreedom, 1.0).Quantile(level);
+        return new StudentTDistribution(degreesOfFreedom, center, IntervalFit.GetScale(halfWidth, distance, level));
+    }
+
     private protected override double GetDensity(double x)
     {
         if (double.IsInfinity(x))

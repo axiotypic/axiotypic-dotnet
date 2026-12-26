@@ -144,6 +144,30 @@ public sealed class LogNormalDistribution : ContinuousDistribution
             difference + (rest - Math.FusedMultiplyAdd(0.5 * deviation, deviation, -half)), deviation);
     }
 
+    /// <summary>
+    /// Creates the distribution that puts an amount between <paramref name="lower"/> and <paramref name="upper"/> with
+    /// probability <paramref name="level"/>, and leaves out the same probability on each side.
+    /// </summary>
+    /// <remarks>
+    /// The median is √(<paramref name="lower"/> × <paramref name="upper"/>). <see cref="ContinuousDistribution.GetInterval"/>
+    /// gives the range back, apart from the rounding of the parameters.
+    /// </remarks>
+    /// <param name="lower">The lower end of the range, which is positive.</param>
+    /// <param name="upper">The upper end of the range, which is above the lower one.</param>
+    /// <param name="level">The probability, such as 0.9 for a range with 5% below it and 5% above it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An end is not positive and finite, <paramref name="upper"/> is not
+    /// above <paramref name="lower"/>, <paramref name="level"/> is not between 0 and 1, or no
+    /// <see cref="LogStandardDeviation"/> in the range of a <see cref="double"/> fits.</exception>
+    public static LogNormalDistribution FromInterval(double lower, double upper, double level)
+    {
+        IntervalFit.Validate(lower, upper, level, 0.0, double.PositiveInfinity);
+
+        var halfWidth = 0.5 * BetaDensity.LogRatio(lower, upper - lower, upper);
+        return new LogNormalDistribution(
+            (0.5 * Math.Log(lower)) + (0.5 * Math.Log(upper)),
+            IntervalFit.GetScale(halfWidth, NormalFunctions.MagnitudeWithin(level), level));
+    }
+
     private protected override double GetDensity(double x)
     {
         if (x <= 0.0 || double.IsInfinity(x))

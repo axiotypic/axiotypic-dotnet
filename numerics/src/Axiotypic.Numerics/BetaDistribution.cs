@@ -49,6 +49,60 @@ public sealed class BetaDistribution : ContinuousDistribution
     /// <inheritdoc/>
     public override double Maximum => 1.0;
 
+    /// <summary>
+    /// Creates the distribution that puts a share between <paramref name="lower"/> and <paramref name="upper"/> with
+    /// probability <paramref name="level"/>, and leaves out the same probability on each side.
+    /// </summary>
+    /// <remarks>
+    /// This finds both shapes by a search.
+    /// <see cref="ContinuousDistribution.GetInterval"/> gives the range back, apart from the rounding of the parameters.
+    /// </remarks>
+    /// <param name="lower">The lower end of the range, which is more than 0.</param>
+    /// <param name="upper">The upper end of the range, which is above the lower one and less than 1.</param>
+    /// <param name="level">The probability, such as 0.9 for a range with 5% below it and 5% above it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An end is not between 0 and 1, <paramref name="upper"/> is not above
+    /// <paramref name="lower"/>, <paramref name="level"/> is not between 0 and 1, or no shapes from 0.005 to 5e14 fit,
+    /// because the ends are too close together or too far apart.</exception>
+    public static BetaDistribution FromInterval(double lower, double upper, double level)
+    {
+        IntervalFit.Validate(lower, upper, level, 0.0, 1.0);
+
+        var tail = 0.5 * (1.0 - level);
+
+        // The log odds are close to normal, with a mean of ln(α / β) and a variance of 1 / α + 1 / β.
+        var (lowerLogit, upperLogit) = (GetLogit(lower), GetLogit(upper));
+        var spread = IntervalFit.GetSpread(upperLogit - lowerLogit, level);
+        var odds = Math.Exp(0.5 * (lowerLogit + upperLogit));
+        var previousBeta = IntervalFit.ClampShape((1.0 + (1.0 / odds)) / spread / spread);
+        var alpha = IntervalFit.ClampShape((1.0 + odds) / spread / spread);
+
+        // For each β, one α puts the right probability below the range, because that probability falls as α rises. Only
+        // one of these pairs also puts it above the range. Suppose that two beta distributions had the same probability
+        // in each of the three parts. Their densities would then cross in every part, but the logarithm of their ratio is
+        // a ln(x) + b ln(1 - x) + c, which is zero at two points at most.
+        var beta = IntervalFit.SolveShape(
+            value =>
+            {
+                alpha = SolveAlpha(value, alpha * (value / previousBeta));
+                previousBeta = value;
+                return IntervalFit.LogRatioOfTails(new BetaDistribution(alpha, value).GetTails(upper, 1.0).Upper, tail);
+            },
+            previousBeta);
+
+        alpha = SolveAlpha(beta, alpha * (beta / previousBeta));
+
+        return IntervalFit.IsInside(alpha) && IntervalFit.IsInside(beta)
+            ? new BetaDistribution(alpha, beta)
+            : throw IntervalFit.NoFit(upper);
+
+        double SolveAlpha(double beta, double start)
+        {
+            return IntervalFit.SolveShape(
+                value => IntervalFit.LogRatioOfTails(new BetaDistribution(value, beta).GetTails(lower, 1.0).Lower, tail),
+                start);
+        }
+    }
+
     private protected override double GetDensity(double x)
     {
         if (x is <= 0.0 or >= 1.0)
@@ -116,6 +170,11 @@ public sealed class BetaDistribution : ContinuousDistribution
     private static bool IsNearZero(double x)
     {
         return x < DoubleConstants.SmallestNormal;
+    }
+
+    private static double GetLogit(double x)
+    {
+        return Math.Log(x) - GammaFunctions.LogOnePlus(-x);
     }
 
     /// <summary>Gets the logarithm of the share with the given log odds.</summary>

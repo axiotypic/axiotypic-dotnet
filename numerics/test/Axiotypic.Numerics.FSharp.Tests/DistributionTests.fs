@@ -24,11 +24,25 @@ let ``a log-normal distribution comes from a mean and a spread, or from a range`
     Assert.Equal(200., income.Mean, 1e-11)
     Assert.Equal(50., income.StandardDeviation, 1e-11)
 
-    let z = NormalDistribution.Standard.Quantile 0.95
-    let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80.) / (2. * z))
+    let demand = LogNormalDistribution.FromInterval(lower = 80., upper = 150., level = 0.9)
     Assert.Equal(0.05, demand.CumulativeProbability 80., 1e-14)
     Assert.Equal(0.05, demand.UpperProbability 150., 1e-14)
     Assert.Equal(sqrt (80. * 150.), demand.Quantile 0.5, 1e-11)
+
+[<Fact>]
+let ``a range with a known probability gives other distributions too`` () =
+    let wait = GammaDistribution.FromInterval(1., 8., 0.9)
+    Assert.Equal(2.904320645906003, wait.Shape, 1e-12)
+    let struct (low, high) = wait.GetInterval 0.9
+    Assert.Equal(1., low, 1e-13)
+    Assert.Equal(8., high, 1e-12)
+
+    let share = BetaDistribution.FromInterval(0.1, 0.4, 0.9)
+    Assert.Equal(0.9, share.ProbabilityBetween(0.1, 0.4), 1e-14)
+
+    let change = StudentTDistribution.FromInterval(4., -5., 5., 0.9)
+    Assert.Equal(0., change.Location)
+    Assert.Equal(0.05, change.UpperProbability 5., 1e-15)
 
 [<Fact>]
 let ``a prior can be checked before a model uses it`` () =

@@ -53,6 +53,42 @@ public sealed class GammaDistribution : ContinuousDistribution
     /// <inheritdoc/>
     public override double Maximum => double.PositiveInfinity;
 
+    /// <summary>
+    /// Creates the distribution that puts an amount between <paramref name="lower"/> and <paramref name="upper"/> with
+    /// probability <paramref name="level"/>, and leaves out the same probability on each side.
+    /// </summary>
+    /// <remarks>
+    /// The ratio of the two ends decides the shape, which this finds by a search.
+    /// <see cref="ContinuousDistribution.GetInterval"/> gives the range back, apart from the rounding of the parameters.
+    /// </remarks>
+    /// <param name="lower">The lower end of the range, which is positive.</param>
+    /// <param name="upper">The upper end of the range, which is above the lower one.</param>
+    /// <param name="level">The probability, such as 0.9 for a range with 5% below it and 5% above it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An end is not positive and finite, <paramref name="upper"/> is not
+    /// above <paramref name="lower"/>, <paramref name="level"/> is not between 0 and 1, or no shape from 0.005 to 5e14
+    /// fits, because the ends are too close together or too far apart.</exception>
+    public static GammaDistribution FromInterval(double lower, double upper, double level)
+    {
+        IntervalFit.Validate(lower, upper, level, 0.0, double.PositiveInfinity);
+
+        var tail = 0.5 * (1.0 - level);
+        var logRatio = BetaDensity.LogRatio(lower, upper - lower, upper);
+
+        // The variance of the logarithm is close to 1 / a + 1 / a² for a shape a. This solves that for a.
+        var spread = IntervalFit.GetSpread(logRatio, level);
+        var start = (1.0 + double.Hypot(1.0, 2.0 * spread)) / (2.0 * spread) / spread;
+
+        // Only one shape fits. Suppose that two gamma distributions had the same probability in each of the three parts.
+        // Their densities would then cross in every part, but the logarithm of their ratio is a ln(x) + b x + c, which
+        // is zero at two points at most.
+        var shape = IntervalFit.SolveShape(a => GetLogRatioOfQuantiles(a, tail) - logRatio, start);
+        var rate = new GammaDistribution(shape, 1.0).UpperQuantile(tail) / upper;
+
+        return IntervalFit.IsInside(shape) && rate > 0.0 && double.IsFinite(rate)
+            ? new GammaDistribution(shape, rate)
+            : throw IntervalFit.NoFit(upper);
+    }
+
     private protected override double GetDensity(double x)
     {
         if (x <= 0.0)
@@ -136,5 +172,18 @@ public sealed class GammaDistribution : ContinuousDistribution
     private double GetLogArgument(double x)
     {
         return Math.Log(2.0) + Math.Log(Rate) + Math.Log(x);
+    }
+
+    /// <summary>Gets the logarithm of the ratio of the two values with <paramref name="tail"/> beyond them.</summary>
+    private static double GetLogRatioOfQuantiles(double shape, double tail)
+    {
+        var distribution = new GammaDistribution(shape, 1.0);
+        var upper = distribution.UpperQuantile(tail);
+        var lower = distribution.Quantile(tail);
+
+        // The lower value can be too small for a double. Near zero the lower tail is xᵃ / Γ(a + 1).
+        return lower > 1e-290
+            ? BetaDensity.LogRatio(lower, upper - lower, upper)
+            : Math.Log(upper) - ((Math.Log(tail) + GammaFunctions.LogGamma(shape + 1.0)) / shape);
     }
 }
