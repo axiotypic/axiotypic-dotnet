@@ -12,6 +12,7 @@ internal static class DenseMatrix
 {
     private const string RangeExceeded = "The calculation exceeded the range of double precision.";
     private const string NonFiniteEntries = "All entries must be finite.";
+    private const string ComplexEntries = "All entries must be real. At least one has an imaginary part.";
 
     // A view also holds its shape. These methods take it by reference, because copies of it slow down small matrices.
     public static (int Rows, int Columns) Shape<T>(in ReadOnlyTensorSpan<T> matrix, bool square = false,
@@ -203,11 +204,15 @@ internal static class DenseMatrix
         var number = NumericsNumberHelper.ConvertInputChecked<T, double>(value);
         if (!double.IsFinite(number))
         {
-            throw new NumericsArgumentException(NonFiniteEntries, name);
+            throw InvalidEntry(value, name);
         }
 
         return number;
     }
+
+    // A finite complex number becomes NaN if it has an imaginary part.
+    private static NumericsArgumentException InvalidEntry<T>(T value, string? name) where T : struct, INumberBase<T> =>
+        new(T.IsFinite(value) && !T.IsRealNumber(value) ? ComplexEntries : NonFiniteEntries, name);
 
     public static void CheckEntries(ReadOnlySpan<double> values, string? name)
     {
