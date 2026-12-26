@@ -223,6 +223,11 @@ public sealed partial class Model
     /// Their prior density is flat unless you add one with <see cref="AddLogDensity"/>. <see cref="SamplePrior"/> cannot
     /// draw from a model that has such a parameter. Use
     /// <see cref="Parameter(string, RealDistribution, Dimension?)"/> to declare a parameter with a prior.
+    /// <para>
+    /// If the density reads this vector only through direct calls to <see cref="Functions.Gather"/>, NUTS refuses to
+    /// sample when the indices omit an element. A saved output does not count as a use in the density. Compilation
+    /// and evaluation still allow a partially used vector. This check cannot prove that the posterior is proper.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The name is blank or in use.</exception>
     public Expr FreeParameter(string name, Dimension? dimension = null) =>
@@ -539,6 +544,8 @@ public sealed partial class Model
     }
 
     /// <summary>Compiles the current graph and draws a named posterior on the declared parameter scales.</summary>
+    /// <exception cref="InvalidOperationException">The graph cannot compile or the density leaves an element of a
+    /// <see cref="FreeParameter"/> unused in direct gathers.</exception>
     public Posterior Sample(NutsOptions options, IReadOnlyList<double[]>? initialPositions = null,
         CancellationToken cancellationToken = default)
         => Compile().Sample(options, initialPositions, cancellationToken);
@@ -551,8 +558,18 @@ public sealed partial class Model
             throw new InvalidOperationException("Declare parameters and a log density before compiling.");
         }
 
+        // A custom factor prevents prior simulation, but we still know which vectors have no declared prior.
+        List<ParameterBlock>? freeVectors = null;
+        for (var i = 0; i < _parameters.Count; i++)
+        {
+            if (_priors[i] == default && _parameters[i].Length > 1)
+            {
+                (freeVectors ??= []).Add(_parameters[i]);
+            }
+        }
+
         return new CompiledModel(_target, _count, [.. _parameters], [.. _outputs],
-            _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId);
+            _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors);
     }
 
     private Expr Declare(string name, Dimension? dimension, ParameterTransform transform, ParameterPrior prior,

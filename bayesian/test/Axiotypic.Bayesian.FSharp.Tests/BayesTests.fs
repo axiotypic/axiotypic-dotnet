@@ -54,6 +54,22 @@ let ``Declarations are delayed and a bound expression is shared once per build``
     Assert.Equal(2, (build (program false)).Compile().CoordinateCount)
 
 [<Fact>]
+let ``A gather that omits a free element allows evaluation but prevents sampling`` () =
+    let model = Model()
+    let z = model.FreeParameter("z", Dimension("site", 2))
+    let first = Functions.Gather(z, ReadOnlySpan [| 0 |])
+    model.Observe("y", Normal(first, Expr.FromDouble 1.), [| 1. |])
+    let _, gradient = evaluate model [| 0.; 20. |]
+    Assert.Equal<float>([| 1.; 0. |], gradient)
+    let options = NutsOptions(17UL, Chains = 1, Warmup = 10, Draws = 4)
+    let error = Assert.Throws<InvalidOperationException>(fun () -> model.Sample(options) |> ignore)
+    Assert.Contains("z[1]", error.Message, StringComparison.Ordinal)
+
+    let second = Functions.Gather(z, ReadOnlySpan [| 1 |])
+    model.AddLogDensity(-0.5 * second * second)
+    Assert.Equal(options.Draws, model.Sample(options).Draws)
+
+[<Fact>]
 let ``Summaries show group keys and element names`` () =
     let schools = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "school"), [| "B"; "A" |])
     let model =

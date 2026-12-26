@@ -23,6 +23,8 @@ public static class NutsSampler
     /// chains. An invalid setting or starting position throws directly. A failure while a chain runs, such
     /// as an exception from the target, arrives inside an <see cref="AggregateException"/>, even with one chain.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">In a compiled model, direct gathers in the density omit an
+    /// element of a free vector with no other use in the density.</exception>
     public static NutsSample Sample(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default)
     {
@@ -47,6 +49,11 @@ public static class NutsSampler
             CancellationToken = cancellationToken,
         };
         cancellationToken.ThrowIfCancellationRequested();
+        if (target is CompiledModel compiled)
+        {
+            compiled.CheckFreeVectors();
+        }
+
         var limit = options.MaxDegreeOfParallelism == -1 ? Environment.ProcessorCount : options.MaxDegreeOfParallelism;
         var spare = limit > 1 && target is CompiledModel { RepaysWorkers: true } model
             ? new SpareWorkerTarget(model, limit) : null;

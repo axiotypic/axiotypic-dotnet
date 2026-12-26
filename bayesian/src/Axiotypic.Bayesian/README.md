@@ -504,6 +504,16 @@ indices and at a scalar used across a vector. For a custom target declare real c
 Jacobian yourself for any transformation you introduce when defining a density on another scale.
 Without such a factor, the prior density of a free parameter is flat.
 
+Suppose `z` is a free vector of length two and the log density reads only `Functions.Gather(z, [0])`. The density is
+constant along `z[1]`, so its integral diverges. You can compile and evaluate this expression. NUTS refuses to sample
+and names the unused element. Saving `z[1]` as an output leaves the problem in place. Give the vector a proper prior,
+include the missing element in a suitable density or remove it.
+
+This check covers vectors read only by direct gathers in the density. A nested gather can hide an unused element.
+For example, `Functions.Gather(Functions.Gather(z, [0, 1]), [0])` reads both elements in the inner gather, so the
+check passes even though only the first contributes to the result. You still need to check that the posterior is
+proper and the model is identifiable.
+
 ### Choose a prior
 
 `Parameter` takes any continuous distribution. The sampler moves along the whole real line, so the model chooses a
