@@ -71,8 +71,9 @@ var check = question.CheckBackDoor(prior);          // Pass
 
 An observed variable is one the researcher can measure. Only a check that uses it needs a column. To explore the
 alternative explanation, declare `graph.Latent("resources")` and add arrows from it to tutoring and passing before
-building the graph. A latent variable stays in every path search but cannot be an adjustment variable. In this
-alternative graph no observed set blocks the path through resources.
+building the graph. A latent variable stays in every path search. For back-door adjustment, the researcher must
+observe the treatment, the outcome and every variable in the adjustment set. In this alternative graph no observed
+set blocks the path through resources.
 
 ### Check an existing formula
 
@@ -211,11 +212,14 @@ all simple paths. Their number can grow exponentially.
 For one treatment T and one outcome Y, implement [Pearl's back-door criterion, definition 3](https://www.cs.columbia.edu/~blei/fogm/2020F/readings/Pearl2009a.pdf#page=19)
 first. The rule is sufficient. It can reject a set that a more general rule permits.
 
-1. Check that every member of Z is observed, distinct from both endpoints and outside the descendants of T in the
+1. Require distinct, observed endpoints T and Y before checking a supplied set or searching for sets. If either
+   endpoint is latent, report an unsupported query and name that endpoint. The adjustment formula needs
+   `P(Y | T, Z)`, which the observed data cannot supply in that case. Return no formula or estimation plan.
+2. Check that every member of Z is observed, distinct from both endpoints and outside the descendants of T in the
    original graph. In the example, both practice and reply fail this check.
-2. Temporarily hide **outgoing** arrows from T. Test whether Z d-separates T and Y in that graph. This leaves the
+3. Temporarily hide **outgoing** arrows from T. Test whether Z d-separates T and Y in that graph. This leaves the
    paths entering T to check. Keep latent variables in the traversal.
-3. On success, return Z, the rule, the graph and the formula for averaging the outcome predictions. On failure, show
+4. On success, return Z, the rule, the graph and the formula for averaging the outcome predictions. On failure, show
    a forbidden descendant or an open path with its arrow directions. Explain the original graph separately when a
    descendant also opens a path, as reply does here.
 
@@ -369,9 +373,11 @@ Run the [C# reference example](causal-modeling-reference.cs) from the repository
 dotnet run --file docs/causal-modeling-reference.cs -c Release --
 ```
 
-These are invented counts. The example expands them to individual outcomes. It checks the formula inputs against
-the hand-selected set, fits the same specification twice and writes a Plot figure to an in-memory SVG stream. It
-does not need the proposed graph library.
+The [calculation](TutoringExample.cs) expands the invented counts into individual outcomes. It checks the formula
+inputs against the hand-selected set, fits the same specification twice and writes a Plot figure to an in-memory SVG
+stream. It does not need the proposed graph library. The
+[reference test](../eng/test/Axiotypic.Engineering.Tests/TutoringExampleTests.cs) runs the same calculation with a
+short chain and checks the probability difference at each draw.
 
 | Prior attainment | No tutoring | Tutoring | Difference in pass rates |
 | --- | ---: | ---: | ---: |
@@ -507,6 +513,16 @@ For the first release, aim through the third stage. The first useful change is s
 `RegressionSpec`, return the checked inputs, an explanation and one path, with no fitting required.
 
 ### Tests that can expose a wrong answer
+
+For the graph `T -> Y`, hiding the arrow always separates the endpoints. Test both `CheckBackDoor` with an empty set
+and `BackDoorSets` in each case. Only the first case should return an adjustment formula. Check that `CheckOutcome`
+and `BindOutcome` report the same unsupported queries even if a column happens to match the latent variable's name.
+
+| Treatment T | Outcome Y | Expected result |
+| --- | --- | --- |
+| Observed | Observed | The empty set passes and is the only minimal set. |
+| Latent | Observed | Unsupported query. Identify T as the latent treatment. |
+| Observed | Latent | Unsupported query. Identify Y as the latent outcome. |
 
 - Fix an order on five nodes. Each of the ten possible forward arrows can be present or absent. Compare the queue
   with a separate simple-path search for all 1,024 graphs, 20 ordered endpoint pairs and eight subsets of the other
