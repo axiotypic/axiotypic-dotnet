@@ -150,6 +150,46 @@ public sealed class GraphTests
         Assert.Equal(options.Draws, fit.Draws);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AWholeVectorUseAvoidsTrackingGatherIndicesInEitherOrder(bool wholeFirst)
+    {
+        const int Count = 100_000;
+        var model = new Model();
+        var z = model.FreeParameter("z", new Dimension("site", Count));
+        var values = Gather(z, Enumerable.Range(0, Count).ToArray());
+        var whole = Sum(-0.5 * z * z);
+        var gathered = Sum(-0.5 * values * values);
+        model.AddLogDensity(wholeFirst ? whole + gathered : gathered + whole);
+        var target = model.Compile();
+
+        // Allow room for the graph walk. A Boolean array for this vector would take at least Count bytes.
+        var allocated = AllocationCounter.Allocated(() =>
+        {
+            target.CheckFreeVectors();
+            return target;
+        });
+        Assert.InRange(allocated, 0, Count - 1);
+    }
+
+    [Fact]
+    public void AWholeVectorUseLeavesOtherFreeVectorsToCheck()
+    {
+        var model = new Model();
+        var sites = new Dimension("site", 2);
+        var a = model.FreeParameter("a", sites);
+        var z = model.FreeParameter("z", sites);
+        model.AddLogDensity(Sum(-0.5 * a * a));
+        // Log simplifies the mean to a direct gather. Only the prediction reads the other element.
+        model.Observe("y", new Normal(Log(Gather(Exp(z), [0])), 1), [0d]);
+        model.Outcome("future", new Normal(Gather(z, [1]), 1), 1);
+        var options = new NutsOptions(3) { Chains = 1, Warmup = 2, Draws = 2 };
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            model.Sample(options, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("z[1]", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void NonCenteredHierarchyMatchesCentralDifferences()
     {

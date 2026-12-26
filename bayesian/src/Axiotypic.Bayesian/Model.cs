@@ -224,9 +224,10 @@ public sealed partial class Model
     /// draw from a model that has such a parameter. Use
     /// <see cref="Parameter(string, RealDistribution, Dimension?)"/> to declare a parameter with a prior.
     /// <para>
-    /// If the density reads this vector only through direct calls to <see cref="Functions.Gather"/>, NUTS refuses to
-    /// sample when the indices omit an element. A saved output does not count as a use in the density. Compilation
-    /// and evaluation still allow a partially used vector. This check cannot prove that the posterior is proper.
+    /// NUTS checks the compiled log density graph after expression simplification. If only <see cref="Functions.Gather"/>
+    /// operations read this vector directly, their combined indices must cover every element. Saved outputs and
+    /// predictions alone do not count. Compilation and evaluation still allow a partially used vector. This check
+    /// cannot prove that the posterior is proper.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The name is blank or in use.</exception>
@@ -403,14 +404,14 @@ public sealed partial class Model
 
         Functions.CheckMissing(spec.Missing, nameof(spec));
 
-        var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
+        var mean = spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
         if (spec.Response is PoissonResponse events)
         {
-            AddCounts(name, new Poisson(Functions.Exp(eta)), events);
+            AddCounts(name, new Poisson(mean), events);
             return;
         }
 
-        AddSuccesses(name, new Binomial(Functions.Logistic(eta)), (BinomialResponse)spec.Response);
+        AddSuccesses(name, new Binomial(mean), (BinomialResponse)spec.Response);
     }
 
     /// <summary>Adds the likelihood of a regression, with every constant.</summary>

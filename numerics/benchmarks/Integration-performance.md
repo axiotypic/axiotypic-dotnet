@@ -11,13 +11,14 @@ Gauss–Legendre uses orders 16 and 8. The adaptive rule uses absolute and relat
 
 | Method and integrand | Calls | Estimated absolute error | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Trapezoid, sine | 65 | 4.02e-4 | 928.1 ns | 2.63 ns | 0 B |
-| Simpson, sine | 65 | 6.46e-8 | 939.3 ns | 5.35 ns | 0 B |
-| Gauss–Legendre, sine | 16 | — | 198.5 ns | 7.20 ns | 0 B |
-| Paired Gauss–Legendre, sine | 24 | 4.89e-15 | 274.1 ns | 0.35 ns | 0 B |
-| Gauss–Kronrod, sine | 15 | 2.22e-14 | 258.7 ns | 0.13 ns | 0 B |
-| Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 6,009.4 ns | 8.30 ns | 1,712 B |
-| Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 8,551.0 ns | 8.55 ns | 1,712 B |
+| Trapezoid, sine | 65 | 4.02e-4 | 883.6 ns | 14.19 ns | 0 B |
+| Simpson, sine | 65 | 6.46e-8 | 885.3 ns | 15.54 ns | 0 B |
+| Gauss–Legendre, sine | 16 | — | 175.2 ns | 5.54 ns | 0 B |
+| Paired Gauss–Legendre, sine | 24 | 4.89e-15 | 273.5 ns | 2.30 ns | 0 B |
+| Gauss–Kronrod, sine | 15 | 2.22e-14 | 253.9 ns | 4.15 ns | 0 B |
+| Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 5,819.4 ns | 154.76 ns | 2,936 B |
+| Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 8,510.9 ns | 41.86 ns | 2,936 B |
+| Gauss–Kronrod, singular limit | 1,365 | 1.68e-13 | 26,307.3 ns | 1,146.61 ns | 16,464 B |
 
 Evaluation counts and estimates come from separate calls to the same benchmark methods. The actual absolute errors
 for the composite rules on sine were about 4.02e-4 and 6.45e-8. The Gaussian rules and the adaptive rule returned 2 to
@@ -25,7 +26,9 @@ double precision. These are different accuracy targets and work budgets.
 
 The narrow peak is `1 / (1 + 10000 * (x - 0.37)²)` on [0, 1]. The Gaussian is `exp(-x²)` over the whole real line. Both
 ended with 14 subintervals. The peak started with one interval and split 13 times. The Gaussian started with two tails
-and split 12 times. The priority queue accounts for the extra managed allocation when one interval is insufficient.
+and split 12 times. When one interval is insufficient, the solver allocates a priority queue and a record of each split.
+The record is there for [extrapolation](../Integration.md#endpoint-singularities), which only the last row uses. Its
+integrand is `1 / sqrt(x - 1)` on [1, 2]. The solver splits 45 times, and ends with nine subintervals.
 
 ### Integrands that call native code
 
@@ -38,7 +41,8 @@ about 160 ns longer if earlier code used 256-bit registers and no `vzeroupper` i
 - A method calls a delegate made directly from `Math.Exp`.
 
 The adaptive and composite rules now reset the registers before they call the integrand. On the same machine, that took
-the Gaussian row from 73,466.0 ns to 8,551.0 ns. With PGO off, the row took 12,744.9 ns before and 12,385.6 ns after.
+the Gaussian from 73,466.0 ns to 8,551.0 ns in an earlier run than the one in the table. With PGO off, it took 12,744.9
+ns before and 12,385.6 ns after.
 
 On Windows, the rows for sine were affected too. On an Intel Core i9-14900K with Windows 11 and .NET 11.0.1, the job
 below with `--affinity 4` gave these means:
@@ -81,7 +85,7 @@ measurements.
 
 BenchmarkDotNet turns off on-stack replacement, which .NET leaves on by default. This changes how .NET compiles the
 adaptive rule, so its rows can differ from the times in an application. In a separate program with default settings,
-those three rows took about 0.35 µs, 8.8 µs and 11.4 µs.
+those four rows took about 0.35 µs, 9.1 µs, 11.9 µs and 35 µs.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `

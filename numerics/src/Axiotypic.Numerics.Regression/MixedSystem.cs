@@ -39,7 +39,8 @@ internal sealed class DenseMixedSystem(CholeskyFactorization factor) : MixedSyst
 
     internal override void SolveRow(ReadOnlySpan<int> indices, ReadOnlySpan<double> row, Span<double> result)
     {
-        _inverse ??= Inverse();
+        // The callers solve for every observation, and there are usually many more of those than coordinates.
+        _inverse ??= factor.CopyInverse();
         foreach (var index in indices)
         {
             var column = _inverse.AsSpan(index * Order, Order);
@@ -51,19 +52,5 @@ internal sealed class DenseMixedSystem(CholeskyFactorization factor) : MixedSyst
 
             result[index] = sum;
         }
-    }
-
-    // The callers solve for every observation, and there are usually many more of those than coordinates.
-    private double[] Inverse()
-    {
-        var inverse = new double[Order * Order];
-        for (var j = 0; j < Order; j++)
-        {
-            var column = inverse.AsSpan(j * Order, Order);
-            column[j] = 1;
-            Solve(column, column);
-        }
-
-        return inverse;
     }
 }

@@ -127,6 +127,51 @@ solution by up to about 2e-10 of its size. At 2⁻⁵² or less, it can change e
 A QR solve rejects a matrix that is numerically rank deficient, by the rule in the next section. Use the
 [singular value decomposition](#singular-value-decomposition) to solve such a system.
 
+## Inverse of a matrix
+
+`GetInverse()` on `CholeskyFactorization` or `LuFactorization` returns A⁻¹ as a new matrix. Use it to read entries of the
+inverse. For example, the inverse of an information matrix holds the variances and covariances of the estimates.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+var information = new ReadOnlyTensorSpan<double>([4, 2, 2, 5], [2, 2]);
+NumericMatrix<double> covariance = CholeskyFactorization.Create(information).GetInverse();
+double[] row = covariance.RowSpan(0).ToArray(); // [0.3125, -0.125]
+double standardError = Math.Sqrt(covariance[1, 1]); // 0.5
+```
+
+```fsharp
+open Axiotypic.Numerics
+open System
+open System.Numerics.Tensors
+
+let covariance =
+    let information = ReadOnlyTensorSpan<float>([| 4.0; 2.0; 2.0; 5.0 |], ReadOnlySpan [| 2n; 2n |])
+    CholeskyFactorization.Create(&information).GetInverse()
+
+let row = covariance.RowSpan(0).ToArray() // [0.3125, -0.125]
+let standardError = sqrt covariance[1, 1] // 0.5
+```
+
+- **To solve A x = b, call `Solve`.** It takes less time than an inverse. It is also safer if A is nearly singular. Take
+  the matrix of order 10 with entries 1 / (i + j + 1) for i and j from 0, a vector b of ones, and a Cholesky
+  factorization. After `Solve`, the largest entry of b − A x is about 6e-11. With the product of the inverse and b, it is
+  about 1e-4.
+- **For a symmetric positive definite matrix, use Cholesky.** The two triangles of the result are exactly equal. At order
+  1,024 it takes about [half the time of LU](benchmarks/Linear-algebra-performance.md#inverses).
+- **The inverse can be inaccurate.** `GetInverse` does not check for a
+  [nearly singular matrix](#nearly-singular-systems). If a component underflows during a triangular solve, `GetInverse`
+  repeats that column with a separate binary exponent for each component. If an intermediate overflows, it retries
+  the affected group of columns the same way. The factor and the returned inverse still have the range and precision
+  of `double`.
+- **LU needs a square matrix without a zero pivot.** Otherwise the method throws `InvalidOperationException`. For a
+  rectangular or singular matrix, use the pseudoinverse from the
+  [singular value decomposition](#singular-value-decomposition).
+- **`CreatePivoted` changes the order.** Its factor and the inverse are those of A[p, p] for the permutation p that it
+  returns. Entry (i, j) of the result is entry (p[i], p[j]) of A⁻¹.
+
 ## Householder QR
 
 ```csharp
