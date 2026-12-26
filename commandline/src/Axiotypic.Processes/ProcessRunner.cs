@@ -54,6 +54,8 @@ public sealed class ProcessRunner : IProcessRunner
         var path = FindInPath(command.Program) ?? throw new ProgramNotFoundException(command.Program);
         // Text that the encoding cannot write fails here, before there is a program to stop.
         var input = command.Encoding.GetBytes(command.Input ?? "");
+        // The caller can cancel during the search or while the input is encoded.
+        cancellationToken.ThrowIfCancellationRequested();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var finished = new CancellationTokenSource();
         using var program = RunningProgram.Start(path, command, capture.IsCaptured);

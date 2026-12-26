@@ -126,6 +126,24 @@ public sealed class ProcessOutputTests
     }
 
     [Fact]
+    public async Task A_cancellation_while_encoding_the_input_prevents_startup()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var directory = new TestDirectory();
+        var command = new ProcessCommand(TestProgram.FullPath, ["input"])
+        {
+            Input = "text",
+            Encoding = new CancelingEncoding(cancellation),
+            // An attempt to start the program would throw a ProcessStartException.
+            WorkingDirectory = Path.Combine(directory.FullName, "missing"),
+        };
+
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => s_runner.RunAsync(command, cancellation.Token));
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+    }
+
+    [Fact]
     public async Task Lines_say_which_stream_they_are_from_and_keep_its_order()
     {
         var result = await RunAsync(TestProgram.Command("out:one", "error:two", "out:", "error:three", "out:four"));
@@ -419,6 +437,15 @@ public sealed class ProcessOutputTests
         catch (Win32Exception)
         {
             return false;
+        }
+    }
+
+    private sealed class CancelingEncoding(CancellationTokenSource cancellation) : UTF8Encoding
+    {
+        public override byte[] GetBytes(string s)
+        {
+            cancellation.Cancel();
+            return base.GetBytes(s);
         }
     }
 

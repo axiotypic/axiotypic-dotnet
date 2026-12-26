@@ -194,6 +194,24 @@ public sealed class ResultWriterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cancellation_while_making_the_table_stops_a_custom_writer()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var results = new ResultWriter<Place[]>
+        {
+            Table = places =>
+            {
+                cancellation.Cancel();
+                return EveryFormat.Table!(places);
+            },
+            TableWriter = (_, _) => Assert.Fail("The writer ran."),
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => results.WriteAsync(s_places, OutputFormat.Table, _output, cancellation.Token));
+        Assert.Empty(_output.ToString());
+    }
+
+    [Fact]
     public async Task A_cancellation_after_the_tool_has_written_its_own_table_comes_too_late()
     {
         using var cancellation = new CancellationTokenSource();
