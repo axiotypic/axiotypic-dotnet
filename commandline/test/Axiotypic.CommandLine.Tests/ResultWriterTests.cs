@@ -143,7 +143,7 @@ public sealed class ResultWriterTests : IDisposable
 
     // The console of Windows often has a code page such as 850. Latin-1 also has the letter, and stores it in its own way.
     [Fact]
-    public async Task JSON_is_UTF_8_even_if_the_output_has_another_encoding()
+    public async Task JSON_uses_only_ASCII_for_a_Latin_1_writer()
     {
         var results = new ResultWriter<Report> { Json = ReportJson.Default.Report };
         using var bytes = new MemoryStream();
@@ -230,6 +230,16 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Equal("2\n", _output.ToString());
         await Assert.ThrowsAsync<OperationCanceledException>(() => results.WriteAsync(s_places, OutputFormat.Table, _output, cancellation.Token));
         Assert.Equal("2\n", _output.ToString());
+    }
+
+    [Fact]
+    public async Task Text_escapes_directional_marks_in_values()
+    {
+        var results = new ResultWriter<string> { Text = (value, text) => text.WriteLine($"{value}") };
+
+        await results.WriteAsync("a\u061C\u200E\u200Fb", OutputFormat.Text, _output, TestContext.Current.CancellationToken);
+
+        Assert.Equal("a\\u061C\\u200E\\u200Fb\n", _output.ToString());
     }
 
     [Fact]

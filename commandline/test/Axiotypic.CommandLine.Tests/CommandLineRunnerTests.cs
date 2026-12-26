@@ -90,6 +90,7 @@ public sealed class CommandLineRunnerTests : IDisposable
     [InlineData("Two lines:\n\tone\r\n\ttwo", "Two lines:\n\tone\r\n\ttwo")]
     [InlineData("Ends with \r\r\n\r", "Ends with \\r\r\n\\r")]
     [InlineData("←東京 é", "←東京 é")]
+    [InlineData("\u061C\u200E\u200F", @"\u061C\u200E\u200F")]
     public async Task A_message_cannot_act_on_the_terminal_and_keeps_its_lines_and_tabs(string message, string expected)
     {
         Assert.Equal(70, await RunAsync(Tool(Throwing(new FormatException(message))), "throw"));
@@ -162,6 +163,19 @@ public sealed class CommandLineRunnerTests : IDisposable
         }
 
         Assert.Contains($"{expected}\n", strict.GetString(bytes.ToArray()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unpaired_surrogate_in_an_error_does_not_break_a_strict_UTF_8_writer()
+    {
+        using var bytes = new MemoryStream();
+        await using (var error = new StreamWriter(bytes, new UTF8Encoding(false, true)) { AutoFlush = true, NewLine = "\n" })
+        {
+            var command = Throwing(new FormatException("A\uD800B\U0001F600\uDC00"));
+            Assert.Equal(70, await Tool(command).RunAsync(["throw"], _output, error, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal("A\uFFFDB\U0001F600\uFFFD\n", Encoding.UTF8.GetString(bytes.ToArray()));
     }
 
     [Fact]

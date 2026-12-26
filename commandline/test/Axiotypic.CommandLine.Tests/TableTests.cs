@@ -110,9 +110,26 @@ public sealed class TableTests
     [InlineData(" abcd", 3, " ab", "cd")]
     [InlineData("東京都", 5, "東京", "都")]
     [InlineData("ae\u0301e\u0301", 2, "ae\u0301", "e\u0301")]
+    [InlineData("ab \u0301cd", 2, "ab", " \u0301c", "d")]
+    [InlineData("a \u0301bc", 2, "a \u0301", "bc")]
     [InlineData("", 3, "")]
     public void Text_wraps_at_a_space_or_between_whole_characters(string text, int width, params string[] lines) =>
         Assert.Equal(lines, DisplayText.Wrap(text, width));
+
+    [Theory]
+    [InlineData("one two three")]
+    [InlineData(" a  b   c ")]
+    [InlineData("abcdefghij")]
+    public void ASCII_and_single_cell_Unicode_text_wrap_at_the_same_places(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var accented = text.Replace('a', 'á').Replace('o', 'ó');
+        for (var width = 1; width <= text.Length; width++)
+        {
+            var lines = DisplayText.Wrap(accented, width).Select(line => line.Replace('á', 'a').Replace('ó', 'o'));
+            Assert.Equal(lines, DisplayText.Wrap(text, width));
+        }
+    }
 
     [Fact]
     public async Task A_terminal_that_is_too_narrow_leaves_columns_that_can_be_read() =>
