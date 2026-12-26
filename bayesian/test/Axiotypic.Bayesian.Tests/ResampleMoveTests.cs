@@ -125,7 +125,7 @@ public sealed class ResampleMoveTests
         Assert.Same(weighted.UpdateDiagnostics, resampled.UpdateDiagnostics);
         Assert.Same(fit["pair"].Dimension, resampled["pair"].Dimension);
         Assert.All(resampled.Weights(), value => Assert.Equal(0.125, value));
-        Assert.Equal(resampled["total"].Draws(), model.Predict(resampled, token)["total"].Draws());
+        Assert.Equal(resampled["total"].Draws(), model.PredictExpected(resampled, token)["total"].Draws());
         for (var i = 0; i < resampled.Ancestors.Count; i++)
         {
             var parent = fit.GetDraw(1, resampled.Ancestors[i] % 4);
@@ -199,7 +199,7 @@ public sealed class ResampleMoveTests
             Assert.Equal(row["e"] - row["c"], row["difference"]);
         }
 
-        var prediction = group.Predict(moved, token);
+        var prediction = group.PredictExpected(moved, token);
         Assert.Equal(moved["e"].Draws(), prediction["next"].Draws());
         var simulated = group.Simulate(moved, 81, token);
         Assert.InRange(simulated["next"].Summary().StandardDeviation, 0.93, 1.07);
@@ -227,7 +227,7 @@ public sealed class ResampleMoveTests
         var model = new Model();
         model.Parameter("x", new Normal(0, 1));
         var prior = model.SamplePrior(125, 14, token);
-        double Ratio(PosteriorDraw d) => -0.82 * Math.Log((d.Draw + 0.5) / prior.Draws);
+        double Ratio(JointDraw d) => -0.82 * Math.Log((d.Draw + 0.5) / prior.Draws);
         var smoothed = prior.Reweight(Ratio, cancellationToken: token);
         var raw = prior.Reweight(Ratio, smooth: false, cancellationToken: token);
         Assert.NotEqual(raw.Weights()[0], smoothed.Weights()[0]);
@@ -315,7 +315,7 @@ public sealed class ResampleMoveTests
         Assert.InRange(Math.Abs(moved["scale"].Summary().Mean - Math.Sqrt(2 / Math.PI)), 0, 0.05);
         Assert.InRange(Math.Abs(moved["s"].Summary().Mean - cut["s"].Summary().Mean), 0, 0.025);
         Assert.All(moved["s"].Draws(), value => Assert.InRange(value, 0, 1));
-        Assert.Equal(moved["mean"].Draws(), batch.Predict(moved, token)["future"].Draws());
-        Assert.Equal(moved["mean"].Draws(), batch.Predict(moved, token)["mean"].Draws());
+        Assert.Equal(moved["mean"].Draws(), batch.PredictExpected(moved, token)["future"].Draws());
+        Assert.Equal(moved["mean"].Draws(), batch.PredictExpected(moved, token)["mean"].Draws());
     }
 }

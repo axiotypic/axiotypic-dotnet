@@ -3,8 +3,10 @@
 
 using System.Globalization;
 using System.Text;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Bayesian;
@@ -351,7 +353,7 @@ public sealed class CalibrationTests
         return model.Compile();
     }
 
-    private static Values Read(Family family, PosteriorDraw draw)
+    private static Values Read(Family family, JointDraw draw)
     {
         var residual = family == Family.Gaussian ? draw["sigma"] : double.NaN;
         return new(draw["beta", 0], draw["beta", 1], residual, draw["group.intercept.scale"], draw["group.slope.scale"],

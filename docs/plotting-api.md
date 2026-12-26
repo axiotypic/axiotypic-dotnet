@@ -20,6 +20,7 @@ wrapper around the [Drawing](drawing.md) SVG writer.
 using Axiotypic;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
 using Axiotypic.Plot.Svg;
 
@@ -45,6 +46,7 @@ open System
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.Svg
 open Axiotypic.Plot.FSharp

@@ -19,7 +19,7 @@ public sealed class ElementOrderTests
     public static TheoryData<string, bool, bool> Inputs()
     {
         var data = new TheoryData<string, bool, bool>();
-        foreach (var input in new[] { "mean", "sd", "scale", "logMean", "logSd", "alpha", "beta" })
+        foreach (var input in new[] { "mean", "standardDeviation", "scale", "logMean", "logStandardDeviation", "alpha", "beta" })
         {
             data.Add(input, false, false);
             data.Add(input, true, false);
@@ -130,27 +130,27 @@ public sealed class ElementOrderTests
 
         foreach (var (parameter, inputs, declare) in new (string, string, Action<Expr, Expr>)[]
         {
-            ("likelihood", "'mean' and 'sd'", (a, b) => model.Observe("y", new Normal(a, b), y)),
-            ("likelihood", "'mean' and 'sd'", (a, b) => model.Scope("part").Observe("y", new Normal(a, b), y)),
-            ("likelihood", "'logMean' and 'logSd'", (a, b) => model.Observe("amounts", new LogNormal(a, b), y)),
-            ("likelihood", "'alpha' and 'beta'", (a, b) => model.Observe("shares", new Beta(a, b), shares)),
-            ("likelihood", "'alpha' and 'beta'", (a, b) => model.Scope("part").Observe("shares", new Beta(a, b), shares)),
-            ("likelihood", "'alpha' and 'beta'", (a, b) => model.Observe("counts", new BetaBinomial(a, b), counts)),
-            ("distribution", "'mean' and 'sd'", (a, b) => model.Outcome("next", new Normal(a, b), 3)),
-            ("distribution", "'logMean' and 'logSd'", (a, b) => model.Outcome("next amounts", new LogNormal(a, b), 3)),
+            ("distribution", "'mean' and 'standardDeviation'", (a, b) => model.Observe("y", new Normal(a, b), y)),
+            ("distribution", "'mean' and 'standardDeviation'", (a, b) => model.Scope("part").Observe("y", new Normal(a, b), y)),
+            ("distribution", "'logMean' and 'logStandardDeviation'", (a, b) => model.Observe("amounts", new LogNormal(a, b), y)),
+            ("distribution", "'alpha' and 'beta'", (a, b) => model.Observe("shares", new Beta(a, b), shares)),
+            ("distribution", "'alpha' and 'beta'", (a, b) => model.Scope("part").Observe("shares", new Beta(a, b), shares)),
+            ("distribution", "'alpha' and 'beta'", (a, b) => model.Observe("counts", new BetaBinomial(a, b), counts)),
+            ("distribution", "'mean' and 'standardDeviation'", (a, b) => model.Outcome("next", new Normal(a, b), 3)),
+            ("distribution", "'logMean' and 'logStandardDeviation'", (a, b) => model.Outcome("next amounts", new LogNormal(a, b), 3)),
             ("distribution", "'alpha' and 'beta'", (a, b) => model.Outcome("next shares", new Beta(a, b), 3)),
             ("distribution", "'alpha' and 'beta'", (a, b) => model.Outcome("more", new BetaBinomial(a, b), [5, 5, 5])),
             ("standardDeviation", "'mean' and 'standardDeviation'",
                 (a, b) => model.Observe("rows", spec, beta, standardDeviation: b, additionalPredictor: a)),
-            ("prior", "'mean' and 'sd'", (a, b) => model.Parameter("z", new Normal(a, b), new Dimension("item", 3))),
+            ("prior", "'mean' and 'standardDeviation'", (a, b) => model.Parameter("z", new Normal(a, b), new Dimension("item", 3))),
         })
         {
             Check(parameter, inputs, declare, first, second);
         }
 
-        Check("likelihood", "'mean' and 'sd'", (a, b) => batch.Observe("y", new Normal(a, b), y), oldFirst, oldSecond);
-        Check("likelihood", "'alpha' and 'beta'", (a, b) => batch.Observe("shares", new Beta(a, b), shares), oldFirst, oldSecond);
-        Check("distribution", "'logMean' and 'logSd'", (a, b) => batch.Outcome("amounts", new LogNormal(a, b), 3), oldFirst, oldSecond);
+        Check("distribution", "'mean' and 'standardDeviation'", (a, b) => batch.Observe("y", new Normal(a, b), y), oldFirst, oldSecond);
+        Check("distribution", "'alpha' and 'beta'", (a, b) => batch.Observe("shares", new Beta(a, b), shares), oldFirst, oldSecond);
+        Check("distribution", "'logMean' and 'logStandardDeviation'", (a, b) => batch.Outcome("amounts", new LogNormal(a, b), 3), oldFirst, oldSecond);
 
         // Arithmetic pairs by position, and no distribution compares the parts of one input.
         model.Observe("sum", new Normal(first + second, 1), y);
@@ -188,7 +188,7 @@ public sealed class ElementOrderTests
         }
 
         var second = model.Parameter("second", new HalfNormal(1), reversed);
-        Assert.Throws<ArgumentException>("likelihood", () => model.Observe("y", new Normal(named, second), [1d, 2, 3]));
+        Assert.Throws<ArgumentException>("distribution", () => model.Observe("y", new Normal(named, second), [1d, 2, 3]));
 
         // The same order fits, Gather removes the names, and the expression that was passed never had any.
         model.Parameter("same", new Normal(named, 1), site);
@@ -248,7 +248,7 @@ public sealed class ElementOrderTests
 
         var second = model.Parameter("second", new Normal(0, 1), reversed);
         model.Observe("both", new Normal(Functions.LogAddExp(x, second), Functions.Exp(second)), [1d, 2, 3]);
-        Assert.Throws<ArgumentException>("likelihood",
+        Assert.Throws<ArgumentException>("distribution",
             () => model.Observe("z", new Normal(Functions.LogAddExp(x, plain), Functions.Exp(second)), [1d, 2, 3]));
     }
 
@@ -307,7 +307,7 @@ public sealed class ElementOrderTests
         // Another list of names in the same calculation still has one order.
         var c = model.Parameter("c", new HalfNormal(1), new Dimension("item", ["p", "q", "r"]));
         var d = model.Parameter("d", new HalfNormal(1), new Dimension("item", ["r", "q", "p"]));
-        Assert.Throws<ArgumentException>("likelihood", () => model.Observe("z", new Normal(sum + c, d), y));
+        Assert.Throws<ArgumentException>("distribution", () => model.Observe("z", new Normal(sum + c, d), y));
     }
 
     [Fact]
@@ -359,10 +359,10 @@ public sealed class ElementOrderTests
     private static RealDistribution Prior(string input, Expr value) => input switch
     {
         "mean" => new Normal(value, 1),
-        "sd" => new Normal(0, value),
+        "standardDeviation" => new Normal(0, value),
         "scale" => new HalfNormal(value),
         "logMean" => new LogNormal(value, 1),
-        "logSd" => new LogNormal(0, value),
+        "logStandardDeviation" => new LogNormal(0, value),
         "alpha" => new Beta(value, 2),
         _ => new Beta(2, value),
     };

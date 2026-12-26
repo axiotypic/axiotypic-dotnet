@@ -97,6 +97,8 @@ The method below extends the straight line that fits the history best. To write 
 `ForecastModel`. This one gives a single number for each month and no range.
 
 ```csharp
+using Axiotypic.Numerics.Statistics;
+
 var report = Backtest.Run(new StraightLine(), income, horizon: 12, origins: 24, season: 12);
 Console.WriteLine(report);
 

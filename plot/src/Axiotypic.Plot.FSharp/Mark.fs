@@ -5,6 +5,7 @@ namespace Axiotypic.Plot.FSharp
 
 open Axiotypic
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 
 [<RequireQualifiedAccess>]
