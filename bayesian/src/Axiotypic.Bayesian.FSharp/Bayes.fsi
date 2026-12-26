@@ -30,6 +30,18 @@ type BayesBuilder =
     member Delay: (unit -> Step<'T>) -> Step<'T>
     member Combine: Step<unit> * Step<'T> -> Step<'T>
 
+/// Options for one set of regression prediction rows. The outcome step copies the arrays when created.
+[<NoEquality; NoComparison>]
+type OutcomeOptions =
+    { Offset: Offset option
+      Trials: int array
+      StandardDeviation: Expr option
+      AdditionalPredictor: Expr option
+      Varying: GroupEffect array }
+
+    /// No offset, trials, Gaussian scale, extra predictor or group effects.
+    static member Default: OutcomeOptions
+
 /// Construct Bayesian models on the shared graph.
 [<AutoOpen>]
 module ModelProgram =
@@ -39,6 +51,13 @@ module ModelProgram =
     val build: program: Step<unit> -> Model
     /// Qualify a component's declarations with one name segment.
     val scope: name: string -> program: Step<'T> -> Step<'T>
+
+    /// A scalar with a flat prior. The model cannot draw from the prior.
+    val freeParameter: name: string -> Step<Expr>
+    /// A vector with a flat prior. The model cannot draw from the prior.
+    val freeParameterOn: name: string -> dimension: Dimension -> Step<Expr>
+    /// Add a scalar log factor to the shared target. This prevents prior sampling.
+    val addLogDensity: factor: Expr -> Step<unit>
 
     /// One value with any continuous prior, such as HalfNormal 1.0. The inputs of the prior can depend on other parameters.
     val parameter: name: string -> prior: RealDistribution -> Step<Expr>
@@ -93,4 +112,23 @@ module ModelProgram =
         beta: CoefficientExpr ->
         sd: Expr ->
         varying: GroupEffect array ->
+            Step<unit>
+
+    /// Predict continuous values without adding observations.
+    val outcomeValues: name: string -> distribution: RealDistribution -> count: int -> Step<unit>
+
+    /// Predict counts of successes. The step copies the trial counts at creation.
+    val outcomeSuccesses: name: string -> distribution: SuccessDistribution -> trials: int array -> Step<unit>
+
+    /// Predict counts with no known upper limit.
+    val outcomeCounts: name: string -> distribution: CountDistribution -> count: int -> Step<unit>
+
+    /// Predict on rows encoded with the training schema. Supply trials for binomial rows, a standard deviation
+    /// for Gaussian rows, and fresh offsets and mapped group effects when the specification uses them.
+    val outcome:
+        name: string ->
+        spec: RegressionSpec ->
+        rows: DesignMatrix ->
+        beta: CoefficientExpr ->
+        options: OutcomeOptions ->
             Step<unit>
