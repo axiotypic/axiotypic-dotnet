@@ -4,7 +4,7 @@
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// A set of initialization methods for instances of <see cref="ReadOnlyValueSet{T}"/>.
+/// Creates <see cref="ReadOnlyValueSet{T}"/> instances.
 /// </summary>
 public static class ReadOnlyValueSet
 {

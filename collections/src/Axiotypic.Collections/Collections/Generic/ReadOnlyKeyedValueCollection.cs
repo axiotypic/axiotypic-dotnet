@@ -7,7 +7,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// An ordered sequence of values with lookup by key. Equality compares the sequence of values.
+/// An ordered sequence of values with lookup by key. Equality compares values in insertion order and ignores keys.
 /// </summary>
 /// <remarks>
 /// <c>==</c> compares contents, as <c>Equals</c> does.
@@ -78,26 +78,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <summary>
     /// Gets a read-only collection of the keys for items in this collection.
     /// </summary>
-    public IReadOnlyCollection<TKey> Keys => field ??= new KeyCollection(_dictionary);
-
-    // Dictionary.Keys exposes the dictionary through ICollection.SyncRoot, allowing callers
-    // to insert values under keys that do not match GetKeyForItem. Keep lookup and iteration live.
-    private sealed class KeyCollection(Dictionary<TKey, TValue> dictionary) : IReadOnlyCollection<TKey>, ICollection<TKey>, ICollection
-    {
-        public int Count => dictionary.Count;
-        public bool IsReadOnly => true;
-        public bool Contains(TKey item) => dictionary.ContainsKey(item);
-        public void CopyTo(TKey[] array, int arrayIndex) => dictionary.Keys.CopyTo(array, arrayIndex);
-        void ICollection.CopyTo(Array array, int index) => ((ICollection)dictionary.Keys).CopyTo(array, index);
-        bool ICollection.IsSynchronized => false;
-        object ICollection.SyncRoot => this;
-        public IEnumerator<TKey> GetEnumerator() => dictionary.Keys.GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-
-        void ICollection<TKey>.Add(TKey item) => throw ReadOnlyGuard.Error();
-        void ICollection<TKey>.Clear() => throw ReadOnlyGuard.Error();
-        bool ICollection<TKey>.Remove(TKey item) => throw ReadOnlyGuard.Error();
-    }
+    public IReadOnlyCollection<TKey> Keys => field ??= new DictionaryView<TKey>(_dictionary.Keys);
 
     /// <summary>
     /// When implemented in a derived class, returns the key for the specified item.
@@ -139,7 +120,10 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
 
 #pragma warning restore CA1033
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Checks for an equal value under the key returned by <see cref="GetKeyForItem"/>. For a null value,
+    /// searches all values without calling the key selector.
+    /// </summary>
     public bool Contains(TValue item)
     {
         if (item is null)
@@ -164,6 +148,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <inheritdoc/>
     public void CopyTo(TValue[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         _dictionary.Values.CopyTo(array, arrayIndex);
     }
 

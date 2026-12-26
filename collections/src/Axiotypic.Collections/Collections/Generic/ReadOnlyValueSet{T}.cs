@@ -233,10 +233,10 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
         return ((IEnumerable)_set).GetEnumerator();
     }
 
-    private static ReadOnlyValueSet<T> Copy(ICollection<T> collection)
+    private static ReadOnlyValueSet<T> Copy(IEnumerable<T> collection)
     {
         ArgumentNullException.ThrowIfNull(collection);
-        return collection.Count == 0 ? Empty : new(collection);
+        return collection is ICollection<T> { Count: 0 } ? Empty : new(collection);
     }
 
 #pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
@@ -287,7 +287,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// </summary>
     public static explicit operator ReadOnlyValueSet<T>(HashSet<T> collection)
     {
-        return Copy(collection);
+        return Copy(BackingSet.Unwrap(collection));
     }
 
 #pragma warning restore CA2225

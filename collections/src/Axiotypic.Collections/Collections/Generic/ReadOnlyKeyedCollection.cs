@@ -59,6 +59,7 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IList<TItem>, IList, IReadOn
 
     void ICollection<TItem>.CopyTo(TItem[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         _innerCollection.CopyTo(array, arrayIndex);
     }
 
@@ -172,6 +173,7 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IList<TItem>, IList, IReadOn
     /// </summary>
     protected virtual void CopyTo(Array array, int index)
     {
+        CopyDestination.Validate(array, index);
         ((ICollection)_innerCollection).CopyTo(array, index);
     }
 

@@ -7,6 +7,53 @@ namespace Axiotypic.Collections.Generic;
 
 public class ReadOnlySortedValueDictionaryTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Copy_OrdersStringKeysInTheCurrentCulture(bool wrapped)
+    {
+        Assert.SkipUnless(CultureInfo.GetCultures(CultureTypes.SpecificCultures).Length > 1, "Needs culture data.");
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("en-US");
+            IDictionary<string, int> source = wrapped ? new ReadOnlySortedValueDictionary<string, int>() : new SortedDictionary<string, int>();
+            source.Add("\u00f6", 1);
+            source.Add("z", 2);
+            Assert.Equal(["\u00f6", "z"], source.Keys);
+
+            CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
+            var copy = new ReadOnlySortedValueDictionary<string, int>(source);
+
+            Assert.Equal(["z", "\u00f6"], copy.Keys);
+            Assert.Equal(2, copy["z"]);
+            Assert.Equal(1, copy["\u00f6"]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    [Fact]
+    public void Copy_KeepsTheEntriesOfAnOrderedTree()
+    {
+        Check(null);
+        Check(StringComparer.OrdinalIgnoreCase);
+
+        static void Check(IComparer<string>? comparer)
+        {
+            var source = new SortedDictionary<string, int>(comparer) { ["b"] = 2, ["a"] = 1, ["c"] = 3 };
+            var copy = new ReadOnlySortedValueDictionary<string, int>(source, comparer);
+            var fromSequence = new ReadOnlySortedValueDictionary<string, int>(source.ToArray(), comparer);
+            source.Clear();
+
+            Assert.Equal(fromSequence, copy);
+            Assert.Equal(fromSequence.Keys, copy.Keys);
+            Assert.Equal(fromSequence.ContainsKey("A"), copy.ContainsKey("A"));
+        }
+    }
+
     [Fact]
     public void ObjectEquals_compares_entries()
     {

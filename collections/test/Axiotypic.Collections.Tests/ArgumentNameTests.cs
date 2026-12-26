@@ -6,6 +6,65 @@ namespace Axiotypic.Collections.Generic;
 public sealed class ArgumentNameTests
 {
     [Fact]
+    public void Copies_NameTheDestinationAndIndex()
+    {
+        Check<int>(new ListCollection<int>());
+        Check<int>(new ValueCollection<int>());
+        Check<int>(new ReadOnlyListCollection<int>());
+        Check<int>(new ReadOnlyValueCollection<int>());
+        Check<int>(new TestReadOnlyKeyedValueCollection());
+
+        IDictionary<int, int>[] dictionaries =
+        [
+            new ValueDictionary<int, int>(),
+            new ReadOnlyValueDictionary<int, int>(),
+            new ReadOnlySortedValueDictionary<int, int>(),
+        ];
+
+        foreach (var dictionary in dictionaries)
+        {
+            Check(dictionary);
+            if (dictionary is not ValueDictionary<int, int>)
+            {
+                Check(dictionary.Keys);
+                Check(dictionary.Values);
+            }
+        }
+
+        static void Check<T>(ICollection<T> items)
+        {
+            _ = Assert.Throws<ArgumentNullException>("array", () => items.CopyTo(null!, -1));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("arrayIndex", () => items.CopyTo([], -1));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("arrayIndex", () => items.CopyTo([], 1));
+            items.CopyTo([], 0);
+        }
+    }
+
+    [Fact]
+    public void NonGenericCopies_NameTheDestinationAndIndex()
+    {
+        System.Collections.ICollection[] lists =
+        [
+            new ListCollection<int>(), new ValueCollection<int>(),
+            new ReadOnlyListCollection<int>(), new ReadOnlyValueCollection<int>(),
+        ];
+
+        foreach (var list in lists)
+        {
+            _ = Assert.Throws<ArgumentNullException>("array", () => list.CopyTo(null!, 0));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("index", () => list.CopyTo(Array.Empty<int>(), -1));
+            _ = Assert.Throws<ArgumentException>(() => list.CopyTo(Array.CreateInstance(typeof(int), 1, 1), 0));
+        }
+    }
+
+    [Fact]
+    public void IndexOf_NamesItsStartingIndex()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>("index", () => new ListCollection<int>().IndexOf(1, -1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("index", () => new ReadOnlyListCollection<int>().IndexOf(1, -1));
+    }
+
+    [Fact]
     public void Factories_NameTheirOwnParameter()
     {
         _ = Assert.Throws<ArgumentNullException>("items", () => ReadOnlyListCollection.CreateRange<int>(null!));

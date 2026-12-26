@@ -109,6 +109,86 @@ public class ListCollectionTests
 
     private sealed class WrappedList(List<int> items) : ListCollection<int>(items);
 
+    private sealed class WrappedValues(List<int> items) : ReadOnlyValueCollection<int>(items, noCopy: true);
+
+    [Fact]
+    public void InsertRange_HandlesAValueCollectionOverTheSameList()
+    {
+        var shared = new List<int>(4) { 1, 2, 3, 4 };
+        var list = new WrappedList(shared);
+
+        list.InsertRange(1, new WrappedValues(shared));
+
+        Assert.Equal([1, 1, 2, 3, 4, 2, 3, 4], list);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(16)]
+    public void InsertRange_ReadsTheOriginalItemsOfALiveView(int capacity)
+    {
+        var list = new ListCollection<int>(capacity) { 1, 2, 3, 4 };
+
+        list.InsertRange(1, new System.Collections.ObjectModel.ReadOnlyCollection<int>(list));
+
+        Assert.Equal([1, 1, 2, 3, 4, 2, 3, 4], list);
+    }
+
+    [Fact]
+    public void RangeMethods_ReadAQueryBeforeChangingItsSource()
+    {
+        ListCollection<int> list = [1, 2, 3, 4];
+        list.InsertRange(1, list.Take(3));
+        Assert.Equal([1, 1, 2, 3, 2, 3, 4], list);
+
+        list.AddRange(list.Where(item => item > 2));
+        Assert.Equal([1, 1, 2, 3, 2, 3, 4, 3, 3, 4], list);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedEnumeration_LeavesTheListUnchanged(bool append)
+    {
+        ListCollection<int> list = [1, 2, 3];
+
+        if (append)
+        {
+            _ = Assert.Throws<FormatException>(() => list.AddRange(Items()));
+        }
+        else
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>("index", () => list.InsertRange(4, Items()));
+            _ = Assert.Throws<FormatException>(() => list.InsertRange(1, Items()));
+        }
+
+        Assert.Equal([1, 2, 3], list);
+
+        static IEnumerable<int> Items()
+        {
+            yield return 4;
+            throw new FormatException();
+        }
+    }
+
+    [Fact]
+    public void InsertRange_MatchesTheEnumeratedItemsForEachListType()
+    {
+        int[] items = [2, 3];
+        IEnumerable<int>[] sources =
+        [
+            items, new List<int>(items), new ListCollection<int>(items), new ValueCollection<int>(items),
+            new ReadOnlyListCollection<int>(items), new ReadOnlyValueCollection<int>(items),
+        ];
+
+        foreach (var source in sources)
+        {
+            ListCollection<int> list = [1, 4];
+            list.InsertRange(1, source);
+            Assert.Equal([1, 2, 3, 4], list);
+        }
+    }
+
     [Fact]
     public void InsertRange_And_AddRange_KeepTheOrderOfTheirItems()
     {

@@ -29,7 +29,7 @@ public class ReadOnlyValueCollection<T>
     /// <summary>
     /// An empty <see cref="ReadOnlyValueCollection{T}"/> that every caller shares and that rejects changes.
     /// </summary>
-    // Cannot use collection expression because this is the empty used by the builder when supplied with no items.
+    // The collection expression [] would call the builder, which returns this field.
     public static readonly ReadOnlyValueCollection<T> Empty = new(isReadOnly: true);
 
     internal readonly List<T> _items;
@@ -58,8 +58,7 @@ public class ReadOnlyValueCollection<T>
     }
 
     /// <summary>
-    /// Unsafely creates a <see cref="ReadOnlyValueCollection{T}"/> using the provided list as its backing store.
-    /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
+    /// Takes ownership of the list without copying it.
     /// </summary>
     internal ReadOnlyValueCollection(List<T> items)
     {
@@ -154,6 +153,7 @@ public class ReadOnlyValueCollection<T>
     /// <inheritdoc/>
     public void CopyTo(T[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         _items.CopyTo(array, arrayIndex);
     }
 
@@ -248,13 +248,14 @@ public class ReadOnlyValueCollection<T>
 
     void ICollection.CopyTo(Array array, int index)
     {
+        CopyDestination.Validate(array, index);
         ((IList)_items).CopyTo(array, index);
     }
 
-    private static ReadOnlyValueCollection<T> Copy(ICollection<T> collection)
+    private static ReadOnlyValueCollection<T> Copy(IEnumerable<T> collection)
     {
         ArgumentNullException.ThrowIfNull(collection);
-        return collection.Count == 0 ? Empty : new(collection);
+        return collection is ICollection<T> { Count: 0 } ? Empty : new(collection);
     }
 
 #pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
@@ -304,7 +305,7 @@ public class ReadOnlyValueCollection<T>
     /// </summary>
     public static explicit operator ReadOnlyValueCollection<T>(HashSet<T> collection)
     {
-        return Copy(collection);
+        return Copy(BackingSet.Unwrap(collection));
     }
 #pragma warning restore CA2225
 
@@ -338,7 +339,17 @@ public class ReadOnlyValueCollection<T>
         /// <inheritdoc/>
         public T Current => _inner.Current;
 
-        object? IEnumerator.Current => _inner.Current;
+        object? IEnumerator.Current
+        {
+            get
+            {
+                // Only the non-generic getter checks the position. Call it without boxing the enumerator.
+                return GetCurrent(ref _inner);
+
+                static object? GetCurrent<TEnumerator>(ref TEnumerator enumerator) where TEnumerator : struct, IEnumerator
+                    => enumerator.Current;
+            }
+        }
 
         /// <inheritdoc/>
         public void Dispose()

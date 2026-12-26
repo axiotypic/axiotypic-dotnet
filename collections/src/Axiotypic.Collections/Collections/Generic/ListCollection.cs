@@ -116,11 +116,15 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <summary>
     /// Adds the elements of the specified sequence to the end of the collection.
     /// </summary>
+    /// <remarks>The sequence can read from this collection. A query runs before the list changes.</remarks>
     /// <param name="collection">The sequence whose elements should be added.</param>
     public void AddRange(IEnumerable<T> collection)
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
-        _items.AddRange(collection);
+        ArgumentNullException.ThrowIfNull(collection);
+
+        // A bulk copy writes past the last item. An iterator could see an append or fail partway through.
+        _items.AddRange(collection is ICollection<T> ? collection : collection.ToArray());
     }
 
     /// <summary>
@@ -144,7 +148,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Searches the entire sorted collection for the specified item using the default comparer.
     /// </summary>
     /// <param name="item">The item to locate.</param>
-    /// <returns>The zero-based index of the item if found; otherwise, a negative number that is the bitwise complement of the index of the next larger item.</returns>
+    /// <returns>The index of a match or the bitwise complement of the insertion index, which can be the end of the search range.</returns>
     public int BinarySearch(T item)
     {
         return BinarySearch(0, Count, item, null);
@@ -155,7 +159,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     /// <param name="item">The item to locate.</param>
     /// <param name="comparer">The comparer to use, or <see langword="null"/> for the default.</param>
-    /// <returns>The zero-based index of the item if found; otherwise, a negative number that is the bitwise complement of the index of the next larger item.</returns>
+    /// <returns>The index of a match or the bitwise complement of the insertion index, which can be the end of the search range.</returns>
     public int BinarySearch(T item, IComparer<T>? comparer)
     {
         return BinarySearch(0, Count, item, comparer);
@@ -168,7 +172,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="count">The length of the range to search.</param>
     /// <param name="item">The item to locate.</param>
     /// <param name="comparer">The comparer to use, or <see langword="null"/> for the default.</param>
-    /// <returns>The zero-based index of the item if found; otherwise, a negative number that is the bitwise complement of the index of the next larger item.</returns>
+    /// <returns>The index of a match or the bitwise complement of the insertion index, which can be the end of the search range.</returns>
     public int BinarySearch(int index, int count, T item, IComparer<T>? comparer)
     {
         return _items.BinarySearch(index, count, item, comparer);
@@ -200,6 +204,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public void CopyTo(T[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         _items.CopyTo(array, arrayIndex);
     }
 
@@ -304,6 +309,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public int IndexOf(T item, int index)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
         return _items.IndexOf(item, index);
     }
 
@@ -317,12 +323,26 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <summary>
     /// Inserts the elements of the specified sequence into the collection at <paramref name="index"/>.
     /// </summary>
+    /// <remarks>The sequence can read from this collection. A query runs before the list changes.</remarks>
     public void InsertRange(int index, IEnumerable<T> collection)
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
+        ArgumentNullException.ThrowIfNull(collection);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Count);
 
-        // List<T> can insert itself, but not a wrapper that reads from it while it opens the gap.
-        var source = collection is ListCollection<T> other && ReferenceEquals(other._items, _items) ? _items : collection;
+        // List<T> handles self-insertion. A view or query could read from the gap that InsertRange opens.
+        // Read those sources first so we also move the tail only once.
+        var source = collection switch
+        {
+            ListCollection<T> list when list.GetType() == typeof(ListCollection<T>) || list is ValueCollection<T> => list._items,
+            ReadOnlyListCollection<T> list when list.GetType() == typeof(ReadOnlyListCollection<T>) => list._items,
+            ReadOnlyValueCollection<T> list when list.GetType() == typeof(ReadOnlyValueCollection<T>) => list._items,
+            T[] => collection,
+            List<T> list when list.GetType() == typeof(List<T>) => list,
+            ICollection<T> when index == Count => collection,
+            _ => collection.ToArray(),
+        };
         _items.InsertRange(index, source);
     }
 
@@ -494,6 +514,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 
     void ICollection.CopyTo(Array array, int index)
     {
+        CopyDestination.Validate(array, index);
         ((ICollection)_items).CopyTo(array, index);
     }
 }
