@@ -275,13 +275,13 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
             return true;
         }
 
-        if (!s.Contains('\0') && DateText.TryParseInvariant(s, out var time)
-            && DateText.ContainsYear(s, time.Year)
-            && (time.Day != 1 || DateText.ContainsFirstDay(s, DateOnly.FromDateTime(time.DateTime)))
+        if (!s.Contains('\0') && DateText.TryParseInvariant(s, out date)
+            && DateText.ContainsYear(s, date.Year)
+            && (date.Day != 1 || DateText.ContainsFirstDay(s, date))
             && (!TimeOnly.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
                 || DateOnly.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)))
         {
-            result = new(time.DateTime);
+            result = new(date);
             return true;
         }
 

@@ -36,7 +36,8 @@ internal static class DateText
         return false;
     }
 
-    // In "05/17/24 12:34:56.2024" the four digits belong to the time, not the date.
+    // A comma after hours and minutes can introduce a date, as in "12:34,2024-05-17".
+    // A fraction follows a full time, which can have whitespace around either colon.
     private static bool FollowsSeconds(ReadOnlySpan<char> prefix)
     {
         if (prefix.IsEmpty || prefix[^1] is not ('.' or ','))
@@ -44,8 +45,25 @@ internal static class DateText
             return false;
         }
 
-        var separator = prefix[..^1].LastIndexOfAnyExceptInRange('0', '9');
-        return separator >= 0 && prefix[separator] == ':';
+        var time = prefix[..^1];
+        for (var i = 0; i < 2; i++)
+        {
+            var start = time.LastIndexOfAnyExceptInRange('0', '9') + 1;
+            if (start == time.Length)
+            {
+                return false;
+            }
+
+            var before = time[..start].TrimEnd();
+            if (!before.EndsWith(':'))
+            {
+                return false;
+            }
+
+            time = before[..^1].TrimEnd();
+        }
+
+        return !time.IsEmpty && char.IsAsciiDigit(time[^1]);
     }
 
     // The day is in the text if changing a number that ends in 1 to end in 8 moves the date by one week. A whole week
@@ -63,8 +81,7 @@ internal static class DateText
             }
 
             text[i] = '8';
-            if (TryParseInvariant(text, out var moved)
-                && DateOnly.FromDateTime(moved.DateTime) == firstOfMonth.AddDays(7))
+            if (TryParseInvariant(text, out var moved) && moved == firstOfMonth.AddDays(7))
             {
                 return true;
             }
@@ -75,8 +92,26 @@ internal static class DateText
         return false;
     }
 
-    public static bool TryParseInvariant(ReadOnlySpan<char> s, out DateTimeOffset result)
+    public static bool TryParseInvariant(ReadOnlySpan<char> s, out DateOnly date)
     {
-        return DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out result);
+        if (!DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time))
+        {
+            date = default;
+            return false;
+        }
+
+        date = DateOnly.FromDateTime(time.DateTime);
+        // DateTimeOffset rounds to seven fractional digits. Midnight with a fraction starting
+        // with seven nines can only come from rounding the last second of the preceding day.
+        if (time.TimeOfDay == TimeSpan.Zero)
+        {
+            var fraction = s.IndexOf("9999999", StringComparison.Ordinal);
+            if (fraction > 0 && FollowsSeconds(s[..fraction]))
+            {
+                date = date.AddDays(-1);
+            }
+        }
+
+        return true;
     }
 }

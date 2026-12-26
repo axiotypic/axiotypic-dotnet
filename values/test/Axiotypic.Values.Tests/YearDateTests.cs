@@ -416,6 +416,25 @@ public class YearDateTests
         Assert.Equal(new YearDate(2020, 5, 17), JsonSerializer.Deserialize<YearDate>($"\"{input}\""));
     }
 
+    [Theory]
+    [InlineData("12:34,2024-05-17", 5, 17)]
+    [InlineData("12:34:56, 2024-05-17", 5, 17)]
+    [InlineData("2024-01-29T23:59:59.999999999Z", 1, 29)]
+    [InlineData("2024-01-29T23:59:59.9999999Z", 1, 29)]
+    [InlineData("2024-01-01T23:59:59.99999999-05:00", 1, 1)]
+    [InlineData("2024-02-29T23:59:59,99999999Z", 2, 29)]
+    [InlineData("2024-12-31T23:59:59.99999999+05:00", 12, 31)]
+    [InlineData("2024-05-17 11:59:59.999999999 PM", 5, 17)]
+    [InlineData("2024-05-17T00:00:00.000000001Z", 5, 17)]
+    [InlineData("2024-05-17T00:00:00.000000009999999Z", 5, 17)]
+    public void Timestamp_preserves_the_date_in_text_and_json(string text, int month, int day)
+    {
+        var expected = new YearDate(2024, month, day);
+        Assert.True(YearDate.TryParse(text, out var result));
+        Assert.Equal(expected, result);
+        Assert.Equal(expected, JsonSerializer.Deserialize<YearDate>(JsonSerializer.Serialize(text)));
+    }
+
     // The framework would supply the current year for the first group and the first of the month for the last.
     [Theory]
     [InlineData("5/6")]
@@ -442,7 +461,10 @@ public class YearDateTests
     [InlineData("123\0")]
     [InlineData("2024-05-17\0")]
     [InlineData("05/17/24 12:34:56.2024")]
+    [InlineData("05/17/24 12:34: 56.2024")]
+    [InlineData("05/17/24 12 : 34 : 56,2024")]
     [InlineData("05/17/24 12:34:56.20242024")]
+    [InlineData("2024-05 23:59:59.999999999")]
     public void Malformed_dates_are_rejected_in_text_and_json(string text)
     {
         Assert.False(YearDate.TryParse(text, out _));
