@@ -1,7 +1,7 @@
 # Smoothing splines
 
-**API proposal.** Add `SmoothingSpline` to `Axiotypic.Numerics`. It fits a smooth curve near noisy measurements, instead
-of through them, and says how uncertain the curve is.
+**Accepted on 26 December 2026.** Add `SmoothingSpline` to `Axiotypic.Numerics` when a user needs it. It fits a smooth
+curve near noisy measurements, instead of through them, and says how uncertain the curve is.
 
 A prototype tested this design. The numbers on this page come from it unless they name another program. It was compared
 with SciPy 1.18.1, with `smooth.spline` in R 4.3.3 and with mgcv 1.9.1, an R package.
@@ -407,12 +407,13 @@ above the errors of the prototype.
 
 ## Decisions
 
-1. **REML as the default.** It differs from SciPy and `smooth.spline`, so some callers will see a different curve. The
+These were agreed on 26 December 2026.
+
+1. **REML is the default.** It differs from SciPy and `smooth.spline`, so some callers will see a different curve. The
    evidence above favors it for small samples.
-2. **GCV as a named choice.** Leaving it out would save one formula and a test. Keeping it lets callers use
-   the same rule as other software.
-3. **A home in `Axiotypic.Numerics`.** The input is two arrays and the result is a curve.
+2. **GCV is a named choice.** It costs one formula and a test, and lets callers use the same rule as other software.
+3. **The fit lives in `Axiotypic.Numerics`, beside `Interpolation`.** The input is two arrays and the result is a curve.
    `Axiotypic.Numerics.Regression` works with design matrices, which this does not need.
-4. **When to build it.** The [plotting plan](plotting-plan.md#feature-priorities) lists smoothers for later, and nothing
-   else here needs them yet. The [workplan](workplan.md#why-this-order) puts the release of existing libraries first.
-   The design can wait for a user.
+4. **Building it waits for a user with a concrete need.** The [plotting plan](plotting-plan.md#feature-priorities) lists
+   smoothers for later, and nothing else here needs them yet. The [workplan](workplan.md#why-this-order) puts the release
+   of existing libraries first.
