@@ -323,21 +323,60 @@ public sealed partial class PosteriorVariable
     private double WeightedProbability(Func<double, bool> predicate, int element, ReadOnlySpan<double> weights)
     {
         var mass = new EventMass(weights.Length);
+        var offset = 0;
         foreach (var chain in _values)
         {
-            var rows = weights[..DrawsPerChain];
-            var index = element;
-            foreach (var weight in rows)
+            var rows = weights.Slice(offset, DrawsPerChain);
+            var d = 0;
+            if (!mass.HasMiss)
+            {
+                // An event covering the support needs no summation. On the first miss,
+                // sum the matching prefix without repeating any predicate calls.
+                for (; d < rows.Length; d++)
+                {
+                    if (rows[d] > 0 && !predicate(chain[d * Length + element]))
+                    {
+                        mass.StartAfterMiss(weights[..(offset + d)]);
+                        d++;
+                        break;
+                    }
+                }
+            }
+
+            // Only a match can end the sparse phase. Once it ends, mask the
+            // remaining contributions without checking the threshold again.
+            var index = element + d * Length;
+            if (mass.IsSparse)
+            {
+                while (d < rows.Length)
+                {
+                    var weight = rows[d++];
+                    var included = weight > 0 && predicate(chain[index]);
+                    index += Length;
+                    if (!included)
+                    {
+                        continue;
+                    }
+
+                    mass.AddMatch(weight);
+                    if (!mass.IsSparse)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            foreach (var weight in rows[d..])
             {
                 if (weight > 0)
                 {
-                    mass.Add(weight, predicate(chain[index]));
+                    mass.AddMasked(weight, predicate(chain[index]));
                 }
 
                 index += Length;
             }
 
-            weights = weights[rows.Length..];
+            offset += rows.Length;
         }
 
         return mass.Probability;

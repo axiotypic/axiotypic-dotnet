@@ -161,34 +161,57 @@ public sealed partial class UpdatedPosterior : ParameterDraws
         => new(this, Select(names));
 }
 
-// Only positive weights reach this accumulator. Track whether the event covers the whole
-// support, since even the exact sum of the rounded weights can be less than one.
+// Track whether the event covers the whole support, since even the exact sum of
+// the rounded weights can be less than one. Zero weights do not count as misses.
 internal struct EventMass(int draws)
 {
     // Skip exact zeros for rare events. After draws / 32 matches, adding a masked weight
     // avoids branching on every predicate result for common events.
     private int _matchesUntilSwitch = draws / 32;
     private CompensatedSum _mass;
-    private bool _missed;
+
+    internal bool HasMiss { readonly get; private set; }
+
+    internal readonly bool IsSparse => _matchesUntilSwitch > 0;
+
+    internal void StartAfterMiss(ReadOnlySpan<double> prefix)
+    {
+        HasMiss = true;
+        foreach (var weight in prefix)
+        {
+            if (weight > 0)
+            {
+                AddMatch(weight);
+            }
+        }
+    }
 
     internal void Add(double weight, bool included)
     {
-        _missed |= !included;
-        if (_matchesUntilSwitch > 0)
+        HasMiss |= !included;
+        if (IsSparse)
         {
             if (included)
             {
-                _mass.Add(weight);
-                _matchesUntilSwitch--;
+                AddMatch(weight);
             }
         }
         else
         {
-            _mass.Add(weight * (included ? 1 : 0));
+            AddMasked(weight, included);
         }
     }
 
-    internal readonly double Probability => _missed ? Math.Min(_mass.Value, 1) : 1;
+    internal void AddMatch(double weight)
+    {
+        _mass.Add(weight);
+        _matchesUntilSwitch--;
+    }
+
+    internal void AddMasked(double weight, bool included)
+        => _mass.Add(weight * (included ? 1 : 0));
+
+    internal readonly double Probability => HasMiss ? Math.Min(_mass.Value, 1) : 1;
 }
 
 // Vehtari et al. (2024), Algorithm 1, https://jmlr.org/papers/v25/19-556.html.

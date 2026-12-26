@@ -127,6 +127,27 @@ public sealed class PosteriorUpdateTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(64)]
+    [InlineData(68)]
+    public void WeightedEventsKeepSmallMatchesAcrossTheFirstMiss(int miss)
+    {
+        // The eight small matches together add one step at 0.5. With 128 draws,
+        // the fourth match switches to masked addition.
+        var weights = new double[128];
+        var small = Math.ScaleB(1, -56);
+        Array.Fill(weights, small, 0, 5);
+        Array.Fill(weights, small, 64, 5);
+        weights[0] = 0.5;
+        weights[miss] = 1 - Math.BitIncrement(0.5);
+        var variable = new PosteriorVariable(2, 64, "x", 1, null, null, false);
+        variable.Store(miss / 64, miss % 64, [1], ParameterTransform.Identity);
+        var weighted = variable.WithEstimation(weights, RowOrder.Steps);
+
+        Assert.Equal(Math.BitIncrement(0.5), weighted.Probability(value => value == 0));
+    }
+
+    [Theory]
     [InlineData(16)]
     [InlineData(128)]
     [InlineData(512)]
