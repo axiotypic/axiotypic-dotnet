@@ -202,8 +202,11 @@ These are not checked:
   is only a few `double` values wide. The standard error is right, but each limit and replicate is rounded to the nearest
   `double`. If the model fits almost exactly, the standard error only measures rounding.
 - **Ties in `PairsBootstrap` with BCa.** BCa counts the refits below the estimate, and counts one that equals it as half.
-  Rounding can separate two estimates that would be equal, and that can move a limit even with ordinary data. In
-  simulations it moved fewer than 1% of the limits by more than 0.01 standard errors, mostly with fewer than 12 rows.
+  Rounding can separate two estimates that would be equal, and that can move a limit even with ordinary data. This is
+  most common for the mean of a few decimal responses, because a number such as 0.1 has rounding of its own. In
+  simulations with responses in tenths and 999 replicates, it moved a limit by more than 0.01 standard errors in 6% of
+  the samples of 6 rows, 3% of those of 10 to 20 rows and fewer than 1% of those of 50 rows. With responses that have
+  many digits it was fewer than 1%, mostly with fewer than 12 rows.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
   refused, rounding can change the residual standard deviation.
 

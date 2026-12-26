@@ -145,6 +145,9 @@ public sealed class PairsBootstrap
         var deleted = new double[jackknife.Length];
         var differences = new double[samples.Length];
         var deletedDifferences = new double[jackknife.Length];
+        var sizes = bca && fit is GaussianFit gaussian ? gaussian.GetRoundedSizes() : null;
+        var kept = new double[samples.Length];
+        var keptDeleted = new double[jackknife.Length];
         for (var j = 0; j < estimates.Length; j++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -161,47 +164,62 @@ public sealed class PairsBootstrap
 
             // The differences from the reported estimate have more digits than the estimates.
             var origin = estimates[j];
-            double[] estimate = [original.Values[j]];
+            var estimate = original.Values[j];
             var rounding = Math.Max(original.Errors[j], Math.Max(CopyColumn(sampleDifferences, j, differences),
                 CopyColumn(jackknifeDifferences, j, deletedDifferences)));
             var error = SpanPrimitives.StandardDeviation(differences);
-            if (!IsNegligible(rounding, error, fit, contrast, j, origin))
+            var weights = new double[fit.Rank];
+            if (contrast is null)
+            {
+                weights[j] = 1;
+            }
+            else
+            {
+                contrast.RowSpan(j).CopyTo(weights);
+            }
+
+            var allowance = GetAllowance(rounding, error, fit, weights, origin);
+            if (!(rounding <= Math.Max(RegressionFit.LargestMovement * error, allowance)))
             {
                 throw CreateRoundingException(labels[j]);
             }
 
             // BCa counts the replicates below the estimate, so rounding must not take one to the other side. It must not separate
-            // estimates that are equal either. So a replicate that hardly moved keeps its value.
-            if (!bca || !HaveCrossed(column, sampleDifferences, original, j, origin))
+            // estimates that are equal either. So a replicate that hardly moved keeps its value here.
+            if (!bca || !HaveCrossed(column, sampleDifferences, original, j, origin,
+                sizes is null ? 0 : 8 * ((GaussianFit)fit).GetRoundingNoise(weights, sizes)))
             {
-                var moved = HaveMoved(estimate, [origin], origin, error) | HaveMoved(differences, column, origin, error) |
-                    HaveMoved(deletedDifferences, deleted, origin, bca ? SpanPrimitives.StandardDeviation(deletedDifferences) : 0);
-                if (!moved)
+                double[] keptEstimate = [estimate];
+                differences.CopyTo(kept);
+                deletedDifferences.CopyTo(keptDeleted);
+                var moved = HaveMoved(keptEstimate, [origin], origin, error, allowance) |
+                    HaveMoved(kept, column, origin, error, allowance) |
+                    HaveMoved(keptDeleted, deleted, origin, bca ? SpanPrimitives.StandardDeviation(deletedDifferences) : 0,
+                        allowance);
+                if (!moved || IsNear(intervals[j], Bootstrap.ConfidenceIntervalFromReplicates(keptEstimate[0], kept, level,
+                    method, alternative, keptDeleted), origin, allowance))
                 {
                     continue;
                 }
             }
 
-            var accurate = Bootstrap.ConfidenceIntervalFromReplicates(estimate[0], differences, level, method, alternative,
+            var accurate = Bootstrap.ConfidenceIntervalFromReplicates(estimate, differences, level, method, alternative,
                 deletedDifferences);
-            if (IsNear(intervals[j], accurate, origin))
-            {
-                continue;
-            }
 
             // Rounding could have put a replicate that is very near to the estimate on either side of it. Try both, unless the
             // standard error itself is only rounding. A limit does not show a change that is less than the step between doubles.
             if (bca && rounding <= RegressionFit.LargestMovement * error)
             {
                 var spacing = Math.BitIncrement(Math.Abs(origin)) - Math.Abs(origin);
-                foreach (var side in new[] { Math.BitDecrement(estimate[0]), Math.BitIncrement(estimate[0]) })
+                foreach (var side in new[] { Math.BitDecrement(estimate), Math.BitIncrement(estimate) })
                 {
                     for (var i = 0; i < column.Length; i++)
                     {
-                        column[i] = GetSide(sampleDifferences[i]!, original, j) == 0 ? side : differences[i];
+                        column[i] = differences[i] != estimate && GetSide(sampleDifferences[i]!, original, j) == 0
+                            ? side : differences[i];
                     }
 
-                    var other = Bootstrap.ConfidenceIntervalFromReplicates(estimate[0], column, level, method, alternative,
+                    var other = Bootstrap.ConfidenceIntervalFromReplicates(estimate, column, level, method, alternative,
                         deletedDifferences);
                     if (!IsNear(other, accurate, 0, spacing))
                     {
@@ -270,13 +288,14 @@ public sealed class PairsBootstrap
         return new(fit.EstimateDifferences(contrast, origins, errors), errors);
     }
 
-    // Finds whether rounding took a replicate to the other side of the estimate.
+    // Finds whether rounding took a replicate to the other side of the estimate. Decimal responses have rounding of their own,
+    // which separates samples whose decimals have the same mean. That does not count.
     private static bool HaveCrossed(ReadOnlySpan<double> estimates, Differences?[] samples, Differences original, int row,
-        double origin)
+        double origin, double noise)
     {
         for (var i = 0; i < estimates.Length; i++)
         {
-            var side = GetSide(samples[i]!, original, row);
+            var side = GetSide(samples[i]!, original, row, noise);
             if (side != 0 && side != Math.Sign(estimates[i] - origin))
             {
                 return true;
@@ -288,20 +307,21 @@ public sealed class PairsBootstrap
 
     // Returns -1 if a replicate is below the estimate and 1 if it is above. Returns 0 if rounding could be all that separates
     // them.
-    private static int GetSide(Differences sample, Differences original, int row)
+    private static int GetSide(Differences sample, Differences original, int row, double noise = 0)
     {
         var distance = sample.Values[row] - original.Values[row];
-        return Math.Abs(distance) > sample.Errors[row] + original.Errors[row] ? Math.Sign(distance) : 0;
+        return Math.Abs(distance) > sample.Errors[row] + original.Errors[row] + noise ? Math.Sign(distance) : 0;
     }
 
     // A failed refit gives NaN, which stays.
-    private static bool HaveMoved(Span<double> differences, ReadOnlySpan<double> estimates, double origin, double error)
+    private static bool HaveMoved(Span<double> differences, ReadOnlySpan<double> estimates, double origin, double error,
+        double allowance)
     {
         var moved = false;
         for (var i = 0; i < differences.Length; i++)
         {
             var reported = estimates[i] - origin;
-            if (Math.Abs(differences[i] - reported) > SmallestMovement * error)
+            if (Math.Abs(differences[i] - reported) > SmallestMovement * error + allowance)
             {
                 moved = true;
             }
@@ -318,40 +338,40 @@ public sealed class PairsBootstrap
         new($"Rounding could change the interval of '{label}', because the fit adds up terms that are far larger than its " +
             "standard error. " + RegressionFit.OriginAdvice + RegressionFit.RepeatAdvice);
 
-    private static bool IsNegligible(double rounding, double error, RegressionFit fit, Contrast? contrast, int row, double estimate)
+    // Returns how much rounding can change an interval that has no width of its own.
+    private static double GetAllowance(double rounding, double error, RegressionFit fit, ReadOnlySpan<double> weights,
+        double estimate)
     {
-        // If every refit gives the same number, the interval has no width.
-        if (rounding <= RegressionFit.LargestMovement * error || error == 0)
-        {
-            return true;
-        }
-
-        // If the model fits almost exactly, the responses have no noise except their own rounding, and the interval has no
-        // other width. Then allow what a change of a few last digits in every response could do.
-        var weights = new double[fit.Rank];
-        if (contrast is null)
-        {
-            weights[row] = 1;
-        }
-        else
-        {
-            contrast.RowSpan(row).CopyTo(weights);
-        }
-
+        // If the model fits almost exactly, the responses have no noise except their own rounding. Then this allows what a change
+        // of a few last digits in every response could do.
+        var lastDigits = 4 * RegressionFit.UnitRoundoff * Math.Abs(estimate);
         var noise = fit.GetRoundingNoise(weights);
-        return error <= noise &&
-            rounding <= 8 * Math.Sqrt(fit.ObservationCount) * noise + 4 * RegressionFit.UnitRoundoff * Math.Abs(estimate);
+        var allowance = 8 * Math.Sqrt(fit.ObservationCount) * noise + lastDigits;
+        if (error <= noise && rounding <= allowance)
+        {
+            return allowance;
+        }
+
+        // Every refit can have the same estimate, such as the mean of a constant response. The spread that is left contains the
+        // rounding errors, so they are as small, unless the terms of the estimate cancel. Then their last digits can hide more.
+        var size = 0.0;
+        for (var i = 0; i < weights.Length; i++)
+        {
+            size += Math.Abs(weights[i] * fit.Coefficients[i]);
+        }
+
+        return error <= Math.Min(rounding, lastDigits) && size <= 4 * Math.Abs(estimate) ? Math.Max(rounding, lastDigits) : 0;
     }
 
     // The accurate interval is one of differences from the origin.
-    private static bool IsNear(BootstrapResult reported, BootstrapResult accurate, double origin, double spacing = 0)
+    private static bool IsNear(BootstrapResult reported, BootstrapResult accurate, double origin, double allowance = 0)
     {
         return IsClose(reported.Estimate - origin, accurate.Estimate) && IsClose(reported.StandardError, accurate.StandardError) &&
             IsClose(reported.Lower - origin, accurate.Lower) && IsClose(reported.Upper - origin, accurate.Upper);
 
         // Limits can be infinite or NaN.
         bool IsClose(double a, double b) =>
-            a.Equals(b) || Math.Abs(a - b) <= RegressionFit.LargestMovement * accurate.StandardError + spacing;
+            a.Equals(b) || Math.Abs(a - b) <= RegressionFit.LargestMovement * accurate.StandardError + allowance;
     }
 
     private static (PairsBootstrapReplicate Replicate, Differences? Differences) Refit(RegressionSpec spec,
