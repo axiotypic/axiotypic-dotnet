@@ -40,7 +40,7 @@ public sealed class VariableCatalog
             var comparison = DefinitionCompatibility.Compare(definition, index[definition.Id]);
             if (!comparison.HasSameRepresentation)
             {
-                throw new DefinitionConflictException(definition.Id, i, comparison);
+                throw new DefinitionConflictException(definition.Id, i, comparison, parameter);
             }
         }
 
@@ -56,6 +56,7 @@ public sealed class VariableCatalog
     public IReadOnlyList<IVariableDefinition> Definitions { get; }
 
     /// <summary>Looks up an exact key and revision without requiring the stored type in advance.</summary>
+    /// <returns>False for an unknown or default identifier.</returns>
     public bool TryGetDefinition(DefinitionId id, [NotNullWhen(true)] out IVariableDefinition? definition) =>
         index.TryGetValue(id, out definition);
 

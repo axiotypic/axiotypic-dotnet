@@ -102,6 +102,36 @@ public class MeasuredColumnTests
     }
 
     [Fact]
+    public void AnImpossibleSourceCountFailsBeforeReadingOrAllocatingRows()
+    {
+        foreach (var count in new[] { -1, int.MaxValue })
+        {
+            var source = new InvalidSource(count);
+            Assert.Throws<ArgumentException>("source", () => MeasuredColumn.Project(source, "x", MissingPolicy.Omit));
+            Assert.Throws<ArgumentException>("source", () => MeasuredColumn.ProjectDouble(source, "x", MissingPolicy.Omit));
+        }
+    }
+
+    private sealed class InvalidSource(int count) : IMeasuredValues<decimal>
+    {
+        public VariableDefinition<decimal> Definition { get; } =
+            Variable.Numeric(Id, MeasurementScale.Interval, new NumericDomain<decimal>(0, 1));
+
+        public int Count => count;
+
+        public bool TryGetValue(int index, out decimal value) => throw new InvalidOperationException("Unexpected read.");
+    }
+
+    [Fact]
+    public void NaNCannotBeAnObservedValueOrAnUnusedCode()
+    {
+        var definition = Variable.Categorical(Id, MeasurementScale.Ordinal,
+            new Category<Half>("a", Half.One, "A"), new Category<Half>("b", Half.NaN, "B"));
+        Assert.Throws<ProjectionException>(() => MeasuredColumn.Bind(definition, [Half.NaN], "answer"));
+        Assert.Throws<NotSupportedException>(() => MeasuredColumn.Bind(definition, [Half.One], "answer"));
+    }
+
+    [Fact]
     public void PreservedValidityDistinguishesZeroAndCountsOnlyPresentCategories()
     {
         var definition = Frequency(0, 10, 70);

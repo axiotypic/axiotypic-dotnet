@@ -76,7 +76,8 @@ public class CatalogTests
         Assert.False(comparison.HasSameId);
         Assert.True(comparison.HasSameRepresentation);
         var catalog = VariableCatalog.Create(first);
-        var failure = Assert.Throws<DefinitionConflictException>(() => catalog.WithDefinitions(second, other));
+        Assert.Throws<DefinitionConflictException>("definitions", () => VariableCatalog.Create(first, other));
+        var failure = Assert.Throws<DefinitionConflictException>("additions", () => catalog.WithDefinitions(second, other));
         Assert.Equal(Id, failure.Id);
         Assert.Equal(1, failure.Index);
         Assert.Contains(failure.Report.Differences, d => d.Path == "domain.categories[0].key" && d.Code == "DefinitionConflict");

@@ -52,7 +52,7 @@ public sealed class MeasuredFrame
         {
             if (!names.Add(column.Name!))
             {
-                throw new ArgumentException($"Repeated column name '{column.Name}'.", nameof(columns));
+                throw new ArgumentException(FormattableString.Invariant($"Output column {series.Count} repeats a name."), nameof(columns));
             }
 
             series.Add(column);
