@@ -56,10 +56,10 @@ probability and quantile operations plus the test implementation of the product 
    disjoint stream assignments before running. The worked examples at seeds 4101 and 9203 remain separate replay
    fixtures. A language replay of a seed contributes no extra independent replicate.
 
-2. For each pair and each quantity θoriginal, θreplication and Δ, record four numbers separately. They are the mean,
-   probability above zero, and 2.5th and 97.5th percentiles. For Δ, compute each quantity from that pair’s product
-   distribution. Keep the same empirical quantile convention in all repeats. Do not subtract quantile endpoints. Retain
-   every failure and diagnostic.
+2. For each pair, summarize the original θ, the replication θ and the change Δ separately. For each quantity record the
+   mean, the probability above zero and the 2.5th and 97.5th percentiles. For Δ, compute each quantity from that pair’s
+   product distribution. Keep the same empirical quantile convention in all repeats. Do not subtract quantile endpoints.
+   Retain every failure and diagnostic.
 
 3. For each of the 12 series, let Tᵣ be the scalar from pair r. Compute the mean T̄ and sample standard deviation s
    across pairs. The estimated Monte Carlo spread of one fit or one pair is s. The MCSE of the average T̄ checked
