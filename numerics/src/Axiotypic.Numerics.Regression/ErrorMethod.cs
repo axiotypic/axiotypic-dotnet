@@ -304,7 +304,7 @@ internal sealed class RoundingLimit
     {
         var rows = matrix.Length / columns;
         return rows <= columns
-            ? matrix : QrFactorization.Create(new ReadOnlyTensorSpan<double>(matrix, [rows, columns])).GetR();
+            ? matrix : QrFactorization.Create(new ReadOnlyTensorSpan<double>(matrix, [rows, columns])).CopyR();
     }
 
     private static double Length(double[] matrix, ReadOnlySpan<double> vector)

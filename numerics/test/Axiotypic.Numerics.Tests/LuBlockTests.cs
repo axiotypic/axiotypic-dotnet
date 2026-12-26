@@ -103,9 +103,9 @@ public class LuBlockTests
         }
 
         Assert.Equal(Array.ConvertAll(lower, BitConverter.DoubleToInt64Bits),
-            Array.ConvertAll(lu.GetL(), BitConverter.DoubleToInt64Bits));
+            Array.ConvertAll(lu.GetL().ToRowMajor(), BitConverter.DoubleToInt64Bits));
         Assert.Equal(Array.ConvertAll(upper, BitConverter.DoubleToInt64Bits),
-            Array.ConvertAll(lu.GetU(), BitConverter.DoubleToInt64Bits));
+            Array.ConvertAll(lu.GetU().ToRowMajor(), BitConverter.DoubleToInt64Bits));
         return hasZeroPivot;
     }
 
@@ -172,7 +172,8 @@ public class LuBlockTests
         matrix.AsSpan(10 * n + 73, n - 73).Fill(-1);
         matrix.AsSpan(72 * n + 73, n - 73).Fill(-0.0);
         Assert.True(AssertMatchesTheColumns(matrix, n, n));
-        Assert.All(Create(matrix, n, n).GetU()[(72 * n + 73)..(73 * n)], value => Assert.True(double.IsNegative(value)));
+        Assert.All(Create(matrix, n, n).GetU().ToRowMajor()[(72 * n + 73)..(73 * n)],
+            value => Assert.True(double.IsNegative(value)));
     }
 
     [Theory]
@@ -221,12 +222,12 @@ public class LuBlockTests
         }
 
         var lu = Create(matrix, rows, columns);
-        Assert.Equal(upper, lu.GetU());
+        Assert.Equal(upper, lu.GetU().ToRowMajor());
         Assert.Equal(permutation.AsSpan(0, count), lu.RowPermutation[..count]);
         Assert.False(lu.HasZeroPivot);
 
         // The rows after the last pivot can be in any order.
-        var actual = lu.GetL();
+        var actual = lu.GetL().ToRowMajor();
         for (var i = 0; i < rows; i++)
         {
             var row = Array.IndexOf(permutation, lu.RowPermutation[i]);

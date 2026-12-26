@@ -24,7 +24,7 @@ internal sealed class DenseMixedSystem(CholeskyFactorization factor) : MixedSyst
     {
         get
         {
-            var lower = factor.GetL();
+            var lower = factor.CopyL();
             var value = 0.0;
             for (var j = 0; j < Order; j++)
             {

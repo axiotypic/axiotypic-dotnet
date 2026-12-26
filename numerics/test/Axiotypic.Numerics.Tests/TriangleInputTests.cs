@@ -52,7 +52,7 @@ public sealed class TriangleInputTests
 
     private static void AssertSameCholesky(CholeskyFactorization expected, CholeskyFactorization actual)
     {
-        Assert.Equal(expected.GetL(), actual.GetL());
+        Assert.Equal(expected.GetL().ToRowMajor(), actual.GetL().ToRowMajor());
         double[] rightHandSide = [.. Enumerable.Range(0, expected.Order).Select(i => (double)(i % 5 - 2))];
         Assert.Equal(expected.Solve(rightHandSide), actual.Solve(rightHandSide));
         Assert.Equal(expected.EstimateReciprocalConditionNumber(), actual.EstimateReciprocalConditionNumber());
@@ -73,7 +73,7 @@ public sealed class TriangleInputTests
         var expectedEigen = SymmetricEigenDecomposition.Create(symmetric);
         var eigen = SymmetricEigenDecomposition.Create(matrix, triangle);
         Assert.Equal(expectedEigen.Eigenvalues.ToArray(), eigen.Eigenvalues.ToArray());
-        Assert.Equal(expectedEigen.GetEigenvectors(), eigen.GetEigenvectors());
+        Assert.Equal(expectedEigen.GetEigenvectors().ToRowMajor(), eigen.GetEigenvectors().ToRowMajor());
         Assert.Equal(expectedEigen.Eigenvalues.ToArray(),
             SymmetricEigenDecomposition.ComputeEigenvalues(matrix, triangle));
     }
@@ -84,8 +84,8 @@ public sealed class TriangleInputTests
         // The factors are (2, 0), (1, 2) and (2, 0), (-1, 2).
         int[] definite = [4, -2, 2, 5];
         var matrix = new ReadOnlyTensorSpan<int>(definite, [2, 2]);
-        Assert.Equal([2, 0, 1, 2], CholeskyFactorization.Create(matrix, Triangle.Lower).GetL());
-        Assert.Equal([2, 0, -1, 2], CholeskyFactorization.Create(matrix, Triangle.Upper).GetL());
+        Assert.Equal([2, 0, 1, 2], CholeskyFactorization.Create(matrix, Triangle.Lower).GetL().ToRowMajor());
+        Assert.Equal([2, 0, -1, 2], CholeskyFactorization.Create(matrix, Triangle.Upper).GetL().ToRowMajor());
 
         // The eigenvalues of (2, b), (b, 2) are 2 - |b| and 2 + |b|.
         var indefinite = new ReadOnlyTensorSpan<float>([2, 3, 1, 2], [2, 2]);
@@ -98,7 +98,7 @@ public sealed class TriangleInputTests
     public void EveryLayoutGivesTheSameResult(int order, Triangle triangle)
     {
         var values = CreateDifferentTriangles(order);
-        var expected = CholeskyFactorization.Create(View(values, order), triangle).GetL();
+        var expected = CholeskyFactorization.Create(View(values, order), triangle).GetL().ToRowMajor();
 
         // Rows with a gap, and entries with a gap.
         foreach (var (rowStride, stride) in new[] { (order + 3, 1), (2 * order, 2) })
@@ -111,13 +111,13 @@ public sealed class TriangleInputTests
             }
 
             var view = new ReadOnlyTensorSpan<double>(storage, [order, order], [rowStride, stride]);
-            Assert.Equal(expected, CholeskyFactorization.Create(view, triangle).GetL());
+            Assert.Equal(expected, CholeskyFactorization.Create(view, triangle).GetL().ToRowMajor());
         }
 
         // Swapping the axes turns one triangle into the other.
         var transposed = new ReadOnlyTensorSpan<double>(values, [order, order], [1, order]);
         var other = triangle == Triangle.Lower ? Triangle.Upper : Triangle.Lower;
-        Assert.Equal(expected, CholeskyFactorization.Create(transposed, other).GetL());
+        Assert.Equal(expected, CholeskyFactorization.Create(transposed, other).GetL().ToRowMajor());
     }
 
     [Fact]
@@ -149,8 +149,8 @@ public sealed class TriangleInputTests
             }
 
             rejected += Rejects(sum) ? 1 : 0;
-            var lower = CholeskyFactorization.Create(View(sum, Order), Triangle.Lower).GetL();
-            var upper = CholeskyFactorization.Create(View(sum, Order), Triangle.Upper).GetL();
+            var lower = CholeskyFactorization.Create(View(sum, Order), Triangle.Lower).GetL().ToRowMajor();
+            var upper = CholeskyFactorization.Create(View(sum, Order), Triangle.Upper).GetL().ToRowMajor();
             Assert.All(lower.Zip(upper), pair => Assert.Equal(pair.First, pair.Second, 1e-12));
         }
 
@@ -196,7 +196,7 @@ public sealed class TriangleInputTests
             () => CholeskyFactorization.Create(View(values, 2), Triangle.Lower));
         Assert.Throws<NumericsArgumentException>("matrix",
             () => CholeskyFactorization.CreatePivoted(View(values, 2), 0, Triangle.Lower));
-        Assert.Equal([1, 0, 0, 1], CholeskyFactorization.Create(View(values, 2), Triangle.Upper).GetL());
+        Assert.Equal([1, 0, 0, 1], CholeskyFactorization.Create(View(values, 2), Triangle.Upper).GetL().ToRowMajor());
     }
 
     [Theory]

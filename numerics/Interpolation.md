@@ -24,18 +24,39 @@ pchip.Evaluate(queries, output, Extrapolation.Clamp);
 ```
 
 Supply at least two pairs of finite values. Knots (`x`) must increase strictly. The curve returns the supplied value at
-every knot. With two pairs, all methods give the same line. Use `curve.Evaluate(queries)` to allocate a result array.
+every knot. With two pairs, every method gives the same line, except a step curve and a curve with chosen slopes. Use
+`curve.Evaluate(queries)` to allocate a result array.
 
 | Factory | Behavior between knots |
 | --- | --- |
+| `Step` | Each value holds until the next knot, where the curve jumps. |
 | `Linear` | Straight segments with possible corners at the knots. |
 | `CubicSpline` | Continuous first and second derivatives. The curve may overshoot the sample values. |
 | `Pchip` | Continuous first derivative. Each interval is monotone and a plateau stays flat. |
+| `Akima` | Continuous first derivative. One unusual sample bends few intervals. The curve may overshoot the sample values. |
+| `CubicHermite` | Continuous first derivative, equal to the slope that you give for each knot. |
 
 The default spline uses the same **not-a-knot** boundary condition as SciPy. The first two intervals share a cubic, as
 do the final two. Three knots give a quadratic. Choose `SplineBoundaryCondition.Natural` for zero second derivatives
-at both ends. The spline solves a tridiagonal system. PCHIP uses weighted harmonic means of adjacent secants, with
-zero slopes on plateaus and at turns.
+at both ends, or `SplineBoundaryCondition.Periodic` for [a curve that repeats](#repeating-curves). The spline solves a
+tridiagonal system. PCHIP uses weighted harmonic means of adjacent secants, with zero slopes on plateaus and at turns.
+
+If you know the slope at each end, pass both. If you know it at every knot, use `CubicHermite`.
+
+```csharp
+double[] seconds = [0, 1, 2, 3];
+double[] meters = [0, 2, 7, 9];
+// A movement that starts and stops at rest.
+var movement = Interpolation.CubicSpline(seconds, meters, startSlope: 0, endSlope: 0);
+double halfway = movement.Evaluate(1.5); // 4.5
+// A movement with a measured speed at each time.
+var measured = Interpolation.CubicHermite(seconds, meters, [0, 4, 4, 0]);
+```
+
+[Akima's method](https://doi.org/10.1145/321607.321609) sets the slope at a knot from the two samples on each side. A
+change to one sample alters at most three intervals on each side of it, while it alters a whole cubic spline. Suppose
+that all samples are zero except one. The spline swings above and below zero along its whole length. The Akima curve
+bends only in the two intervals beside that sample.
 
 The same API works from F#.
 
@@ -48,6 +69,7 @@ let curve = Interpolation.Pchip(x, y)
 let plateau = curve.Evaluate 3.5 // 5
 let slope = curve.Derivative 3.5 // 0
 let held = curve.Evaluate([| 0.0; 7.0 |], Extrapolation.Clamp) // [| 1.0; 7.0 |]
+let movement = Interpolation.CubicSpline(x, y, 0.0, 0.0) // a slope of zero at both ends
 ```
 
 ### Outside the samples
@@ -60,13 +82,38 @@ let held = curve.Evaluate([| 0.0; 7.0 |], Extrapolation.Clamp) // [| 1.0; 7.0 |]
 | `Clamp` | The value at the nearest endpoint |
 | `Tangent` | A straight line with the slope at the nearest endpoint |
 | `Extend` | The nearest polynomial, continued |
+| `Periodic` | The curve, repeated |
 
 SciPy's `CubicSpline` and `PchipInterpolator` continue the polynomial by default. Pass `Extrapolation.Extend` to match
 them. A continued cubic can grow rapidly. For the samples (0, 0), (1, 1), (2, 0) and (3, 2), a natural spline at 13
-gives −902 with `Extend` and 31.3 with `Tangent`. R continues natural splines as `Tangent` does.
+gives −902 with `Extend` and 31.3 with `Tangent`. R continues natural splines as `Tangent` does. For a finite query, a
+step curve holds its first or last value with `Clamp`, `Tangent` and `Extend`.
 
-PCHIP's bounds apply inside the sample interval. NaN queries always return NaN. For infinite queries, only clamping
-returns an endpoint value.
+PCHIP's bounds apply inside the sample interval. NaN queries always return NaN. Infinite queries return the endpoint
+value with `Clamp`, and otherwise NaN.
+
+### Repeating curves
+
+Some measurements repeat, such as those by time of day or by angle. Give the start of the next period as the last knot,
+with the same value as the first.
+
+```csharp
+double[] hours = [0, 6, 12, 18, 24];
+double[] celsius = [11, 9, 17, 16, 11]; // midnight comes first and last
+var day = Interpolation.CubicSpline(hours, celsius, SplineBoundaryCondition.Periodic);
+double nextMorning = day.Evaluate(30, Extrapolation.Periodic);   // 9, as at 6
+double lastEvening = day.Evaluate(-6, Extrapolation.Periodic);   // 16, as at 18
+double weekly = day.Integral(0, 168, Extrapolation.Periodic) / 168; // the mean temperature
+```
+
+`SplineBoundaryCondition.Periodic` makes the slope and curvature the same at both ends, so the curve repeats without a
+corner. It throws `NumericsArgumentException` unless the first and last values are equal. Copy the first value rather
+than calculate it again, because rounding can change it. For example, `Math.Sin(2 * Math.PI)` is about −2.4e−16 instead
+of zero. SciPy accepts a difference that small.
+
+`Extrapolation.Periodic` repeats any curve. Other curves can have a corner where two periods meet, or a jump if the end
+values differ. The result at `End` is the last value. At every other place where two periods meet, it is the first
+value.
 
 ### Slopes and areas
 
@@ -91,13 +138,53 @@ Both describe the fitted curve, which passes through any noise in the samples. N
 To estimate a rate from noisy, evenly spaced samples, use a
 [Savitzky–Golay filter](#savitzkygolay-smoothing-and-differentiation).
 
+### Find where a curve has a value
+
+`Solve` finds each `x` where the curve has a given value. For example, it reads a calibration curve backwards.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Numerics;
+
+double[] concentration = [0, 1, 2, 5, 10];
+double[] absorbance = [0.02, 0.11, 0.2, 0.46, 0.83];
+var calibration = Interpolation.Pchip(concentration, absorbance);
+Range<double>[] found = calibration.Solve(0.46);
+double reading = found[0].Start; // 5
+
+var level = Interpolation.Linear([0, 1, 2, 3, 4], [0, 1, 1, 0, 1]);
+Range<double>[] ones = level.Solve(1); // 1 to 2, then 4 to 4
+```
+
+```fsharp
+let concentration = [| 0.0; 1.0; 2.0; 5.0; 10.0 |]
+let absorbance = [| 0.02; 0.11; 0.2; 0.46; 0.83 |]
+let calibration = Interpolation.Pchip(concentration, absorbance)
+let readings = calibration.Solve 0.46 |> Array.map _.Start // [| 5.0 |]
+```
+
+The result lists the places in increasing order. A single point has the same `Start` and `End`. A flat part of the curve
+is one range. An empty array means that the curve never has the value.
+
+`Solve` looks only between `Start` and `End` of the curve, and at every interval, so its time grows with the number of
+knots. A jump of a step curve passes no values in between. For a step, the range ends at the last `double` before the
+next one starts, because the curve has already changed there. If the curve turns at almost exactly the value, rounding
+decides whether `Solve` finds no point, one point or two close together.
+
 ### Cost and precision
 
 Fitting takes linear time and storage. A scalar query uses binary search. Batch evaluation accepts any query order and
 reuses the previous interval for nearby points. Cubic fits scale extreme axes by powers of two. If this loses a sample
-value or a fitted coefficient is nonfinite, fitting throws `ArithmeticException`. Results follow double-precision
-rounding and may overflow, particularly during extrapolation. Extreme fractions, some linear results near a zero
-crossing and distant extrapolation use exact integer arithmetic, which allocates memory.
+value or a slope, or a fitted coefficient is not finite, fitting throws `ArithmeticException`. Results follow
+double-precision rounding and may overflow, particularly during extrapolation. Extreme fractions, some linear results
+near a zero crossing and distant extrapolation use exact integer arithmetic, which allocates memory.
+
+A query with `Periodic` keeps its digits far from the samples, because the matching point in the first period is found
+with extra precision.
+
+The Akima formula takes a plain mean when the slope does not change on either side of a knot. Rounding can hide this, so
+a change below a billionth of the slopes counts as none. SciPy compares the change with the largest one anywhere in the
+samples. Here it is compared with the slopes beside the knot, so distant samples have no effect.
 
 ## Moving averages
 
@@ -207,10 +294,10 @@ uv run --locked interpolation.py
 uv run --locked savitzky_golay.py
 ```
 
-The first generator uses SciPy's linear, cubic and PCHIP interpolators with their derivatives and integrals, NumPy's
-`interp` and `convolve`, and SciPy's `lfilter` seeded with the first observation. The second compares `savgol_coeffs`
-with NumPy least squares and `savgol_filter` with independent NumPy fits to each window. It includes odd and even
-lengths, all five boundary modes and derivatives through fourth order.
+The first generator uses SciPy's linear, cubic, PCHIP, Akima and Hermite interpolators with their derivatives, integrals
+and solutions, NumPy's `interp` and `convolve`, and SciPy's `lfilter` seeded with the first observation. The second
+compares `savgol_coeffs` with NumPy least squares and `savgol_filter` with independent NumPy fits to each window. It
+includes odd and even lengths, all five boundary modes and derivatives through fourth order.
 
 See the [timing and allocation results](benchmarks/Interpolation-performance.md).
 Run the [benchmarks](benchmarks/Axiotypic.Numerics.Benchmarks/InterpolationBenchmarks.cs) from the repository root.

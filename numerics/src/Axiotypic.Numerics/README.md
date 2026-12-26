@@ -69,20 +69,23 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
   fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
 
-A factorization reads a matrix through its view, so it needs no copy of your own. In F#, bind the view to a name and
-pass its address.
+A factorization reads a matrix through its view, so it needs no copy of your own. In F#, bind the view to a local name
+and pass its address.
 
 ```csharp
 var covariances = new NumericMatrix<double>([4, 2, 2, 5], 2, 2);
 var cholesky = CholeskyFactorization.Create(covariances.AsReadOnlyTensorSpan());
-double[] lower = cholesky.GetL(); // 2, 0, 1, 2
+NumericMatrix<double> lower = cholesky.GetL(); // rows [2, 0] and [1, 2]
 ```
 
 ```fsharp
 let covariances = NumericMatrix [| [| 4.0; 2.0 |]; [| 2.0; 5.0 |] |]
-let view = covariances.AsReadOnlyTensorSpan()
-let cholesky = CholeskyFactorization.Create &view
-let lower = cholesky.GetL() // 2, 0, 1, 2
+
+let cholesky =
+    let view = covariances.AsReadOnlyTensorSpan()
+    CholeskyFactorization.Create &view
+
+let lower = cholesky.GetL() // rows [2, 0] and [1, 2]
 ```
 
 To compare contiguous and strided views with the span equivalents, run from the repository root.
@@ -505,8 +508,9 @@ double[] coefficients = qr.Solve([1, 3, 5, 7]); // approximately [1, 2] in origi
 ```
 
 `ApplyQ` multiplies a vector by Q or its transpose using the stored reflectors.
-`GetQ()` and `GetR()` return reduced factors in row-major order. Pass `full: true` for
-full factors. QR can factor wide and rank-deficient matrices, but `Solve` rejects them.
+`GetQ()` and `GetR()` return the reduced factors as new matrices. Pass `full: true` for the full
+factors. QR can factor wide and rank-deficient matrices, but `Solve` rejects them. The guide shows how to
+[work with a factor](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#work-with-a-factor).
 
 For square systems use `LuFactorization.Create(matrix)` with partial row pivoting or
 `CholeskyFactorization.Create(matrix)` for symmetric positive definite input. Each factorization owns a double-precision
@@ -559,21 +563,23 @@ using System.Numerics.Tensors;
 var a = new ReadOnlyTensorSpan<double>([1, 0, 1, 0, 1, 1], [2, 3]);
 var svd = SvdFactorization.Create(a);
 double[] x = svd.Solve([3, 3]); // approximately [1, 1, 2], the shortest solution
-double[] inverse = svd.GetPseudoInverse(); // 3 by 2
+NumericMatrix<double> inverse = svd.GetPseudoInverse(); // 3 by 2
 var symmetric = new ReadOnlyTensorSpan<int>([2, 1, 1, 2], [2, 2]);
 var eigen = SymmetricEigenDecomposition.Create(symmetric);
-double[] q = eigen.GetEigenvectors(); // columns correspond to eigenvalues 1 and 3
+NumericMatrix<double> q = eigen.GetEigenvectors(); // columns correspond to eigenvalues 1 and 3
 ```
 
-`SingularValues` is descending. `GetU()` and `GetVT()` return thin row-major factors. Pass `full: true` for complete
+`SingularValues` is descending. `GetU()` and `GetVT()` return thin factors. Pass `full: true` for complete
 orthonormal bases. `Eigenvalues` is ascending and both triangles of a symmetric matrix must agree. When only values are
 needed, use `SvdFactorization.ComputeSingularValues(a)` or `SymmetricEigenDecomposition.ComputeEigenvalues(symmetric)`.
 
 ## Interpolation and smoothing
 
 Use `Interpolation.Linear` for straight segments, `Interpolation.CubicSpline` for a twice continuously differentiable
-curve, or `Interpolation.Pchip` to preserve monotone intervals and plateaus. Supply at least two finite pairs with
-strictly increasing knots. Each curve owns its samples and accepts queries in any order.
+curve, or `Interpolation.Pchip` to preserve monotone intervals and plateaus. `Interpolation.Step` holds each value until
+the next knot, `Interpolation.Akima` bends little beside an outlier and `Interpolation.CubicHermite` takes a known slope
+at each knot. Supply at least two finite pairs with strictly increasing knots. Each curve owns its samples and accepts
+queries in any order.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -583,12 +589,15 @@ double plateau = curve.Evaluate(3.5); // 5
 double[] estimates = curve.Evaluate([3.5, 0, 7], Extrapolation.Clamp); // [5, 1, 7]
 double slope = curve.Derivative(3.5); // 0
 double area = curve.Integral(3, 4); // 5
+double start = curve.Solve(2)[0].Start; // 1, where the curve reaches 2
 ```
 
 The default result outside the samples is NaN, unlike SciPy's cubic interpolators, which continue the end polynomial.
 Use `Extrapolation.Extend` for that, `Extrapolation.Clamp` to hold the nearest endpoint or `Extrapolation.Tangent` for a
 straight line with the slope at the nearest endpoint. `Start` and `End` give the first and last knots. Cubic splines use
-not-a-knot conditions by default. Pass `SplineBoundaryCondition.Natural` for zero curvature at both ends.
+not-a-knot conditions by default. Pass `SplineBoundaryCondition.Natural` for zero curvature at both ends, or two numbers
+for the slopes there. For data that repeat, such as those by time of day, use `SplineBoundaryCondition.Periodic` with
+`Extrapolation.Periodic`. `Solve` lists each range of points where the curve has a value.
 
 For equally spaced data, choose a moving average or fit a polynomial in a sliding window.
 

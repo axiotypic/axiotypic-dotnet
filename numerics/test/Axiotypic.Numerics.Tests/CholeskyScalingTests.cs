@@ -18,12 +18,12 @@ public class CholeskyScalingTests
     private static ReadOnlyTensorSpan<double> View(double[] matrix) =>
         new(matrix, [(int)Math.Sqrt(matrix.Length), (int)Math.Sqrt(matrix.Length)]);
 
-    private static double[] Create(double[] matrix) => CholeskyFactorization.Create(View(matrix)).GetL();
+    private static double[] Create(double[] matrix) => CholeskyFactorization.Create(View(matrix)).GetL().ToRowMajor();
 
     private static (double[] Factor, int[] Permutation) CreatePivoted(double[] matrix)
     {
         var (factor, permutation) = CholeskyFactorization.CreatePivoted(View(matrix), 0);
-        return (factor.GetL(), permutation);
+        return (factor.GetL().ToRowMajor(), permutation);
     }
 
     private static bool Accepts(Action factor)

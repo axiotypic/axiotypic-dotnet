@@ -12,7 +12,7 @@ public class DenseSolveBenchmarks
     private const int Order = 128;
     private readonly double[] _matrix = new double[Order * Order];
     private readonly double[] _column = new double[Order];
-    private double[] _lower = [];
+    private NumericMatrix<double> _lower;
     private double[] _rhs = [];
     private double[] _output = [];
     private double[] _gram = [];
@@ -137,5 +137,5 @@ public class DenseSolveBenchmarks
 
     [Benchmark]
     public void TriangularBatch() =>
-        Triangular.SolveMany(new ReadOnlyTensorSpan<double>(_lower, [Order, Order]), Inputs, Outputs, Triangle.Lower);
+        Triangular.SolveMany(_lower.AsReadOnlyTensorSpan(), Inputs, Outputs, Triangle.Lower);
 }

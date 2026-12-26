@@ -117,7 +117,7 @@ internal sealed partial class MixedDesign
                 matrix[j * q + j] += 1 / scale;
             }
 
-            var lower = CholeskyFactorization.Create<double>(new ReadOnlyTensorSpan<double>(matrix, [q, q])).GetL();
+            var lower = CholeskyFactorization.Create<double>(new ReadOnlyTensorSpan<double>(matrix, [q, q])).CopyL();
             for (var t = start; t < end; t++)
             {
                 // Row r of L holds its entries up to column r, in order, unless the block is diagonal.

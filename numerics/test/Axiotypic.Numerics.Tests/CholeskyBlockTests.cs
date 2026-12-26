@@ -68,7 +68,7 @@ public class CholeskyBlockTests
     {
         var (expected, matrix) = CreateExact(order);
         var factor = Create(matrix, order);
-        Assert.Equal(expected, factor.GetL());
+        Assert.Equal(expected, factor.GetL().ToRowMajor());
 
         // The second half of the solve reads the mirror image of the factor.
         var x = Enumerable.Range(0, order).Select(i => (double)(i % 7 - 3)).ToArray();
@@ -92,7 +92,8 @@ public class CholeskyBlockTests
         const int Order = 100;
         var (expected, matrix) = CreateExact(Order);
         var scaled = Array.ConvertAll(matrix, value => Math.ScaleB(value, 2 * exponent));
-        Assert.Equal(Array.ConvertAll(expected, value => Math.ScaleB(value, exponent)), Create(scaled, Order).GetL());
+        Assert.Equal(Array.ConvertAll(expected, value => Math.ScaleB(value, exponent)),
+            Create(scaled, Order).GetL().ToRowMajor());
     }
 
     [Theory]

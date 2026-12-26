@@ -32,13 +32,13 @@ public sealed class SpectralReferenceTests
         var s = Read(test, "s");
         Close(s, svd.SingularValues);
         Assert.Equal(svd.SingularValues.ToArray(), SvdFactorization.ComputeSingularValues(matrix));
-        var u = svd.GetU();
-        var vt = svd.GetVT();
+        var u = svd.GetU().ToRowMajor();
+        var vt = svd.GetVT().ToRowMajor();
         var v = Transpose(vt, k, n);
         Orthonormal(u, m, k);
         Orthonormal(v, n, k);
-        Orthonormal(svd.GetU(full: true), m, m);
-        Orthonormal(svd.GetVT(full: true), n, n);
+        Orthonormal(svd.GetU(full: true).ToRowMajor(), m, m);
+        Orthonormal(svd.GetVT(full: true).ToRowMajor(), n, n);
         var tolerance = name is "ill-conditioned" or "truncated" or "truncated-wide" ? 2e-8 : 2e-12;
         Subspaces(s, Read(test, "u"), u, m, tolerance, skipNull: true);
         Subspaces(s, Transpose(Read(test, "vt"), k, n), v, n, tolerance, skipNull: true);
@@ -58,7 +58,7 @@ public sealed class SpectralReferenceTests
         var values = Read(test, "values");
         Close(values, eigen.Eigenvalues);
         Assert.Equal(eigen.Eigenvalues.ToArray(), SymmetricEigenDecomposition.ComputeEigenvalues(matrix));
-        var vectors = eigen.GetEigenvectors();
+        var vectors = eigen.GetEigenvectors().ToRowMajor();
         Orthonormal(vectors, n, n);
         Subspaces(values, Read(test, "vectors"), vectors, n, name == "clustered" ? 1e-9 : 2e-12);
         Close(a, Reconstruct(vectors, eigen.Eigenvalues, vectors, n, n));
@@ -86,7 +86,7 @@ public sealed class SpectralReferenceTests
         var x = Read(test, "solution");
         Close(x, svd.Solve(b, cutoff), tolerance);
         Close(x, fit.Coefficients, tolerance);
-        var inverse = svd.GetPseudoInverse(cutoff);
+        var inverse = svd.GetPseudoInverse(cutoff).ToRowMajor();
         Close(Read(test, "inverse"), inverse, tolerance);
         Close(x, Multiply(inverse, b, n, m, 1), tolerance);
         var residual = Read(test, "residual");
@@ -160,8 +160,8 @@ public sealed class SpectralReferenceTests
         Assert.Equal(svd.SingularValues, SvdFactorization.ComputeSingularValues(matrix));
         Assert.Equal(svd.SingularValues,
             SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(Transpose(a, m, n), [n, m])));
-        Orthonormal(svd.GetU(), m, n);
-        Orthonormal(svd.GetVT(), n, n);
+        Orthonormal(svd.GetU().ToRowMajor(), m, n);
+        Orthonormal(svd.GetVT().ToRowMajor(), n, n);
 
         // The default cutoff would drop columns in small units.
         var fit = LeastSquares.SolveMinimumNorm(matrix, b, rank == n ? 0 : null);

@@ -78,7 +78,9 @@ let ``factor a matrix through its tensor view`` () =
     let covariances = NumericMatrix [| [| 4.; 2. |]; [| 2.; 5. |] |]
     let view = covariances.AsReadOnlyTensorSpan()
     let cholesky = CholeskyFactorization.Create &view
-    Assert.Equal<double>([| 2.; 0.; 1.; 2. |], cholesky.GetL())
+    let lower = cholesky.GetL()
+    Assert.Equal<double>([| 2.; 0. |], lower.RowSpan(0).ToArray())
+    Assert.Equal<double>([| 1.; 2. |], lower.RowSpan(1).ToArray())
     let writable = covariances.AsTensorSpan()
     writable.Fill 1.
     Assert.Equal(1., covariances[1, 1])

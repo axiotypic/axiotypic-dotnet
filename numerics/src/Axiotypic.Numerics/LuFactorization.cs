@@ -160,8 +160,8 @@ public sealed class LuFactorization
         return new LuFactorization(DenseMatrix.Copy(matrix, rows, columns), rows, columns);
     }
 
-    /// <summary>Returns unit lower trapezoidal L of shape m by min(m,n) in row-major order.</summary>
-    public double[] GetL()
+    /// <summary>Returns a new matrix with the unit lower trapezoidal L, m by min(m,n).</summary>
+    public NumericMatrix<double> GetL()
     {
         var width = Math.Min(RowCount, ColumnCount);
         var result = new double[RowCount * width];
@@ -174,11 +174,11 @@ public sealed class LuFactorization
             }
         }
 
-        return result;
+        return new(result, RowCount, width);
     }
 
-    /// <summary>Returns upper trapezoidal U of shape min(m,n) by n in row-major order.</summary>
-    public double[] GetU()
+    /// <summary>Returns a new matrix with the upper trapezoidal U, min(m,n) by n.</summary>
+    public NumericMatrix<double> GetU()
     {
         var height = Math.Min(RowCount, ColumnCount);
         var result = new double[height * ColumnCount];
@@ -188,7 +188,7 @@ public sealed class LuFactorization
             _packed.AsSpan(index, ColumnCount - i).CopyTo(result.AsSpan(index));
         }
 
-        return result;
+        return new(result, height, ColumnCount);
     }
 
     /// <summary>

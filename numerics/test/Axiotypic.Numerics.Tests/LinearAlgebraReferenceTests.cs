@@ -28,8 +28,8 @@ public sealed class LinearAlgebraReferenceTests
         foreach (var pivot in new[] { false, true })
         {
             var qr = QrFactorization.Create(matrix, pivot);
-            var q = qr.GetQ();
-            var r = qr.GetR();
+            var q = qr.GetQ().ToRowMajor();
+            var r = qr.GetR().ToRowMajor();
             Assert.Equal(m, qr.RowCount);
             Assert.Equal(n, qr.ColumnCount);
             Assert.Equal(m * k, q.Length);
@@ -94,8 +94,8 @@ public sealed class LinearAlgebraReferenceTests
     {
         var m = qr.RowCount;
         var n = qr.ColumnCount;
-        var q = qr.GetQ(full: true);
-        var r = qr.GetR(full: true);
+        var q = qr.GetQ(full: true).ToRowMajor();
+        var r = qr.GetR(full: true).ToRowMajor();
         Assert.Equal(m * m, q.Length);
         Assert.Equal(m * n, r.Length);
         for (var i = 0; i < m; i++)
@@ -139,8 +139,8 @@ public sealed class LinearAlgebraReferenceTests
         var k = Math.Min(m, n);
         var values = Read(test, "a");
         var lu = LuFactorization.Create(new ReadOnlyTensorSpan<double>(values, [m, n]));
-        var lower = lu.GetL();
-        var upper = lu.GetU();
+        var lower = lu.GetL().ToRowMajor();
+        var upper = lu.GetU().ToRowMajor();
         Close(Read(test, "lower"), lower);
         Close(Read(test, "upper"), upper);
         for (var i = 0; i < m; i++)
@@ -182,7 +182,7 @@ public sealed class LinearAlgebraReferenceTests
         var b = Read(test, "b");
         var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(a, [n, n]));
         Assert.Equal(n, factor.Order);
-        Close(Read(test, "lower"), factor.GetL());
+        Close(Read(test, "lower"), factor.GetL().ToRowMajor());
         Close(Read(test, "solution"), factor.Solve(b));
         factor.Solve(b, b);
         Close(Read(test, "solution"), b);

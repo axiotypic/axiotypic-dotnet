@@ -140,7 +140,7 @@ public sealed partial class KenwardRogerInference
 
         // With the Cholesky factor K of the middle matrix, B K is a factor of Phi_A.
         Symmetrize(middle, p);
-        var lower = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(middle, [p, p])).GetL();
+        var lower = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(middle, [p, p])).CopyL();
         var root = fit.CovarianceFactor.Span;
         var factor = new double[middle.Length];
         for (var i = 0; i < p; i++)
