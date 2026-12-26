@@ -146,6 +146,46 @@ public class RangeTests
     }
 
     [Fact]
+    public void Json_LongRangesUseTheCustomFormatterForValuesAndKeys()
+    {
+        var options = new JsonSerializerOptions { Converters = { new CustomRangeConverter() } };
+        var range = new Range<int>(1, 2);
+        var text = new string('0', 79) + "1/" + new string('0', 79) + "2";
+
+        Assert.Equal($"\"{text}\"", JsonSerializer.Serialize(range, options));
+        var keyed = new Dictionary<Range<int>, bool> { [range] = true };
+        Assert.Equal($"{{\"{text}\":true}}", JsonSerializer.Serialize(keyed, options));
+    }
+
+    [Fact]
+    public void Json_DoesNotWriteARangeTheCustomFormatterRefuses()
+    {
+        var options = new JsonSerializerOptions { Converters = { new CustomRangeConverter() } };
+        var range = new Range<int>(-1, 2);
+
+        _ = Assert.Throws<FormatException>(() => JsonSerializer.Serialize(range, options));
+        var keyed = new Dictionary<Range<int>, bool> { [range] = true };
+        _ = Assert.Throws<FormatException>(() => JsonSerializer.Serialize(keyed, options));
+    }
+
+    private sealed class CustomRangeConverter : JsonStringRangeConverter<int>
+    {
+        protected override string FormatString => "D80";
+
+        protected override bool TryFormat(Range<int> value, Span<char> data, out int charsWritten)
+        {
+            charsWritten = 0;
+            if (value.Start < 0 || !base.TryFormat(value, data, out charsWritten))
+            {
+                return false;
+            }
+
+            data[..charsWritten].Replace(':', '/');
+            return true;
+        }
+    }
+
+    [Fact]
     public void Json_OfInstants_HoldsTheTextOfBothEnds()
     {
         var range = new Range<DateTime64>(new DateTime64(0), new DateTime64(1772353800123));

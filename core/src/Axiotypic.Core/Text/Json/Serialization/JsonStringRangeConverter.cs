@@ -23,9 +23,9 @@ public class JsonStringRangeConverter<T> : SpanParsableCharWritingJsonConverter<
         return 128;
     }
 
-    // A custom number or format can exceed the initial buffer. Range already knows how to grow it.
-    private protected override string FormatLongValue(Range<T> value)
+    // Use the range only to size the retry. A derived converter can change the text or refuse the value.
+    private protected override int GetRetryCharCount(Range<T> value)
     {
-        return value.ToString(FormatString, FormatProvider);
+        return value.ToString(FormatString, FormatProvider).Length;
     }
 }

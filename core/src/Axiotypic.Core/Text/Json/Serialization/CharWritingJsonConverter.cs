@@ -143,18 +143,25 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
             if (TryFormat(value, output, out var charsWritten))
             {
                 WriteText(writer, output[..charsWritten], asPropertyName);
-            }
-            else
-            {
-                WriteText(writer, FormatLongValue(value), asPropertyName);
+                return;
             }
         }
+
+        var retryCount = GetRetryCharCount(value);
+        if (retryCount > charCount)
+        {
+            using var larger = SpanOwner<char>.Allocate(retryCount);
+            if (TryFormat(value, larger.Span, out var charsWritten))
+            {
+                WriteText(writer, larger.Span[..charsWritten], asPropertyName);
+                return;
+            }
+        }
+
+        ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value.");
     }
 
-    private protected virtual string FormatLongValue(TValue value)
-    {
-        return ThrowHelper.ThrowFormatException<string>($"Could not convert {typeof(TValue).Name} value.");
-    }
+    private protected virtual int GetRetryCharCount(TValue value) => 0;
 
     private protected static void WriteText(Utf8JsonWriter writer, ReadOnlySpan<char> text, bool asPropertyName)
     {
