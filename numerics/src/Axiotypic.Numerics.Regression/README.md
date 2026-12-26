@@ -191,10 +191,10 @@ These are not checked:
   fits almost exactly, the interval is only a few `double` values wide. The limits are right to about that width, but
   the standard error is not. BCa also counts the refits below the estimate. If most refits agree with it to about 15
   digits, rounding can change that count and move the limits.
-- **Noise that an offset hides.** If every residual is zero after the offset is subtracted, the fit has to decide if it is
-  perfect. It says so unless the offset lost more than about 1.5e-8 of the terms of the model. With a very steep trend, or if
-  every response less its offset is the same, noise below the last digit of the responses can therefore go unseen. The
-  t statistics are then infinite or NaN.
+- **Noise that an offset hides.** If every residual is zero after the offset is subtracted, the fit has to decide if it
+  is perfect. It says so unless the offset lost more than about 1.5e-8 of the terms of the model. With a very steep
+  trend, or if every response less its offset is the same, noise below the last digit of the responses can therefore go
+  unseen. The t statistics are then infinite or NaN.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
   refused, rounding can make the residual standard deviation too large.
 

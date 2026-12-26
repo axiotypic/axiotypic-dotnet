@@ -31,7 +31,10 @@ public sealed partial class GaussianFit
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
 
     /// <summary>Gets the length of the digits that the response lost with its offset, in residual standard deviations.</summary>
-    /// <remarks>It is zero if the fit uses them, if <see cref="Movement"/> covers them, or if the fit is from a file.</remarks>
+    /// <remarks>
+    /// It is zero if the fit uses them, if <see cref="Movement"/> covers them, if every residual is zero, or if the fit is from
+    /// a file.
+    /// </remarks>
     internal double LostOffset => (_solution as MultipleLinearRegressionResult)?.LostResponse ?? 0;
 
     /// <summary>Whether the fit uses the digits that the response lost with its offset, because they could matter.</summary>
