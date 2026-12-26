@@ -76,7 +76,7 @@ internal sealed class CoefficientFactor(CoefficientVector coefficients, ReadOnly
                 : new InvalidOperationException("The contrast variance is not estimable.");
         }
 
-        return decomposition.GetVT();
+        return decomposition.CopyVT();
     }
 
     /// <summary>Gets the products of all pairs of rows, which are L V Lᵀ for the rows of L B.</summary>

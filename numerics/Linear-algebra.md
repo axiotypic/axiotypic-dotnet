@@ -2,8 +2,9 @@
 
 A matrix is a rank-two `ReadOnlyTensorSpan<T>`. Strided, padded and transposed inputs preserve their logical indices.
 Call `AsReadOnlyTensorSpan()` to pass a `NumericMatrix<T>`. Factorizations require real, finite entries. Each reads the
-input in double precision and owns the factors. Changes to the caller's buffer or a materialized factor do not affect
-subsequent solves. Conversion can round large integers or decimals.
+input in double precision and owns the factors. Conversion can round large integers or decimals. A method that returns a
+factor, such as `GetQ()`, creates a new `NumericMatrix<double>`. Changes to the caller's buffer or to a returned factor
+do not affect later solves. [Work with a factor](#work-with-a-factor) shows how to read one.
 
 ## Matrix products
 
@@ -136,12 +137,12 @@ double[] values = [1, 0,  1, 1,  1, 2,  1, 3];
 var matrix = new ReadOnlyTensorSpan<double>(values, [4, 2]);
 var qr = QrFactorization.Create(matrix, pivotColumns: true);
 double[] coefficients = qr.Solve([1, 3, 5, 7]); // approximately [1, 2]
-double[] q = qr.GetQ(); // 4 by 2
-double[] r = qr.GetR(); // 2 by 2
+NumericMatrix<double> q = qr.GetQ(); // 4 by 2
+NumericMatrix<double> r = qr.GetR(); // 2 by 2
 ```
 
 For m rows, n columns and k = min(m, n), `GetQ()` returns m by k orthonormal columns and `GetR()` returns an upper
-trapezoidal k by n matrix. Both are flat row-major arrays. Passing `full: true` returns m by m and m by n respectively.
+trapezoidal k by n matrix. Passing `full: true` returns m by m and m by n respectively.
 Apply the zero-based `ColumnPermutation` to the columns of A to obtain Q R. With pivoting disabled (the default), the
 permutation is the identity. With pivoting enabled, each step selects the column of largest remaining norm. Signs of
 corresponding columns of Q and rows of R can vary across implementations.
@@ -159,10 +160,66 @@ rank-deficient solves throw `InvalidOperationException`. They can still be facto
 For scaled columns, residual diagnostics and regression inference, see
 [least squares and multiple linear regression](Least-squares.md).
 
+## Work with a factor
+
+A returned factor knows its shape. Pass `AsReadOnlyTensorSpan()` to use it in another operation. To read single entries,
+index it by row and column. In a loop over many entries, `RowSpan(row)` is faster.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+var a = new ReadOnlyTensorSpan<double>([4, 2, 2, 5], [2, 2]);
+NumericMatrix<double> lower = CholeskyFactorization.Create(a).GetL(); // rows [2, 0] and [1, 2]
+double entry = lower[1, 0]; // 1
+double[] row = lower.RowSpan(1).ToArray(); // [1, 2]
+
+// Multiply L by its transpose to get the matrix back.
+var product = new NumericMatrix<double>(lower.RowCount, lower.RowCount);
+var view = lower.AsReadOnlyTensorSpan();
+Matrix.Multiply(view, view, product.AsTensorSpan(), 1, 0, transposeRight: true); // rows [4, 2] and [2, 5]
+
+// Copy the entries into one array, row by row.
+var values = new double[lower.RowCount * lower.ColumnCount];
+view.FlattenTo(values); // [2, 0, 1, 2]
+```
+
+```fsharp
+open Axiotypic.Numerics
+open System
+open System.Numerics.Tensors
+
+let lower =
+    let a = ReadOnlyTensorSpan<float>([| 4.0; 2.0; 2.0; 5.0 |], ReadOnlySpan [| 2n; 2n |])
+    CholeskyFactorization.Create(&a).GetL() // rows [2, 0] and [1, 2]
+
+let entry = lower[1, 0] // 1
+let row = lower.RowSpan(1).ToArray() // [1, 2]
+
+// Multiply L by its transpose to get the matrix back.
+let product =
+    let result = NumericMatrix<float>(lower.RowCount, lower.RowCount)
+    let view = lower.AsReadOnlyTensorSpan()
+    let destination = result.AsTensorSpan()
+    Matrix.Multiply(&view, &view, &destination, 1.0, 0.0, transposeRight = true)
+    result // rows [4, 2] and [2, 5]
+
+// Copy the entries into one array, row by row.
+let values = Array.zeroCreate<float> (lower.RowCount * lower.ColumnCount)
+lower.AsReadOnlyTensorSpan().FlattenTo(Span values) // [2, 0, 1, 2]
+```
+
+`==`, `Equals` and `=` in F# compare whether two matrices share storage, not their entries. Two calls of `GetL()`
+therefore return matrices that are not equal. To compare entries, copy each matrix into an array as above, and use
+`SequenceEqual` in C# or `=` in F#.
+
+Also copy the entries to print or save them. The text of a matrix is only the name of its type, and `JsonSerializer`
+writes only its numbers of rows and columns.
+
 ## Singular value decomposition
 
 For a finite m by n matrix, `SvdFactorization.Create(matrix)` computes A = U diag(σ) Vᵀ. With k = min(m, n), the k
-entries in `SingularValues` are nonnegative and in descending order. All materialized matrices use row-major order.
+entries in `SingularValues` are nonnegative and in descending order. Each method in the table returns a new matrix.
 
 | Method | Shape | Contents |
 | --- | --- | --- |
@@ -229,9 +286,8 @@ by its singular value. It cannot recover precision already lost in the input or 
 
 `SymmetricEigenDecomposition.Create(matrix)` accepts a finite square matrix with exactly matching triangles after
 conversion. If rounding can make them differ, [choose one triangle](#symmetric-input). It supports positive, negative
-and zero eigenvalues. For A = Q diag(λ) Qᵀ, `Eigenvalues` contains λ in ascending order. `GetEigenvectors()` returns Q
-in row-major order, one unit eigenvector per column. `SymmetricEigenDecomposition.ComputeEigenvalues(matrix)` skips
-accumulating Q.
+and zero eigenvalues. For A = Q diag(λ) Qᵀ, `Eigenvalues` contains λ in ascending order. `GetEigenvectors()` returns Q,
+with one unit eigenvector per column. `SymmetricEigenDecomposition.ComputeEigenvalues(matrix)` skips accumulating Q.
 
 Two-sided Jacobi rotations annihilate symmetric pairs of off-diagonal entries. Independent blocks with tiny
 entries are scaled separately during the rotations so a larger block cannot force premature rounding of their
@@ -329,7 +385,7 @@ result for a matrix that is nearly singular.
 | Symmetric positive definite with scaled pivoting | `CholeskyFactorization.CreatePivoted(matrix, relativeTolerance)` | The returned factor represents A with both axes in the returned permutation order. |
 | Triangular | `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)` | Use `Triangle.Upper` for upper triangular input. `transpose` and `unitDiagonal` are independent optional flags. |
 
-`GetL()` and `GetU()` return row-major copies. LU can factor a matrix with an exact zero pivot, reported by
+`GetL()` and `GetU()` return new matrices. LU can factor a matrix with an exact zero pivot, reported by
 `HasZeroPivot`. Its solve requires a square matrix with no zero pivot. Rounding can hide a zero pivot, so also check for
 a [nearly singular system](#nearly-singular-systems). Cholesky rejects a nonpositive pivot. Standalone triangular solves
 ignore the unselected triangle and any implicit unit diagonal.

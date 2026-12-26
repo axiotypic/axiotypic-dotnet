@@ -55,7 +55,7 @@ public sealed class CholeskyTryCreateTests
         var matrix = CreateMatrix(order);
         var expected = CholeskyFactorization.Create(View(matrix, order));
         Assert.True(CholeskyFactorization.TryCreate(View(matrix, order), out var factor));
-        Assert.Equal(expected.GetL(), factor.GetL());
+        Assert.Equal(expected.GetL().ToRowMajor(), factor.GetL().ToRowMajor());
         Assert.Equal(expected.EstimateReciprocalConditionNumber(), factor.EstimateReciprocalConditionNumber());
         Assert.Equal(CreateMatrix(order), matrix);
 
@@ -66,7 +66,7 @@ public sealed class CholeskyTryCreateTests
         }
 
         Assert.True(CholeskyFactorization.TryCreate(View(matrix, order), Triangle.Lower, out factor));
-        Assert.Equal(expected.GetL(), factor.GetL());
+        Assert.Equal(expected.GetL().ToRowMajor(), factor.GetL().ToRowMajor());
     }
 
     [Theory]
@@ -86,7 +86,7 @@ public sealed class CholeskyTryCreateTests
         // The factor is (1, 0), (2, 0), without rounding.
         AssertNotPositiveDefinite([1, 2, 2, 4], 2);
         Assert.True(CholeskyFactorization.TryCreate(View([1, 2, 2, 5], 2), out var factor));
-        Assert.Equal([1, 0, 2, 1], factor.GetL());
+        Assert.Equal([1, 0, 2, 1], factor.GetL().ToRowMajor());
     }
 
     [Theory]

@@ -106,7 +106,7 @@ public static partial class ColumnStatistics
         public Basis(QrFactorization qr)
         {
             var count = qr.ColumnCount;
-            var r = qr.GetR();
+            var r = qr.CopyR();
             _rank = 0;
 
             while (_rank < Math.Min(qr.RowCount, count) && Math.Abs(r[(_rank * count) + _rank]) > 1.0)

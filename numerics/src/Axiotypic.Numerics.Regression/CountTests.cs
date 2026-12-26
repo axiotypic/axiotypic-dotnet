@@ -108,7 +108,7 @@ internal sealed class CountScore
             throw new ArgumentException("The full weighted design is rank deficient.", nameof(full));
         }
 
-        _vt = svd.GetVT();
+        _vt = svd.CopyVT();
         _singularValues = svd.SingularValues.ToArray();
     }
 

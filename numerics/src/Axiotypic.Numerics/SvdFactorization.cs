@@ -83,15 +83,22 @@ public sealed class SvdFactorization
         return values;
     }
 
-    /// <summary>Returns U in row-major order, m by min(m,n) or m by m for the full basis.</summary>
-    public double[] GetU(bool full = false)
+    /// <summary>Returns U as a new matrix, m by min(m,n) or m by m for the full basis.</summary>
+    public NumericMatrix<double> GetU(bool full = false) =>
+        new(CopyU(full), RowCount, full ? RowCount : _values.Length);
+
+    // For code in the libraries that reads the entries row by row from one array.
+    internal double[] CopyU(bool full = false)
     {
         var basis = full ? Extend(_u, RowCount) : _u;
         return Jacobi.ToRowMajor(basis, RowCount, basis.Length / RowCount);
     }
 
-    /// <summary>Returns Vᵀ in row-major order, min(m,n) by n or n by n for the full basis.</summary>
-    public double[] GetVT(bool full = false)
+    /// <summary>Returns Vᵀ as a new matrix, min(m,n) by n or n by n for the full basis.</summary>
+    public NumericMatrix<double> GetVT(bool full = false) =>
+        new(CopyVT(full), full ? ColumnCount : _values.Length, ColumnCount);
+
+    internal double[] CopyVT(bool full = false)
         => full && ColumnCount > _values.Length ? Extend(_v, ColumnCount) : (double[])_v.Clone();
 
     private double[] Extend(double[] basis, int rows)
@@ -197,17 +204,17 @@ public sealed class SvdFactorization
         }
     }
 
-    /// <summary>Returns the n by m Moore-Penrose pseudoinverse of the retained matrix in row-major order.</summary>
+    /// <summary>Returns the Moore-Penrose pseudoinverse of the retained matrix as a new n by m matrix.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is negative or not finite.</exception>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
-    public double[] GetPseudoInverse(double? relativeTolerance = null)
+    public NumericMatrix<double> GetPseudoInverse(double? relativeTolerance = null)
     {
         var rank = GetRank(relativeTolerance);
         var result = new double[checked(ColumnCount * RowCount)];
         if (CompensatedLanes.IsHardwareAccelerated)
         {
             CombineRows(rank, result);
-            return result;
+            return new(result, ColumnCount, RowCount);
         }
 
         var weights = new Scaled[rank];
@@ -224,7 +231,7 @@ public sealed class SvdFactorization
             }
         }
 
-        return result;
+        return new(result, ColumnCount, RowCount);
     }
 
     // Column j of the pseudoinverse combines the rows of Vᵀ with the weights U[j, k] / σₖ. Store them

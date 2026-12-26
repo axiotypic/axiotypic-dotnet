@@ -42,6 +42,7 @@
 *REMOVED*Axiotypic.Numerics.ChiSquaredTestResult.SmallestExpectedCount.init -> void
 *REMOVED*Axiotypic.Numerics.ChiSquaredTestResult.Statistic.get -> double
 *REMOVED*Axiotypic.Numerics.ChiSquaredTestResult.Statistic.init -> void
+*REMOVED*Axiotypic.Numerics.CholeskyFactorization.GetL() -> double[]!
 *REMOVED*Axiotypic.Numerics.ContinuousDistribution
 *REMOVED*Axiotypic.Numerics.ContinuousDistribution.CumulativeProbability(double x) -> double
 *REMOVED*Axiotypic.Numerics.ContinuousDistribution.Density(double x) -> double
@@ -97,6 +98,8 @@
 *REMOVED*Axiotypic.Numerics.LinearRegressionResult.SlopeStandardError.init -> void
 *REMOVED*Axiotypic.Numerics.LinearRegressionResult.Statistic.get -> double
 *REMOVED*Axiotypic.Numerics.LinearRegressionResult.Statistic.init -> void
+*REMOVED*Axiotypic.Numerics.LuFactorization.GetL() -> double[]!
+*REMOVED*Axiotypic.Numerics.LuFactorization.GetU() -> double[]!
 *REMOVED*Axiotypic.Numerics.MultipleLinearRegression
 *REMOVED*Axiotypic.Numerics.MultipleLinearRegressionPredictor
 *REMOVED*Axiotypic.Numerics.MultipleLinearRegressionPredictor.HasIntercept.get -> bool
@@ -136,6 +139,8 @@
 *REMOVED*Axiotypic.Numerics.PermutationTestResult.Permutations.init -> void
 *REMOVED*Axiotypic.Numerics.PermutationTestResult.Statistic.get -> double
 *REMOVED*Axiotypic.Numerics.PermutationTestResult.Statistic.init -> void
+*REMOVED*Axiotypic.Numerics.QrFactorization.GetQ(bool full = false) -> double[]!
+*REMOVED*Axiotypic.Numerics.QrFactorization.GetR(bool full = false) -> double[]!
 *REMOVED*Axiotypic.Numerics.ShapiroWilkTest
 *REMOVED*Axiotypic.Numerics.ShapiroWilkTestResult
 *REMOVED*Axiotypic.Numerics.ShapiroWilkTestResult.Equals(Axiotypic.Numerics.ShapiroWilkTestResult other) -> bool
@@ -147,6 +152,10 @@
 *REMOVED*Axiotypic.Numerics.StudentTDistribution
 *REMOVED*Axiotypic.Numerics.StudentTDistribution.DegreesOfFreedom.get -> double
 *REMOVED*Axiotypic.Numerics.StudentTDistribution.StudentTDistribution(double degreesOfFreedom) -> void
+*REMOVED*Axiotypic.Numerics.SvdFactorization.GetPseudoInverse(double? relativeTolerance = null) -> double[]!
+*REMOVED*Axiotypic.Numerics.SvdFactorization.GetU(bool full = false) -> double[]!
+*REMOVED*Axiotypic.Numerics.SvdFactorization.GetVT(bool full = false) -> double[]!
+*REMOVED*Axiotypic.Numerics.SymmetricEigenDecomposition.GetEigenvectors() -> double[]!
 *REMOVED*Axiotypic.Numerics.TTest
 *REMOVED*Axiotypic.Numerics.TTestResult
 *REMOVED*Axiotypic.Numerics.TTestResult.Alternative.get -> Axiotypic.Numerics.AlternativeHypothesis
@@ -271,6 +280,7 @@
 *REMOVED*~override Axiotypic.Numerics.TTestResult.Equals(object obj) -> bool
 *REMOVED*~override Axiotypic.Numerics.TTestResult.ToString() -> string
 Axiotypic.Numerics.CholeskyFactorization.EstimateReciprocalConditionNumber() -> double
+Axiotypic.Numerics.CholeskyFactorization.GetL() -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.Distributions.BetaDistribution
 Axiotypic.Numerics.Distributions.BetaDistribution.Alpha.get -> double
@@ -356,8 +366,12 @@ Axiotypic.Numerics.Interpolation.End.get -> double
 Axiotypic.Numerics.Interpolation.Integral(double lower, double upper, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double
 Axiotypic.Numerics.Interpolation.Start.get -> double
 Axiotypic.Numerics.LuFactorization.EstimateReciprocalConditionNumber() -> double
+Axiotypic.Numerics.LuFactorization.GetL() -> Axiotypic.Numerics.NumericMatrix<double>
+Axiotypic.Numerics.LuFactorization.GetU() -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.NumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
 Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.TensorSpan<T>
+Axiotypic.Numerics.QrFactorization.GetQ(bool full = false) -> Axiotypic.Numerics.NumericMatrix<double>
+Axiotypic.Numerics.QrFactorization.GetR(bool full = false) -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.NumericsPermutation = 513 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.ReadOnlyNumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
@@ -536,6 +550,10 @@ Axiotypic.Numerics.Statistics.TTestResult.StandardError.init -> void
 Axiotypic.Numerics.Statistics.TTestResult.Statistic.get -> double
 Axiotypic.Numerics.Statistics.TTestResult.Statistic.init -> void
 Axiotypic.Numerics.Statistics.TTestResult.TTestResult() -> void
+Axiotypic.Numerics.SvdFactorization.GetPseudoInverse(double? relativeTolerance = null) -> Axiotypic.Numerics.NumericMatrix<double>
+Axiotypic.Numerics.SvdFactorization.GetU(bool full = false) -> Axiotypic.Numerics.NumericMatrix<double>
+Axiotypic.Numerics.SvdFactorization.GetVT(bool full = false) -> Axiotypic.Numerics.NumericMatrix<double>
+Axiotypic.Numerics.SymmetricEigenDecomposition.GetEigenvectors() -> Axiotypic.Numerics.NumericMatrix<double>
 abstract Axiotypic.Numerics.Distributions.ContinuousDistribution.Maximum.get -> double
 abstract Axiotypic.Numerics.Distributions.ContinuousDistribution.Mean.get -> double
 abstract Axiotypic.Numerics.Distributions.ContinuousDistribution.Minimum.get -> double

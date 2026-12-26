@@ -304,7 +304,7 @@ public sealed class CorrelationCholeskyTests
             }
         }
 
-        var lower = CholeskyFactorization.Create(Matrix(matrix, Order)).GetL();
+        var lower = CholeskyFactorization.Create(Matrix(matrix, Order)).GetL().ToRowMajor();
         CorrelationCholesky.Unconstrain(Matrix(lower, Order), new double[Order * (Order - 1) / 2]);
     }
 

@@ -365,7 +365,7 @@ public sealed class RobustInference
 
         // Each column of Q belongs to a combination of the rows. The lengths of the combinations are one, and they are at
         // right angles. The first p numbers of a column are the usual factor of its combination.
-        var q = QrFactorization.Create(new ReadOnlyTensorSpan<double>(movable, [height, count], [1, height]), pivotColumns: true).GetQ();
+        var q = QrFactorization.Create(new ReadOnlyTensorSpan<double>(movable, [height, count], [1, height]), pivotColumns: true).CopyQ();
         var errors = new double[checked(_width * count)];
         var factor = new double[_width];
         for (var j = 0; j < count; j++)

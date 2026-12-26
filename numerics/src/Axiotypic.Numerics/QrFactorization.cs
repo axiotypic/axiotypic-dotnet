@@ -66,10 +66,14 @@ public sealed class QrFactorization
     }
 
     /// <summary>
-    /// Returns Q in row-major order. For an m by n input the default shape is m by min(m,n).
+    /// Returns Q as a new matrix. For an m by n input the default shape is m by min(m,n).
     /// Request the full form for m by m.
     /// </summary>
-    public double[] GetQ(bool full = false)
+    public NumericMatrix<double> GetQ(bool full = false) =>
+        new(CopyQ(full), RowCount, full ? RowCount : _tau.Length);
+
+    // For code in the libraries that reads the entries row by row from one array.
+    internal double[] CopyQ(bool full = false)
     {
         var width = full ? RowCount : _tau.Length;
         var result = new double[checked(RowCount * width)];
@@ -94,10 +98,13 @@ public sealed class QrFactorization
     }
 
     /// <summary>
-    /// Returns upper trapezoidal R in row-major order. The default shape is min(m,n) by n.
+    /// Returns the upper trapezoidal R as a new matrix. The default shape is min(m,n) by n.
     /// Request the full form for m by n, including any trailing zero rows.
     /// </summary>
-    public double[] GetR(bool full = false)
+    public NumericMatrix<double> GetR(bool full = false) =>
+        new(CopyR(full), full ? RowCount : _tau.Length, ColumnCount);
+
+    internal double[] CopyR(bool full = false)
     {
         var result = new double[checked((full ? RowCount : _tau.Length) * ColumnCount)];
         for (var j = 0; j < ColumnCount; j++)

@@ -72,7 +72,7 @@ public class CholeskyPivotedBlockTests
         var (expected, expectedPermutation) = FactorByColumns(matrix, order, Tolerance);
         var (factor, permutation) = Create(matrix, order);
         Assert.Equal(expectedPermutation, permutation);
-        Assert.Equal(expected, factor.GetL());
+        Assert.Equal(expected, factor.GetL().ToRowMajor());
     }
 
     // Covariances of points on a line, plus a little noise. Both ends are alike, so many pivots are nearly tied.
@@ -157,7 +157,7 @@ public class CholeskyPivotedBlockTests
         var (expected, expectedPermutation) = FactorByColumns(matrix, Order, Tolerance);
         var (factor, permutation) = Create(Array.ConvertAll(matrix, value => Math.ScaleB(value, exponent)), Order);
         Assert.Equal(expectedPermutation, permutation);
-        Assert.Equal(Array.ConvertAll(expected, value => Math.ScaleB(value, exponent / 2)), factor.GetL());
+        Assert.Equal(Array.ConvertAll(expected, value => Math.ScaleB(value, exponent / 2)), factor.GetL().ToRowMajor());
     }
 
     [Theory]
@@ -186,7 +186,7 @@ public class CholeskyPivotedBlockTests
         const int Order = 150;
         var (factor, permutation) = Create(CreateIdentity(Order), Order);
         Assert.Equal(Enumerable.Range(0, Order), permutation);
-        Assert.Equal(CreateIdentity(Order), factor.GetL());
+        Assert.Equal(CreateIdentity(Order), factor.GetL().ToRowMajor());
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public class CholeskyPivotedBlockTests
         void Check((CholeskyFactorization Factor, int[] Permutation) actual)
         {
             Assert.Equal(expectedPermutation, actual.Permutation);
-            Assert.Equal(expected.GetL(), actual.Factor.GetL());
+            Assert.Equal(expected.GetL().ToRowMajor(), actual.Factor.GetL().ToRowMajor());
         }
     }
 

@@ -42,8 +42,8 @@ public sealed class LinearAlgebraTests
         double[] values = [.. Enumerable.Range(0, rows).SelectMany(i => new[] { 1, i == 0 ? 1 - gap : 1 })];
         var r = QrFactorization.Create(new ReadOnlyTensorSpan<double>(values, [rows, 2])).GetR();
         var length = Math.Sqrt(rows);
-        Assert.Equal(1, Math.Abs(r[0]) / length, 1e-15);
-        Assert.Equal(1, Math.Abs(r[3]) / (gap * Math.Sqrt(1 - 1.0 / rows)), 4 * length / gap * Math.ScaleB(1, -53));
+        Assert.Equal(1, Math.Abs(r[0, 0]) / length, 1e-15);
+        Assert.Equal(1, Math.Abs(r[1, 1]) / (gap * Math.Sqrt(1 - 1.0 / rows)), 4 * length / gap * Math.ScaleB(1, -53));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class LinearAlgebraTests
         const double Value = 7.459307613768148e305, Other = 7.459307558191976e305;
         double[] values = [.. Enumerable.Range(0, Rows).SelectMany(i => new[] { Value, i == 0 ? Other : Value })];
         var r = QrFactorization.Create(new ReadOnlyTensorSpan<double>(values, [Rows, 2])).GetR();
-        Assert.Equal(1, Math.Abs(r[3]) / ((Value - Other) * Math.Sqrt(1 - 1.0 / Rows)), 1e-6);
+        Assert.Equal(1, Math.Abs(r[1, 1]) / ((Value - Other) * Math.Sqrt(1 - 1.0 / Rows)), 1e-6);
     }
 
     [Theory]
@@ -68,7 +68,7 @@ public sealed class LinearAlgebraTests
         // in the first column even though the R diagonal is representable.
         double[] data = [0.8 * scale, -0.6 * scale, 0.6 * scale, 0.8 * scale];
         var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(data, [2, 2]));
-        var r = qr.GetR();
+        var r = qr.GetR().ToRowMajor();
         Assert.Equal(1, Math.Abs(r[0] / scale), 1e-14);
         Assert.Equal(1, Math.Abs(r[3] / scale), 1e-14);
         var b = new double[] { scale, 0.0 };
@@ -100,7 +100,7 @@ public sealed class LinearAlgebraTests
         double[] data = [3 * scale, 4 * scale, 0, 0, 4 * scale, 5 * scale];
         var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(data, [2, 3]), pivotColumns: true);
         Assert.Equal([1, 2, 0], qr.ColumnPermutation.ToArray());
-        Assert.Equal(Math.Sqrt(32), Math.Abs(qr.GetR()[0] / scale), 1e-14);
+        Assert.Equal(Math.Sqrt(32), Math.Abs(qr.GetR().ToRowMajor()[0] / scale), 1e-14);
     }
 
     [Theory]
@@ -478,7 +478,7 @@ public sealed class LinearAlgebraTests
         const double unit = double.Epsilon;
         var values = new double[] { 3 * unit, 4 * unit };
         var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(values, [2, 1]));
-        Assert.Equal(5 * unit, Math.Abs(qr.GetR()[0]));
+        Assert.Equal(5 * unit, Math.Abs(qr.GetR().ToRowMajor()[0]));
         Assert.Equal(1, qr.Solve(values)[0]);
     }
 
@@ -491,11 +491,11 @@ public sealed class LinearAlgebraTests
         var lu = LuFactorization.Create(matrix);
         var chol = CholeskyFactorization.Create(matrix);
         Array.Clear(input);
-        Array.Clear(qr.GetQ());
-        Array.Clear(qr.GetR());
-        Array.Clear(lu.GetL());
-        Array.Clear(lu.GetU());
-        Array.Clear(chol.GetL());
+        qr.GetQ().AsTensorSpan().Clear();
+        qr.GetR().AsTensorSpan().Clear();
+        lu.GetL().AsTensorSpan().Clear();
+        lu.GetU().AsTensorSpan().Clear();
+        chol.GetL().AsTensorSpan().Clear();
         for (var i = 1; i <= 3; i++)
         {
             double[] b = [8 * i, 12 * i];
@@ -533,7 +533,7 @@ public sealed class LinearAlgebraTests
         Assert.Throws<InvalidOperationException>(() => lu.Solve([3, 6]));
         var singular = LuFactorization.Create(new ReadOnlyTensorSpan<int>([0, 3, 0, 4], [2, 2]));
         Assert.True(singular.HasZeroPivot);
-        Assert.Equal<double[]>([0, 3, 0, 4], singular.GetU());
+        Assert.Equal<double[]>([0, 3, 0, 4], singular.GetU().ToRowMajor());
     }
 
     [Fact]
@@ -564,8 +564,9 @@ public sealed class LinearAlgebraTests
         double[] data = [4, 2, -2, 2, 10, 5, -2, 5, 14];
         var chol = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(data, [3, 3]));
         var lower = chol.GetL();
-        Assert.Equal<double[]>([2, 0, 0, 1, 3, 0, -1, 2, 3], lower);
-        Array.Clear(lower);
+        Assert.Equal<double[]>([2, 0, 0, 1, 3, 0, -1, 2, 3], lower.ToRowMajor());
+        lower.AsTensorSpan().Clear();
+        Assert.Equal(0, lower[0, 0]);
         var solution = chol.Solve([2, 37, 50]);
         Assert.Equal(1, solution[0], 1e-14);
         Assert.Equal(2, solution[1], 1e-14);
@@ -606,7 +607,7 @@ public sealed class LinearAlgebraTests
 
         var matrix = new ReadOnlyTensorSpan<double>(product, [n, n]);
         var chol = CholeskyFactorization.Create(matrix);
-        var lower = chol.GetL();
+        var lower = chol.GetL().ToRowMajor();
         for (var i = 0; i < lower.Length; i++)
         {
             Assert.Equal(factor[i], lower[i], 1e-13);
@@ -638,7 +639,7 @@ public sealed class LinearAlgebraTests
         Assert.Equal<int[]>([0, 2, 3, 1], permutation);
         Assert.Equal(70, padded[6]);
         Array.Clear(padded);
-        Assert.Equal<double[]>([1, 0, 0, 0, 0, 2, 0, 0, 1, 1, 2, 0, 8, 2, 1, 1], factor.GetL());
+        Assert.Equal<double[]>([1, 0, 0, 0, 0, 2, 0, 0, 1, 1, 2, 0, 8, 2, 1, 1], factor.GetL().ToRowMajor());
         Assert.Equal(Math.Log(16), factor.LogDeterminant(), 14);
 
         // A * [1, 2, 3, 4] = [21, 208, 28, 55]. The factor operates in pivot order.
@@ -691,8 +692,9 @@ public sealed class LinearAlgebraTests
 
         Assert.NotEqual(Enumerable.Range(0, order), p);
         Assert.Equal(Enumerable.Range(0, order), p.Order());
-        var expected = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(permuted, [order, order])).GetL();
-        Assert.All(factor.GetL().Zip(expected), pair => Assert.Equal(pair.Second, pair.First, 1e-13));
+        var expected = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(permuted, [order, order])).GetL()
+            .ToRowMajor();
+        Assert.All(factor.GetL().ToRowMajor().Zip(expected), pair => Assert.Equal(pair.Second, pair.First, 1e-13));
     }
 
     [Fact]
@@ -729,7 +731,7 @@ public sealed class LinearAlgebraTests
 
         var (factor, permutation) = CholeskyFactorization.CreatePivoted(new ReadOnlyTensorSpan<double>(a, [n, n]), 1e-12);
         Assert.Equal(Enumerable.Range(0, n), permutation.Order());
-        var lower = factor.GetL();
+        var lower = factor.GetL().ToRowMajor();
         var x = new double[n];
         for (var i = 0; i < n; i++)
         {
@@ -1031,8 +1033,8 @@ public sealed class LinearAlgebraTests
         double[] data = [diagonal, 0, 0, diagonal];
         var matrix = new ReadOnlyTensorSpan<double>(data, [2, 2]);
         double[] expected = [Math.Sqrt(diagonal), 0, 0, Math.Sqrt(diagonal)];
-        Assert.Equal(expected, CholeskyFactorization.Create(matrix).GetL());
-        Assert.Equal(expected, CholeskyFactorization.CreatePivoted(matrix, 0).Factor.GetL());
+        Assert.Equal(expected, CholeskyFactorization.Create(matrix).GetL().ToRowMajor());
+        Assert.Equal(expected, CholeskyFactorization.CreatePivoted(matrix, 0).Factor.GetL().ToRowMajor());
     }
 
     [Fact]

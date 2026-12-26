@@ -80,7 +80,7 @@ public sealed class MixedContrastEstimate
         var p = Contrast.ColumnCount;
         var decomposition = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(_rows, [n, p]));
         var errors = decomposition.SingularValues;
-        var vectors = decomposition.GetU();
+        var vectors = decomposition.CopyU();
         var weights = new double[p];
         var degrees = new double[n];
         for (var k = 0; k < n; k++)

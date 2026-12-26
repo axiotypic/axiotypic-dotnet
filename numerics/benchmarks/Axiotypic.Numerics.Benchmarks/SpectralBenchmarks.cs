@@ -71,5 +71,5 @@ public class SpectralBenchmarks
     [Benchmark] public LeastSquaresResult DeficientFit() => LeastSquares.SolveMinimumNorm(Deficient, _response);
     [Benchmark] public void ReuseQr() => _qr.Solve(_response, _destination);
     [Benchmark] public void ReuseSvd() => _svd.Solve(_response, _destination);
-    [Benchmark] public double[] PseudoInverse() => _svd.GetPseudoInverse();
+    [Benchmark] public NumericMatrix<double> PseudoInverse() => _svd.GetPseudoInverse();
 }

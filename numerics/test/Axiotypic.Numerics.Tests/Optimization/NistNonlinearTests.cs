@@ -227,7 +227,7 @@ public sealed class NistNonlinearTests
         // The certificate gives the parameters to 11 significant figures.
         var svd = SvdFactorization.Create<double>(jacobian.AsTensorSpan([m, n]));
         Assert.Equal(n, svd.Rank);
-        var inverse = svd.GetPseudoInverse();
+        var inverse = svd.GetPseudoInverse().ToRowMajor();
         for (var j = 0; j < n; j++)
         {
             var error = model.Sigma * TensorPrimitives.Norm<double>(inverse.AsSpan(j * m, m));
