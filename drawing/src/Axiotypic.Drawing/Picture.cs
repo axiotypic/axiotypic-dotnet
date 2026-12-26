@@ -23,11 +23,11 @@ public sealed class Picture
     /// </remarks>
     public SizeD Size { get; }
 
-    /// <summary>Gets a rectangle that holds everything painted, or no value when nothing is.</summary>
+    /// <summary>Gets a rectangle around the recorded marks, or no value for an empty picture.</summary>
     /// <remarks>
     /// It can reach outside the page, and it can be larger than the ink. It allows for the longest cap and corner that
-    /// each pen can draw, and a turned picture counts as the rectangle around its own bounds. For the exact size of a
-    /// shape without its stroke, use <see cref="Path2D.Bounds"/>.
+    /// each pen can draw. A rotated picture counts as the rectangle around its rotated bounds. Even a path whose
+    /// contours cancel can have bounds. For a shape without its stroke, use <see cref="Path2D.Bounds"/>.
     /// </remarks>
     public RectD? InkBounds { get; }
 

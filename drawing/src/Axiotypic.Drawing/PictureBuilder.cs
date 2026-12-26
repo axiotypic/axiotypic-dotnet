@@ -44,21 +44,46 @@ public sealed class PictureBuilder
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void FillRectangles(ReadOnlySpan<RectD> rectangles, Rgba32 color)
     {
-        // They all run the same way round, so the nonzero rule fills an overlap instead of making a hole.
-        var path = new PathBuilder();
+        if (color.A == 0)
+        {
+            return;
+        }
+
+        // Count the contours first so both arrays can go straight into the path without growing or copying.
+        var count = 0;
         foreach (var rectangle in rectangles)
         {
             if (rectangle is { Width: > 0, Height: > 0 })
             {
-                path.MoveTo(new(rectangle.X, rectangle.Y));
-                path.LineTo(new(rectangle.Right, rectangle.Y));
-                path.LineTo(new(rectangle.Right, rectangle.Bottom));
-                path.LineTo(new(rectangle.X, rectangle.Bottom));
-                path.Close();
+                count++;
             }
         }
 
-        FillPath(path.Build(), color);
+        if (count == 0)
+        {
+            return;
+        }
+
+        ReadOnlySpan<PathCommand> contour =
+            [PathCommand.Move, PathCommand.Line, PathCommand.Line, PathCommand.Line, PathCommand.Close];
+        var commands = new PathCommand[checked(count * contour.Length)];
+        var points = new PointD[checked(count * 4)];
+        var i = 0;
+        foreach (var rectangle in rectangles)
+        {
+            if (rectangle is { Width: > 0, Height: > 0 })
+            {
+                contour.CopyTo(commands.AsSpan(i * contour.Length));
+                points[4 * i] = new(rectangle.X, rectangle.Y);
+                points[(4 * i) + 1] = new(rectangle.Right, rectangle.Y);
+                points[(4 * i) + 2] = new(rectangle.Right, rectangle.Bottom);
+                points[(4 * i) + 3] = new(rectangle.X, rectangle.Bottom);
+                i++;
+            }
+        }
+
+        // The contours run the same way round, so the nonzero rule fills an overlap.
+        FillPath(new Path2D(commands, points, FillRule.NonZero), color);
     }
 
     /// <inheritdoc cref="FillRectangles(ReadOnlySpan{RectD}, Rgba32)"/>
@@ -75,7 +100,10 @@ public sealed class PictureBuilder
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        Add(new PictureCommand.Fill(path, color), Ink.OfFill(path, color));
+        if (Ink.OfFill(path, color) is { } ink)
+        {
+            Add(new PictureCommand.Fill(path, color), ink);
+        }
     }
 
     /// <summary>Draws along a path.</summary>
@@ -85,7 +113,10 @@ public sealed class PictureBuilder
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(pen);
 
-        Add(new PictureCommand.Stroke(path, pen), Ink.OfStroke(path, pen));
+        if (Ink.OfStroke(path, pen) is { } ink)
+        {
+            Add(new PictureCommand.Stroke(path, pen), ink);
+        }
     }
 
     /// <summary>Draws a straight line.</summary>
@@ -103,7 +134,7 @@ public sealed class PictureBuilder
     {
         ArgumentNullException.ThrowIfNull(pen);
 
-        if (points.Length >= 2)
+        if (points.Length >= 2 && pen.IsVisible)
         {
             var commands = new PathCommand[points.Length];
             commands.AsSpan().Fill(PathCommand.Line);
@@ -166,7 +197,7 @@ public sealed class PictureBuilder
     /// <summary>Places another picture in this one.</summary>
     /// <param name="picture">The picture to place. It is not cut off at its page.</param>
     /// <param name="transform">The transform from <paramref name="picture"/> to this one.</param>
-    /// <exception cref="ArgumentException"><paramref name="transform"/> has no inverse.</exception>
+    /// <exception cref="ArgumentException"><see cref="Affine2D.TryInvert"/> returns false for the transform.</exception>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void DrawPicture(Picture picture, Affine2D transform)
     {
@@ -179,7 +210,7 @@ public sealed class PictureBuilder
     /// <param name="clip">
     /// The part to show, in the coordinates of <paramref name="picture"/>. The transform moves and turns it too.
     /// </param>
-    /// <exception cref="ArgumentException"><paramref name="transform"/> has no inverse.</exception>
+    /// <exception cref="ArgumentException"><see cref="Affine2D.TryInvert"/> returns false for the transform.</exception>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void DrawPicture(Picture picture, Affine2D transform, RectD clip)
     {
@@ -200,16 +231,19 @@ public sealed class PictureBuilder
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     internal void DrawOutlinedText(Picture outlines, PointD baseline, string text)
     {
-        var place = Affine2D.Translation(baseline.X, baseline.Y);
-        Add(new PictureCommand.Nested(outlines, place, null, text), Ink.OfNested(outlines, place, null));
+        AddPicture(outlines, Affine2D.Translation(baseline.X, baseline.Y), null, text);
     }
 
     private void AddSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32 fill, Pen? outline)
     {
+        if (positions.IsEmpty)
+        {
+            return;
+        }
+
         var filled = Ink.OfFill(symbol, fill);
         var outlined = outline is null ? null : Ink.OfStroke(symbol, outline);
-        var ink = Ink.OfCopies(Ink.Union(filled, outlined), positions);
-        if (ink is not null)
+        if (Ink.OfCopies(Ink.Union(filled, outlined), positions) is { } ink)
         {
             Add(
                 new PictureCommand.Symbols(
@@ -221,7 +255,7 @@ public sealed class PictureBuilder
         }
     }
 
-    private void AddPicture(Picture picture, Affine2D transform, RectD? clip)
+    private void AddPicture(Picture picture, Affine2D transform, RectD? clip, string? text = null)
     {
         ArgumentNullException.ThrowIfNull(picture);
         if (!transform.TryInvert(out _))
@@ -231,16 +265,16 @@ public sealed class PictureBuilder
                 nameof(transform));
         }
 
-        Add(new PictureCommand.Nested(picture, transform, clip), Ink.OfNested(picture, transform, clip));
+        if (Ink.OfNested(picture, transform, clip) is { } ink)
+        {
+            Add(new PictureCommand.Nested(picture, transform, clip, text), ink);
+        }
     }
 
-    private void Add(PictureCommand command, RectD? ink)
+    private void Add(PictureCommand command, RectD ink)
     {
-        if (ink is not null)
-        {
-            // Find the bounds first, so that a failure adds nothing.
-            _inkBounds = Ink.Union(_inkBounds, ink);
-            _commands.Add(command);
-        }
+        // Find the bounds first, so that a failure adds nothing.
+        _inkBounds = Ink.Union(_inkBounds, ink);
+        _commands.Add(command);
     }
 }

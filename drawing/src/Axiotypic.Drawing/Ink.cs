@@ -24,7 +24,7 @@ internal static class Ink
 
     internal static RectD? OfStroke(Path2D path, Pen pen)
     {
-        if (pen.Color.A == 0 || pen.Width == 0 || path.Bounds is not { } bounds)
+        if (!pen.IsVisible || path.Bounds is not { } bounds)
         {
             return null;
         }
