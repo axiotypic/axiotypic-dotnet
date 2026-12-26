@@ -249,6 +249,48 @@ These methods take a triangle: `CholeskyFactorization.Create` and `CreatePivoted
 `SymmetricEigenDecomposition.Create` and `ComputeEigenvalues`. `Matrix.Gram` and `Matrix.SymmetricRankK` write identical
 triangles, so their results need no choice.
 
+## Matrices that may not be positive definite
+
+A Cholesky factorization is also the usual test of whether a symmetric matrix is positive definite. In an optimizer or a
+sampler, a "no" is often an ordinary result that leads to another step. `CholeskyFactorization.TryCreate` returns false
+for it, and `Create` throws.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+// The second pivot is 1 - 2 × 2 = -3.
+var a = new ReadOnlyTensorSpan<double>([1, 2, 2, 1], [2, 2]);
+if (!CholeskyFactorization.TryCreate(a, out var factor))
+{
+    // Add 3 to the diagonal, and try again.
+    var shifted = new ReadOnlyTensorSpan<double>([4, 2, 2, 4], [2, 2]);
+    factor = CholeskyFactorization.Create(shifted);
+}
+
+double[] x = factor.Solve([6, 6]); // about [1, 1]
+```
+
+```fsharp
+open Axiotypic.Numerics
+open System
+open System.Numerics.Tensors
+
+let a = ReadOnlyTensorSpan<float>([| 1.0; 2.0; 2.0; 1.0 |], ReadOnlySpan [| 2n; 2n |])
+let mutable factor = null
+
+if not (CholeskyFactorization.TryCreate(&a, &factor)) then
+    // Add 3 to the diagonal, and try again.
+    let shifted = ReadOnlyTensorSpan<float>([| 4.0; 2.0; 2.0; 4.0 |], ReadOnlySpan [| 2n; 2n |])
+    factor <- CholeskyFactorization.Create &shifted
+
+let x = factor.Solve(ReadOnlySpan [| 6.0; 6.0 |]) // about [1, 1]
+```
+
+Only this result returns false. A matrix that is empty, not square, not symmetric or not finite is still an error,
+wherever the fault is. With a [triangle](#symmetric-input), there is no symmetry to check. Rounding can decide the
+result for a matrix that is nearly singular.
+
 ## Other systems
 
 | Input | Operation | Convention |
@@ -263,8 +305,8 @@ triangles, so their results need no choice.
 a [nearly singular system](#nearly-singular-systems). Cholesky rejects a nonpositive pivot. Standalone triangular solves
 ignore the unselected triangle and any implicit unit diagonal.
 
-The last digits of a Cholesky factor can differ slightly between processors. If rounding
-error alone decides the sign of a pivot, so can whether `Create` accepts the matrix.
+The last digits of a Cholesky factor can differ slightly between processors. If rounding error alone decides the sign of
+a pivot, so can whether `Create` accepts the matrix and what `TryCreate` returns.
 
 A `double` below 2.2e-308 holds fewer digits as it gets smaller. If a diagonal entry is below 1e-302, `Create` and
 `CreatePivoted` therefore multiply its row and column by a power of two, factor the result, and divide the row of L by

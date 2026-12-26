@@ -513,7 +513,8 @@ For square systems use `LuFactorization.Create(matrix)` with partial row pivotin
 copy and supports repeated `Solve(rhs, destination)` calls. Both have `EstimateReciprocalConditionNumber()`, which is
 near 0 for a matrix that is nearly singular. `Solve` does not check it, so check it yourself where the input can be
 [nearly singular](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#nearly-singular-systems).
-Cholesky rejects a matrix whose triangles differ at all. If rounding can make them differ, use
+`CholeskyFactorization.TryCreate(matrix, out var factor)` returns false for a matrix that is not positive definite,
+where `Create` throws. Cholesky rejects a matrix whose triangles differ at all. If rounding can make them differ, use
 `CholeskyFactorization.Create(matrix, Triangle.Lower)`, which reads
 [one triangle](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#symmetric-input). On a
 Cholesky factor, `GetLDiagonal(i)` reads one diagonal entry directly. Use `factor.SolveScaled(rhs).Dot(vector)` when a

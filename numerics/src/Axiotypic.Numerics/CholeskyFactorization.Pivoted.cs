@@ -68,7 +68,7 @@ public sealed partial class CholeskyFactorization
                     permutation, cancellationToken);
             }
 
-            ThrowNotPositiveDefinite();
+            throw NotPositiveDefiniteError();
         }
 
         if (scales is not null)
@@ -244,7 +244,7 @@ public sealed partial class CholeskyFactorization
             entries[i] = DenseMatrix.Read(matrix[rows[i], column], nameof(matrix));
             if (entries[i] != DenseMatrix.Read(matrix[column, rows[i]], nameof(matrix)))
             {
-                throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
+                throw NotSymmetricError();
             }
         }
     }
