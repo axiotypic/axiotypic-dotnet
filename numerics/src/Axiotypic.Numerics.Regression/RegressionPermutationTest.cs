@@ -13,6 +13,10 @@ public enum PermutationScheme
     /// <summary>Shuffle outcomes within sets of identical null predictors, offsets and trial counts.</summary>
     ExchangeableResponses,
     /// <summary>Shuffle Gaussian residuals from the reduced fit and restore the reduced means.</summary>
+    /// <remarks>
+    /// If the means or the offsets are so large that rounding could change the test, it does not restore them. The F statistic
+    /// does not depend on the means of the reduced model.
+    /// </remarks>
     FreedmanLane,
 }
 
@@ -119,29 +123,31 @@ public sealed class RegressionPermutationTest
             // The permutations keep one number for each weight. The original order must tie with itself, so the observed fits do
             // the same.
             large = Uncorrected(large);
-            if (large.RestoresOffset || (large.LostOffset > StatisticTies.PermutationTolerance / 8 &&
-                large.Movement <= RegressionFit.LargestMovement))
-            {
-                // The response can lose digits with its offset. Far fewer than would change the statistic can break a tie. So
-                // measure it from an origin and then subtract the offset, for the observed order and for the others. The origin
-                // does not change the statistic, because only a fit with an intercept reports lost digits. If the terms are too
-                // large for one number each, the check below decides.
-                full = full.WithResponse(SubtractOffset(full), offset: null);
-                large = Refit(full);
-                small = Refit(small.Specification.WithResponse(full.Response, offset: null));
-            }
-            else
-            {
-                small = Uncorrected(small.RestoreOffset(false));
-            }
-
-            evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
+            small = Uncorrected(large.Match(small));
             observed = GaussianStatistic(small.Solution, large.Solution);
             if (double.IsFinite(observed))
             {
                 // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
                 large.RequireDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)));
             }
+
+            // A sum of these means and a residual loses digits of the means. A shuffled response has no means in it, but it can lose
+            // digits with its offset.
+            var lost = residuals ? small.GetMeanRounding(large.Sigma)
+                : large.RestoresOffset ? double.PositiveInfinity : large.LostOffset;
+            if (!double.IsNaN(observed) && !(lost <= StatisticTies.LargestPermutationError))
+            {
+                // Lost digits can break ties between orders, or look like the tested term. Both models contain the means, so the
+                // residuals alone give the same statistics. If the responses are shuffled, each block has one mean and one
+                // offset. The original order must tie with itself, so the observed fits also use the residuals.
+                var response = RegressionFit.SubtractMeans(small.Specification, small.Coefficients);
+                (small, large) = (Uncorrected(small.Specification.WithResponse(response, offset: null)),
+                    Uncorrected(large.Specification.WithResponse(response, offset: null)));
+                full = large.Specification;
+                observed = GaussianStatistic(small.Solution, large.Solution);
+            }
+
+            evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
         }
 
         if (double.IsNaN(observed) || (reduced is CountFit && !double.IsFinite(observed)))
@@ -186,23 +192,10 @@ public sealed class RegressionPermutationTest
         return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics);
     }
 
-    private static GaussianFit Uncorrected(GaussianFit fit) => !fit.IsCorrected ? fit : Refit(fit.Specification);
+    private static GaussianFit Uncorrected(GaussianFit fit) => !fit.IsCorrected ? fit : Uncorrected(fit.Specification);
 
-    private static GaussianFit Refit(RegressionSpec spec) =>
+    private static GaussianFit Uncorrected(RegressionSpec spec) =>
         (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false).GetFitOrThrow();
-
-    // Measures the response from its first value and subtracts the offsets, with one rounding.
-    private static GaussianResponse SubtractOffset(RegressionSpec spec)
-    {
-        var values = ((GaussianResponse)spec.Response).Values;
-        var differences = new double[values.Length];
-        for (var i = 0; i < differences.Length; i++)
-        {
-            differences[i] = LeastSquares.Difference(values[i], [1], [values[0]], -spec.OffsetAt(i));
-        }
-
-        return Response.Gaussian(Series.Create(differences, name: spec.Response.Name));
-    }
 
     private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)
     {

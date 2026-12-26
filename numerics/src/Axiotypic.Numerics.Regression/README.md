@@ -163,12 +163,11 @@ far from zero, subtract an origin from it.
   larger one, so it can refuse a smaller model that fits far worse.
 - `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
   coefficient, so it refuses a fit that needs two. The exception is a statistic so large that rounding cannot change
-  which permutations exceed it. Many permutations can have the same statistic, and a tiny error separates them. So this
-  test uses the digits that an offset lost long before they reach 0.01 residual standard deviations.
+  which permutations exceed it. This test has a [much lower limit](#resampling-tests-with-large-means) for the digits
+  that an offset lost.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
-  and the same noise, so rounding changes their statistics as little as the observed one.
-  If an observed fit needs a second number, a simulated response could not hold the trend and the noise. The test then
-  simulates only the noise, because the trend of the smaller model does not change F.
+  and the same noise, so rounding changes their statistics as little as the observed one. It also has a limit of its own
+  for [large means](#resampling-tests-with-large-means).
 - `OverallTest` compares the fitted values and the residuals as a whole, so it can have a result when the other tests
   do not. It throws only if rounding could change its p-value by more than 1% of its size, and the p-value could be
   above 1e-10. In a fit that the other tests refuse, its statistic can be too small.
@@ -197,6 +196,29 @@ These are not checked:
   unseen. The t statistics are then infinite or NaN.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
   refused, rounding can make the residual standard deviation too large.
+
+#### Resampling tests with large means
+
+`ParametricBootstrapTest` and the Freedman–Lane scheme of `RegressionPermutationTest` make new responses from the fitted
+means of the smaller model. A `double` near 4.5e15 is a whole number, so a mean of that size loses its fraction. The lost
+fractions can look like the term that you test, and then the p-value is wrong. An intercept does not prevent this.
+
+F does not depend on the means of the smaller model. So above a limit, both tests leave out the means and the offsets, and
+use only the noise or the residuals. They also calculate the observed F again, from the response less the means and the
+offsets. It can then differ a little from the F of the fits that you supply, which can leave out digits of the offsets.
+
+To decide, they multiply the root of the sum of the squared means by 1.1e-16, the rounding error of a `double`. Offsets
+also count. Each test has its own limit:
+
+- **Bootstrap.** The limit is 0.01 residual standard deviations. With 100 rows, a response reaches it at about 9e12
+  residual standard deviations from zero. With a million rows, that is about 9e10. Below the limit, rounding of the
+  simulated means changes the p-value that it estimates by less than 0.00003. The bootstrap also leaves out the means if
+  an observed fit needs a second number.
+- **Freedman–Lane.** The limit is 1e-12 residual standard deviations of the larger model. With 100 rows, a response
+  reaches it at about 900 of them from zero. It is so low because responses can repeat. Many orders then have the same F,
+  and each counts as at least as large as the observed one. Even a small rounding error could break these ties.
+- **Shuffled responses.** The other scheme of `RegressionPermutationTest` adds no means to a response, so only the digits
+  that an offset lost matter. The limit for them is the same as for Freedman–Lane.
 
 ## Choose standard errors
 
@@ -423,7 +445,8 @@ else
 Under the null, draw one response vector from the reduced fit and refit both models to it with
 the default solver controls. `RegressionSpec.WithResponse` retains the design, original column
 indices and offsets of a complete specification. Each group's trial count stays fixed. Poisson
-fitted counts already include exposure. Gaussian draws use the reduced residual standard deviation.
+fitted counts already include exposure. Gaussian draws use the reduced residual standard deviation. If the Gaussian means
+are [very large](#resampling-tests-with-large-means), the draws are the noise alone.
 
 The statistic is the nested F for Gaussian responses and the likelihood-ratio deviance difference
 for counts. For B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Statistics within
@@ -521,7 +544,8 @@ Choose the permutation scheme from the study design.
   dependence between observations may invalidate an unrestricted shuffle.
 - **Freedman–Lane** (`scheme: PermutationScheme.FreedmanLane`) is available for Gaussian
   regression with nuisance predictors. It shuffles reduced-model residuals within blocks,
-  restores the fitted null means including offsets, and refits both models. This requires
+  restores the fitted null means including offsets, and refits both models. If the means are
+  [large](#resampling-tests-with-large-means), it does not restore them. This requires
   exchangeable errors within blocks. With nuisance predictors the inference is generally
   approximate even after enumerating every permutation. See
   [Winkler et al. (2014)](https://doi.org/10.1016/j.neuroimage.2014.01.060).
@@ -926,6 +950,12 @@ fresh deviations under the reduced fit, simulates one response with the original
 trial counts, and refits both models. Results are reproducible across worker counts. Inspect
 `Failed` before reporting `PValue`. Any failed replicate makes it `NaN`. Use `LowerBound`
 and `UpperBound` to see how much the failures could affect the result.
+
+Very large Gaussian means or offsets lose digits here for the [same reason](#resampling-tests-with-large-means) as
+without groups. They also leave rounding in the likelihood of the fits that you supply. The test then fits each model
+again, to the response less the offsets and the means of that model. It uses the default solver controls. `Statistic`
+is the ratio of the new fits, so it can differ from the ratio of yours. For k coefficients, the limit is about k + 3
+times lower than without groups.
 
 For replay, replicate i uses Philox child i with the seed in the low 64 bits and
 0x4D495842 in the high 32 bits. Both refits use the default solver controls. In observed

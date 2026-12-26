@@ -17,6 +17,13 @@ internal static class StatisticTies
     /// </remarks>
     internal const double PermutationTolerance = 1e-10;
 
+    /// <summary>The longest error of a permuted response that keeps its ties, in residual standard deviations of the full model.</summary>
+    /// <remarks>
+    /// An error of length d changes F by at most about 4d × max(1, F), and the allowance is 1e-10 × max(1, F). The rest is a
+    /// margin of 25, because the residuals of a permuted response can be shorter than those of the original one.
+    /// </remarks>
+    internal const double LargestPermutationError = PermutationTolerance / 100;
+
     /// <summary>The allowance between simulated responses. Each has its own fits, which add rounding.</summary>
     internal const double BootstrapTolerance = 1e-8;
 
