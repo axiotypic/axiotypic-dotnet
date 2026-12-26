@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.Statistics;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 

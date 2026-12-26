@@ -4,6 +4,7 @@
 using Axiotypic.Modeling;
 using Axiotypic.Modeling.Reference;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Bayesian;
 

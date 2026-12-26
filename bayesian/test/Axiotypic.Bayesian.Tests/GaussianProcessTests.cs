@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;

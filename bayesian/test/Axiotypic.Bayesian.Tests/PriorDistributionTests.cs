@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 

@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using System.Text.Json;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics;
 

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Bayesian;

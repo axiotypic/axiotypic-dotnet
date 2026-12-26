@@ -307,7 +307,7 @@ dotnet build numerics/numerics.slnf -c Release
 dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
 ```
 
-The script uses the current [Student's t distribution](../numerics/src/Axiotypic.Numerics/StudentTDistribution.cs)
+The script uses the current [Student's t distribution](../numerics/src/Axiotypic.Numerics/Distributions/StudentTDistribution.cs)
 as a reference. For `ν = 2α`, `sqrt(ν) f_T(0) = 1/B(1/2, α)`. Drawing `x` from that t distribution and
 setting `t = 2 asinh(x/√ν)` gives the required logit because `x / sqrt(ν + x²)` has the partial
 correlation density. This reference inherits the current distribution's degrees-of-freedom limits.
