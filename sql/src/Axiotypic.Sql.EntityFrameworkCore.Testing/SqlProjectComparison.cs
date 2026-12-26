@@ -16,6 +16,8 @@ namespace Axiotypic.Sql.EntityFrameworkCore.Testing;
 /// <remarks>
 /// The comparison starts from the EF Core model, so a table or view that the model does not map is not compared.
 /// Default values, computed expressions, indexes, unique constraints, collations and triggers are not compared either.
+/// The DACPAC must contain one <c>model.xml</c> of at most 256 MiB uncompressed without a document type declaration.
+/// A check constraint may have up to 128 nested groups of parentheses.
 /// </remarks>
 /// <example>
 /// <code>
@@ -45,7 +47,7 @@ public sealed class SqlProjectComparison
         Unexpected = [.. other.Where(difference => !options.ReportedRules.Contains(difference.Rule))];
         Reported = [.. other.Where(difference => options.ReportedRules.Contains(difference.Rule))];
         Stale = [.. known.Where(pair => !found.Contains(pair.Key)).Select(pair => pair.Value)];
-        Duplicates = duplicates;
+        Duplicates = duplicates.AsReadOnly();
     }
 
     /// <summary>The differences that fail the comparison.</summary>
@@ -125,7 +127,7 @@ public sealed class SqlProjectComparison
         }
     }
 
-    /// <summary>Describes every difference, one on each line.</summary>
+    /// <summary>Lists unexpected, stale, duplicate and reported differences, one on each line.</summary>
     public override string ToString()
     {
         var text = new StringBuilder().Append(CultureInfo.InvariantCulture, $"The model of {_model} {(Matches ? "matches" : "does not match")} the SQL project.").AppendLine();
@@ -146,7 +148,21 @@ public sealed class SqlProjectComparison
         text.AppendLine().AppendLine(heading);
         foreach (var item in items)
         {
-            text.Append("  ").Append(item).AppendLine();
+            text.Append("  ");
+            // SQL identifiers can contain line breaks. Keep the original name for matching known differences.
+            foreach (var character in $"{item}")
+            {
+                if (char.IsControl(character) || character is '\u2028' or '\u2029')
+                {
+                    text.Append(CultureInfo.InvariantCulture, $"\\u{(int)character:X4}");
+                }
+                else
+                {
+                    text.Append(character);
+                }
+            }
+
+            text.AppendLine();
         }
     }
 }
