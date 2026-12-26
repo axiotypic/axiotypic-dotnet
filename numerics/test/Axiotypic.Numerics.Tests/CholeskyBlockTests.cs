@@ -5,7 +5,10 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>Tests <see cref="CholeskyFactorization.Create{T}"/> on each side of order 72, from which it uses blocks.</summary>
+/// <summary>
+/// Tests <see cref="CholeskyFactorization.Create{T}(in ReadOnlyTensorSpan{T})"/> on each side of order 72, from which it
+/// uses blocks.
+/// </summary>
 public class CholeskyBlockTests
 {
     private const string NotSymmetric = "The matrix must be symmetric.";

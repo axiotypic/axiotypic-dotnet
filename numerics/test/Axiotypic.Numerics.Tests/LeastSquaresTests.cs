@@ -129,6 +129,25 @@ public sealed class LeastSquaresTests
     }
 
     [Fact]
+    public void PredictorSubtractsANumberBeforeItRounds()
+    {
+        // A sum of 1e16 and 3 is not a double. The nearest one is 1e16 + 4.
+        var predictor = MultipleLinearRegression.FitPredictor(IdentityDesign(2), new[] { 1, 1 }, includeIntercept: false);
+        Assert.Equal(1e16 + 4, predictor.Evaluate([1e16, 3], 0));
+        Assert.Equal(3, predictor.Evaluate([1e16, 3], 0, 1e16));
+        Assert.Equal(-1, predictor.Evaluate([1e16, 3], 0, 1e16 + 4));
+
+        // The predictor scales the responses. A number that is far smaller than they are must not lose digits to that.
+        var large = Math.ScaleB(1, 1000);
+        double[] targets = [large, 0.5, 0.5];
+        var split = MultipleLinearRegression.FitPredictor(IdentityDesign(3), targets, includeIntercept: false);
+        Assert.Equal(0.5, split.Evaluate([1, 1, 0], 0, large));
+        Assert.Equal(0.5 - 0.1, split.Evaluate([0, 1, 0], 0, 0.1));
+        Assert.Equal(-1e-310, split.Evaluate([0, 0, 0], 0, 1e-310));
+        Assert.Equal(double.MaxValue / 2, split.Evaluate([0, 0, 0], 0, -double.MaxValue / 2));
+    }
+
+    [Fact]
     public void PredictorKeepsModerateCancellationAndZerosAllocationFree()
     {
         var design = new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]);
