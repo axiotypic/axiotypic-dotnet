@@ -59,7 +59,11 @@ internal sealed record ReviewedReport(string Script, bool UsesDeployScriptPath)
         Check("report.dacpac.sha256", reviewed.Report?.Dacpac.Sha256, release.Dacpac.Sha256);
         Check("report.profile", reviewed.Report?.Profile, publish.Profile);
         Check("report.profileSha256", reviewed.Report?.ProfileSha256, publish.ProfileSha256);
-        Check("report.propertyOverrides", string.Join(' ', reviewed.Report?.PropertyOverrides ?? []), string.Join(' ', publish.PropertyOverrides));
+        if (reviewed.Report?.PropertyOverrides is not { } overrides || !overrides.SequenceEqual(publish.PropertyOverrides, StringComparer.Ordinal))
+        {
+            // Arguments can contain spaces and sensitive values. Keep the boundaries and leave values out of the verdict.
+            mismatches.Add("report.propertyOverrides: the sqlpackage arguments differ");
+        }
         Check("report.allowDestructive", reviewed.Report?.AllowDestructive, publish.AllowDestructive);
         Check("report.allowDataLoss", reviewed.Report?.AllowDataLoss, publish.AllowDataLoss);
         return mismatches.Count is 0
