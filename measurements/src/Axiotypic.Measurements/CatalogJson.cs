@@ -56,7 +56,7 @@ public static partial class CatalogJson
         writer.WriteStartObject();
         writer.WriteNumber("format", Format);
         writer.WritePropertyName("definitions");
-        WriteDefinitionsCore(writer, catalog);
+        WriteDefinitionsCore(writer, catalog, flush: true);
         writer.WriteEndObject();
     }
 
@@ -105,7 +105,7 @@ public static partial class CatalogJson
     }
 
     /// <summary>Writes a version 1 array of definitions as a JSON value, leaving the writer open.</summary>
-    /// <remarks>The caller supplies the property name when embedding the array in an object.</remarks>
+    /// <remarks>The caller supplies the property name when embedding the array in an object and controls when to flush.</remarks>
     /// <exception cref="NotSupportedException">A definition has no portable codec.</exception>
     /// <exception cref="JsonException">A text field contains an unpaired surrogate.</exception>
     public static void WriteDefinitions(Utf8JsonWriter writer, VariableCatalog catalog)
@@ -113,21 +113,23 @@ public static partial class CatalogJson
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(catalog);
         CheckPortable(catalog);
-        WriteDefinitionsCore(writer, catalog);
+        WriteDefinitionsCore(writer, catalog, flush: false);
     }
 
-    private static void WriteDefinitionsCore(Utf8JsonWriter writer, VariableCatalog catalog)
+    // The catalog has passed CheckPortable or came from the version 1 reader.
+    internal static void WriteDefinitionsCore(Utf8JsonWriter writer, VariableCatalog catalog, bool flush)
     {
         writer.WriteStartArray();
         foreach (var definition in catalog.Definitions)
         {
-            WriteDefinition(writer, definition);
+            WriteDefinition(writer, definition, flush);
+            if (flush) FlushIfNeeded(writer);
         }
 
         writer.WriteEndArray();
     }
 
-    private static void WriteDefinition(Utf8JsonWriter writer, IVariableDefinition definition)
+    private static void WriteDefinition(Utf8JsonWriter writer, IVariableDefinition definition, bool flush)
     {
         writer.WriteStartObject();
         writer.WriteString("key", definition.Id.Key);
@@ -153,6 +155,7 @@ public static partial class CatalogJson
                 WriteValue(writer, "code", category.Code);
                 writer.WriteString("label", category.Label);
                 writer.WriteEndObject();
+                if (flush) FlushIfNeeded(writer);
             }
 
             writer.WriteEndArray();

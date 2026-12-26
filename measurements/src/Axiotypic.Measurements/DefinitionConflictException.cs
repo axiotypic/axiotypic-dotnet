@@ -6,8 +6,8 @@ namespace Axiotypic.Measurements;
 /// <summary>Two definitions with the same key and revision could not be reconciled.</summary>
 public sealed class DefinitionConflictException : ArgumentException
 {
-    internal DefinitionConflictException(DefinitionId id, int index, CompatibilityReport report)
-        : base("DefinitionConflict. An existing definition has an incompatible representation.")
+    internal DefinitionConflictException(DefinitionId id, int index, CompatibilityReport report, string? parameter)
+        : base("DefinitionConflict. An existing definition has an incompatible representation.", parameter)
     {
         Id = id;
         Index = index;

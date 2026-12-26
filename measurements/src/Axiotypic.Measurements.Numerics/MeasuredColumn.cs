@@ -33,7 +33,7 @@ public static class MeasuredColumn
         var snapshot = values.ToArray();
         for (int i = 0; i < snapshot.Length; i++)
         {
-            Validate(definition, snapshot[i], i);
+            Validate(definition, snapshot[i], i, nameof(values));
         }
 
         return new MeasuredColumn<T>(definition, SeriesFor(definition, snapshot, name));
@@ -52,7 +52,8 @@ public static class MeasuredColumn
 
     /// <summary>Projects an indexed source such as an observation batch, retaining original row indices.</summary>
     /// <remarks>An optional selection is applied before the missing policy. Apply the same selection to aligned sources.</remarks>
-    /// <exception cref="ArgumentException">The name is blank or the selection has another length than the source.</exception>
+    /// <exception cref="ArgumentException">The name is blank, the source count is outside the array length range,
+    /// or the selection length differs from the source count.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
     /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
     /// a missing row.</exception>
@@ -80,7 +81,8 @@ public static class MeasuredColumn
 
     /// <summary>Converts selected decimal measurements to double. Retain the source for exact calculations.</summary>
     /// <remarks>The storage unit is unchanged. Rounding can collapse distinct decimals, so category codes are excluded.</remarks>
-    /// <exception cref="ArgumentException">The name is blank or the selection has another length than the source.</exception>
+    /// <exception cref="ArgumentException">The name is blank, the source count is outside the array length range,
+    /// or the selection length differs from the source count.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
     /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
     /// a missing row.</exception>
@@ -140,6 +142,11 @@ public static class MeasuredColumn
     {
         if (!Enum.IsDefined(policy)) throw new ArgumentOutOfRangeException(nameof(policy));
         int count = source.Count;
+        if (count < 0 || count > Array.MaxLength)
+        {
+            throw new ArgumentException("The source count must be a valid array length.", nameof(source));
+        }
+
         if (selection is not null && selection.Length != count)
         {
             throw new ArgumentException("Provide one selection bit per source row.", nameof(selection));
@@ -149,6 +156,10 @@ public static class MeasuredColumn
         var indices = new List<int>(count);
         var excluded = new List<ProjectionExclusion>();
         bool[]? present = policy == MissingPolicy.Preserve ? new bool[count] : null;
+        // The array overloads supply values and presence separately. Report the caller's parameter.
+        bool fromArrays = source is ArraySource<T>;
+        string valueParameter = fromArrays ? "values" : nameof(source);
+        string missingParameter = fromArrays ? "present" : nameof(source);
         int missing = 0;
         for (int index = 0; index < count; index++)
         {
@@ -160,7 +171,7 @@ public static class MeasuredColumn
 
             if (source.TryGetValue(index, out var value))
             {
-                Validate(definition, value, index);
+                Validate(definition, value, index, valueParameter);
                 values[indices.Count] = convert(value);
                 if (present is not null) present[indices.Count] = true;
             }
@@ -169,7 +180,7 @@ public static class MeasuredColumn
                 missing++;
                 if (policy == MissingPolicy.Reject)
                 {
-                    throw new ProjectionException(index, "A stored value is required.");
+                    throw new ProjectionException(index, "A stored value is required.", missingParameter);
                 }
 
                 if (policy == MissingPolicy.Omit)
@@ -181,7 +192,8 @@ public static class MeasuredColumn
                 // A false bit carries no observation. The buffer still has to satisfy the series codebook.
                 if (missing == 1 && !definition.TryValidate(default!, out _))
                 {
-                    throw new ProjectionException(index, "The default placeholder is outside the domain. Cannot preserve missing rows.");
+                    throw new ProjectionException(index, "The default placeholder is outside the domain. Cannot preserve missing rows.",
+                        missingParameter);
                 }
             }
 
@@ -211,20 +223,18 @@ public static class MeasuredColumn
         }
     }
 
-    private static void Validate<T>(VariableDefinition<T> definition, T value, int index) where T : notnull
+    private static void Validate<T>(VariableDefinition<T> definition, T value, int index, string parameter) where T : notnull
     {
         if (!definition.TryValidate(value, out var issue))
         {
-            throw new ProjectionException(index, issue.Message);
+            throw new ProjectionException(index, issue.Message, parameter);
         }
 
-        if (IsNaN(value))
+        if (CategorySet.IsMissing(value))
         {
-            throw new ProjectionException(index, "Numerics would treat the stored value as missing.");
+            throw new ProjectionException(index, "Numerics would treat the stored value as missing.", parameter);
         }
     }
-
-    private static bool IsNaN<T>(T value) => value is double.NaN or float.NaN || value is Half half && Half.IsNaN(half);
 
     private static ReadOnlySeries<T> SeriesFor<T>(VariableDefinition<T> definition, ReadOnlyMemory<T> values, string name)
         where T : notnull, IEquatable<T>
@@ -243,7 +253,7 @@ public static class MeasuredColumn
         for (int i = 0; i < count; i++)
         {
             var category = domain.Categories[i];
-            if (IsNaN(category.Code))
+            if (CategorySet.IsMissing(category.Code))
             {
                 throw new NotSupportedException("NaN cannot represent a category in a measured series.");
             }

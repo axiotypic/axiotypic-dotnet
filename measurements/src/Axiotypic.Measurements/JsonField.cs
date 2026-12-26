@@ -64,13 +64,35 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
     internal static JsonException Error(string path, string message, Exception? inner = null) =>
         new(message, path, null, null, inner);
 
+    // For writers we own, flush between entries once about 64 KiB has accumulated.
+    internal static void FlushIfNeeded(Utf8JsonWriter writer)
+    {
+        if (writer.BytesPending < 64 * 1024) return;
+        try
+        {
+            writer.Flush();
+        }
+        catch
+        {
+            // Dispose would retry the failed write or flush and could hide the original exception.
+            writer.Reset(Stream.Null);
+            throw;
+        }
+    }
+
     internal static JsonDocument ReadDocument(Stream source, int maxBytes, int maxDepth)
     {
-        // A stream that knows its length needs no copies as the buffer grows.
+        // Reject a known oversize document before allocating a buffer. Still enforce the limit as we read,
+        // since a stream can grow or have no known length.
         long known = source.CanSeek ? source.Length - source.Position : 0;
-        using var buffer = new MemoryStream((int)Math.Clamp(known, 0, Math.Min(maxBytes, Array.MaxLength)));
+        int remaining = Math.Min(maxBytes, Array.MaxLength);
+        if (known > remaining)
+        {
+            throw Error("$", "JSON byte limit exceeded.");
+        }
+
+        using var buffer = new MemoryStream((int)Math.Max(known, 0));
         Span<byte> chunk = stackalloc byte[4096];
-        int remaining = maxBytes;
         while (remaining > 0)
         {
             int count = source.Read(chunk[..Math.Min(remaining, chunk.Length)]);
@@ -198,6 +220,18 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
     {
         string text = Text();
         return !string.IsNullOrWhiteSpace(text) ? text : throw Error(Path, "Expected nonblank text.");
+    }
+
+    internal DefinitionId ReadId()
+    {
+        var revision = Required("revision");
+        int number = revision.Int32();
+        if (number < 1)
+        {
+            throw Error(revision.Path, "A positive revision is required.");
+        }
+
+        return new DefinitionId(Required("key").Nonblank(), number);
     }
 
     internal string Text()

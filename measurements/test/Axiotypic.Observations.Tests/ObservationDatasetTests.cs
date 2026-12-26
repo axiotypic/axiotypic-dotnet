@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Measurements;
+using Axiotypic.Testing;
 using Axiotypic.Values.Units;
 
 namespace Axiotypic.Observations.Tests;
@@ -85,6 +86,28 @@ public class ObservationDatasetTests
         Assert.Equal(1.0000000000000001m, Assert.IsType<ObservationBatch<decimal>>(result.Batches[5])[0].Value);
         Assert.Empty(Assert.IsType<ObservationBatch<int>>(result.Batches[6]));
         Assert.Equal(unused.Id, result.Catalog.Resolve<int>(unused.Id).Id);
+    }
+
+    [Fact]
+    public void RepeatedEquivalentDefinitionsDoNotHideALaterConflict()
+    {
+        var id = new DefinitionId("item", 1);
+        var a = new Category<int>("a", 1, "A");
+        var b = new Category<int>("b", 2, "B");
+        var definition = Variable.Categorical(id, MeasurementScale.Nominal, a, b);
+        var catalog = VariableCatalog.Create(definition);
+        var same = ObservationBatch.Create(definition);
+        var copy = ObservationBatch.Create(Variable.Categorical(id, MeasurementScale.Nominal, b, a));
+        var batches = Enumerable.Range(0, 512).Select(i => i % 2 == 0 ? same : copy).ToArray();
+        var dataset = ObservationDataset.Create(catalog, batches);
+        Assert.Equal(batches, dataset.Batches);
+
+        // Allow the batch references and a fixed cost for checking the reordered codebook once.
+        long bytes = AllocationCounter.Allocated(() => ObservationDataset.Create(catalog, batches));
+        Assert.InRange(bytes, 0, (batches.Length * IntPtr.Size) + 4096);
+
+        var conflict = ObservationBatch.Create(Variable.Categorical(id, MeasurementScale.Ordinal, a, b));
+        Assert.Throws<ArgumentException>("batches", () => ObservationDataset.Create(catalog, [.. batches, conflict]));
     }
 
     [Fact]

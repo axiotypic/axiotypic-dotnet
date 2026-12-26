@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Axiotypic.Values.Units;
 
 namespace Axiotypic.Measurements;
@@ -30,7 +31,7 @@ public static class Variable
 
         var domain = new CategoryDomain<T>(categories, scale == MeasurementScale.Ordinal);
         var entries = domain.Categories.Select(c => new CategoryDescription(c.Key, c.Code, c.Label)).ToArray();
-        var description = new DomainDescription(domain.Kind, categories: Array.AsReadOnly(entries));
+        var description = new DomainDescription(domain.Kind, categories: ImmutableCollectionsMarshal.AsImmutableArray(entries));
         return new VariableDefinition<T>(id, scale, domain, description, metadata);
     }
 

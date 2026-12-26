@@ -21,11 +21,10 @@ public static class ProjectedStatistics
 
         var values = column.Values.AsReadOnlySpan();
         var present = column.Present is { } mask ? mask.AsReadOnlySpan() : default;
-        var lookup = new CategoryLookup<T>([.. domain.Categories.Select(static category => category.Code)]);
-        var counts = new int[lookup.Keys.Count];
+        var counts = new int[domain.Categories.Count];
         for (int i = 0; i < values.Length; i++)
         {
-            if (present.IsEmpty || present[i]) counts[lookup.IndexOf(values[i])]++;
+            if (present.IsEmpty || present[i]) counts[domain.PositionOf(values[i])]++;
         }
 
         return counts;
@@ -66,7 +65,7 @@ public static class ProjectedStatistics
         }
         else
         {
-            // Rank the original representation. Converting to double here can merge distinct ranks.
+            // Rank the projected values in their own type. A conversion to double here could merge distinct ranks.
             var values = column.Values.AsReadOnlySpan();
             int rank = Math.Max(1, (int)Math.Ceiling(probability * values.Length));
             value = OrderStatistic.Find(values, rank - 1);
