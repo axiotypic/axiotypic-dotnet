@@ -1,7 +1,8 @@
 # Axiotypic.Drawing
 
-This library records a 2D picture once and writes it as SVG, with no native library. The project is in development and
-has packaging disabled. To draw text, add [Axiotypic.Drawing.Text](../Axiotypic.Drawing.Text/README.md).
+This library records 2D pictures and writes SVG using only .NET. The project is in development and has packaging
+disabled. To draw text, add
+[Axiotypic.Drawing.Text](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Text/README.md).
 
 ## Describe a shape and where it goes
 
@@ -130,8 +131,7 @@ let save () =
 - **Transforms.** `first.Then(second)` applies `first`, then `second`. In C#, start from `Affine2D.Identity`, because
   `default(Affine2D)` moves every point to the origin. `TryInvert` returns `false` for that one.
 - **Paths.** Start each contour with `MoveTo`, even after `Close`. A path never changes once it is built.
-- **Bounds.** `Path2D.Bounds` measures the curves, not their control points. It has no value for an empty path, and it
-  leaves out the width of a stroke.
+- **Bounds.** `Path2D.Bounds` measures the curves themselves and excludes the stroke. It has no value for an empty path.
 - **Colors.** `Rgba32` is sRGB, and its alpha does not change the other three numbers. `Colors` has the CSS values, so
   `Colors.Green` is dark.
 - **Pens.** The defaults are those of SVG: pointed corners up to a limit of 4, ends that stop at the last point, and
@@ -140,14 +140,20 @@ let save () =
   marks cover earlier ones. Marks that plainly paint nothing are left out, such as a fill whose points are all in line.
 - **Rectangles that touch.** Fill them in one `FillRectangles` call. Filled one at a time, a viewer can show a faint
   line between them.
-- **Nested pictures.** A clip is in the coordinates of the picture that it cuts. With no clip, everything shows, even
-  beyond the page of the nested picture. `DrawPicture` rejects a transform that has no inverse.
-- **Ink bounds.** `Picture.InkBounds` holds everything painted, but it can be larger. A pen with pointed corners counts
-  as reaching its miter limit, which is four times half its width unless you change it. Set `Join` to `LineJoin.Round`
-  for closer bounds.
-- **SVG.** One unit is one CSS pixel, or 1/96 of an inch. Every point that shows is within 0.002 units of its exact
-  place. The culture does not change the file, and the stream stays open. A viewer cuts off whatever lies outside the
-  page, unless it shows the file in a box of another shape.
+- **Nested pictures.** A clip uses the coordinates of the picture it cuts. Without a clip, even marks beyond the nested
+  page can show. `DrawPicture` rejects a transform if `TryInvert` returns `false`.
+- **Ink bounds.** `Picture.InkBounds` allows room for the longest corner a pen can draw. With the default miter limit
+  of 4, this is twice the pen width from the corner. The bounds can include blank areas, even a whole path whose
+  contours cancel each other out.
+
+## Use the SVG file
+
+- **Units.** One unit is one CSS pixel, or 1/96 of a CSS inch. The writer aims to keep coordinate rounding within
+  0.002 units on the page. It uses the same number format in every culture and leaves the stream open.
+- **Hidden content.** A clip can hide a mark while leaving its geometry and original text in the file. Remove sensitive
+  data before drawing.
+- **Repeated marks.** A small file can take a long time to display. If others supply the data, limit the total number
+  of copies a viewer must draw, including nested copies, and the number of dashes along each path.
 - **Limits of SVG viewers.** Record a picture in the units of the page where you can. Some viewers lose or misplace
   marks when a nested picture is drawn at less than 1/4000 of its size or at more than 500 times its size, when marks
   are more than 100,000 units from the page, or when pictures are nested more than 250 deep.
@@ -155,6 +161,5 @@ let save () =
   into one page, the second can pick up a shape or a clip from the first. Describe the picture in the `alt` attribute,
   because an `img` element hides the title and description in the file.
 
-See the [drawing design](../../../docs/drawing.md) for the proposed API and its scope.
-
-Drawing references no other Axiotypic library.
+See the [drawing design](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/drawing.md) for the SVG
+precision rules and plans for bitmap output.

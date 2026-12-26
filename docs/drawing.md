@@ -1,14 +1,13 @@
 # Drawing in managed .NET
 
-**Design proposal.** `Axiotypic.Drawing` records 2D graphics once for replay at different sizes. A picture can be a
-small reusable symbol, an illustration or a complete page. It contains no series, axes, windows, application callbacks
-or platform handles. See the [family plan](drawing-typography-plan.md) for package boundaries and the reuse assessment.
+`Axiotypic.Drawing` records pictures for reuse at different sizes and writes them as SVG. A picture can be a small
+symbol, an illustration or a complete page. It holds no application callbacks or platform handles. See the
+[family plan](drawing-typography-plan.md) for the package boundaries and the planned bitmap renderer.
 
 ## A standalone drawing
 
-These are proposed APIs. Given a [Typography](typography.md) `TextStyle` with an explicit face,
-draw a report label. The name starts on the left. The value ends at x = 288 by its typographic
-advance. Both sit on the same baseline. The builder records commands immediately.
+Draw a report label with a [Typography](typography.md) `TextStyle` that specifies the font. The name starts on the left.
+The final pen position for the value is x = 288. Both texts sit on the same baseline.
 
 ```csharp
 using Axiotypic.Drawing;
@@ -52,9 +51,8 @@ let label (style: TextStyle) (name: string) (value: string) =
     page.Build()
 ```
 
-The example checks spacing between advances. For italic or accented text also test translated ink
-bounds against the clip and each other. The report decides whether to wrap, shorten or reject a
-label. Drawing has no opinion on that choice.
+The example checks the gap between pen positions. Italics and accents can extend beyond them. To check for collisions,
+use `ToRectD` to move each line's ink bounds to its baseline, then compare the rectangles with each other and the clip.
 
 ## A small recording API
 
@@ -62,31 +60,22 @@ label. Drawing has no opinion on that choice.
 | --- | --- |
 | `PointD`, `VectorD`, `SizeD`, `RectD` | Immutable double-precision values in logical coordinates. Subtracting one point from another gives a `VectorD`. `RectD` takes x, y, width and height. `RectD.FromCorners` takes two opposite corners in any order, which suits a bar below zero or on a reversed axis. Reject non-finite inputs and negative sizes. |
 | `Affine2D` | A translation moves a point and leaves a vector unchanged. `first.Then(second)` applies `first`, then `second`. `RotationDegrees` takes degrees, so quarter turns are exact. Start from `Affine2D.Identity`. In C#, `default(Affine2D)` holds only zeros and has no inverse. |
-| `Rgba32`, `Colors`, `Pen` | `Rgba32` holds four sRGB bytes in RGBA order, with straight alpha. `Colors` is a short list of names with their CSS values. A pen carries color, width, join, cap, miter limit and an optional copied dash pattern with phase. Start with solids. |
-| `PathBuilder` → `Path2D` | Move, line, quadratic, cubic and close. `AddEllipse` adds eight cubic curves, which miss a circle of radius 300 by 0.0013 units. Multiple contours, each started by a move, a fill rule given to the builder and deterministic treatment of open paths. Preserve curves until a renderer needs edges. |
+| `Rgba32`, `Colors`, `Pen` | `Rgba32` holds three sRGB bytes and a separate alpha byte. `Colors` gives named CSS colors. A pen holds color, width, join, cap, miter limit, an immutable array of dash lengths and a phase. An empty array gives a solid stroke. |
+| `PathBuilder` → `Path2D` | Start each contour with a move, then add lines, quadratic or cubic curves and an optional close. The builder's fill rule applies to all contours. `AddEllipse` uses eight cubic curves. For a circle of radius 300, the largest error is about 0.0013 units. |
 | `PictureBuilder` → `Picture` | Ordered fills, strokes, polylines, symbol batches, clipped subpictures and text via an extension. `Build` snapshots the current state. Further edits cannot alter earlier pictures. |
 | `FillRectangles(rectangles, color)` | Fill many rectangles as one path. A browser smooths the edges of each shape separately, so a faint line can show between two shapes that meet partway across a pixel. |
-| `DrawPicture(picture, transform, clip)` | Nest a frozen picture at an affine transform. Reject a transform that has no inverse. State changes stay local. Define a child clip in child coordinates and intersect with the parent clip after transformation. With no clip, the child shows even beyond its own page. |
-| `DrawSymbols(symbol, positions, fill, outline)` | Store one immutable `Path2D` and a copied run of positions. Each batch has one fill and an optional outline. Finish each copy, fill and outline, before the next. A transparent fill leaves only the outline. Add overloads with a color or size for each point later. Support arrays and synchronous span overloads. Avoid one managed object per marker. |
-| `SvgWriter.Write(picture, stream)` | Standalone vector output. Stable ordering and IDs, exact outlines, and a title and description. Text elements can come later. |
+| `DrawPicture(picture, transform, clip)` | Place a picture inside another. The transform must pass `TryInvert`. The clip uses the child's coordinates and moves with the child. Without a clip, the child can show beyond its own page. |
+| `DrawSymbols(symbol, positions, fill, outline)` | Share one immutable `Path2D` across a batch. The builder copies the positions. Each copy gets its fill and optional outline before the next copy starts. A transparent fill leaves only the outline. |
+| `SvgWriter.Write(picture, stream)` | Standalone SVG with stable ordering and IDs, glyph outlines and optional title and description. The stream stays open. |
 | `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Second increment. Separate the owned bitmap, caller-supplied destination and encoded stream use cases. All consume the same `Picture`. |
 
-Use a top-left origin, x to the right, y down, and 96 logical units per inch for physical export.
-Map a point through the child transform and then its parent. Test a translation followed by a scale
-against the reverse order. A positive quarter turn sends a rightward vector down. Expose
-`TryInvert` for point queries and fail for singular transforms. Keep logical dimensions independent
-of the pixel scale. A print output six inches wide at 300 pixels per inch needs 1800 pixels.
+The origin is at the top left. The x axis points right and the y axis points down. A positive quarter turn sends a
+rightward vector down. Apply the child transform first, then its parent's. Use `TryInvert` to map a point back to
+child coordinates. A logical inch is 96 units, so a six-inch picture spans 576 units. Printing it at 300 pixels per
+inch takes 1800 pixels across.
 
-Build paths from contiguous command and coordinate buffers. Give public callers normal array and span overloads,
-distinct names for scalar and batch operations and one unambiguous constructor for each common shape. F# callers can
-build reusable values with ordinary functions. Compile both consumer suites in every release. Add an F# composition
-module when examples identify repeated boilerplate. Builder methods return nothing, so F# can call one on each line
-without discarding a result. A method that takes a span has an overload that takes an array, because F# does not convert
-an array written inside the call to a span. Keep the mutable builder local and single-threaded. Frozen pictures are
-shareable across threads. Never retain a borrowed span or invoke caller code during replay.
-
-The library has the geometry, transform, path, color, pen and picture types and the SVG writer.
-[`Axiotypic.Drawing.Text`](../drawing/src/Axiotypic.Drawing.Text/README.md) has the text bridge.
+Use each builder from one thread at a time. Threads can share the paths and pictures it builds. Batch methods take
+arrays or spans and copy the data they need. F# can pass an array directly and call one builder method per line.
 
 ### Shapes that touch or repeat
 
@@ -140,17 +129,18 @@ page.DrawPicture(chart, Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(
 let twice = page.Build()
 ```
 
-The rotation sends (x, y) to (−y, x), so the turned copy covers x from 105 to 195.
+The rotation sends (x, y) to (−y, x). After translation, the rotated page spans x = 105 to 195. The chart's ink bounds
+span y = 9 to 81 before rotation, so the rotated ink bounds span x = 114 to 186.
 
 ### Bounds, clips and strokes
 
-Distinguish the layout extent of a picture, its geometric bounds and conservative ink bounds. Return bounds as `RectD?`,
-with no value when nothing is painted. A zero rectangle at the origin would stretch any bounds that it is combined with
-to the corner of the page. Include curve extrema between endpoints. Stroke bounds account for caps, joins, miter limits
-and transforms. They allow for the longest corner that the miter limit permits and do not measure the angles. Where
-points are close together, a writer that rounds them can change an angle and draw a longer corner than the exact points
-would. Cull only if the conservative bound misses the clip. A zero-area fill can still have a visible stroke. Convert
-very large off-screen segments to a bounded device representation before indexing pixels.
+`Picture.Size` sets the page size. `Path2D.Bounds` measures a path, including turns between the ends of a curve.
+`Picture.InkBounds` includes strokes and transforms. An empty picture has no bounds. A nonempty one can have bounds
+even when no ink shows, for example when two contours cancel. A path with no area can still have a visible stroke.
+
+Allow for the longest corner the pen permits. Rounding two nearby points can change an angle and lengthen a corner.
+Round bounds outward when scaling or moving a picture, so a narrow mark far from the origin keeps its width.
+Skip a nested picture only if its bounds miss the clip. Clip large off-screen segments before indexing pixels.
 
 Use [SVG painting rules](https://www.w3.org/TR/SVG2/painting.html) as the reference for fill rules, joins and dashes.
 Close open subpaths for filling while preserving open stroke ends. Restart dash phase at a new subpath and preserve it
@@ -159,17 +149,13 @@ clips. Arbitrary polygon intersection can wait for a concrete use such as cuttin
 
 ### Text bridge
 
-`Axiotypic.Drawing.Text` supplies `DrawText` for a positioned line. Use the first baseline origin as the anchor.
-Typography cannot return a `RectD`, so its ink bounds arrive as a [`TextBounds`](typography.md#public-values)
-and the bridge converts them. Resolve each distinct font instance and glyph once into a local path definition.
-Record placements, original text, styling and accessible labels alongside the geometry. A space advances the pen
-without painting. The [glyph placement contract](typography.md#coordinates-and-metrics) handles the y-axis change.
-Neither exporter remeasures glyphs.
+[`Axiotypic.Drawing.Text`](../drawing/src/Axiotypic.Drawing.Text/README.md) supplies `DrawText` for a positioned line.
+Use the start of its baseline as the anchor. `ToRectD` translates the line's [`TextBounds`](typography.md#public-values)
+to that anchor. A space advances the pen without painting. The [glyph placement contract](typography.md#coordinates-and-metrics)
+describes the change in direction of the y axis.
 
-Keep the frozen picture independent of the original parser, font stream and caches. Give repeated
-glyphs one path definition per picture or shared immutable subpicture. A picture containing glyph
-geometry still works after its font source is closed. The vector output policy determines whether
-to emit the outlines or request text rendering in the viewer. Respect the face's allowed uses.
+The bridge caches a path per font face and glyph ID. The picture holds the paths, positions, color and original
+text. Once recorded, it needs no font stream or parser. The SVG writer emits outlines. Respect the face's allowed uses.
 
 ## Output choices
 
@@ -178,9 +164,12 @@ to emit the outlines or request text rendering in the viewer. Respect the face's
 Use `XmlWriter` with escaped content, stable identifiers, a view box, clips, title and description.
 Reuse symbol definitions and keep output free of scripts and external resources.
 
-Define each symbol shape, clip and repeated picture once, and refer to it wherever it is used. A picture that is doubled
-sixty times then makes a small file. A shape or a picture counts as the same only when it is the same object, so keep
-one and reuse it. Clips are the same when their numbers in the file are.
+Define each symbol shape, clip and repeated picture once. Two shapes or pictures share a definition if they are the
+same object. Clips share a definition if their path data match. A picture doubled sixty times makes a small file,
+but a viewer could have to draw 2⁶⁰ copies. When others supply the data, limit the total copies and dash repeats.
+
+Clipping only changes what shows. Hidden paths and label text can still appear in the SVG. Remove sensitive data
+before recording the picture.
 
 Name the definitions `symbol1`, `clip1` and `picture1`, and count up. Each picture comes before the pictures inside it,
 and the symbols and clips follow the order of the pictures that use them. Two files can use the same names, so a web
@@ -198,16 +187,18 @@ Write numbers in the invariant culture with `TryFormat`, by these rules.
   apply to one point.
 * Give a stroke more decimals when neighboring points are less than 0.1 units apart. A pen turns with every segment,
   however short, and rounding would turn a short one. Join points that are within 0.0001 units of each other.
-* Use nine decimals for the lengths of dashes, because the pattern repeats and its error adds up.
+* Keep extra digits when rounding a transform could collapse a picture to a line or reverse its orientation.
+* Use nine decimals for dash lengths and phase. For page dimensions, stroke widths, dash lengths and phases below
+  0.001 in magnitude, keep at least three significant digits so a nonzero value stays nonzero.
 * Round a miter limit up, so that a corner that just meets it keeps its point. Write no limit above 10,000, because
   some viewers then leave out the whole line.
 * Never put a minus sign on zero. .NET writes a tiny negative number as `-0.000`.
 * Use exact values for quarter turns in place of sine and cosine.
 
-A symbol and its position are each up to 0.0007 units out. Joining points and all the transforms together add less than
-0.0006. Every point that shows is therefore within 0.002 units of its exact place on the page. A point that a clip hides
-can be further out. The rules remove the last-digit differences between platforms except for a value on a rounding
-boundary.
+The target for coordinate rounding is 0.002 units on the page. With three decimals, each axis can move by 0.0005,
+so the combined distance is at most 0.00071. A symbol and its position use up to 0.00142 together. Joining points
+allows another 0.0001, which leaves 0.00048 for transforms. This budget covers decimal formatting. Calculations on
+large coordinates can lose precision before formatting, and values on a rounding boundary can differ across platforms.
 
 Correct numbers are not enough, because viewers have limits.
 
@@ -218,8 +209,8 @@ Correct numbers are not enough, because viewers have limits.
   picture.
 * **Open clips.** A huge number is the way to leave one side of a clip open, but viewers lose a clip with such an edge.
   Move an edge closer when it is more than 10,000 units from the ink and also more than 10 times the size of the ink.
-* **Deep nesting.** Some viewers open no file with more than 256 elements inside each other. Leave out a group with no
-  transform and no clip.
+* **Deep nesting.** Some viewers reject files with more than 256 nested elements. Omit groups without a transform,
+  clip or title. Above 64 levels of nested pictures, turn off indentation so file size grows linearly with depth.
 * **Extreme scales.** Leave these to the caller. Chromium, resvg and CairoSVG drew every mark that was tried when each
   nested picture was drawn at between 1/4000 and 500 times its size, and lay within 100,000 units of the page. Beyond
   that, at least one of them lost or misplaced marks.
@@ -229,9 +220,8 @@ The writer carries labels as outlines. Two other ways can come later.
 * **Outlines** are the default. They use the recorded paths and placements, with one definition for each distinct glyph.
   A glyph stays in font units, and its group is scaled, so one definition serves every size. Put the original string
   in a title on each label's group, and in the description of the document. The description lists each different string
-  once, in paint order, after the caller's own. Write U+FFFD for a character that XML does not allow. The figure then
-  looks the same in every viewer, needs no font on the reader's machine and matches the later bitmap. A viewer's find
-  command will not match an outlined label, and the file can be larger.
+  once, in paint order, after the caller's own. Write U+FFFD for a character that XML does not allow. The viewer
+  needs no font and cannot select the outlines as text. Different viewers can still draw the edges differently.
 * **Text elements**, later, can be an option. They use [SVG text](https://www.w3.org/TR/SVG2/text.html)
   with the original string and direction. The label stays selectable, but the viewer picks the
   font and shapes it again, so widths and line ends can differ from the layout. Name a font family
