@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -37,7 +38,7 @@ public sealed record SqlDeploymentSettings
 
     /// <summary>
     /// Reads settings from a JSON file with camel-case member names. A member left out keeps its default, and an
-    /// unknown one fails. Relative paths in the file are taken from the file's directory.
+    /// unknown or repeated one fails. Relative paths in the file are taken from the file's directory.
     /// </summary>
     /// <param name="path">The settings file.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -104,7 +105,7 @@ public sealed record SqlDeploymentSettings
         }
     }
 
-    internal static void Require(bool condition, string message)
+    internal static void Require([DoesNotReturnIf(false)] bool condition, string message)
     {
         if (!condition)
         {
@@ -219,11 +220,16 @@ public sealed record BundleSettings
 
     internal void Validate()
     {
-        SqlDeploymentSettings.Require(Path.GetFileName(ManifestFile) == ManifestFile && ManifestFile.Length > 0, $"the manifest '{ManifestFile}' is not a file name.");
+        SqlDeploymentSettings.Require(
+            Path.GetFileName(ManifestFile) == ManifestFile && ManifestFile is not ("." or "..") && !string.IsNullOrWhiteSpace(ManifestFile),
+            $"the manifest '{ManifestFile}' is not a file name.");
         SqlDeploymentSettings.Require(Formats.Count > 0, "no bundle format is named.");
         SqlDeploymentSettings.Require(
-            Formats.All(format => !string.IsNullOrWhiteSpace(format.Name)) && Formats.DistinctBy(format => format.Name, StringComparer.Ordinal).Count() == Formats.Count,
+            Formats.All(format => !string.IsNullOrWhiteSpace(format?.Name)) && Formats.DistinctBy(format => format.Name, StringComparer.Ordinal).Count() == Formats.Count,
             "each bundle format needs a name of its own.");
+        SqlDeploymentSettings.Require(
+            Formats.All(format => !format.AdditionalDatabaseMembers.Any(string.IsNullOrWhiteSpace)),
+            "each additional database member needs a name.");
         SqlDeploymentSettings.Require(!TagPrefix.Any(char.IsWhiteSpace), "a tag prefix holds no spaces.");
     }
 }
@@ -323,16 +329,25 @@ public sealed record SqlPackageSettings
         SqlDeploymentSettings.Require(
             Path.GetFileName(FileName) == FileName || Path.IsPathFullyQualified(FileName),
             $"the sqlpackage program '{FileName}' is a relative path, which would start at the current directory. Give its full path, or a name to find on the path.");
+        SqlDeploymentSettings.Require(Arguments.All(argument => argument is not null), "a sqlpackage argument is null.");
         foreach (var property in Properties)
         {
             SqlDeploymentSettings.Require(
-                property.StartsWith("/p:", StringComparison.OrdinalIgnoreCase) || property.StartsWith("/v:", StringComparison.OrdinalIgnoreCase),
+                property is not null && (property.StartsWith("/p:", StringComparison.OrdinalIgnoreCase) || property.StartsWith("/v:", StringComparison.OrdinalIgnoreCase)),
                 $"the sqlpackage property '{property}' is not a /p: or /v: argument.");
+            if (!property.StartsWith("/p:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var name = property.AsSpan(3);
+            var end = name.IndexOf('=');
+            name = (end < 0 ? name : name[..end]).Trim();
             SqlDeploymentSettings.Require(
-                !property.StartsWith("/p:CreateNewDatabase=", StringComparison.OrdinalIgnoreCase),
+                !name.Equals("CreateNewDatabase", StringComparison.OrdinalIgnoreCase),
                 "CreateNewDatabase would drop the database it publishes to.");
             SqlDeploymentSettings.Require(
-                !property.StartsWith("/p:BlockOnPossibleDataLoss=", StringComparison.OrdinalIgnoreCase),
+                !name.Equals("BlockOnPossibleDataLoss", StringComparison.OrdinalIgnoreCase),
                 "BlockOnPossibleDataLoss follows from each request's data-loss allowance, and sqlpackage refuses a property given twice.");
         }
     }
@@ -381,6 +396,10 @@ public sealed record UpgradeCheckSettings
     internal void Validate()
     {
         SqlDeploymentSettings.Require(DatabaseSuffix.Trim().Length >= 3, "the throwaway database suffix must be at least three characters, because the check drops a database whose name ends with it.");
+        SqlDeploymentSettings.Require(!IgnoredColumns.Any(string.IsNullOrWhiteSpace), "each ignored column needs a name.");
+        SqlDeploymentSettings.Require(
+            ValidationFunctions.All(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Value is not null && pair.Value.All(value => value is not null)),
+            "each validation function needs a name and a list of strings.");
         var serverLock = ServerLock.StartsWith(MachineWide, StringComparison.Ordinal) ? ServerLock[MachineWide.Length..] : ServerLock;
         SqlDeploymentSettings.Require(!string.IsNullOrWhiteSpace(DatabaseLock) && !string.IsNullOrWhiteSpace(serverLock), "both upgrade check locks need a name.");
         SqlDeploymentSettings.Require(serverLock.IndexOfAny(['\\', '/']) < 0, $"the server lock's name holds no slash, except for {MachineWide} at its start.");
@@ -391,6 +410,7 @@ public sealed record UpgradeCheckSettings
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     ReadCommentHandling = JsonCommentHandling.Skip,
     AllowTrailingCommas = true,
+    AllowDuplicateProperties = false,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(SqlDeploymentSettings))]
