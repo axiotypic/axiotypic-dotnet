@@ -127,10 +127,51 @@ public sealed class InterpolationSolveTests
     public void Solve_FindsTheStepsWithAValue()
     {
         var curve = Interpolation.Step([0, 1, 2, 3, 4], [5, 5, 7, 5, 6]);
-        Assert.Equal([new(0, 2), new(3, 4)], curve.Solve(5));
-        Assert.Equal([new(2, 3)], curve.Solve(7));
+        // The next step has its own value at the knot where it starts.
+        Assert.Equal([new(0, Math.BitDecrement(2d)), new(3, Math.BitDecrement(4d))], curve.Solve(5));
+        Assert.Equal([new(2, Math.BitDecrement(3d))], curve.Solve(7));
         Assert.Equal([new(4, 4)], curve.Solve(6));
         Assert.Empty(curve.Solve(5.5));
+        Assert.Equal([new(1, 3)], Interpolation.Step([0, 1, 2, 3], [5, 7, 7, 7]).Solve(7));
+    }
+
+    [Fact]
+    public void Solve_FindsAValueMuchSmallerThanTheCurve()
+    {
+        // PCHIP is flat up to the second knot and rises from there.
+        var plateau = Interpolation.Pchip([0, 1, 2], [0, 0, 1e300]);
+        Assert.Empty(plateau.Solve(-1e-30));
+        Assert.Equal([new(0, 1)], plateau.Solve(0));
+        // From there the curve is about 1.5e300(x - 1)², and this point is too close to the knot for a double.
+        Assert.Equal([new(1, 1)], plateau.Solve(1e-30));
+        // The curve is 3e300 t² - 2e300 t³ with t = x / 1e170.
+        var curve = Interpolation.CubicHermite([0, 1e170], [0, 1e300], [0, 0]);
+        foreach (var x in new[] { 1e-10, 1, 3e40, 1e150 })
+        {
+            var t = x / 1e170;
+            Assert.Equal(x, Assert.Single(curve.Solve(3e300 * t * t)).Start, 1e-14 * x);
+        }
+
+        Assert.Empty(curve.Solve(-double.Epsilon));
+        // The square of the fraction is almost too small for a double.
+        var tiny = 6000 * double.Epsilon;
+        curve = Interpolation.CubicHermite([0, 1e170], [0, 1], [0, 0]);
+        Assert.Equal(1e170 * Math.Sqrt(tiny / 3), Assert.Single(curve.Solve(tiny)).Start, 1e-5);
+    }
+
+    [Fact]
+    public void Solve_FindsPointsOnASteepCurve()
+    {
+        // The rise from zero to one is too small to see, so the curve is 1.2e308 t(1 - t).
+        var steep = Interpolation.CubicHermite([0, 1], [0, 1], [1.2e308, -1.2e308]);
+        var root = Math.Sqrt(0.6);
+        var found = steep.Solve(1.2e307);
+        Assert.Equal(2, found.Length);
+        Assert.Equal(0.5 - 0.5 * root, found[0].Start, 1e-15);
+        Assert.Equal(0.5 + 0.5 * root, found[1].Start, 1e-15);
+        // The samples are scaled up here.
+        var small = Interpolation.CubicHermite([0, 1], [0, 1e-290], [1e10, -1e10]);
+        Assert.Equal(1e-301, Assert.Single(small.Solve(1e-291)).Start, 1e-316);
     }
 
     [Fact]
@@ -196,16 +237,21 @@ public sealed class InterpolationSolveTests
     [Fact]
     public void Solve_HasNoPointForAValueThatIsNotFinite()
     {
+        double[] x = [0, 1, 2, 3];
+        double[] y = [-1, 1, -1, 2];
         foreach (var curve in new[]
         {
-            Interpolation.Linear([0, 1, 2], [0, 1, 0]), Interpolation.CubicSpline([0, 1, 2], [0, 1, 0]),
-            Interpolation.Step([0, 1, 2], [0, 1, 0]),
+            Interpolation.Linear(x, y), Interpolation.CubicSpline(x, y), Interpolation.Pchip(x, y),
+            Interpolation.Step(x, y),
+            // This curve does not fit in a double between its knots.
+            Interpolation.CubicHermite([0, 1e10], [0, 1], [1e300, -1e300]),
         })
         {
             Assert.Empty(curve.Solve(double.NaN));
             Assert.Empty(curve.Solve(double.PositiveInfinity));
             Assert.Empty(curve.Solve(double.NegativeInfinity));
-            Assert.Empty(curve.Solve(double.MaxValue));
         }
+
+        Assert.Empty(Interpolation.CubicSpline(x, y).Solve(double.MaxValue));
     }
 }

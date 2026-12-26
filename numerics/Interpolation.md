@@ -86,11 +86,11 @@ let movement = Interpolation.CubicSpline(x, y, 0.0, 0.0) // a slope of zero at b
 
 SciPy's `CubicSpline` and `PchipInterpolator` continue the polynomial by default. Pass `Extrapolation.Extend` to match
 them. A continued cubic can grow rapidly. For the samples (0, 0), (1, 1), (2, 0) and (3, 2), a natural spline at 13
-gives −902 with `Extend` and 31.3 with `Tangent`. R continues natural splines as `Tangent` does. A step curve holds its
-first or last value with `Clamp`, `Tangent` and `Extend`.
+gives −902 with `Extend` and 31.3 with `Tangent`. R continues natural splines as `Tangent` does. For a finite query, a
+step curve holds its first or last value with `Clamp`, `Tangent` and `Extend`.
 
-PCHIP's bounds apply inside the sample interval. NaN queries always return NaN. For infinite queries, a step curve and
-clamping return an endpoint value, and `Periodic` returns NaN.
+PCHIP's bounds apply inside the sample interval. NaN queries always return NaN. Infinite queries return the endpoint
+value with `Clamp`, and otherwise NaN.
 
 ### Repeating curves
 
@@ -167,18 +167,17 @@ The result lists the places in increasing order. A single point has the same `St
 is one range. An empty array means that the curve never has the value.
 
 `Solve` looks only between `Start` and `End` of the curve, and at every interval, so its time grows with the number of
-knots. A jump of a step curve passes no values in between. For a step, the range ends where the next one starts,
-although the curve has already changed there. If the curve turns at almost exactly the value, rounding decides whether
-`Solve` finds no point, one point or two close together.
+knots. A jump of a step curve passes no values in between. For a step, the range ends at the last `double` before the
+next one starts, because the curve has already changed there. If the curve turns at almost exactly the value, rounding
+decides whether `Solve` finds no point, one point or two close together.
 
 ### Cost and precision
 
 Fitting takes linear time and storage. A scalar query uses binary search. Batch evaluation accepts any query order and
 reuses the previous interval for nearby points. Cubic fits scale extreme axes by powers of two. If this loses a sample
-value or a slope, fitting throws `ArithmeticException`. It also does so if a coefficient or the curve between two knots
-leaves the range of a double. Results follow double-precision rounding and may overflow, particularly during
-extrapolation. Extreme fractions, some linear results near a zero crossing and distant extrapolation use exact integer
-arithmetic, which allocates memory.
+value or a slope, or a fitted coefficient is not finite, fitting throws `ArithmeticException`. Results follow
+double-precision rounding and may overflow, particularly during extrapolation. Extreme fractions, some linear results
+near a zero crossing and distant extrapolation use exact integer arithmetic, which allocates memory.
 
 A query with `Periodic` keeps its digits far from the samples, because the matching point in the first period is found
 with extra precision.

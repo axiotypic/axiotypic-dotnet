@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics.Integration;
 using static Axiotypic.Numerics.ExactDouble;
 
@@ -122,7 +123,8 @@ public sealed partial class Interpolation
         return lower <= upper ? area : 0 - area;
     }
 
-    private double DerivativeCore(double point, int order, Extrapolation extrapolation, ref int interval)
+    private double DerivativeCore(double point, int order, Extrapolation extrapolation, ref int interval,
+        double remainder = 0)
     {
         if (double.IsNaN(point))
         {
@@ -143,7 +145,8 @@ public sealed partial class Interpolation
 
             if (extrapolation == Extrapolation.Periodic)
             {
-                return DerivativeCore(Wrap(point, out _, out _), order, Extrapolation.None, ref interval);
+                point = Wrap(point, out _, out remainder);
+                return DerivativeCore(point, order, Extrapolation.None, ref interval, remainder);
             }
 
             interval = point < _start ? 0 : _x.Length - 2;
@@ -159,7 +162,7 @@ public sealed partial class Interpolation
         }
         else
         {
-            interval = Locate(point, interval);
+            interval = Locate(point, interval, remainder);
         }
 
         if (order > 3 || _isStep)
@@ -195,7 +198,13 @@ public sealed partial class Interpolation
 
         var a = _coefficients[reverse ? interval + 1 : interval];
         var b = _coefficients[reverse ? interval : interval + 1];
-        var t = (x - x0) / width;
+        var offset = x - x0;
+        if (remainder != 0)
+        {
+            offset += remainder * _xScale;
+        }
+
+        var t = offset / width;
         double result;
         if (order == 1)
         {
@@ -213,10 +222,10 @@ public sealed partial class Interpolation
         }
 
         // An intermediate value can overflow or underflow, and so can the scaled query, although the derivative fits.
-        if (!KeepsDigits(result, secant, y1 - y0) || (x != x0 && !double.IsNormal(t))
-            || (!IsUnscaled && x / _xScale != point))
+        if (!KeepsDigits(result, secant, y1 - y0) || (offset != 0 && !double.IsNormal(t))
+            || (!IsUnscaled && (x / _xScale != point || remainder * _xScale / _xScale != remainder)))
         {
-            result = Exact(point, x0, x1, y0, y1, a, b, order);
+            result = Exact(point, x0, x1, y0, y1, a, b, order, remainder: remainder);
         }
         else if (!IsUnscaled)
         {
@@ -249,7 +258,17 @@ public sealed partial class Interpolation
             && (IsUnscaled || double.IsNormal(derivative));
 
     // The area between two limits in increasing order, times 2^exponent.
-    private double Area(double from, double to, Extrapolation extrapolation, int exponent)
+    private double Area(double from, double to, Extrapolation extrapolation, int exponent) =>
+        Area(from, to, 0, 0, extrapolation, exponent);
+
+    // Each limit is the sum of a double and a remainder.
+    private double RepeatedArea(double from, double to, double fromRemainder, double toRemainder, int exponent) =>
+        Area(from, to, fromRemainder, toRemainder, Extrapolation.None, exponent);
+
+    // Inlining removes the work on the remainders from every area that has none.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private double Area(double from, double to, double fromRemainder, double toRemainder, Extrapolation extrapolation,
+        int exponent)
     {
         if (extrapolation == Extrapolation.Periodic && (from < _start || to > _end))
         {
@@ -269,14 +288,16 @@ public sealed partial class Interpolation
 
         from = Math.Max(from, _start);
         to = Math.Min(to, _end);
-        if (from < to)
+        if (from < to || (from == to && fromRemainder < toRemainder))
         {
-            var first = Locate(from, 0);
-            var last = Locate(to, first);
+            var first = Locate(from, 0, fromRemainder);
+            var last = Locate(to, first, toRemainder);
             for (var i = first; i <= last; i++)
             {
                 var right = i == last ? to : _x[i + 1] / _xScale;
-                sum.Add(Area(i, from, right, extrapolation, exponent));
+                sum.Add(fromRemainder == 0 && toRemainder == 0 ? Area(i, from, right, extrapolation, exponent)
+                    : RepeatedArea(i, from, right, i == first ? fromRemainder : 0, i == last ? toRemainder : 0,
+                        exponent));
                 from = right;
             }
         }
@@ -284,8 +305,17 @@ public sealed partial class Interpolation
         return sum.GetSum();
     }
 
+    private double Area(int interval, double from, double to, Extrapolation extrapolation, int exponent) =>
+        Area(interval, from, to, 0, 0, extrapolation, exponent);
+
+    private double RepeatedArea(int interval, double from, double to, double fromRemainder, double toRemainder,
+        int exponent) =>
+        Area(interval, from, to, fromRemainder, toRemainder, Extrapolation.None, exponent);
+
     // The area over an interval or part of it, or beyond the samples on its side, times 2^exponent.
-    private double Area(int interval, double from, double to, Extrapolation extrapolation, int exponent)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private double Area(int interval, double from, double to, double fromRemainder, double toRemainder,
+        Extrapolation extrapolation, int exponent)
     {
         var x0 = _x[interval];
         var x1 = _x[interval + 1];
@@ -320,14 +350,14 @@ public sealed partial class Interpolation
         var outside = from < _start || to > _end;
         if ((y0 == y1 && a == 0 && b == 0) || (outside && extrapolation == Extrapolation.Clamp))
         {
-            return Integrate.ScaleByHalfWidth(from, to, 2 * (from < _start ? y0 : y1), exponent);
+            return ScaleByHalfWidth(from, to, fromRemainder, toRemainder, 2 * (from < _start ? y0 : y1), exponent);
         }
 
         var left = x0 / _xScale;
         var right = x1 / _xScale;
-        if (from != left || to != right)
+        if (from != left || to != right || fromRemainder != 0 || toRemainder != 0)
         {
-            return PartialArea(from, to, left, right, x0, x1, y0, y1, a, b,
+            return PartialArea(from, to, fromRemainder, toRemainder, left, right, x0, x1, y0, y1, a, b,
                 outside && extrapolation == Extrapolation.Tangent, exponent);
         }
 
@@ -343,11 +373,11 @@ public sealed partial class Interpolation
         // Heights that cancel can give zero. Otherwise zero means that they were too small for a double.
         return double.IsNormal(height) || (height == 0 && double.IsNormal(y0))
             ? Integrate.ScaleByHalfWidth(from, to, height, exponent)
-            : ExactArea(from, to, x0, x1, y0, y1, a, b, tangent: false, exponent);
+            : ExactArea(from, to, 0, 0, x0, x1, y0, y1, a, b, tangent: false, exponent);
     }
 
-    private double PartialArea(double from, double to, double left, double right, double x0, double x1, double y0,
-        double y1, double a, double b, bool tangent, int exponent)
+    private double PartialArea(double from, double to, double fromRemainder, double toRemainder, double left,
+        double right, double x0, double x1, double y0, double y1, double a, double b, bool tangent, int exponent)
     {
         // As for a value, work from the nearer end. Measure both limits from there. A point halfway between
         // them can need more digits than a double has when the knots are far from zero.
@@ -360,10 +390,11 @@ public sealed partial class Interpolation
         }
 
         var width = x1 - x0;
-        var u = Fraction(from, left, right);
-        var v = Fraction(to, left, right);
+        var u = Fraction(from, fromRemainder, left, right);
+        var v = Fraction(to, toRemainder, left, right);
         // A limit very close to a knot can be too small a fraction of a wide interval.
-        var accurate = (from == left || double.IsNormal(u)) && (to == left || double.IsNormal(v));
+        var accurate = ((from == left && fromRemainder == 0) || double.IsNormal(u))
+            && ((to == left && toRemainder == 0) || double.IsNormal(v));
         var rise = y1 - y0;
         double height;
         if (_coefficients is null)
@@ -380,37 +411,55 @@ public sealed partial class Interpolation
         }
         else
         {
-            // The curve is a line from y0 to y1 plus c1 * t + c2 * t^2 + c3 * t^3. Differences from the secant
-            // are zero for slopes on a line.
+            // The curve is y0 + c1 * t + c2 * t^2 + c3 * t^3. Differences from the secant are zero for slopes on a
+            // line, but would lose the digits of a slope much smaller than the secant.
             var secant = rise / width;
             var p = width * (_storesSlopes ? a - secant : width * a);
             var q = width * (_storesSlopes ? b - secant : width * b);
-            var c1 = _storesSlopes ? p : -2 * p - q;
+            var c1 = _storesSlopes ? width * a : rise - 2 * p - q;
             var c2 = _storesSlopes ? -2 * p - q : 3 * p;
             var c3 = _storesSlopes ? p + q : width * (width * (b - a));
-            height = 2 * y0 + (u + v) * rise + (u + v) * c1
-                + (u * u + u * v + v * v) * c2 * (2.0 / 3) + (u + v) * (u * u + v * v) * c3 * 0.5;
+            height = 2 * y0 + (u + v) * c1 + (u * u + u * v + v * v) * c2 * (2.0 / 3)
+                + (u + v) * (u * u + v * v) * c3 * 0.5;
             accurate &= (!_storesSlopes || double.IsNormal(secant) || rise == 0)
                 && Math.Min(u, v) >= -(1 << 26);
         }
 
         return accurate && (double.IsNormal(height) || (height == 0 && double.IsNormal(y0)))
-            ? Integrate.ScaleByHalfWidth(from, to, height, exponent)
-            : ExactArea(from, to, x0, x1, y0, y1, a, b, tangent, exponent);
+            ? ScaleByHalfWidth(from, to, fromRemainder, toRemainder, height, exponent)
+            : ExactArea(from, to, fromRemainder, toRemainder, x0, x1, y0, y1, a, b, tangent, exponent);
+    }
+
+    // Half the distance between two limits, times a value, times 2^exponent.
+    private static double ScaleByHalfWidth(double from, double to, double fromRemainder, double toRemainder,
+        double value, int exponent)
+    {
+        var width = to - from;
+        if (fromRemainder == 0 && toRemainder == 0)
+        {
+            return Integrate.ScaleByHalfWidth(from, to, value, exponent);
+        }
+
+        // Limits far closer together than the doubles beside them differ mostly in their remainders.
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        sum.Add(width);
+        sum.Add(toRemainder);
+        sum.Add(-fromRemainder);
+        return Integrate.ScaleByHalfWidth(0, sum.GetSum(), value, exponent);
     }
 
     // Where a point lies in an interval, from zero at one end to one at the other.
-    private static double Fraction(double point, double left, double right)
+    private static double Fraction(double point, double remainder, double left, double right)
     {
-        var offset = point - left;
+        var offset = point - left + remainder;
         var width = right - left;
         return double.IsFinite(offset) && double.IsFinite(width) ? offset / width
             : (0.5 * point - 0.5 * left) / (0.5 * right - 0.5 * left);
     }
 
     // The difference between two values of the antiderivative, rounded once.
-    private double ExactArea(double from, double to, double x0, double x1, double y0, double y1, double a, double b,
-        bool tangent, int exponent)
+    private double ExactArea(double from, double to, double fromRemainder, double toRemainder, double x0, double x1,
+        double y0, double y1, double a, double b, bool tangent, int exponent)
     {
         var start = InSubnormalUnits(x0 / _xScale);
         var span = InSubnormalUnits(x1 / _xScale) - start;
@@ -425,14 +474,14 @@ public sealed partial class Interpolation
 
         var square = span * span;
         var cube = square * span;
-        var numerator = Antiderivative(to) - Antiderivative(from);
+        var numerator = Antiderivative(to, toRemainder) - Antiderivative(from, fromRemainder);
         var divisor = 12 * cube * scale * InSubnormalUnits(1);
         return DivideInSubnormalUnits(numerator << Math.Max(0, exponent), divisor << Math.Max(0, -exponent));
 
         // Times twelve, to clear the denominators.
-        BigInteger Antiderivative(double point)
+        BigInteger Antiderivative(double point, double remainder)
         {
-            var offset = InSubnormalUnits(point) - start;
+            var offset = InSubnormalUnits(point) + InSubnormalUnits(remainder) - start;
             return (((3 * c3 * offset + 4 * c2 * span) * offset + 6 * c1 * square) * offset + 12 * c0 * cube) * offset;
         }
     }

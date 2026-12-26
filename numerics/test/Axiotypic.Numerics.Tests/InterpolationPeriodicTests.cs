@@ -45,6 +45,133 @@ public sealed class InterpolationPeriodicTests
         Assert.Equal(4, step.Evaluate(4, Extrapolation.Periodic));
     }
 
+    [Fact]
+    public void Queries_KeepTheSideOfAKnotThatTheyRoundTo()
+    {
+        // The point just before -1 repeats the one just before 3, which is closer to 3 than any other double.
+        var before = Math.BitDecrement(-1d);
+        double[] points = [before, -1, Math.BitIncrement(-1d)];
+        var step = Interpolation.Step([0, 3, 4], [1, 5, 1]);
+        Assert.Equal([1, 5, 5], step.Evaluate(points, Extrapolation.Periodic));
+        Assert.Equal(-1 - before, step.Integral(before, -1, Extrapolation.Periodic));
+        var line = Interpolation.Linear([0, 3, 4], [1, 5, 1]);
+        Assert.Equal([4 / 3.0, -4, -4], line.Derivative(points, 1, Extrapolation.Periodic));
+        var curve = Interpolation.CubicHermite([0, 3, 4], [1, 5, 1], [0, 0, 0]);
+        // The third derivative is -12 times the rise over the cube of the width.
+        Assert.Equal([-16 / 9.0, 48, 48], curve.Derivative(points, 3, Extrapolation.Periodic));
+    }
+
+    // Doubles beside the second and last knots are further apart than the repeated points. Some points round to a knot
+    // and others to a double beside it. In the last case the axis is scaled down, and the last interval is a tiny part
+    // of it.
+    [Theory]
+    [InlineData(7e15, 1e16, 0.5, 1.25)]
+    [InlineData(7e15, 1e16, 1.25, 2.5)]
+    [InlineData(2.9999999999999996e16, 3e16, 3, 4.5)]
+    [InlineData(2e16, 3e16, 1e-20, 3e-20)]
+    [InlineData(2e300, 3e300, 0.5, 1.25)]
+    [InlineData(2e300, 3e300, 1e-20, 3e-20)]
+    [InlineData(2e300, 3e300, double.Epsilon, 4 * double.Epsilon)]
+    [InlineData(2e-284, 3e-284, 5e-301, 1.25e-300)]
+    [InlineData(1e300, 1.000000000000001e300, 1e-20, 3e-20)]
+    public void Queries_KeepWhatRoundingTakesBeforeTheJoin(double knot, double end, double near, double far)
+    {
+        double[] x = [0, knot, end];
+        foreach (var curve in Lines(x, end))
+        {
+            Assert.Equal(-near, curve.Evaluate(-near, Extrapolation.Periodic), 1e-15 * near);
+            Assert.Equal(1, curve.Derivative(-near, 1, Extrapolation.Periodic), 1e-15);
+            Near(-0.5 * near * near, curve.Integral(-near, 0, Extrapolation.Periodic));
+            Near(-0.5 * (far - near) * (far + near), curve.Integral(-far, -near, Extrapolation.Periodic));
+        }
+
+        // The curve falls to zero, where it is flat. With t the distance from the end as a fraction of the last
+        // interval, it is height * (3t² - 2t³).
+        foreach (var height in new[] { 1, 1e300 })
+        {
+            var flat = Interpolation.CubicHermite(x, [height, height, 0], [0, 0, 0]);
+            var width = end - knot;
+            var t = near / width;
+            Near(height * t * t * (3 - 2 * t), flat.Evaluate(-near, Extrapolation.Periodic));
+            Near(height * t / width * (6 * t - 6), flat.Derivative(-near, 1, Extrapolation.Periodic));
+            Near(height * t * t * (1 - 0.5 * t) * near, flat.Integral(-near, 0, Extrapolation.Periodic));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e270)]
+    [InlineData(1e-300)]
+    public void Queries_KeepWhatRoundingTakesBesideAKnot(double unit)
+    {
+        // Doubles beside the second knot are 4 units apart, but only 2 apart beside the point that repeats it.
+        unit = Math.ScaleB(1, Math.ILogB(unit));
+        double[] x = [0, 2e16 * unit, 3e16 * unit];
+        var knot = -1e16 * unit;
+        foreach (var distance in new[] { 2 * unit, -2 * unit })
+        {
+            foreach (var curve in Lines(x, x[1]))
+            {
+                Assert.Equal(distance, curve.Evaluate(knot + distance, Extrapolation.Periodic), 1e-15 * 2 * unit);
+                Near(0.5 * distance * distance, curve.Integral(knot, knot + distance, Extrapolation.Periodic));
+            }
+
+            // The rest of the period after the point is 2 units less than the last interval.
+            var step = Interpolation.Step([0, x[1], x[1] + 4 * unit, x[2]], [0, 1, 0, 0]);
+            Assert.Equal(distance > 0 ? 2 * unit : 4 * unit,
+                step.Integral(knot + distance, 0, Extrapolation.Periodic), 1e-15 * unit);
+        }
+    }
+
+    [Fact]
+    public void Queries_KeepADistanceFarSmallerThanTheKnots()
+    {
+        // The period is 4, so a point just above zero repeats 104, where the line crosses zero.
+        var line = Interpolation.Linear([101, 105], [-3, 1]);
+        Assert.Equal(1e-17, line.Evaluate(1e-17, Extrapolation.Periodic), 1e-32);
+        Assert.Equal(-1e-17, line.Evaluate(-1e-17, Extrapolation.Periodic), 1e-32);
+        // Zero repeats the second knot exactly.
+        var unit = Math.ScaleB(1, 997);
+        line = Interpolation.Linear([unit, 2 * unit, 3 * unit], [-1e200, 0, 1e200]);
+        Near(5e159 / unit, line.Integral(0, 1e-20, Extrapolation.Periodic));
+        Near(-5e159 / unit, line.Integral(-1e-20, 0, Extrapolation.Periodic));
+        var step = Interpolation.Step([101, 104, 105], [1, 5, 1]);
+        Assert.Equal([1, 5, 5], step.Evaluate([-1e-300, 0, 1e-300], Extrapolation.Periodic));
+        // One repeats the join.
+        Assert.Equal([5, 1, 1], step.Evaluate([Math.BitDecrement(1d), 1, Math.BitIncrement(1d)],
+            Extrapolation.Periodic));
+        // The slope times the width does not fit in a double.
+        var steep = Interpolation.CubicHermite([0, 2e16, 3e16], [0, 0, 0], [0, 0, 1e300]);
+        Near(-5e299, steep.Evaluate(-0.5, Extrapolation.Periodic));
+    }
+
+    // Python's fractions module gives the distances before the knot, 3e-40, 9e-40 and 3e-31. Adding up the rounding
+    // errors in double precision loses them.
+    [Theory]
+    [InlineData(1e-40, 1.75, 3.0000000004453, -7.250000001335899)]
+    [InlineData(-1e-40, 0.62499999999999, 1.000000000000001, 9.625)]
+    [InlineData(-1e-17, 6.940000000000001e-15, 1, -694)]
+    public void Queries_FindTheIntervalOfAPointJustBeforeAKnot(double start, double knot, double end, double point)
+    {
+        var step = Interpolation.Step([start, knot, end], [1, 5, 1]);
+        Assert.Equal(1, step.Evaluate(point, Extrapolation.Periodic));
+        Assert.Equal(5, step.Evaluate(Math.BitIncrement(point), Extrapolation.Periodic));
+    }
+
+    // Straight lines with slope 1 that are zero at one point.
+    private static Interpolation[] Lines(double[] x, double zero)
+    {
+        double[] y = [.. x.Select(knot => knot - zero)];
+        return
+        [
+            Interpolation.Linear(x, y), Interpolation.Pchip(x, y), Interpolation.CubicSpline(x, y),
+            Interpolation.CubicHermite(x, y, [1, 1, 1]),
+        ];
+    }
+
+    private static void Near(double expected, double actual) =>
+        Assert.Equal(expected, actual, 1e-14 * Math.Abs(expected) + 4 * double.Epsilon);
+
     // Python's fractions module gives the repeated points.
     [Theory]
     [InlineData(1e300, 0, 24, 0)]

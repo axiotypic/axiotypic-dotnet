@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using static Axiotypic.Numerics.ExactDouble;
 
 namespace Axiotypic.Numerics;
@@ -11,7 +12,7 @@ public sealed partial class Interpolation
     /// <remarks>
     /// <para>Use this to read a curve backwards. A curve that always rises or always falls has at most one such point.
     /// Most results are single points, with equal start and end. Where the curve is flat at the value, the result is
-    /// the whole flat part. On a step curve, a flat part ends at the knot where the next step begins. A step that jumps
+    /// the whole flat part. On a step curve, it ends at the last double before the next step begins. A step that jumps
     /// over the value gives no result.</para>
     /// <para>A knot whose sample equals the value is found exactly. Between knots, if a turn of the curve only just
     /// reaches the value, rounding decides whether there are two results, one or none. The time is proportional to the
@@ -27,6 +28,12 @@ public sealed partial class Interpolation
         }
 
         var found = new List<Range<double>>();
+        if (_isStep)
+        {
+            SolveStep(value, found);
+            return [.. found];
+        }
+
         for (var i = 0; i < _x.Length; i++)
         {
             var knot = _x[i] / _xScale;
@@ -36,7 +43,7 @@ public sealed partial class Interpolation
                 Add(found, knot, isLast || !IsFlat(i) ? knot : _x[i + 1] / _xScale);
             }
 
-            if (isLast || _isStep)
+            if (isLast)
             {
                 continue;
             }
@@ -59,8 +66,28 @@ public sealed partial class Interpolation
         (left < value && value < right) || (right < value && value < left);
 
     private bool IsFlat(int interval) =>
-        _isStep || (_y[interval] == _y[interval + 1]
-            && (_coefficients is null || (_coefficients[interval] == 0 && _coefficients[interval + 1] == 0)));
+        _y[interval] == _y[interval + 1]
+            && (_coefficients is null || (_coefficients[interval] == 0 && _coefficients[interval + 1] == 0));
+
+    // The next step has its own value at the knot where it begins, so stop at the last double before that knot.
+    private void SolveStep(double value, List<Range<double>> found)
+    {
+        for (var i = 0; i < _x.Length; i++)
+        {
+            if (_y[i] != value)
+            {
+                continue;
+            }
+
+            var start = _x[i];
+            while (i + 1 < _x.Length && _y[i + 1] == value)
+            {
+                i++;
+            }
+
+            found.Add(new(start, i + 1 < _x.Length ? Math.BitDecrement(_x[i + 1]) : _end));
+        }
+    }
 
     // Two crossings can round to the same point, and flat parts can meet at a knot.
     private static void Add(List<Range<double>> found, double start, double end)
@@ -90,38 +117,61 @@ public sealed partial class Interpolation
             return;
         }
 
+        var fits = Math.Abs(left.C1) + Math.Abs(left.C2) + Math.Abs(left.C3) < 1e300;
+        if (!fits || target / _yScale != value || IsTiny(left.C0) || IsTiny(right.C0))
+        {
+            // Scaling down can round the value, even to zero. The products below could overflow or lose digits. Each
+            // could give a wrong sign.
+            left = ExactCubic(interval, fromRight: false, value);
+            right = ExactCubic(interval, fromRight: true, value);
+        }
+
         Span<double> crossings = stackalloc double[3];
-        var middle = Math.Sign(left.Evaluate(0.5));
+        var middle = left.Sign(0.5);
         var count = FindCrossings(left, Math.Sign((_y[interval] / _yScale).CompareTo(value)), middle, crossings);
         for (var i = 0; i < count; i++)
         {
-            AddCrossing(left, crossings[i]);
+            AddCrossing(left, crossings[i], fromRight: false);
         }
 
         if (middle == 0)
         {
-            AddCrossing(left, 0.5);
+            AddCrossing(left, 0.5, fromRight: false);
         }
 
         count = FindCrossings(right, Math.Sign((_y[interval + 1] / _yScale).CompareTo(value)), middle, crossings);
         for (var i = count - 1; i >= 0; i--)
         {
-            AddCrossing(right, crossings[i]);
+            AddCrossing(right, crossings[i], fromRight: true);
         }
 
-        void AddCrossing(in Polynomial cubic, double t)
+        static bool IsTiny(double height) => height != 0 && Math.Abs(height) < 1e-290;
+
+        void AddCrossing(in Polynomial cubic, double t, bool fromRight)
         {
-            var point = ToPoint(cubic, t, value);
+            var point = ToPoint(cubic, t, interval, fromRight, value);
             Add(found, point, point);
         }
     }
 
-    // The curve less a value as a polynomial in the fraction of the interval. The fraction is zero at one knot and one
-    // at the other.
-    private readonly record struct Polynomial(double X0, double X1, double Y0, double C0, double C1, double C2,
-        double C3)
+    // The curve less a value as a polynomial in the fraction of the interval, from zero at one knot to one at the other.
+    // With exact coefficients, the others have the right ratios and serve only to find the turns.
+    private readonly record struct Polynomial(double C0, double C1, double C2, double C3,
+        ExactPolynomial? Exact = null)
     {
-        public double Evaluate(double t) => C0 + t * (C1 + t * (C2 + t * C3));
+        public int Sign(double t) => Exact?.Sign(t) ?? Math.Sign(C0 + t * (C1 + t * (C2 + t * C3)));
+    }
+
+    private sealed record ExactPolynomial(BigInteger C0, BigInteger C1, BigInteger C2, BigInteger C3)
+    {
+        public int Sign(double t)
+        {
+            // The fraction is at most one half, so its exponent is negative. Clear the powers of two below.
+            BigInteger significand = ExactProductSum.Significand(t, out var exponent);
+            var sum = C3 * significand + (C2 << -exponent);
+            sum = sum * significand + (C1 << (-2 * exponent));
+            return (sum * significand + (C0 << (-3 * exponent))).Sign;
+        }
     }
 
     private Polynomial Cubic(int interval, bool fromRight, double target)
@@ -133,12 +183,35 @@ public sealed partial class Interpolation
         var b = width * _coefficients[j];
         if (_storesSlopes)
         {
-            return new(_x[i], _x[j], _y[i], _y[i] - target, a, 3 * rise - 2 * a - b, a + b - 2 * rise);
+            return new(_y[i] - target, a, 3 * rise - 2 * a - b, a + b - 2 * rise);
         }
 
         a *= width;
         b *= width;
-        return new(_x[i], _x[j], _y[i], _y[i] - target, rise - 2 * a - b, 3 * a, b - a);
+        return new(_y[i] - target, rise - 2 * a - b, 3 * a, b - a);
+    }
+
+    private Polynomial ExactCubic(int interval, bool fromRight, double value)
+    {
+        var (i, j) = fromRight ? (interval + 1, interval) : (interval, interval + 1);
+        var (c0, c1, c2, c3, scale) = ExactCoefficients(_x[i], _x[j], _y[i], _y[j], _coefficients![i],
+            _coefficients[j]);
+        var shift = Math.ILogB(_yScale);
+        var target = InSubnormalUnits(value) * scale;
+        if (shift < 0)
+        {
+            (c0, c1, c2, c3) = (c0 << -shift, c1 << -shift, c2 << -shift, c3 << -shift);
+        }
+        else
+        {
+            target <<= shift;
+        }
+
+        c0 -= target;
+        var bits = Math.Max(c1.GetBitLength(), Math.Max(c2.GetBitLength(), c3.GetBitLength()));
+        var excess = (int)Math.Max(0, bits - 1000);
+        return new((double)(c0 >> excess), (double)(c1 >> excess), (double)(c2 >> excess), (double)(c3 >> excess),
+            new(c0, c1, c2, c3));
     }
 
     // Find where a cubic changes sign in the half of the interval beside its first knot, given its signs at both ends
@@ -152,7 +225,7 @@ public sealed partial class Interpolation
         foreach (var turn in (ReadOnlySpan<double>)[first, second, 0.5])
         {
             var isMiddle = turn == 0.5;
-            var nextSign = isMiddle ? middleSign : Math.Sign(cubic.Evaluate(turn));
+            var nextSign = isMiddle ? middleSign : cubic.Sign(turn);
             if (sign * nextSign < 0)
             {
                 crossings[count++] = Bisect(cubic, from, turn, sign);
@@ -206,7 +279,7 @@ public sealed partial class Interpolation
         while (high - low > 1)
         {
             var middle = low + (high - low) / 2;
-            if (Math.Sign(cubic.Evaluate(BitConverter.Int64BitsToDouble(middle))) == sign)
+            if (cubic.Sign(BitConverter.Int64BitsToDouble(middle)) == sign)
             {
                 low = middle;
             }
@@ -219,23 +292,22 @@ public sealed partial class Interpolation
         return BitConverter.Int64BitsToDouble(high);
     }
 
-    private double ToPoint(in Polynomial cubic, double t, double value)
+    private double ToPoint(in Polynomial cubic, double t, int interval, bool fromRight, double value)
     {
-        var knot = cubic.X0 / _xScale;
+        var x0 = _x[fromRight ? interval + 1 : interval];
+        var x1 = _x[fromRight ? interval : interval + 1];
+        var knot = x0 / _xScale;
         var isStraight = t * (Math.Abs(cubic.C2) + Math.Abs(cubic.C3)) < 1e-17 * Math.Abs(cubic.C1);
-        if (!isStraight || (double.IsNormal(t) && double.IsNormal(cubic.C0)))
+        if (!isStraight || double.IsNormal(t))
         {
-            var width = cubic.X1 / _xScale - knot;
-            return double.IsFinite(width) ? knot + t * width
-                : (cubic.X0 + t * (cubic.X1 - cubic.X0)) / _xScale;
+            var width = x1 / _xScale - knot;
+            return double.IsFinite(width) ? knot + t * width : (x0 + t * (x1 - x0)) / _xScale;
         }
 
-        // The curve is straight up to a crossing this close to the knot, but its fraction or height lost digits.
-        var shift = Math.ILogB(_yScale);
+        // The curve is straight up to a crossing this close to the knot, but its fraction can have lost digits.
+        var exact = cubic.Exact ?? ExactCubic(interval, fromRight, value).Exact!;
         var start = InSubnormalUnits(knot);
-        var span = InSubnormalUnits(cubic.X1 / _xScale) - start;
-        var rise = (InSubnormalUnits(value) - InSubnormalUnits(cubic.Y0 / _yScale)) << Math.Max(0, shift);
-        var slope = InSubnormalUnits(cubic.C1) << Math.Max(0, -shift);
-        return DivideInSubnormalUnits(start * slope + rise * span, slope);
+        var span = InSubnormalUnits(x1 / _xScale) - start;
+        return DivideInSubnormalUnits(start * exact.C1 - exact.C0 * span, exact.C1);
     }
 }

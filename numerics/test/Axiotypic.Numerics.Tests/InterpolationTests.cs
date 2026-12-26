@@ -372,8 +372,27 @@ public sealed class InterpolationTests
             Interpolation.Pchip([0, double.Epsilon, double.MaxValue], [0, 1, 2]));
         Assert.Throws<ArithmeticException>(() =>
             Interpolation.CubicSpline([0, double.Epsilon, 1], [0, 1, 2]));
-        // The slope at the second knot would take the curve to about 1e369 in the next interval.
-        Assert.Throws<ArithmeticException>(() =>
-            Interpolation.CubicSpline([0, 1e-300, 1e70, 2e70], [0, 1, 0, 0], SplineBoundaryCondition.Natural));
+    }
+
+    [Fact]
+    public void CubicSpline_FitsBesideAVeryNarrowInterval()
+    {
+        // The slope at zero is one, so the curve is x(1 - x)(2 - x) / 2 from there.
+        var curve = Interpolation.CubicSpline([0, 1e-301, 1], [0, 1e-301, 0], SplineBoundaryCondition.Natural);
+        foreach (var x in new[] { 1e-200, 1e-5, 0.25, 0.5, 0.75, 1 - 1e-5 })
+        {
+            Assert.Equal(x * (1 - x) * (2 - x) / 2, curve.Evaluate(x), 1e-15 * x);
+        }
+    }
+
+    [Fact]
+    public void CubicSpline_IsInfiniteOnlyWhereItsValuesDoNotFit()
+    {
+        // The curve is the parabola Mx(4 - x) / 3. Its top is 4M / 3.
+        const double M = 1.7e308;
+        var curve = Interpolation.CubicSpline([0, 1, 3], [0, M, M]);
+        Assert.Equal(double.PositiveInfinity, curve.Evaluate(2));
+        Assert.Equal(1.75 / 3 * M, curve.Evaluate(0.5), 1e-15 * M);
+        Assert.Equal(-1.0625 / 3 * M, curve.Evaluate(-0.25, Extrapolation.Extend), 1e-15 * M);
     }
 }

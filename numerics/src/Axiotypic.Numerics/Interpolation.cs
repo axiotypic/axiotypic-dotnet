@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using static Axiotypic.Numerics.ExactDouble;
 
 namespace Axiotypic.Numerics;
@@ -128,12 +129,18 @@ public sealed partial class Interpolation
                 Span<double> ends = stackalloc double[slopes.Length];
                 ScaleSlopes(slopes, ends);
                 FitSpline(_x, _y, _coefficients, boundary, ends);
+                if (!ends.IsEmpty)
+                {
+                    StoreSlopes(_x, _y, _coefficients, ends);
+                    _storesSlopes = true;
+                }
+
                 break;
         }
 
-        if (CanOverflowBetweenKnots())
+        if (!VectorKernels.AllFinite(_coefficients))
         {
-            throw new ArithmeticException("The curve is outside the supported numeric range.");
+            throw new ArithmeticException("A cubic coefficient is outside the supported numeric range.");
         }
     }
 
@@ -144,8 +151,8 @@ public sealed partial class Interpolation
 
     /// <summary>Holds each sample value until the next knot.</summary>
     /// <remarks>
-    /// The curve jumps at a knot, and the knot has its own value. Outside the samples, every continuation except
-    /// <see cref="Extrapolation.Periodic"/> holds the first or last value.
+    /// The curve jumps at a knot, and the knot has its own value. For a finite query outside the samples, every
+    /// continuation except <see cref="Extrapolation.Periodic"/> holds the first or last value.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sample pairs are invalid.</exception>
     public static Interpolation Step(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => new(x, y, Method.Step);
@@ -297,12 +304,16 @@ public sealed partial class Interpolation
         }
     }
 
-    // The interval that holds a point within the samples, or the one on the right of a knot.
-    private int Locate(double point, int previous)
+    // The interval that holds a point within the samples, or the one on the right of a knot. A point that repeats
+    // another period is the sum of a double and a remainder.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int Locate(double point, int previous, double remainder = 0)
     {
         var interval = Search(point * _xScale, previous);
-        // A point just left of a knot at zero can round to it when the axis is scaled down.
-        return _xScale < 1 && point < _x[interval] / _xScale ? interval - 1 : interval;
+        // A point just left of a knot at zero can round to it when the axis is scaled down. A repeated point can round
+        // to any knot.
+        return (_xScale < 1 && point < _x[interval] / _xScale)
+            || (remainder < 0 && point == _x[interval] / _xScale) ? interval - 1 : interval;
     }
 
     // Dense sorted grids usually stay in the same interval as the last query or advance by one.
@@ -335,7 +346,20 @@ public sealed partial class Interpolation
         return first;
     }
 
-    private double EvaluateCore(double point, Extrapolation extrapolation, ref int interval)
+    private double EvaluateCore(double point, Extrapolation extrapolation, ref int interval) =>
+        EvaluateCore(point, 0, extrapolation, ref interval);
+
+    // Repeat the point within the samples. Rounding can take a remainder from it.
+    private double EvaluateRepeated(double point, ref int interval)
+    {
+        point = Wrap(point, out _, out var remainder);
+        return remainder == 0 ? EvaluateCore(point, 0, Extrapolation.None, ref interval)
+            : EvaluateCore(point, remainder, Extrapolation.None, ref interval);
+    }
+
+    // Inlining removes the work on the remainder from every query that has none.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private double EvaluateCore(double point, double remainder, Extrapolation extrapolation, ref int interval)
     {
         var x = point * _xScale;
         if (double.IsNaN(x))
@@ -359,7 +383,7 @@ public sealed partial class Interpolation
 
             if (extrapolation == Extrapolation.Periodic)
             {
-                return EvaluateCore(Wrap(point, out _, out _), Extrapolation.None, ref interval);
+                return EvaluateRepeated(point, ref interval);
             }
 
             if (_isStep)
@@ -371,26 +395,26 @@ public sealed partial class Interpolation
         }
         else
         {
-            interval = Locate(point, interval);
+            interval = Locate(point, interval, remainder);
         }
 
         var x0 = _x[interval];
         var x1 = _x[interval + 1];
         var y0 = _y[interval];
         var y1 = _y[interval + 1];
-        if (x == x0 && point == x0 / _xScale)
+        if (x == x0 && point == x0 / _xScale && remainder == 0)
         {
             return y0 / _yScale;
         }
 
-        if (x == x1 && point == x1 / _xScale)
+        if (x == x1 && point == x1 / _xScale && remainder == 0)
         {
             return y1 / _yScale;
         }
 
         if (_coefficients is null)
         {
-            return _isStep ? y0 : Line(x, x0, x1, y0, y1);
+            return _isStep ? y0 : Line(x, x0, x1, y0, y1, remainder);
         }
 
         // Evaluate from the nearer end to keep precision close to a knot.
@@ -402,7 +426,13 @@ public sealed partial class Interpolation
         }
 
         var width = x1 - x0;
-        var t = (x - x0) / width;
+        var offset = x - x0;
+        if (remainder != 0)
+        {
+            offset += remainder * _xScale;
+        }
+
+        var t = offset / width;
         var a = _coefficients[reverse ? interval + 1 : interval];
         var b = _coefficients[reverse ? interval : interval + 1];
         var delta = y1 - y0;
@@ -426,13 +456,13 @@ public sealed partial class Interpolation
             return Exact(point, x0, x1, y0, y1, a, b, order: 0);
         }
 
-        if (_xScale < 1 && !double.IsNormal(x))
+        if (_xScale < 1 && (!double.IsNormal(x) || remainder != 0))
         {
-            // A query near zero can lose bits when the knots are scaled.
+            // A query near zero can lose bits when the knots are scaled, and so can a remainder.
             var originalWidth = x1 / _xScale - x0 / _xScale;
             if (double.IsFinite(originalWidth))
             {
-                t = (point - x0 / _xScale) / originalWidth;
+                t = (point - x0 / _xScale + remainder) / originalWidth;
             }
         }
 
@@ -447,16 +477,17 @@ public sealed partial class Interpolation
         else
         {
             // Express the slopes relative to t.
-            a *= width;
-            b *= width;
-            change = a + t * (3 * delta - 2 * a - b + t * (a + b - 2 * delta));
+            var p = a * width;
+            var q = b * width;
+            change = p + t * (3 * delta - 2 * p - q + t * (p + q - 2 * delta));
         }
 
         var result = y0 + t * change;
-        if ((!double.IsNormal(t) || !double.IsFinite(result) || (_yScale < 1 && !double.IsNormal(result)))
-            && double.IsFinite(change))
+        if (!double.IsNormal(t) || !double.IsFinite(result) || (_yScale < 1 && !double.IsNormal(result)))
         {
-            return RestoreCubic(point, x0, x1, y0, y1, change);
+            // Steep slopes can overflow in the change although the curve fits, at least close to the knot.
+            return double.IsFinite(change) ? RestoreCubic(point, x0, x1, y0, y1, change, remainder)
+                : Exact(point, x0, x1, y0, y1, a, b, order: 0, remainder: remainder);
         }
 
         if (_preserveShape && t >= 0)
@@ -467,8 +498,8 @@ public sealed partial class Interpolation
         return result / _yScale;
     }
 
-    // The value at x of the line through two points. Either axis can increase or decrease.
-    private static double Line(double x, double x0, double x1, double y0, double y1)
+    // The value at x, or at x and a remainder, of the line through two points. Either axis can increase or decrease.
+    private static double Line(double x, double x0, double x1, double y0, double y1, double remainder = 0)
     {
         if (y0 == y1)
         {
@@ -482,11 +513,17 @@ public sealed partial class Interpolation
             (y0, y1) = (y1, y0);
         }
 
-        var t = (x - x0) / (x1 - x0);
+        var offset = x - x0;
+        if (remainder != 0)
+        {
+            offset += remainder;
+        }
+
+        var t = offset / (x1 - x0);
         var value = Math.FusedMultiplyAdd(t, y1 - y0, y0);
         return double.IsNormal(t) && double.IsFinite(value)
-            && (Math.Abs(value) > 1e-8 * Math.Abs(y0) || IsRoundedOnce(x, x0, x1, y0, y1))
-            ? value : ExactLinear(x, x0, x1, y0, y1);
+            && (Math.Abs(value) > 1e-8 * Math.Abs(y0) || (remainder == 0 && IsRoundedOnce(x, x0, x1, y0, y1)))
+            ? value : ExactLinear(x, x0, x1, y0, y1, remainder);
     }
 
     // Whether the fraction of the interval and the rise across it are exact, so that evaluating the line rounds
@@ -505,12 +542,14 @@ public sealed partial class Interpolation
 
     // An overflowing width, a subnormal fraction or cancellation at a
     // zero crossing can erase the result even when it is representable.
-    private static double ExactLinear(double x, double x0, double x1, double y0, double y1)
+    private static double ExactLinear(double x, double x0, double x1, double y0, double y1, double remainder = 0)
     {
         var numerator = new ExactProductSum();
         numerator.AddProduct(x1, y0);
         numerator.AddProduct(-x, y0);
+        numerator.AddProduct(-remainder, y0);
         numerator.AddProduct(x, y1);
+        numerator.AddProduct(remainder, y1);
         numerator.AddProduct(-x0, y1);
         return numerator.GetSum(ExactDifference(x1, x0));
     }
@@ -531,20 +570,20 @@ public sealed partial class Interpolation
     // fraction t = offset / span. Clear its denominator before Horner evaluation
     // so neither t nor any power of it needs to fit in a double.
     private double Exact(double point, double x0, double x1, double y0, double y1, double a, double b, int order,
-        bool tangent = false)
+        bool tangent = false, double remainder = 0)
     {
         if (IsLinear(x0, x1, y0, y1, a, b))
         {
             return order switch
             {
-                0 => ExactLinear(point, x0 / _xScale, x1 / _xScale, y0 / _yScale, y1 / _yScale),
+                0 => ExactLinear(point, x0 / _xScale, x1 / _xScale, y0 / _yScale, y1 / _yScale, remainder),
                 1 => ExactSlope(x0 / _xScale, x1 / _xScale, y0 / _yScale, y1 / _yScale),
                 _ => 0,
             };
         }
 
         var start = InSubnormalUnits(x0 / _xScale);
-        var offset = InSubnormalUnits(point) - start;
+        var offset = InSubnormalUnits(point) + InSubnormalUnits(remainder) - start;
         var span = InSubnormalUnits(x1 / _xScale) - start;
         var (c0, c1, c2, c3, scale) = ExactCoefficients(x0, x1, y0, y1, a, b);
         if (tangent)
@@ -602,11 +641,13 @@ public sealed partial class Interpolation
 
     // The fraction or its product can underflow before the ordinate
     // scale is restored. Form the final affine step in original units.
-    private double RestoreCubic(double point, double x0, double x1, double y0, double y1, double change)
+    private double RestoreCubic(double point, double x0, double x1, double y0, double y1, double change,
+        double remainder)
     {
         var start = InSubnormalUnits(x0 / _xScale);
         var span = InSubnormalUnits(x1 / _xScale) - start;
-        var numerator = span * InSubnormalUnits(y0) + (InSubnormalUnits(point) - start) * InSubnormalUnits(change);
+        var offset = InSubnormalUnits(point) + InSubnormalUnits(remainder) - start;
+        var numerator = span * InSubnormalUnits(y0) + offset * InSubnormalUnits(change);
         var shift = Math.ILogB(_yScale);
         var restored = DivideInSubnormalUnits(numerator << Math.Max(0, -shift), span << Math.Max(0, shift));
         return _preserveShape && point >= _start && point <= _end

@@ -44,29 +44,19 @@ public sealed partial class Interpolation
         }
     }
 
-    // A slope from the caller, or from a much narrower interval beside this one, can take the curve out of range
-    // between two knots. A coefficient that is not finite always does.
-    private bool CanOverflowBetweenKnots()
+    // Replace the curvatures of a spline by its slopes. Finding the slope at an end from the curvatures again would lose
+    // the digits of a slope much smaller than the secant beside it.
+    private static void StoreSlopes(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> coefficients,
+        ReadOnlySpan<double> endSlopes)
     {
-        const double Limit = 1e300;
-        // Most fits stay far below the limit even if the largest coefficient applied across all the samples.
-        var range = _x[^1] - _x[0];
-        if ((_storesSlopes ? range : range * range) * VectorKernels.MaxAbs(_coefficients) < Limit)
+        coefficients[0] = endSlopes[0];
+        for (var i = 1; i < x.Length - 1; i++)
         {
-            return false;
+            var h = x[i + 1] - x[i];
+            coefficients[i] = (y[i + 1] - y[i]) / h - h * (2 * coefficients[i] + coefficients[i + 1]);
         }
 
-        for (var i = 1; i < _x.Length; i++)
-        {
-            var width = _x[i] - _x[i - 1];
-            var factor = _storesSlopes ? width : width * width;
-            if (!(factor * Math.Abs(_coefficients![i - 1]) < Limit && factor * Math.Abs(_coefficients[i]) < Limit))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        coefficients[^1] = endSlopes[1];
     }
 
     // The slope at a knot is a weighted mean of the secants beside it. Each weight is the change between the two
@@ -87,7 +77,11 @@ public sealed partial class Interpolation
             // SciPy has the same limit but compares with the largest change of all, so a distant sample can alter the
             // curve.
             var known = left + right > 1e-9 * (Math.Abs(a) + Math.Abs(b) + Math.Abs(c) + Math.Abs(d));
-            slopes[i] = known ? b + left / (left + right) * (c - b) : 0.5 * b + 0.5 * c;
+            // Start from the secant with the larger weight. The other one can be so steep that adding it and taking it
+            // away again would leave nothing.
+            slopes[i] = !known ? 0.5 * b + 0.5 * c
+                : left > right ? c + right / (left + right) * (b - c)
+                : b + left / (left + right) * (c - b);
             (a, b, c) = (b, c, d);
             d = i + 3 < x.Length ? (y[i + 3] - y[i + 2]) / (x[i + 3] - x[i + 2]) : 2 * c - b;
         }

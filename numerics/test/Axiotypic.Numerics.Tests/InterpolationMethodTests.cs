@@ -118,15 +118,79 @@ public sealed class InterpolationMethodTests
     }
 
     [Fact]
-    public void Slopes_TooSteepOrTooSmallToScaleAreRejected()
+    public void Slopes_TooSmallToScaleAreRejected()
     {
-        Assert.Throws<ArithmeticException>(() => Interpolation.CubicHermite([0, 1e10], [0, 1], [1e300, 0]));
-        Assert.Throws<ArithmeticException>(() => Interpolation.CubicSpline([0, 1e10], [0, 1], 1e300, 0));
         Assert.Throws<ArithmeticException>(() => Interpolation.CubicHermite([0, 1], [0, 1e300], [1e-20, 1e300]));
-        Assert.Throws<ArithmeticException>(() =>
-            Interpolation.Akima([0, 1e-250, 2e-250, 1e70, 2e70], [0, 1, 2, 2, 3]));
-        var steep = Interpolation.CubicHermite([0, 1e10], [0, 1], [1e280, 0]);
-        Assert.Equal(1.25e289, steep.Evaluate(5e9), 1e275);
+        Assert.Throws<ArithmeticException>(() => Interpolation.CubicSpline([0, 1], [0, 1e300], 1e-20, 1e300));
+    }
+
+    [Theory]
+    [InlineData(1e280)]
+    [InlineData(1e300)]
+    public void SteepSlopes_GiveEveryValueThatFits(double slope)
+    {
+        // The rise from zero to one is too small to see, so the curve is slope * x * (1 - x / 1e10)^2.
+        foreach (var curve in new[]
+        {
+            Interpolation.CubicHermite([0, 1e10], [0, 1], [slope, 0]),
+            Interpolation.CubicSpline([0, 1e10], [0, 1], slope, 0),
+        })
+        {
+            foreach (var x in new[] { 1e-200, 1, 1e5, 5e9, 1e10 - 1 })
+            {
+                var remaining = (1e10 - x) / 1e10;
+                var expected = slope * (x * remaining * remaining);
+                Assert.Equal(expected, curve.Evaluate(x), 1e-14 * Math.Min(expected, double.MaxValue));
+            }
+        }
+    }
+
+    [Fact]
+    public void EndSlopes_KeepTheirDigitsBesideASteepSecant()
+    {
+        // The curve is 3x + (3e16 - 9)x² - (2e16 - 6)x³, and 3(x - 1) + 1e16 is its tangent at the end.
+        foreach (var curve in new[]
+        {
+            Interpolation.CubicSpline([0, 1], [0, 1e16], 3, 3),
+            Interpolation.CubicHermite([0, 1], [0, 1e16], [3, 3]),
+        })
+        {
+            Assert.Equal([3, 3], curve.Derivative([0, 1]));
+            Assert.Equal(-3, curve.Evaluate(-1, Extrapolation.Tangent));
+            Assert.Equal(3, curve.Derivative(-1, 1, Extrapolation.Tangent));
+            Assert.Equal(-1.5, curve.Integral(-1, 0, Extrapolation.Tangent));
+            Assert.Equal(-3e-20, curve.Evaluate(-1e-20, Extrapolation.Tangent), 1e-35);
+            Assert.Equal(3.0003e-20, curve.Evaluate(1e-20), 1e-35);
+            Assert.Equal(1.5001e-40, curve.Integral(0, 1e-20), 1e-55);
+        }
+    }
+
+    [Fact]
+    public void Akima_KeepsASlopeBesideAMuchSteeperOne()
+    {
+        // The slopes on the right are all one, so they decide the slope at zero.
+        double[] x = [-1, 0, 1, 2];
+        double[] y = [1e20, 0, 1, 2];
+        var curve = Interpolation.Akima(x, y);
+        Assert.Equal(1, curve.Derivative(0));
+        Assert.Equal(0.5, curve.Evaluate(0.5));
+        var mirrored = Interpolation.Akima([.. x.Reverse().Select(v => -v)], [.. y.Reverse()]);
+        Assert.Equal(-1, mirrored.Derivative(0));
+        Assert.Equal(0.5, mirrored.Evaluate(-0.5));
+    }
+
+    [Fact]
+    public void InfiniteQueries_HaveAValueOnlyWithClamp()
+    {
+        foreach (var curve in Curves([0, 1, 3], [4, 9, 4], [1, 2, 3], 0))
+        {
+            foreach (var extrapolation in Enum.GetValues<Extrapolation>())
+            {
+                var expected = extrapolation == Extrapolation.Clamp ? 4 : double.NaN;
+                Assert.Equal(expected, curve.Evaluate(double.PositiveInfinity, extrapolation));
+                Assert.Equal(expected, curve.Evaluate(double.NegativeInfinity, extrapolation));
+            }
+        }
     }
 
     [Fact]

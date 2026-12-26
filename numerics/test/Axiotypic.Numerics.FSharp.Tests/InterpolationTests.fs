@@ -3,6 +3,7 @@
 
 module Axiotypic.Numerics.FSharp.Tests.InterpolationTests
 
+open System
 open Axiotypic.Numerics
 open Xunit
 
@@ -50,6 +51,6 @@ let ``solving gives points and flat parts`` () =
     let step = Interpolation.Step(x, steps)
     Assert.Equal(7.0, step.Evaluate 1.5)
     let flat = Assert.Single(step.Solve 7.0)
-    Assert.Equal((1.0, 3.0), (flat.Start, flat.End))
+    Assert.Equal((1.0, Math.BitDecrement 3.0), (flat.Start, flat.End))
     let line = Interpolation.Linear(x, steps)
     Assert.Equal<float>([| 0.25; 2.75 |], line.Solve 5.5 |> Array.map _.Start)

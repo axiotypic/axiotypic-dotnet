@@ -9,7 +9,8 @@ namespace Axiotypic.Numerics;
 public sealed partial class Interpolation
 {
     // The point within the samples that a point outside them repeats, how many periods lie between the two, and what
-    // rounding took from the result.
+    // rounding took from the result. The result can round to a knot, and then the sign of the remainder tells on which
+    // side of the knot the point lies.
     private double Wrap(double point, out BigInteger periods, out double remainder)
     {
         periods = 0;
@@ -27,27 +28,39 @@ public sealed partial class Interpolation
             // Carry the rounding error of each step, so that only the result is rounded.
             var shift = count * period;
             var offset = point - shift;
-            var error = FloatingPointSummation<double>.RoundingError(point, -shift, offset)
-                - Math.FusedMultiplyAdd(count, period, -shift)
-                - count * FloatingPointSummation<double>.RoundingError(_end, -_start, period);
+            var offsetError = FloatingPointSummation<double>.RoundingError(point, -shift, offset);
+            var shiftError = Math.FusedMultiplyAdd(count, period, -shift);
+            var periodRounding = FloatingPointSummation<double>.RoundingError(_end, -_start, period);
+            var periodError = count * periodRounding;
+            var difference = offsetError - shiftError;
+            var error = difference - periodError;
             var wrapped = offset + error;
-            var margin = 1e-15 * Math.Max(Math.Abs(_start), Math.Abs(_end));
-            if (wrapped - _start > margin && _end - wrapped > margin)
+            // At an end the count can be one too high or too low.
+            if (wrapped > _start && wrapped < _end)
             {
-                periods = (int)count;
                 remainder = FloatingPointSummation<double>.RoundingError(offset, error, wrapped);
-                return wrapped;
+                // The sum of the errors can round too. Then a remainder close to zero can have the wrong sign.
+                if (Math.Abs(remainder)
+                    > 1e-15 * (Math.Abs(offsetError) + Math.Abs(shiftError) + Math.Abs(periodError))
+                    || (FloatingPointSummation<double>.RoundingError(offsetError, -shiftError, difference) == 0
+                        && FloatingPointSummation<double>.RoundingError(difference, -periodError, error) == 0
+                        && Math.FusedMultiplyAdd(count, periodRounding, -periodError) == 0))
+                {
+                    periods = (int)count;
+                    return wrapped;
+                }
             }
 
             // Whole periods, such as midnight on an axis of hours, are common and usually exact.
             if (error == 0 && offset == _start)
             {
                 periods = (int)count;
+                remainder = 0;
                 return _start;
             }
         }
 
-        // Close to an end, rounding decides which side of the join the point is on.
+        // Only the exact point tells on which side of the join or of a knot it is.
         var start = InSubnormalUnits(_start);
         var length = InSubnormalUnits(_end) - start;
         periods = BigInteger.DivRem(InSubnormalUnits(point) - start, length, out var distance);
@@ -57,8 +70,7 @@ public sealed partial class Interpolation
             periods -= 1;
         }
 
-        // A curve can jump at the join. Stay on the left of it, even if the last knot is the nearest double.
-        var result = Math.Min(DivideInSubnormalUnits(start + distance, 1), Math.BitDecrement(_end));
+        var result = DivideInSubnormalUnits(start + distance, 1);
         remainder = DivideInSubnormalUnits(start + distance - InSubnormalUnits(result), 1);
         return result;
     }
@@ -68,19 +80,15 @@ public sealed partial class Interpolation
     {
         from = Wrap(from, out var first, out var fromRemainder);
         to = Wrap(to, out var last, out var toRemainder);
-        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        // Limits far closer together than the samples would lose digits without what rounding took from them.
-        AddStrip(to, toRemainder);
-        AddStrip(from, -fromRemainder);
         var periods = last - first;
         if (periods.IsZero)
         {
-            sum.Add(Area(from, to, Extrapolation.None, exponent));
-            return sum.GetSum();
+            return RepeatedArea(from, to, fromRemainder, toRemainder, exponent);
         }
 
-        sum.Add(Area(from, _end, Extrapolation.None, exponent));
-        sum.Add(Area(_start, to, Extrapolation.None, exponent));
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        sum.Add(RepeatedArea(from, _end, fromRemainder, 0, exponent));
+        sum.Add(RepeatedArea(_start, to, 0, toRemainder, exponent));
         var whole = periods - 1;
         if (!whole.IsZero)
         {
@@ -92,14 +100,5 @@ public sealed partial class Interpolation
         }
 
         return sum.GetSum();
-
-        void AddStrip(double point, double width)
-        {
-            if (width != 0)
-            {
-                var interval = 0;
-                sum.Add(Math.ScaleB(width, exponent) * EvaluateCore(point, Extrapolation.None, ref interval));
-            }
-        }
     }
 }
