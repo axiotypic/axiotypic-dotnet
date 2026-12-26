@@ -10,6 +10,8 @@
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Using Include="Axiotypic.Testing" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
+    <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Learning/Axiotypic.Learning.csproj" />
   </ItemGroup>
 </Project>

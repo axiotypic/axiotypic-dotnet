@@ -1,4 +1,4 @@
-# Dense regression and Gaussian process benchmarks
+# Regression and Gaussian process benchmarks
 
 Unless a section says otherwise, these are single-worker measurements from 23 December 2026 on a shared
 virtual machine (four cores of an Intel Xeon at 2.1 GHz, Linux, .NET SDK 11.0.101 and .NET 11.0.1). Each case used
@@ -47,6 +47,41 @@ tries iterative refinement first to limit this cost.
 
 The fitted standardizer stores an optional reference for columns with subnormal spreads,
 which adds eight bytes on x64. Only those fits need the additional scaling arrays.
+
+## Sparse ridge
+
+[SparseRidgeBenchmarks](Axiotypic.Learning.Benchmarks/SparseRidgeBenchmarks.cs) fits the same 2,000 rows with
+`Regressors.Ridge` from a dense tensor and with `Regressors.SparseRidge` from a sparse matrix. The setup checks that the
+slopes agree to 10⁻⁶. Both use penalty 1, and the sparse fit uses its default tolerance.
+
+These figures are indicative only. They come from a shared virtual machine (four cores of an Intel Xeon at 2.3 GHz,
+Linux, .NET 11.0.1), with one launch, two warmup iterations and ten measurement iterations.
+
+| Features | Not zero | Dense mean (ms) | Sparse mean (ms) | Dense allocated (KiB) | Sparse allocated (KiB) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 1% | 5.9 | 0.25 | 1728 | 50 |
+| 50 | 10% | 8.6 | 0.48 | 1768 | 50 |
+| 50 | 100% | 11.8 | 2.1 | 1777 | 50 |
+| 500 | 1% | 602.9 | 1.3 | 23793 | 77 |
+| 500 | 10% | 580.6 | 4.5 | 27777 | 77 |
+| 500 | 100% | 1,161.3 | 72.1 | 28744 | 77 |
+
+The sparse fit was faster in every case, even with no zeros, but the two do different work. The dense fit does not stop
+at a tolerance. It also keeps exact sums, so that it can predict accurately when large terms cancel. The columns here
+are independent and on one scale, so the sparse fit needs few iterations. Its time grows with the number of iterations,
+which similar columns or a smaller penalty can raise many times over.
+
+WideSparseRidgeBenchmarks in the same file has the shape of a small collection of documents: 10,000 rows, 100,000 columns
+and 839,391 entries, with a few common columns and many rare ones. A dense tensor would need 8 GB.
+
+| Method | Penalty | Iterations | Mean (ms) | StdDev (ms) | Allocated (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fit | 0.1 | 206 | 894.0 | 13.3 | 7040560 |
+| Fit | 1 | 138 | 595.9 | 5.1 | 7040560 |
+| Fit | 10 | 58 | 270.3 | 3.4 | 7040560 |
+| PredictInto | 0.1 | | 1.3 | 0.2 | 0 |
+| PredictInto | 1 | | 1.3 | 0.1 | 0 |
+| PredictInto | 10 | | 0.9 | 0.02 | 0 |
 
 ## Exact Gaussian process
 
@@ -138,7 +173,7 @@ Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurem
 ## Reproduce
 
 Run from the repository root. Change the filter to `"*GaussianProcessBenchmarks*"` or
-`"*CovarianceKernelBenchmarks*"` for the GP cases.
+`"*CovarianceKernelBenchmarks*"` for the GP cases, or to `"*SparseRidgeBenchmarks*"` for both sparse ones.
 
 ```shell
 dotnet run -c Release --project learning/benchmarks/Axiotypic.Learning.Benchmarks -- --filter "*RegressionBenchmarks*" --iterationCount 10 --warmupCount 5 --launchCount 3 --iterationTime 200

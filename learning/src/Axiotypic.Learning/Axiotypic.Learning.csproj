@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Dense regression, fitted transforms and model evaluation on .NET tensors.</Description>
+    <Description>Dense and sparse regression, fitted transforms and model evaluation on .NET tensors.</Description>
     <!-- RegressionModelExtensions reads doubles from generic code without a copy. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

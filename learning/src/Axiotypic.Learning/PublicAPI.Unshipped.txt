@@ -1,1 +1,16 @@
 #nullable enable
+Axiotypic.Learning.SparseRidgeRegressionModel
+Axiotypic.Learning.SparseRidgeRegressionModel.ErrorBound.get -> double
+Axiotypic.Learning.SparseRidgeRegressionModel.FeatureCount.get -> int
+Axiotypic.Learning.SparseRidgeRegressionModel.Intercept.get -> double
+Axiotypic.Learning.SparseRidgeRegressionModel.Iterations.get -> int
+Axiotypic.Learning.SparseRidgeRegressionModel.Penalty.get -> double
+Axiotypic.Learning.SparseRidgeRegressionModel.Predict(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.SparseRidgeRegressionModel.PredictInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.SparseRidgeRegressionModel.Slopes.get -> System.ReadOnlySpan<double>
+Axiotypic.Learning.SparseRidgeRegressor
+Axiotypic.Learning.SparseRidgeRegressor.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.SparseRidgeRegressionModel!
+Axiotypic.Learning.SparseRidgeRegressor.MaxIterations.get -> int
+Axiotypic.Learning.SparseRidgeRegressor.Penalty.get -> double
+Axiotypic.Learning.SparseRidgeRegressor.Tolerance.get -> double
+static Axiotypic.Learning.Regressors.SparseRidge(double penalty, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.Learning.SparseRidgeRegressor!

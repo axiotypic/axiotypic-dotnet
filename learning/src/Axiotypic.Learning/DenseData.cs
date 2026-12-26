@@ -113,6 +113,12 @@ internal static class DenseData
     {
         var shape = TrainingShape(features.Lengths, targets.Length);
         CheckFeatures(features);
+        CheckTargets(targets);
+        return shape;
+    }
+
+    internal static void CheckTargets(ReadOnlySpan<double> targets)
+    {
         for (var i = 0; i < targets.Length; i++)
         {
             if (!double.IsFinite(targets[i]))
@@ -120,8 +126,6 @@ internal static class DenseData
                 throw new ArgumentException($"Target at row {i} must be finite.", nameof(targets));
             }
         }
-
-        return shape;
     }
 
     // Check logical elements only. Padding can contain arbitrary values or serve as the output.
