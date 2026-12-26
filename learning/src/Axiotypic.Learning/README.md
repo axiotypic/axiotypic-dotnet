@@ -127,7 +127,8 @@ document contains gets a slope of zero.
 **Tolerance.** `ErrorBound` says how far the fit can be from the exact ridge fit. Compare the two sets of predictions
 for the training rows. The root mean square of their differences is at most `ErrorBound` times the population standard
 deviation of the targets. The fit stops once the bound is at most `tolerance`, which is 10⁻⁸ unless you set it. The
-bound does not include the rounding error in its own calculation.
+bound does not include the rounding error in its own calculation. The slopes can be further from the exact ones than the
+predictions are. With a tiny penalty, very different slopes can give almost the same predictions.
 
 **When a fit fails.** If a fit does not reach the tolerance within `maxIterations`, 10,000 unless you set it, it throws
 `InvalidOperationException`. It does not return the unfinished model. The message gives the last bound. A small penalty,
