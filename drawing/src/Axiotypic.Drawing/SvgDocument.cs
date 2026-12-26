@@ -36,15 +36,8 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
             xml.WriteElementString("title", Svg, options.Title);
         }
 
-        // Many viewers show or read out only the description of the whole file, so it lists the texts too.
-        var texts = SvgPlan.TextsOf(picture).Select(ToXml).Distinct(StringComparer.Ordinal).ToArray();
-        var description = string.Join('\n', options.Description is null ? texts : texts.Prepend(options.Description));
-        if (description.Length > 0)
-        {
-            xml.WriteElementString("desc", Svg, description);
-        }
-
-        WriteDefinitions(hasText: texts.Length > 0);
+        WriteDescription(picture, options.Description);
+        WriteDefinitions();
         WriteMarks(picture);
         xml.WriteEndElement();
         xml.WriteWhitespace("\n");
@@ -55,7 +48,39 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         }
     }
 
-    private void WriteDefinitions(bool hasText)
+    private void WriteDescription(Picture picture, string? description)
+    {
+        if (description is null && !plan.HasText)
+        {
+            return;
+        }
+
+        // Some viewers only read the page description. Send the distinct labels to it one at a time.
+        xml.WriteStartElement("desc", Svg);
+        if (description is not null)
+        {
+            xml.WriteString(description);
+        }
+
+        if (plan.HasText)
+        {
+            var separate = description is not null;
+            foreach (var text in SvgPlan.TextsOf(picture).Select(ToXml).Distinct(StringComparer.Ordinal))
+            {
+                if (separate)
+                {
+                    xml.WriteString("\n");
+                }
+
+                xml.WriteString(text);
+                separate = true;
+            }
+        }
+
+        xml.WriteEndElement();
+    }
+
+    private void WriteDefinitions()
     {
         if (plan.Symbols.Count == 0 && plan.Clips.Count == 0 && plan.Shared.Count == 0)
         {
@@ -63,7 +88,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         }
 
         xml.WriteStartElement("defs", Svg);
-        if (hasText && plan.Shared.Count > 0)
+        if (plan.HasText && plan.Shared.Count > 0)
         {
             // Chromium offers the titles in here to a screen reader, as well as those of each copy on the page.
             xml.WriteAttributeString("aria-hidden", "true");
@@ -179,20 +204,26 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
     /// <remarks>Text can hold a control character or half of a surrogate pair when its outlines show a box there.</remarks>
     private static string ToXml(string text)
     {
-        var characters = text.ToCharArray();
-        for (var i = 0; i < characters.Length; i++)
+        char[]? characters = null;
+        for (var i = 0; i < text.Length; i++)
         {
-            if (i + 1 < characters.Length && XmlConvert.IsXmlSurrogatePair(characters[i + 1], characters[i]))
+            if (XmlConvert.IsXmlChar(text[i]))
+            {
+                continue;
+            }
+
+            if (i + 1 < text.Length && XmlConvert.IsXmlSurrogatePair(text[i + 1], text[i]))
             {
                 i++;
             }
-            else if (!XmlConvert.IsXmlChar(characters[i]))
+            else
             {
+                characters ??= text.ToCharArray();
                 characters[i] = '\uFFFD';
             }
         }
 
-        return new(characters);
+        return characters is null ? text : new(characters);
     }
 
     private void WriteMark(PictureCommand command, PointD origin, double scale)
@@ -278,7 +309,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
             foreach (var point in points[..count])
             {
-                var place = track.Next(point, command == PathCommand.Move);
+                var place = isStroked ? track.Next(point, command == PathCommand.Move) : point;
                 Append(letter);
                 Append(place.X - origin.X, decimals);
                 Append(' ');
