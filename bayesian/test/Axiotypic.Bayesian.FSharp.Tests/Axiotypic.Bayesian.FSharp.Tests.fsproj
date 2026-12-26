@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="BayesTests.fs" />
+    <Compile Include="ModelScopeTests.fs" />
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="CurveTests.fs" />
     <Compile Include="GlobeTests.fs" />

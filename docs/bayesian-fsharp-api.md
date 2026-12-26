@@ -44,6 +44,40 @@ let simple = readings [| 0.1; -0.2; 0.4 |] |> build
 `do!` registers the likelihood. Here all three readings share one mean and one standard deviation.
 The graph owns the positive transform and its Jacobian. No random numbers are consumed during construction.
 
+### Predict from a reusable component
+
+Give each station a local mean and one future reading. The custom factor supplies a standard normal prior up to a
+constant. In ordinary use prefer `parameter "mu" (Normal(0., 1.))`. A free parameter or custom log factor prevents prior
+sampling for the whole model.
+
+```fsharp
+let station =
+    bayes {
+        let! mu = freeParameter "mu"
+        do! addLogDensity (-0.5 * mu * mu)
+        let sd = Expr.FromDouble 1.
+        let reading = Normal(mu, sd)
+        do! observeValues "y" reading [| 1. |]
+        do! outcomeValues "next" reading 1
+    }
+
+let sensors =
+    build (
+        bayes {
+            do! scope "left" station
+            do! scope "right" station
+        }
+    )
+
+let fit = sensors.Sample(NutsOptions(11UL))
+let means = sensors.PredictExpected(fit)
+let simulatedReadings = sensors.Simulate(fit, 12UL)
+```
+
+The two scopes declare `left.next` and `right.next` without adding observations. Each conditional mean uses the
+corresponding station's `mu`. Simulated readings include observation noise. Compare the [C#
+version](bayesian-csharp-api.md#predict-from-a-reusable-component).
+
 ## Bind the school data
 
 Each row records a count of successes in ten trials. The predictor `age10` is age in years minus ten.
@@ -232,14 +266,17 @@ which differentiates the joint transformation.
 Open the namespace `Axiotypic.Bayesian.FSharp` so a single `open` brings the functions into scope.
 See the signatures for [model declarations](../bayesian/src/Axiotypic.Bayesian.FSharp/Bayes.fsi) and
 [curves](../bayesian/src/Axiotypic.Bayesian.FSharp/Curves.fsi). Generic group keys follow the constraints of
-`IReadOnlySeries<'Key>`. `Step<'T>` and `BayesBuilder` live in the companion. The remaining domain types are
-public .NET types shared with C#.
+`IReadOnlySeries<'Key>`. `Step<'T>`, `BayesBuilder` and `OutcomeOptions` live in the companion. Other domain types
+come from the public .NET API shared with C#.
 
 ```text
 bayes                     : BayesBuilder
 build                     : Step<unit> -> Model
 scope                     : string -> Step<'T> -> Step<'T>
 
+freeParameter             : string -> Step<Expr>
+freeParameterOn           : string -> Dimension -> Step<Expr>
+addLogDensity             : Expr -> Step<unit>
 parameter                 : string -> RealDistribution -> Step<Expr>
 parameterOn               : string -> Dimension -> RealDistribution -> Step<Expr>
 parameterBy               : string -> GroupIndex -> RealDistribution -> Step<Expr>
@@ -248,6 +285,13 @@ observeValues             : string -> RealDistribution -> float array -> Step<un
 observeNumeric            : string -> RealDistribution -> 'T array -> Step<unit>
 observeSuccesses          : string -> SuccessDistribution -> BinomialResponse -> Step<unit>
 observeCounts             : string -> CountDistribution -> PoissonResponse -> Step<unit>
+outcomeValues             : string -> RealDistribution -> int -> Step<unit>
+outcomeSuccesses          : string -> SuccessDistribution -> int array -> Step<unit>
+outcomeCounts             : string -> CountDistribution -> int -> Step<unit>
+outcome                   : string -> RegressionSpec -> DesignMatrix -> CoefficientExpr -> OutcomeOptions -> Step<unit>
+
+gaussianProcess           : string -> float array -> Expr -> Expr -> Step<GaussianProcess>
+observeGaussianProcess    : string -> float array -> float array -> Expr -> Expr -> Expr -> Step<unit>
 approximateGaussianProcess: string -> float array -> HilbertSpaceBasis -> Expr -> Expr -> Step<ApproximateGaussianProcess>
 
 coefficients              : string -> DesignSchema -> RealDistribution -> Step<CoefficientExpr>
@@ -308,6 +352,19 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   inapplicable scale. An additional predictor can have one common value or one value per observation.
 - `designColumn` and `byRow` are ordinary graph expressions. They declare no variables. Components such as `varying` and
   `schoolEffects` are your own code.
+
+Use `outcomeValues` or `outcomeCounts` with the number of prediction rows. For successes, pass a trial count per row to
+`outcomeSuccesses`. It copies the array when you create the step.
+
+For regression rows call `outcome "next" spec rows beta options`. Start with `OutcomeOptions.Default`. For two binomial
+rows write `let options = { OutcomeOptions.Default with Trials = [| 5; 10 |] }`. For a Gaussian response set
+`StandardDeviation = Some sd`. Supply `Offset`, `AdditionalPredictor` and `Varying` as needed for the new rows. The step
+copies the trials and group effects arrays when you create it.
+
+`gaussianProcess` declares an exact latent curve. `observeGaussianProcess` integrates out a curve with zero mean and
+adds its joint likelihood. Both copy their data and use the squared exponential kernel with no jitter. Use
+`gaussianProcessWith` or `observeGaussianProcessWith` for another kernel or jitter. The latter also takes an optional
+mean. The noise argument is a variance.
 
 ### Construction and naming
 
