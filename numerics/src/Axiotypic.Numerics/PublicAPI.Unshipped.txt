@@ -1,4 +1,5 @@
 #nullable enable
+Axiotypic.Numerics.CholeskyFactorization.EstimateReciprocalConditionNumber() -> double
 Axiotypic.Numerics.ColumnStatistics
 Axiotypic.Numerics.ContingencyTableStatistics
 Axiotypic.Numerics.CorrelationCholesky
@@ -30,6 +31,7 @@ Axiotypic.Numerics.LogNormalDistribution
 Axiotypic.Numerics.LogNormalDistribution.LogMean.get -> double
 Axiotypic.Numerics.LogNormalDistribution.LogNormalDistribution(double logMean, double logStandardDeviation) -> void
 Axiotypic.Numerics.LogNormalDistribution.LogStandardDeviation.get -> double
+Axiotypic.Numerics.LuFactorization.EstimateReciprocalConditionNumber() -> double
 Axiotypic.Numerics.NumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
 Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.TensorSpan<T>
 Axiotypic.Numerics.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomStreamOperation

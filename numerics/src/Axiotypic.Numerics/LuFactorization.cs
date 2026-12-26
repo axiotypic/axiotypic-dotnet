@@ -20,6 +20,7 @@ public sealed class LuFactorization
 
     private readonly double[] _packed;
     private readonly int[] _permutation;
+    private readonly Scaled _norm;
 
     private LuFactorization(double[] packed, int rows, int columns)
     {
@@ -27,6 +28,11 @@ public sealed class LuFactorization
         ColumnCount = columns;
         _packed = packed;
         _permutation = DenseMatrix.IdentityPermutation(rows);
+        if (rows == columns)
+        {
+            // The factors replace the matrix.
+            _norm = ConditionEstimate.Norm(packed, columns);
+        }
 
         // Without blocks, each column updates every row after it at once.
         var count = Math.Min(rows, columns);
@@ -137,6 +143,10 @@ public sealed class LuFactorization
     public int ColumnCount { get; }
 
     /// <summary>True if an exact zero was found on the diagonal of U.</summary>
+    /// <remarks>
+    /// Rounding usually turns the zero pivot of a singular matrix into a small number, so false does not show that a
+    /// solution is accurate. Use <see cref="EstimateReciprocalConditionNumber"/> to find out.
+    /// </remarks>
     public bool HasZeroPivot { get; }
 
     /// <summary>Original zero-based index of each factored row.</summary>
@@ -179,6 +189,34 @@ public sealed class LuFactorization
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Estimates how close a square matrix is to a singular one, as 1 / (‖A‖₁ ‖A⁻¹‖₁). The result is between 0 and 1.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The 1-norm ‖A‖₁ is the largest sum of the absolute values in a column. A small change in the matrix or in the
+    /// right-hand side, relative to its size, can change the solution by up to about that proportion divided by the
+    /// result. At 2⁻⁵² (2.2e-16) or less, rounding alone can change every digit of a solution. The result is zero if a
+    /// pivot is zero, or if the condition number exceeds the range of double precision.
+    /// </para>
+    /// <para>
+    /// The estimate is not below the true value, except by rounding, and is seldom more than three times as large. It
+    /// depends on the units of the rows and columns, so a system with very different units can have a small value and an
+    /// accurate solution. <see cref="Solve(ReadOnlySpan{double})"/> therefore does not check it.
+    /// </para>
+    /// <para>The method takes about as long as a few solves with one right-hand side, and does not keep the result.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The matrix is rectangular.</exception>
+    public double EstimateReciprocalConditionNumber()
+    {
+        if (RowCount != ColumnCount)
+        {
+            throw new InvalidOperationException("A condition number requires a square matrix.");
+        }
+
+        return HasZeroPivot ? 0 : ConditionEstimate.GetReciprocal(_packed, RowCount, _norm, isSymmetric: false);
     }
 
     /// <summary>Solves a nonsingular square system with one right-hand side.</summary>
