@@ -670,7 +670,8 @@ if (!result.Converged)
 }
 ```
 
-Check `EstimatedAbsoluteError` alongside `Value`. Narrow peaks can escape sampling.
+Check `EstimatedAbsoluteError` alongside `Value`. Narrow peaks can escape sampling. If you know where a peak, a jump or
+a singularity lies, give its position in `IntegrationOptions.Breakpoints`.
 See [integration methods, error estimates and examples](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Integration.md).
 
 ## Random numbers and sampling
