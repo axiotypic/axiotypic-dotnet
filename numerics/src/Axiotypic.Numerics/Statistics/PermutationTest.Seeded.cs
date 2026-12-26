@@ -89,6 +89,7 @@ public static partial class PermutationTest
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: false);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return TwoSample(first.Values, second.Values, statistic, iterations, seed,
@@ -183,6 +184,7 @@ public static partial class PermutationTest
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return Paired(first.Values, second.Values, statistic, iterations, seed,
@@ -278,6 +280,7 @@ public static partial class PermutationTest
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return Pairings(first.Values, second.Values, statistic, iterations, seed,

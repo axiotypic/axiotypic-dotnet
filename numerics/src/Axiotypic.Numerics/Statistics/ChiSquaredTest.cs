@@ -131,14 +131,7 @@ public static partial class ChiSquaredTest
         int estimatedParameters = 0)
         where T : struct, INumber<T>
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(estimatedParameters);
-
-        if (observed.Length != expected.Length)
-        {
-            NumericsArgumentException.Throw("Observed and expected counts must be the same length.");
-        }
-
-        ValidateCategories(observed.Length, 1 + (long)estimatedParameters);
+        ValidateCounts(observed.Length, expected.Length, estimatedParameters);
 
         var statistic = 0.0;
         var smallest = double.PositiveInfinity;
@@ -212,6 +205,7 @@ public static partial class ChiSquaredTest
         int estimatedParameters = 0)
         where T : struct, INumber<T>
     {
+        ValidateCounts(TensorViews.VectorLength(observed), TensorViews.VectorLength(expected), estimatedParameters);
         using var counts = new TensorSample<T>(observed);
         using var expectations = new TensorSample<double>(expected);
         return GoodnessOfFit(counts.Values, expectations.Values, estimatedParameters);
@@ -357,6 +351,18 @@ public static partial class ChiSquaredTest
             PValue = new ChiSquaredDistribution(degreesOfFreedom).UpperProbability(statistic),
             SmallestExpectedCount = smallest,
         };
+    }
+
+    private static void ValidateCounts(int observedLength, int expectedLength, int estimatedParameters)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(estimatedParameters);
+
+        if (observedLength != expectedLength)
+        {
+            NumericsArgumentException.Throw("Observed and expected counts must be the same length.");
+        }
+
+        ValidateCategories(observedLength, 1 + (long)estimatedParameters);
     }
 
     private static void ValidateCategories(int categories, long used)

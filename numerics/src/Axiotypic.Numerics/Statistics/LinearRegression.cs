@@ -47,10 +47,7 @@ public static class LinearRegression
         where TY : struct, INumberBase<TY>
     {
         StudentTInference.Validate(alternative);
-        if (x.Length != y.Length || x.Length < 2)
-        {
-            NumericsArgumentException.Throw("A fit needs two samples of equal length with at least two pairs.");
-        }
+        ValidatePairs(x.Length, y.Length);
 
         var centerX = new SampleCenter<TX, double>(x, aboutZero: !includeIntercept);
         var centerY = new SampleCenter<TY, double>(y, aboutZero: !includeIntercept);
@@ -194,6 +191,7 @@ public static class LinearRegression
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
+        ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
         return Fit(first.Values, second.Values, alternative, includeIntercept);
@@ -217,6 +215,14 @@ public static class LinearRegression
         where T : struct, INumberBase<T>
     {
         return center.Exponent > 0 && (double.IsSubnormal(scaled) || (scaled == 0.0 && value != center.Origin));
+    }
+
+    private static void ValidatePairs(int xLength, int yLength)
+    {
+        if (xLength != yLength || xLength < 2)
+        {
+            NumericsArgumentException.Throw("A fit needs two samples of equal length with at least two pairs.");
+        }
     }
 
     // An origin too large for a double gives NaN, so that whatever depends on it is NaN too.
