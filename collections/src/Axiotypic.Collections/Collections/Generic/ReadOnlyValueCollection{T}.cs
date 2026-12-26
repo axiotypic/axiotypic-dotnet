@@ -340,7 +340,17 @@ public class ReadOnlyValueCollection<T>
         /// <inheritdoc/>
         public T Current => _inner.Current;
 
-        object? IEnumerator.Current => _inner.Current;
+        object? IEnumerator.Current
+        {
+            get
+            {
+                // Only the non-generic getter checks the position. Call it without boxing the enumerator.
+                return GetCurrent(ref _inner);
+
+                static object? GetCurrent<TEnumerator>(ref TEnumerator enumerator) where TEnumerator : struct, IEnumerator
+                    => enumerator.Current;
+            }
+        }
 
         /// <inheritdoc/>
         public void Dispose()

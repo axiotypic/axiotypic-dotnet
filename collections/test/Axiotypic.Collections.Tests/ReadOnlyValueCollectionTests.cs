@@ -10,6 +10,19 @@ namespace Axiotypic.Collections.Generic;
 public class ReadOnlyValueCollectionTests
 {
     [Fact]
+    public void NonGenericCurrent_ThrowsUnlessPositionedOnAnItem()
+    {
+        ReadOnlyValueCollection<int> collection = [0];
+        var enumerator = ((IEnumerable)collection).GetEnumerator();
+
+        _ = Assert.Throws<InvalidOperationException>(() => enumerator.Current);
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(0, enumerator.Current);
+        Assert.False(enumerator.MoveNext());
+        _ = Assert.Throws<InvalidOperationException>(() => enumerator.Current);
+    }
+
+    [Fact]
     public void CreateRange_IsolatesChangesThroughSerializationInterfaces()
     {
         ICollection<int> source = new ReadOnlyValueCollection<int>([1]);
