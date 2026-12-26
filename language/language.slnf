@@ -9,7 +9,9 @@
       "values/src/Axiotypic.Values/Axiotypic.Values.csproj",
       "globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj",
       "language/src/Axiotypic.Language.Annotations/Axiotypic.Language.Annotations.csproj",
-      "language/test/Axiotypic.Language.Annotations.Tests/Axiotypic.Language.Annotations.Tests.csproj"
+      "language/src/Axiotypic.Language.Annotations.EntityFrameworkCore/Axiotypic.Language.Annotations.EntityFrameworkCore.csproj",
+      "language/test/Axiotypic.Language.Annotations.Tests/Axiotypic.Language.Annotations.Tests.csproj",
+      "language/test/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests.csproj"
     ]
   }
 }
