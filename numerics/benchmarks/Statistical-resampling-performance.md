@@ -2,23 +2,19 @@
 
 ## Randomized calls
 
-Each call uses 999 bootstrap replicates or randomized assignments. Observations
-is the size of each sample. PCG64-DXSM seeded with 438 generates the same input
-for both engines. A separate generator seeded with 729 supplies the resampling
+Each call uses 999 bootstrap replicates or randomized assignments. Observations is the size of each sample. PCG64-DXSM
+seeded with 438 generates the same input for both engines. A separate generator seeded with 729 supplies the resampling
 stream, continuing across invocations. The timings exclude generator setup.
 
 - `BootstrapMeans` uses the specialized mean implementation. `BootstrapReplicates`
   passes the mean as a callback. Both return an array of 999 doubles.
-- The three interval methods estimate a two-sided 95% interval for the mean.
-  BCa also computes a delete-one jackknife. The interval methods sort the
-  pooled replicate buffer in place.
-- `Independent` and `Paired` compare means. `Pairings` measures Pearson
-  correlation with the first sample fixed. Its timing includes the extra
-  work of computing the correlation for each assignment.
+- The three interval methods estimate a two-sided 95% interval for the mean. BCa also computes a delete-one jackknife.
+  The interval methods sort the pooled replicate buffer in place.
+- `Independent` and `Paired` compare means. `Pairings` measures Pearson correlation with the first sample fixed. Its
+  timing includes the extra work of computing the correlation for each assignment.
 
-For 256 observations, the PCG64-DXSM percentile and BCa intervals took 375 and
-372 µs per call. With Philox they took 631 and 616 µs. Returning an array of
-replicates used 8,016 bytes. The interval methods reported at most one managed
+For 256 observations, the PCG64-DXSM percentile and BCa intervals took 375 and 372 µs per call. With Philox they took
+631 and 616 µs. Returning an array of replicates used 8,016 bytes. The interval methods reported at most one managed
 byte per call on average, and all permutation tests reported zero after warmup.
 
 | Method | Observations | Generator | Mean | StdDev | Allocated |
@@ -58,10 +54,9 @@ byte per call on average, and all permutation tests reported zero after warmup.
 
 ## Exhaustive permutations and jackknife
 
-These cases use no random draws during measurement. Each permutation test
-enumerates every assignment of the observations. The jackknife computes
-the bias and standard error of the mean. The counts below exclude the
-initial evaluation on the original data.
+These cases use no random draws during measurement. Each permutation test enumerates every assignment of the
+observations. The jackknife computes the bias and standard error of the mean. The counts below exclude the initial
+evaluation on the original data.
 
 | Method | Observations per sample | Assignments or omissions | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -89,15 +84,13 @@ for any number of workers. The times are in microseconds.
 | Independent | 256 | 8,247 | 8,799 | 1,891 | 656 |
 | Pairings | 256 | 6,168 | 6,999 | 1,597 | 578 |
 
-With no limit, the 16 cores took between a twelfth and a half of the generator's
-time. The gain is smallest for `Means` of 32 observations, where one worker takes
-1.7 times as long as the generator, because each replicate sets up its own stream.
-The stream also costs about 140 bytes a replicate, or 270 to 350 KB a call here. The
-generator allocates only the array that `Means` returns.
+With no limit, the 16 cores took between a twelfth and a half of the generator's time. The gain is smallest for `Means`
+of 32 observations, where one worker takes 1.7 times as long as the generator, because each replicate sets up its
+own stream. The stream also costs about 140 bytes a replicate, or 270 to 350 KB a call here. The generator allocates
+only the array that `Means` returns.
 
-These measurements used an Apple M3 Max with 16 cores on macOS 27.3 with .NET 11.0.1
-Arm64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. They have not been repeated
-on x64.
+These measurements used an Apple M3 Max with 16 cores on macOS 27.3 with .NET 11.0.1 Arm64, SDK 11.0.101 and
+BenchmarkDotNet 0.16.0-preview.2. They have not been repeated on x64.
 
 ```shell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --filter "*SeededResampling*" --job Short --warmupCount 3 --iterationCount 5 --iterationTime 100 --unrollFactor 1
@@ -105,14 +98,12 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
 
 ## Reproduce
 
-The [benchmark source](Axiotypic.Numerics.Benchmarks/StatisticalResamplingBenchmarks.cs)
-runs in Release mode. Mean and standard deviation are per call. Allocation
-is managed memory per call after warmup. Except for several workers, the measurements used an Intel
-Core Ultra 9 285H on Windows 11 with .NET 11.0.1 x64, SDK 11.0.101 and
-BenchmarkDotNet 0.16.0-preview.2. Each case ran in its own process on two
-performance cores, which `--affinity 12288` selects on that processor. Leave
-that option out on another. This short run is a local baseline. Machine load
-and runtime changes can affect the timings.
+The [benchmark source](Axiotypic.Numerics.Benchmarks/StatisticalResamplingBenchmarks.cs) runs in Release mode.
+Mean and standard deviation are per call. Allocation is managed memory per call after warmup. Except for several
+workers, the measurements used an Intel Core Ultra 9 285H on Windows 11 with .NET 11.0.1 x64, SDK 11.0.101 and
+BenchmarkDotNet 0.16.0-preview.2. Each case ran in its own process on two performance cores, which `--affinity 12288`
+selects on that processor. Leave that option out on another. This short run is a local baseline. Machine load and
+runtime changes can affect the timings.
 
 From the repository root, run the following command.
 

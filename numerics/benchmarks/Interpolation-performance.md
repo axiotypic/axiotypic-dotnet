@@ -1,44 +1,36 @@
 # Interpolation and smoothing benchmarks
 
-Length is the number of irregularly spaced sample knots and the number of queries.
-The input uses PCG64-DXSM with seed 946. Spline fits use not-a-knot boundaries.
-Evaluation reuses a fitted curve and an output buffer. Queries are ordered except
-in the random spline case.
+Length is the number of irregularly spaced sample knots and the number of queries. The input uses PCG64-DXSM with
+seed 946. Spline fits use not-a-knot boundaries. Evaluation reuses a fitted curve and an output buffer. Queries are
+ordered except in the random spline case.
 
-The smoothing benchmarks use a separate, evenly spaced sinusoid with a higher
-frequency component. The simple average uses 31 samples per complete window
-and the exponential average uses a weight of 0.125. Savitzky–Golay uses a
-31-sample cubic fit.
+The smoothing benchmarks use a separate, evenly spaced sinusoid with a higher frequency component. The simple
+average uses 31 samples per complete window and the exponential average uses a weight of 0.125. Savitzky–Golay
+uses a 31-sample cubic fit.
 
-- `CreateSavitzkyGolay` measures construction alone. Its window and degree stay
-  the same for both signal lengths.
+- `CreateSavitzkyGolay` measures construction alone. Its window and degree stay the same for both signal lengths.
 - `FitAndSmooth` constructs the filter and returns a new output array.
 - `Smooth` and `Differentiate` reuse a filter and a destination buffer. Both
   interpolate the ends. The first derivative uses a sample interval of 0.125.
 - `SmoothMirror` reflects the signal across both ends.
 
-`EvaluateLinearZeros` reads straight segments between 1 and −1 at their midpoints, where every
-result is exactly zero. `DifferentiateSpline` takes slopes at the ordered queries.
-`IntegrateSpline` returns one area over all the knots.
+`EvaluateLinearZeros` reads straight segments between 1 and −1 at their midpoints, where every result is exactly zero.
+`DifferentiateSpline` takes slopes at the ordered queries. `IntegrateSpline` returns one area over all the knots.
 
 ## Measurements
 
-Fitting the cubic spline to 4,096 knots took 48.4 µs. Evaluating 4,096 ordered
-queries took 15.3 µs, compared with 248.5 µs for random queries. Ordered queries
-can reuse the previous interval or advance to the next one. Scattered queries
-usually require a binary search. [A later change](#search-and-exact-zeros) made that search
-faster, so the random times in the table are older than the current code.
+Fitting the cubic spline to 4,096 knots took 48.4 µs. Evaluating 4,096 ordered queries took 15.3 µs, compared with
+248.5 µs for random queries. Ordered queries can reuse the previous interval or advance to the next one. Scattered
+queries usually require a binary search. [A later change](#search-and-exact-zeros) made that search faster, so the
+random times in the table are older than the current code.
 
-On 4,096 samples the one-shot Savitzky–Golay smoother took 14.6 µs and allocated
-35,408 bytes. Reusing the filter and output buffer took 12.8 µs for smoothing
-and 15.0 µs for the first derivative. Away from the ends, the filter computes
-several outputs at once with SIMD. Batch interpolation, both moving
-averages and the reused filters reported zero managed allocation after warmup
-on these signals.
+On 4,096 samples the one-shot Savitzky–Golay smoother took 14.6 µs and allocated 35,408 bytes. Reusing the filter and
+output buffer took 12.8 µs for smoothing and 15.0 µs for the first derivative. Away from the ends, the filter computes
+several outputs at once with SIMD. Batch interpolation, both moving averages and the reused filters reported zero
+managed allocation after warmup on these signals.
 
-The times of `SmoothMirror` are older than the current code, which filters the
-padded ends with SIMD. On a shared x64 Linux machine, a mirrored signal of 1,000
-samples with a 101-sample window took 18 µs instead of 46 µs.
+The times of `SmoothMirror` are older than the current code, which filters the padded ends with SIMD. On a shared x64
+Linux machine, a mirrored signal of 1,000 samples with a 101-sample window took 18 µs instead of 46 µs.
 
 | Method | Length | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
@@ -73,9 +65,9 @@ samples with a 101-sample window took 18 µs instead of 46 µs.
 
 ### Search and exact zeros
 
-The search for an interval no longer branches on each comparison. A processor guesses the
-outcome of a branch in advance, and for scattered queries it often guesses wrong. A straight
-line that is exactly zero at the query no longer takes a slow, exact route.
+The search for an interval no longer branches on each comparison. A processor guesses the outcome of a branch in
+advance, and for scattered queries it often guesses wrong. A straight line that is exactly zero at the query no longer
+takes a slow, exact route.
 
 Two runs of each version on a shared x64 Linux machine gave these means in microseconds.
 
@@ -98,9 +90,9 @@ Two runs of each version on a shared x64 Linux machine gave these means in micro
 
 `EvaluateLinearZeros` allocated about 2,030 bytes per query before, and allocates nothing now.
 
-Random queries became slower at length 128. That case repeats the same 128 queries, so the
-processor learns the outcome of each branch. With 131,072 different queries the new search was
-faster for every curve measured. These are median times per query in nanoseconds.
+Random queries became slower at length 128. That case repeats the same 128 queries, so the processor learns the outcome
+of each branch. With 131,072 different queries the new search was faster for every curve measured. These are median
+times per query in nanoseconds.
 
 | Knots | 128 queries, repeated: before | After | 131,072 queries: before | After |
 | ---: | ---: | ---: | ---: | ---: |
@@ -111,12 +103,11 @@ faster for every curve measured. These are median times per query in nanoseconds
 
 ## Reproduce
 
-The [benchmark source](Axiotypic.Numerics.Benchmarks/InterpolationBenchmarks.cs) runs in Release mode.
-Mean and standard deviation are per call. Allocation is managed memory per call after warmup.
-Except where the text names another machine, the measurements used an Intel Core Ultra 9 285H on
-Windows 11 with .NET 11.0.1 x64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. Each case ran in
-its own process on two performance cores, which `--affinity 12288` selects on that processor. Leave
-that option out on another. This short run is a local baseline. Machine load and runtime changes can
+The [benchmark source](Axiotypic.Numerics.Benchmarks/InterpolationBenchmarks.cs) runs in Release mode. Mean and standard
+deviation are per call. Allocation is managed memory per call after warmup. Except where the text names another machine,
+the measurements used an Intel Core Ultra 9 285H on Windows 11 with .NET 11.0.1 x64, SDK 11.0.101 and BenchmarkDotNet
+0.16.0-preview.2. Each case ran in its own process on two performance cores, which `--affinity 12288` selects on that
+processor. Leave that option out on another. This short run is a local baseline. Machine load and runtime changes can
 affect the timings.
 
 From the repository root, run the following command.

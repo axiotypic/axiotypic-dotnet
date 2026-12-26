@@ -10,12 +10,11 @@ Use longer runs on the target hardware before deciding when to parallelize.
 
 ## Standardized ridge
 
-[RegressionBenchmarks](Axiotypic.Learning.Benchmarks/RegressionBenchmarks.cs) generates eight
-contiguous double-precision features per row using Philox seed 42. FitRidge uses the raw features.
-FitPipeline learns the column means and population scales, transforms the matrix and fits ridge.
-Both use penalty 3. Prediction reuses the fitted pipeline and scores the full input batch.
-The scaler uses compensated summation for the means. Ridge scores the intercept and features together
-with a tensor dot product and a single scratch row reused across the batch.
+[RegressionBenchmarks](Axiotypic.Learning.Benchmarks/RegressionBenchmarks.cs) generates eight contiguous
+double-precision features per row using Philox seed 42. FitRidge uses the raw features. FitPipeline learns the column
+means and population scales, transforms the matrix and fits ridge. Both use penalty 3. Prediction reuses the fitted
+pipeline and scores the full input batch. The scaler uses compensated summation for the means. Ridge scores the
+intercept and features together with a tensor dot product and a single scratch row reused across the batch.
 
 | Method | Training rows | Mean (µs) | Median (µs) | StdDev (µs) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -30,20 +29,16 @@ with a tensor dot product and a single scratch row reused across the batch.
 | Predict | 1024 | 77.8 | 79.0 | 12.5 | 8216 |
 | PredictInto | 1024 | 79.2 | 74.5 | 19.9 | 0 |
 
-At 1,024 rows, `PredictInto` took about 75 µs and allocated no managed memory
-after warmup. All eight columns here vary and are distinct, and the intercept is
-unpenalized. The fit writes the observation and penalty rows into the scaled
-QR design. It checks the provisional coefficients and fitted training rows for
-cancellation.
+At 1,024 rows, `PredictInto` took about 75 µs and allocated no managed memory after warmup. All eight columns here vary
+and are distinct, and the intercept is unpenalized. The fit writes the observation and penalty rows into the scaled QR
+design. It checks the provisional coefficients and fitted training rows for cancellation.
 
-For `n` rows and `p` varying groups, the fit splits the representative columns and
-the targets into significands and exponents. They occupy rented buffers of 10 bytes
-per value. Computing exact products adds O(np²) work. If `FitOptions.MaxDegreeOfParallelism` is above 1, the workers
-share these products once `n × p²` reaches 131,072. The rest of the fit, including QR, runs on one thread.
-A model with unrefined slopes retains O(p²) sums and products for predictions
-that need higher precision. It caches the refined coefficients and releases
-the products once every block is solved exactly. This benchmark does not
-exercise the first retry or the exact fallback for a wide block.
+For `n` rows and `p` varying groups, the fit splits the representative columns and the targets into significands
+and exponents. They occupy rented buffers of 10 bytes per value. Computing exact products adds O(np²) work. If
+`FitOptions.MaxDegreeOfParallelism` is above 1, the workers share these products once `n × p²` reaches 131,072. The
+rest of the fit, including QR, runs on one thread. A model with unrefined slopes retains O(p²) sums and products for
+predictions that need higher precision. It caches the refined coefficients and releases the products once every block is
+solved exactly. This benchmark does not exercise the first retry or the exact fallback for a wide block.
 
 For a block of `k` connected effects, including any large ones, the fit can form
 O(k²) exact entries and perform O(k³) elimination steps. The size of the integers
@@ -55,11 +50,10 @@ which adds eight bytes on x64. Only those fits need the additional scaling array
 
 ## Exact Gaussian process
 
-[GaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/GaussianProcessBenchmarks.cs) fits a
-sine curve on a one-dimensional grid with squared exponential variance 1, length scale 0.2 and
-noise variance 0.01. Fitting uses scaled diagonal pivoting. Prediction reuses the training
-factor and evaluates 64 queries. PredictInto computes only the mean. PredictLatent
-also solves for the marginal variances.
+[GaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/GaussianProcessBenchmarks.cs) fits a sine curve on a
+one-dimensional grid with squared exponential variance 1, length scale 0.2 and noise variance 0.01. Fitting uses scaled
+diagonal pivoting. Prediction reuses the training factor and evaluates 64 queries. PredictInto computes only the mean.
+PredictLatent also solves for the marginal variances.
 
 | Method | Training rows | Mean (µs) | Median (µs) | StdDev (µs) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -70,37 +64,31 @@ also solves for the marginal variances.
 | PredictInto | 256 | 227.9 | 225.9 | 47.0 | 0 |
 | PredictLatent | 256 | 1,235.0 | 1,154.0 | 402.0 | 1112 |
 
-In both experiments, warmed-up `PredictInto` reused a caller-supplied output buffer and rented
-scratch storage. These measurements exclude the first rental. Extreme scales and severe
-cancellation can require temporary integer storage. With noise variance 0.01 the squared
-exponential benchmark does not exercise the additional solves used to refine a nearly canceled
-mean or posterior covariance, including cases where a projection underflows during the triangular
-solve. [Smaller noise](#little-noise) requires them for the variance at every query. For a small mean, an extra
-triangular solve can distinguish a distant query from a prediction that needs higher precision.
-The GP fit retains the ordered responses for those mean retries,
-adding one double per training row. It holds two dense square matrices and one permutation
-of the row indices during factorization. In these cases the noise variance establishes
-the required lower bound on correlation eigenvalues. Fits with little or no noise can
-require additional checks of the correlation matrix using the same storage. For small
-pivots or eigenvalues, the higher precision likelihood calculation also uses three
-temporary doubles per training row.
-`GaussianProcessRegressors.EstimateExactFitBytes` includes space for optional weight exponents
-and excludes object headers and arithmetic temporaries. It also excludes the training
-covariances that a model keeps after a refined prediction.
+In both experiments, warmed-up `PredictInto` reused a caller-supplied output buffer and rented scratch storage. These
+measurements exclude the first rental. Extreme scales and severe cancellation can require temporary integer storage.
+With noise variance 0.01 the squared exponential benchmark does not exercise the additional solves used to refine a
+nearly canceled mean or posterior covariance, including cases where a projection underflows during the triangular solve.
+[Smaller noise](#little-noise) requires them for the variance at every query. For a small mean, an extra triangular
+solve can distinguish a distant query from a prediction that needs higher precision. The GP fit retains the ordered
+responses for those mean retries, adding one double per training row. It holds two dense square matrices and one
+permutation of the row indices during factorization. In these cases the noise variance establishes the required lower
+bound on correlation eigenvalues. Fits with little or no noise can require additional checks of the correlation matrix
+using the same storage. For small pivots or eigenvalues, the higher precision likelihood calculation also uses three
+temporary doubles per training row. `GaussianProcessRegressors.EstimateExactFitBytes` includes space for optional
+weight exponents and excludes object headers and arithmetic temporaries. It also excludes the training covariances that
+a model keeps after a refined prediction.
 
 ### Little noise
 
-[RefinedGaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/RefinedGaussianProcessBenchmarks.cs)
-fits the same curve with noise variance 10⁻⁶ and predicts at 10 points. The training covariance
-is then close to singular, so the model refines every variance at high precision. These means are
-not close to zero, so they need no refinement and `PredictInto` costs the same as with more noise.
-Every mean needs it once the noise variance is below about 1.5 × 10⁻⁸ of the kernel variance. The
-first prediction evaluates each pair of training rows to more than 1,000 bits. The model keeps
-the results, so later predictions take less time. FitAndPredictLatent includes the fit.
+[RefinedGaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/RefinedGaussianProcessBenchmarks.cs) fits the same
+curve with noise variance 10⁻⁶ and predicts at 10 points. The training covariance is then close to singular, so the
+model refines every variance at high precision. These means are not close to zero, so they need no refinement and
+`PredictInto` costs the same as with more noise. Every mean needs it once the noise variance is below about 1.5 × 10⁻⁸
+of the kernel variance. The first prediction evaluates each pair of training rows to more than 1,000 bits. The model
+keeps the results, so later predictions take less time. FitAndPredictLatent includes the fit.
 
-These figures are indicative only. They come from a shared machine (Intel Core i9-14900K, .NET
-11.0.1) while other processes were active, with one launch, one warmup iteration and three
-measurement iterations.
+These figures are indicative only. They come from a shared machine (Intel Core i9-14900K, .NET 11.0.1) while other
+processes were active, with one launch, one warmup iteration and three measurement iterations.
 
 | Method | Training rows | Mean (ms) | StdDev (ms) | Allocated (MiB) |
 | --- | ---: | ---: | ---: | ---: |
@@ -111,35 +99,30 @@ measurement iterations.
 | FitAndPredictLatent | 100 | 346.1 | 4.71 | 329.4 |
 | PredictLatent | 100 | 114.3 | 0.41 | 153.3 |
 
-With noise variance 0.01 the same 10 points took about 0.13 ms at 100 rows. The cost grows with
-the square of the number of rows. One query took 2.8 s at 300 rows for the first prediction and
-0.13 s for the next. At 750 rows the two took 19 s and 0.8 s. A model keeps at most 64 MiB of
-training covariances. Beyond about 750 rows it evaluates the rest again for each prediction,
-so at 900 rows the second query still took 13 s.
+With noise variance 0.01 the same 10 points took about 0.13 ms at 100 rows. The cost grows with the square of the number
+of rows. One query took 2.8 s at 300 rows for the first prediction and 0.13 s for the next. At 750 rows the two took 19
+s and 0.8 s. A model keeps at most 64 MiB of training covariances. Beyond about 750 rows it evaluates the rest again for
+each prediction, so at 900 rows the second query still took 13 s.
 
-`PredictJointLatent` refines most pairs of queries even with more noise, because distant queries are
-almost independent. The pairs of one query share its corrections. With 100 rows of five uniform random
-features, length scale 0.2 and noise variance 0.01, one joint prediction at 100 queries took about 4 s
-and allocated 2 GiB on another shared machine.
+`PredictJointLatent` refines most pairs of queries even with more noise, because distant queries are almost independent.
+The pairs of one query share its corrections. With 100 rows of five uniform random features, length scale 0.2 and noise
+variance 0.01, one joint prediction at 100 queries took about 4 s and allocated 2 GiB on another shared machine.
 
 ### Covariance matrices
 
-[CovarianceKernelBenchmarks](Axiotypic.Learning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a
-100 × 100 matrix from one feature on an even grid, with length scale 0.2. Over a range of 1 all the
-covariances are ordinary numbers. Over a range of 40 most of the squared exponentials round to zero
-or lose digits near the smallest double. Exact arithmetic would allocate memory and take hundreds of
-milliseconds, so any allocation here shows that a case has started to use it. CrossAndMultiply also
-multiplies each row by a vector of weights. A sum evaluates a second exponential for each distant
+[CovarianceKernelBenchmarks](Axiotypic.Learning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a 100 × 100 matrix from
+one feature on an even grid, with length scale 0.2. Over a range of 1 all the covariances are ordinary numbers. Over
+a range of 40 most of the squared exponentials round to zero or lose digits near the smallest double. Exact arithmetic
+would allocate memory and take hundreds of milliseconds, so any allocation here shows that a case has started to use it.
+CrossAndMultiply also multiplies each row by a vector of weights. A sum evaluates a second exponential for each distant
 pair, to keep the digits that its terms would lose separately.
 
-A squared exponential alone measures the distances to several rows at once, with one row in each lane
-of a vector. A sum still takes one pair at a time. The figures below, and those for the Gaussian
-process above, do not include that gain. It is small for one feature, where the exponentials take
-most of the time, and grows with the number of features.
+A squared exponential alone measures the distances to several rows at once, with one row in each lane of a vector. A sum
+still takes one pair at a time. The figures below, and those for the Gaussian process above, do not include that gain.
+It is small for one feature, where the exponentials take most of the time, and grows with the number of features.
 
-These figures are indicative only. They come from a shared virtual machine (four cores of an Intel
-Xeon at 2.1 GHz, Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurement
-iterations.
+These figures are indicative only. They come from a shared virtual machine (four cores of an Intel Xeon at 2.1 GHz,
+Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurement iterations.
 
 | Method | Range | Mean (µs) | StdDev (µs) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: |

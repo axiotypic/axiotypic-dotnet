@@ -3,10 +3,9 @@
 This repository is public. Never add a private feed, package, workflow, URL, issue link or internal
 identifier, and never commit a secret.
 
-- **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the
-  SDK that `global.json` names. While you work, run the
-  [fast tests](CONTRIBUTING.md#run-the-fast-tests-while-you-work) of a family, and mark a test that is slow or needs a
-  server or another program.
+- **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the SDK that
+  `global.json` names. While you work, run the [fast tests](CONTRIBUTING.md#run-the-fast-tests-while-you-work) of a
+  family, and mark a test that is slow or needs a server or another program.
 - **Sampling and fitting performance.** For repeated work, start with Release JIT
   (`dotnet run --file App.cs -c Release --`). Keep tiered compilation, dynamic PGO and ReadyToRun at their defaults for
   the baseline. File-based apps default to Native AOT on publish. Use `-p:PublishAot=false` for a published JIT build.

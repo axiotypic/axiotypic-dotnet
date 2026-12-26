@@ -1,9 +1,8 @@
 # Drawing in managed .NET
 
-**Design proposal.** `Axiotypic.Drawing` records 2D graphics once for replay at different sizes.
-A picture can be a small reusable symbol, an illustration or a complete page. It contains no
-series, axes, windows, application callbacks or platform handles. See the
-[family plan](drawing-typography-plan.md) for package boundaries and the reuse assessment.
+**Design proposal.** `Axiotypic.Drawing` records 2D graphics once for replay at different sizes. A picture can be a
+small reusable symbol, an illustration or a complete page. It contains no series, axes, windows, application callbacks
+or platform handles. See the [family plan](drawing-typography-plan.md) for package boundaries and the reuse assessment.
 
 ## A standalone drawing
 
@@ -78,14 +77,13 @@ against the reverse order. A positive quarter turn sends a rightward vector down
 `TryInvert` for point queries and fail for singular transforms. Keep logical dimensions independent
 of the pixel scale. A print output six inches wide at 300 pixels per inch needs 1800 pixels.
 
-Build paths from contiguous command and coordinate buffers. Give public callers normal array and
-span overloads, distinct names for scalar and batch operations and one unambiguous constructor for
-each common shape. F# callers can build reusable values with ordinary functions. Compile both
-consumer suites in every release. Add an F# composition module when examples identify repeated
-boilerplate. Builder methods return nothing, so F# can call one on each line without discarding a
-result. A method that takes a span has an overload that takes an array, because F# does not convert an array written
-inside the call to a span. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
-across threads. Never retain a borrowed span or invoke caller code during replay.
+Build paths from contiguous command and coordinate buffers. Give public callers normal array and span overloads,
+distinct names for scalar and batch operations and one unambiguous constructor for each common shape. F# callers can
+build reusable values with ordinary functions. Compile both consumer suites in every release. Add an F# composition
+module when examples identify repeated boilerplate. Builder methods return nothing, so F# can call one on each line
+without discarding a result. A method that takes a span has an overload that takes an array, because F# does not convert
+an array written inside the call to a span. Keep the mutable builder local and single-threaded. Frozen pictures are
+shareable across threads. Never retain a borrowed span or invoke caller code during replay.
 
 The library has the geometry, transform, path, color, pen and picture types and the SVG writer.
 [`Axiotypic.Drawing.Text`](../drawing/src/Axiotypic.Drawing.Text/README.md) has the text bridge.
@@ -146,30 +144,26 @@ The rotation sends (x, y) to (−y, x), so the turned copy covers x from 105 to 
 
 ### Bounds, clips and strokes
 
-Distinguish the layout extent of a picture, its geometric bounds and conservative ink bounds.
-Return bounds as `RectD?`, with no value when nothing is painted. A zero rectangle at the origin
-would stretch any bounds that it is combined with to the corner of the page.
-Include curve extrema between endpoints. Stroke bounds account for caps, joins, miter limits and
-transforms. They allow for the longest corner that the miter limit permits and do not measure the angles. Where
-points are close together, a writer that rounds them can change an angle and draw a longer corner than the exact
-points would. Cull only if the conservative bound misses the clip. A zero-area fill can still have a
-visible stroke. Convert very large off-screen segments to a bounded device representation before
-indexing pixels.
+Distinguish the layout extent of a picture, its geometric bounds and conservative ink bounds. Return bounds as `RectD?`,
+with no value when nothing is painted. A zero rectangle at the origin would stretch any bounds that it is combined with
+to the corner of the page. Include curve extrema between endpoints. Stroke bounds account for caps, joins, miter limits
+and transforms. They allow for the longest corner that the miter limit permits and do not measure the angles. Where
+points are close together, a writer that rounds them can change an angle and draw a longer corner than the exact points
+would. Cull only if the conservative bound misses the clip. A zero-area fill can still have a visible stroke. Convert
+very large off-screen segments to a bounded device representation before indexing pixels.
 
-Use [SVG painting rules](https://www.w3.org/TR/SVG2/painting.html) as the reference for fill rules,
-joins and dashes. Close open subpaths for filling while preserving open stroke ends. Restart dash
-phase at a new subpath and preserve it through clipping. Test a self-intersection and nested contours
-under even-odd and nonzero fill. Start with rectangular clips. Arbitrary polygon intersection can
-wait for a concrete use such as cutting a diagram shape into regions.
+Use [SVG painting rules](https://www.w3.org/TR/SVG2/painting.html) as the reference for fill rules, joins and dashes.
+Close open subpaths for filling while preserving open stroke ends. Restart dash phase at a new subpath and preserve it
+through clipping. Test a self-intersection and nested contours under even-odd and nonzero fill. Start with rectangular
+clips. Arbitrary polygon intersection can wait for a concrete use such as cutting a diagram shape into regions.
 
 ### Text bridge
 
-`Axiotypic.Drawing.Text` supplies `DrawText` for a positioned line. Use the first baseline origin
-as the anchor. Typography cannot return a `RectD`, so its ink bounds arrive as a
-[`TextBounds`](typography.md#public-values) and the bridge converts them. Resolve each distinct
-font instance and glyph once into a local path definition. Record placements, original text,
-styling and accessible labels alongside the geometry. A space advances the pen without painting.
-The [glyph placement contract](typography.md#coordinates-and-metrics) handles the y-axis change.
+`Axiotypic.Drawing.Text` supplies `DrawText` for a positioned line. Use the first baseline origin as the anchor.
+Typography cannot return a `RectD`, so its ink bounds arrive as a [`TextBounds`](typography.md#public-values)
+and the bridge converts them. Resolve each distinct font instance and glyph once into a local path definition.
+Record placements, original text, styling and accessible labels alongside the geometry. A space advances the pen
+without painting. The [glyph placement contract](typography.md#coordinates-and-metrics) handles the y-axis change.
 Neither exporter remeasures glyphs.
 
 Keep the frozen picture independent of the original parser, font stream and caches. Give repeated
@@ -232,13 +226,12 @@ Correct numbers are not enough, because viewers have limits.
 
 The writer carries labels as outlines. Two other ways can come later.
 
-* **Outlines** are the default. They use the recorded paths and placements, with one definition for
-  each distinct glyph. A glyph stays in font units, and its group is scaled, so one definition
-  serves every size. Put the original string in a title on each label's group, and in the
-  description of the document. The description lists each different string once, in paint order,
-  after the caller's own. Write U+FFFD for a character that XML does not allow. The figure then
-  looks the same in every viewer, needs no font on the reader's machine and matches the later
-  bitmap. A viewer's find command will not match an outlined label, and the file can be larger.
+* **Outlines** are the default. They use the recorded paths and placements, with one definition for each distinct glyph.
+  A glyph stays in font units, and its group is scaled, so one definition serves every size. Put the original string
+  in a title on each label's group, and in the description of the document. The description lists each different string
+  once, in paint order, after the caller's own. Write U+FFFD for a character that XML does not allow. The figure then
+  looks the same in every viewer, needs no font on the reader's machine and matches the later bitmap. A viewer's find
+  command will not match an outlined label, and the file can be larger.
 * **Text elements**, later, can be an option. They use [SVG text](https://www.w3.org/TR/SVG2/text.html)
   with the original string and direction. The label stays selectable, but the viewer picks the
   font and shapes it again, so widths and line ends can differ from the layout. Name a font family
@@ -268,57 +261,51 @@ let export (picture: Picture) (svg: System.IO.Stream) (png: System.IO.Stream) =
     PngWriter.Write(picture, png, scale = 2)
 ```
 
-Round each positive scaled dimension up once. Reject zero area for a bitmap, invalid scale,
-overflow and excess memory before renting a buffer. Output rows are top to bottom with straight
-RGBA8 in sRGB. With positive stride in bytes, require `stride >= 4 * width` and at least
-`(height - 1) * stride + 4 * width` bytes. Use checked arithmetic. Do not read or write caller
-padding. Specify transparent black when alpha is zero. For a solid background, composite before
+Round each positive scaled dimension up once. Reject zero area for a bitmap, invalid scale, overflow and excess memory
+before renting a buffer. Output rows are top to bottom with straight RGBA8 in sRGB. With positive stride in bytes,
+require `stride >= 4 * width` and at least `(height - 1) * stride + 4 * width` bytes. Use checked arithmetic. Do not
+read or write caller padding. Specify transparent black when alpha is zero. For a solid background, composite before
 quantizing. Keep streams open. A partial write on cancellation must be reported.
 
-The owned bitmap provides synchronous read-only row access until disposal. Offer `RenderInto`
-for applications that already own the destination. A PNG writer can process bands of rows without
-an entire image buffer. The [dense plot comparison](plotting-rendering.md#a-file-size-comparison)
-gives a starting workload.
+The owned bitmap provides synchronous read-only row access until disposal. Offer `RenderInto` for applications
+that already own the destination. A PNG writer can process bands of rows without an entire image buffer. The
+[dense plot comparison](plotting-rendering.md#a-file-size-comparison) gives a starting workload.
 
 ### Geometry and pixels
 
-1. **Prepare paths.** Use double precision for logical coordinates. Store move, line, quadratic,
-   cubic and close commands in contiguous buffers with offsets per path. Use `ReadOnlySpan<T>`
-   during traversal. Compose device transforms with
-   `Matrix3x2` and `Vector2` where single precision meets the pixel error budget. Keep a double
-   path for large offsets. Clip before converting extreme values to integer pixel indices.
+1. **Prepare paths.** Use double precision for logical coordinates. Store move, line, quadratic, cubic and close
+   commands in contiguous buffers with offsets per path. Use `ReadOnlySpan<T>` during traversal. Compose device
+   transforms with `Matrix3x2` and `Vector2` where single precision meets the pixel error budget. Keep a double path for
+   large offsets. Clip before converting extreme values to integer pixel indices.
 2. **Generate coverage.** Start with spans of opaque rectangles, discs for points and stroked
    polylines. Expand strokes into outlines with explicit caps, joins and a miter limit. Flatten
    curves adaptively in device space with a depth limit. Fill contours by scanline with a consistent
    half-open edge rule and nonzero winding. Include holes in glyphs. Validate antialiasing against
    a slow supersampled reference on small fixtures. Avoid a full supersampled image for large plots.
-3. **Composite.** Multiply coverage by opacity and apply source-over on premultiplied components
-   in encoded sRGB. SVG viewers blend this way by default, so a half-covered black edge on white
-   is 128 in both outputs. Linear light gives 188 there, which thins dark text and lines and
-   makes the PNG disagree with the SVG. Offer linear-light compositing later as a named option
-   with its own expected images. Test transparent, opaque and
-   overlapping marks against known values. Maintain paint order per tile. A solid run can use
-   `Span<T>.Fill`. Benchmark [`Vector<T>`](https://learn.microsoft.com/en-us/dotnet/standard/simd)
-   for blending and row conversion with a scalar fallback and a tail shorter than one vector. The
-   [CI job without SIMD](../.github/workflows/ci.yml) covers the fallback.
+3. **Composite.** Multiply coverage by opacity and apply source-over on premultiplied components in encoded sRGB.
+   SVG viewers blend this way by default, so a half-covered black edge on white is 128 in both outputs. Linear light
+   gives 188 there, which thins dark text and lines and makes the PNG disagree with the SVG. Offer linear-light
+   compositing later as a named option with its own expected images. Test transparent, opaque and overlapping
+   marks against known values. Maintain paint order per tile. A solid run can use `Span<T>.Fill`. Benchmark
+   [`Vector<T>`](https://learn.microsoft.com/en-us/dotnet/standard/simd) for blending and row conversion with
+   a scalar fallback and a tail shorter than one vector. The [CI job without SIMD](../.github/workflows/ci.yml)
+   covers the fallback.
 4. **Bound storage.** Use a checked size and `IMemoryOwner<byte>` for an owned bitmap. Keep scratch
    edges, coverage and color in bounded row or tile buffers. An `ArrayPool<T>` rental can exceed
    the requested length. Slice and initialize the used region, return it in `finally` and never
    publish pooled padding. A PNG-only call can pass final rows directly to its encoder.
 
-Follow [source-over compositing](https://www.w3.org/TR/compositing-1/) with explicit color space.
-Group opacity applies once after compositing an isolated group. Multiplying child opacities
-individually changes overlaps. The [reference check](drawing-typography-reference.fsx) gives two
-different expected pixels for this case, and the 128 and 188 for the half-covered edge. Require
-agreement between geometry and pixel output on positions and coverage. A viewer's color interpolation or text rasterization
-can differ. Do not promise identical screenshots across SVG viewers.
+Follow [source-over compositing](https://www.w3.org/TR/compositing-1/) with explicit color space. Group opacity
+applies once after compositing an isolated group. Multiplying child opacities individually changes overlaps. The
+[reference check](drawing-typography-reference.fsx) gives two different expected pixels for this case, and the 128 and
+188 for the half-covered edge. Require agreement between geometry and pixel output on positions and coverage. A viewer's
+color interpolation or text rasterization can differ. Do not promise identical screenshots across SVG viewers.
 
 ### PNG encoding
 
-Own the PNG framing and row filters. Take DEFLATE from the framework. Implement the encoder
-independently of shape drawing. Accept final RGBA rows so both an owned
-bitmap and a streaming renderer can use it. Keep PNG framing, row filtering and compression
-independently testable.
+Own the PNG framing and row filters. Take DEFLATE from the framework. Implement the encoder independently of shape
+drawing. Accept final RGBA rows so both an owned bitmap and a streaming renderer can use it. Keep PNG framing, row
+filtering and compression independently testable.
 
 1. Start with non-interlaced RGBA8. Use `BinaryPrimitives` to write big-endian fields and
    `System.IO.Hashing.Crc32` over each chunk type and payload. Emit the numeric checksum in PNG
@@ -333,11 +320,10 @@ independently testable.
    browser probe with no workload. The [reference](plotting-bitmap-reference.cs) shows the framing
    around it. Do not write or adopt a second DEFLATE. Test a bounded working set and
    incompressible rows. Never reset the compression state at a chunk boundary. Finish with IEND.
-4. Verify with an independent decoder and published format fixtures. Check every channel, chunk
-   checksum, filter, truncated output handling, non-seekable streams and cancellation. Track bytes,
-   time and peak working storage separately. Compressed bytes can differ between runtime versions,
-   so compare decoded pixels and never the file. The packages add no native codec or external
-   executable.
+4. Verify with an independent decoder and published format fixtures. Check every channel, chunk checksum, filter,
+   truncated output handling, non-seekable streams and cancellation. Track bytes, time and peak working storage
+   separately. Compressed bytes can differ between runtime versions, so compare decoded pixels and never the file. The
+   packages add no native codec or external executable.
 
 ## Delivery and verification
 
@@ -348,8 +334,7 @@ independently testable.
 | Software rendering, second increment | Opaque spans, coverage, antialiased strokes, composition, pixel copy and PNG | Tiny reference pixels, transparent overlaps, seams between tiles, off-screen geometry, odd strides, cancellation and vector tails pass. Same glyph origins and clips at 1× and 2×. Compare decoded channels independently. |
 | Later | Gradients, isolated groups, bitmap placement, mixed SVG, image resampling and path operations | Add each with a real consumer, a precision policy and a cost measurement. Defer SVG import, PDF and a general image processing framework. |
 
-Separate the costs of recording, flattening, glyph reuse, coverage, compositing, SVG encoding and
-PNG compression. Include repeated symbols, long clipped polylines, sparse and dense diagrams,
-opaque and translucent fills and a blank background. Measure storage per vertex, allocations per
-picture, peak scratch bytes and repeated replay time. Require deterministic command order across
-worker counts. Parallelize disjoint tiles only after measuring the scalar baseline.
+Separate the costs of recording, flattening, glyph reuse, coverage, compositing, SVG encoding and PNG compression.
+Include repeated symbols, long clipped polylines, sparse and dense diagrams, opaque and translucent fills and a blank
+background. Measure storage per vertex, allocations per picture, peak scratch bytes and repeated replay time. Require
+deterministic command order across worker counts. Parallelize disjoint tiles only after measuring the scalar baseline.

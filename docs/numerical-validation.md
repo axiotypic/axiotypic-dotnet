@@ -216,11 +216,10 @@ time. The [full checks](../.github/workflows/full.yml) run them that way each ni
 | [MCMC](https://www.itl.nist.gov/div898/strd/mcmc/mcmc.html) | 6 | Posterior means, standard deviations and quantiles | NUTS draws |
 
 The harder sets share up to 14 leading digits, so rounding the data to `double` limits the digits any program can
-recover. Report the number of correct digits and set the threshold for each dataset from that limit.
-Start the chains for the MCMC datasets at the sample mean. The
-[default, within 2 of zero](#the-mean-loses-digits-at-large-offsets), is too far away.
-Confirm the certified quantities on each dataset's own page. We checked one page in each of the last two
-groups.
+recover. Report the number of correct digits and set the threshold for each dataset from that limit. Start the chains
+for the MCMC datasets at the sample mean. The [default, within 2 of zero](#the-mean-loses-digits-at-large-offsets),
+is too far away. Confirm the certified quantities on each dataset's own page. We checked one page in
+each of the last two groups.
 
 **Done when** `least_squares.py` or a sibling script writes the certified values, and all 26 datasets have a test.
 

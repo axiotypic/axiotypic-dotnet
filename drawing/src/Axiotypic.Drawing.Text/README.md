@@ -4,9 +4,8 @@ This library draws a line of text into a picture as the outlines of its glyphs. 
 font, and does not depend on the fonts of the person who opens it. The project is in development and has packaging
 disabled.
 
-It joins two libraries that do not know each other.
-[Typography](../../../typography/src/Axiotypic.Typography/README.md) sets the text, and
-[Drawing](../Axiotypic.Drawing/README.md) records the picture and writes it.
+It joins two libraries that do not know each other. [Typography](../../../typography/src/Axiotypic.Typography/README.md)
+sets the text, and [Drawing](../Axiotypic.Drawing/README.md) records the picture and writes it.
 
 ## Draw a line of text
 

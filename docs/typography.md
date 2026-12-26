@@ -1,17 +1,15 @@
 # Typography in managed .NET
 
-**Design proposal.** `Axiotypic.Typography` loads fonts supplied by a caller, resolves text into
-glyphs, measures and places them, and maps the result back to the original text. A report generator
-can decide where to wrap or align text without a surface. A formatter can examine advances and
-coverage without drawing. [Drawing.Text](drawing.md#text-bridge) is the first renderer integration.
-See the [family plan](drawing-typography-plan.md) for the dependency boundary and the
-[provider evaluation](typography-evaluation.md) for measured results and the replay script.
-The accepted [production plan](typography-production-plan.md) builds on the [hybrid prototype](typography-hybrid/README.md).
-Use [our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) for supplied
-faces, the [forked SharpAstro subset](typography-upstream.md) for lookup execution and Meziantou
-for Unicode. Keep them internal so the same C# and F# contracts survive a change of component.
-See the [shaping workstreams](typography-shaping-work.md) for supported inputs, known differences
-and acceptance tests.
+**Design proposal.** `Axiotypic.Typography` loads fonts supplied by a caller, resolves text into glyphs, measures and
+places them, and maps the result back to the original text. A report generator can decide where to wrap or align text
+without a surface. A formatter can examine advances and coverage without drawing. [Drawing.Text](drawing.md#text-bridge)
+is the first renderer integration. See the [family plan](drawing-typography-plan.md) for the dependency boundary
+and the [provider evaluation](typography-evaluation.md) for measured results and the replay script. The accepted
+[production plan](typography-production-plan.md) builds on the [hybrid prototype](typography-hybrid/README.md).
+Use [our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) for supplied faces, the
+[forked SharpAstro subset](typography-upstream.md) for lookup execution and Meziantou for Unicode. Keep them internal
+so the same C# and F# contracts survive a change of component. See the [shaping workstreams](typography-shaping-work.md)
+for supported inputs, known differences and acceptance tests.
 
 ## First independent use
 
@@ -66,9 +64,8 @@ let style = TextStyle(DejaVuSans.Regular, size = 16.)
   the tested DejaVu Sans maps 5,906 characters, including Greek, the mathematical minus and 539
   supplementary characters. Its ten scientific labels all matched the reference shaper. The
   tested Noto Sans has no minus sign, so `−12.5 °C` would need a second face.
-* **What it costs.** The file is 756,072 bytes. It is an embedded resource, read once on first
-  use. An application that never touches the package can trim it away. Confirm that in the
-  trimmed client test.
+* **What it costs.** The file is 756,072 bytes. It is an embedded resource, read once on first use. An application that
+  never touches the package can trim it away. Confirm that in the trimmed client test.
 * **What the license asks.** The [DejaVu license](https://dejavu-fonts.github.io/License.html)
   permits redistribution and embedding. A modified file must carry another name, so ship the
   file unchanged and pack the license with it. A subset would count as a modification.
@@ -94,8 +91,7 @@ Bold and oblique faces can follow as further resources in the same package when 
 | `TextDiagnostic` | A code, a message, a UTF-16 range and, where they apply, a script and the faces tried. Callers test the code and never the message. |
 | `TextBlock`, later | Lines, baselines, paragraph level, height, width constraints and a logical-to-visual position map |
 
-The [contract signatures](plotting-contracts/README.md) hold the types that Drawing and Plot use as C#
-that compiles.
+The [contract signatures](plotting-contracts/README.md) hold the types that Drawing and Plot use as C# that compiles.
 
 Expose `TextLayout.SingleLine` as the ordinary call. It throws a `TypographyException` that holds the
 diagnostics. `TextLayout.TrySingleLine` returns the same diagnostics as values, for a missing glyph,
@@ -165,9 +161,8 @@ the library lacks gives `UnsupportedLookup`, damaged data gives `UnsupportedFont
 
 ### Ownership and lifetime
 
-Supply read-only views of owned arrays and
-synchronous span access for high-volume rendering. Use explicit names for array, span and stream
-factories when overloads would be ambiguous in F#.
+Supply read-only views of owned arrays and synchronous span access for high-volume rendering. Use explicit names for
+array, span and stream factories when overloads would be ambiguous in F#.
 
 A loaded face stays valid after the input stream is closed. Copy only once. Reject input over a
 configured byte limit before committing to large allocations. Represent a font instance by face
@@ -187,13 +182,12 @@ x = bx + px + dx + s × u
 y = by + py + dy − s × v
 ```
 
-Scale the advances and shaping offsets once when producing the line. The bridge scales and flips
-only the raw outlines. Apply the picture transform last. Represent ascent and descent as positive
-distances from the baseline, line gap separately, and ink as the union of positioned outline
-bounds. Report logical advance including trailing whitespace. An empty line has zero advance and
-no ink, with the selected face's line metrics. A space has advance but may have no outline.
-`TextLine.InkBounds` is a `TextBounds?`, with no value when the line has no ink. A zero rectangle
-at the origin would stretch any bounds that it is combined with.
+Scale the advances and shaping offsets once when producing the line. The bridge scales and flips only the raw outlines.
+Apply the picture transform last. Represent ascent and descent as positive distances from the baseline, line gap
+separately, and ink as the union of positioned outline bounds. Report logical advance including trailing whitespace.
+An empty line has zero advance and no ink, with the selected face's line metrics. A space has advance but may have no
+outline. `TextLine.InkBounds` is a `TextBounds?`, with no value when the line has no ink. A zero rectangle at the origin
+would stretch any bounds that it is combined with.
 
 The [standalone reference](drawing-typography-reference.fsx) uses a synthetic face at 1000 units
 per em, size 20, baseline (40, 60) and advance 650. Its ink ranges from −50 to 550 in x and
@@ -207,10 +201,9 @@ Use this as a test for double scaling, wrong origin, lost negative bearings and 
 
 Begin with a static, horizontal [OpenType face](https://learn.microsoft.com/en-us/typography/opentype/spec/otff)
 containing TrueType outlines. Use [our own reader](typography-shaping-comparison.md#result-of-the-reader-trial)
-for coverage, metrics and outline lookup. Keep one owned byte snapshot and supply its GSUB, GPOS
-and GDEF slices to the adapted executor.
-Verify concurrent use and lifetime after stream disposal. Keep platform font managers out
-of this path.
+for coverage, metrics and outline lookup. Keep one owned byte snapshot and supply its GSUB, GPOS and GDEF
+slices to the adapted executor. Verify concurrent use and lifetime after stream disposal. Keep platform
+font managers out of this path.
 
 Use the following checks to qualify the reader and its input limits.
 
@@ -222,10 +215,9 @@ Use the following checks to qualify the reader and its input limits.
   empty, simple and composite glyphs. Reconstruct implied on-curve points, preserve contour
   direction and component transforms, detect cycles and bound expanded points and recursion.
   Validate against an independently described fixture including a counter and an accented glyph.
-* Apply limits to input size, tables, lookups, glyph count, recursion, expansions and total work.
-  Reject invalid offsets and unsupported forms with a table or glyph identifier. Skip hinting
-  bytecode. Explicitly report unsupported CFF, variable, color and compressed faces until tested.
-  Keep these features out of the initial reader cost estimate.
+* Apply limits to input size, tables, lookups, glyph count, recursion, expansions and total work. Reject invalid offsets
+  and unsupported forms with a table or glyph identifier. Skip hinting bytecode. Explicitly report unsupported CFF,
+  variable, color and compressed faces until tested. Keep these features out of the initial reader cost estimate.
 
 ### Unicode, shaping and positioning
 
@@ -245,30 +237,26 @@ Use the following checks to qualify the reader and its input limits.
    [UAX #9](https://www.unicode.org/reports/tr9/). Itemize by level, style, language and
    [script extensions](https://www.unicode.org/reports/tr24/). Resolve inherited and common
    characters in context. Keep source order in storage and derive visual order per line.
-4. **Select faces.** Choose a fallback for a complete shaping unit. Keep base letters, combining
-   marks, variation selectors and joiner sequences together. Check the shaped result for missing
-   glyphs. Handle invisible controls, variation selectors and discretionary breaks explicitly
-   before interpreting a missing glyph as a request for fallback. Retry with another supplied
-   face and context where needed. Bound retries. If no face
-   can represent the run, report the range and faces tried. Allow a visible replacement only as an
-   explicit option.
+4. **Select faces.** Choose a fallback for a complete shaping unit. Keep base letters, combining marks, variation
+   selectors and joiner sequences together. Check the shaped result for missing glyphs. Handle invisible controls,
+   variation selectors and discretionary breaks explicitly before interpreting a missing glyph as a request for
+   fallback. Retry with another supplied face and context where needed. Bound retries. If no face can represent the run,
+   report the range and faces tried. Allow a visible replacement only as an explicit option.
 5. **Shape.** Apply the relevant script model and
-   [OpenType layout](https://learn.microsoft.com/en-us/typography/opentype/spec/ttochap1) features.
-   Preserve substitution and positioning results including glyph class, cluster spans, advances
-   and offsets. Add each executor advance delta to the substituted glyph's horizontal
-   advance. Convert to logical units once. Apply legacy kerning only where appropriate
-   and never count the same pair twice. Arabic joining and Indic reordering require their own
-   verified shaping coverage.
+   [OpenType layout](https://learn.microsoft.com/en-us/typography/opentype/spec/ttochap1) features. Preserve
+   substitution and positioning results including glyph class, cluster spans, advances and offsets. Add each
+   executor advance delta to the substituted glyph's horizontal advance. Convert to logical units once. Apply legacy
+   kerning only where appropriate and never count the same pair twice. Arabic joining and Indic reordering require
+   their own verified shaping coverage.
 6. **Compose lines.** Start with a single line and reject hard breaks. Later, take break
    opportunities from [UAX #14](https://www.unicode.org/reports/tr14/), select a legal break
    fitting the available advance, reshape affected boundaries, recheck width and reorder each line.
    Define overflow and ellipsis policy. Never cut an atomic cluster or reverse the input string.
 
-For repeated ticks, cache unscaled outlines by font instance and glyph. Cache shaping by text,
-font set and version, size where relevant, script, language, direction, feature settings and Unicode
-data version. Cache line layout separately by width and break policy. Keep caches bounded and owned
-by the caller's context. Measure cold setup and repeated labels separately. Verify that evicting a
-cache entry cannot change an existing layout.
+For repeated ticks, cache unscaled outlines by font instance and glyph. Cache shaping by text, font set and version,
+size where relevant, script, language, direction, feature settings and Unicode data version. Cache line layout
+separately by width and break policy. Keep caches bounded and owned by the caller's context. Measure cold setup and
+repeated labels separately. Verify that evicting a cache entry cannot change an existing layout.
 
 ## Scope and release evidence
 
@@ -285,9 +273,8 @@ can move features forward. Full Unicode coverage cannot be inferred from charact
 
 ### What the first preview qualifies
 
-"Latin and Greek" is too loose to release against. Qualify or decline each capability below by
-name. The counts are the [recorded differences](typography-shaping-work.md#case-register) each
-one must close.
+"Latin and Greek" is too loose to release against. Qualify or decline each capability below by name. The counts are the
+[recorded differences](typography-shaping-work.md#case-register) each one must close.
 
 | Capability | Preview | Evidence today, and what remains |
 | --- | --- | --- |
@@ -302,19 +289,16 @@ one must close.
 | Indic and other scripts that reorder or need a syllable model | Decline | No model yet. A fluent reader must review before any claim |
 | CFF outlines, variable, color and collection fonts | Decline at load | Named in the unsupported-font diagnostic |
 
-The preview therefore closes 22 of the 23 recorded differences and declines the last with
-its script.
+The preview therefore closes 22 of the 23 recorded differences and declines the last with its script.
 
-**A declined run stops the line.** `TextLayout.SingleLine` fails with the source range, the
-script and the faces tried. It never returns a line with some glyphs missing or a string
-shaped by a default path that is wrong for the script. A caller can ask for a visible
-replacement glyph by setting `TextStyle.UnsupportedText` to `Replace`, and the line then lists
-the replaced ranges. A letter and its marks are replaced together.
+**A declined run stops the line.** `TextLayout.SingleLine` fails with the source range, the script and the faces tried.
+It never returns a line with some glyphs missing or a string shaped by a default path that is wrong for the script. A
+caller can ask for a visible replacement glyph by setting `TextStyle.UnsupportedText` to `Replace`, and the line then
+lists the replaced ranges. A letter and its marks are replaced together.
 
-Some problems stop the line with either choice. They are a line break, a size that is too large or
-too small, a language or a feature that is not supported, a damaged font, a layout rule of a kind
-that the library lacks, and a limit on the work. A break means that the text is more than one line,
-and the others are not about the text.
+Some problems stop the line with either choice. They are a line break, a size that is too large or too small, a language
+or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks, and a limit on the
+work. A break means that the text is more than one line, and the others are not about the text.
 
 Some characters count as unsupported although the font may have them. One is a character that can
 turn part of a line from right to left, even if it belongs to no script. Another is a control
@@ -327,18 +311,15 @@ many fonts do for the soft hyphen. Those changes bring the behavior that the tab
 
 [Plot](plotting-api.md#errors-rendering-and-updates) passes both choices through.
 
-Pin the [Unicode data](https://www.unicode.org/reports/tr44/) and matching tests together. Record
-the version and [Unicode notices](https://www.unicode.org/copyright.html). Check the applicable
-`GraphemeBreakTest`, `LineBreakTest`, `BidiTest` and `BidiCharacterTest` data and document any
-tailoring. Use recorded expectations with known font bytes for glyph IDs, advances, offsets and
-logical clusters. Compare to independent reference results with the same features and direction.
-A screenshot alone cannot reveal an incorrect cluster map.
+Pin the [Unicode data](https://www.unicode.org/reports/tr44/) and matching tests together. Record the version and
+[Unicode notices](https://www.unicode.org/copyright.html). Check the applicable `GraphemeBreakTest`, `LineBreakTest`,
+`BidiTest` and `BidiCharacterTest` data and document any tailoring. Use recorded expectations with known font bytes for
+glyph IDs, advances, offsets and logical clusters. Compare to independent reference results with the same features and
+direction. A screenshot alone cannot reveal an incorrect cluster map.
 
-Use a small authored test font with known metrics plus redistributable real faces with recorded
-provenance, licenses and checksums. Review rights for redistribution, embedding and outline export
-separately. Supply test data with the tests. No build-time download, installed font or external
-shaper should be required. Check or regenerate the recorded HarfBuzz runs with the
-[uv-locked script](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shape.py),
-outside the build. Benchmark font load, first line,
-warm repeated labels, mixed runs, fallback and contour access separately. Test identical outcomes across both language consumers,
-concurrent reads and trimmed publication.
+Use a small authored test font with known metrics plus redistributable real faces with recorded provenance, licenses and
+checksums. Review rights for redistribution, embedding and outline export separately. Supply test data with the tests.
+No build-time download, installed font or external shaper should be required. Check or regenerate the recorded HarfBuzz
+runs with the [uv-locked script](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shape.py), outside the
+build. Benchmark font load, first line, warm repeated labels, mixed runs, fallback and contour access separately. Test
+identical outcomes across both language consumers, concurrent reads and trimmed publication.
