@@ -36,7 +36,7 @@ internal static class ReplicationFixture
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<(string, double)>();
-        var pending = (from group in new[] { "A", "B", "C" } from age in grid.Ages select (group, age)).ToHashSet();
+        var pending = (from g in new[] { "A", "B", "C" } from age in grid.Ages select (g, age)).ToHashSet();
         foreach (var cell in cells)
         {
             if (string.IsNullOrWhiteSpace(cell.Id) || !ids.Add(cell.Id))

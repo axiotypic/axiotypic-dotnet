@@ -12,12 +12,7 @@ open Axiotypic.Numerics.Regression
 open Axiotypic.Bayesian
 open Xunit
 
-type private Cell =
-    { Id: string
-      Group: string
-      Age: float
-      Successes: int
-      Trials: int }
+type private Cell = { Id: string; Group: string; Age: float; Successes: int; Trials: int }
 
 let private observed replication =
     let groups, ages, counts, trials, prefix =
@@ -33,10 +28,9 @@ let private observed replication =
           Successes = counts[i]
           Trials = trials })
 
-let private expected replication =
-    if replication then [ 10.; 12.; 14. ], 20 else [ 8.; 10.; 12. ], 10
+let private expected replication = if replication then [ 10.; 12.; 14. ], 20 else [ 8.; 10.; 12. ], 10
 
-let private check (ages, trials) (rows: Cell array) =
+let private check (ages: float list, trials: int) (rows: Cell array) =
     let ids = Collections.Generic.HashSet<string>(StringComparer.Ordinal)
     let seen = Collections.Generic.HashSet<string * float>()
     let pending = Collections.Generic.HashSet<string * float>()
@@ -104,7 +98,7 @@ let ``Each ordered design and the Wald interval survive reordering`` (replicatio
             let i = rows |> Array.findIndex (fun r -> r.Group = group && r.Age = 12.)
             Array.map2 (*) beta (design.RowSpan(i).ToArray()) |> Array.sum
 
-        let probability z = 1. / (1. + exp -z)
+        let probability (z: float) = 1. / (1. + exp (-z))
         Assert.Equal(2., logit "B" - logit "A")
         Assert.Equal(0.30168249, probability (logit "B") - probability (logit "A"), 1e-8)
         let result = wald spec delta
@@ -134,17 +128,16 @@ let ``Coverage and denominators are checked before binding`` () =
 let ``Local names and row order do not distinguish reused observations`` () =
     let rows = observed false
     let ordered = Array.copy rows
-    let canonical cells =
-        cells |> Array.map (fun c -> c.Group, c.Age, c.Successes, c.Trials) |> Array.sort
+    let canonical cells = cells |> Array.map (fun c -> c.Group, c.Age, c.Successes, c.Trials) |> Array.sort
 
     let original = canonical rows
     let copy = rows |> Array.rev |> Array.mapi (fun i r -> { r with Id = "new" + string i })
     check (expected false) copy
-    Assert.False(ordered = copy)
-    Assert.True(original = canonical copy)
+    Assert.False((ordered = copy))
+    Assert.True((original = canonical copy))
     let changed = Array.updateAt 0 { copy[0] with Successes = 7 } copy
     check (expected false) changed
-    Assert.False(original = canonical changed)
+    Assert.False((original = canonical changed))
 
 [<Fact>]
 let ``Estimability and support are distinct`` () =
@@ -219,7 +212,7 @@ let ``Both cohorts sample and a blocked replication retains the same Wald result
 
     let _, first = run false 4101UL None "main-original"
     let valid, _ = run true 9203UL (Some first) "main-replication"
-    let blocked _ _ = failwith "Sampler called"
+    let blocked _ _ : Posterior = failwith "Sampler called"
     let verify seed parent reason =
         let estimate, result = analyze blocked true seed parent
         Assert.Equal<MarginalEstimate>(valid, estimate)
