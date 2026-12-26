@@ -285,13 +285,15 @@ open Axiotypic.Numerics
 open System
 open System.Numerics.Tensors
 
-let a = ReadOnlyTensorSpan<float>([| 1.0; 2.0; 2.0; 1.0 |], ReadOnlySpan [| 2n; 2n |])
-let mutable factor = null
+let factor =
+    let a = ReadOnlyTensorSpan<float>([| 1.0; 2.0; 2.0; 1.0 |], ReadOnlySpan [| 2n; 2n |])
 
-if not (CholeskyFactorization.TryCreate(&a, &factor)) then
-    // Add 3 to the diagonal, and try again.
-    let shifted = ReadOnlyTensorSpan<float>([| 4.0; 2.0; 2.0; 4.0 |], ReadOnlySpan [| 2n; 2n |])
-    factor <- CholeskyFactorization.Create &shifted
+    match CholeskyFactorization.TryCreate &a with
+    | true, NonNull factor -> factor
+    | _ ->
+        // Add 3 to the diagonal, and try again.
+        let shifted = ReadOnlyTensorSpan<float>([| 4.0; 2.0; 2.0; 4.0 |], ReadOnlySpan [| 2n; 2n |])
+        CholeskyFactorization.Create &shifted
 
 let x = factor.Solve(ReadOnlySpan [| 6.0; 6.0 |]) // about [1, 1]
 ```

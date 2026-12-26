@@ -62,6 +62,18 @@ let ``factor a matrix from one triangle`` () =
     Assert.Equal(9., eigen.Eigenvalues[0] + eigen.Eigenvalues[1], 1e-14)
 
 [<Fact>]
+let ``match on whether a matrix is positive definite`` () =
+    let firstPivot (diagonal: double) =
+        let matrix = ReadOnlyTensorSpan<double>([| diagonal; 2.; 2.; diagonal |], ReadOnlySpan [| 2n; 2n |])
+
+        match CholeskyFactorization.TryCreate &matrix with
+        | true, NonNull factor -> Some(factor.GetLDiagonal 0)
+        | _ -> None
+
+    Assert.Equal(Some 2., firstPivot 4.)
+    Assert.Equal(None, firstPivot 1.)
+
+[<Fact>]
 let ``factor a matrix through its tensor view`` () =
     let covariances = NumericMatrix [| [| 4.; 2. |]; [| 2.; 5. |] |]
     let view = covariances.AsReadOnlyTensorSpan()
