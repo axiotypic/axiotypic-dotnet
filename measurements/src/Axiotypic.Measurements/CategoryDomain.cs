@@ -48,6 +48,9 @@ public sealed class CategoryDomain<T> : IValueDomain<T> where T : notnull
     /// <inheritdoc/>
     public bool Contains(T value) => value is not null && indices.ContainsKey(value);
 
+    // A code's declaration position is defined even if the categories have no ordinal ranks.
+    internal int PositionOf(T code) => indices[code];
+
     /// <summary>Looks up a category by its stored code.</summary>
     public bool TryGetCategory(T code, [NotNullWhen(true)] out Category<T>? category)
     {

@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Reflection;
 using Axiotypic.Numerics;
+using Axiotypic.Testing;
 using Axiotypic.Values.Units;
 
 namespace Axiotypic.Measurements.Numerics.Tests;
@@ -129,6 +130,22 @@ public class MeasuredColumnTests
             new Category<Half>("a", Half.One, "A"), new Category<Half>("b", Half.NaN, "B"));
         Assert.Throws<ProjectionException>(() => MeasuredColumn.Bind(definition, [Half.NaN], "answer"));
         Assert.Throws<NotSupportedException>(() => MeasuredColumn.Bind(definition, [Half.One], "answer"));
+    }
+
+    [Fact]
+    public void CountsReuseTheCodebookAndSkipPreservedPlaceholders()
+    {
+        const int Count = 1_024;
+        var categories = Enumerable.Range(0, Count).Select(i => new Category<int>($"k{i}", Count - i - 1, "Label"));
+        var definition = Variable.Categorical(Id, MeasurementScale.Nominal, categories.ToArray());
+        var column = MeasuredColumn.Project(definition, [0, 0, 1], [false, true, true], "x", MissingPolicy.Preserve);
+        var counts = column.CategoryCounts();
+        Assert.Equal(2, counts.Sum());
+        Assert.Equal(1, counts[^1]);
+        Assert.Equal(1, counts[^2]);
+
+        // Allow the result and its array header, but no second array of codes or index.
+        Assert.InRange(AllocationCounter.Allocated(() => column.CategoryCounts()), 0, (Count * sizeof(int)) + 128);
     }
 
     [Fact]
