@@ -404,14 +404,14 @@ public sealed partial class Model
 
         Functions.CheckMissing(spec.Missing, nameof(spec));
 
-        var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
+        var mean = spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
         if (spec.Response is PoissonResponse events)
         {
-            AddCounts(name, new Poisson(Functions.Exp(eta)), events);
+            AddCounts(name, new Poisson(mean), events);
             return;
         }
 
-        AddSuccesses(name, new Binomial(Functions.Logistic(eta)), (BinomialResponse)spec.Response);
+        AddSuccesses(name, new Binomial(mean), (BinomialResponse)spec.Response);
     }
 
     /// <summary>Adds the likelihood of a regression, with every constant.</summary>

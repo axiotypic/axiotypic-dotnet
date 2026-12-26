@@ -24,6 +24,8 @@ public sealed class RegressionExpressionTests
 
         var model = new Model();
         var beta = model.Coefficients("beta", schema, new Normal(0, 1));
+        var eta = spec.LinearPredictor(rows, beta, offset);
+        Assert.Same(eta, spec.InverseLink(eta));
         var predictions = spec.PredictMean(rows, beta, offset);
         var restrictions = contrast.Evaluate(beta);
         model.AddLogDensity(Functions.Sum(predictions * restrictions));
@@ -46,24 +48,24 @@ public sealed class RegressionExpressionTests
         var spec = new RegressionSpec(design, response, Link.Logit, offset);
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-        model.Deterministic("eta", Functions.Dot(design, beta) + baseline);
-        var p = model.Deterministic("p", spec.PredictMean(beta));
+        var eta = model.Deterministic("eta", spec.LinearPredictor(beta));
+        var p = model.Deterministic("p", spec.InverseLink(eta));
         model.Deterministic("change", Functions.Gather(p, [2]) - Functions.Gather(p, [0]));
+        model.Deterministic("direct", spec.PredictMean(beta));
         model.Observe("y", spec, beta);
 
         var draws = model.SamplePrior(16, 42, token);
-        var expected = model.PredictExpected(draws, token);
-        var counts = model.Simulate(draws, 43, token);
+        var expected = model.PredictExpected(draws, token)["y"];
+        var counts = model.Simulate(draws, 43, token)["y"];
         for (var d = 0; d < draws.Draws; d++)
         {
             var draw = draws.GetDraw(0, d);
             var numeric = spec.PredictMean(design.Schema.BindCoefficients([draw["beta"]]));
-            var means = expected.GetDraw(0, d);
-            var sample = counts.GetDraw(0, d);
             for (var row = 0; row < 3; row++)
             {
                 Assert.Equal(numeric[row], draw["p", row], 1e-12);
-                var count = sample["y", row];
+                Assert.Equal(numeric[row], draw["direct", row], 1e-12);
+                var count = counts.ChainValues(0)[d, row];
                 Assert.InRange(count, 0d, response.Trials[row]);
                 Assert.Equal(Math.Floor(count), count);
             }
@@ -71,16 +73,76 @@ public sealed class RegressionExpressionTests
             // At zero dose only the fixed log odds enter the predictor.
             for (var row = 0; row < 2; row++)
             {
-                Assert.Equal(-0.8472978604, draw["eta", row], 1e-10);
+                Assert.Equal(-0.8472978603872037, draw["eta", row], 1e-12);
                 Assert.Equal(0.3, draw["p", row], 1e-12);
             }
 
-            Assert.Equal(6d, means["y", 0], 1e-12);
-            Assert.Equal(1.5, means["y", 1], 1e-12);
+            Assert.Equal(6d, expected.ChainValues(0)[d, 0], 1e-12);
+            Assert.Equal(1.5, expected.ChainValues(0)[d, 1], 1e-12);
             var odds = 3d / 7 * Math.Exp(draw["beta"]);
             var treated = odds / (1 + odds);
+            Assert.Equal(baseline + draw["beta"], draw["eta", 2], 1e-12);
             Assert.Equal(treated - 0.3, draw["change"], 1e-12);
-            Assert.Equal(10 * treated, means["y", 2], 1e-12);
+            Assert.Equal(10 * treated, expected.ChainValues(0)[d, 2], 1e-12);
+        }
+
+        Assert.True(counts.Draws(0).Distinct().Count() > 1);
+        Assert.True(counts.Draws(1).Distinct().Count() > 1);
+    }
+
+    [Fact]
+    public void ThePredictorRetainsFiniteLogOddsWhenTheProbabilityRoundsToAnEndpoint()
+    {
+        var design = new DesignMatrixBuilder().Continuous<double>("x", [0, 0]).Build();
+        var spec = new RegressionSpec(design, Response.Bernoulli([0, 1]), Link.Logit);
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var eta = model.Deterministic("eta", spec.LinearPredictor(beta, Expr.Constant([-1000d, 1000])));
+        var p = model.Deterministic("p", spec.InverseLink(eta));
+        model.Deterministic("logP", Functions.Log(p));
+
+        var draw = model.SamplePrior(1, 42, TestContext.Current.CancellationToken).GetDraw(0, 0);
+        Assert.Equal(-1000, draw["eta", 0]);
+        Assert.Equal(1000, draw["eta", 1]);
+        Assert.Equal(0, draw["p", 0]);
+        Assert.Equal(1, draw["p", 1]);
+        Assert.Equal(-1000, draw["logP", 0]);
+    }
+
+    [Fact]
+    public void TheLogLinkIncludesExposureWhileALogNormalMeanAlsoDependsOnScale()
+    {
+        var design = new DesignMatrixBuilder(2).Intercept().Build();
+        var spec = new RegressionSpec(design, Response.Poisson([1, 2]), Link.Log, Offset.LogExposure([2d, 4]));
+        var rows = design.Schema.Transform(2);
+        var exposure = Offset.LogExposure([3d, 5]);
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 0.25));
+        var eta = model.Deterministic("eta", spec.LinearPredictor(rows, beta, exposure));
+        model.Deterministic("lambda", spec.InverseLink(eta));
+        model.Deterministic("direct", spec.PredictMean(rows, beta, exposure));
+        model.Outcome("events", spec, rows, beta, exposure);
+        model.Outcome("duration", new LogNormal(eta, 0.5), 2);
+
+        var token = TestContext.Current.CancellationToken;
+        var draws = model.SamplePrior(16, 42, token);
+        var predictions = model.PredictExpected(draws, token);
+        for (var d = 0; d < draws.Draws; d++)
+        {
+            var b = draws.GetDraw(0, d)["beta"];
+            var numeric = spec.PredictMean(rows, design.Schema.BindCoefficients([b]), exposure);
+            var result = predictions.GetDraw(0, d);
+            for (var row = 0; row < 2; row++)
+            {
+                var time = row == 0 ? 3 : 5;
+                var mean = time * Math.Exp(b);
+                Assert.Equal(b + Math.Log(time), result["eta", row], 1e-12);
+                Assert.Equal(mean, numeric[row], 1e-12);
+                Assert.Equal(mean, result["lambda", row], 1e-12);
+                Assert.Equal(mean, result["direct", row], 1e-12);
+                Assert.Equal(mean, result["events", row], 1e-12);
+                Assert.Equal(mean * Math.Exp(0.125), result["duration", row], 1e-12);
+            }
         }
     }
 
@@ -110,12 +172,17 @@ public sealed class RegressionExpressionTests
         var other = Example();
         Assert.Throws<ArgumentException>(() => other.PredictMean(beta));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(spec.Design, beta));
+        Assert.Throws<ArgumentException>("coefficients", () => other.LinearPredictor(beta));
+        Assert.Throws<ArgumentException>("offset", () => spec.LinearPredictor(spec.Design, beta));
+        Assert.Throws<ArgumentNullException>("coefficients", () => spec.LinearPredictor(null!));
+        Assert.Throws<ArgumentNullException>("linearPredictor", () => spec.InverseLink(null!));
         Assert.Throws<ArgumentException>(() => Contrast.ForTerm(other.Design.Schema.Terms[1]).Evaluate(beta));
         Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, 1, Expr.Constant([1, 2])));
         var missing = new RegressionSpec(spec.Design, Response.Gaussian([1d, double.NaN, 2]), Link.Identity);
         var error = Assert.Throws<ArgumentException>(() => model.Observe("y", missing, beta, 1));
         Assert.Contains("'response' at row 1", error.Message, StringComparison.Ordinal);
         var offsets = Offset.Fixed([1d, 0, double.NaN]);
+        Assert.Throws<ArgumentException>("offset", () => spec.LinearPredictor(spec.Design, beta, offsets));
         error = Assert.Throws<ArgumentException>(() => spec.PredictMean(spec.Design, beta, offsets));
         Assert.Contains("'offset' at row 2", error.Message, StringComparison.Ordinal);
 
