@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Axiotypic.Processes;
 
@@ -61,6 +63,81 @@ public sealed class ProcessTests
 
         Assert.True(SqlPackage.MayStillRun(exception));
         Assert.Contains("could not be stopped and may still be running", log.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_response_file_is_private_and_removed_after_use()
+    {
+        using var directory = new TestDirectory();
+        string? path = null;
+        var runner = new StandInRunner(async (command, token) =>
+        {
+            path = ResponsePath(command);
+            Assert.Contains("/AccessToken:token", await File.ReadAllTextAsync(path, token), StringComparison.Ordinal);
+            if (OperatingSystem.IsWindows())
+            {
+                using var identity = WindowsIdentity.GetCurrent();
+                var security = new FileInfo(path).GetAccessControl();
+                Assert.True(security.AreAccessRulesProtected);
+                var rule = Assert.Single(security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>());
+                Assert.Equal(identity.User, rule.IdentityReference);
+            }
+            else
+            {
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+            }
+
+            return new ProcessTextResult(command.Program, 0, []);
+        });
+        var target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token"));
+        var sqlPackage = new SqlPackage(new SqlPackageSettings(), TextWriter.Null, runner);
+
+        _ = await sqlPackage.PublishAsync("shop.dacpac", "test.publish.xml", target, [], Path.Combine(directory.FullName, "publish.log"), TestContext.Current.CancellationToken);
+
+        Assert.NotNull(path);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Two_publishes_that_share_a_sign_in_each_use_the_token_they_requested()
+    {
+        using var directory = new TestDirectory();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var tokens = new Queue<string>(["first-token", "second-token"]);
+        var signIn = SqlSignIn.FromAccessTokenProvider(_ => Task.FromResult(tokens.Dequeue()));
+        var target = new SqlServerTarget("nowhere.invalid", "one", signIn);
+        var responses = new List<string>();
+        var runner = new StandInRunner(async (command, token) =>
+        {
+            var path = ResponsePath(command);
+            responses.Add(await File.ReadAllTextAsync(path, token));
+            return new ProcessTextResult(command.Program, 0, []);
+        });
+        var second = new SqlPackage(new SqlPackageSettings(), TextWriter.Null, runner);
+        // The second publish runs after the first has taken a token but before it starts sqlpackage.
+        await using var log = new CallbackWriter(() => second.PublishAsync(
+            "two.dacpac", "test.publish.xml", target.OnDatabase("two"), [], Path.Combine(directory.FullName, "two.log"), cancellationToken));
+        var first = new SqlPackage(new SqlPackageSettings(), log, runner);
+
+        _ = await first.PublishAsync("one.dacpac", "test.publish.xml", target, [], Path.Combine(directory.FullName, "one.log"), cancellationToken);
+
+        Assert.Equal(2, responses.Count);
+        Assert.Contains("/AccessToken:second-token", responses[0], StringComparison.Ordinal);
+        Assert.Contains("/AccessToken:first-token", responses[1], StringComparison.Ordinal);
+        Assert.Equal("*** ***", target.Redact("first-token second-token"));
+    }
+
+    [Fact]
+    public async Task An_empty_token_from_a_provider_is_refused_before_sqlpackage_runs()
+    {
+        using var directory = new TestDirectory();
+        var target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessTokenProvider(_ => Task.FromResult(" ")));
+        var sqlPackage = new SqlPackage(new SqlPackageSettings(), TextWriter.Null, new StandInRunner((_, _) => throw new InvalidOperationException()));
+
+        var failure = await Assert.ThrowsAsync<SqlDeploymentException>(() => sqlPackage.PublishAsync(
+            "shop.dacpac", "test.publish.xml", target, [], Path.Combine(directory.FullName, "publish.log"), TestContext.Current.CancellationToken));
+
+        Assert.Contains("access token", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -145,6 +222,13 @@ public sealed class ProcessTests
         var statement = Directory.EnumerateFiles(directory.FullName, "journal-row*.sql").ToList();
         Assert.Equal(kept ? ["print 'record';"] : [], await Task.WhenAll(statement.Select(file => File.ReadAllTextAsync(file, TestContext.Current.CancellationToken))));
         Assert.DoesNotContain("journal-row.sql", statement.Select(Path.GetFileName));
+    }
+
+    private static string ResponsePath(ProcessCommand command) => command.Arguments.Single(argument => argument is ['@', ..])[1..];
+
+    private sealed class CallbackWriter(Func<Task> callback) : StringWriter
+    {
+        public override Task WriteLineAsync(ReadOnlyMemory<char> buffer, CancellationToken cancellationToken = default) => callback();
     }
 }
 

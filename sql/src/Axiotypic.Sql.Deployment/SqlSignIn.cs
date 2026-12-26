@@ -17,7 +17,6 @@ public sealed class SqlSignIn
     private readonly Func<CancellationToken, Task<string>>? _getToken;
     private readonly SqlConnectionStringBuilder? _credentials;
     private readonly List<string> _secrets = [];
-    private string? _token;
 
     private SqlSignIn(Func<CancellationToken, Task<string>>? getToken, SqlConnectionStringBuilder? credentials)
     {
@@ -25,10 +24,6 @@ public sealed class SqlSignIn
         _credentials = credentials;
         AddSecret(credentials?.Password);
     }
-
-    internal bool UsesToken => _getToken is { };
-
-    internal string Token => _token ?? throw new SqlDeploymentException("No access token has been taken for the target yet.");
 
     /// <summary>
     /// Signs in with a connection string's credentials and options, such as
@@ -84,7 +79,7 @@ public sealed class SqlSignIn
     /// Signs in with a token taken before each action. A publish can outlast a token, and it must still confirm and
     /// record what it did.
     /// </summary>
-    /// <param name="getAccessToken">Returns a token that is valid now.</param>
+    /// <param name="getAccessToken">Returns a nonempty token that is valid now. Concurrent actions can call it at the same time.</param>
     public static SqlSignIn FromAccessTokenProvider(Func<CancellationToken, Task<string>> getAccessToken)
     {
         ArgumentNullException.ThrowIfNull(getAccessToken);
@@ -94,14 +89,22 @@ public sealed class SqlSignIn
     /// <summary>Signs in as the Azure CLI's current account. It takes a token from <c>az</c> before each action.</summary>
     public static SqlSignIn FromAzureCli() => new(GetAzureCliTokenAsync, null);
 
-    internal async Task RefreshAsync(CancellationToken cancellationToken)
+    // A sign-in can be shared. Each action keeps its own token even while another action takes one.
+    internal async Task<string?> GetTokenAsync(CancellationToken cancellationToken)
     {
-        if (_getToken is { })
+        if (_getToken is null)
         {
-            var token = await _getToken(cancellationToken).ConfigureAwait(false);
-            AddSecret(token);
-            _token = token;
+            return null;
         }
+
+        var token = await _getToken(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new SqlDeploymentException("The sign-in provider returned an empty access token.");
+        }
+
+        AddSecret(token);
+        return token;
     }
 
     internal string ConnectionString(string server, string database) =>
@@ -129,25 +132,30 @@ public sealed class SqlSignIn
             return;
         }
 
-        string[] forms =
-        [
+        var quoted = secret.Replace("\"", "\"\"", StringComparison.Ordinal);
+        var forms = new HashSet<string>(StringComparer.Ordinal)
+        {
             secret,
-            secret.Replace("\"", "\"\"", StringComparison.Ordinal),
+            quoted,
             secret.Replace("'", "''", StringComparison.Ordinal),
-            secret.Replace("\"", "\\\"\"", StringComparison.Ordinal),
+            SqlPackage.EscapeResponseQuotes(secret),
+            SqlPackage.EscapeResponseQuotes(quoted),
             JsonEncodedText.Encode(secret).ToString(),
             SecurityElement.Escape(secret),
-        ];
+        };
+        // The process runner redacts each line separately.
+        if (secret.AsSpan().ContainsAny('\r', '\n'))
+        {
+            foreach (var form in forms.ToArray())
+            {
+                forms.UnionWith(form.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+            }
+        }
+
         lock (_secrets)
         {
-            foreach (var form in forms)
-            {
-                if (!string.IsNullOrEmpty(form) && !_secrets.Contains(form, StringComparer.Ordinal))
-                {
-                    _secrets.Add(form);
-                }
-            }
-
+            forms.ExceptWith(_secrets);
+            _secrets.AddRange(forms);
             _secrets.Sort(static (left, right) => right.Length.CompareTo(left.Length));
         }
     }
