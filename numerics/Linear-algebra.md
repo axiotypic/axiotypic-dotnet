@@ -202,10 +202,11 @@ by its singular value. It cannot recover precision already lost in the input or 
 
 ## Symmetric eigenproblems
 
-`SymmetricEigenDecomposition.Create(matrix)` accepts a finite square matrix with exactly matching triangles
-after conversion. It supports positive, negative and zero eigenvalues. For A = Q diag(λ) Qᵀ, `Eigenvalues`
-contains λ in ascending order. `GetEigenvectors()` returns Q in row-major order, one unit eigenvector per column.
-`SymmetricEigenDecomposition.ComputeEigenvalues(matrix)` skips accumulating Q.
+`SymmetricEigenDecomposition.Create(matrix)` accepts a finite square matrix with exactly matching triangles after
+conversion. If rounding can make them differ, [choose one triangle](#symmetric-input). It supports positive, negative
+and zero eigenvalues. For A = Q diag(λ) Qᵀ, `Eigenvalues` contains λ in ascending order. `GetEigenvectors()` returns Q
+in row-major order, one unit eigenvector per column. `SymmetricEigenDecomposition.ComputeEigenvalues(matrix)` skips
+accumulating Q.
 
 Two-sided Jacobi rotations annihilate symmetric pairs of off-diagonal entries. Independent blocks with tiny
 entries are scaled separately during the rotations so a larger block cannot force premature rounding of their
@@ -214,12 +215,46 @@ eigenvalues. Each sweep takes O(n³) time and the working matrix uses O(n²) sto
 finite double range. Individual vectors can change sign. Repeated eigenvalues or singular values can yield different
 orthonormal bases for the same space.
 
+## Symmetric input
+
+The Cholesky factorizations and the symmetric eigensolver need a symmetric matrix. By default they read both triangles,
+and reject a matrix whose triangles differ at all. That finds mistakes, such as the wrong matrix. It also rejects a
+matrix that would be symmetric without rounding. The product F P Fᵀ is an example. Its two triangles add the same terms
+in different orders, so their last digits often differ.
+
+For such a matrix, name the triangle to read. The other one is not read, so it can also hold unrelated values or NaN.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+// The triangles differ in the last digit.
+var a = new ReadOnlyTensorSpan<double>([4, 2, 2.0000000000000004, 5], [2, 2]);
+var factor = CholeskyFactorization.Create(a, Triangle.Upper); // factors the rows [4, 2], [2, 5]
+double[] x = factor.Solve([8, 12]); // [1, 2]
+double[] values = SymmetricEigenDecomposition.ComputeEigenvalues(a, Triangle.Upper); // about [2.44, 6.56]
+```
+
+```fsharp
+open Axiotypic.Numerics
+open System
+open System.Numerics.Tensors
+
+let a = ReadOnlyTensorSpan<float>([| 4.0; 2.0; 2.0000000000000004; 5.0 |], ReadOnlySpan [| 2n; 2n |])
+let factor = CholeskyFactorization.Create(&a, Triangle.Upper) // factors the rows [4, 2], [2, 5]
+let x = factor.Solve(ReadOnlySpan [| 8.0; 12.0 |]) // [1, 2]
+```
+
+These methods take a triangle: `CholeskyFactorization.Create` and `CreatePivoted`, and
+`SymmetricEigenDecomposition.Create` and `ComputeEigenvalues`. `Matrix.Gram` and `Matrix.SymmetricRankK` write identical
+triangles, so their results need no choice.
+
 ## Other systems
 
 | Input | Operation | Convention |
 | --- | --- | --- |
 | General m by n | `LuFactorization.Create(matrix)` | Partial row pivoting. A in `RowPermutation` order equals L U. L is m by k with unit diagonal, U is k by n. |
-| Symmetric positive definite | `CholeskyFactorization.Create(matrix)` | A equals L Lᵀ. Both triangles must agree exactly after conversion. |
+| Symmetric positive definite | `CholeskyFactorization.Create(matrix)` | A equals L Lᵀ. Both triangles must agree exactly after conversion, unless you [choose one](#symmetric-input). |
 | Symmetric positive definite with scaled pivoting | `CholeskyFactorization.CreatePivoted(matrix, relativeTolerance)` | The returned factor represents A with both axes in the returned permutation order. |
 | Triangular | `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)` | Use `Triangle.Upper` for upper triangular input. `transpose` and `unitDiagonal` are independent optional flags. |
 

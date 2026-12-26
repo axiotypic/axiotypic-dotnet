@@ -25,12 +25,42 @@ public sealed class SymmetricEigenDecomposition
     public ReadOnlySpan<double> Eigenvalues => _values;
 
     /// <summary>Copies and decomposes a nonempty matrix with exactly matching triangles.</summary>
+    /// <remarks>
+    /// If rounding can make the triangles differ, choose one with
+    /// <see cref="Create{T}(in ReadOnlyTensorSpan{T}, Triangle)"/>.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static SymmetricEigenDecomposition Create<T>(in ReadOnlyTensorSpan<T> matrix)
         where T : struct, INumberBase<T>
     {
         var (n, _) = DenseMatrix.Shape(matrix, square: true);
+        return DecomposeInPlace(DenseMatrix.Copy(matrix, n, n), n);
+    }
+
+    /// <summary>Decomposes the symmetric matrix that one triangle of a nonempty square matrix gives.</summary>
+    /// <remarks>
+    /// The other triangle is not read, so its entries can differ or be NaN. Use this for a product such as F P Fᵀ, whose
+    /// triangles can differ by rounding. It cannot find a matrix that is not symmetric by mistake.
+    /// </remarks>
+    /// <param name="matrix">The matrix that holds the triangle.</param>
+    /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
+    /// <exception cref="NumericsArgumentException">
+    /// The matrix is empty or not square, or an entry of the triangle is not finite.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
+    /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
+    /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
+    public static SymmetricEigenDecomposition Create<T>(in ReadOnlyTensorSpan<T> matrix, Triangle triangle)
+        where T : struct, INumberBase<T>
+    {
+        var (n, _) = DenseMatrix.Shape(matrix, square: true);
+        return DecomposeInPlace(DenseMatrix.CopyTriangle(matrix, n, triangle), n);
+    }
+
+    // Uses the matrix as scratch.
+    private static SymmetricEigenDecomposition DecomposeInPlace(double[] matrix, int n)
+    {
         var vectors = Jacobi.Identity(n);
         return new(Decompose(matrix, n, vectors), vectors);
     }
@@ -42,7 +72,26 @@ public sealed class SymmetricEigenDecomposition
         where T : struct, INumberBase<T>
     {
         var (n, _) = DenseMatrix.Shape(matrix, square: true);
-        return Decompose(matrix, n, null);
+        return Decompose(DenseMatrix.Copy(matrix, n, n), n, null);
+    }
+
+    /// <summary>
+    /// Computes the ascending eigenvalues of the symmetric matrix that one triangle of a square matrix gives.
+    /// </summary>
+    /// <remarks>The other triangle is not read, so its entries can differ or be NaN.</remarks>
+    /// <param name="matrix">The nonempty matrix that holds the triangle.</param>
+    /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
+    /// <exception cref="NumericsArgumentException">
+    /// The matrix is empty or not square, or an entry of the triangle is not finite.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
+    /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
+    /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
+    public static double[] ComputeEigenvalues<T>(in ReadOnlyTensorSpan<T> matrix, Triangle triangle)
+        where T : struct, INumberBase<T>
+    {
+        var (n, _) = DenseMatrix.Shape(matrix, square: true);
+        return Decompose(DenseMatrix.CopyTriangle(matrix, n, triangle), n, null);
     }
 
     /// <summary>Returns a row-major copy of Q. Each column is a unit eigenvector in eigenvalue order.</summary>
@@ -50,17 +99,16 @@ public sealed class SymmetricEigenDecomposition
 
     private const double Tiny = 1e-150;
 
-    private static double[] Decompose<T>(ReadOnlyTensorSpan<T> matrix, int n, double[]? vectors)
-        where T : struct, INumberBase<T>
+    // Uses the matrix as scratch.
+    private static double[] Decompose(double[] matrix, int n, double[]? vectors)
     {
-        var a = DenseMatrix.Copy(matrix, n, n);
         var hasTinyCoupling = false;
         for (var p = 0; p < n; p++)
         {
             for (var q = 0; q < p; q++)
             {
-                var entry = a[p * n + q];
-                if (entry != a[q * n + p])
+                var entry = matrix[p * n + q];
+                if (entry != matrix[q * n + p])
                 {
                     throw new NumericsArgumentException("Expected a symmetric matrix.", nameof(matrix));
                 }
@@ -69,12 +117,12 @@ public sealed class SymmetricEigenDecomposition
             }
         }
 
-        var shifts = hasTinyCoupling ? ScaleTinyBlocks(a, n) : null;
-        Diagonalize(a, n, vectors);
+        var shifts = hasTinyCoupling ? ScaleTinyBlocks(matrix, n) : null;
+        Diagonalize(matrix, n, vectors);
         var values = new double[n];
         for (var i = 0; i < n; i++)
         {
-            values[i] = DenseMatrix.CheckResult(Math.ScaleB(a[i * n + i], -(shifts?[i] ?? 0)));
+            values[i] = DenseMatrix.CheckResult(Math.ScaleB(matrix[i * n + i], -(shifts?[i] ?? 0)));
         }
 
         for (var i = 0; i < n; i++)

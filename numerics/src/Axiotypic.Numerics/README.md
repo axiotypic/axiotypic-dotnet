@@ -513,8 +513,11 @@ For square systems use `LuFactorization.Create(matrix)` with partial row pivotin
 copy and supports repeated `Solve(rhs, destination)` calls. Both have `EstimateReciprocalConditionNumber()`, which is
 near 0 for a matrix that is nearly singular. `Solve` does not check it, so check it yourself where the input can be
 [nearly singular](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#nearly-singular-systems).
-On a Cholesky factor, `GetLDiagonal(i)` reads one diagonal entry directly. Use `factor.SolveScaled(rhs).Dot(vector)`
-when a solution entry can underflow or overflow before multiplication by the corresponding vector entry.
+Cholesky rejects a matrix whose triangles differ at all. If rounding can make them differ, use
+`CholeskyFactorization.Create(matrix, Triangle.Lower)`, which reads
+[one triangle](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#symmetric-input). On a
+Cholesky factor, `GetLDiagonal(i)` reads one diagonal entry directly. Use `factor.SolveScaled(rhs).Dot(vector)` when a
+solution entry can underflow or overflow before multiplication by the corresponding vector entry.
 `CholeskyFactorization.CreatePivoted(matrix, relativeTolerance)` uses scaled diagonal pivoting. It returns a factor and
 a permutation. Its solves expect the right-hand side and produce the solution in permutation order. For triangular
 systems, `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)` reads only the selected triangle and supports

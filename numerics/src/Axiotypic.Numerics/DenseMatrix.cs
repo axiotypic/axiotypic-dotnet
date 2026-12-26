@@ -36,6 +36,62 @@ internal static class DenseMatrix
         return result;
     }
 
+    /// <summary>Copies one triangle of a square matrix, with its mirror image in place of the other triangle.</summary>
+    /// <remarks>The other triangle is not read, so its entries can be anything.</remarks>
+    public static double[] CopyTriangle<T>(in ReadOnlyTensorSpan<T> matrix, int order, Triangle triangle,
+        [CallerArgumentExpression(nameof(matrix))] string? name = null)
+        where T : struct, INumberBase<T>
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)triangle, (uint)Triangle.Upper, nameof(triangle));
+        var result = new double[checked(order * order)];
+        for (var i = 0; i < order; i++)
+        {
+            var (start, length) = triangle == Triangle.Lower ? (0, i + 1) : (i, order - i);
+            var destination = result.AsSpan(i * order + start, length);
+            if (typeof(T) == typeof(double) && matrix.TryGetSpan([i, start], length, out var row))
+            {
+                SpanViews.As<T, double>(row).CopyTo(destination);
+                CheckEntries(destination, name);
+                continue;
+            }
+
+            for (var j = 0; j < length; j++)
+            {
+                destination[j] = Read(matrix[i, start + j], name);
+            }
+        }
+
+        CopyMirrorImage(result, order, triangle);
+        return result;
+    }
+
+    // Goes through the matrix a tile at a time, because a column has each entry in another cache line.
+    private static void CopyMirrorImage(Span<double> matrix, int order, Triangle source)
+    {
+        const int TileWidth = 16;
+        for (var top = 0; top < order; top += TileWidth)
+        {
+            var bottom = Math.Min(order, top + TileWidth);
+            for (var left = 0; left <= top; left += TileWidth)
+            {
+                for (var i = top; i < bottom; i++)
+                {
+                    for (var j = left; j < Math.Min(i, left + TileWidth); j++)
+                    {
+                        if (source == Triangle.Lower)
+                        {
+                            matrix[j * order + i] = matrix[i * order + j];
+                        }
+                        else
+                        {
+                            matrix[i * order + j] = matrix[j * order + i];
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Fills the result, which has one place for each entry. An invalid entry leaves it partly written.
     public static void CopyTo<T>(in ReadOnlyTensorSpan<T> matrix, int rows, int columns, Span<double> result,
         bool columnMajor = false, [CallerArgumentExpression(nameof(matrix))] string? name = null)

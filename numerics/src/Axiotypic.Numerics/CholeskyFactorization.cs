@@ -108,11 +108,41 @@ public sealed partial class CholeskyFactorization
     /// Factors a nonempty square matrix in double precision. Both triangles are read and must agree
     /// exactly after conversion. All entries must be finite and the matrix must be positive definite.
     /// </summary>
+    /// <remarks>
+    /// If rounding can make the triangles differ, choose one with
+    /// <see cref="Create{T}(in ReadOnlyTensorSpan{T}, Triangle)"/>.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">The matrix does not meet these requirements.</exception>
     public static CholeskyFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
-        var factor = DenseMatrix.Copy(matrix, order, order);
+        return FactorInPlace(DenseMatrix.Copy(matrix, order, order), order);
+    }
+
+    /// <summary>
+    /// Factors the symmetric matrix that one triangle of a nonempty square matrix gives, in double precision.
+    /// </summary>
+    /// <remarks>
+    /// The other triangle is not read, so its entries can differ or be NaN. Use this for a product such as F P Fᵀ, whose
+    /// triangles can differ by rounding. It cannot find a matrix that is not symmetric by mistake.
+    /// </remarks>
+    /// <param name="matrix">The matrix that holds the triangle.</param>
+    /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
+    /// <exception cref="NumericsArgumentException">
+    /// The matrix is empty or not square, an entry of the triangle is not finite, or the symmetric matrix is not positive
+    /// definite.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
+    public static CholeskyFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix, Triangle triangle)
+        where T : struct, INumberBase<T>
+    {
+        var (order, _) = DenseMatrix.Shape(matrix, square: true);
+        return FactorInPlace(DenseMatrix.CopyTriangle(matrix, order, triangle), order);
+    }
+
+    // Checks that a matrix is symmetric, replaces it with its factor, and keeps it.
+    private static CholeskyFactorization FactorInPlace(double[] factor, int order)
+    {
         var norm = ConditionEstimate.Norm(factor, order);
         var inBlocks = order >= MinBlockedOrder && Vector.IsHardwareAccelerated;
 
@@ -171,6 +201,29 @@ public sealed partial class CholeskyFactorization
     public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
         in ReadOnlyTensorSpan<T> matrix, double relativeTolerance) where T : struct, INumberBase<T> =>
         CreatePivoted(matrix, relativeTolerance, CancellationToken.None);
+
+    /// <summary>
+    /// Factors the symmetric matrix that one triangle of a square matrix gives, with scaled diagonal pivoting.
+    /// </summary>
+    /// <remarks>
+    /// The other triangle is not read, so its entries can differ or be NaN. The pivots and the results are those of
+    /// <see cref="CreatePivoted{T}(in ReadOnlyTensorSpan{T}, double)"/> for the symmetric matrix.
+    /// </remarks>
+    /// <param name="matrix">A nonempty square matrix that holds the triangle.</param>
+    /// <param name="relativeTolerance">A finite threshold in [0, 1). Each selected ratio must exceed it.</param>
+    /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
+    /// <exception cref="NumericsArgumentException">The matrix is invalid or fails the pivot test.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="relativeTolerance"/> is not in [0, 1), or <paramref name="triangle"/> is not a named value.
+    /// </exception>
+    public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
+        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, Triangle triangle) where T : struct, INumberBase<T>
+    {
+        var (order, _) = DenseMatrix.Shape(matrix, square: true);
+        var symmetric = DenseMatrix.CopyTriangle(matrix, order, triangle);
+        return CreatePivoted(new ReadOnlyTensorSpan<double>(symmetric, [order, order]), relativeTolerance,
+            CancellationToken.None);
+    }
 
     private ReadOnlyTensorSpan<double> FactorView => new(_factor, [Order, Order]);
 
