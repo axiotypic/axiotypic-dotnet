@@ -21,8 +21,8 @@ public sealed record ReleaseRequest
     public required string Tag { get; init; }
 
     /// <summary>
-    /// The commit the tag names in your repository. The bundle must have been built from it. Take it from the
-    /// repository rather than from the bundle, because it is what ties the bundle to your history.
+    /// The commit the tag names in your repository. The manifest must name that commit. Obtain the bundle
+    /// from a trusted source, since this comparison cannot authenticate it.
     /// </summary>
     public required string Commit { get; init; }
 
@@ -105,12 +105,8 @@ internal static class ReleaseChecks
         File.Copy(source, snapshot, overwrite: true);
         // A copy keeps the original's read-only mark, and could not then be deleted.
         File.SetAttributes(snapshot, FileAttributes.Normal);
-        string sha256;
-        var stream = File.OpenRead(snapshot);
-        await using (stream.ConfigureAwait(false))
-        {
-            sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
-        }
+        using var stream = File.OpenRead(snapshot);
+        var sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
 
         var section = new ReleaseSection
         {
@@ -121,8 +117,8 @@ internal static class ReleaseChecks
             Dacpac = new DacpacSummary(entry.File, sha256, Version: null),
         };
 
-        // Anyone who can replace a release's files can replace its manifest too. So the manifest is held to the tag's
-        // commit in the caller's own history, and the file to the manifest, before the file is opened.
+        // These checks catch a mismatched release. The caller must trust the source of the bundle, since anyone
+        // who can replace the DACPAC and manifest together can also copy the expected commit into the manifest.
         var problems = new List<string>();
         if (!string.Equals(manifest.Repository, request.Repository, StringComparison.OrdinalIgnoreCase))
         {
@@ -150,7 +146,7 @@ internal static class ReleaseChecks
                 $"The bundle in {bundle} is not {request.Repository}'s {request.Tag}: {string.Join("; ", problems)}. Nothing is published from it.")], section);
         }
 
-        var dacpac = await Dacpac.OpenAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        var dacpac = Dacpac.Read(snapshot, stream, sha256);
         section = section with { Dacpac = dacpac.Summary };
         var journal = new ReleaseJournal(settings.Journal);
         if ((journal.Problem(dacpac) ?? OnceOnlySteps.Problem(dacpac, settings.Journal)) is { } problem)

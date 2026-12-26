@@ -54,6 +54,7 @@ public sealed partial record BundleManifest
     {
         ArgumentException.ThrowIfNullOrEmpty(directory);
         ArgumentNullException.ThrowIfNull(settings);
+        settings.Validate();
         var path = Path.Combine(directory, settings.ManifestFile);
         return File.Exists(path)
             ? Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), path, settings)
@@ -79,9 +80,11 @@ public sealed partial record BundleManifest
         ArgumentException.ThrowIfNullOrEmpty(directory);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(projects);
+        settings.Validate();
         var databases = new List<BundleDatabase>();
         foreach (var (id, project) in projects.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
+            CheckId(id);
             var dacpac = await Dacpac.OpenAsync(Path.Combine(directory, $"{id}.dacpac"), cancellationToken).ConfigureAwait(false);
             databases.Add(new BundleDatabase { Id = id, Project = project.Replace('\\', '/'), File = dacpac.FileName, Sha256 = dacpac.Sha256 });
         }
@@ -105,12 +108,23 @@ public sealed partial record BundleManifest
     /// <param name="directory">The bundle's directory.</param>
     /// <param name="settings">The bundle settings.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <exception cref="SqlDeploymentException">The settings do not name the format, or it has additional members.</exception>
+    /// <exception cref="SqlDeploymentException">The settings or manifest are invalid, or the format has additional members.</exception>
     public async Task WriteAsync(string directory, BundleSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(directory);
         ArgumentNullException.ThrowIfNull(settings);
-        await File.WriteAllBytesAsync(Path.Combine(directory, settings.ManifestFile), ToJson(settings), cancellationToken).ConfigureAwait(false);
+        settings.Validate();
+        var bytes = ToJson(settings);
+        _ = Parse(Encoding.UTF8.GetString(bytes), "The manifest", settings);
+        await File.WriteAllBytesAsync(Path.Combine(directory, settings.ManifestFile), bytes, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static void CheckId(string database)
+    {
+        if (!IdPattern().IsMatch(database))
+        {
+            throw new SqlDeploymentException($"'{database}' is not a database id. Use at most 100 letters, digits, '.', '_' and '-', and start and end with a letter or digit.");
+        }
     }
 
     internal BundleDatabase? Find(string id) => Databases.FirstOrDefault(database => database.Id == id);
@@ -120,7 +134,7 @@ public sealed partial record BundleManifest
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(text);
+            document = JsonDocument.Parse(text, new JsonDocumentOptions { AllowDuplicateProperties = false });
         }
         catch (JsonException exception)
         {
@@ -208,6 +222,12 @@ public sealed partial record BundleManifest
         var repository = RequiredString(root, "repository", RepositoryPattern(), problems);
         var version = RequiredString(root, "version", VersionPattern(), problems);
         var tag = RequiredString(root, "tag", null, problems);
+        // A longer tag would be truncated by the journal's varchar(256) parameter after the publish landed.
+        if (tag is { Length: > 256 } || tag?.Any(character => !char.IsAscii(character)) is true)
+        {
+            problems.Add("'tag' must fit the release journal's 256 ASCII characters");
+        }
+
         if (tag is { } && version is { } && tag != settings.TagPrefix + version)
         {
             problems.Add($"'tag' is '{tag}', not {settings.TagPrefix}{version}, the tag of its version");
@@ -222,6 +242,7 @@ public sealed partial record BundleManifest
 
         var previousCommit = NullableString(root, "previous_commit", CommitPattern(), problems);
         var databases = new List<BundleDatabase>();
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!root.TryGetProperty("databases", out var list) || list.ValueKind is not JsonValueKind.Array)
         {
             problems.Add("'databases' must be an array");
@@ -233,7 +254,7 @@ public sealed partial record BundleManifest
                 if (ReadDatabase(entry, format, problems) is { } database)
                 {
                     // Two ids that differ only in case name one file on some systems.
-                    if (databases.Any(existing => existing.Id.Equals(database.Id, StringComparison.OrdinalIgnoreCase)))
+                    if (!ids.Add(database.Id))
                     {
                         problems.Add($"'databases' lists '{database.Id}' twice");
                     }
