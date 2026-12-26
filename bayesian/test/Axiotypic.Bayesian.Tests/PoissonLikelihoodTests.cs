@@ -107,6 +107,23 @@ public sealed class PoissonLikelihoodTests
         Assert.Equal([density, derivative], Evaluate(model, [rate]));
     }
 
+    // The count divided by the rate overflows, so only the logarithm has a gradient.
+    [Fact]
+    public void ATinyExposureNeedsTheLogarithm()
+    {
+        Assert.Equal([double.NegativeInfinity, double.NaN], Evaluate(Build(x => PoissonLikelihood.FromRate(x * 1e-310)), [1]));
+        var actual = Evaluate(Build(x => PoissonLikelihood.FromLog(Functions.Log(x) + Math.Log(1e-310))), [1]);
+        Assert.Equal(-310 * Math.Log(10), actual[0], 1e-11);
+        Assert.Equal(1, actual[1], 1e-14);
+
+        static Model Build(Func<Expr, PoissonLikelihood> create)
+        {
+            var model = new Model();
+            model.Observe("events", create(model.FreeParameter("x")), Response.Poisson([1]));
+            return model;
+        }
+    }
+
     [Fact]
     public void ARowWithoutExposureAllowsOnlyACountOfZero()
     {
@@ -154,9 +171,11 @@ public sealed class PoissonLikelihoodTests
     }
 
     [Theory]
-    [InlineData(-1)]
-    [InlineData(1)]
-    public void AnUpdateDropsTheDrawsThatCannotGiveTheCounts(int sign)
+    [InlineData(-1, false)]
+    [InlineData(1, false)]
+    [InlineData(-1, true)]
+    [InlineData(1, true)]
+    public void AnUpdateDropsTheDrawsThatCannotGiveTheCounts(int sign, bool isLog)
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
@@ -166,7 +185,8 @@ public sealed class PoissonLikelihoodTests
         // For a large x this rounds to 0 with the first sign and overflows with the second. For a small x it rounds to 1.
         // The product hides the exponential, which would otherwise keep the logarithm.
         var rate = Functions.Exp(sign * Functions.Exp(20 * batch.Retain("x"))) * 1;
-        batch.Observe("events", PoissonLikelihood.FromRate(rate), Response.Poisson([2]));
+        batch.Observe("events", isLog ? PoissonLikelihood.FromLog(Functions.Log(rate)) : PoissonLikelihood.FromRate(rate),
+            Response.Poisson([2]));
         var weights = batch.Update(smooth: false, cancellationToken: token).RawLogWeights();
         var seen = new int[3];
         for (var d = 0; d < source.Draws; d++)
@@ -193,6 +213,29 @@ public sealed class PoissonLikelihoodTests
         }
 
         Assert.All(seen, count => Assert.True(count > 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUpdateKeepsTheDrawsWithARateOfZeroIfThereAreNoEvents(bool isLog)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var source = model.SamplePrior(200, 3, token);
+        var batch = source.BeginUpdate();
+        // This is 1 for a small x and rounds to 0 for a large one, where the logarithm is minus infinity.
+        var rate = Functions.Exp(-Functions.Exp(20 * batch.Retain("x"))) * 1;
+        batch.Observe("events", isLog ? PoissonLikelihood.FromLog(Functions.Log(rate)) : PoissonLikelihood.FromRate(rate),
+            Response.Poisson([0]));
+        var weights = batch.Update(smooth: false, cancellationToken: token).RawLogWeights();
+        for (var d = 0; d < source.Draws; d++)
+        {
+            Assert.Equal(-Math.Exp(-Math.Exp(20 * source["x"].ChainValues(0)[d, 0])), weights[0, d], 1e-12);
+        }
+
+        Assert.Contains(source["x"].Draws(), x => x > 0.4);
     }
 
     [Fact]
@@ -241,6 +284,77 @@ public sealed class PoissonLikelihoodTests
             model.Observe("events", create(model.FreeParameter("log", new Dimension("site", 2))), counts);
             return model;
         }
+    }
+
+    // At 40 the complement of the inverse logit rounds to 0, and at 35 it has lost most of its digits.
+    [Theory]
+    [InlineData(40)]
+    [InlineData(35)]
+    [InlineData(-0.7)]
+    public void AProbabilityUsesItsLogOdds(double x)
+    {
+        // The logarithm of the rate is −ln(1 + exp(x)), and its derivative is −1 / (1 + exp(−x)).
+        var log = x > 0 ? -x - double.LogP1(Math.Exp(-x)) : -double.LogP1(Math.Exp(x));
+        double[] expected = [log - Math.Exp(log), (Math.Exp(log) - 1) / (1 + Math.Exp(-x))];
+        Check(u => 1 - Functions.Logistic(u), x);
+        Check(u => Functions.Logistic(-u), x);
+        Check(u => Functions.Gather(1 - Functions.Logistic(u), [0]), x);
+
+        void Check(Func<Expr, Expr> rate, double at)
+        {
+            var model = new Model();
+            model.Observe("events", PoissonLikelihood.FromRate(rate(model.FreeParameter("x"))), Response.Poisson([1]));
+            var actual = Evaluate(model, [at]);
+            Assert.Equal(expected[0], actual[0], 1e-14 * Math.Max(1, Math.Abs(expected[0])));
+            Assert.Equal(expected[1], actual[1], 1e-14);
+        }
+    }
+
+    [Fact]
+    public void ALookupIgnoresTheRowsItLeavesOut()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var log = model.Parameter("log", new Normal(Expr.Constant([0, 800]), 1e-3), new Dimension("site", 2));
+        var rate = Functions.Gather(Functions.Exp(log), [0]);
+        model.Observe("events", PoissonLikelihood.FromRate(rate), Response.Poisson([1]));
+        model.Outcome("next", PoissonLikelihood.FromRate(rate), 1);
+        Assert.True(double.IsFinite(Evaluate(model, [0, 800])[0]));
+        var draws = model.SamplePrior(20, 5, token);
+        Assert.Equal(draws["log"].Draws(0).Select(Math.Exp), model.Predict(draws, token)["next"].Draws(0));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void AnUpdateDropsTheDrawsWhoseLogarithmOverflows(int count)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var source = model.SamplePrior(1000, 3, token);
+        var batch = source.BeginUpdate();
+        // The logarithm is about 0 for a negative x and 1e308 for a positive one. Twice that overflows, like the rate.
+        var log = 1e308 * Functions.Logistic(1000 * batch.Retain("x"));
+        batch.Observe("events", PoissonLikelihood.FromLog(log), Response.Poisson([count]));
+        var weights = batch.Update(smooth: false, cancellationToken: token).RawLogWeights();
+        var seen = new int[2];
+        for (var d = 0; d < source.Draws; d++)
+        {
+            var x = source["x"].ChainValues(0)[d, 0];
+            if (x > 0)
+            {
+                seen[0]++;
+                Assert.Equal(double.NegativeInfinity, weights[0, d]);
+            }
+            else if (x < -0.72)
+            {
+                seen[1]++;
+                Assert.Equal(-1 - Math.Log(Math.Max(1, count)), weights[0, d], 1e-3);
+            }
+        }
+
+        Assert.All(seen, n => Assert.True(n > 0));
     }
 
     [Theory]

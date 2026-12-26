@@ -872,9 +872,13 @@ let detector =
 - The rate is the expected count of a row. If the rows cover different times, areas or numbers of machines, multiply the
   rate by that exposure, or add the logarithm of the exposure to the logarithm of the rate.
 - **Prefer the logarithm.** Every logarithm up to about 709 gives a positive rate, so no position is left out. It also
-  tells rates apart where they are too small for a `double`. A larger logarithm overflows, and a fit rejects the position.
-- `FromRate` uses the logarithm by itself if the expression is a half-normal or log-normal value, `Functions.Exp(x)`,
-  `spec.PredictMean(beta)` of a Poisson regression, or a lookup of their rows. It is then as accurate as `FromLog`.
+  tells rates apart where they are too small for a `double`. A larger logarithm overflows. A fit then rejects the
+  position, and an update gives the draw a weight of zero.
+- `FromRate` uses the logarithm by itself if the expression is a half-normal, log-normal or beta value,
+  `Functions.Exp(x)`, `Functions.Logistic(x)`, `1 - Functions.Logistic(x)`, `spec.PredictMean(beta)` of a Poisson
+  regression, or a lookup of their rows. It is then as accurate as `FromLog`.
+- For a very small exposure, such as 1e-300, add its logarithm and use `FromLog`. The gradient of `FromRate` needs the
+  count divided by the rate. If that overflows, a fit rejects the position even though the rate fits in a `double`.
 - A rate of exactly 0 is possible only if the count is 0, as in a row without exposure. The log probability is then 0.
   Otherwise it is minus infinity. A fit rejects such a position, and an update gives the draw a weight of zero.
 - If the expression gives a value below 0, there is no such rate. A fit rejects the position, so the posterior is limited

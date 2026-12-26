@@ -31,8 +31,9 @@ public sealed class PoissonLikelihood : CountDistribution
     /// <remarks>
     /// The log probability of a count is minus infinity where the rate is exactly 0 and the count is not. If the
     /// expression gives a negative value, a fit rejects the position. An update or a prediction throws
-    /// <see cref="ArithmeticException"/>. If the expression is <see cref="Functions.Exp"/>, this uses its argument and is as
-    /// accurate as <see cref="FromLog"/>.
+    /// <see cref="ArithmeticException"/>. If the expression is <see cref="Functions.Exp"/>, an inverse logit or one minus an
+    /// inverse logit, this uses its argument and is as accurate as <see cref="FromLog"/>. Otherwise a fit also rejects a
+    /// rate so small that the count divided by it overflows.
     /// </remarks>
     /// <param name="rate">A value of 0 or more. A constant that is negative throws.</param>
     /// <exception cref="ArgumentOutOfRangeException">The expression is a constant with a negative value.</exception>
@@ -44,7 +45,11 @@ public sealed class PoissonLikelihood : CountDistribution
             throw new ArgumentOutOfRangeException(nameof(rate), "The rate must be 0 or more.");
         }
 
-        return new PoissonLikelihood(rate, Functions.ProbabilityInputs(rate).Logarithm);
+        var (logit, logarithm) = Functions.ProbabilityInputs(rate);
+        return logit is not null ? FromLog(Functions.LogLogistic(logit))
+            : logarithm is null || rate.Operation == Operation.Exp ? new PoissonLikelihood(rate, logarithm)
+            // A lookup can leave out rows whose exponential overflows, so take the exponential after it.
+            : FromLog(logarithm);
     }
 
     internal override string Name => "Poisson";
@@ -61,8 +66,7 @@ public sealed class PoissonLikelihood : CountDistribution
             data[rows + i] = counts.LogFactorial(i);
         }
 
-        return _log is null ? new Expr(Operation.Poisson, rows, Inputs[0], data: data)
-            : (Expr.Constant(data.AsSpan(0, rows)) * _log) - Inputs[0] - Expr.Constant(data.AsSpan(rows));
+        return new Expr(Operation.Poisson, rows, Inputs[0], _log, data);
     }
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] >= 0;
@@ -70,7 +74,7 @@ public sealed class PoissonLikelihood : CountDistribution
     internal override int Draw(ReadOnlySpan<double> inputs, IRandomSource rng) => rng.NextPoisson(inputs[0]);
 }
 
-/// <summary>Evaluates counts of events from their expected number.</summary>
+/// <summary>Evaluates counts of events from their expected number, and from its logarithm if there is one.</summary>
 /// <remarks>A negative rate gives NaN and so rejects the position.</remarks>
 internal static class PoissonKernels
 {
@@ -91,6 +95,28 @@ internal static class PoissonKernels
                 // Only an update gets here with a rate that overflowed. No count is possible at such a rate.
                 : double.IsPositiveInfinity(rate) ? double.NegativeInfinity
                 : (counts[i] * log) - rate - logFactorials[i];
+        }
+    }
+
+    internal static void LogProbabilityOfLog(ReadOnlySpan<double> counts, ReadOnlySpan<double> logFactorials,
+        ReadOnlySpan<double> rates, ReadOnlySpan<double> logs, Span<double> output)
+    {
+        VectorKernels.Multiply(counts, logs, output);
+        VectorKernels.Subtract(output, rates, output);
+        VectorKernels.Subtract(output, logFactorials, output);
+        if (VectorKernels.AllFinite(output))
+        {
+            return;
+        }
+
+        for (var i = 0; i < output.Length; i++)
+        {
+            var rate = rates[rates.Length == 1 ? 0 : i];
+            if (counts[i] == 0 || double.IsPositiveInfinity(rate))
+            {
+                // The product can overflow like the rate, or be zero times infinity, and the difference is then NaN.
+                output[i] = 0 - rate;
+            }
         }
     }
 

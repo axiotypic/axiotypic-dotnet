@@ -245,6 +245,8 @@ public sealed class LogSumExpTests
         Assert.True(Rejects(x => LogSumExp(Gather(x + x, [1, 0, 1])), [-1e308, 0]));
         var ten = Response.Binomial([10], 10);
         Assert.True(Rejects(x => LogAddExp(BinomialLikelihood.FromProbability(Exp(x)).LogTerms(ten), 0), [-1e308]));
+        var events = Response.Poisson([10]);
+        Assert.True(Rejects(x => LogAddExp(PoissonLikelihood.FromLog(x).LogTerms(events), 0), [-1e308]));
 
         var (value, gradient) = Evaluate(x => LogAddExp(Sum(x), 0), [-1e308, 1e308, -1e308, 1e308]);
         Assert.Equal(Math.Log(2), value);

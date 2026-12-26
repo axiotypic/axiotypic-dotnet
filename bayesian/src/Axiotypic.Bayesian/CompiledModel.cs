@@ -114,7 +114,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather;
             if (!refused.Contains(node)
                 && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Binomial or Operation.BinomialOfLog
-                    or Operation.Poisson))
+                    // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
+                    || node is { Operation: Operation.Poisson, Right: null }))
             {
                 allowed.Add(node);
             }
@@ -587,6 +588,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     BinomialKernels.LogitTerms(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), output);
                     return;
+                case Operation.Poisson when node.Right is not null:
+                    PoissonKernels.LogProbabilityOfLog(Rows(node, 0, first, output.Length),
+                        Rows(node, 1, first, output.Length), x, y, output);
+                    return;
                 case Operation.Poisson:
                     PoissonKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         x, output);
@@ -744,6 +749,11 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.BetaBinomial:
                     BetaKernels.AccumulateProbabilityDerivatives(upstream, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), x, y, dx, dy);
+                    return;
+                case Operation.Poisson when node.Right is not null:
+                    // The rate is the exponential of the right operand, so both depend on the same parameters.
+                    VectorKernels.AccumulateNegated(dx, upstream);
+                    VectorKernels.AccumulateProduct(dy, upstream, Rows(node, 0, first, upstream.Length));
                     return;
                 case Operation.Divide:
                     DivideReverse(upstream, output, dx, dy, x, y, sameOperand: ReferenceEquals(node.Left, node.Right));

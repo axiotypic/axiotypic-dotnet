@@ -353,7 +353,9 @@ public sealed partial class CompiledModel
         {
             Operation.Dot => node.Left!.Length,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic => 8,
-            Operation.BinomialOfLogit or Operation.Poisson => 16,
+            Operation.BinomialOfLogit => 16,
+            // The logarithm of the rate leaves one product and two differences.
+            Operation.Poisson => node.Right is null ? 16 : 3,
             Operation.LogAddExp => 32,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
                 or Operation.BetaData or Operation.BetaBinomial => 64,
