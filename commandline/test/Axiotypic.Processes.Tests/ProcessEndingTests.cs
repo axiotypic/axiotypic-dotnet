@@ -390,15 +390,54 @@ public sealed class ProcessEndingTests
         const int StopSignal = 19;
         using var process = Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["wait"]))!;
 
-        var wasAtRest = LinuxProcess.IsAtRest(process.Id);
+        var before = LinuxProcess.GetStopProgress(process.Id);
         Assert.True(UnixSignal.Send(process.Id, StopSignal));
-        var isAtRest = SpinWait.SpinUntil(() => LinuxProcess.IsAtRest(process.Id), TimeSpan.FromSeconds(20));
+        var isAtRest = SpinWait.SpinUntil(() => LinuxProcess.GetStopProgress(process.Id) is StopProgress.AtRest, TimeSpan.FromSeconds(20));
         process.Kill();
         process.WaitForExit();
 
-        Assert.False(wasAtRest);
+        Assert.Equal(StopProgress.Running, before);
         Assert.True(isAtRest);
-        Assert.True(LinuxProcess.IsAtRest(process.Id));
+        Assert.Equal(StopProgress.AtRest, LinuxProcess.GetStopProgress(process.Id));
+    }
+
+    // One that is not at rest can start another process after the last look, which then runs on.
+    [Fact]
+    public async Task A_kill_waits_for_a_process_that_needs_a_processor()
+    {
+        using var program = StartWithTwoChildren(out var blocked, out var starved);
+        var progress = new SlowProgress { [blocked] = (StopProgress.Blocked, Timeout.InfiniteTimeSpan), [starved] = (StopProgress.Running, TimeSpan.FromMilliseconds(500)) };
+
+        var isInReach = LinuxProcessTree.Kill(program, progress.Get, limit: TimeSpan.FromSeconds(20));
+
+        Assert.True(isInReach);
+        Assert.Contains(starved, progress.AtRest);
+        await TestProgram.AssertEndedAsync(program.Id, blocked, starved);
+    }
+
+    [Fact]
+    public async Task The_time_to_look_at_processes_does_not_shorten_the_wait_for_one_that_is_blocked()
+    {
+        using var program = StartWithTwoChildren(out var blocked, out var other);
+        var progress = new SlowProgress { Delay = TimeSpan.FromMilliseconds(300), [blocked] = (StopProgress.Blocked, TimeSpan.FromMilliseconds(50)) };
+
+        var isInReach = LinuxProcessTree.Kill(program, progress.Get, limit: TimeSpan.FromSeconds(20));
+
+        Assert.True(isInReach);
+        Assert.Contains(blocked, progress.AtRest);
+        await TestProgram.AssertEndedAsync(program.Id, blocked, other);
+    }
+
+    [Fact]
+    public async Task A_kill_is_not_complete_if_a_process_never_comes_to_rest()
+    {
+        using var program = StartWithTwoChildren(out var running, out var other);
+        var progress = new SlowProgress { [running] = (StopProgress.Running, Timeout.InfiniteTimeSpan) };
+
+        var isInReach = LinuxProcessTree.Kill(program, progress.Get, limit: TimeSpan.FromMilliseconds(50));
+
+        Assert.False(isInReach);
+        await TestProgram.AssertEndedAsync(program.Id, running, other);
     }
 
     [Fact]
@@ -562,6 +601,15 @@ public sealed class ProcessEndingTests
         }
     }
 
+    private static Process StartWithTwoChildren(out int first, out int second)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows processes as files.");
+        var program = Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "sleep 30 & echo $!; sleep 30 & echo $!; wait"]) { RedirectStandardOutput = true })!;
+        first = int.Parse(program.StandardOutput.ReadLine()!, CultureInfo.InvariantCulture);
+        second = int.Parse(program.StandardOutput.ReadLine()!, CultureInfo.InvariantCulture);
+        return program;
+    }
+
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
 
     /// <summary>Runs a program, and cancels the run when a line says that the program is ready.</summary>
@@ -580,6 +628,40 @@ public sealed class ProcessEndingTests
                 },
             },
             cancellation.Token).InTime();
+    }
+
+    /// <summary>
+    /// Says that chosen processes take a while to come to rest, as on a busy machine, and that all others are at rest.
+    /// </summary>
+    private sealed class SlowProgress
+    {
+        private readonly Dictionary<int, (StopProgress Progress, TimeSpan Time)> _slow = [];
+        private readonly Dictionary<int, Stopwatch> _asked = [];
+
+        /// <summary>How long each look at a process takes.</summary>
+        public TimeSpan Delay { get; init; }
+
+        /// <summary>The processes that were at rest when the kill last looked at them.</summary>
+        public HashSet<int> AtRest { get; } = [];
+
+        /// <summary>What a process does until it comes to rest, and how long that takes from the first look.</summary>
+        public (StopProgress Progress, TimeSpan Time) this[int id]
+        {
+            init => _slow[id] = value;
+        }
+
+        public StopProgress Get(int id)
+        {
+            Thread.Sleep(Delay);
+            _ = _asked.TryAdd(id, Stopwatch.StartNew());
+            if (_slow.TryGetValue(id, out var slow) && (slow.Time == Timeout.InfiniteTimeSpan || _asked[id].Elapsed < slow.Time))
+            {
+                return slow.Progress;
+            }
+
+            _ = AtRest.Add(id);
+            return StopProgress.AtRest;
+        }
     }
 
     /// <summary>Notes what was so when the time that a stop can take started.</summary>
