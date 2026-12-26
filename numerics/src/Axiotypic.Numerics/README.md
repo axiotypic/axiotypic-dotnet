@@ -510,8 +510,9 @@ full factors. QR can factor wide and rank-deficient matrices, but `Solve` reject
 
 For square systems use `LuFactorization.Create(matrix)` with partial row pivoting or
 `CholeskyFactorization.Create(matrix)` for symmetric positive definite input. Each factorization owns a double-precision
-copy and supports repeated `Solve(rhs, destination)` calls. Both have `EstimateReciprocalConditionNumber()`, which is
-near 0 for a matrix that is nearly singular. `Solve` does not check it, so check it yourself where the input can be
+copy and supports repeated `Solve(rhs, destination)` calls. Both have `EstimateReciprocalConditionNumber()`, which
+warns of most nearly singular matrices with a value near 0. `Solve` does not check it, so check it yourself where the
+input can be
 [nearly singular](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#nearly-singular-systems).
 Cholesky rejects a matrix whose triangles differ at all. If rounding can make them differ, use
 `CholeskyFactorization.Create(matrix, Triangle.Lower)`, which reads

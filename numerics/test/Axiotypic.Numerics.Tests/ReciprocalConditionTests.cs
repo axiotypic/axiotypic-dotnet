@@ -64,6 +64,37 @@ public sealed class ReciprocalConditionTests
         Check(test, "cholesky", EstimatePivoted(matrix));
     }
 
+    [Fact]
+    public void TheEstimateCanMissANearlySingularMatrixAsLapackDoes()
+    {
+        var test = ReferenceFile.Find(s_reference.GetProperty("missed"), "missed");
+        var matrix = ReferenceFile.Doubles(test.GetProperty("a"));
+        Assert.InRange(test.GetProperty("exact").GetDouble(), 0, 3e-13);
+        Check(test, "cholesky", EstimateCholesky(matrix));
+
+        // The factors of the other methods lead to other steps, which show the problem.
+        Check(test, "lu", EstimateLu(matrix));
+        Assert.InRange(EstimatePivoted(matrix), test.GetProperty("exact").GetDouble(), 1e-12);
+    }
+
+    [Theory]
+    [InlineData(128)]
+    [InlineData(200)]
+    public void LargeEntriesInTheFactorsDoNotChangeTheEstimate(int order)
+    {
+        // The last column of U holds 1, 2, 4 and so on, up to 2^(order - 1). The factors are exact. Each column of the
+        // inverse has a sum of 1, so the exact result is 1 / order.
+        var matrix = new double[order * order];
+        for (var i = 0; i < order; i++)
+        {
+            matrix.AsSpan(i * order, i).Fill(-1);
+            matrix[i * order + i] = 1;
+            matrix[i * order + order - 1] = 1;
+        }
+
+        Assert.Equal(1.0 / order, EstimateLu(matrix), 1e-15);
+    }
+
     [Theory]
     [InlineData(-1000)]
     [InlineData(-530)]
@@ -93,6 +124,24 @@ public sealed class ReciprocalConditionTests
         Assert.Equal(1, EstimateCholesky(matrix) / unit, 1e-14);
     }
 
+    [Theory]
+    [InlineData(1, 5e-308, 5e-308)]
+    [InlineData(2, 1e-307, 5e-308)]
+    [InlineData(1e300, 1e-8, 1e-308)] // The result is subnormal, but the condition number is within the range.
+    public void AConditionNumberNearTheEndOfTheRangeIsNotZero(double first, double others, double expected)
+    {
+        const int Order = 8;
+        var matrix = new double[Order * Order];
+        for (var i = 0; i < Order; i++)
+        {
+            matrix[i * Order + i] = i == 0 ? first : others;
+        }
+
+        Assert.Equal(1, EstimateLu(matrix) / expected, 1e-12);
+        Assert.Equal(1, EstimateCholesky(matrix) / expected, 1e-12);
+        Assert.Equal(1, EstimatePivoted(matrix) / expected, 1e-12);
+    }
+
     [Fact]
     public void AMultipleOfTheIdentityGivesOneAtTheEndsOfTheRange()
     {
@@ -109,6 +158,7 @@ public sealed class ReciprocalConditionTests
     [Theory]
     [InlineData(1e200, 1e-200)] // The norms are finite, but their product is not.
     [InlineData(1, double.Epsilon)] // The inverse has an infinite entry.
+    [InlineData(1e300, 1e-10)] // The reciprocal is a subnormal number.
     public void AConditionNumberOutsideTheRangeGivesZero(double first, double second)
     {
         double[] matrix = [first, 0, 0, second];
