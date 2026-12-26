@@ -273,6 +273,36 @@ public class SvgWriterTests
     }
 
     [Theory]
+    [InlineData(0.0004)]
+    [InlineData(1e-20)]
+    [InlineData(double.Epsilon)]
+    public void APositivePageSizeAndStrokeWidthStayPositive(double length)
+    {
+        var page = new PictureBuilder(new(length, length));
+        page.DrawLine(new(0, 0), new(1, 1), new(Colors.Black, length));
+        var root = Parse(Write(page.Build()));
+
+        var width = root.Attribute("width")!.Value;
+        Assert.Equal(length, SvgReader.Number(width));
+        Assert.Equal(width, root.Attribute("height")!.Value);
+        Assert.Equal($"0 0 {width} {width}", root.Attribute("viewBox")!.Value);
+        Assert.Equal(length, SvgReader.Number(Only(root, "stroke-width")));
+    }
+
+    [Fact]
+    public void ATinyDashPatternKeepsItsDashesGapsAndPhase()
+    {
+        // An all-zero pattern would turn this into a solid line. Only the first dash should have no length.
+        var pen = new Pen(Colors.Black, 1) { Dashes = [0, 1e-10, 2e-10, 3e-10], DashPhase = -5e-11 };
+        var picture = Build(builder => builder.DrawLine(new(0, 0), new(1, 1), pen));
+
+        var copy = Assert.Single(Read(picture)).Outline!;
+
+        Assert.Equal(pen.Dashes.AsSpan(), copy.Dashes.AsSpan());
+        Assert.Equal(pen.DashPhase, copy.DashPhase);
+    }
+
+    [Theory]
     [InlineData(1.42, "1.42")]
     [InlineData(2, "2")]
     [InlineData(1.4142135623730951, "1.414213563")]
@@ -474,6 +504,23 @@ public class SvgWriterTests
         Assert.Equal(
             [null, "translate(3 4)"],
             root.Elements(Svg("use")).Select(element => Attribute(element, "transform")));
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1, 1.0000000003)]
+    [InlineData(1, 1, 1, 0.9999999997)]
+    [InlineData(1e-12, 0, 0, 1)]
+    public void RoundingDoesNotFlattenAPicture(double a, double b, double c, double d)
+    {
+        // Nine decimals would put all four corners on one line. The sign of the area also detects a reflection.
+        var child = Build(builder => builder.FillRectangle(new(0, 0, 1, 1), Colors.Black));
+        var picture = Build(builder => builder.DrawPicture(child, new(a, b, c, d, 0, 0)));
+
+        var corners = Assert.Single(Read(picture)).Points;
+        var x = corners[1] - corners[0];
+        var y = corners[3] - corners[0];
+
+        Assert.Equal(Math.Sign((a * d) - (b * c)), Math.Sign((x.X * y.Y) - (x.Y * y.X)));
     }
 
     [Fact]

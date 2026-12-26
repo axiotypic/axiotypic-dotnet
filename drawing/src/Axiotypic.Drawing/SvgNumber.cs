@@ -9,11 +9,12 @@ namespace Axiotypic.Drawing;
 /// <remarks>
 /// A viewer adds up the errors of a symbol, its position and every transform around them. Three decimals move a point
 /// by at most 0.00071 units, so a symbol and its position come to 0.00142. Joining points that nearly touch can add
-/// 0.0001. All the transforms share the other 0.00048 of the 0.002 units that the writer promises.
+/// 0.0001. All the transforms share the other 0.00048 of the target of 0.002 units.
 /// </remarks>
 internal static class SvgNumber
 {
-    /// <summary>The most characters that one number can take: a sign, 309 digits, a point and the decimals.</summary>
+    /// <summary>Room for a sign, 309 digits, a point and the decimals of a transform.</summary>
+    /// <remarks>A tiny length can need 326 decimals, but has just one digit before the point.</remarks>
     internal const int MaximumLength = 1 + 309 + 1 + FactorDigits + MaximumExtra;
 
     private const int PositionDigits = 3;
@@ -38,6 +39,14 @@ internal static class SvgNumber
         return PositionDigits + Extra(scale);
     }
 
+    /// <summary>Keeps three significant digits in a length too small for the usual three decimal places.</summary>
+    /// <remarks>A zero can hide the whole page or a stroke, or turn a dashed line solid.</remarks>
+    internal static int LengthDecimals(double length, int decimals)
+    {
+        var size = Math.Abs(length);
+        return size is > 0 and < 0.001 ? Math.Max(decimals, 2 - (int)Math.Floor(Math.Log10(size))) : decimals;
+    }
+
     /// <summary>Finds how close two points of a stroke must be for the file to join them.</summary>
     internal static double Nearby(double scale)
     {
@@ -51,18 +60,27 @@ internal static class SvgNumber
     }
 
     /// <summary>Finds the decimals for the six numbers of a transform.</summary>
+    /// <param name="transform">The transform from a nested picture to its parent.</param>
     /// <param name="scale">How much the picture around the transform is enlarged.</param>
     /// <param name="ink">What the transform applies to. An error in a factor moves a distant point further.</param>
     /// <param name="origin">The point that the file measures that ink from.</param>
     /// <param name="depth">The most transforms that apply to any one point in the file. Their errors add up.</param>
-    internal static int TransformDecimals(double scale, RectD ink, PointD origin, int depth)
+    internal static int TransformDecimals(Affine2D transform, double scale, RectD ink, PointD origin, int depth)
     {
         // Nine decimals move a point 10,000 units away by at most 0.000015 units. A point 1 unit away in a picture that
         // is enlarged 10,000 times moves furthest, by 0.000022.
         var reach = Math.Max(
             Math.Max(Math.Abs(ink.X - origin.X), Math.Abs(ink.Right - origin.X)),
             Math.Max(Math.Abs(ink.Y - origin.Y), Math.Abs(ink.Bottom - origin.Y)));
-        return FactorDigits + Extra(scale * Math.Max(reach, 1) / 10_000 * Math.Max(depth / SharedDepth, 1));
+        var decimals = FactorDigits + Extra(scale * Math.Max(reach, 1) / 10_000 * Math.Max(depth / SharedDepth, 1));
+
+        // A small change to the numbers can flatten a picture or reflect it. If each changes by at most u/2,
+        // the determinant changes by at most 2 * largest * u + u²/2. Keep u below about |det| / (10 * largest)
+        // so the determinant keeps its sign. The builder accepts only transforms with a finite inverse.
+        var (a, b, c, d) = (transform.M11, transform.M12, transform.M21, transform.M22);
+        var largest = Math.Max(Math.Max(Math.Abs(a), Math.Abs(b)), Math.Max(Math.Abs(c), Math.Abs(d)));
+        var determinant = (a * d) - (b * c);
+        return Math.Max(decimals, 1 + Extra(largest / Math.Abs(determinant)));
     }
 
     /// <summary>Finds the most that a transform lengthens any distance.</summary>

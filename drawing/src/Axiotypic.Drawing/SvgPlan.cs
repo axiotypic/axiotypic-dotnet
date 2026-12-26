@@ -156,8 +156,8 @@ internal sealed class SvgPlan
     {
         var (inner, outer) = (_pictures[nested.Picture], _pictures[parent]);
         var transform = SvgOrigin.Move(nested.Transform, inner.Origin, outer.Origin);
-        var decimals =
-            SvgNumber.TransformDecimals(outer.Scale, nested.Picture.InkBounds!.Value, inner.Origin, _depth);
+        var decimals = SvgNumber.TransformDecimals(
+            transform, outer.Scale, nested.Picture.InkBounds!.Value, inner.Origin, _depth);
         double[] numbers =
             [transform.M11, transform.M12, transform.M21, transform.M22, transform.OffsetX, transform.OffsetY];
 

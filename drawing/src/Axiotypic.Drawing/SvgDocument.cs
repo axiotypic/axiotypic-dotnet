@@ -21,8 +21,8 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
     internal void Write(Picture picture, SvgOptions options)
     {
-        var width = SvgNumber.Format(picture.Size.Width, SvgNumber.PositionDecimals(1));
-        var height = SvgNumber.Format(picture.Size.Height, SvgNumber.PositionDecimals(1));
+        var width = PageLength(picture.Size.Width);
+        var height = PageLength(picture.Size.Height);
         xml.WriteStartElement("svg", Svg);
         xml.WriteAttributeString("xmlns", Svg);
         xml.WriteAttributeString("xmlns", "xlink", null, XLink);
@@ -48,6 +48,11 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         WriteMarks(picture);
         xml.WriteEndElement();
         xml.WriteWhitespace("\n");
+
+        static string PageLength(double value)
+        {
+            return SvgNumber.Format(value, SvgNumber.LengthDecimals(value, SvgNumber.PositionDecimals(1)));
+        }
     }
 
     private void WriteDefinitions(bool hasText)
@@ -306,7 +311,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
     private void WritePen(Pen pen, double scale)
     {
         WriteColor("stroke", pen.Color);
-        WriteNumber("stroke-width", pen.Width, SvgNumber.PositionDecimals(scale));
+        WriteNumber("stroke-width", pen.Width, SvgNumber.LengthDecimals(pen.Width, SvgNumber.PositionDecimals(scale)));
         if (pen.Cap != LineCap.Butt)
         {
             xml.WriteAttributeString("stroke-linecap", pen.Cap == LineCap.Round ? "round" : "square");
@@ -325,7 +330,8 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         {
             var decimals = SvgNumber.FactorDecimals(scale);
             WriteDashes(pen.Dashes, decimals);
-            if (SvgNumber.Format(pen.DashPhase, decimals) is not "0" and var phase)
+            var phase = SvgNumber.Format(pen.DashPhase, SvgNumber.LengthDecimals(pen.DashPhase, decimals));
+            if (phase != "0")
             {
                 xml.WriteAttributeString("stroke-dashoffset", phase);
             }
@@ -343,7 +349,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
                 Append(' ');
             }
 
-            Append(dashes[i], decimals);
+            Append(dashes[i], SvgNumber.LengthDecimals(dashes[i], decimals));
         }
 
         EndNumbers();
