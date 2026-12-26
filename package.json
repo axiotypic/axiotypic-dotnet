@@ -10,7 +10,7 @@
   "scripts": {
     "lint": "pnpm run --no-bail \"/^lint:/\"",
     "lint:spelling": "cspell lint --no-progress",
-    "lint:markdown": "markdownlint-cli2",
+    "lint:markdown": "node --test --test-reporter=dot eng/lint/no-redundant-wrap.test.mjs && markdownlint-cli2",
     "lint:fsharp": "dotnet tool restore && dotnet fantomas check .",
     "lint:python": "uv run --locked ruff check",
     "lint:r": "uv run --locked jarl check .",

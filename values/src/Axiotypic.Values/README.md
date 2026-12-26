@@ -12,15 +12,13 @@ if (EmailAddress.TryParse("reader@example.org", out var address))
 }
 ```
 
-`EmailAddress` accepts ASCII addresses with a dotted domain. It rejects quoted local parts,
-domain literals and domain labels longer than 63 characters. Parsing checks syntax only.
-`TryParse` trims whitespace and maps blank input to `EmailAddress.Empty`. The constructors
-reject blank input. For a required address, check that parsing succeeded and the result
-differs from `EmailAddress.Empty`. Equality is case-sensitive even in the domain.
+`EmailAddress` accepts ASCII addresses with a dotted domain. It rejects quoted local parts, domain literals and domain
+labels longer than 63 characters. Parsing checks syntax only. `TryParse` trims whitespace and maps blank input to
+`EmailAddress.Empty`. The constructors reject blank input. For a required address, check that parsing succeeded and the
+result differs from `EmailAddress.Empty`. Equality is case-sensitive even in the domain.
 
-To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer.
-This package supplies the runtime converters and references `Axiotypic.Values.Abstractions`
-and `Axiotypic.Core`.
+To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer. This package supplies the runtime
+converters and references `Axiotypic.Values.Abstractions` and `Axiotypic.Core`.
 
 ## Dates and ages
 
@@ -34,9 +32,8 @@ is written as `"0001"`. `AgeInMonths` uses `"years:months"`. Each part may have 
 
 ## Decimal quantities
 
-Use `DecimalQuantity` when a value must carry an explicit unit and conversions must preserve
-decimal precision. Equality compares the stored amount and unit. Convert both quantities to
-the same unit before comparing their magnitudes.
+Use `DecimalQuantity` when a value must carry an explicit unit and conversions must preserve decimal precision. Equality
+compares the stored amount and unit. Convert both quantities to the same unit before comparing their magnitudes.
 
 ```csharp
 using System;
@@ -55,14 +52,12 @@ if (!UnitConverter.TryConvertExact(tick, KnownUnits.Minute, out var result, out 
 }
 ```
 
-Exact conversion uses integer ratios. A repeating decimal or a result needing more precision
-than a `decimal` can hold gives `Inexact`. A magnitude outside its range gives `Overflow`.
-The other failure reasons are `WrongKind` and `UnsupportedConversion`. On failure the Try
-method returns false and a null result. Invalid arguments still throw.
+Exact conversion uses integer ratios. A repeating decimal or a result needing more precision than a `decimal` can
+hold gives `Inexact`. A magnitude outside its range gives `Overflow`. The other failure reasons are `WrongKind` and
+`UnsupportedConversion`. On failure the Try method returns false and a null result. Invalid arguments still throw.
 
-`ConvertRounded` rounds once to 0–28 decimal places using the specified mode. It throws
-if the result would require further rounding to fit a decimal. Keep the original quantity
-if later calculations need its full precision.
+`ConvertRounded` rounds once to 0–28 decimal places using the specified mode. It throws if the result would require
+further rounding to fit a decimal. Keep the original quantity if later calculations need its full precision.
 
 ### Resolve an input unit
 
@@ -85,11 +80,10 @@ for another kind. The catalog recognizes this finite subset of UCUM codes.
 | Fraction | `1`, `%` | `Fraction`, `Percent` |
 | Temperature | `Cel` | `Celsius` |
 
-Store the kind alongside the code. A count and a fraction both use `1` and cannot be
-converted into each other. Counts and Celsius readings support same-unit operations only.
-Use `Code.Text` for exchange and `Symbol` for display. The double-based `Length`, `Mass` and
-`Volume` types have their own abbreviations. All three can be parsed and are written to JSON as text, such as
-`"2 L"`. `Length` is stored in millimeters and `Mass` in grams. `Volume` keeps the unit it was given.
-The default `Volume` has no unit and is written as `""` in JSON. It differs from a volume of zero.
+Store the kind alongside the code. A count and a fraction both use `1` and cannot be converted into each other. Counts
+and Celsius readings support same-unit operations only. Use `Code.Text` for exchange and `Symbol` for display. The
+double-based `Length`, `Mass` and `Volume` types have their own abbreviations. All three can be parsed and are written
+to JSON as text, such as `"2 L"`. `Length` is stored in millimeters and `Mass` in grams. `Volume` keeps the unit it was
+given. The default `Volume` has no unit and is written as `""` in JSON. It differs from a volume of zero.
 
 F# callers can use this API directly or add `Axiotypic.Values.FSharp` for typed bindings.

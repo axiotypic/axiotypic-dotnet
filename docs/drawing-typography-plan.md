@@ -1,13 +1,12 @@
 # Managed drawing and typography for .NET
 
 **Direction.** Build typography, drawing and plotting as fully managed .NET. This was
-[reconsidered in December 2026](#reconsidered-in-december-2026) against HarfBuzz and Skia, with
-browser WebAssembly in scope, and kept. The plan and its component choices were accepted on
-22 December 2026. The [implementation plan](plotting-implementation-plan.md) lists the pull requests.
-**Typography** turns text and supplied fonts into
-measured, positioned glyphs. **Drawing** turns geometry into a reusable picture, SVG or pixels.
-A small bridge records a laid-out line of text in a picture. [Plot](plotting-plan.md) is the
-first consumer. Neither family knows about charts, statistics, controls or windows.
+[reconsidered in December 2026](#reconsidered-in-december-2026) against HarfBuzz and Skia, with browser
+WebAssembly in scope, and kept. The plan and its component choices were accepted on 22 December 2026. The
+[implementation plan](plotting-implementation-plan.md) lists the pull requests. **Typography** turns text and supplied
+fonts into measured, positioned glyphs. **Drawing** turns geometry into a reusable picture, SVG or pixels. A small
+bridge records a laid-out line of text in a picture. [Plot](plotting-plan.md) is the first consumer. Neither family
+knows about charts, statistics, controls or windows.
 
 Build the public .NET contracts, geometry, recording, layout policy and renderers here.
 The [typography production plan](typography-production-plan.md) uses [our own font
@@ -51,28 +50,25 @@ flowchart LR
 | `Axiotypic.Drawing.Text` | Record a Typography layout into a picture, preserving text and reusable glyph geometry | A labeled diagram exported to SVG |
 | `Axiotypic.Drawing.Raster` | CPU coverage, compositing, owned or borrowed pixel buffers and PNG writing. Second increment | A headless thumbnail, with no font dependency for a pre-recorded picture |
 
-The three Drawing packages live in `drawing/`. The font package lives in `typography/`. Every Axiotypic
-package shares [one version](versioning.md#one-version) and they all release together. Keep SVG in the core
-while it needs only framework APIs. The text bridge uses only the public Typography API. Typography never
-returns a Drawing path. It exposes glyph contours in font units. The bridge converts those contours
-once per distinct face and glyph in a picture. Raster and SVG consume the same recording. Keep
-command storage internal across the version-matched Drawing assemblies. Expose a new renderer
-interface only after implementing another backend demonstrates which operations need to be public.
+The three Drawing packages live in `drawing/`. The font package lives in `typography/`. Every Axiotypic package shares
+[one version](versioning.md#one-version) and they all release together. Keep SVG in the core while it needs only
+framework APIs. The text bridge uses only the public Typography API. Typography never returns a Drawing path. It exposes
+glyph contours in font units. The bridge converts those contours once per distinct face and glyph in a picture. Raster
+and SVG consume the same recording. Keep command storage internal across the version-matched Drawing assemblies. Expose
+a new renderer interface only after implementing another backend demonstrates which operations need to be public.
 
 This costs one small bridge but avoids a cycle and keeps a font parser out of geometry-only apps.
 A single Drawing → Typography reference would be simpler if all callers needed text. Test a text-free
 icon app and a measure-only app on every release to preserve the separation.
 
-**Fully managed** means our packages and their package dependencies add only managed assemblies
-and data to an application. Nothing beyond the .NET shared framework ships or needs installing.
-No package-supplied native binaries, platform font discovery, P/Invoke in our assemblies or their
-package dependencies, browser or helper process.
+**Fully managed** means our packages and their package dependencies add only managed assemblies and data to an
+application. Nothing beyond the .NET shared framework ships or needs installing. No package-supplied native binaries,
+platform font discovery, P/Invoke in our assemblies or their package dependencies, browser or helper process.
 
-The rule does not preclude the native components inside the .NET runtime. Framework APIs
-may call them, as `ZLibStream` calls the runtime's own zlib. They arrive with the runtime on
-every platform it supports, so they add no deployment step. Use them where they fit. Memory
-allocation and JIT-generated SIMD are the same kind of service. A consuming app can use
-WinUI, with all Windows types and lifetime management on its side.
+The rule does not preclude the native components inside the .NET runtime. Framework APIs may call them, as `ZLibStream`
+calls the runtime's own zlib. They arrive with the runtime on every platform it supports, so they add no deployment
+step. Use them where they fit. Memory allocation and JIT-generated SIMD are the same kind of service. A consuming app
+can use WinUI, with all Windows types and lifetime management on its side.
 
 ## Reconsidered in December 2026
 
@@ -91,18 +87,16 @@ cross-platform shaping and rendering in place of code we would own. The
 | Linux | Nothing to add | The main package covers Windows and macOS. Linux needs a further native package | The same, with a choice between a fontconfig build and one with no dependencies |
 | Rendering speed | Unmeasured. Interpreted in the browser unless the app compiles ahead of time | Unmeasured for our rasterizer | Compiled Skia |
 
-The native route wins on script coverage, on the amount of code to own and on upstream health.
-In the browser its shaper was a smaller download than OpenFontSharp and Unicode data alone, though
-[our own reader](typography-skia-review.md#in-the-browser) removes most of those bytes. Both
-libraries linked against the Emscripten version that .NET 11 uses and ran in a browser, so
-WebAssembly is no barrier to them.
+The native route wins on script coverage, on the amount of code to own and on upstream health. In
+the browser its shaper was a smaller download than OpenFontSharp and Unicode data alone, though
+[our own reader](typography-skia-review.md#in-the-browser) removes most of those bytes. Both libraries linked against
+the Emscripten version that .NET 11 uses and ran in a browser, so WebAssembly is no barrier to them.
 
 The decision is to stay fully managed all the same, for three reasons.
 
-1. **Every consumer would pay.** A measure-only report and an SVG-only chart would carry native
-   files for each platform they publish to. Splitting the native part into optional packages
-   narrows this to the applications that reference them, at the price of a second implementation
-   to keep in step.
+1. **Every consumer would pay.** A measure-only report and an SVG-only chart would carry native files for each platform
+   they publish to. Splitting the native part into optional packages narrows this to the applications that reference
+   them, at the price of a second implementation to keep in step.
 2. **The browser cost is a build requirement.** The native assets are static libraries. An
    application must install a workload and relink the runtime to use them, and each .NET release
    with a new Emscripten needs a matching native release. Managed assemblies load as they are.
@@ -120,13 +114,11 @@ These are the costs accepted with that choice. Record them and do not let them d
 
 ## When to reconsider native libraries
 
-Keep one managed implementation of each operation. The [Skia and HarfBuzz experiment](typography-skia-review.md)
-is optional research, separate from the solution, normal tests and shipping packages.
-Keep provider types out of the C# and F# APIs. There is no need for a backend selector
-or a native fallback.
+Keep one managed implementation of each operation. The [Skia and HarfBuzz experiment](typography-skia-review.md) is
+optional research, separate from the solution, normal tests and shipping packages. Keep provider types out of the C# and
+F# APIs. There is no need for a backend selector or a native fallback.
 
-Three checkpoints reopen the question on evidence. Give each an owner and a date when its work
-is scheduled.
+Three checkpoints reopen the question on evidence. Give each an owner and a date when its work is scheduled.
 
 | Checkpoint | Reopen when | First alternative to test |
 | --- | --- | --- |
@@ -157,10 +149,9 @@ vectors it produced. A picture replays through any renderer that can fill a path
 ## Prove reuse with three small clients
 
 1. **Plot first.** Lay out the irregular scatter and the ordered bars from the
-   [plotting examples](plotting-plan.md#check-the-inputs-today). Measure labels, choose ticks and
-   project points in Plot. Return a `Picture` alongside the chart's own table and transforms.
-   Write that picture as SVG and replay it through the raster prototype without preparing
-   another figure.
+   [plotting examples](plotting-plan.md#check-the-inputs-today). Measure labels, choose ticks and project points in
+   Plot. Return a `Picture` alongside the chart's own table and transforms. Write that picture as SVG and replay it
+   through the raster prototype without preparing another figure.
 2. **A report label.** Fit a name and a right-aligned value inside a fixed rectangle, draw a rule
    and an icon, then place the same label at two translations. This tests baseline alignment,
    overhang, repeated glyphs, clips, placement and output scaling without a single axis or data series.
@@ -175,11 +166,10 @@ dotnet fsi --warnaserror+ --exec docs/drawing-typography-reference.fsx
 dotnet run --file docs/plotting-bitmap-reference.cs
 ```
 
-The [F# check](drawing-typography-reference.fsx) uses only the framework. It verifies a synthetic
-glyph transform and rotation, Unicode indexing and three compositing results. The
-[C# bitmap experiment](plotting-bitmap-reference.cs) uses Numerics for reproducible coordinates and
-writes PNGs with the framework's zlib stream. These are reference calculations. Neither implements
-the proposed libraries.
+The [F# check](drawing-typography-reference.fsx) uses only the framework. It verifies a synthetic glyph transform and
+rotation, Unicode indexing and three compositing results. The [C# bitmap experiment](plotting-bitmap-reference.cs)
+uses Numerics for reproducible coordinates and writes PNGs with the framework's zlib stream. These are reference
+calculations. Neither implements the proposed libraries.
 
 ## Reuse decisions
 
@@ -209,29 +199,25 @@ executed comparisons. The drawing and compression entries below are metadata rev
 | [ZLibDotNet 0.1.1](https://www.nuget.org/packages/ZLibDotNet/0.1.1) and [SharpZipLib 1.4.2](https://www.nuget.org/packages/SharpZipLib/1.4.2) | Their respective net7.0 and net6.0 assets had no package dependencies or direct native imports. Their latest releases date from March 2024 and January 2023. | Not needed. The framework compressor is within the rule, is maintained with the runtime and is one fewer dependency. |
 | [Sdcb.SimdCodecs.Png 2.1.0](https://www.nuget.org/packages/Sdcb.SimdCodecs.Png/2.1.0) | No direct native import found. Its assembly references framework `ZLibStream` and `DeflateStream`. | Compare a complete PNG writer with our own framing and filters in the bitmap increment. Keep the public drawing API independent of the codec. |
 
-**How to repeat the screen.** Read the corresponding nupkg from NuGet.org as a ZIP. Check the
-nuspec dependency groups, license files, build targets, runtime assets and matching `lib/` assemblies.
-Use `PEReader` and `MetadataReader` without loading candidate code. Inspect methods marked
-`PinvokeImpl`, imported module names and type references. Repeat against the resolved graph for
-each target, including the package assets selected for a specific platform. A dependency-free
-manifest can still contain OS imports. A framework type reference alone cannot establish whether a
-particular path is executed.
+**How to repeat the screen.** Read the corresponding nupkg from NuGet.org as a ZIP. Check the nuspec dependency groups,
+license files, build targets, runtime assets and matching `lib/` assemblies. Use `PEReader` and `MetadataReader`
+without loading candidate code. Inspect methods marked `PinvokeImpl`, imported module names and type references.
+Repeat against the resolved graph for each target, including the package assets selected for a specific platform.
+A dependency-free manifest can still contain OS imports. A framework type reference alone cannot establish
+whether a particular path is executed.
 
-The .NET 11 compression assembly declares native DEFLATE entry points. They resolve to the zlib
-that ships inside the runtime, which the rule allows. The screen is for what a package adds
-beyond the shared framework. Passing the import
-check is only a first step. Before adoption, review source, dynamic loading, license and
-attribution, package maintenance and public restore requirements. Publish clean trimmed and AOT
-clients and inspect their output relative to the same empty app. A successful metadata screen
-alone cannot qualify a package.
+The .NET 11 compression assembly declares native DEFLATE entry points. They resolve to the zlib that ships inside
+the runtime, which the rule allows. The screen is for what a package adds beyond the shared framework. Passing the
+import check is only a first step. Before adoption, review source, dynamic loading, license and attribution, package
+maintenance and public restore requirements. Publish clean trimmed and AOT clients and inspect their output relative to
+the same empty app. A successful metadata screen alone cannot qualify a package.
 
 ### What would change the build decision?
 
-Use the same face, text, dimensions, input rows and performance cases for each candidate. Reject
-any implementation that fails the managed dependency check, requires secrets to build the public
-repository, or cannot meet the correctness cases. Among the remaining options, prefer the one
-with the smallest maintenance and deployment cost. Record deviations and measured costs before
-adoption. Keep external types behind internal adapters.
+Use the same face, text, dimensions, input rows and performance cases for each candidate. Reject any implementation
+that fails the managed dependency check, requires secrets to build the public repository, or cannot meet the correctness
+cases. Among the remaining options, prefer the one with the smallest maintenance and deployment cost. Record deviations
+and measured costs before adoption. Keep external types behind internal adapters.
 
 * For the chosen typography stack, use one face identity for mapping, positioning and ink.
   Review any source or provider change using the [ownership rules](typography-upstream.md#taking-an-upstream-change).
@@ -263,28 +249,23 @@ adoption. Keep external types behind internal adapters.
 2. **Independent prototypes.** In parallel, deliver a static-font line with source ranges and a
    geometry-only picture with SVG output. Replay that picture through a raster prototype, so that
    pixels test the recording before its contract is published. Neither library waits for Plot.
-3. **First integrated release candidate.** Record the text line in Drawing and use it in the label
-   and both plots. Exercise the SVG exporter, the default face, the separate application-side
-   WinUI trial and the standalone clients. Defer bitmaps, further scripts, arbitrary path
-   operations and codecs until these contracts work.
-4. **Release.** Use [family layout](development.md#layout-of-a-family) for `typography/` and `drawing/`,
-   each with its own solution filter, source, `*.Tests` and benchmarks. Add the projects to
-   `Axiotypic.slnx`. Inherit `$(LibraryTargetFrameworks)`, the shared version, central package versions,
-   XML docs, AOT checks and warnings as errors. Merge Typography first, Drawing next and Plot last.
-   The [publisher](../.github/workflows/publish.yml) packs every packable project in the solution, so set
-   `IsPackable` to `false` in each library until it passes its release gates. Record its
-   [public API](../CONTRIBUTING.md#public-api-baselines) before it ships.
-5. **Bitmap increment.** Release `Axiotypic.Drawing.Raster` with coverage, strokes, compositing,
-   pixel buffers and PNG. The [cross-family order](plotting-plan.md#critical-path-and-estimates)
-   places it straight after the first release.
-6. **Extend independently.** Use a paragraph-layout consumer to drive richer typography and a
-   diagram consumer to drive drawing features. Keep the first public releases small enough to
-   support. Packages work together only at the same version, so test Drawing.Text against the Typography
-   in the same tree. When a Typography change alters expected glyph data, review each difference before
-   recording it.
+3. **First integrated release candidate.** Record the text line in Drawing and use it in the label and both plots.
+   Exercise the SVG exporter, the default face, the separate application-side WinUI trial and the standalone clients.
+   Defer bitmaps, further scripts, arbitrary path operations and codecs until these contracts work.
+4. **Release.** Use [family layout](development.md#layout-of-a-family) for `typography/` and `drawing/`, each
+   with its own solution filter, source, `*.Tests` and benchmarks. Add the projects to `Axiotypic.slnx`. Inherit
+   `$(LibraryTargetFrameworks)`, the shared version, central package versions, XML docs, AOT checks and warnings as
+   errors. Merge Typography first, Drawing next and Plot last. The [publisher](../.github/workflows/publish.yml) packs
+   every packable project in the solution, so set `IsPackable` to `false` in each library until it passes its release
+   gates. Record its [public API](../CONTRIBUTING.md#public-api-baselines) before it ships.
+5. **Bitmap increment.** Release `Axiotypic.Drawing.Raster` with coverage, strokes, compositing, pixel buffers and PNG.
+   The [cross-family order](plotting-plan.md#critical-path-and-estimates) places it straight after the first release.
+6. **Extend independently.** Use a paragraph-layout consumer to drive richer typography and a diagram consumer to drive
+   drawing features. Keep the first public releases small enough to support. Packages work together only at the same
+   version, so test Drawing.Text against the Typography in the same tree. When a Typography change alters expected glyph
+   data, review each difference before recording it.
 
-Use the standard build and test commands in the [repository guide](../CONTRIBUTING.md#build-and-test).
-Require x64 and Arm64 coverage on Windows and Ubuntu, no installed fonts, no UI workload and no
-network during tests. Add a browser WebAssembly client built without the `wasm-tools` workload.
-Measure cold start, steady-state allocations, peak memory, output size and latency separately.
-Compare successive implementations on the same fixtures and hardware.
+Use the standard build and test commands in the [repository guide](../CONTRIBUTING.md#build-and-test). Require x64 and
+Arm64 coverage on Windows and Ubuntu, no installed fonts, no UI workload and no network during tests. Add a browser
+WebAssembly client built without the `wasm-tools` workload. Measure cold start, steady-state allocations, peak memory,
+output size and latency separately. Compare successive implementations on the same fixtures and hardware.

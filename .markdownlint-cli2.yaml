@@ -3,15 +3,19 @@ globs:
   - '**/*.md'
   - '**/*.qmd'
 gitignore: true
+customRules:
+  - ./eng/lint/no-redundant-wrap.mjs
 ignores:
   # Roslyn defines the format of these files.
   - '**/AnalyzerReleases.*.md'
 config:
   # The limit in .editorconfig. Tables and code cannot always wrap.
   line-length:
-    line_length: 120
+    line_length: &width 120
     tables: false
     code_blocks: false
+  no-redundant-wrap:
+    line_length: *width
   # Headings that end in C# or F# look like closed ATX headings to this rule.
   no-missing-space-closed-atx: false
   # Source alignment does not change how a table renders.

@@ -1,8 +1,7 @@
 # Numerical integration
 
-`Axiotypic.Numerics.Integration` is part of the `Axiotypic.Numerics` package. All
-methods use double precision. Choose a method according to the data you have and
-whether you can evaluate the integrand at new points.
+`Axiotypic.Numerics.Integration` is part of the `Axiotypic.Numerics` package. All methods use double precision. Choose a
+method according to the data you have and whether you can evaluate the integrand at new points.
 
 | Input | Method | Result |
 | --- | --- | --- |
@@ -30,31 +29,27 @@ double[] squares = [0, 1, 4, 9, 16];
 var area = Integrate.Simpson(squares, dx: 1); // 64/3
 ```
 
-Pass the observations first, as in NumPy and SciPy. For a series, pass
-`series.AsReadOnlySpan()`. Supply at least one sample. One sample gives zero area
-and two samples give a trapezoid. Supply either a finite spacing `dx` (default 1)
-or one finite coordinate per sample. The routines never sort the coordinates.
-Decreasing coordinates give signed areas in the direction of traversal.
+Pass the observations first, as in NumPy and SciPy. For a series, pass `series.AsReadOnlySpan()`. Supply at least one
+sample. One sample gives zero area and two samples give a trapezoid. Supply either a finite spacing `dx` (default 1)
+or one finite coordinate per sample. The routines never sort the coordinates. Decreasing coordinates give signed
+areas in the direction of traversal.
 
 - **Trapezoids** allow the path to double back. A vertical segment adds zero area.
-- **Simpson** needs nonzero spacing or strictly monotone coordinates. Each pair of
-  intervals uses one quadratic through the three samples. On a uniform grid with
-  an even number of intervals this also integrates cubics exactly in real arithmetic.
-  If one interval remains, the last three samples determine its quadratic.
+- **Simpson** needs nonzero spacing or strictly monotone coordinates. Each pair of intervals uses one quadratic through
+  the three samples. On a uniform grid with an even number of intervals this also integrates cubics exactly in real
+  arithmetic. If one interval remains, the last three samples determine its quadratic.
 - **Cumulative Simpson** uses the same parabolas. At the middle of a pair the area
   uses the next observation too. Repeatedly calling `Simpson` on prefixes can give
   different intermediate values. This matches the
   [SciPy cumulative convention](https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.cumulative_simpson.html)
   with `initial=0` on increasing grids.
 
-Cumulative methods can return an array or write into a separate destination span
-with at least as many elements as the input. They leave any extra elements untouched.
-A NaN propagates into areas that use it and into subsequent totals. A lone infinite
-sample makes the trapezoid areas that use it infinite, or NaN if one has no width. The
-Simpson methods can give NaN for it at any width, because they subtract samples. The
-sampled rules use compensated summation. If a Simpson weight overflows on an irregular
-grid, the calculation can allocate integer storage to recover a finite area. The
-rules cannot estimate variation between the supplied points without additional assumptions.
+Cumulative methods can return an array or write into a separate destination span with at least as many elements as the
+input. They leave any extra elements untouched. A NaN propagates into areas that use it and into subsequent totals. A
+lone infinite sample makes the trapezoid areas that use it infinite, or NaN if one has no width. The Simpson methods can
+give NaN for it at any width, because they subtract samples. The sampled rules use compensated summation. If a Simpson
+weight overflows on an irregular grid, the calculation can allocate integer storage to recover a finite area. The rules
+cannot estimate variation between the supplied points without additional assumptions.
 
 ## Fixed evaluation grids
 
@@ -67,29 +62,24 @@ var gauss = Integrate.GaussLegendre(Math.Sin, 0, Math.PI, order: 16);
 var paired = Integrate.EstimateGaussLegendre(Math.Sin, 0, Math.PI, order: 16);
 ```
 
-The first two calls evaluate both endpoints and all interior grid points exactly
-once. Both default to 64 intervals. The fine grid has n intervals and the coarse
-grid reuses every other sample. The result is a `QuadratureEstimate` with
-`Value`, `EstimatedAbsoluteError` and `Evaluations`. If a sample, the result
-or its error estimate is non-finite, the fixed rules that return a
-`QuadratureEstimate` report NaN for both value and error and retain the call count.
+The first two calls evaluate both endpoints and all interior grid points exactly once. Both default to 64 intervals.
+The fine grid has n intervals and the coarse grid reuses every other sample. The result is a `QuadratureEstimate` with
+`Value`, `EstimatedAbsoluteError` and `Evaluations`. If a sample, the result or its error estimate is non-finite, the
+fixed rules that return a `QuadratureEstimate` report NaN for both value and error and retain the call count.
 
 | Rule | Allowed n | Estimated absolute error |
 | --- | --- | --- |
 | Trapezoid | Positive multiple of 2 | Absolute change between grids divided by 3 |
 | Simpson | Positive multiple of 4 | Absolute change between grids divided by 15 |
 
-These Richardson estimates assume the leading error term is proportional to the
-spacing raised to power two or four respectively. They work best when the integrand
-is smooth and the spacing already resolves the important features.
+These Richardson estimates assume the leading error term is proportional to the spacing raised to power two or four
+respectively. They work best when the integrand is smooth and the spacing already resolves the important features.
 
-An order n Gauss–Legendre rule integrates polynomials through degree 2n − 1 exactly
-in real arithmetic. `GaussLegendreRule.Create(n)` exposes the symmetric `Nodes` and
-positive `Weights` on [−1, 1] as read-only spans. Rules are cached by order, from
-1 through 256. `GaussLegendre` maps them onto the requested interval. On very
-narrow intervals a node can round to an endpoint. The default order is 16.
-`EstimateGaussLegendre` requires n ≥ 2 and also evaluates the rule of
-order floor(n/2), so the example uses 24 calls.
+An order n Gauss–Legendre rule integrates polynomials through degree 2n − 1 exactly in real arithmetic.
+`GaussLegendreRule.Create(n)` exposes the symmetric `Nodes` and positive `Weights` on [−1, 1] as read-only spans. Rules
+are cached by order, from 1 through 256. `GaussLegendre` maps them onto the requested interval. On very narrow intervals
+a node can round to an endpoint. The default order is 16. `EstimateGaussLegendre` requires n ≥ 2 and also evaluates the
+rule of order floor(n/2), so the example uses 24 calls.
 
 ## Adaptive integration
 
@@ -119,26 +109,22 @@ let result = Integrate.GaussKronrod(density, 0.0, infinity)
 if not result.Converged then failwithf "Integration stopped with %A" result.Status
 ```
 
-Each subinterval uses a seven-point Gauss rule embedded in a 15-point Kronrod rule.
-Both use the same 15 function evaluations. The local error estimate uses the rule
-difference, the integral of the absolute deviation from the mean and a roundoff
-floor based on the integral of the absolute value. See the
-[QUADPACK 7/15 rule](https://www.netlib.org/quadpack/dqk15.f) for the error heuristic.
-The solver bisects the subinterval with the largest estimated error and replaces
-its contribution with those of its two children. A split costs 30 calls. Before it returns,
-it adds up the remaining subintervals again, so no rounding error from a replaced one is left.
+Each subinterval uses a seven-point Gauss rule embedded in a 15-point Kronrod rule. Both use the same
+15 function evaluations. The local error estimate uses the rule difference, the integral of the absolute
+deviation from the mean and a roundoff floor based on the integral of the absolute value. See the
+[QUADPACK 7/15 rule](https://www.netlib.org/quadpack/dqk15.f) for the error heuristic. The solver bisects the
+subinterval with the largest estimated error and replaces its contribution with those of its two children.
+A split costs 30 calls. Before it returns, it adds up the remaining subintervals again, so no rounding error
+from a replaced one is left.
 
-The first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Both
-rules are then near zero, and so is their difference. If they differ by at least a 200th of the
-absolute deviation, the solver tries a split before it accepts the estimate.
-[QUADPACK](https://www.netlib.org/quadpack/dqagse.f) has the same check.
+The first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Both rules are then near
+zero, and so is their difference. If they differ by at least a 200th of the absolute deviation, the solver tries a split
+before it accepts the estimate. [QUADPACK](https://www.netlib.org/quadpack/dqagse.f) has the same check.
 
-A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian
-`1/(1-t)²`. At the first split, the half nearest infinity switches to
-`s = 1-t`, with `x = a ± (1-s)/s` and absolute Jacobian `1/s²`. This keeps
-the nodes distinct during deep refinement of slowly decaying tails. The whole
-real line uses two independent tails from zero. Integrands must be integrable
-on each tail. This routine does not compute a Cauchy principal value.
+A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian `1/(1-t)²`. At the first split, the half
+nearest infinity switches to `s = 1-t`, with `x = a ± (1-s)/s` and absolute Jacobian `1/s²`. This keeps the nodes
+distinct during deep refinement of slowly decaying tails. The whole real line uses two independent tails from zero.
+Integrands must be integrable on each tail. This routine does not compute a Cauchy principal value.
 
 | `IntegrationOptions` | Default | Meaning |
 | --- | ---: | --- |
@@ -147,16 +133,14 @@ on each tail. This routine does not compute a Cauchy principal value.
 | `MaxIntervals` | 1,024 | Maximum active subintervals |
 | `MaxEvaluations` | 100,000 | Maximum callback count |
 
-The solver accepts a total estimated error at most
-`max(AbsoluteTolerance, RelativeTolerance * abs(Value))`. Keep at least one tolerance
-positive. Use an absolute tolerance when the integral may be near zero. For a density, or
-another integrand that is never negative, set `AbsoluteTolerance` to 0, so that a small first
-estimate cannot meet it. Without an absolute tolerance, an integral that is zero because
-its parts cancel does not converge, and usually stops with `RoundoffLimit`.
+The solver accepts a total estimated error at most `max(AbsoluteTolerance, RelativeTolerance * abs(Value))`. Keep at
+least one tolerance positive. Use an absolute tolerance when the integral may be near zero. For a density, or another
+integrand that is never negative, set `AbsoluteTolerance` to 0, so that a small first estimate cannot meet it. Without
+an absolute tolerance, an integral that is zero because its parts cancel does not converge, and usually stops with
+`RoundoffLimit`.
 
-A result with n subintervals takes at most 30n − 15 calls. The default `MaxIntervals` therefore
-stops the solver at 30,705 calls, before the default `MaxEvaluations`. To limit the calls, set
-`MaxEvaluations` below that.
+A result with n subintervals takes at most 30n − 15 calls. The default `MaxIntervals` therefore stops the solver at
+30,705 calls, before the default `MaxEvaluations`. To limit the calls, set `MaxEvaluations` below that.
 
 | `IntegrationStatus` | Interpretation |
 | --- | --- |
@@ -166,21 +150,19 @@ stops the solver at 30,705 calls, before the default `MaxEvaluations`. To limit 
 | `NonFiniteValue` | The integrand or a quadrature calculation produced a non-finite value. |
 | `NotStarted` | A default-initialized result. |
 
-On a work or precision limit, inspect the last complete estimate and its
-`Subintervals` count. If the first complete estimate was impossible, or a sample
-was non-finite, the adaptive result has NaN for the value and error.
+On a work or precision limit, inspect the last complete estimate and its `Subintervals` count. If the first complete
+estimate was impossible, or a sample was non-finite, the adaptive result has NaN for the value and error.
 
-All function rules take deterministic callbacks. Exceptions propagate. Reversing
-the integration limits reverses the sign. Equal finite limits return zero without
-calling the function. Only the adaptive rule accepts infinite limits.
+All function rules take deterministic callbacks. Exceptions propagate. Reversing the integration limits reverses the
+sign. Equal finite limits return zero without calling the function. Only the adaptive rule accepts infinite limits.
 
-**Error estimates are heuristic.** Both rules can miss a narrow peak, especially on
-a very wide interval. Split the integral at known discontinuities, peaks and interior
-singularities. Check difficult results at a second tolerance or against a different method.
+**Error estimates are heuristic.** Both rules can miss a narrow peak, especially on a very wide interval. Split the
+integral at known discontinuities, peaks and interior singularities. Check difficult results at a second tolerance or
+against a different method.
 
-**Peaks far from zero.** The first nodes on an infinite range lie mostly near zero, or near the
-finite limit. If every one of them misses the peak, the result is 0 with the status `Converged`,
-whatever the tolerance. Split at the peak, which puts nodes close to it on both sides.
+**Peaks far from zero.** The first nodes on an infinite range lie mostly near zero, or near the finite limit. If every
+one of them misses the peak, the result is 0 with the status `Converged`, whatever the tolerance. Split at the peak,
+which puts nodes close to it on both sides.
 
 ```csharp
 // A normal density with mean 1000 and standard deviation 1. In one call, the result is 0.
@@ -189,12 +171,11 @@ var below = Integrate.GaussKronrod(density, double.NegativeInfinity, 1000); // 0
 var above = Integrate.GaussKronrod(density, 1000, double.PositiveInfinity); // 0.5
 ```
 
-**Endpoint singularities.** The adaptive rule samples only the interior, so the integrand can be
-infinite at a limit. Doubles are closest together near zero, so the solver can refine further
-there than near any other limit. At the default tolerances it converges for 1/√x on [0, 1],
-but stops with `RoundoffLimit` for 1/√(x − 1) on [1, 2]. Move the singularity to zero with a
-change of variable, and write the integrand in the new variable. Do not calculate x − 1 from x,
-because that brings the rounding back.
+**Endpoint singularities.** The adaptive rule samples only the interior, so the integrand can be infinite at a limit.
+Doubles are closest together near zero, so the solver can refine further there than near any other limit. At the default
+tolerances it converges for 1/√x on [0, 1], but stops with `RoundoffLimit` for 1/√(x − 1) on [1, 2]. Move the
+singularity to zero with a change of variable, and write the integrand in the new variable. Do not calculate x − 1 from
+x, because that brings the rounding back.
 
 ```csharp
 // 1/√(x − 1) on [1, 2], with u = x − 1.
@@ -203,9 +184,8 @@ var root = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u), 0, 1); // 2
 
 ## Validation
 
-The .NET tests run offline. From the repository root, regenerate the SciPy and NumPy
-fixtures and independently derive the embedded rule at 70 decimal digits with the
-locked Python environment.
+The .NET tests run offline. From the repository root, regenerate the SciPy and NumPy fixtures and independently derive
+the embedded rule at 70 decimal digits with the locked Python environment.
 
 ```shell
 cd numerics/test/Axiotypic.Numerics.Tests/ReferenceValues
@@ -213,8 +193,7 @@ uv run --locked integration.py
 uv run --locked integration.py --print-rule
 ```
 
-The reference calculations cover sampled and cumulative rules, Legendre nodes and
-weights, fixed Gaussian quadrature and adaptive integrals. Analytical tests check
-polynomial exactness, error estimates, reversed intervals, infinite tails and
-evaluation counts. See [integration benchmarks](benchmarks/Integration-performance.md)
-for timings and managed allocations.
+The reference calculations cover sampled and cumulative rules, Legendre nodes and weights, fixed Gaussian
+quadrature and adaptive integrals. Analytical tests check polynomial exactness, error estimates, reversed intervals,
+infinite tails and evaluation counts. See [integration benchmarks](benchmarks/Integration-performance.md) for
+timings and managed allocations.

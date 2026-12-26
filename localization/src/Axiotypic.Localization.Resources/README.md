@@ -25,7 +25,6 @@ internal sealed class Messages(ResourceManager manager) : PackagedLocalizedResou
 }
 ```
 
-`LookupCulture` defaults to the current UI culture. `PresentationCulture` defaults to the current
-culture. An explicit culture overrides both for a single call. Use `GetFormattedString` with .NET
-composite formats such as `{0:N2}`. For named placeholders such as `{amount:decimal}`, call the
-generated method.
+`LookupCulture` defaults to the current UI culture. `PresentationCulture` defaults to the current culture. An explicit
+culture overrides both for a single call. Use `GetFormattedString` with .NET composite formats such as `{0:N2}`. For
+named placeholders such as `{amount:decimal}`, call the generated method.

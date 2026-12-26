@@ -1,9 +1,8 @@
 # Axiotypic.Learning
 
-Fit and score dense regression models on the CPU with .NET 11. The package uses
-`System.Numerics.Tensors` and Axiotypic Numerics. Each feature matrix has shape
-`[observations, features]` and each observation has one target. Pass finite values and leave
-the intercept to the regressor.
+Fit and score dense regression models on the CPU with .NET 11. The package uses `System.Numerics.Tensors` and Axiotypic
+Numerics. Each feature matrix has shape `[observations, features]` and each observation has one target. Pass finite
+values and leave the intercept to the regressor.
 
 It works in trimmed programs and with Native AOT.
 
@@ -76,10 +75,9 @@ the exact sums, so that query can be slow. Later queries reuse the result, and c
 sums take O(p²) memory for `p` distinct varying columns, whatever the number of rows. The model drops them once every
 slope is exact.
 
-The linear solvers reject numerical rank deficiency. Check memory for wide problems.
-Use `Predict` or `PredictInto` to score new rows. Recomputing a prediction
-from the displayed intercept and slopes
-can lose precision or overflow at extreme scales.
+The linear solvers reject numerical rank deficiency. Check memory for wide problems. Use `Predict` or `PredictInto`
+to score new rows. Recomputing a prediction from the displayed intercept and slopes can lose precision
+or overflow at extreme scales.
 
 ## Fit and predict with other number types
 
@@ -132,18 +130,16 @@ let report = Validation.CrossValidate(plan, x, y, Splits.KFold(3), rootMeanSquar
 let rmse = report.PooledScore
 ```
 
-Validation fits the entire plan on each training partition. The default is serial execution
-with shuffled rows. Multiple workers run independent folds, each fit using one worker.
-Outside validation, `MaxDegreeOfParallelism` lets a ridge fit with many rows and columns share part of its work between
-that number of workers. The other models fit with one. No result depends on the number of workers.
-Use `shuffle: false` for contiguous partitions. Reuse `report.Seed` to replay a shuffled
-split. `FoldAssignments` and `Predictions` follow input order. `MeanFoldScore` weights each
-fold equally. Finite scores use the same cancellation-aware mean as the mean regressor.
-A `NaN` score or infinities of opposite signs produce `NaN`. `PooledScore` scores all
-held-out predictions together. A failed fold aborts the run with its own exception, or that of the
-first such fold if several fail. A failure takes precedence over a cancellation: if the run is canceled as
-well, the exception comes from the first fold, in fold order, that failed before the run stopped.
-Other metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
+Validation fits the entire plan on each training partition. The default is serial execution with shuffled rows. Multiple
+workers run independent folds, each fit using one worker. Outside validation, `MaxDegreeOfParallelism` lets a ridge
+fit with many rows and columns share part of its work between that number of workers. The other models fit with one. No
+result depends on the number of workers. Use `shuffle: false` for contiguous partitions. Reuse `report.Seed` to replay
+a shuffled split. `FoldAssignments` and `Predictions` follow input order. `MeanFoldScore` weights each fold equally.
+Finite scores use the same cancellation-aware mean as the mean regressor. A `NaN` score or infinities of opposite
+signs produce `NaN`. `PooledScore` scores all held-out predictions together. A failed fold aborts the run with its own
+exception, or that of the first such fold if several fail. A failure takes precedence over a cancellation: if the run
+is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped. Other
+metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
 
 ## Save and load a pipeline
 
@@ -184,14 +180,13 @@ processor or .NET versions, as they do without a file.
 with any other model cannot be saved. This includes a Gaussian process, a pipeline inside a pipeline and a model of
 your own.
 
-**Privacy.** `model.TrainingData` says what the file keeps from the training rows. It is `None` for ordinary least squares
-and the mean. That does not make a file anonymous, because the means, scales and coefficients come from the rows.
-An ordinary least squares file can also hold one training target exactly. If the targets lie close together for their size,
-the model measures them from the one nearest zero, and it needs that value to predict.
-It is `Derived` for ridge. The file then also holds the number of rows and exact sums made from the standardized
-columns and the targets, or exact results made from those sums. With few rows, these can reveal the rows. The one
-exception is a ridge fit in which every feature is constant and the intercept is not penalized. It keeps only the mean,
-so it gives `None`.
+**Privacy.** `model.TrainingData` says what the file keeps from the training rows. It is `None` for ordinary least
+squares and the mean. That does not make a file anonymous, because the means, scales and coefficients come from the
+rows. An ordinary least squares file can also hold one training target exactly. If the targets lie close together for
+their size, the model measures them from the one nearest zero, and it needs that value to predict. It is `Derived` for
+ridge. The file then also holds the number of rows and exact sums made from the standardized columns and the targets, or
+exact results made from those sums. With few rows, these can reveal the rows. The one exception is a ridge fit in which
+every feature is constant and the intercept is not penalized. It keeps only the mean, so it gives `None`.
 
 **Ridge.** The file keeps the state that the model has at the time. If a later query could still need another solve, it
 holds the sums, and the loaded model solves when a query needs it. Otherwise it holds the exact results. A wide model
