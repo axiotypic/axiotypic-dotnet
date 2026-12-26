@@ -8,7 +8,12 @@ namespace Axiotypic.Learning;
 
 public static partial class Validation
 {
+    // Each of these has a lower priority than the dense overload with the same parameters. An F# function that passes its
+    // own parameters on, without types, then still gets the dense one. F# 11 ignores the priority unless the project uses
+    // the preview language version, so there the function needs a type for its plan or features.
+
     /// <summary>Runs K-fold cross-validation on sparse features with root mean squared error.</summary>
+    [OverloadResolutionPriority(-1)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, KFoldSplit split)
         where TModel : ISparseRegressionModel
@@ -16,14 +21,14 @@ public static partial class Validation
 
     /// <summary>Runs K-fold cross-validation on sparse features with root mean squared error and the specified fit
     /// options.</summary>
-    // As for dense features, the priority makes CrossValidate(..., new() { Seed = 42 }) compile.
-    [OverloadResolutionPriority(1)]
+    // As for dense features, a higher priority than the others makes CrossValidate(..., new() { Seed = 42 }) compile.
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, KFoldSplit split, FitOptions? options)
         where TModel : ISparseRegressionModel
         => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options);
 
     /// <summary>Runs cancelable K-fold cross-validation on sparse features with root mean squared error.</summary>
+    [OverloadResolutionPriority(-1)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, KFoldSplit split, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
@@ -31,6 +36,7 @@ public static partial class Validation
 
     /// <summary>Runs cancelable K-fold cross-validation on sparse features with root mean squared error and specified
     /// fit options.</summary>
+    [OverloadResolutionPriority(-1)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, KFoldSplit split, FitOptions? options,
         CancellationToken cancellationToken)
@@ -49,6 +55,7 @@ public static partial class Validation
     // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them. The
     // types of the plan and the features already decide here, so these are the defaults of the dense overload.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
+    [OverloadResolutionPriority(-1)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, KFoldSplit split, RegressionMetric metric,
         FitOptions? options = null, CancellationToken cancellationToken = default)

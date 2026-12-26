@@ -35,6 +35,15 @@ let ``cross validation accepts the plan and a seed`` () =
     Assert.Equal(3, report.Predictions.Count)
     Assert.True(Double.IsFinite(report.PooledScore))
 
+// Nothing here says that the features are dense. The overloads for a sparse matrix must not make the call ambiguous.
+let private validate plan features targets split = Validation.CrossValidate(plan, features, targets, split)
+
+[<Fact>]
+let ``cross validation accepts parameters without a type`` () =
+    let report = validate (Regressors.Mean()) (column [| -1.; 0.; 1. |]) [| 1.; 4.; 4. |] (Splits.KFold 3)
+    // Each row is predicted by the mean of the other two: 4, 2.5 and 2.5.
+    Assert.Equal(sqrt 4.5, report.PooledScore, 12)
+
 [<Fact>]
 let ``a standardized constant feature contributes no signal to a linear GP`` () =
     let x = column (Array.create 95 1e20)
