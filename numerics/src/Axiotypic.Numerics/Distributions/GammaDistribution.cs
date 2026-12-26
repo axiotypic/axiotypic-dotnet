@@ -84,8 +84,14 @@ public sealed class GammaDistribution : ContinuousDistribution
         var shape = IntervalFit.SolveShape(a => GetLogRatioOfQuantiles(a, tail) - logRatio, start);
         var rate = new GammaDistribution(shape, 1.0).UpperQuantile(tail) / upper;
 
-        return IntervalFit.IsInside(shape) && rate > 0.0 && double.IsFinite(rate)
-            ? new GammaDistribution(shape, rate)
+        if (!(rate > 0.0 && double.IsFinite(rate)))
+        {
+            throw IntervalFit.NoFit(upper);
+        }
+
+        var distribution = new GammaDistribution(shape, rate);
+        return IntervalFit.IsInside(shape) || IntervalFit.Fits(distribution, lower, upper, tail)
+            ? distribution
             : throw IntervalFit.NoFit(upper);
     }
 
@@ -108,7 +114,8 @@ public sealed class GammaDistribution : ContinuousDistribution
 
         var argument = GetArgument(x);
         var front = IsNearZero(argument)
-            ? GammaFunctions.LogFrontNearZero(_degreesOfFreedom, GetLogArgument(x), _stirlingError)
+                ? GammaFunctions.LogFrontNearZero(_degreesOfFreedom, GetLogArgument(x), _stirlingError)
+            : double.IsInfinity(argument) ? GammaFunctions.LogFrontFarOut(_degreesOfFreedom, Rate * x, _stirlingError)
             : GammaFunctions.LogFront(_degreesOfFreedom, argument, _stirlingError);
         return front + Math.Log(Shape) - Math.Log(x);
     }

@@ -49,7 +49,7 @@ public sealed class NormalDistribution : ContinuousDistribution
 
         var (center, halfWidth) = IntervalFit.GetCenter(lower, upper);
         return new NormalDistribution(
-            center, IntervalFit.GetScale(halfWidth, NormalFunctions.MagnitudeWithin(level), level));
+            center, IntervalFit.GetScale(halfWidth, unit => new HalfNormalDistribution(unit).Quantile(level), level));
     }
 
     /// <inheritdoc/>
@@ -66,6 +66,11 @@ public sealed class NormalDistribution : ContinuousDistribution
 
     /// <inheritdoc/>
     public override double Maximum => double.PositiveInfinity;
+
+    private protected override (double Lower, double Upper) GetCentralRange(double level)
+    {
+        return IntervalFit.GetRange(Mean, StandardDeviation, unit => new HalfNormalDistribution(unit).Quantile(level));
+    }
 
     private protected override double GetDensity(double x)
     {

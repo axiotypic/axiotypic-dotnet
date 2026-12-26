@@ -92,6 +92,7 @@ public sealed class DistributionReferenceTests
         var level = fit.GetProperty("level").GetDouble();
         var expected = ReferenceFile.Doubles(fit.GetProperty("parameters"));
         var sensitivity = ReferenceFile.Doubles(fit.GetProperty("sensitivity"));
+        var densities = ReferenceFile.Doubles(fit.GetProperty("densities"));
 
         ContinuousDistribution distribution = name.StartsWith("Gamma", StringComparison.Ordinal)
             ? GammaDistribution.FromInterval(lower, upper, level)
@@ -108,8 +109,7 @@ public sealed class DistributionReferenceTests
 
         // The ends have their own rounding, as the arguments of the tails do.
         var tail = 0.5 * (1.0 - level);
-        var condition = 2.0 * Math.Max(
-            lower * distribution.Density(lower), upper * distribution.Density(upper)) / tail;
+        var condition = 2.0 * Math.Max(lower * densities[0], upper * densities[1]) / tail;
 
         for (var i = 0; i < expected.Length; i++)
         {

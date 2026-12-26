@@ -45,18 +45,46 @@ internal static class IntervalFit
             double.IsInfinity(width) ? (0.5 * upper) - (0.5 * lower) : 0.5 * width);
     }
 
-    /// <summary>
-    /// Gets the scale that puts half the width of a range at a <paramref name="distance"/> for a scale of one.
-    /// </summary>
+    /// <summary>Gets the scale that puts an end of a range at half its width from the center.</summary>
+    /// <param name="halfWidth">Half the width of the range.</param>
+    /// <param name="getDistance">Gets the distance of the ends from the center for a scale.</param>
+    /// <param name="level">The probability of the range, for the exception.</param>
     /// <exception cref="ArgumentOutOfRangeException">The scale is zero or infinite.</exception>
-    public static double GetScale(double halfWidth, double distance, double level)
+    public static double GetScale(double halfWidth, Func<double, double> getDistance, double level)
     {
+        var distance = getDistance(1.0);
         var scale = halfWidth / distance;
+
+        if (!IsInRange(distance))
+        {
+            // Another scale keeps the distance in range, with all its digits. It is the square of a power of two, so that
+            // no product of the parts is out of range unless the result is.
+            var root = Math.ScaleB(1.0, distance < 1.0 ? 250 : -537);
+            scale = halfWidth * root / getDistance(root * root) * root;
+        }
 
         return scale > 0.0 && double.IsFinite(scale)
             ? scale
             : throw new ArgumentOutOfRangeException(
                 nameof(level), level, "No distribution in the range of a double has this level for these ends.");
+    }
+
+    /// <summary>Gets the ends of a range that is the same on both sides of a center.</summary>
+    /// <param name="center">The center.</param>
+    /// <param name="scale">The scale of the distribution.</param>
+    /// <param name="getDistance">Gets the distance of the ends from the center for a scale.</param>
+    public static (double Lower, double Upper) GetRange(double center, double scale, Func<double, double> getDistance)
+    {
+        var distance = getDistance(1.0);
+
+        if (IsInRange(distance))
+        {
+            // The product alone can overflow.
+            return (Math.FusedMultiplyAdd(-distance, scale, center), Math.FusedMultiplyAdd(distance, scale, center));
+        }
+
+        distance = getDistance(scale);
+        return (center - distance, center + distance);
     }
 
     /// <summary>
@@ -81,6 +109,23 @@ internal static class IntervalFit
 
     /// <summary>Gets whether a shape is inside the range and not at either end of it, where a search stops.</summary>
     public static bool IsInside(double shape) => shape is > SmallestShape and < LargestShape;
+
+    /// <summary>
+    /// Gets whether a distribution has the right probability beyond both ends of a range, apart from rounding. A search
+    /// that stops at the limit of a shape has either found the answer there or missed it.
+    /// </summary>
+    public static bool Fits(ContinuousDistribution distribution, double lower, double upper, double tail)
+    {
+        return IsRight(lower, distribution.CumulativeProbability(lower))
+            && IsRight(upper, distribution.UpperProbability(upper));
+
+        bool IsRight(double end, double actual)
+        {
+            // The end is rounded too, and a narrow distribution magnifies that.
+            var condition = Math.Exp(Math.Log(end) + distribution.LogDensity(end)) / tail;
+            return Math.Abs(actual - tail) <= tail * (1e-12 + (8.0 * DoubleConstants.MachineEpsilon * condition));
+        }
+    }
 
     /// <summary>
     /// Finds the shape at which a function that falls as the shape rises is zero. If that is outside the range of a
@@ -134,6 +179,9 @@ internal static class IntervalFit
         return new ArgumentOutOfRangeException(
             nameof(upper), upper, "The ends are too close together, or too far apart, for this distribution.");
     }
+
+    /// <summary>Gets whether a distance is finite and keeps all its digits.</summary>
+    private static bool IsInRange(double distance) => distance > 1e-290 && double.IsFinite(distance);
 
     private static void ValidateEnd(double value, double minimum, double maximum, string name)
     {

@@ -391,6 +391,7 @@ def fit(name, create, scipy_tails, start, bounds):
         columns.append([(a - b) / step for a, b in zip(misses(*moved), misses(*solution), strict=True)])
     inverse = matrix([[columns[0][0], columns[1][0]], [columns[0][1], columns[1][1]]]) ** -1
     parameters = [float(exp(p)) for p in solution]
+    solved = create(*[exp(p) for p in solution])
     print(name, bounds, parameters, flush=True)
     return {
         "name": " ".join([name, *map(repr, bounds)]),
@@ -398,6 +399,7 @@ def fit(name, create, scipy_tails, start, bounds):
         "upper": float(upper),
         "level": level,
         "parameters": parameters,
+        "densities": [float(density(solved, mpf(x))) for x in (lower, upper)],
         "sensitivity": [float(abs(inverse[i, 0]) + abs(inverse[i, 1])) for i in range(2)],
     }
 

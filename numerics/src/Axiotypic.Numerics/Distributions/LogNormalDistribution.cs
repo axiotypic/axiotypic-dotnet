@@ -165,7 +165,7 @@ public sealed class LogNormalDistribution : ContinuousDistribution
         var halfWidth = 0.5 * BetaDensity.LogRatio(lower, upper - lower, upper);
         return new LogNormalDistribution(
             (0.5 * Math.Log(lower)) + (0.5 * Math.Log(upper)),
-            IntervalFit.GetScale(halfWidth, NormalFunctions.MagnitudeWithin(level), level));
+            IntervalFit.GetScale(halfWidth, unit => new HalfNormalDistribution(unit).Quantile(level), level));
     }
 
     private protected override double GetDensity(double x)
@@ -238,6 +238,15 @@ public sealed class LogNormalDistribution : ContinuousDistribution
         var (z, rest) = Standardize(x);
         var beyond = NormalFunctions.Tail(Math.Abs(z), z > 0.0 ? rest : -rest) * whole;
         return z > 0.0 ? (whole - beyond, beyond) : (beyond, whole - beyond);
+    }
+
+    private protected override (double Lower, double Upper) GetCentralRange(double level)
+    {
+        // A distance too small for a normal number keeps its digits in smaller units.
+        var units = level < 1e-300 ? 1L << 60 : 1.0;
+        var distance = new HalfNormalDistribution(units).Quantile(level);
+        var deviation = LogStandardDeviation / units;
+        return (ExpOfSum(LogMean, -distance, deviation), ExpOfSum(LogMean, distance, deviation));
     }
 
     private protected override double GetQuantile(double probability, bool upper)

@@ -162,8 +162,29 @@ internal static class GammaFunctions
     /// <param name="stirlingError">The <see cref="StirlingError"/> of the shape.</param>
     public static double LogFront(double degreesOfFreedom, double x, double stirlingError)
     {
+        if (double.IsInfinity(x / degreesOfFreedom))
+        {
+            return LogFrontFarOut(degreesOfFreedom, 0.5 * x, stirlingError);
+        }
+
         var a = 0.5 * degreesOfFreedom;
         return -(a * DevianceOf(x, degreesOfFreedom)) - stirlingError - NormalFunctions.LogSqrtTwoPi - (0.5 * Math.Log(a));
+    }
+
+    /// <summary>
+    /// Gets the natural logarithm of <see cref="Front"/> for an argument so large that twice it, or its ratio to the shape,
+    /// can overflow. The result is negative infinity if the argument is infinite.
+    /// </summary>
+    /// <param name="degreesOfFreedom">Twice the shape.</param>
+    /// <param name="z">The argument, and not twice it.</param>
+    /// <param name="stirlingError">The <see cref="StirlingError"/> of the shape.</param>
+    public static double LogFrontFarOut(double degreesOfFreedom, double z, double stirlingError)
+    {
+        var a = 0.5 * degreesOfFreedom;
+        return double.IsInfinity(z)
+            ? double.NegativeInfinity
+            : (a * (1.0 + Math.Log(z) - Math.Log(a)))
+                - z - stirlingError - NormalFunctions.LogSqrtTwoPi - (0.5 * Math.Log(a));
     }
 
     /// <summary>

@@ -14,6 +14,9 @@ public sealed class HalfStudentTDistribution : ContinuousDistribution
     // Only quantiles of the lower half need this.
     private FDistribution? _square;
 
+    // The same distribution with a scale of one, which only quantiles for another scale need.
+    private HalfStudentTDistribution? _standard;
+
     /// <summary>
     /// Initializes a half-t distribution from its degrees of freedom, which can be a fraction, and its scale.
     /// </summary>
@@ -78,23 +81,37 @@ public sealed class HalfStudentTDistribution : ContinuousDistribution
 
     private protected override double GetQuantile(double probability, bool upper)
     {
-        if (upper)
+        // The density is flat this close to zero, and the square could be too small for a double.
+        if (!upper && probability < 1e-10)
         {
-            // This is close unless the tail is long, and then it is in the right direction.
-            var start = Math.Min(
-                (1.0 - probability) / (2.0 * _function.Peak), NormalFunctions.MagnitudeBeyond(probability));
-            return SolvePositive(probability, upper: true, Math.Log(start) + Math.Log(Scale));
+            return GetQuantileNearZero(probability, 0.5 / _function.Peak, Scale);
         }
 
-        // The density is flat this close to zero, and the square could be too small for a double.
-        if (probability < 1e-10)
+        if (Scale != 1.0)
         {
-            return probability / (2.0 * _function.Peak) * Scale;
+            _standard ??= new HalfStudentTDistribution(DegreesOfFreedom, 1.0);
+            var value = _standard.GetQuantile(probability, upper);
+
+            // With few degrees of freedom the value for a scale of one can overflow when this one does not.
+            return double.IsInfinity(value) && Scale < 1.0 ? SolveUpper(probability) : value * Scale;
+        }
+
+        if (upper)
+        {
+            return SolveUpper(probability);
         }
 
         // The square of t has an F distribution.
-        var square = _square ??= new FDistribution(1.0, DegreesOfFreedom);
-        return Math.Sqrt(square.Quantile(probability)) * Scale;
+        _square ??= new FDistribution(1.0, DegreesOfFreedom);
+        return Math.Sqrt(_square.Quantile(probability));
+    }
+
+    private double SolveUpper(double probability)
+    {
+        // This is close unless the tail is long, and then it is in the right direction.
+        var start = Math.Min(
+            (1.0 - probability) / (2.0 * _function.Peak), NormalFunctions.MagnitudeBeyond(probability));
+        return SolvePositive(probability, upper: true, Math.Log(start) + Math.Log(Scale));
     }
 
     private double GetMeanOfStandard()

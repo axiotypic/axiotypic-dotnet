@@ -91,9 +91,11 @@ public sealed class BetaDistribution : ContinuousDistribution
 
         alpha = SolveAlpha(beta, alpha * (beta / previousBeta));
 
-        return IntervalFit.IsInside(alpha) && IntervalFit.IsInside(beta)
-            ? new BetaDistribution(alpha, beta)
-            : throw IntervalFit.NoFit(upper);
+        var distribution = new BetaDistribution(alpha, beta);
+        return (IntervalFit.IsInside(alpha) && IntervalFit.IsInside(beta))
+            || IntervalFit.Fits(distribution, lower, upper, tail)
+                ? distribution
+                : throw IntervalFit.NoFit(upper);
 
         double SolveAlpha(double beta, double start)
         {

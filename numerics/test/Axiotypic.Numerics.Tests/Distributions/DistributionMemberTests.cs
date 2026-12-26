@@ -91,6 +91,11 @@ public sealed class DistributionMemberTests
         Check(-721.153515921425, new HalfStudentTDistribution(0.01, 1e-10), 1e308);
         Check(-722.385560797841, new StudentTDistribution(0.01, -1e308, 1e-3), 1e308);
 
+        // Twice the argument, or its ratio to the shape, is too large for a double.
+        Check(-1e308, new GammaDistribution(1, 1), 1e308);
+        Check(-1.5e308, new GammaDistribution(0.005, 3), 5e307);
+        Check(-5e306, new ChiSquaredDistribution(0.01), 1e307);
+
         // The density at the mode of a triangle is two over its width.
         Check(Math.Log(2) - Math.Log(3e-320), new TriangularDistribution(0, 1e-320, 3e-320), 1e-320);
 
@@ -175,11 +180,42 @@ public sealed class DistributionMemberTests
                 var (lower, upper) = distribution.GetInterval(level);
                 var tail = (1.0 - level) / 2.0;
 
-                Assert.True(lower == distribution.Quantile(tail), $"{name}, lower, {level}");
-                Assert.True(upper == distribution.UpperQuantile(tail), $"{name}, upper, {level}");
+                var (expectedLower, expectedUpper) = (distribution.Quantile(tail), distribution.UpperQuantile(tail));
+
+                if (level > 0.5)
+                {
+                    Assert.True(lower == expectedLower, $"{name}, lower, {level}");
+                    Assert.True(upper == expectedUpper, $"{name}, upper, {level}");
+                }
+                else
+                {
+                    // A distribution around a center finds the width from the level itself, so it rounds differently.
+                    AssertRelative(expectedLower, lower, 1e-13);
+                    AssertRelative(expectedUpper, upper, 1e-13);
+                }
+
                 Assert.True(lower <= upper, $"{name}, {level}: {lower:R} to {upper:R}");
             }
         }
+    }
+
+    [Fact]
+    public void GetInterval_OfALevelNearZero_HasOrderedEnds()
+    {
+        foreach (var (name, distribution) in DistributionTests.All)
+        {
+            foreach (var level in new[] { 1e-300, 1e-17, 1e-16, 3e-16, 1e-15, 1e-14, 1e-12 })
+            {
+                // A probability between two values needs them in order.
+                var (lower, upper) = distribution.GetInterval(level);
+                var probability = distribution.ProbabilityBetween(lower, upper);
+                Assert.True(probability <= 1e-11, $"{name}, {level}: {lower:R} to {upper:R}");
+            }
+        }
+
+        // The two quantiles of this one are in the wrong order.
+        var gamma = new GammaDistribution(0.5, 1);
+        Assert.Equal((gamma.Quantile(0.5), gamma.Quantile(0.5)), gamma.GetInterval(1e-16));
     }
 
     [Theory]

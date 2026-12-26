@@ -158,6 +158,58 @@ public sealed class HalfAndMovedDistributionTests
         Assert.Equal(0.0, new StudentTDistribution(5, -1e308, double.Epsilon).Density(1e308));
     }
 
+    [Fact]
+    public void HalfNormal_OfASubnormalProbability_AndALargeScale_KeepsItsDigits()
+    {
+        // The density is flat near zero, so the quantile is the probability times the scale times √(π / 2).
+        AssertRelative(6.19219458694747e-16, new HalfNormalDistribution(1e308).Quantile(double.Epsilon));
+        AssertRelative(1.2533141373155003e-2, new HalfNormalDistribution(1e308).Quantile(1e-310), 1e-13);
+
+        // With one degree of freedom it is the probability times the scale times π / 2.
+        AssertRelative(7.760765016829784e-16, new HalfStudentTDistribution(1, 1e308).Quantile(double.Epsilon));
+    }
+
+    [Fact]
+    public void HalfStudentT_WithATinyScale_HasOrderedQuantiles()
+    {
+        // These are subnormal, so they have fewer digits.
+        var tiny = new HalfStudentTDistribution(1, 1e-310);
+
+        foreach (var probability in new[] { 0.1, 0.25, 0.49, 0.5, 0.51, 0.75, 0.9, 0.999 })
+        {
+            // The tangent has few digits close to a quarter turn, so use the angle that is left.
+            var expected = probability < 0.5
+                ? 1e-310 * Math.Tan(0.5 * Math.PI * probability)
+                : 1e-310 / Math.Tan(0.5 * Math.PI * (1.0 - probability));
+            Assert.Equal(expected, tiny.Quantile(probability), 1e-14 * expected + 1e-323);
+        }
+
+        var (lower, upper) = tiny.GetInterval(0.5);
+        Assert.Equal(4.142135623731e-311, lower, 1e-322);
+        Assert.Equal(2.4142135623731e-310, upper, 1e-322);
+    }
+
+    [Fact]
+    public void StudentT_WhoseQuantileForAScaleOfOneOverflows_IsFinite()
+    {
+        // The references are mpmath's. A scale of one would put this quantile at 2.46e308.
+        const double Quantile = 2.4645879480553887e306;
+        var narrow = new StudentTDistribution(0.01, 0, 0.01);
+
+        AssertRelative(Quantile, narrow.UpperQuantile(0.0004), 1e-12);
+        AssertRelative(-Quantile, narrow.Quantile(0.0004), 1e-12);
+        AssertRelative(Quantile, new HalfStudentTDistribution(0.01, 0.01).UpperQuantile(0.0008), 1e-12);
+
+        // 1 - 0.9992 is not exactly 0.0008, and with so few degrees of freedom the difference shows.
+        var (lower, upper) = narrow.GetInterval(0.9992);
+        Assert.Equal(-upper, lower);
+        AssertRelative(2.464587948048341e306, upper, 1e-12);
+
+        var fitted = StudentTDistribution.FromInterval(0.01, lower, upper, 0.9992);
+        Assert.Equal(0.0, fitted.Location);
+        AssertRelative(0.01, fitted.Scale, 1e-12);
+    }
+
     [Theory]
     [InlineData(0.0)]
     [InlineData(-1.0)]

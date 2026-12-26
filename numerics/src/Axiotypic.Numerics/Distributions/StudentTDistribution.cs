@@ -105,8 +105,14 @@ public sealed class StudentTDistribution : ContinuousDistribution
         IntervalFit.Validate(lower, upper, level, double.NegativeInfinity, double.PositiveInfinity);
 
         var (center, halfWidth) = IntervalFit.GetCenter(lower, upper);
-        var distance = new HalfStudentTDistribution(degreesOfFreedom, 1.0).Quantile(level);
-        return new StudentTDistribution(degreesOfFreedom, center, IntervalFit.GetScale(halfWidth, distance, level));
+        var scale = IntervalFit.GetScale(
+            halfWidth, unit => new HalfStudentTDistribution(degreesOfFreedom, unit).Quantile(level), level);
+        return new StudentTDistribution(degreesOfFreedom, center, scale);
+    }
+
+    private protected override (double Lower, double Upper) GetCentralRange(double level)
+    {
+        return IntervalFit.GetRange(Location, Scale, unit => GetMagnitude(unit).Quantile(level));
     }
 
     private protected override double GetDensity(double x)
@@ -141,6 +147,13 @@ public sealed class StudentTDistribution : ContinuousDistribution
             ? Magnitude.Quantile(1.0 - (2.0 * probability))
             : Magnitude.UpperQuantile(2.0 * probability);
 
+        if (double.IsInfinity(distance) && Scale < 1.0)
+        {
+            // With few degrees of freedom the distance for a scale of one can overflow when this one does not.
+            distance = GetMagnitude(Scale).UpperQuantile(2.0 * probability);
+            return upper ? Location + distance : Location - distance;
+        }
+
         // The product alone can overflow.
         return probability == 0.5 ? Location : Math.FusedMultiplyAdd(Scale, upper ? distance : -distance, Location);
     }
@@ -152,6 +165,12 @@ public sealed class StudentTDistribution : ContinuousDistribution
     internal double GetCentralQuantile(double probability)
     {
         return Magnitude.Quantile(probability);
+    }
+
+    /// <summary>Gets the distribution of the distance from the location, for another scale.</summary>
+    private HalfStudentTDistribution GetMagnitude(double scale)
+    {
+        return scale == 1.0 ? Magnitude : new HalfStudentTDistribution(DegreesOfFreedom, scale);
     }
 
     private double GetVarianceOfStandard()

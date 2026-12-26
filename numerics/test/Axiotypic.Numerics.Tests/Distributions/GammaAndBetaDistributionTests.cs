@@ -80,6 +80,18 @@ public sealed class GammaAndBetaDistributionTests
     }
 
     [Fact]
+    public void Exponential_WithALargeRate_HasADensityInRange()
+    {
+        // The rounding of a product this large is itself large.
+        Assert.Equal(0.0, new ExponentialDistribution(1e200).Density(0.1));
+        Assert.Equal(0.0, new ExponentialDistribution(1e200).UpperProbability(0.1));
+
+        // The reference is mpmath's. The largest rate leaves no room to multiply it before the exponential.
+        var fastest = new ExponentialDistribution(Math.BitDecrement(double.MaxValue));
+        AssertRelative(9.1924676354220598e-5, fastest.Density(4e-306), 1e-15);
+    }
+
+    [Fact]
     public void Gamma_WithARateOrAValueAtTheEndsOfADouble_IsInRange()
     {
         // The product of the rate and the value can be out of range on the way. The references are mpmath's.

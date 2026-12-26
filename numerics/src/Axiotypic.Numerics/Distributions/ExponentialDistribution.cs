@@ -62,7 +62,7 @@ public sealed class ExponentialDistribution : ContinuousDistribution
             return (lower, whole - lower);
         }
 
-        var upper = double.IsInfinity(events) ? 0.0 : GetExponential(x, whole);
+        var upper = GetExponential(x, whole);
         return (whole - upper, upper);
     }
 
@@ -76,8 +76,10 @@ public sealed class ExponentialDistribution : ContinuousDistribution
     {
         var events = Rate * x;
 
-        return double.IsInfinity(events)
+        // Beyond this not even the largest factor gives a number above zero. The rounding of a much larger product would
+        // also be too large to correct for.
+        return events > 1500.0
             ? 0.0
-            : GammaFunctions.ScaledExp(-events, factor * (1.0 - Math.FusedMultiplyAdd(Rate, x, -events)), 1.0);
+            : GammaFunctions.ScaledExp(-events, factor, 1.0) * (1.0 - Math.FusedMultiplyAdd(Rate, x, -events));
     }
 }

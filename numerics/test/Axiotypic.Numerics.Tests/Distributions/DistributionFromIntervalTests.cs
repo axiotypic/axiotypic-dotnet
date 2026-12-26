@@ -137,6 +137,61 @@ public sealed class DistributionFromIntervalTests
         Assert.Equal(Math.Sqrt(2 / Math.PI) * 1e300, flat.StandardDeviation, 1e286);
     }
 
+    [Theory]
+    [InlineData(1e-9)]
+    [InlineData(1e-17)]
+    [InlineData(1e-300)]
+    public void GetInterval_OfALevelNearZero_GivesTheRangeBack(double level)
+    {
+        // The width comes from the level itself, because one less the level has lost its digits.
+        Check(NormalDistribution.FromInterval(-1, 1, level).GetInterval(level), -1, 1);
+        Check(StudentTDistribution.FromInterval(4, -1, 1, level).GetInterval(level), -1, 1);
+        Check(LogNormalDistribution.FromInterval(0.5, 8, level).GetInterval(level), 0.5, 8);
+
+        static void Check((double Lower, double Upper) actual, double lower, double upper)
+        {
+            Assert.Equal(lower, actual.Lower, 1e-14 * Math.Abs(lower));
+            Assert.Equal(upper, actual.Upper, 1e-14 * upper);
+        }
+    }
+
+    [Fact]
+    public void RangesOfTheSmallestShape_AreFitted()
+    {
+        const double Shape = ContinuousDistribution.SmallestShape;
+
+        var (lower, upper) = new GammaDistribution(Shape, 1).GetInterval(0.9);
+        var gamma = GammaDistribution.FromInterval(lower, upper, 0.9);
+        Assert.Equal(Shape, gamma.Shape, 1e-12 * Shape);
+        Assert.Equal(1.0, gamma.Rate, 1e-12);
+
+        // A slightly wider range needs a smaller shape, so the limit is not the answer.
+        Assert.Equal("upper", GetParameter(() => GammaDistribution.FromInterval(0.99 * lower, upper, 0.9)));
+
+        (lower, upper) = new BetaDistribution(Shape, 2).GetInterval(0.9);
+        var beta = BetaDistribution.FromInterval(lower, upper, 0.9);
+        Assert.Equal(Shape, beta.Alpha, 1e-12 * Shape);
+        Assert.Equal(2.0, beta.Beta, 1e-11);
+        Assert.Equal("upper", GetParameter(() => BetaDistribution.FromInterval(0.99 * lower, upper, 0.9)));
+    }
+
+    [Fact]
+    public void RangesOfTheLargestShape_AreFitted()
+    {
+        const double Shape = ContinuousDistribution.LargestShape;
+
+        // The ends are so close together that few digits of the distance between them are left.
+        var (lower, upper) = new GammaDistribution(Shape, 1).GetInterval(0.9);
+        var gamma = GammaDistribution.FromInterval(lower, upper, 0.9);
+        Assert.Equal(Shape, gamma.Shape, 1e-6 * Shape);
+        Assert.Equal(1.0, gamma.Rate, 1e-6);
+
+        (lower, upper) = new BetaDistribution(Shape, Shape).GetInterval(0.9);
+        var beta = BetaDistribution.FromInterval(lower, upper, 0.9);
+        Assert.Equal(Shape, beta.Alpha, 1e-6 * Shape);
+        Assert.Equal(Shape, beta.Beta, 1e-6 * Shape);
+    }
+
     [Fact]
     public void EndsThatNoShapeFits_Throw()
     {

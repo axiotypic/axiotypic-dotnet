@@ -12,6 +12,9 @@ public sealed class HalfNormalDistribution : ContinuousDistribution
     // 1 - 2 / π.
     private const double VarianceOfStandard = 0.36338022763241865;
 
+    // √(π / 2), which is one over the density at zero.
+    private const double InverseOfPeak = 1.2533141373155003;
+
     /// <summary>Initializes a half-normal distribution from its scale.</summary>
     /// <param name="scale">The standard deviation of the normal distribution. The standard deviation of the size is
     /// smaller, about 0.6 times this.</param>
@@ -58,8 +61,8 @@ public sealed class HalfNormalDistribution : ContinuousDistribution
 
     private protected override double GetQuantile(double probability, bool upper)
     {
-        return Scale * (upper
-            ? NormalFunctions.MagnitudeBeyond(probability)
-            : NormalFunctions.MagnitudeWithin(probability));
+        return upper ? Scale * NormalFunctions.MagnitudeBeyond(probability)
+            : probability < 1e-300 ? GetQuantileNearZero(probability, InverseOfPeak, Scale)
+            : Scale * NormalFunctions.MagnitudeWithin(probability);
     }
 }

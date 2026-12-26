@@ -171,7 +171,7 @@ public abstract class ContinuousDistribution
     /// <remarks>
     /// Half of what is left is below the range and half is above it. For a distribution that leans to one side, another
     /// range with the same probability is shorter. A level near zero gives a range so close to the median that few
-    /// digits of its width are left.
+    /// digits of its width are left. If none are left, both ends are the median.
     /// </remarks>
     /// <param name="level">The probability, such as 0.9 for a range with 5% below it and 5% above it. It must be between
     /// 0 and 1.</param>
@@ -179,9 +179,7 @@ public abstract class ContinuousDistribution
     public (double Lower, double Upper) GetInterval(double level)
     {
         StudentTInference.ValidateLevel(level);
-
-        var tail = 0.5 * (1.0 - level);
-        return (GetQuantile(tail, upper: false), GetQuantile(tail, upper: true));
+        return GetCentralRange(level);
     }
 
     /// <summary>
@@ -221,6 +219,23 @@ public abstract class ContinuousDistribution
     }
 
     private protected abstract double GetDensity(double x);
+
+    /// <summary>Gets the range for <see cref="GetInterval"/>, with a level between 0 and 1.</summary>
+    private protected virtual (double Lower, double Upper) GetCentralRange(double level)
+    {
+        var tail = 0.5 * (1.0 - level);
+        var lower = GetQuantile(tail, upper: false);
+        var upper = GetQuantile(tail, upper: true);
+
+        if (lower < upper)
+        {
+            return (lower, upper);
+        }
+
+        // The range is narrower than the rounding of its ends, which can then be in the wrong order.
+        var median = GetQuantile(0.5, upper: false);
+        return (median, median);
+    }
 
     /// <summary>Gets the logarithm of the density at a finite value, which can equal a limit but not pass it.</summary>
     private protected abstract double GetLogDensity(double x);
@@ -275,6 +290,20 @@ public abstract class ContinuousDistribution
         return value > 0.0 && double.IsFinite(value)
             ? value
             : throw new ArgumentOutOfRangeException(name, value, "The value must be positive and finite.");
+    }
+
+    /// <summary>
+    /// Gets a small probability times a ratio and a scale. This is the quantile of a distribution whose density is flat
+    /// near zero.
+    /// </summary>
+    private protected static double GetQuantileNearZero(double probability, double ratio, double scale)
+    {
+        const int Shift = 100;
+
+        // A subnormal number has few digits, so round to one only at the end.
+        return probability < 1e-300
+            ? Math.ScaleB(Math.ScaleB(probability, Shift) * ratio * scale, -Shift)
+            : probability * ratio * scale;
     }
 
     /// <summary>
