@@ -190,7 +190,7 @@ public sealed partial class Model
         CheckAvailable(name + ".z");
         CheckAvailable(coefficientName);
 
-        var weights = new Expr(Operation.SpectralWeights, basis.Count, Pack([lengthScale, variance]))
+        var weights = new Expr(Operation.SpectralWeights, basis.Count, Functions.Concat(lengthScale, variance))
         {
             Weights = new SpectralWeightsNode(basis),
         };

@@ -949,6 +949,50 @@ let detector =
 `SuccessDistribution`. Their data are a `BinomialResponse`, which holds the number of trials of each row. A distribution
 with the other kind of data does not compile.
 
+## Calculate with model expressions
+
+The first seven functions below work element by element. Each argument can be a single value or a vector. A single
+value pairs with every element of a vector. Vectors must have the same length.
+
+| Function | Result |
+| --- | --- |
+| `Functions.Max(x, y)` | The larger value |
+| `Functions.Min(x, y)` | The smaller value |
+| `Functions.Clip(x, lower, upper)` | The nearer limit if x is outside the range, otherwise x |
+| `Functions.Sqrt(x)` | The nonnegative square root. A negative value rejects the position |
+| `Functions.Softplus(x)` | ln(1 + exp(x)), even when exp(x) would overflow |
+| `Functions.Log1mExp(x)` | ln(1 − exp(x)) for x ≤ 0. A positive value rejects the position |
+| `Functions.Expm1(x)` | exp(x) − 1, even when exp(x) would round to 1 |
+| `Functions.Concat(x, y, …)` | One vector with all the elements in order. The lengths can differ |
+| `Functions.CumulativeSum(x)` | One total per element, from the first through that element |
+
+For example, start a trend at zero and add one change per year. If the changes in a draw are 2, −1 and 3,
+the four levels are 0, 2, 1 and 4.
+
+```csharp
+var trend = new Model();
+var changes = trend.Parameter("changes", new Normal(0, 1), new Dimension("year", 3));
+var levels = Functions.CumulativeSum(Functions.Concat(0, changes));
+trend.Deterministic("levels", levels);
+```
+
+```fsharp
+let trend = Model()
+let changes = trend.Parameter("changes", Normal(0., 1.), Dimension("year", 3))
+let levels = Functions.CumulativeSum(Functions.Concat(Expr.FromDouble 0., changes))
+trend.Deterministic("levels", levels) |> ignore
+```
+
+`Max` and `Min` split the gradient equally at a tie. `Clip` computes `Min(Max(x, lower), upper)`, so the upper limit
+wins if the limits cross. At a single limit the value and that limit get half each. If all three are equal, x and
+the lower limit each get a quarter and the upper limit gets half. **Outside the limits the slope with respect to x
+is zero.** The No-U-Turn Sampler (NUTS) can get stuck there. At zero the slope of the square root from the right is
+infinite. The model uses zero for the gradient there.
+
+If x is the logarithm of a probability, `-Functions.Expm1(x)` gives the probability of the opposite outcome.
+`Functions.Log1mExp(x)` gives its logarithm. For example, at x = −40 the probability of the opposite outcome
+rounds to 1, but its logarithm is about −4.25 × 10⁻¹⁸. At x = 0 the logarithm is minus infinity.
+
 ## Add up probabilities stored as logarithms
 
 A model works with the logarithms of probabilities. Sometimes you need the logarithm of a sum of probabilities, for
@@ -989,10 +1033,10 @@ instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
   have equal shares.
 - **Impossible terms.** Minus infinity is the logarithm of zero. A fit normally rejects a position with an infinite
   value anywhere. It accepts minus infinity in a term of these two functions, and gives that term a share of zero. The
-  term must come from `Functions.Log` of zero or from a binomial likelihood. It can pass through `Functions.Sum`,
-  `Functions.Gather`, an addition, or a subtraction of a finite value. If every term is impossible, the fit rejects the
-  position. `PredictExpected` and `Simulate` follow the same rules, and throw an `ArithmeticException` where a fit would
-  reject.
+  term must come from `Functions.Log` or `Functions.Log1mExp` of zero or from a count likelihood. It can pass through
+  `Functions.Sum`, `Functions.Gather`, `Functions.Concat`, an addition, or a subtraction of a finite value.
+  If every term is impossible, the fit rejects the position. `PredictExpected` and `Simulate` follow the same rules,
+  and throw an `ArithmeticException` where a fit would reject.
 - **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of zero,
   so the fit rejects the position.
 - **Derivatives at zero.** The derivative through an impossible term is zero. If a probability is exactly zero but still

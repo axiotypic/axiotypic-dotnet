@@ -725,18 +725,27 @@ static Axiotypic.Bayesian.Expr.operator /(Axiotypic.Bayesian.Expr! left, double 
 static Axiotypic.Bayesian.Expr.operator /(double left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Expr.Subtract(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.ByRow(Axiotypic.Modeling.GroupIndex! groups, Axiotypic.Bayesian.Expr! effect) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Clip(Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Expr! lower, Axiotypic.Bayesian.Expr! upper) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Concat(params Axiotypic.Bayesian.Expr![]! values) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.CumulativeSum(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.DesignColumn(Axiotypic.Modeling.DesignMatrix! design, Axiotypic.Modeling.DesignColumn! column) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Dot(Axiotypic.Modeling.DesignMatrix! design, Axiotypic.Bayesian.CoefficientExpr! coefficients) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Dot(System.Numerics.Tensors.ReadOnlyTensorSpan<double> matrix, Axiotypic.Bayesian.Expr! vector) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Exp(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Expm1(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Gather(Axiotypic.Bayesian.Expr! values, System.ReadOnlySpan<int> indices) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Log(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Log1mExp(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Log1mLogistic(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.LogAddExp(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.LogGamma(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Logistic(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.LogLogistic(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.LogSumExp(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Max(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Min(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Softplus(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Sqrt(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Sum(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.GaussianGroupPrior.Correlated(Axiotypic.Bayesian.RealDistribution![]! scales, Axiotypic.Bayesian.CorrelationPrior! correlation) -> Axiotypic.Bayesian.GaussianGroupPrior!
 static Axiotypic.Bayesian.GaussianGroupPrior.Diagonal(params Axiotypic.Bayesian.RealDistribution![]! scales) -> Axiotypic.Bayesian.GaussianGroupPrior!
