@@ -60,10 +60,20 @@ public class Char3Tests
     }
 
     [Fact]
+    public void Casing_MapsASurrogatePairAtEitherEnd()
+    {
+        // Deseret capital and small letter long I.
+        Assert.Equal("\U00010428a", new Char3("\U00010400A").ToLowerInvariant().ToString());
+        Assert.Equal("A\U00010400", new Char3("a\U00010428").ToUpperInvariant().ToString());
+    }
+
+    [Fact]
     public void Casing_UsesTheSpecifiedCulture()
     {
         var value = new Char3("aBc");
 
+        _ = Assert.Throws<ArgumentNullException>(() => value.ToUpper(null!));
+        _ = Assert.Throws<ArgumentNullException>(() => value.ToLower(null!));
         Assert.Equal("ABC", value.ToUpperInvariant());
         Assert.Equal("abc", value.ToLowerInvariant());
 

@@ -235,7 +235,7 @@ public sealed class BetaBinomialTests
         foreach (var hits in new[] { 0, 1 })
         {
             var model = new Model();
-            model.Observe("y", new BetaBinomial(model.Parameter("a"), model.Parameter("b")), Response.Binomial([hits], 1));
+            model.Observe("y", new BetaBinomial(model.FreeParameter("a"), model.FreeParameter("b")), Response.Binomial([hits], 1));
             var gradient = new double[2];
             var value = model.Compile().Evaluate([alpha, beta], gradient);
             Assert.Equal(Math.Log((hits == 1 ? alpha : beta) / total), value, 1e-12);

@@ -69,7 +69,7 @@ public class GradientBenchmarks
         if (Model == "Groups")
         {
             var groups = Rows / 10;
-            var effect = model.Parameter("effect", new Dimension("group", groups));
+            var effect = model.FreeParameter("effect", new Dimension("group", groups));
             // A standard normal prior without its constant. With enough groups, it is long enough for blocks too.
             model.AddLogDensity(wrap(Sum(-0.5 * (effect * effect))));
             eta += Gather(effect, [.. Enumerable.Range(0, Rows).Select(_ => random.NextInt32(0, groups))]);

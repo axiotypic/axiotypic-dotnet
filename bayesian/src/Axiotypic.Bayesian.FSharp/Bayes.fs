@@ -86,9 +86,8 @@ module ModelProgram =
 
     let observeMixed name spec beta (varying: GroupEffect array) =
         let effects = Array.copy varying
-        Step(fun context -> context.Observe(name, spec, beta, varying = ReadOnlySpan<GroupEffect>(effects)))
+        Step(fun context -> context.Observe(name, spec, beta, varying = effects))
 
     let observeGaussianMixed name spec beta sd (varying: GroupEffect array) =
         let effects = Array.copy varying
-        Step(fun context ->
-            context.Observe(name, spec, beta, varying = ReadOnlySpan<GroupEffect>(effects), standardDeviation = sd))
+        Step(fun context -> context.Observe(name, spec, beta, varying = effects, standardDeviation = sd))

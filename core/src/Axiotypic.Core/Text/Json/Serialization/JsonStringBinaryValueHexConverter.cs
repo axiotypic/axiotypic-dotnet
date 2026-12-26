@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Axiotypic.Runtime.Helpers;
 using CommunityToolkit.HighPerformance.Buffers;
 
@@ -34,7 +35,13 @@ public sealed class JsonStringBinaryValueHexConverter : JsonConverter<BinaryValu
             return Decode(reader.ValueSpan, in reader);
         }
 
-        var length = checked((int)(reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length));
+        var rawLength = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
+        if (rawLength > int.MaxValue)
+        {
+            throw new JsonException("The hexadecimal string is too long.");
+        }
+
+        var length = (int)rawLength;
         var rented = SpanOwner<byte>.Empty;
         var buffer = MemoryThresholds.CanStackalloc<byte>(length)
             ? stackalloc byte[length]
@@ -48,19 +55,22 @@ public sealed class JsonStringBinaryValueHexConverter : JsonConverter<BinaryValu
 
     private static BinaryValue Decode(ReadOnlySpan<byte> hex, in Utf8JsonReader reader)
     {
-        var bytes = new byte[hex.Length / 2];
-
-        // The non-throwing overload: the string overload's FormatException would escape request body
-        // binding as a 500 rather than a 400. An odd length is reported as NeedMoreData.
-        if (Convert.FromHexString(hex, bytes, out _, out _) != OperationStatus.Done)
+        if (hex.Length % 2 == 0)
         {
-            // Text that is not valid UTF-8 has its own exception, which this throws.
-            _ = reader.GetString();
-
-            throw new JsonException("Expected BinaryValue encoded as Hex string.");
+            var bytes = new byte[hex.Length / 2];
+            if (Convert.FromHexString(hex, bytes, out _, out _) == OperationStatus.Done)
+            {
+                return BinaryValue.CreateUnsafe(bytes);
+            }
         }
 
-        return BinaryValue.CreateUnsafe(bytes);
+        // Preserve the reader's exception for malformed UTF-8 without allocating a string for bad hex.
+        if (!Utf8.IsValid(hex))
+        {
+            _ = reader.GetString();
+        }
+
+        throw new JsonException("Expected BinaryValue encoded as Hex string.");
     }
 
     /// <inheritdoc/>

@@ -73,14 +73,10 @@ public partial struct AsciiChar
     /// <param name="minInclusive">The lower bound, inclusive.</param>
     /// <param name="maxInclusive">The upper bound, inclusive.</param>
     /// <returns>true if <paramref name="asciiByte"/> is within the specified range; otherwise, false.</returns>
-    /// <remarks>
-    /// The method does not validate that <paramref name="maxInclusive"/> is greater than or equal
-    /// to <paramref name="minInclusive"/>.  If <paramref name="maxInclusive"/> is less than
-    /// <paramref name="minInclusive"/>, the behavior is undefined.
-    /// </remarks>
+    /// <remarks>Reversed bounds describe an empty range.</remarks>
     public static bool IsBetween(byte asciiByte, byte minInclusive, byte maxInclusive)
     {
-        return (uint)(asciiByte - minInclusive) <= (uint)(maxInclusive - minInclusive);
+        return asciiByte >= minInclusive && asciiByte <= maxInclusive;
     }
 
     /// <summary>Indicates whether a character is categorized as an ASCII digit.</summary>
@@ -173,7 +169,7 @@ public partial struct AsciiChar
     /// </remarks>
     public static bool IsLetterOrDigit(byte asciiByte)
     {
-        return IsLetter(asciiByte) || IsBetween(asciiByte, (byte)'0', (byte)'9');
+        return IsLetter(asciiByte) || IsDigit(asciiByte);
     }
 
     /// <summary>Indicates whether the specified <see cref="AsciiChar"/> is an ASCII letter or digit.</summary>
@@ -188,81 +184,41 @@ public partial struct AsciiChar
         return IsAscii(c) && IsLetterOrDigit((byte)c);
     }
 
-    /// <summary>
-    /// Indicates if the value represents a lower case ASCII character.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> if the value represents a lower case ASCII character, otherwise
-    /// <see langword="false"/>.
-    /// </returns>
+    /// <summary>Indicates whether the value is a lowercase ASCII letter.</summary>
     public static bool IsLower(byte asciiByte)
     {
-        return asciiByte is >= 97 and <= 122;
+        return IsLetterLower(asciiByte);
     }
 
-    /// <summary>
-    /// Indicates if the value represents a lower case ASCII character.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> if the value represents a lower case ASCII character, otherwise
-    /// <see langword="false"/>.
-    /// </returns>
+    /// <summary>Indicates whether the value is a lowercase ASCII letter.</summary>
     public static bool IsLower(uint asciiByte)
     {
-        return asciiByte is >= 97 and <= 122;
+        return asciiByte is >= 'a' and <= 'z';
     }
 
-    /// <summary>
-    /// Indicates if the value represents a lower case ASCII character.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> if the value represents a lower case ASCII character, otherwise
-    /// <see langword="false"/>.
-    /// </returns>
+    /// <summary>Indicates whether the value is a lowercase ASCII letter.</summary>
     public static bool IsLower(char asciiByte)
     {
-        return (uint)asciiByte is >= 97 and <= 122;
+        return IsLetterLower(asciiByte);
     }
 
-    /// <summary>
-    /// Indicates if the value represents an uppercase ASCII character.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> if the value represents an uppercase ASCII character, otherwise
-    /// <see langword="false"/>.
-    /// </returns>
+    /// <summary>Indicates whether the value is an uppercase ASCII letter.</summary>
     public static bool IsUpper(byte asciiByte)
     {
-        return asciiByte is >= 65 and <= 90;
+        return IsLetterUpper(asciiByte);
     }
 
-    /// <summary>
-    /// Indicates if the value represents an uppercase ASCII character.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> if the value represents an uppercase ASCII character, otherwise
-    /// <see langword="false"/>.
-    /// </returns>
+    /// <summary>Indicates whether the value is an uppercase ASCII letter.</summary>
     public static bool IsUpper(uint asciiByte)
     {
-        return asciiByte is >= 65 and <= 90;
+        return asciiByte is >= 'A' and <= 'Z';
     }
 
-    /// <summary>
-    /// Indicates if the value represents an uppercase ASCII character.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> if the value represents an uppercase ASCII character, otherwise
-    /// <see langword="false"/>.
-    /// </returns>
+    /// <summary>Indicates whether the value is an uppercase ASCII letter.</summary>
     public static bool IsUpper(char asciiByte)
     {
-        return (uint)asciiByte is >= 65 and <= 90;
+        return IsLetterUpper(asciiByte);
     }
-
-    // https://en.wikipedia.org/wiki/Whitespace_character
-    // https://developer.mozilla.org/en-US/docs/Glossary/Whitespace
-    // though: https://infra.spec.whatwg.org/#ascii-whitespace
 
     /// <summary>
     /// Indicates whether the specified ASCII byte is a whitespace character
@@ -270,11 +226,7 @@ public partial struct AsciiChar
     /// </summary>
     public static bool IsWhiteSpace(byte asciiByte)
     {
-        return asciiByte
-                   is 0x20 // space
-                   or 0x09 // tab
-                           // line feed, vertical tab, form feed, carriage return
-               || IsBetween(asciiByte, 0x0A, 0x0D);
+        return asciiByte == 0x20 || IsBetween(asciiByte, 0x09, 0x0D);
     }
 
     // https://en.cppreference.com/w/cpp/string/byte/ispunct

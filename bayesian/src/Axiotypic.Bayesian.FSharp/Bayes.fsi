@@ -64,8 +64,8 @@ module ModelProgram =
     /// Register a likelihood for counts with no known upper limit, such as a PoissonLikelihood whose rate is any expression.
     val observeCounts: name: string -> likelihood: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
-    /// Population coefficients in schema order.
-    val coefficients: name: string -> schema: DesignSchema -> prior: Normal -> Step<CoefficientExpr>
+    /// One coefficient for each column of a design, with any continuous prior.
+    val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>
     /// A constant expression for an encoded design column.
     val designColumn: design: DesignMatrix -> column: DesignColumn -> Expr
     /// Gather fitted group effects into observation order.

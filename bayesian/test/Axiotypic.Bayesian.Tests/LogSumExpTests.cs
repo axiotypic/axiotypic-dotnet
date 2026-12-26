@@ -264,7 +264,7 @@ public sealed class LogSumExpTests
         var last = new double[Rows];
         last[^1] = 1;
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         var terms = x * Expr.Constant(last);
         model.AddLogDensity(Sum(LogAddExp(terms + terms, 0)));
         var target = model.Compile();
@@ -350,8 +350,8 @@ public sealed class LogSumExpTests
         CompiledModel Compile(Func<Expr, Expr, Expr> terms)
         {
             var model = new Model();
-            var variance = model.Parameter("variance");
-            var x = model.Parameter("x");
+            var variance = model.FreeParameter("variance");
+            var x = model.FreeParameter("x");
             var curve = model.ApproximateGaussianProcess("curve", inputs, new HilbertSpaceBasis(5, 12, 8), 2, variance);
             model.AddLogDensity(Sum(terms(curve.Values, x)));
             return model.Compile();
@@ -527,7 +527,7 @@ public sealed class LogSumExpTests
         // With a probability of zero, only the last count is possible. The other part has a probability of 1/2.
         var counts = Response.Binomial([1, 2, 0], 2);
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         // Subtracting this gives a probability of exactly 0 that depends on the parameter.
         var zero = BinomialLikelihood.FromProbability(x - 0.25).LogTerms(counts);
         var zeroOfLog = BinomialLikelihood.FromProbability(Exp(-1000 - x)).LogTerms(counts);
@@ -606,7 +606,7 @@ public sealed class LogSumExpTests
         var shifts = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => i % 3 == 0 ? -1000.0 : -1)]);
         var other = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => -(i % 5) / 4.0)]);
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(Sum(LogAddExp(LogOf(x + shifts), other)));
         var target = model.Compile();
         Assert.True(target.WorkspaceLength < Rows);
@@ -629,7 +629,7 @@ public sealed class LogSumExpTests
         var values = Enumerable.Repeat(-1000.0, Rows).ToArray();
         values[0] = 0;
         var impossible = new Model();
-        var y = impossible.Parameter("y");
+        var y = impossible.FreeParameter("y");
         impossible.AddLogDensity(Sum(LogAddExp(LogOf(y + shifts), LogOf(y - Expr.Constant(values)))));
         Assert.Equal(double.NegativeInfinity, impossible.Compile().Evaluate([0], gradient, workers, out var rejection));
         Assert.False(rejection.FiniteDensity);
@@ -641,7 +641,7 @@ public sealed class LogSumExpTests
     public void AnEvaluationAllocatesNothing(int rows)
     {
         var model = new Model();
-        var x = model.Parameter("x", new Dimension("row", rows));
+        var x = model.FreeParameter("x", new Dimension("row", rows));
         model.AddLogDensity(LogSumExp(x) + Sum(LogAddExp(x, 0.5)));
         var target = model.Compile();
         var position = Enumerable.Range(0, rows).Select(i => i * 0.01).ToArray();
@@ -659,7 +659,7 @@ public sealed class LogSumExpTests
     private static CompiledModel Compile(Func<Expr, Expr> density, int count)
     {
         var model = new Model();
-        model.AddLogDensity(density(model.Parameter("x", new Dimension("element", count))));
+        model.AddLogDensity(density(model.FreeParameter("x", new Dimension("element", count))));
         return model.Compile();
     }
 

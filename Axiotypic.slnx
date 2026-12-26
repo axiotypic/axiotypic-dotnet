@@ -43,19 +43,15 @@
   </Folder>
   <Folder Name="/Globalization/">
     <Project Path="globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj" />
+    <Project Path="globalization/src/Axiotypic.Globalization.EntityFrameworkCore/Axiotypic.Globalization.EntityFrameworkCore.csproj" />
     <Project Path="globalization/test/Axiotypic.Globalization.Tests/Axiotypic.Globalization.Tests.csproj" />
-  </Folder>
-  <Folder Name="/Globalization EF Core/">
-    <Project Path="globalization-efcore/src/Axiotypic.Globalization.EntityFrameworkCore/Axiotypic.Globalization.EntityFrameworkCore.csproj" />
-    <Project Path="globalization-efcore/test/Axiotypic.Globalization.EntityFrameworkCore.Tests/Axiotypic.Globalization.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="globalization/test/Axiotypic.Globalization.EntityFrameworkCore.Tests/Axiotypic.Globalization.EntityFrameworkCore.Tests.csproj" />
   </Folder>
   <Folder Name="/Language/">
     <Project Path="language/src/Axiotypic.Language.Annotations/Axiotypic.Language.Annotations.csproj" />
+    <Project Path="language/src/Axiotypic.Language.Annotations.EntityFrameworkCore/Axiotypic.Language.Annotations.EntityFrameworkCore.csproj" />
     <Project Path="language/test/Axiotypic.Language.Annotations.Tests/Axiotypic.Language.Annotations.Tests.csproj" />
-  </Folder>
-  <Folder Name="/Language EF Core/">
-    <Project Path="language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/Axiotypic.Language.Annotations.EntityFrameworkCore.csproj" />
-    <Project Path="language-efcore/test/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="language/test/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests/Axiotypic.Language.Annotations.EntityFrameworkCore.Tests.csproj" />
   </Folder>
   <Folder Name="/Learning/">
     <Project Path="learning/src/Axiotypic.Learning/Axiotypic.Learning.csproj" />
@@ -143,13 +139,11 @@
     <Project Path="values/src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj" />
     <Project Path="values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj" />
     <Project Path="values/src/Axiotypic.Values/Axiotypic.Values.csproj" />
+    <Project Path="values/src/Axiotypic.Values.EntityFrameworkCore/Axiotypic.Values.EntityFrameworkCore.csproj" />
     <Project Path="values/test/Axiotypic.Values.Generators.Tests/Axiotypic.Values.Generators.Tests.csproj" />
     <Project Path="values/test/Axiotypic.Values.FSharp.Tests/Axiotypic.Values.FSharp.Tests.fsproj" />
     <Project Path="values/test/Axiotypic.Values.Tests/Axiotypic.Values.Tests.csproj" />
+    <Project Path="values/test/Axiotypic.Values.EntityFrameworkCore.Tests/Axiotypic.Values.EntityFrameworkCore.Tests.csproj" />
     <Project Path="values/test/Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj" />
-  </Folder>
-  <Folder Name="/Values EF Core/">
-    <Project Path="values-efcore/src/Axiotypic.Values.EntityFrameworkCore/Axiotypic.Values.EntityFrameworkCore.csproj" />
-    <Project Path="values-efcore/test/Axiotypic.Values.EntityFrameworkCore.Tests/Axiotypic.Values.EntityFrameworkCore.Tests.csproj" />
   </Folder>
 </Solution>

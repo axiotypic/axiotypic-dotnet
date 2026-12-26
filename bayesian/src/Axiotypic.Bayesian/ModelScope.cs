@@ -32,8 +32,8 @@ public sealed partial class ModelScope
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         _model.Parameter(Qualify(name), prior, dimension);
 
-    /// <summary>Declares population coefficients in this scope.</summary>
-    public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
+    /// <summary>Declares one coefficient for each column of a design in this scope, with any continuous prior.</summary>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
 
     /// <summary>Records an expression in this scope.</summary>
@@ -73,15 +73,19 @@ public sealed partial class ModelScope
     public void Observe(string name, CountDistribution likelihood, PoissonResponse counts) =>
         _model.Observe(Qualify(name), likelihood, counts);
 
-    /// <summary>Adds a regression likelihood with optional hand-built deviations.</summary>
+    /// <summary>Adds the likelihood of a regression in this scope.</summary>
+    /// <param name="name">The name of the observations.</param>
+    /// <param name="spec">The design, response, link and offset.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="standardDeviation">The standard deviation of Gaussian observations. Omit it for counts.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
+    /// <exception cref="ArgumentNullException">Gaussian observations have no standard deviation.</exception>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
-        Expr? additionalPredictor = null) =>
-        _model.Observe(Qualify(name), spec, coefficients, standardDeviation, additionalPredictor);
-
-    /// <summary>Adds a likelihood for a specification with varying blocks.</summary>
-    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients,
-        ReadOnlySpan<GroupEffect> varying, Expr? standardDeviation = null) =>
-        _model.Observe(Qualify(name), spec, coefficients, varying, standardDeviation);
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        _model.Observe(Qualify(name), spec, coefficients, standardDeviation, additionalPredictor, varying);
 
     /// <summary>Declares a scoped prediction that can simulate deviations for previously unseen groups.</summary>
     public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,

@@ -69,8 +69,8 @@ public sealed partial class UpdateModel
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         _graph.Parameter(name, prior, dimension);
 
-    /// <summary>Draws a new coefficient vector in design order.</summary>
-    public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
+    /// <summary>Draws a new coefficient for each column of a design from any continuous prior.</summary>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _graph.Coefficients(name, schema, prior);
 
     /// <summary>Records a derived quantity on the updated draws.</summary>
@@ -101,11 +101,15 @@ public sealed partial class UpdateModel
     public void Observe(string name, CountDistribution likelihood, PoissonResponse counts) =>
         _graph.Observe(name, likelihood, counts);
 
-    /// <summary>Adds a batch of grouped binomial or Poisson counts.</summary>
-    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients) =>
-        _graph.Observe(name, spec, coefficients);
-
-    /// <summary>Adds a batch with optional group effects on the linear predictor. Only Gaussian data require a scale.</summary>
+    /// <summary>Adds a batch of regression rows, with optional deviations on the linear predictor.</summary>
+    /// <param name="name">The name of the observations.</param>
+    /// <param name="spec">The new rows, encoded with the training schema.</param>
+    /// <param name="coefficients">The coefficients of the design, such as <see cref="FittedCoefficients"/> gives.</param>
+    /// <param name="standardDeviation">The standard deviation of Gaussian observations. Omit it for counts.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Gaussian observations have no standard deviation.</exception>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
         Expr? additionalPredictor = null)
         => _graph.Observe(name, spec, coefficients, standardDeviation, additionalPredictor);

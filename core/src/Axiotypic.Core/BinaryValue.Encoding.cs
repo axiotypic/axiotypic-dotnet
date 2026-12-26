@@ -81,7 +81,10 @@ public readonly partial record struct BinaryValue
             case BinaryStringEncoding.HexUpper:
                 return Convert.TryToHexString(_value.Span, utf8Destination, out bytesWritten);
             default:
-                if (Base64.EncodeToUtf8(_value.Span, utf8Destination, out _, out bytesWritten) == OperationStatus.Done)
+                // EncodeToUtf8 can write complete groups before it reports a short buffer.
+                // Each group of four output bytes holds up to three input bytes.
+                if (Length <= (utf8Destination.Length / 4) * 3
+                    && Base64.EncodeToUtf8(_value.Span, utf8Destination, out _, out bytesWritten) == OperationStatus.Done)
                 {
                     return true;
                 }

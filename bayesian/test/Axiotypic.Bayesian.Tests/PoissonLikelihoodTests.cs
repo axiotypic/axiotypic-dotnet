@@ -68,8 +68,8 @@ public sealed class PoissonLikelihoodTests
         var counts = Response.Poisson([3, 0, 9]);
         double[] x = [0.5, 1, 2.5];
         var model = new Model();
-        var b = model.Parameter("background");
-        var s = model.Parameter("slope");
+        var b = model.FreeParameter("background");
+        var s = model.FreeParameter("slope");
         model.Observe("rows", PoissonLikelihood.FromRate(b + (s * Expr.Constant(x))), counts);
         model.Observe("common", PoissonLikelihood.FromRate(b), counts);
         model.Observe("log", PoissonLikelihood.FromLog(0.1 * (b + (s * Expr.Constant(x)))), counts);
@@ -103,7 +103,7 @@ public sealed class PoissonLikelihoodTests
         double derivative)
     {
         var model = new Model();
-        model.Observe("events", PoissonLikelihood.FromRate(model.Parameter("rate")), Response.Poisson([count]));
+        model.Observe("events", PoissonLikelihood.FromRate(model.FreeParameter("rate")), Response.Poisson([count]));
         Assert.Equal([density, derivative], Evaluate(model, [rate]));
     }
 
@@ -119,7 +119,7 @@ public sealed class PoissonLikelihoodTests
         static Model Build(int[] counts)
         {
             var model = new Model();
-            var rate = model.Parameter("rate");
+            var rate = model.FreeParameter("rate");
             model.Observe("events", PoissonLikelihood.FromRate(rate * Expr.Constant([0, 1, 2])), Response.Poisson(counts));
             return model;
         }
@@ -238,7 +238,7 @@ public sealed class PoissonLikelihoodTests
         Model Build(Func<Expr, PoissonLikelihood> create)
         {
             var model = new Model();
-            model.Observe("events", create(model.Parameter("log", new Dimension("site", 2))), counts);
+            model.Observe("events", create(model.FreeParameter("log", new Dimension("site", 2))), counts);
             return model;
         }
     }

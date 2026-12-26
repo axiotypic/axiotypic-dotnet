@@ -5,6 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
-    <ProjectReference Include="../../../language/src/Axiotypic.Language.Annotations/Axiotypic.Language.Annotations.csproj" />
+    <ProjectReference Include="../Axiotypic.Language.Annotations/Axiotypic.Language.Annotations.csproj" />
   </ItemGroup>
 </Project>

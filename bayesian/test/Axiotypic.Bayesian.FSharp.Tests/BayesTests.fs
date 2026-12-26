@@ -231,9 +231,39 @@ let ``A shared scale and Gaussian mixed likelihood use the same coordinates as t
     let sd = direct.Parameter("sd", HalfNormal(1.))
     let beta = direct.Coefficients("beta", spec.Design.Schema, Normal(Expr.FromDouble 0., sd))
     let effects = direct.GroupEffects("school", spec.Varying[0], varying)
-    direct.Observe("y", spec, beta, ReadOnlySpan<GroupEffect>([| effects |]), sd)
+    direct.Observe("y", spec, beta, standardDeviation = sd, varying = [| effects |])
     let q = [| log 0.6; 0.25; 0.5; log 0.5; 1.; -1.; 0.; log 0.25; -1.; 0.; 1. |]
     Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
+
+[<Fact>]
+let ``A recorded probability takes group effects and your own deviations`` () =
+    let spec = counts.On(line + Varying(line, school, Covariance.Diagonal))
+    let model = Model()
+    let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
+    let shift = model.Parameter("shift", Normal(0., 1.))
+    let u = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(scales))
+    model.Observe("y", spec, beta, additionalPredictor = shift, varying = [| u |])
+    model.Deterministic("short", spec.PredictMean(beta, shift, [| u |])) |> ignore
+
+    let rows =
+        spec.PredictMean(
+            spec.Design,
+            beta,
+            ?offset = Option.ofObj spec.Offset,
+            additionalPredictor = shift,
+            varying = [ u ]
+        )
+    model.Deterministic("rows", rows) |> ignore
+
+    let draws = model.SamplePrior(10, 3UL)
+    let expected = model.Predict(draws)["y"]
+    let trials = (spec.Response :?> BinomialResponse).Trials
+
+    for row in 0 .. spec.Design.RowCount - 1 do
+        Assert.Equal<float>(draws["short"].Draws(row), draws["rows"].Draws(row))
+
+        for expected, probability in Seq.zip (expected.Draws(row)) (draws["short"].Draws(row)) do
+            Assert.Equal(expected, probability * float trials[row], 12)
 
 [<Fact>]
 let ``A prior refuses an input with the same names in another order`` () =
@@ -484,10 +514,7 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
 let ``A program can choose between two distributions of successes`` () =
     let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
     let choose varies (rate: Expr) : SuccessDistribution =
-        if varies then
-            BetaBinomial(rate * Expr.FromDouble 4., (Expr.FromDouble 1. - rate) * Expr.FromDouble 4.)
-        else
-            BinomialLikelihood.FromProbability rate
+        if varies then BetaBinomial(rate * 4., (1. - rate) * 4.) else BinomialLikelihood.FromProbability rate
     let densities =
         [
             for varies in [ true; false ] do
@@ -540,7 +567,7 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
     let batch = fit.BeginUpdate()
     let rate = batch.Retain "background"
     batch.Observe("more", PoissonLikelihood.FromRate rate, Response.Poisson(ReadOnlySpan<int>([| 4 |])))
-    batch.Outcome("next", PoissonLikelihood.FromRate(rate * Expr.FromDouble 2.), 1)
+    batch.Outcome("next", PoissonLikelihood.FromRate(rate * 2.), 1)
     let updated = batch.Update()
     Assert.True(Double.IsFinite(updated["background"].Summary().Mean))
     let means = batch.Predict(updated).["next"].Draws()
@@ -605,7 +632,7 @@ let ``Any continuous distribution describes data, outcomes and scores in a fit a
 [<Fact>]
 let ``sums of logarithms take terms whose exponentials round to zero`` () =
     let model = Model()
-    let x = model.Parameter "x"
+    let x = model.FreeParameter "x"
     let terms = x - Expr.Constant [| 800.; 801. |]
     model.AddLogDensity(Functions.LogSumExp terms + Functions.Sum(Functions.LogAddExp(terms, x - Expr.FromDouble 800.)))
     let gradient = Array.zeroCreate<float> 1
@@ -614,3 +641,47 @@ let ``sums of logarithms take terms whose exponentials round to zero`` () =
     let expected = -2400. + 2. * log (1. + exp -1.) + log 2.
     Assert.Equal(expected, value, 11)
     Assert.Equal(3., gradient[0], 12)
+
+[<Fact>]
+let ``Numbers and expressions mix without a conversion`` () =
+    let model = Model()
+    let x = model.Parameter("x", Normal(0., 1.))
+    let number = Expr.FromDouble
+
+    let pairs =
+        [
+            "sum", x + 2.5, x + number 2.5
+            "sum of a number", 2.5 + x, number 2.5 + x
+            "difference", x - 2.5, x - number 2.5
+            "difference from a number", 2.5 - x, number 2.5 - x
+            "product", x * 2.5, x * number 2.5
+            "product of a number", 2.5 * x, number 2.5 * x
+            "quotient", x / 2.5, x / number 2.5
+            "quotient of a number", 2.5 / x, number 2.5 / x
+        ]
+
+    for name, short, long in pairs do
+        model.Deterministic(name, short) |> ignore
+        model.Deterministic(name + " converted", long) |> ignore
+
+    let draws = model.SamplePrior(10, 3UL)
+
+    for name, _, _ in pairs do
+        Assert.Equal<float>(draws[name + " converted"].Draws(), draws[name].Draws())
+
+[<Fact>]
+let ``Coefficients take any continuous prior`` () =
+    let spec = counts.On line
+    let positive = LogNormal(0., 0.5)
+
+    let program =
+        bayes {
+            let! beta = coefficients "beta" spec.Design.Schema positive
+            do! observe "y" spec beta
+        }
+
+    let direct = Model()
+    direct.Observe("y", spec, direct.Coefficients("beta", spec.Design.Schema, positive))
+    let q = [| 0.25; -0.5 |]
+    Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
+    Assert.Equal(ParameterTransform.Log, direct.Compile().Parameters[0].Transform)

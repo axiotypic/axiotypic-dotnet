@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Collections.Generic;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Measurements.Numerics;
@@ -52,8 +53,9 @@ public abstract class ColumnProjection
         MissingPolicy = rows.Policy;
         MissingCount = rows.MissingCount;
         indices = rows.Indices;
-        SourceIndices = indices.AsReadOnly();
-        Exclusions = rows.Exclusions.AsReadOnly();
+        // The projection owns both lists and never changes them after construction.
+        SourceIndices = ReadOnlyListCollection.CreateUnsafe(indices);
+        Exclusions = ReadOnlyListCollection.CreateUnsafe(rows.Exclusions);
         if (rows.Present is not null)
         {
             Present = new ReadOnlySeries<bool>(rows.Present, output.Name + ".present");

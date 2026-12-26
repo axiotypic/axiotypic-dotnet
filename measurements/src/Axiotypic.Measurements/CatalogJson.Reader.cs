@@ -69,13 +69,7 @@ public static partial class CatalogJson
     private static IVariableDefinition ReadDefinition(JsonField item, ref int remainingCategories)
     {
         item.CheckObject("key", "revision", "scale", "valueType", "domain", "quantityKind", "unit", "metadata");
-        int revision = item.Required("revision").Int32();
-        if (revision < 1)
-        {
-            throw Error(item.Path + ".revision", "A positive revision is required.");
-        }
-
-        var id = new DefinitionId(item.Required("key").Nonblank(), revision);
+        var id = item.ReadId();
         var scaleField = item.Required("scale");
         var scale = scaleField.Text() switch
         {

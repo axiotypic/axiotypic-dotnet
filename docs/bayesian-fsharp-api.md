@@ -255,7 +255,7 @@ observeSuccesses          : string -> SuccessDistribution -> BinomialResponse ->
 observeCounts             : string -> CountDistribution -> PoissonResponse -> Step<unit>
 approximateGaussianProcess: string -> float array -> HilbertSpaceBasis -> Expr -> Expr -> Step<ApproximateGaussianProcess>
 
-coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
+coefficients              : string -> DesignSchema -> RealDistribution -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr
 byRow                     : GroupIndex -> Expr -> Expr
 
@@ -278,6 +278,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   [coordinate](../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-prior) from the values that the distribution allows.
   Each input of a distribution is one value for all elements, or one for each. The core README gives the [mean and
   variance](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors).
+- An operator takes a float on either side of an expression, as in `1. - rate`. A function such as `observeGaussian`
+  needs an expression, so pass `Expr.FromDouble 1.`.
 - `HalfNormal` takes a float or an expression. Give the type of an argument that you pass on to it, as `varying` does
   with `priorScale`. Without the type, F# cannot choose between the two (FS0041).
 - `BetaBinomial` and `BinomialLikelihood` have another base type, `SuccessDistribution`, for successes in known numbers
@@ -293,8 +295,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   refuses a value that the [distribution cannot give](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data).
   `observeNumeric` does the same for an array of [another number
   type](../bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types).
-- `coefficients` calls `Model.Coefficients`. The core `CoefficientExpr` carries `Schema` and
-  symbolic `Values`. A numerical [`CoefficientVector`](statistical-modelling.md#contrasts-and-hypotheses)
+- `coefficients` calls `Model.Coefficients` and also takes any `RealDistribution`. The core `CoefficientExpr` carries
+  `Schema` and symbolic `Values`. A numerical [`CoefficientVector`](statistical-modelling.md#contrasts-and-hypotheses)
   holds fixed values. Reject a vector from another schema even if its width matches.
 - `groupEffects` binds a prior to one varying block. `observeMixed` takes one contribution per block
   for a response such as binomial with no extra scale. Keep `observeWithEffects` for a population-only

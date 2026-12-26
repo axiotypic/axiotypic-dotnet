@@ -64,7 +64,7 @@ public sealed class NutsTrajectoryTests
         // With h = 1, (q, p) goes from (0, 4) to (4, 2). The log density falls by 8 and kinetic energy
         // falls by 6. Both changes are exact, but adding 2^55 to each Hamiltonian rounds them to the same value.
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(-0.5 * x * x - Math.ScaleB(1, 55));
         var integrator = new LeapfrogIntegrator(model.Compile());
         var start = integrator.CreateState([0], [4]);
@@ -81,7 +81,7 @@ public sealed class NutsTrajectoryTests
         // A unit step takes (q,p) from (0,2) to (2,2^29). The Hamiltonian rises from
         // 2 - 4 to 2^57 - 2^57. Both changes in its components round to 2^57.
         var model = new Model();
-        var q = model.Parameter("q");
+        var q = model.FreeParameter("q");
         var s = 1 - (q - 2) * (q - 2) * (q + 1) / 4;
         model.AddLogDensity(4 * (1 - s) + s * (Math.ScaleB(1, 57) + (Math.ScaleB(1, 30) - 4) * (q - 2)));
         var integrator = new LeapfrogIntegrator(model.Compile());
@@ -99,7 +99,7 @@ public sealed class NutsTrajectoryTests
         // but the kinetic energy drops by half that much.
         var offset = Math.ScaleB(1, 1023);
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         var halfSquare = 0.5 * x * x;
         model.AddLogDensity(offset - halfSquare - halfSquare);
         var integrator = new LeapfrogIntegrator(model.Compile());
@@ -201,7 +201,7 @@ public sealed class NutsTrajectoryTests
         var design = new DesignMatrixBuilder().Intercept().Continuous("x", GaussianExample.X).Build();
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-        model.Observe("y", design, beta, GaussianExample.Y, 1);
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian(GaussianExample.Y), Link.Identity), beta, 1);
         var integrator = new LeapfrogIntegrator(model.Compile(), [0.25, 1.0 / 3]);
         var nuts = new NutsTrajectory(integrator, 0.6);
         var rng = InferenceStreams.Create(412, InferenceOperation.Fit, 0, 0);
@@ -319,7 +319,7 @@ public sealed class NutsTrajectoryTests
         // The second order statistic of four uniforms is exactly Beta(2, 3).
         // The logit Jacobian contributes one extra power of each probability.
         var model = new Model();
-        var x = model.Parameter("logit");
+        var x = model.FreeParameter("logit");
         model.AddLogDensity((2 * Functions.LogLogistic(x)) + (3 * Functions.Log1mLogistic(x)));
         var integrator = new LeapfrogIntegrator(model.Compile());
         var nuts = new NutsTrajectory(integrator, 0.75);
@@ -353,7 +353,7 @@ public sealed class NutsTrajectoryTests
     private static LeapfrogIntegrator Oscillator()
     {
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         model.AddLogDensity(-0.5 * x * x);
         return new LeapfrogIntegrator(model.Compile());
     }

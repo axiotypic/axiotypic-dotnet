@@ -34,7 +34,7 @@ public sealed class DistributionReferenceTests
     {
         var test = Find("logGamma", name);
         var model = new Model();
-        model.AddLogDensity(Functions.LogGamma(model.Parameter("z")));
+        model.AddLogDensity(Functions.LogGamma(model.FreeParameter("z")));
         Check(test, model, ReferenceFile.Doubles(test.GetProperty("inputs")));
     }
 
@@ -45,7 +45,7 @@ public sealed class DistributionReferenceTests
         var test = Find("beta", name);
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
-        model.Parameter("x", new Beta(model.Parameter("alpha"), model.Parameter("beta")));
+        model.Parameter("x", new Beta(model.FreeParameter("alpha"), model.FreeParameter("beta")));
         CheckJacobian(test, Check(test, model, inputs));
 
         // Fixed shapes take a path that skips their derivatives.
@@ -64,7 +64,7 @@ public sealed class DistributionReferenceTests
         var test = Find("betaBinomial", name);
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
-        var likelihood = new BetaBinomial(model.Parameter("alpha"), model.Parameter("beta"));
+        var likelihood = new BetaBinomial(model.FreeParameter("alpha"), model.FreeParameter("beta"));
         model.Observe("hits", likelihood, Response.Binomial([(int)inputs[0]], (int)inputs[1]));
         Check(test, model, inputs[2..]);
     }
@@ -83,7 +83,7 @@ public sealed class DistributionReferenceTests
     {
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
-        model.Observe("hits", create(model.Parameter("x")), Response.Binomial([(int)inputs[0]], (int)inputs[1]));
+        model.Observe("hits", create(model.FreeParameter("x")), Response.Binomial([(int)inputs[0]], (int)inputs[1]));
         Check(test, model, inputs[2..]);
     }
 
@@ -101,7 +101,7 @@ public sealed class DistributionReferenceTests
     {
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
-        model.Observe("events", create(model.Parameter("x")), Response.Poisson([(int)inputs[0]]));
+        model.Observe("events", create(model.FreeParameter("x")), Response.Poisson([(int)inputs[0]]));
         Check(test, model, inputs[1..]);
     }
 
@@ -111,14 +111,14 @@ public sealed class DistributionReferenceTests
     {
         var test = Find("logNormal", name);
         var model = new Model();
-        model.Parameter("x", new LogNormal(model.Parameter("logMean"), model.Parameter("logSd")));
+        model.Parameter("x", new LogNormal(model.FreeParameter("logMean"), model.FreeParameter("logSd")));
         CheckJacobian(test, Check(test, model, ReferenceFile.Doubles(test.GetProperty("inputs"))));
     }
 
     [Theory]
     [MemberData(nameof(HalfNormalData))]
     public void HalfNormalDataMatch(string name) =>
-        CheckData(Find("halfNormalData", name), model => new HalfNormal(model.Parameter("scale")));
+        CheckData(Find("halfNormalData", name), model => new HalfNormal(model.FreeParameter("scale")));
 
     [Theory]
     [MemberData(nameof(LogNormalData))]
@@ -126,7 +126,7 @@ public sealed class DistributionReferenceTests
     {
         var test = Find("logNormalData", name);
         CheckJacobian(test, CheckData(test,
-            model => new LogNormal(model.Parameter("logMean"), model.Parameter("logSd"))));
+            model => new LogNormal(model.FreeParameter("logMean"), model.FreeParameter("logSd"))));
     }
 
     [Theory]
@@ -134,7 +134,7 @@ public sealed class DistributionReferenceTests
     public void BetaDataMatch(string name)
     {
         var test = Find("betaData", name);
-        CheckJacobian(test, CheckData(test, model => new Beta(model.Parameter("alpha"), model.Parameter("beta"))));
+        CheckJacobian(test, CheckData(test, model => new Beta(model.FreeParameter("alpha"), model.FreeParameter("beta"))));
     }
 
     // The last input is the observed value.

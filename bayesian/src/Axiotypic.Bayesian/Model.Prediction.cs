@@ -90,19 +90,32 @@ public sealed partial class Model
     }
 
     /// <summary>Declares prediction rows using a training specification and new inputs, without adding evidence.</summary>
-    /// <remarks>
-    /// Supply new trial counts only for binomial data and a scale only for Gaussian data.
-    /// The fixed predictor uses the training schema and requires the same kind of offset as the original.
-    /// </remarks>
+    /// <param name="name">The name of the outcome.</param>
+    /// <param name="spec">The training specification, which gives the kind of response and the link.</param>
+    /// <param name="rows">The new rows, encoded with the training schema.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="offset">The offsets of the new rows. Supply them only if training used the same kind of offset.</param>
+    /// <param name="trials">The positive number of trials in each row. Supply it only for binomial data.</param>
+    /// <param name="standardDeviation">
+    /// The standard deviation, common to all rows or with one value per row. Supply it only for Gaussian data.
+    /// </param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <param name="varying">
+    /// One fitted group effect for each varying block of the specification, in the same order. Map each to the new rows
+    /// with <see cref="GroupEffect.ForRows"/>. Omit it if there are no blocks.
+    /// </param>
+    /// <exception cref="ArgumentNullException">A Gaussian outcome has no standard deviation.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, or an argument does not fit the specification, the rows or this model.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
     public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null)
-        => RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, null);
-
-    /// <summary>Declares future observations conditioned on fitted group effects for the supplied rows.</summary>
-    public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        ReadOnlySpan<GroupEffect> varying, Offset? offset = null, ReadOnlySpan<int> trials = default,
-        Expr? standardDeviation = null) =>
-        RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, null, varying);
+        Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor,
+            [.. varying ?? []]);
 
     internal void RegressionOutcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset, ReadOnlySpan<int> trials, Expr? standardDeviation, Expr? additionalPredictor,
@@ -116,7 +129,7 @@ public sealed partial class Model
             throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
         }
 
-        var mean = spec.PredictMean(rows, coefficients, offset, additionalPredictor, varying);
+        var mean = spec.Mean(rows, coefficients, offset, additionalPredictor, varying);
         if (spec.Response is BinomialResponse)
         {
             if (trials.Length != rows.RowCount || trials.ContainsAnyExceptInRange(1, int.MaxValue))
@@ -131,7 +144,7 @@ public sealed partial class Model
 
         if (spec.Response is GaussianResponse)
         {
-            ArgumentNullException.ThrowIfNull(standardDeviation);
+            CheckScale(standardDeviation);
             ContinuousOutcome(name, RegressionResponse(mean, standardDeviation, rows.RowCount), rows.RowCount, useDrawStream);
             return;
         }
