@@ -256,7 +256,7 @@ let ``A recorded probability takes group effects and your own deviations`` () =
     model.Deterministic("rows", rows) |> ignore
 
     let draws = model.SamplePrior(10, 3UL)
-    let expected = model.Predict(draws)["y"]
+    let expected = model.PredictExpected(draws)["y"]
     let trials = (spec.Response :?> BinomialResponse).Trials
 
     for row in 0 .. spec.Design.RowCount - 1 do
@@ -418,7 +418,7 @@ let ``A scoped prediction draws one deviation per new school in the same graph``
         }
     let model = build program
     let draws = model.SamplePrior(20, 12UL)
-    let means = model.PredictWithNewGroups(draws, 42UL)
+    let means = model.PredictExpectedWithNewGroups(draws, 42UL)
     Assert.Equal<float>(means["future.counts"].Draws(0), means["future.counts"].Draws(1))
     Assert.Equal<float>(means["y"].Draws(1), means["future.counts"].Draws(2))
 
@@ -477,8 +477,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
             let! sensitivity = parameter "sensitivity" (Beta(8., 2.))
             let! shift = parameter "shift" prior
             let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
-            do! observeSuccesses "tests" (BinomialLikelihood.FromProbability(prevalence * sensitivity)) hits
-            do! observeSuccesses "cases" (BinomialLikelihood.FromLogit(logit + shift)) hits
+            do! observeSuccesses "tests" (new Binomial(prevalence * sensitivity)) hits
+            do! observeSuccesses "cases" (new Binomial(Functions.Logistic(logit + shift))) hits
         }
     let actual = build program
     let expected = Model()
@@ -486,8 +486,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     let sensitivity = expected.Parameter("sensitivity", Beta(8., 2.))
     let shift = expected.Parameter("shift", prior)
     let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
-    expected.Observe("tests", BinomialLikelihood.FromProbability(prevalence * sensitivity), hits)
-    expected.Observe("cases", BinomialLikelihood.FromLogit(logit + shift), hits)
+    expected.Observe("tests", new Binomial(prevalence * sensitivity), hits)
+    expected.Observe("cases", new Binomial(Functions.Logistic(logit + shift)), hits)
     let point = [| 0.4; -0.2; 0.3 |]
     let density, gradient = evaluate actual point
     let coreDensity, coreGradient = evaluate expected point
@@ -503,18 +503,18 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     let batch = fit.BeginUpdate()
     let chance = batch.Retain "prevalence"
     let more = Response.Binomial(ReadOnlySpan<int>([| 4 |]), 10)
-    batch.Observe("more", BinomialLikelihood.FromProbability(chance * batch.Retain "sensitivity"), more)
-    batch.Outcome("next", BinomialLikelihood.FromProbability chance, ReadOnlySpan<int>([| 20 |]))
+    batch.Observe("more", new Binomial(chance * batch.Retain "sensitivity"), more)
+    batch.Outcome("next", new Binomial(chance), ReadOnlySpan<int>([| 20 |]))
     let updated = batch.Update()
     Assert.True(Double.IsFinite(updated["prevalence"].Summary().Mean))
-    let means = batch.Predict(updated).["next"].Draws()
+    let means = batch.PredictExpected(updated).["next"].Draws()
     Assert.Equal(20. * updated["prevalence"].Draws()[3], means[3], 12)
 
 [<Fact>]
 let ``A program can choose between two distributions of successes`` () =
     let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
     let choose varies (rate: Expr) : SuccessDistribution =
-        if varies then BetaBinomial(rate * 4., (1. - rate) * 4.) else BinomialLikelihood.FromProbability rate
+        if varies then BetaBinomial(rate * 4., (1. - rate) * 4.) else new Binomial(rate)
     let densities =
         [
             for varies in [ true; false ] do
@@ -542,16 +542,16 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
             let! background = parameter "background" (HalfNormal 2.)
             let! slope = parameter "slope" prior
             let x = Expr.Constant hours.Span
-            do! observeCounts "sources" (PoissonLikelihood.FromRate(background + Functions.Exp slope * x)) events
-            do! observeCounts "visits" (PoissonLikelihood.FromLog(slope * x)) events
+            do! observeCounts "sources" (new Poisson(background + Functions.Exp slope * x)) events
+            do! observeCounts "visits" (new Poisson(Functions.Exp(slope * x))) events
         }
     let actual = build program
     let expected = Model()
     let background = expected.Parameter("background", HalfNormal 2.)
     let slope = expected.Parameter("slope", prior)
     let x = Expr.Constant hours.Span
-    expected.Observe("sources", PoissonLikelihood.FromRate(background + Functions.Exp slope * x), events)
-    expected.Observe("visits", PoissonLikelihood.FromLog(slope * x), events)
+    expected.Observe("sources", new Poisson(background + Functions.Exp slope * x), events)
+    expected.Observe("visits", new Poisson(Functions.Exp(slope * x)), events)
     let point = [| 0.4; -0.2 |]
     let density, gradient = evaluate actual point
     let coreDensity, coreGradient = evaluate expected point
@@ -566,11 +566,11 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
 
     let batch = fit.BeginUpdate()
     let rate = batch.Retain "background"
-    batch.Observe("more", PoissonLikelihood.FromRate rate, Response.Poisson(ReadOnlySpan<int>([| 4 |])))
-    batch.Outcome("next", PoissonLikelihood.FromRate(rate * 2.), 1)
+    batch.Observe("more", new Poisson(rate), Response.Poisson(ReadOnlySpan<int>([| 4 |])))
+    batch.Outcome("next", new Poisson(rate * 2.), 1)
     let updated = batch.Update()
     Assert.True(Double.IsFinite(updated["background"].Summary().Mean))
-    let means = batch.Predict(updated).["next"].Draws()
+    let means = batch.PredictExpected(updated).["next"].Draws()
     Assert.Equal(2. * updated["background"].Draws()[3], means[3], 12)
 
 [<Fact>]
@@ -623,7 +623,7 @@ let ``Any continuous distribution describes data, outcomes and scores in a fit a
     batch.Outcome("next", HalfNormal(known), 2)
     let updated = batch.Update()
     Assert.All(batch.Simulate(updated, 13UL).["next"].Draws(), (fun x -> Assert.True(x >= 0.)))
-    let means = batch.Predict(updated).["next"].Draws()
+    let means = batch.PredictExpected(updated).["next"].Draws()
     Assert.Equal(sqrt (2. / Math.PI) * updated["size"].Draws()[3], means[3], 12)
 
     let outside = observeValues "shares" (Beta(2., 2.)) [| 0.5; 1. |]

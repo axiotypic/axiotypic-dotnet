@@ -19,7 +19,7 @@ public enum LikelihoodKind
 }
 
 internal sealed record ObservedFactor(string Name, string Distribution, LikelihoodKind Kind, Expr Terms, double[] Data,
-    int[]? Trials, Expr? ProcessMean = null, RealDistribution? Likelihood = null);
+    int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null);
 
 public sealed partial class Model
 {
@@ -135,7 +135,7 @@ public sealed partial class PointwiseLogLikelihood
     /// <summary>Copies the log likelihood into caller-owned storage, including strided views.</summary>
     public void CopyTo(TensorSpan<double> destination)
     {
-        PosteriorVariable.ValidateDestination(destination, [Source.Chains, Source.Draws, Units.Count]);
+        VariableDraws.ValidateDestination(destination, [Source.Chains, Source.Draws, Units.Count]);
         AsTensorSpan().CopyTo(destination);
     }
 

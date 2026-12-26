@@ -426,7 +426,7 @@ public sealed class ApproximateGaussianProcessTests
 
         // A model that is declared again finds no coordinates, so it cannot predict from another curve.
         var again = Declare("normal", s_inputs).Model;
-        var missing = Assert.Throws<ArgumentException>(() => again.Predict(loaded, Token));
+        var missing = Assert.Throws<ArgumentException>(() => again.PredictExpected(loaded, Token));
         Assert.Contains("'trend.z'", missing.Message, StringComparison.Ordinal);
 
         static ParameterDraws Copies(Posterior posterior) =>
@@ -442,8 +442,8 @@ public sealed class ApproximateGaussianProcessTests
         var model = new Model();
         model.Deterministic("values", model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 2, 3), 1, 1).Values);
         var draws = plain.SamplePrior(5, 1, Token);
-        Assert.Throws<ArgumentException>(() => model.Predict(draws, Token));
-        var error = Assert.Throws<ArgumentException>(() => model.Predict(Reload(draws), Token));
+        Assert.Throws<ArgumentException>(() => model.PredictExpected(draws, Token));
+        var error = Assert.Throws<ArgumentException>(() => model.PredictExpected(Reload(draws), Token));
         Assert.Contains("'trend.z'", error.Message, StringComparison.Ordinal);
         Assert.Contains("interval", error.Message, StringComparison.Ordinal);
     }
@@ -547,7 +547,7 @@ public sealed class ApproximateGaussianProcessTests
                 model.Observe("y", new Normal(curve.Values, Noise), Observed(inputs.Length));
                 break;
             case "binomial":
-                model.Observe("y", BinomialLikelihood.FromLogit(curve.Values), Response.Binomial(successes, trials));
+                model.Observe("y", new Binomial(Functions.Logistic(curve.Values)), Response.Binomial(successes, trials));
                 break;
             default:
                 var probability = Functions.Logistic(curve.Values);

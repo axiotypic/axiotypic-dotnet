@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Forecasting;
 

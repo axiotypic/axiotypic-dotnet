@@ -10,6 +10,7 @@
 
 open System
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 
 let index i j = int (int64 i * int64 (i - 1) / 2L) + j
 

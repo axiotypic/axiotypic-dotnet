@@ -156,7 +156,7 @@ public sealed class PosteriorExchangeTests
         batch.Deterministic("eta", Functions.Dot(design, batch.FittedCoefficients("beta")) +
             Functions.ByRow(schools, batch.Fitted("school.intercept.effect")) +
             (slope * Functions.DesignColumn(varying, effect.EffectColumn!)));
-        return [.. Bits(model.Predict(draws, Token)), .. Bits(model.Simulate(draws, 71, Token)), .. Bits(batch.Predict(draws, Token))];
+        return [.. Bits(model.PredictExpected(draws, Token)), .. Bits(model.Simulate(draws, 71, Token)), .. Bits(batch.PredictExpected(draws, Token))];
     }
 
     private static byte[] Bits(DrawSet draws) =>

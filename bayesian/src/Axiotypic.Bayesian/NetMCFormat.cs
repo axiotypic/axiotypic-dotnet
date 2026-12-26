@@ -47,7 +47,7 @@ internal static class NetMCFormat
         var chains = Count(statistics);
         var run = new ImportedRun((uint)updates, moves, ReadStatistics(statistics, chains));
         var list = file.Required("variables");
-        var variables = new PosteriorVariable[Count(list)];
+        var variables = new VariableDraws[Count(list)];
         var names = new HashSet<string>(StringComparer.Ordinal);
         var draws = 0;
         ImportanceWeights? importance = null;
@@ -120,13 +120,13 @@ internal static class NetMCFormat
         // file cannot ask for a long array.
         var rows = Items(Rows(field, run.Chains), run.Chains,
             row => Numbers(row, draws, value => value < double.PositiveInfinity, "a log weight below infinity"));
-        var raw = PosteriorVariable.Pack(rows, draws);
+        var raw = VariableDraws.Pack(rows, draws);
         return Array.TrueForAll(raw, double.IsNegativeInfinity)
             ? throw field.Invalid("at least one finite log weight")
             : new ImportanceWeights(raw, run.Chains, run.Draws, independent: false, smooth: true);
     }
 
-    private static PosteriorVariable ReadVariable(SavedField item, SavedField rows, int length, int chains, int draws,
+    private static VariableDraws ReadVariable(SavedField item, SavedField rows, int length, int chains, int draws,
         double[]? raw, HashSet<string> names)
     {
         var nameField = item.Required("name");
@@ -169,7 +169,7 @@ internal static class NetMCFormat
         });
 
         var block = new ParameterBlock(name, 0, length, null, ParameterTransform.Identity, null);
-        return new PosteriorVariable(draws, block, derived: false, values, coordinates: null)
+        return new VariableDraws(draws, block, derived: false, values, coordinates: null)
         {
             IsImported = true,
             CurveBasis = ReadInterval(item, length),

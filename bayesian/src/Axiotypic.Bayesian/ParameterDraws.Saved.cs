@@ -68,7 +68,7 @@ public closed partial class ParameterDraws
 }
 
 /// <summary>The checked parts of a file that every kind of draws has.</summary>
-internal sealed record SavedDraws(ulong Seed, PosteriorVariable[] Variables, ParameterBlock[] Parameters, int MoveCount,
+internal sealed record SavedDraws(ulong Seed, VariableDraws[] Variables, ParameterBlock[] Parameters, int MoveCount,
     SamplerDiagnostics? Sampler = null, ImportanceWeights? Importance = null, ParticleLineage? Lineage = null,
     int[]? RowIds = null, ImportedRun? Import = null, bool SeparateChains = false);
 
@@ -97,10 +97,10 @@ public sealed partial class ResampledPosterior
     }
 }
 
-public sealed partial class PosteriorVariable
+public sealed partial class VariableDraws
 {
     /// <summary>Restores a variable from arrays in [chain, draw, element] order.</summary>
-    internal PosteriorVariable(int chains, int draws, ParameterBlock block, bool derived, ReadOnlySpan<double> values,
+    internal VariableDraws(int chains, int draws, ParameterBlock block, bool derived, ReadOnlySpan<double> values,
         ReadOnlySpan<double> coordinates)
         : this(draws, block, derived, Split(values, chains),
             block.Transform == ParameterTransform.Identity ? null : Split(coordinates, chains))
@@ -108,7 +108,7 @@ public sealed partial class PosteriorVariable
     }
 
     /// <summary>Restores a variable from one array in [draw, element] order for each chain, and keeps the arrays.</summary>
-    internal PosteriorVariable(int draws, ParameterBlock block, bool derived, double[][] values, double[][]? coordinates)
+    internal VariableDraws(int draws, ParameterBlock block, bool derived, double[][] values, double[][]? coordinates)
     {
         Name = block.Name;
         Length = block.Length;
