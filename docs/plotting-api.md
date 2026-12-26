@@ -19,6 +19,7 @@ wrapper around the [Drawing](drawing.md) SVG writer.
 ```csharp
 using Axiotypic;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
 using Axiotypic.Plot.Svg;
@@ -44,6 +45,7 @@ PlotSvg.Write(figure, report, new SizeD(1200, 800), style);
 open System
 open Axiotypic
 open Axiotypic.Drawing
+open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.Svg
