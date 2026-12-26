@@ -7,12 +7,30 @@ using System.Text.Json;
 namespace Axiotypic.Values.Text.Json.Serialization;
 
 /// <summary>
-/// Read-side tests for <see cref="JsonSpanSerializableValueConverter{TValue,T}"/>, exercised through
-/// <see cref="Label"/>. The converter sees the token's raw, still-escaped UTF-8 bytes, which bound the
-/// decoded character count from above rather than being that count.
+/// Checks character-based JSON values and dictionary keys.
 /// </summary>
 public class JsonSpanSerializableValueConverterTests
 {
+    [Fact]
+    public void Write_DoesNotSilentlyDropAValueWhenTheBufferIsEmpty()
+    {
+        var value = (ZeroCapacityValue)1;
+        Assert.Throws<FormatException>(() => JsonSerializer.Serialize(value));
+        Assert.Throws<FormatException>(() => JsonSerializer.Serialize(new Dictionary<ZeroCapacityValue, int> { [value] = 1 }));
+    }
+
+    [Fact]
+    public void Write_RejectsAnUnpairedSurrogateInAValueOrKey()
+    {
+        var invalid = new Label("a\ud800");
+        var replacement = new Label("a\ufffd");
+        var counts = new Dictionary<Label, int> { [invalid] = 1, [replacement] = 2 };
+
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(invalid));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(counts));
+        Assert.Equal(replacement, JsonSerializer.Deserialize<Label>(JsonSerializer.Serialize(replacement)));
+    }
+
     [Theory]
     [InlineData("a label")]
     [InlineData("м'якість текст")]
@@ -89,6 +107,7 @@ public class JsonSpanSerializableValueConverterTests
     [Theory]
     [InlineData("a \"label\"")]
     [InlineData("м'якість")]
+    [InlineData("a\U0001F600")]
     public void PropertyName_RoundTrips(string value)
     {
         var counts = new Dictionary<Label, int> { [new Label(value)] = 1, [new Label(new string('\u4e2d', Label.MaxLength))] = 2 };
@@ -121,4 +140,12 @@ public class JsonSpanSerializableValueConverterTests
 
     private static JsonSerializerOptions[] Encoders =>
         [TestJsonOptions.UnicodeRangesAll, TestJsonOptions.RelaxedJsonEscaping];
+}
+
+[EquatableValue(Json = ValueJson.String)]
+internal readonly partial struct ZeroCapacityValue : IEquatableValue<ZeroCapacityValue, int>
+{
+    public static int MaxSerializedCharLength => 0;
+
+    public static bool IsValidValue(int value) => true;
 }

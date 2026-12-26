@@ -26,11 +26,33 @@ internal static class JsonEscapedValue
         return (int)length;
     }
 
-    // Reads the string of a value that ignores white space around its text, unless it is longer than any valid value.
+    // The reader reports malformed Unicode as an invalid operation. A converter should report bad JSON
+    // even when called directly, outside JsonSerializer.
+    public static int CopyUtf8(ref Utf8JsonReader reader, scoped Span<byte> buffer)
+    {
+        try
+        {
+            return reader.CopyString(buffer);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new JsonException("Invalid JSON string encoding.", ex);
+        }
+    }
+
     public static string GetPaddedString<TValue>(ref Utf8JsonReader reader)
     {
         _ = GetBufferLength<TValue>(ref reader, MaxPaddedLength, utf8: false);
-        var value = reader.GetString()!;
+        string value;
+        try
+        {
+            value = reader.GetString()!;
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new JsonException("Invalid JSON string encoding.", ex);
+        }
+
         if (value.Length > MaxPaddedLength)
         {
             ThrowValueTooLong<TValue>();

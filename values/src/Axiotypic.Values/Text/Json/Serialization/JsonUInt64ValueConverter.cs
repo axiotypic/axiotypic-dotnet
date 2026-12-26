@@ -36,9 +36,14 @@ public class JsonUInt64ValueConverter<TValue> : JsonConverter<TValue>
         Type typeToConvert,
         JsonSerializerOptions options)
     {
+        if (reader.TokenType != JsonTokenType.PropertyName)
+        {
+            throw new JsonException($"Expected a property name for {typeof(TValue).Name}.");
+        }
+
         var length = JsonEscapedValue.GetBufferLength<TValue>(ref reader, MaxDigits, utf8: true);
         Span<byte> buffer = stackalloc byte[length];
-        var name = buffer[..reader.CopyString(buffer)];
+        var name = buffer[..JsonEscapedValue.CopyUtf8(ref reader, buffer)];
 
         // TryParse alone would accept leading zeros and trailing nulls, giving one key several spellings.
         if (name.Length is 0 or > MaxDigits
