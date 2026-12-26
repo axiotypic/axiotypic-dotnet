@@ -83,15 +83,19 @@ public sealed class JacobiSvdTests
         }
     }
 
-    // Half of the columns are nearly equal. Their differences are as short as the other half, so rotations mix the two.
-    // A difference that comes from one matrix product has the rounding errors of the long columns.
-    [Fact]
-    public void ShortColumnsKeepTheirDigitsWhenLongColumnsNearlyCancel()
+    // Half of the columns are nearly equal and the others are much shorter, so rotations mix the short columns with the
+    // differences of the long ones. A difference that comes from one matrix product has the rounding errors of the long
+    // columns. Either limit detects the first design. The long columns of the second differ too much for MinPivot, so
+    // only MaxGrowth detects it. Sweeps do all the work here, so the error has to be smaller than ColumnTolerance.
+    [Theory]
+    [InlineData("long-and-short-columns")]
+    [InlineData("long-and-very-short-columns")]
+    public void ShortColumnsKeepTheirDigitsWhenLongColumnsNearlyCancel(string design)
     {
         const int rows = 400;
         const int count = 30;
-        var a = Design("long-and-short-columns", rows, count);
-        Assert.InRange(Decompose(a, rows, count, inBlocks: true).GetError(a), 0, ColumnTolerance);
+        var a = Design(design, rows, count);
+        Assert.InRange(Decompose(a, rows, count, inBlocks: true).GetError(a), 0, 1e-13);
         var work = Transpose(a, rows, count);
         var norms = Measure(work, rows, count);
         var before = work.ToArray();
@@ -257,6 +261,13 @@ public sealed class JacobiSvdTests
                     for (var j = 0; j < count; j++)
                     {
                         row[j] = j % 8 == 3 ? row[j] : 0;
+                    }
+
+                    break;
+                case "long-and-very-short-columns":
+                    for (var j = 1; j < count; j++)
+                    {
+                        row[j] = j % 2 == 0 ? row[0] + 2e-3 * row[j] : 1e-4 * row[j];
                     }
 
                     break;
