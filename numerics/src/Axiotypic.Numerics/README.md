@@ -1079,7 +1079,9 @@ to the scale. The rounding of either is like a change in the last digit of the v
 ### Counts
 
 `PoissonDistribution` describes a number of events in a fixed time, when they happen independently and at a constant
-average rate. Its mean can be any number from 0 to `int.MaxValue`. A count is an `int`.
+average rate. Its mean can be any number from 0 to `int.MaxValue`. `BinomialDistribution` describes the number of
+successes in a fixed number of trials, when they are independent and each succeeds with the same probability. It takes
+what `NextBinomial` takes, including zero trials and a probability of 0 or 1. A count is an `int`.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -1100,6 +1102,10 @@ var moreThanTen = calls.UpperProbability(10); // 0.043
 var tenOrMore = calls.UpperProbability(9);    // 0.084
 var enough = calls.UpperQuantile(0.01);       // 12, so more than 12 calls come in at most 1% of hours.
 int[] hours = calls.Sample(1000, new Philox(seed: 42));
+
+var faults = new BinomialDistribution(trials: 100, probability: 0.05); // Faulty parts in a box of 100.
+var tenOrMoreFaults = faults.UpperProbability(9);                      // 0.028
+var limit = faults.UpperQuantile(0.01);                                // 11, so at most 1% of boxes have more than 11.
 ```
 
 ```fsharp
@@ -1112,6 +1118,10 @@ let moreThanTen = calls.UpperProbability 10 // 0.043
 let tenOrMore = calls.UpperProbability 9    // 0.084
 let enough = calls.UpperQuantile 0.01       // 12, so more than 12 calls come in at most 1% of hours.
 let hours = calls.Sample(1000, Philox(seed = 42))
+
+let faults = BinomialDistribution(trials = 100, probability = 0.05) // Faulty parts in a box of 100.
+let tenOrMoreFaults = faults.UpperProbability 9                     // 0.028
+let limit = faults.UpperQuantile 0.01                               // 11, so at most 1% of boxes have more than 11.
 ```
 
 `UpperProbability(k)` leaves out `k` itself. The probability of at least `k` is `UpperProbability(k - 1)`.
@@ -1122,11 +1132,13 @@ for a count that is not possible, such as one below zero.
 
 The quantile of 0 is 0, the smallest count. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)`
 throw `OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that
-limit has. A probability that is NaN or outside 0 to 1 throws `ArgumentOutOfRangeException`.
+limit has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. A probability that is NaN
+or outside 0 to 1 throws `ArgumentOutOfRangeException`.
 
-`Sample` draws the same counts as `NextPoisson` from the same source. It does not apply `Quantile` to a uniform draw.
+`Sample` draws the same counts as `NextPoisson` or `NextBinomial` from the same source. It does not apply `Quantile` to
+a uniform draw.
 
-Compared with exact values, the largest relative error found is 1.5e-14 for probabilities from 1e-8, and 9e-13 for
+Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
 
 ### Priors for correlation matrices

@@ -286,6 +286,10 @@ Axiotypic.Numerics.Distributions.BetaDistribution
 Axiotypic.Numerics.Distributions.BetaDistribution.Alpha.get -> double
 Axiotypic.Numerics.Distributions.BetaDistribution.Beta.get -> double
 Axiotypic.Numerics.Distributions.BetaDistribution.BetaDistribution(double alpha, double beta) -> void
+Axiotypic.Numerics.Distributions.BinomialDistribution
+Axiotypic.Numerics.Distributions.BinomialDistribution.BinomialDistribution(int trials, double probability) -> void
+Axiotypic.Numerics.Distributions.BinomialDistribution.SuccessProbability.get -> double
+Axiotypic.Numerics.Distributions.BinomialDistribution.Trials.get -> int
 Axiotypic.Numerics.Distributions.ChiSquaredDistribution
 Axiotypic.Numerics.Distributions.ChiSquaredDistribution.ChiSquaredDistribution(double degreesOfFreedom) -> void
 Axiotypic.Numerics.Distributions.ChiSquaredDistribution.DegreesOfFreedom.get -> double
@@ -568,6 +572,9 @@ override Axiotypic.Numerics.Distributions.BetaDistribution.Maximum.get -> double
 override Axiotypic.Numerics.Distributions.BetaDistribution.Mean.get -> double
 override Axiotypic.Numerics.Distributions.BetaDistribution.Minimum.get -> double
 override Axiotypic.Numerics.Distributions.BetaDistribution.Variance.get -> double
+override Axiotypic.Numerics.Distributions.BinomialDistribution.Mean.get -> double
+override Axiotypic.Numerics.Distributions.BinomialDistribution.Sample(Axiotypic.Numerics.IRandomSource! rng) -> int
+override Axiotypic.Numerics.Distributions.BinomialDistribution.Variance.get -> double
 override Axiotypic.Numerics.Distributions.ChiSquaredDistribution.Maximum.get -> double
 override Axiotypic.Numerics.Distributions.ChiSquaredDistribution.Mean.get -> double
 override Axiotypic.Numerics.Distributions.ChiSquaredDistribution.Minimum.get -> double

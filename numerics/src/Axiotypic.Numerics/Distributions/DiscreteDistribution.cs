@@ -16,6 +16,12 @@ namespace Axiotypic.Numerics.Distributions;
 /// </remarks>
 public abstract class DiscreteDistribution
 {
+    /// <summary>
+    /// What two tails add up to until the last step, which is 2⁵¹². It keeps every digit of a tail too small for a normal
+    /// number.
+    /// </summary>
+    private protected const double TailScale = 1.3407807929942597E+154;
+
     private protected DiscreteDistribution()
     {
     }
@@ -163,6 +169,16 @@ public abstract class DiscreteDistribution
     /// Gets the probability of a count or less, and of more, for a count from 0 to one below <see cref="LargestCount"/>.
     /// </summary>
     private protected abstract (double Lower, double Upper) GetTails(int k);
+
+    /// <summary>Gets 1 minus a probability, from the probability and its negative logarithm.</summary>
+    private protected static double GetComplement(double probability, double rate)
+    {
+        // This is 1 - exp(-r). Near zero the subtraction would lose digits. Below 1e-8 the third term of the series,
+        // r³ / 6, is too small to matter.
+        return probability <= 0.5 ? 1.0 - probability
+            : rate < 1e-8 ? rate - (0.5 * rate * rate)
+            : 2.0 * Math.Sinh(0.5 * rate) * Math.Exp(-0.5 * rate);
+    }
 
     private static void ValidateProbability(double probability)
     {

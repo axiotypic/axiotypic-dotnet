@@ -102,6 +102,22 @@ let ``a Poisson distribution answers questions about counts`` () =
     Assert.Equal<int>(Array.init 1000 (fun _ -> rng.NextPoisson 6.), hours)
 
 [<Fact>]
+let ``a binomial distribution answers questions about successes`` () =
+    let faults = BinomialDistribution(trials = 100, probability = 0.05)
+    Assert.Equal(100, faults.Trials)
+    Assert.Equal(0.05, faults.SuccessProbability)
+    // Each probability is the one before it times (101 - k) / k and the odds of a fault.
+    let next p k = p * float (101 - k) / float k * (0.05 / 0.95)
+    let probabilities = Array.scan next (0.95 ** 100.) [| 1..100 |]
+    Assert.Equal(probabilities[10], faults.Probability 10, 1e-15)
+    Assert.Equal(Array.sum probabilities[10..], faults.UpperProbability 9, 1e-15)
+    Assert.Equal(11, faults.UpperQuantile 0.01)
+
+    let boxes = faults.Sample(1000, Philox(seed = 42))
+    let rng = Philox(seed = 42)
+    Assert.Equal<int>(Array.init 1000 (fun _ -> rng.NextBinomial(100, 0.05)), boxes)
+
+[<Fact>]
 let ``log probabilities compare two distributions on the same counts`` () =
     let counts = [| 3; 0; 5; 300 |]
     let logLikelihood (d: DiscreteDistribution) = counts |> Array.sumBy d.LogProbability
