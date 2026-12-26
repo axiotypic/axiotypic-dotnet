@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
@@ -540,7 +541,7 @@ internal static partial class PosteriorFormat
             return blocks.Length != 0 ? blocks : throw field.Invalid("at least one parameter");
         }
 
-        private PosteriorVariable[] ReadVariables(ParameterBlock[] parameters, ModelSchema[] schemas, Dimension[] dimensions)
+        private VariableDraws[] ReadVariables(ParameterBlock[] parameters, ModelSchema[] schemas, Dimension[] dimensions)
         {
             var field = _content.Required("variables");
             var others = 0;
@@ -594,7 +595,7 @@ internal static partial class PosteriorFormat
                 {
                     return item.Optional("coordinates") is { } unused
                         ? throw unused.Invalid("no coordinates for the transform 'identity'")
-                        : new PosteriorVariable(_chains, _draws, block, deterministic, values, default)
+                        : new VariableDraws(_chains, _draws, block, deterministic, values, default)
                         {
                             EffectColumn = column,
                             IsImported = imported,
@@ -605,7 +606,7 @@ internal static partial class PosteriorFormat
                 var coordinatesField = item.Required("coordinates");
                 var coordinates = file.Values<double>(coordinatesField, shape).Span;
                 CheckDraws(coordinatesField, coordinates, ParameterTransform.Identity);
-                return new PosteriorVariable(_chains, _draws, block, deterministic, values, coordinates);
+                return new VariableDraws(_chains, _draws, block, deterministic, values, coordinates);
             });
 
             // A calculation or an imported variable never has the name of a parameter, even of one that the caller did

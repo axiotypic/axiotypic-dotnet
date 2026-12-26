@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<!-- These members use TTestResult, BootstrapResult or BootstrapIntervalMethod, which moved to
+     Axiotypic.Numerics.Statistics after v0.22.0, on purpose. Delete this file when the baseline in
+     numerics/eng/PackageContract.jsonc advances. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Numerics.Regression.GaussianFit.GetCoefficientTest(System.Int32)</Target>
+    <Left>lib/net11.0/Axiotypic.Numerics.Regression.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Numerics.Regression.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Numerics.Regression.GaussianFit.TTest(Axiotypic.Modeling.LinearHypothesis)</Target>
+    <Left>lib/net11.0/Axiotypic.Numerics.Regression.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Numerics.Regression.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Numerics.Regression.PairsBootstrap.ConfidenceIntervals(Axiotypic.Numerics.Regression.RegressionFit,System.Int32,System.UInt64,Axiotypic.Modeling.Contrast,System.Double,Axiotypic.Numerics.BootstrapIntervalMethod,Axiotypic.Numerics.AlternativeHypothesis,System.Int32,System.Threading.CancellationToken)</Target>
+    <Left>lib/net11.0/Axiotypic.Numerics.Regression.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Numerics.Regression.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Numerics.Regression.PairsBootstrap.get_Intervals</Target>
+    <Left>lib/net11.0/Axiotypic.Numerics.Regression.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Numerics.Regression.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

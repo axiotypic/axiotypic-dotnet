@@ -49,20 +49,20 @@ module ModelProgram =
     /// Record a derived expression on each draw and return it.
     val deterministic: name: string -> value: Expr -> Step<Expr>
     /// Register a likelihood with any continuous distribution for a snapshot of an array.
-    val observeValues: name: string -> likelihood: RealDistribution -> observed: float array -> Step<unit>
+    val observeValues: name: string -> distribution: RealDistribution -> observed: float array -> Step<unit>
 
     /// Register a likelihood with any continuous distribution for a snapshot of an array of any number type.
     /// The values become floats, which can round, for example a large int64 or a decimal.
     val observeNumeric:
-        name: string -> likelihood: RealDistribution -> observed: 'T array -> Step<unit>
+        name: string -> distribution: RealDistribution -> observed: 'T array -> Step<unit>
             when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> INumberBase<'T>
 
-    /// Register a likelihood for counts of successes in known numbers of trials, such as a BetaBinomial, or a
-    /// BinomialLikelihood whose logit or probability is any expression.
-    val observeSuccesses: name: string -> likelihood: SuccessDistribution -> counts: BinomialResponse -> Step<unit>
+    /// Register counts of successes in known numbers of trials. The distribution is a BetaBinomial, or a Binomial whose
+    /// probability is any expression.
+    val observeSuccesses: name: string -> distribution: SuccessDistribution -> counts: BinomialResponse -> Step<unit>
 
-    /// Register a likelihood for counts with no known upper limit, such as a PoissonLikelihood whose rate is any expression.
-    val observeCounts: name: string -> likelihood: CountDistribution -> counts: PoissonResponse -> Step<unit>
+    /// Register counts with no known upper limit. The distribution is a Poisson, whose rate is any expression.
+    val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
     /// One coefficient for each column of a design, with any continuous prior.
     val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>

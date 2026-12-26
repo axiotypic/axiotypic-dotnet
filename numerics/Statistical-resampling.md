@@ -8,6 +8,7 @@ For time buckets such as monthly means, see the [time-series resampler](src/Axio
 
 ```csharp
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
 var interval = Bootstrap.ConfidenceInterval(
@@ -70,6 +71,9 @@ use this API for each coefficient or contrast.
 ## Jackknife estimates
 
 ```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
 double[] sample = [2, 2, 1, 5, 3, 8, 1, 2];
 var variance = Jackknife.Estimate(sample, x => SpanPrimitives.PopulationVariance(x));
 // Estimate 5. The bias-corrected estimate is 40 / 7.
@@ -85,6 +89,9 @@ Deleting one observation can give a misleadingly small change for statistics suc
 ## Permutation tests
 
 ```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
 double[] x = [4, 9, 1, 5];
 double[] y = [2, 2, 1, 3];
 static double Difference(ReadOnlySpan<double> a, ReadOnlySpan<double> b) =>
@@ -159,6 +166,9 @@ To share the work among threads, pass a seed and a number of workers in place of
 that takes a while to compute, or a large sample.
 
 ```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
 var interval = Bootstrap.ConfidenceInterval(
     sample, x => SpanPrimitives.Median(x), iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1);
@@ -178,6 +188,7 @@ In F#, give the element type of the statistic.
 ```fsharp
 open System
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
 
 let sample = [| 3.0; 1.0; -5.0; 3.0; 12.0; 2.0; 9.0; 17.0; 39.0 |]
 

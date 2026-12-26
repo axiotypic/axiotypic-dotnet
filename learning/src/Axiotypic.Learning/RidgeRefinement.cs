@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Learning;
 

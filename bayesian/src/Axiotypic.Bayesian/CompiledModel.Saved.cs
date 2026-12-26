@@ -88,9 +88,9 @@ public sealed partial class CompiledModel
     }
 
     // The parameters alone do not show how a varying block encodes its rows, or where a latent curve has its points.
-    private void CheckSavedOutputs(ParameterDraws source, PosteriorVariable[] inputs, CancellationToken token)
+    private void CheckSavedOutputs(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
     {
-        var curves = new List<(int Output, PosteriorVariable Saved)>();
+        var curves = new List<(int Output, VariableDraws Saved)>();
         for (var i = 0; i < Outputs.Count; i++)
         {
             var output = Outputs[i];
@@ -121,8 +121,8 @@ public sealed partial class CompiledModel
     }
 
     // Compare every draw. If the length scale of a draw is short, a point can move and leave the curve of that draw the same.
-    private void CheckSavedCurves(ParameterDraws source, PosteriorVariable[] inputs,
-        List<(int Output, PosteriorVariable Saved)> curves, CancellationToken token)
+    private void CheckSavedCurves(ParameterDraws source, VariableDraws[] inputs,
+        List<(int Output, VariableDraws Saved)> curves, CancellationToken token)
     {
         var position = new double[CoordinateCount];
         var workspace = new double[OutputWorkspaceLength];
@@ -175,7 +175,7 @@ public sealed partial class CompiledModel
 
     // A marginal process predicts from the training data. The file has no data, but it has the log density of each
     // original draw, which depends on the data. A selection loses the link from a row to its transition.
-    private void CheckSavedDensity(ParameterDraws source, PosteriorVariable[] inputs, CancellationToken token)
+    private void CheckSavedDensity(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
     {
         if (source.Sampler is not { } sampler || source.ParticleRows)
         {

@@ -6,7 +6,9 @@ using System.Numerics.Tensors;
 using Axiotypic.Bayesian;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.Regression;
+using Axiotypic.Numerics.Statistics;
 
 namespace FilePerformance;
 
@@ -91,7 +93,7 @@ internal sealed record Workload(Action Run, Func<double[]> Results)
         var spread = model.Parameter("spread", new HalfNormal(1));
         var deviation = model.Parameter("deviation", new Normal(0, 1), new Dimension("group", trials.Length));
         var rate = model.Deterministic("rate", Functions.Logistic(average + (spread * deviation)));
-        model.Observe("successes", BinomialLikelihood.FromProbability(rate), Response.Binomial(successes, trials));
+        model.Observe("successes", new Binomial(rate), Response.Binomial(successes, trials));
         return Sample(model.Compile(), new NutsOptions(1)
         {
             Chains = 1,
