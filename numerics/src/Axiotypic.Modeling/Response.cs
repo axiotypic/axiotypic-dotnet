@@ -11,7 +11,7 @@ public enum Family
 {
     /// <summary>Normally distributed observations.</summary>
     Gaussian,
-    /// <summary>Success counts out of known positive trial counts, including Bernoulli data.</summary>
+    /// <summary>Success counts out of known trial counts, including Bernoulli data.</summary>
     Binomial,
     /// <summary>Event counts with a non-negative expectation per observation.</summary>
     Poisson,

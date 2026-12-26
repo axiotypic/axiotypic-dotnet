@@ -171,6 +171,13 @@ internal static class BinomialKernels
                 (success, failure) = isLog ? FromLog(input[i]) : FromProbability(input[i]);
             }
 
+            if (data[i] == 0 && data[rows + i] == 0)
+            {
+                // A row without trials adds nothing, but still needs a probability.
+                output[i] = double.IsNaN(success) ? double.NaN : 0;
+                continue;
+            }
+
             if (isLog && success < SmallLogProbability && data[i] == 0)
             {
                 output[i] = SmallFailureTerm(success, data[rows + i], 1);

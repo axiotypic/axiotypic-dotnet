@@ -475,6 +475,25 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
     Assert.True(Double.IsFinite(updated["scale"].Summary().Mean))
 
 [<Fact>]
+let ``A row without trials adds nothing to a density or a gradient`` () =
+    let density (hits: int[]) (trials: int[]) =
+        let counts = Response.Binomial(ReadOnlySpan<int> hits, ReadOnlySpan<int> trials)
+        let program =
+            bayes {
+                let! rate = parameter "rate" (Beta(2., 3.))
+                let! size = parameter "size" (LogNormal(1., 0.5))
+                do! observeSuccesses "same" (new Binomial(rate)) counts
+                let alpha = rate * size
+                do! observeSuccesses "varied" (BetaBinomial(alpha, size)) counts
+            }
+        evaluate (build program) [| 0.4; -0.2 |]
+    let all, gradient = density [| 0; 3; 0 |] [| 0; 7; 0 |]
+    let some, expected = density [| 3 |] [| 7 |]
+    Assert.Equal(some, all, 1e-13)
+    Assert.Equal(expected[0], gradient[0], 1e-13)
+    Assert.Equal(expected[1], gradient[1], 1e-13)
+
+[<Fact>]
 let ``Binomial counts take a logit or a probability in a fit and an update`` () =
     let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
     let program =

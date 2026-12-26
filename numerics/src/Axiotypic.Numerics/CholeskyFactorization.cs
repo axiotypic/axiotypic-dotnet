@@ -29,7 +29,8 @@ public sealed partial class CholeskyFactorization
 
     // Factors the rows from the first up to the end, in the diagonal block that begins at the start. The products of the
     // columns before the block are already subtracted. Stops at a diagonal entry below the limit, before it changes the
-    // row. Returns that row, or the end if there is none.
+    // row. Returns that row, or the end if there is none. If the matrix is not positive definite, returns a negative
+    // number.
     private static int FactorRows(double[] matrix, int order, int start, int first, int end, bool checkSymmetry,
         double limit = double.NegativeInfinity)
     {
@@ -46,7 +47,7 @@ public sealed partial class CholeskyFactorization
                 var sum = row[j];
                 if (checkSymmetry && sum != matrix[j * order + i])
                 {
-                    throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
+                    throw NotSymmetricError();
                 }
 
                 // A vectorized product has a fixed cost that short rows do not repay.
@@ -58,14 +59,21 @@ public sealed partial class CholeskyFactorization
                     // The sum can be NaN if an earlier block has an entry that is not finite.
                     if (!(sum > 0))
                     {
-                        ThrowNotPositiveDefinite();
+                        return NotPositiveDefinite;
                     }
 
                     row[j] = Math.Sqrt(sum);
                 }
                 else
                 {
-                    row[j] = matrix[j * order + i] = CheckEntry(sum / matrix[j * order + j]);
+                    // For a positive definite A, Lᵢⱼ² < Aᵢᵢ, so an entry that is not finite shows that A is not one.
+                    var entry = sum / matrix[j * order + j];
+                    if (!double.IsFinite(entry))
+                    {
+                        return NotPositiveDefinite;
+                    }
+
+                    row[j] = matrix[j * order + i] = entry;
                 }
             }
         }
@@ -86,20 +94,12 @@ public sealed partial class CholeskyFactorization
         return sum;
     }
 
-    // For a positive definite A, Lᵢⱼ² < Aᵢᵢ, so an entry that is not finite shows that A is not one.
-    private static double CheckEntry(double value)
-    {
-        if (!double.IsFinite(value))
-        {
-            ThrowNotPositiveDefinite();
-        }
+    private const int NotPositiveDefinite = -1;
 
-        return value;
-    }
+    private static NumericsArgumentException NotPositiveDefiniteError() =>
+        new("The matrix must be positive definite.", "matrix");
 
-    [DoesNotReturn]
-    private static void ThrowNotPositiveDefinite() =>
-        throw new NumericsArgumentException("The matrix must be positive definite.", "matrix");
+    private static NumericsArgumentException NotSymmetricError() => new("The matrix must be symmetric.", "matrix");
 
     /// <summary>Number of rows and columns in the input.</summary>
     public int Order { get; }
@@ -108,32 +108,124 @@ public sealed partial class CholeskyFactorization
     /// Factors a nonempty square matrix in double precision. Both triangles are read and must agree
     /// exactly after conversion. All entries must be finite and the matrix must be positive definite.
     /// </summary>
+    /// <remarks>
+    /// If rounding can make the triangles differ, choose one with
+    /// <see cref="Create{T}(in ReadOnlyTensorSpan{T}, Triangle)"/>. If a matrix that is not positive definite is an
+    /// ordinary result, use <see cref="TryCreate{T}(in ReadOnlyTensorSpan{T}, out CholeskyFactorization?)"/>.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">The matrix does not meet these requirements.</exception>
     public static CholeskyFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
-        var factor = DenseMatrix.Copy(matrix, order, order);
+        return FactorInPlace(DenseMatrix.Copy(matrix, order, order), order, requireSymmetry: false)
+            ?? throw NotPositiveDefiniteError();
+    }
+
+    /// <summary>
+    /// Factors the symmetric matrix that one triangle of a nonempty square matrix gives, in double precision.
+    /// </summary>
+    /// <remarks>
+    /// The other triangle is not read, so its entries can differ or be NaN. Use this for a product such as F P Fᵀ, whose
+    /// triangles can differ by rounding. It cannot find a matrix that is not symmetric by mistake.
+    /// </remarks>
+    /// <param name="matrix">The matrix that holds the triangle.</param>
+    /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
+    /// <exception cref="NumericsArgumentException">
+    /// The matrix is empty or not square, an entry of the triangle is not finite, or the symmetric matrix is not positive
+    /// definite.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
+    public static CholeskyFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix, Triangle triangle)
+        where T : struct, INumberBase<T>
+    {
+        var (order, _) = DenseMatrix.Shape(matrix, square: true);
+        return FactorInPlace(DenseMatrix.CopyTriangle(matrix, order, triangle), order, requireSymmetry: false)
+            ?? throw NotPositiveDefiniteError();
+    }
+
+    /// <summary>
+    /// Factors a nonempty square matrix in double precision if it is positive definite. Both triangles are read and must
+    /// agree exactly after conversion.
+    /// </summary>
+    /// <remarks>
+    /// Use this where a matrix that is not positive definite is an ordinary result, as in a trial step of an optimizer.
+    /// The other requirements are those of <see cref="Create{T}(in ReadOnlyTensorSpan{T})"/>. A matrix that does not
+    /// meet them is an error, even if it is not positive definite either.
+    /// </remarks>
+    /// <param name="matrix">The matrix to factor.</param>
+    /// <param name="factorization">The factorization, or null if the matrix is not positive definite.</param>
+    /// <returns>Whether the matrix is positive definite. Rounding can decide this for a nearly singular matrix.</returns>
+    /// <exception cref="NumericsArgumentException">
+    /// The matrix is empty, not square or not symmetric, or has an entry that is not finite.
+    /// </exception>
+    public static bool TryCreate<T>(in ReadOnlyTensorSpan<T> matrix,
+        [NotNullWhen(true)] out CholeskyFactorization? factorization) where T : struct, INumberBase<T>
+    {
+        var (order, _) = DenseMatrix.Shape(matrix, square: true);
+        factorization = FactorInPlace(DenseMatrix.Copy(matrix, order, order), order, requireSymmetry: true);
+        return factorization is not null;
+    }
+
+    /// <summary>
+    /// Factors the symmetric matrix that one triangle of a nonempty square matrix gives, in double precision, if it is
+    /// positive definite.
+    /// </summary>
+    /// <remarks>The other triangle is not read, so its entries can differ or be NaN.</remarks>
+    /// <param name="matrix">The matrix that holds the triangle.</param>
+    /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
+    /// <param name="factorization">
+    /// The factorization, or null if the symmetric matrix is not positive definite.
+    /// </param>
+    /// <returns>
+    /// Whether the symmetric matrix is positive definite. Rounding can decide this for a nearly singular matrix.
+    /// </returns>
+    /// <exception cref="NumericsArgumentException">
+    /// The matrix is empty or not square, or an entry of the triangle is not finite.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
+    public static bool TryCreate<T>(in ReadOnlyTensorSpan<T> matrix, Triangle triangle,
+        [NotNullWhen(true)] out CholeskyFactorization? factorization) where T : struct, INumberBase<T>
+    {
+        var (order, _) = DenseMatrix.Shape(matrix, square: true);
+        factorization = FactorInPlace(DenseMatrix.CopyTriangle(matrix, order, triangle), order, requireSymmetry: false);
+        return factorization is not null;
+    }
+
+    // Replaces a symmetric matrix with its factor, and keeps it. Returns null if a row shows that the matrix is not
+    // positive definite. Throws if a row up to that one is not symmetric, or any row if symmetry is required.
+    private static CholeskyFactorization? FactorInPlace(double[] factor, int order, bool requireSymmetry)
+    {
         var norm = ConditionEstimate.Norm(factor, order);
         var inBlocks = order >= MinBlockedOrder && Vector.IsHardwareAccelerated;
 
         // The rows before the first small diagonal entry need no scales, so their part of L stays the same.
         var first = inBlocks ? 0 : FactorRows(factor, order, 0, 0, order, checkSymmetry: true, MinUnscaledDiagonal);
-        if (first < order)
+
+        // Each entry of L is written with its mirror image, so this finds a difference in the rows that remain.
+        var isSymmetric = first == order || IsSymmetric(factor, order);
+        if (requireSymmetry && !isSymmetric)
         {
-            FactorRest(factor, order, first, inBlocks);
+            throw NotSymmetricError();
+        }
+
+        if (first == NotPositiveDefinite
+            || (first < order && !TryFactorRest(factor, order, first, inBlocks, isSymmetric)))
+        {
+            return null;
         }
 
         return new CholeskyFactorization(factor, order, norm);
     }
 
-    // Factors the rows from the first given one, with scales if they need them. The rows before it are factored.
-    private static void FactorRest(double[] factor, int order, int first, bool inBlocks)
+    // Factors the rows from the first given one, with scales if they need them. The rows before it are factored. Returns
+    // false if the matrix is not positive definite.
+    private static bool TryFactorRest(double[] factor, int order, int first, bool inBlocks, bool isSymmetric)
     {
-        if (!IsSymmetric(factor, order))
+        if (!isSymmetric)
         {
-            // This reports the first fault of a matrix that is not symmetric.
+            // This throws, unless a row before the first difference shows that the matrix is not positive definite.
             FactorRows(factor, order, 0, first, order, checkSymmetry: true);
-            return;
+            return false;
         }
 
         var scales = ChooseScales(factor, order, order + 1);
@@ -142,19 +234,14 @@ public sealed partial class CholeskyFactorization
             ScaleMatrix(factor, order, scales);
         }
 
-        if (inBlocks)
-        {
-            FactorInBlocks(factor, order);
-        }
-        else
-        {
-            FactorRows(factor, order, 0, first, order, checkSymmetry: false);
-        }
-
-        if (scales is not null)
+        var isPositiveDefinite = inBlocks ? TryFactorInBlocks(factor, order)
+            : FactorRows(factor, order, 0, first, order, checkSymmetry: false) == order;
+        if (isPositiveDefinite && scales is not null)
         {
             RestoreFactor(factor, order, scales);
         }
+
+        return isPositiveDefinite;
     }
 
     /// <summary>Factors a symmetric positive definite matrix with scaled diagonal pivoting.</summary>
@@ -170,7 +257,26 @@ public sealed partial class CholeskyFactorization
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is not in [0, 1).</exception>
     public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
         in ReadOnlyTensorSpan<T> matrix, double relativeTolerance) where T : struct, INumberBase<T> =>
-        CreatePivoted(matrix, relativeTolerance, CancellationToken.None);
+        CreatePivoted(matrix, relativeTolerance, null, CancellationToken.None);
+
+    /// <summary>
+    /// Factors the symmetric matrix that one triangle of a square matrix gives, with scaled diagonal pivoting.
+    /// </summary>
+    /// <remarks>
+    /// The other triangle is not read, so its entries can differ or be NaN. The pivots, the results and any exception are
+    /// those of <see cref="CreatePivoted{T}(in ReadOnlyTensorSpan{T}, double)"/> for the symmetric matrix.
+    /// </remarks>
+    /// <param name="matrix">A nonempty square matrix that holds the triangle.</param>
+    /// <param name="relativeTolerance">A finite threshold in [0, 1). Each selected ratio must exceed it.</param>
+    /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
+    /// <exception cref="NumericsArgumentException">The matrix is invalid or fails the pivot test.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="relativeTolerance"/> is not in [0, 1), or <paramref name="triangle"/> is not a named value.
+    /// </exception>
+    public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
+        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, Triangle triangle)
+        where T : struct, INumberBase<T> =>
+        CreatePivoted(matrix, relativeTolerance, triangle, CancellationToken.None);
 
     private ReadOnlyTensorSpan<double> FactorView => new(_factor, [Order, Order]);
 

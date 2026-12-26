@@ -13,6 +13,9 @@ public sealed class IntegrationReferenceTests
 
     public static TheoryData<string> Integrals => ReferenceFile.Names(s_data.GetProperty("integrals"));
 
+    public static TheoryData<string> BreakpointIntegrals =>
+        ReferenceFile.Names(s_data.GetProperty("breakpointIntegrals"));
+
     public static TheoryData<int> Orders =>
         [.. s_data.GetProperty("legendre").EnumerateArray().Select(e => e.GetProperty("order").GetInt32())];
 
@@ -112,6 +115,35 @@ public sealed class IntegrationReferenceTests
         Assert.Equal(15 * (2 * fit.Subintervals - initial), fit.Evaluations);
     }
 
+    [Theory]
+    [MemberData(nameof(BreakpointIntegrals))]
+    public void IntegralWithBreakpointsMatchesAnalyticalSolutionAndSciPyInBothDirections(string name)
+    {
+        var row = ReferenceFile.Find(s_data.GetProperty("breakpointIntegrals"), name);
+        var a = row.GetProperty("lower").GetDouble();
+        var b = row.GetProperty("upper").GetDouble();
+        var points = ReferenceFile.Doubles(row.GetProperty("points"));
+        var expected = row.GetProperty("expected").GetDouble();
+        var scipy = row.GetProperty("scipy").GetDouble();
+        var referenceError = row.GetProperty("scipyError").GetDouble();
+        var function = Integrand(name);
+        var options = new IntegrationOptions
+        {
+            AbsoluteTolerance = 1e-11,
+            RelativeTolerance = 1e-11,
+            Breakpoints = points,
+        };
+        var fit = Integrate.GaussKronrod(function, a, b, options);
+
+        Assert.True(fit.Converged, fit.ToString());
+        Assert.Equal(fit with { Value = -fit.Value }, Integrate.GaussKronrod(function, b, a, options));
+        var tolerance = Math.Max(options.AbsoluteTolerance, Math.Abs(fit.Value) * options.RelativeTolerance);
+        Assert.InRange(fit.EstimatedAbsoluteError, 0, tolerance);
+        Assert.Equal(expected, fit.Value, tolerance);
+        Assert.Equal(scipy, fit.Value, tolerance + referenceError);
+        Assert.Equal(15 * (2 * fit.Subintervals - (points.Length + 1)), fit.Evaluations);
+    }
+
     private static Func<double, double> Integrand(string name) => name switch
     {
         "exponential" or "negative" => Math.Exp,
@@ -132,6 +164,12 @@ public sealed class IntegrationReferenceTests
         "slow-tail" => x => Math.Pow(x, -1.1),
         "two-tails" => x => Math.Pow(1 + x * x, -0.75),
         "singular-tail" => x => Math.Exp(-x) / Math.Sqrt(x),
+        "steps" => x => x < 0.3 ? 1 : x < 0.7 ? 5 : -2,
+        "corners" => x => Math.Abs(x - 0.3) + Math.Abs(x - 0.7),
+        "interior-log" => x => Math.Log(Math.Abs(x - 0.3)),
+        "interior-root" => x => 1 / Math.Sqrt(Math.Abs(x)),
+        "far-peak" => x => Math.Exp(-(x - 1000) * (x - 1000)),
+        "two-peaks" => x => Math.Exp(-(x - 1000) * (x - 1000)) + Math.Exp(-(x - 2200) * (x - 2200)),
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 }

@@ -28,3 +28,12 @@ let ``fixed and adaptive integration accept a function and report estimates`` ()
     let finite = Integrate.EstimateGaussLegendre(density, 0.0, 1.0)
     Assert.Equal(1.0 - exp -1.0, finite.Value, 1e-14)
     Assert.Equal(24, finite.Evaluations)
+
+[<Fact>]
+let ``breakpoints find a peak that is far from zero`` () =
+    let density = Func<float, float>(fun x -> exp (-0.5 * (x - 1000.0) ** 2.0) / sqrt (2.0 * Math.PI))
+
+    let options = IntegrationOptions(Breakpoints = ReadOnlyMemory [| 1000.0 |])
+    let result = Integrate.GaussKronrod(density, -infinity, infinity, options)
+    Assert.True(result.Converged)
+    Assert.Equal(1.0, result.Value, 1e-9)
