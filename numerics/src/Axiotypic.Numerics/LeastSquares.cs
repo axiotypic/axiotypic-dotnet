@@ -240,9 +240,10 @@ public sealed class LeastSquares
 
     // The caller can have rounded each response, and then gives the part that the rounding removed. A correction uses that part.
     // Other fits use it if restore is true. If restore is null, they use it if it is long enough to change the tests. If the
-    // part is only noise, a fit without residuals stays exact.
+    // part is only noise, a fit without residuals stays exact. A correction is made only if the movement is more than allowed.
     internal MultipleLinearRegressionResult Fit<T>(ReadOnlySpan<T> response, bool correct = true,
-        ReadOnlySpan<double> removed = default, bool? restore = null, bool isNoise = false) where T : struct, INumberBase<T>
+        ReadOnlySpan<double> removed = default, bool? restore = null, bool isNoise = false,
+        double allowed = RegressionRounding.Largest) where T : struct, INumberBase<T>
     {
         var lengths = MeasureColumns();
         var degreesOfFreedom = RowCount - ColumnCount;
@@ -260,7 +261,7 @@ public sealed class LeastSquares
         bool Correct(ReadOnlySpan<T> response, ReadOnlySpan<double> removed, ref Solution fit)
         {
             if (!correct || degreesOfFreedom == 0 || fit.ResidualNorm.Value == 0 || fit.Estimates.SmallWeights is not null ||
-                GetMovement(fit) <= RegressionRounding.Largest ||
+                GetMovement(fit) <= allowed ||
                 FindCorrection(response, removed, fit.Estimates) is not { } correction)
             {
                 return false;
@@ -577,21 +578,26 @@ public sealed class LeastSquares
             small, mean);
     }
 
-    private double[] RestoreCoefficients(double[] weights, double[]? rest, double origin, int exponent)
+    private double[] RestoreCoefficients(double[] weights, double[]? rest, double origin, int exponent) =>
+        RestoreCoefficients(weights, rest, origin, exponent, _intercept, _origins, _exponents);
+
+    // Returns the coefficients in the units of the predictors and the response, whose origins and scales the solver changed.
+    internal static double[] RestoreCoefficients(double[] weights, double[]? rest, double origin, int exponent,
+        bool hasIntercept, double[] origins, int[] exponents)
     {
-        var coefficients = new double[ColumnCount];
-        for (var j = _intercept ? 1 : 0; j < ColumnCount; j++)
+        var coefficients = new double[weights.Length];
+        for (var j = hasIntercept ? 1 : 0; j < coefficients.Length; j++)
         {
             var estimate = new Scaled(weights[j], exponent).AddSmall(rest?[j] ?? 0);
-            coefficients[j] = DenseMatrix.CheckResult(estimate.Restore(-_exponents[j]));
+            coefficients[j] = DenseMatrix.CheckResult(estimate.Restore(-exponents[j]));
         }
 
-        if (_intercept)
+        if (hasIntercept)
         {
-            var intercept = new Scaled(Difference(origin, _origins, weights, weights[0]), exponent);
+            var intercept = new Scaled(Difference(origin, origins, weights, weights[0]), exponent);
             if (rest is not null)
             {
-                intercept = intercept.AddSmall(Difference(0, _origins, rest, rest[0]));
+                intercept = intercept.AddSmall(Difference(0, origins, rest, rest[0]));
             }
 
             coefficients[0] = DenseMatrix.CheckResult(intercept.Restore());

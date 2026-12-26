@@ -144,6 +144,13 @@ internal sealed class CountSolver
             return new MissingData(spec.Missing);
         }
 
+        // Such a row has no proportion, so it has no residual. It would also count as an observation.
+        if (spec.Response is BinomialResponse counts && counts.Trials.IndexOf(0) is >= 0 and var row)
+        {
+            throw new ArgumentException($"Row {row} has no trials. Leave out such rows, for example with SelectRows.",
+                nameof(spec));
+        }
+
         return spec.Design.ColumnCount > spec.Response.Count ? new RankDeficient()
             : new CountSolver(spec).Run(maxIterations, tolerance);
     }

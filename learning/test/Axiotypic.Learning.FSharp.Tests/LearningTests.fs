@@ -36,6 +36,42 @@ let ``cross validation accepts the plan and a seed`` () =
     Assert.True(Double.IsFinite(report.PooledScore))
 
 [<Fact>]
+let ``cross validation keeps the rows of each group together`` () =
+    let x = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+    let y = [| 2.; 4.; 5.; 4.; 5.; 9. |]
+    let children = [| "Ann"; "Ann"; "Ben"; "Ben"; "Cat"; "Cat" |]
+    let options = FitOptions(Seed = 42UL)
+    let report = Validation.CrossValidate(plan, x, y, Splits.GroupKFold(3, children), options)
+    let folds = List.ofSeq report.FoldAssignments
+    Assert.Equal<int list>([ 0; 1; 2 ], List.sort (List.distinct folds))
+    Assert.Equal(3, Seq.zip children folds |> Seq.distinct |> Seq.length)
+
+    // From StandardScaler, Ridge(alpha=3) and GroupKFold(3) in scikit-learn 1.10.0. The README gives the same example.
+    Assert.Equal(1.7350108286747041, report.PooledScore, 1e-12)
+
+    // The folds of a run can be used again.
+    let again = Validation.CrossValidate(plan, x, y, Splits.FromAssignments report.FoldAssignments, options)
+    Assert.Equal<float>(report.Predictions, again.Predictions)
+
+[<Fact>]
+let ``every split accepts F# lists and arrays of labels`` () =
+    // Leave split unannotated to check that F# infers ValidationSplit even with the KFoldSplit overloads.
+    let validate split =
+        let y = [| 2.; 4.; 5.; 4.; 5.; 9. |]
+        let report = Validation.CrossValidate(plan, column y, y, split)
+        report.FoldAssignments |> Seq.countBy id |> Seq.sort |> List.ofSeq
+    let groups = [ 1; 1; 2; 2; 3; 3 ]
+    Assert.Equal<(int * int) list>([ 0, 2; 1, 2; 2, 2 ], validate (Splits.GroupKFold(3, groups, shuffle = false)))
+    Assert.Equal<(int * int) list>([ 0, 3; 1, 3 ], validate (Splits.StratifiedKFold(2, groups)))
+    Assert.Equal<(int * int) list>([ -1, 4; 0, 2 ], validate (Splits.Holdout(share = 1. / 3.)))
+    Assert.Equal<(int * int) list>([ -1, 4; 0, 2 ], validate (Splits.GroupHoldout(0.3, groups)))
+    Assert.Equal<(int * int) list>(
+        [ -1, 3; 0, 3 ],
+        validate (Splits.StratifiedHoldout(0.5, [| 1.; 1.; 0.; 0.; 2.; 2. |]))
+    )
+    Assert.Equal<(int * int) list>([ -1, 1; 0, 2; 1, 3 ], validate (Splits.FromAssignments [ 0; 1; -1; 1; 0; 1 ]))
+
+[<Fact>]
 let ``a standardized constant feature contributes no signal to a linear GP`` () =
     let x = column (Array.create 95 1e20)
     let y = Array.create 95 1.

@@ -10,35 +10,60 @@ namespace Axiotypic.Learning;
 /// <summary>Evaluates a regressor by fitting it afresh on each training partition.</summary>
 public static class Validation
 {
-    /// <summary>Runs K-fold cross-validation with root mean squared error.</summary>
+    /// <summary>Fits and tests a plan on each fold of a split, and scores it with root mean squared error.</summary>
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        double[] targets, KFoldSplit split)
+        double[] targets, ValidationSplit split)
         where TModel : IRegressionModel
         => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError);
 
-    /// <summary>Runs K-fold cross-validation with root mean squared error and the specified fit options.</summary>
+    /// <summary>Fits and tests a plan on each fold with the specified options, and scores it with root mean squared error.</summary>
     // C# can also read new() as a CancellationToken. The priority makes CrossValidate(..., new() { Seed = 42 }) compile.
     [OverloadResolutionPriority(1)]
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        double[] targets, KFoldSplit split, FitOptions? options)
+        double[] targets, ValidationSplit split, FitOptions? options)
         where TModel : IRegressionModel
         => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options);
 
-    /// <summary>Runs cancelable K-fold cross-validation with root mean squared error.</summary>
+    /// <summary>Fits and tests a plan on each fold, unless canceled, and scores it with root mean squared error.</summary>
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        double[] targets, KFoldSplit split, CancellationToken cancellationToken)
+        double[] targets, ValidationSplit split, CancellationToken cancellationToken)
         where TModel : IRegressionModel
         => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, null, cancellationToken);
 
-    /// <summary>Runs cancelable K-fold cross-validation with root mean squared error and specified fit options.</summary>
+    /// <summary>
+    /// Fits and tests a plan on each fold with the specified options, unless canceled, and scores it with root mean squared
+    /// error.
+    /// </summary>
+    // In a call ending in null and a token, null still means the default fit options.
+    [OverloadResolutionPriority(2)]
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        double[] targets, KFoldSplit split, FitOptions? options, CancellationToken cancellationToken)
+        double[] targets, ValidationSplit split, FitOptions? options, CancellationToken cancellationToken)
         where TModel : IRegressionModel
         => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, cancellationToken);
 
-    /// <summary>Runs K-fold cross-validation, scoring each fold and the complete set of predictions.</summary>
+    /// <summary>Fits and scores each fold and all held-out rows with the specified metric.</summary>
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, ValidationSplit split, RegressionMetric metric)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, split, metric, null, default);
+
+    /// <summary>Fits and scores each fold and all held-out rows with the specified metric and options.</summary>
+    [OverloadResolutionPriority(1)]
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, split, metric, options, default);
+
+    /// <summary>Fits and scores each fold and all held-out rows with the specified metric, unless canceled.</summary>
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, ValidationSplit split, RegressionMetric metric, CancellationToken cancellationToken)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, split, metric, null, cancellationToken);
+
+    /// <summary>Fits and tests a plan on each fold of a split, and scores each fold and all the predictions together.</summary>
     /// <remarks>
-    /// Each fit receives only training rows, in source order. With multiple workers the plan and metric
+    /// Each fit receives only training rows, in source order. A split such as a holdout can leave rows that no fold holds
+    /// out. They have no prediction and no part in any score. With multiple workers the plan and metric
     /// must support concurrent calls. Each fit uses one worker. A failed fold aborts the run with its own
     /// exception. If several folds fail, the exception comes from the first of them in fold order,
     /// whatever the number of workers. A failure takes precedence over a cancellation. If the run is canceled as
@@ -47,8 +72,8 @@ public static class Validation
     /// cancellation and not as a failure.
     /// </remarks>
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        double[] targets, KFoldSplit split, RegressionMetric metric, FitOptions? options = null,
-        CancellationToken cancellationToken = default)
+        double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options,
+        CancellationToken cancellationToken)
         where TModel : IRegressionModel
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -60,14 +85,22 @@ public static class Validation
 
         var run = FitOptions.Resolve(options);
         var (rows, columns) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets);
-        if (split.Folds > rows)
+        if (split.RowCount is { } expected && expected != rows)
         {
-            throw new ArgumentException("Each fold needs at least one held-out observation.", nameof(split));
+            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}.", nameof(split));
+        }
+
+        if (rows < Math.Max(split.Folds, 2))
+        {
+            throw new ArgumentException("Each fold needs at least one row to hold out and one to train on, but the data have "
+                + $"{rows}.", nameof(split));
         }
 
         var seed = run.Seed!.Value;
-        var assignments = split.Assignments(rows, seed);
+        var assignments = split.Assign(rows, seed);
+        var heldOutCounts = FoldAssignment.CountHeldOut(assignments, split.Folds);
         var predictions = new double[rows];
+        Array.Fill(predictions, double.NaN);
         var scores = new double[split.Folds];
         var fitOptions = run with { MaxDegreeOfParallelism = 1 };
         if (run.MaxDegreeOfParallelism == 1)
@@ -112,14 +145,18 @@ public static class Validation
 
         // Reduce in source order after all disjoint writes have completed.
         cancellationToken.ThrowIfCancellationRequested();
-        var pooled = metric(targets, predictions);
+        var pooled = heldOutCounts.Sum() == rows
+            ? metric(targets, predictions) : metric(SelectHeldOut(targets), SelectHeldOut(predictions));
         cancellationToken.ThrowIfCancellationRequested();
         return new(seed, assignments, predictions, scores, pooled);
+
+        double[] SelectHeldOut(double[] values) =>
+            [.. values.Where((_, row) => assignments[row] != FoldAssignment.NotHeldOut)];
 
         void EvaluateFold(int fold)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var testCount = split.HeldOutCount(rows, fold);
+            var testCount = heldOutCounts[fold];
             var trainCount = rows - testCount;
             var trainFeatures = new double[checked(trainCount * columns)];
             var trainTargets = new double[trainCount];
@@ -161,4 +198,42 @@ public static class Validation
             }
         }
     }
+
+    // Keep the five signatures used by compiled callers. Give them lower priority so F# infers ValidationSplit
+    // for an unannotated parameter and the same function can accept both a K-fold split and a holdout.
+    /// <summary>Scores a K-fold split with root mean squared error.</summary>
+    [OverloadResolutionPriority(-1)]
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, (ValidationSplit)split);
+
+    /// <summary>Scores a K-fold split with root mean squared error and the specified fit options.</summary>
+    [OverloadResolutionPriority(-1)]
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split, FitOptions? options)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, (ValidationSplit)split, options);
+
+    /// <summary>Scores a K-fold split with root mean squared error, unless canceled.</summary>
+    [OverloadResolutionPriority(-1)]
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split, CancellationToken cancellationToken)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, (ValidationSplit)split, cancellationToken);
+
+    /// <summary>Scores a K-fold split with root mean squared error and the specified fit options, unless canceled.</summary>
+    [OverloadResolutionPriority(-1)]
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split, FitOptions? options, CancellationToken cancellationToken)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, (ValidationSplit)split, options, cancellationToken);
+
+    /// <summary>Scores a K-fold split with the specified metric and fit options, unless canceled.</summary>
+    [OverloadResolutionPriority(-1)]
+    public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, KFoldSplit split, RegressionMetric metric, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : IRegressionModel
+        => CrossValidate(plan, features, targets, (ValidationSplit)split, metric, options, cancellationToken);
 }

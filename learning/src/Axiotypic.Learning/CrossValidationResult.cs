@@ -6,7 +6,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
-/// <summary>The predictions and scores from a complete K-fold run.</summary>
+/// <summary>The predictions and scores from a complete validation run.</summary>
 public sealed class CrossValidationResult
 {
     internal CrossValidationResult(ulong seed, int[] assignments, double[] predictions, double[] foldScores,
@@ -27,10 +27,15 @@ public sealed class CrossValidationResult
     /// <summary>Gets the run seed, including when generated automatically.</summary>
     public ulong Seed { get; }
 
-    /// <summary>Gets the zero-based index of the fold that held out each source row.</summary>
+    /// <summary>
+    /// Gets the zero-based index of the fold that held out each source row, or -1 for a row that was only trained on.
+    /// </summary>
+    /// <remarks>To use the same folds again, pass them to <see cref="Splits.FromAssignments"/>.</remarks>
     public IReadOnlyList<int> FoldAssignments { get; }
 
-    /// <summary>Gets one held-out prediction per observation, in source order.</summary>
+    /// <summary>
+    /// Gets one held-out prediction per observation, in source order, or NaN for a row that was only trained on.
+    /// </summary>
     public IReadOnlyList<double> Predictions { get; }
 
     /// <summary>Gets the score on each held-out partition in fold order.</summary>

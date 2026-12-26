@@ -63,11 +63,19 @@ public sealed class MultipleLinearRegressionPredictor
         return Evaluate(predictors, HasIntercept ? 1 : 0);
     }
 
-    internal double Evaluate(ReadOnlySpan<double> predictors, double interceptWeight)
+    // Subtracts a number that is near the prediction, such as an earlier estimate of it, and rounds only the result.
+    internal double Evaluate(ReadOnlySpan<double> predictors, double interceptWeight, double subtracted = 0)
     {
-        var prediction = PredictPart(predictors, interceptWeight, _estimates.Weights, _estimates.ResponseOrigin);
+        var scaled = Math.ScaleB(subtracted, -_estimates.ResponseExponent);
+        var prediction = PredictPart(predictors, interceptWeight, _estimates.Weights, _estimates.ResponseOrigin, scaled);
+        if (subtracted != 0 && !double.IsNormal(scaled))
+        {
+            // Scaling took digits from the number.
+            prediction = double.NaN;
+        }
+
         var extra = _estimates.SmallWeights is null ? 0
-            : PredictPart(predictors, interceptWeight, _estimates.SmallWeights, 0);
+            : PredictPart(predictors, interceptWeight, _estimates.SmallWeights, 0, 0);
         if (!NeedsExactSum(prediction, extra, _estimates.ResponseExponent + Scaled.SplitExponent))
         {
             var restored = new Scaled(prediction, _estimates.ResponseExponent).AddSmall(extra).Restore();
@@ -78,7 +86,9 @@ public sealed class MultipleLinearRegressionPredictor
             }
         }
 
-        return ExactPrediction(predictors, interceptWeight).GetSum();
+        var sum = ExactPrediction(predictors, interceptWeight);
+        sum.AddProduct(-subtracted, 1);
+        return sum.GetSum();
     }
 
     // A reported slope can round to zero even though its contribution is representable.
@@ -101,7 +111,7 @@ public sealed class MultipleLinearRegressionPredictor
     }
 
     private double PredictPart(ReadOnlySpan<double> predictors, double interceptWeight,
-        ReadOnlySpan<double> weights, double origin)
+        ReadOnlySpan<double> weights, double origin, double subtracted)
     {
         var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var corrections = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
@@ -158,6 +168,11 @@ public sealed class MultipleLinearRegressionPredictor
         }
 
         if (interceptWeight != 0 && !TryAddProduct(ref sum, ref magnitude, origin, interceptWeight))
+        {
+            retry = true;
+        }
+
+        if (!TryAddProduct(ref sum, ref magnitude, -subtracted, 1))
         {
             retry = true;
         }
