@@ -176,7 +176,7 @@ internal static partial class JacobiSvd
             if (!multipliers.IsEmpty)
             {
                 Matrix.MultiplyDisjoint(new ReadOnlyTensorSpan<double>(multipliers, [count, count]),
-                    new ReadOnlyTensorSpan<double>(work.AsSpan(first), [count, length], [rows, 1]),
+                    TensorViews.AsMatrix(work.AsSpan(first), count, length, rows, 1),
                     new TensorSpan<double>(columns, [count, length]), count, length, count, 1, 0);
             }
 

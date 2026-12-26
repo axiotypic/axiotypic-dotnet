@@ -159,6 +159,25 @@ public sealed class JacobiSvdTests
         }
     }
 
+    // The last block of rows can hold a single row, or two.
+    [Theory]
+    [InlineData(513, 8)]
+    [InlineData(514, 8)]
+    [InlineData(2049, 16)]
+    [InlineData(129, 32)]
+    [InlineData(4831, 9)]
+    public void TheLastBlockCanBeShort(int rows, int count)
+    {
+        var a = Design("uniform", rows, count);
+        Assert.True(JacobiSvd.IsFasterInBlocks(rows, count));
+        var blocks = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [rows, count])).SingularValues;
+        var sweeps = Decompose(a, rows, count, inBlocks: false).Values;
+        for (var k = 0; k < count; k++)
+        {
+            Assert.Equal(1, blocks[k] / sweeps[k].Restore(), 1e-13);
+        }
+    }
+
     // Products of all the columns take much longer than sweeps that skip the columns of zeros.
     [Fact]
     public void AFewNonzeroColumnsUseSweeps()

@@ -25,7 +25,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     private readonly RegressionRounding _rounding;
 
     internal MultipleLinearRegressionResult(LeastSquares.Solution fit, bool intercept,
-        double[] origins, int[] exponents, QrFactorization qr, ReadOnlySpan<Scaled> lengths) : base(fit)
+        double[] origins, int[] exponents, double[]? factor, ReadOnlySpan<Scaled> lengths) : base(fit)
     {
         _predictor = new MultipleLinearRegressionPredictor(fit.Estimates, intercept, origins, exponents);
         _standardErrors = new double[Rank];
@@ -38,8 +38,9 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
         var unexplained = Square(fit.ResidualNorm.Ratio(fit.TotalNorm));
         RSquared = fit.TotalNorm.Value == 0 ? double.NaN : Math.Clamp(unexplained > 0.5
             ? Square(fit.ModelNorm.Ratio(fit.TotalNorm)) : 1 - unexplained, 0, 1);
-        if (DegreesOfFreedom == 0)
+        if (factor is null)
         {
+            // There are no residual degrees of freedom.
             AdjustedRSquared = RawFStatistic = FStatistic = FProbability = double.NaN;
             Array.Fill(_standardErrors, double.NaN);
             Array.Fill(_statistics, double.NaN);
@@ -55,7 +56,8 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
         RawFStatistic = Square(fit.ModelNorm.Ratio(fit.ResidualNorm) *
             Math.Sqrt((double)DegreesOfFreedom / ModelDegreesOfFreedom));
         _sigma = new Scaled(sigma, norm.Exponent);
-        _factor = CalculateCovariance(qr, fit.Estimates);
+        _factor = factor;
+        CalculateCovariance(factor, fit.Estimates);
 
         // If the residuals are zero, the rounded weights give every response exactly, so they are the right ones.
         _rounding = norm.Value == 0 ? default
@@ -247,26 +249,15 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
         }
     }
 
-    private double[] CalculateCovariance(QrFactorization qr, in LeastSquares.Estimates estimates)
+    private void CalculateCovariance(double[] factor, in LeastSquares.Estimates estimates)
     {
-        // For the scaled design A P = Q R, the covariance factor is P R^-1.
-        // Solve for its columns. Never form the normal equations or materialize Q.
-        var factor = new double[_covariance.Length];
-        var column = new double[Rank];
         var intercept = HasIntercept ? new double[Rank] : null;
-        for (var j = 0; j < Rank; j++)
+        if (intercept is not null)
         {
-            Array.Clear(column);
-            column[j] = 1;
-            qr.SolveR(column);
-            for (var k = 0; k < Rank; k++)
+            // Translating a predictor also changes the intercept and its covariance.
+            var column = new double[Rank];
+            for (var j = 0; j < Rank; j++)
             {
-                factor[qr.ColumnPermutation[k] * Rank + j] = column[k];
-            }
-
-            if (intercept is not null)
-            {
-                // Translating a predictor also changes the intercept and its covariance.
                 for (var k = 0; k < Rank; k++)
                 {
                     column[k] = factor[k * Rank + j];
@@ -296,8 +287,6 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
                 _covariance[i * Rank + j] = _covariance[j * Rank + i] = covariance;
             }
         }
-
-        return factor;
     }
 
     private static double Square(double value) => value * value;
