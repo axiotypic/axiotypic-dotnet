@@ -247,8 +247,10 @@ open Axiotypic.Numerics
 open System
 open System.Numerics.Tensors
 
-let a = ReadOnlyTensorSpan<float>([| 4.0; 2.0; 2.0000000000000004; 5.0 |], ReadOnlySpan [| 2n; 2n |])
-let factor = CholeskyFactorization.Create(&a, Triangle.Upper) // factors the rows [4, 2], [2, 5]
+let factor =
+    let a = ReadOnlyTensorSpan<float>([| 4.0; 2.0; 2.0000000000000004; 5.0 |], ReadOnlySpan [| 2n; 2n |])
+    CholeskyFactorization.Create(&a, Triangle.Upper) // factors the rows [4, 2], [2, 5]
+
 let x = factor.Solve(ReadOnlySpan [| 8.0; 12.0 |]) // [1, 2]
 ```
 

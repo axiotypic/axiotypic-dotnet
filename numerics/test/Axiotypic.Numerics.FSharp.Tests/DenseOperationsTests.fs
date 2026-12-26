@@ -53,6 +53,15 @@ let ``estimate how close a matrix is to a singular one`` () =
     Assert.Equal(0.25, cholesky.EstimateReciprocalConditionNumber(), 1e-15)
 
 [<Fact>]
+let ``factor a matrix from one triangle`` () =
+    // The entry below the diagonal is not read.
+    let matrix = ReadOnlyTensorSpan<double>([| 4.; 2.; nan; 5. |], ReadOnlySpan [| 2n; 2n |])
+    let cholesky = CholeskyFactorization.Create(&matrix, Triangle.Upper)
+    let eigen = SymmetricEigenDecomposition.Create(&matrix, Triangle.Upper)
+    Assert.Equal<double>([| 1.; 2. |], cholesky.Solve(ReadOnlySpan [| 8.; 12. |]))
+    Assert.Equal(9., eigen.Eigenvalues[0] + eigen.Eigenvalues[1], 1e-14)
+
+[<Fact>]
 let ``factor a matrix through its tensor view`` () =
     let covariances = NumericMatrix [| [| 4.; 2. |]; [| 2.; 5. |] |]
     let view = covariances.AsReadOnlyTensorSpan()
