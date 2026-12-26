@@ -7,6 +7,10 @@ namespace Axiotypic.Numerics;
 internal static class MatrixEntries
 {
     /// <summary>Lists the entries row by row. Two matrices are equal only if they share storage, so compare these.</summary>
-    public static double[] ToRowMajor(this NumericMatrix<double> matrix) =>
-        [.. Enumerable.Range(0, matrix.RowCount).SelectMany(row => matrix.RowSpan(row).ToArray())];
+    public static double[] ToRowMajor(this NumericMatrix<double> matrix)
+    {
+        var entries = new double[checked(matrix.RowCount * matrix.ColumnCount)];
+        matrix.AsReadOnlyTensorSpan().FlattenTo(entries);
+        return entries;
+    }
 }

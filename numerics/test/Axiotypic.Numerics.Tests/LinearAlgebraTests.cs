@@ -563,9 +563,10 @@ public sealed class LinearAlgebraTests
         // L is (2, 0, 0), (1, 3, 0), (-1, 2, 3) and the right-hand side is L Lᵀ (1, 2, 3).
         double[] data = [4, 2, -2, 2, 10, 5, -2, 5, 14];
         var chol = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(data, [3, 3]));
-        var lower = chol.GetL().ToRowMajor();
-        Assert.Equal<double[]>([2, 0, 0, 1, 3, 0, -1, 2, 3], lower);
-        Array.Clear(lower);
+        var lower = chol.GetL();
+        Assert.Equal<double[]>([2, 0, 0, 1, 3, 0, -1, 2, 3], lower.ToRowMajor());
+        lower.AsTensorSpan().Clear();
+        Assert.Equal(0, lower[0, 0]);
         var solution = chol.Solve([2, 37, 50]);
         Assert.Equal(1, solution[0], 1e-14);
         Assert.Equal(2, solution[1], 1e-14);
