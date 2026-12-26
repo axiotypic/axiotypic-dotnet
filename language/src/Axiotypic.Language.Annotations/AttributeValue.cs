@@ -149,7 +149,7 @@ public sealed record AttributeValue
             return value;
         }
 
-        return ThrowHelper.ThrowFormatException<AttributeValue>($"Cannot parse '{s}' as {nameof(AttributeValue)}.");
+        return ThrowHelper.ThrowFormatException<AttributeValue>($"Invalid {nameof(AttributeValue)} value.");
     }
 
     /// <summary>

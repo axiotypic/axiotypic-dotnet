@@ -97,7 +97,7 @@ public sealed class ReadOnlyAttributeValueCollection
         }
 
         return ThrowHelper.ThrowFormatException<ReadOnlyAttributeValueCollection>(
-            $"Cannot parse '{s}' as {nameof(ReadOnlyAttributeValueCollection)}.");
+            $"Invalid {nameof(ReadOnlyAttributeValueCollection)} value.");
     }
 
     /// <inheritdoc/>

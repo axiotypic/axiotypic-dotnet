@@ -153,7 +153,7 @@ public sealed class ReadOnlyWordFeatureCollection
         }
 
         return ThrowHelper.ThrowFormatException<ReadOnlyWordFeatureCollection>(
-            $"Cannot parse '{s}' as {nameof(ReadOnlyWordFeatureCollection)}.");
+            $"Invalid {nameof(ReadOnlyWordFeatureCollection)} value.");
     }
 
     /// <inheritdoc/>

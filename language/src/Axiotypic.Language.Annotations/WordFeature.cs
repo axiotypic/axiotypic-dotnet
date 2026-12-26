@@ -171,7 +171,7 @@ public sealed record WordFeature
             return value;
         }
 
-        return ThrowHelper.ThrowFormatException<WordFeature>($"Cannot parse '{s}' as {nameof(WordFeature)}.");
+        return ThrowHelper.ThrowFormatException<WordFeature>($"Invalid {nameof(WordFeature)} value.");
     }
 
     /// <inheritdoc/>

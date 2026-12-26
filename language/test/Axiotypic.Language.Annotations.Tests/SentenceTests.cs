@@ -309,6 +309,8 @@ public class SentenceTests
     [InlineData("1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\t_", "Line 1: Expected 10 columns separated by tabs, but found 11.")]
     [InlineData("1\ta\ta\tX\t\t_\t_\t_\t_\t_", "Line 1: XPOS '' is not valid.")]
     [InlineData("\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
+    [InlineData("\t#\t#\tPUNCT\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
+    [InlineData("\t\t\t\t\t\t\t\t\t", "Line 1: ID '' is not valid.")]
     [InlineData("\t\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
     [InlineData("\t1\ta", "Line 1: Expected 10 columns separated by tabs, but found 3.")]
     [InlineData("1-2\t\t_\t_\t_\t_\t_\t_\t_\t_", "Line 1: FORM '' is not valid.")]

@@ -211,7 +211,7 @@ public sealed class WordFeatureCollection
         }
 
         return ThrowHelper.ThrowFormatException<WordFeatureCollection>(
-            $"Cannot parse '{s}' as {nameof(WordFeatureCollection)}.");
+            $"Invalid {nameof(WordFeatureCollection)} value.");
     }
 
     /// <inheritdoc/>

@@ -245,7 +245,7 @@ public readonly struct TokenIndex
         }
 
         return ThrowHelper.ThrowFormatException<TokenIndex>(
-            $"Cannot parse '{s}' as {nameof(TokenIndex)}.");
+            $"Invalid {nameof(TokenIndex)} value.");
     }
 
     /// <inheritdoc/>

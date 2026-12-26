@@ -339,7 +339,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     /// Parses one <see cref="Sentence"/> from a CoNLL-U formatted string.
     /// </summary>
     /// <exception cref="FormatException">A row is not valid, the words are not numbered in order from 1, or
-    /// there is more than one sentence. The message gives the line and, for a field, its name and value.</exception>
+    /// there is more than one sentence. For a field error the message gives the line and column name. It includes
+    /// short field values unless they contain control characters, line separators or invalid UTF-16.</exception>
     public static Sentence FromConllu(string conlluDefinition)
     {
         ArgumentNullException.ThrowIfNull(conlluDefinition);
@@ -362,9 +363,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
         {
             lineNumber++;
 
-            // Trailing spaces belong to the final MISC value.
-            var untrimmed = line;
-            line = line.TrimStart();
+            line = TrimIndent(line);
 
             if (line.IsEmpty)
             {
@@ -377,12 +376,6 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
             else if (line[0] != '#')
             {
                 hasRows = true;
-
-                // A tab before the first field means that the ID is empty, so count it.
-                if (!ConlluText.HasTenFields(line))
-                {
-                    line = untrimmed;
-                }
 
                 if (IsEmptyNode(line))
                 {
@@ -453,10 +446,31 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
         };
     }
 
+    private static ReadOnlySpan<char> TrimIndent(ReadOnlySpan<char> line)
+    {
+        // Trailing spaces belong to MISC. A leading tab in a ten-column row means the ID is missing,
+        // even if the form starts with '#' or the other fields are empty.
+        var trimmed = line.TrimStart();
+        if (trimmed.Length == line.Length || !line[..(line.Length - trimmed.Length)].Contains('\t'))
+        {
+            return trimmed;
+        }
+
+        if (ConlluText.HasTenFields(line))
+        {
+            return line;
+        }
+
+        // Keep the original column count in errors for malformed rows.
+        return trimmed.IsEmpty || trimmed[0] == '#' || ConlluText.HasTenFields(trimmed) ? trimmed : line;
+    }
+
     private static bool IsEmptyNode(ReadOnlySpan<char> row)
     {
-        return ConlluText.HasTenFields(row)
-            && TokenIndex.TryParse(new ConlluRowReader(row).Next, CultureInfo.InvariantCulture, out var index)
+        var id = new ConlluRowReader(row).Next;
+        return id.Contains('.')
+            && ConlluText.HasTenFields(row)
+            && TokenIndex.TryParse(id, CultureInfo.InvariantCulture, out var index)
             && index.IsEmptyNode;
     }
 
