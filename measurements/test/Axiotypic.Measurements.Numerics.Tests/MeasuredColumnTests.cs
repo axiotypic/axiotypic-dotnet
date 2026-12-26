@@ -113,9 +113,17 @@ public class MeasuredColumnTests
         }
     }
 
+    [Fact]
+    public void AMissingDefinitionNamesTheSourceBeforeReadingRows()
+    {
+        var source = new InvalidSource(1) { Definition = null! };
+        Assert.Throws<ArgumentException>("source", () => MeasuredColumn.Project(source, "x", MissingPolicy.Omit));
+        Assert.Throws<ArgumentException>("source", () => MeasuredColumn.ProjectDouble(source, "x", MissingPolicy.Omit));
+    }
+
     private sealed class InvalidSource(int count) : IMeasuredValues<decimal>
     {
-        public VariableDefinition<decimal> Definition { get; } =
+        public VariableDefinition<decimal> Definition { get; init; } =
             Variable.Numeric(Id, MeasurementScale.Interval, new NumericDomain<decimal>(0, 1));
 
         public int Count => count;
