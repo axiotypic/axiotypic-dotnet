@@ -224,9 +224,10 @@ public sealed partial class Model
     /// draw from a model that has such a parameter. Use
     /// <see cref="Parameter(string, RealDistribution, Dimension?)"/> to declare a parameter with a prior.
     /// <para>
-    /// If the density reads this vector only through direct calls to <see cref="Functions.Gather"/>, NUTS refuses to
-    /// sample when the indices omit an element. A saved output does not count as a use in the density. Compilation
-    /// and evaluation still allow a partially used vector. This check cannot prove that the posterior is proper.
+    /// NUTS checks the compiled log density graph after expression simplification. If only <see cref="Functions.Gather"/>
+    /// operations read this vector directly, their combined indices must cover every element. Saved outputs and
+    /// predictions alone do not count. Compilation and evaluation still allow a partially used vector. This check
+    /// cannot prove that the posterior is proper.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The name is blank or in use.</exception>
