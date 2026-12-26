@@ -354,7 +354,7 @@ Axiotypic.Bayesian.ParameterDraws.MoveCount.get -> int
 Axiotypic.Bayesian.ParameterDraws.PredictCurve(string! name, System.ReadOnlySpan<double> inputs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Predictions!
 Axiotypic.Bayesian.ParameterDraws.PredictCurve<T>(string! name, System.ReadOnlySpan<T> inputs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Predictions!
 Axiotypic.Bayesian.ParameterDraws.Reweight(System.Func<Axiotypic.Bayesian.JointDraw, double>! logRatio, bool smooth = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.UpdatedPosterior!
-Axiotypic.Bayesian.ParameterDraws.Reweight(System.Numerics.Tensors.ReadOnlyTensorSpan<double> logRatios, bool smooth = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.UpdatedPosterior!
+Axiotypic.Bayesian.ParameterDraws.ReweightLogRatios(System.Numerics.Tensors.ReadOnlyTensorSpan<double> logRatios, bool smooth = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.UpdatedPosterior!
 Axiotypic.Bayesian.ParameterDraws.Sampler.get -> Axiotypic.Bayesian.SamplerDiagnostics?
 Axiotypic.Bayesian.ParameterDraws.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Bayesian.ParameterDraws.Seed.get -> ulong
