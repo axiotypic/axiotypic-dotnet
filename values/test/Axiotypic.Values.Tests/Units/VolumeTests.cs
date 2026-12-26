@@ -266,7 +266,7 @@ public class VolumeTests
     public void ToString_default_uses_own_units()
     {
         var v = Volume.Liter(2.5);
-        Assert.Equal("2.5 L", v.ToString());
+        Assert.Equal($"{2.5} L", v.ToString());
     }
 
     [Fact]

@@ -50,7 +50,7 @@ public class LengthTests
     {
         var length = Length.FromCentimeters(100.256);
         var output = length.ToString();
-        Assert.Equal("1002.56 mm", output);
+        Assert.Equal($"{1002.56} mm", output);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class LengthTests
     {
         var length = Length.FromCentimeters(100.256);
         var output = length.ToString(UnitOfLength.Meter);
-        Assert.Equal("1.00256 m", output);
+        Assert.Equal($"{1.00256} m", output);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class LengthTests
     {
         var length = Length.FromCentimeters(100.256);
         var output = length.ToString(UnitOfLength.Kilometer);
-        Assert.Equal("0.00100256 km", output);
+        Assert.Equal($"{0.00100256} km", output);
     }
 
     [Theory]
