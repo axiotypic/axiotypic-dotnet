@@ -75,10 +75,13 @@ internal static class PathBounds
             }
 
             // The curve turns back where its slope is zero. The control point is beyond both ends, so the two
-            // differences have the same sign and the position is between 0 and 1. A quarter of each number keeps
-            // the sums finite.
-            var before = (start / 4) - (control / 4);
-            var after = (end / 4) - (control / 4);
+            // differences have the same sign and the position is between 0 and 1.
+            var scale = ScaleFor(start, control, end);
+            start *= scale;
+            control *= scale;
+            end *= scale;
+            var before = start - control;
+            var after = end - control;
 
             // Measure from the nearer end. A position close to 1 loses digits, and a large coordinate at the far end
             // would multiply that error.
@@ -86,7 +89,8 @@ internal static class PathBounds
             var t = part / (before + after);
             if (t > 0)
             {
-                Include(Mix(near, control, t));
+                var origin = Origin(near, control);
+                IncludeTurn(origin, Mix(near - origin, control - origin, t), scale);
             }
         }
 
@@ -99,17 +103,22 @@ internal static class PathBounds
             }
 
             // Look from both ends, for the same reason as above.
-            IncludeTurnsNearStart(start, control1, control2, end);
-            IncludeTurnsNearStart(end, control2, control1, start);
+            var scale = ScaleFor(start, control1, control2, end);
+            start *= scale;
+            control1 *= scale;
+            control2 *= scale;
+            end *= scale;
+            IncludeTurnsNearStart(start, control1, control2, end, scale);
+            IncludeTurnsNearStart(end, control2, control1, start, scale);
         }
 
-        private void IncludeTurnsNearStart(double start, double control1, double control2, double end)
+        private void IncludeTurnsNearStart(double start, double control1, double control2, double end, double scale)
         {
             // The slope is d0(1-t)² + 2 d1 t(1-t) + d2 t², up to a constant. Dividing by the largest of the three
             // keeps the squares finite.
-            var d0 = (control1 / 4) - (start / 4);
-            var d1 = (control2 / 4) - (control1 / 4);
-            var d2 = (end / 4) - (control2 / 4);
+            var d0 = control1 - start;
+            var d1 = control2 - control1;
+            var d2 = end - control2;
             var largest = Math.Max(Math.Abs(d0), Math.Max(Math.Abs(d1), Math.Abs(d2)));
             (d0, d1, d2) = (d0 / largest, d1 / largest, d2 / largest);
 
@@ -123,12 +132,14 @@ internal static class PathBounds
                 return;
             }
 
-            var q = -(b + Math.CopySign(Math.Sqrt(discriminant), b));
-            IncludeCubicAt(q / a, start, control1, control2, end);
-            IncludeCubicAt(d0 / q, start, control1, control2, end);
+            // At a flat end the discriminant is just d1 squared, which can round to zero even when d1 matters.
+            var root = d0 == 0 || d2 == 0 ? Math.Abs(d1) : Math.Sqrt(discriminant);
+            var q = -(b + Math.CopySign(root, b));
+            IncludeCubicAt(q / a, start, control1, control2, end, scale);
+            IncludeCubicAt(d0 / q, start, control1, control2, end, scale);
         }
 
-        private void IncludeCubicAt(double t, double start, double control1, double control2, double end)
+        private void IncludeCubicAt(double t, double start, double control1, double control2, double end, double scale)
         {
             // Infinity and NaN fail this. The two directions overlap, so that rounding cannot lose a turn in the middle.
             if (t is not (> 0 and < 0.75))
@@ -136,10 +147,37 @@ internal static class PathBounds
                 return;
             }
 
-            var middle = Mix(control1, control2, t);
-            var left = Mix(Mix(start, control1, t), middle, t);
-            var right = Mix(middle, Mix(control2, end, t), t);
-            Include(Mix(left, right, t));
+            var origin = Origin(start, control1, control2, end);
+            var middle = Mix(control1 - origin, control2 - origin, t);
+            var left = Mix(Mix(start - origin, control1 - origin, t), middle, t);
+            var right = Mix(middle, Mix(control2 - origin, end - origin, t), t);
+            IncludeTurn(origin, Mix(left, right, t), scale);
+        }
+
+        private void IncludeTurn(double origin, double offset, double scale)
+        {
+            // A turn smaller than a step of a double must still leave room for ink after clipping.
+            var value = offset < 0 ? Outward.AddDown(origin, offset) : Outward.AddUp(origin, offset);
+            Include(scale < 1 ? value * 4
+                : offset < 0 ? Outward.MultiplyDown(value, 1 / scale)
+                : Outward.MultiplyUp(value, 1 / scale));
+        }
+
+        private static double ScaleFor(double start, double first, double second, double end = 0)
+        {
+            // Quartering keeps sums of two differences finite. If a single step at that scale could be
+            // subnormal, shift up by the 53 bits of a double and the two bits that quartering would lose.
+            const double Enlarge = 1L << 55;
+            var largest = Math.Max(Math.Max(Math.Abs(start), Math.Abs(first)), Math.Max(Math.Abs(second), Math.Abs(end)));
+            return double.IsNormal(largest / Enlarge) ? 0.25 : Enlarge;
+        }
+
+        private static double Origin(double start, double first, double second = 0, double end = 0)
+        {
+            // Measure from the start so that a small turn far from zero survives interpolation. Where coordinates
+            // have opposite signs, subtracting the start could instead lose a small result near zero.
+            return (start >= 0 && first >= 0 && second >= 0 && end >= 0)
+                || (start <= 0 && first <= 0 && second <= 0 && end <= 0) ? start : 0;
         }
 
         private static bool IsBetween(double value, double first, double second)

@@ -36,10 +36,10 @@ public sealed class Path2D
     /// <summary>Gets the points that the commands use, in the same order.</summary>
     public ReadOnlySpan<PointD> Points => _points;
 
-    /// <summary>Gets the smallest level rectangle around the shape, or no value for an empty path.</summary>
+    /// <summary>Gets the bounds of the shape along each axis, or no value for an empty path.</summary>
     /// <remarks>
-    /// This measures the curves themselves, so a control point outside the shape does not enlarge it. It does not
-    /// include the width of a stroke. It is accurate to the rounding of a double.
+    /// The bounds measure the curves themselves and exclude the stroke. A control point outside the shape does
+    /// not enlarge the bounds. A turn too small to represent at its distance from the origin rounds outward.
     /// </remarks>
     public RectD? Bounds { get; }
 }
