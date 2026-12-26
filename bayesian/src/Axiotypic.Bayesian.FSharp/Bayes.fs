@@ -39,18 +39,16 @@ type BayesBuilder internal () =
 
 [<NoEquality; NoComparison>]
 type OutcomeOptions =
-    { Offset: Offset option
-      Trials: int array
-      StandardDeviation: Expr option
-      AdditionalPredictor: Expr option
-      Varying: GroupEffect array }
+    {
+        Offset: Offset option
+        Trials: int array
+        StandardDeviation: Expr option
+        AdditionalPredictor: Expr option
+        Varying: GroupEffect array
+    }
 
     static member Default =
-        { Offset = None
-          Trials = [||]
-          StandardDeviation = None
-          AdditionalPredictor = None
-          Varying = [||] }
+        { Offset = None; Trials = [||]; StandardDeviation = None; AdditionalPredictor = None; Varying = [||] }
 
 [<AutoOpen>]
 module ModelProgram =

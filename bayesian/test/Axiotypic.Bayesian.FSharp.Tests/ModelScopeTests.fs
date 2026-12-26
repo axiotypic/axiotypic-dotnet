@@ -24,8 +24,7 @@ let ``A scoped custom density fits and predicts without changing the target`` ()
             let sd = Expr.FromDouble 1.
             let reading = Normal(mu, sd)
             do! observeValues "y" reading [| 1. |]
-            if predict then
-                do! outcomeValues "next" reading 1
+            if predict then do! outcomeValues "next" reading 1
         }
     let pair predict =
         build (

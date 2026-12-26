@@ -33,11 +33,13 @@ type BayesBuilder =
 /// Options for one set of regression prediction rows. The outcome step copies the arrays when created.
 [<NoEquality; NoComparison>]
 type OutcomeOptions =
-    { Offset: Offset option
-      Trials: int array
-      StandardDeviation: Expr option
-      AdditionalPredictor: Expr option
-      Varying: GroupEffect array }
+    {
+        Offset: Offset option
+        Trials: int array
+        StandardDeviation: Expr option
+        AdditionalPredictor: Expr option
+        Varying: GroupEffect array
+    }
 
     /// No offset, trials, Gaussian scale, extra predictor or group effects.
     static member Default: OutcomeOptions
