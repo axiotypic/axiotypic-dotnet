@@ -64,6 +64,32 @@ let ``cross validation accepts parameters without a type`` () =
     Assert.Equal(2., again.PooledScore, 12)
 
 [<Fact>]
+let ``one ranking gives the areas, the top rows, the curves and the groups`` () =
+    let labels = [| 0.; 0.; 1.; 1. |]
+    let probabilities = [| 0.1; 0.4; 0.35; 0.8 |]
+    let ranking = Metrics.Rank(labels, probabilities)
+    Assert.Equal(0.75, ranking.AreaUnderRocCurve, 12)
+    Assert.Equal(5. / 6., ranking.AveragePrecision, 12)
+    Assert.Equal(0.5, ranking.Top(2).Precision, 12)
+    Assert.Equal(0, ranking.Top(2).TiedRows)
+    Assert.Equal<float>([| 0.; 0.; 0.5; 0.5; 1. |], ranking.GetRocCurve() |> Array.map _.FalsePositiveRate)
+    let groups = ranking.Divide(groups = 2)
+    Assert.Equal<float>([| 0.5; 0.5 |], groups |> Array.map _.Precision)
+    Assert.Equal(0.6, groups[0].MeanScore, 12)
+    Assert.Equal(0.225, groups[1].MeanScore, 12)
+    Assert.Equal(0.158125, Metrics.BrierScore(labels, probabilities), 12)
+
+[<Fact>]
+let ``cross validation accepts a metric for labels`` () =
+    let areaUnderRocCurve = RegressionMetric(fun labels scores -> Metrics.AreaUnderRocCurve(labels, scores))
+    let labels = [| 0.; 0.; 1.; 1. |]
+    let split = Splits.StratifiedKFold(2, labels)
+    let report =
+        validateWith areaUnderRocCurve (Regressors.OrdinaryLeastSquares()) (column [| 1.; 2.; 3.; 4. |]) labels split
+    // Each fold trains on one row of each class, so its line rises and puts the positive row first.
+    Assert.Equal(1., report.MeanFoldScore, 12)
+
+[<Fact>]
 let ``cross validation keeps the rows of each group together`` () =
     let x = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
     let y = [| 2.; 4.; 5.; 4.; 5.; 9. |]

@@ -1,0 +1,150 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Learning;
+
+public static partial class Metrics
+{
+    /// <summary>
+    /// Returns the area under the ROC curve: the chance that a positive row has a higher score than a negative one,
+    /// where an equal score counts as half.
+    /// </summary>
+    /// <remarks>
+    /// The area is 1 if every positive row is above every negative one, and about 0.5 for random scores. To get other
+    /// results from the same scores, call <see cref="Rank"/>, which sorts them once.
+    /// </remarks>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="scores">Finite scores. Rows that are more likely to be positive have higher ones.</param>
+    /// <returns>The area, or NaN if all the labels are the same.</returns>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, or a score is
+    /// not finite.</exception>
+    public static double AreaUnderRocCurve(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores)
+        => Rank(labels, scores).AreaUnderRocCurve;
+
+    /// <summary>
+    /// Returns the average precision: the mean, over the positive rows, of the precision among the rows that score at
+    /// least as high.
+    /// </summary>
+    /// <remarks>
+    /// Precision is the share of a set of rows that are positive. For random scores the result is about the share of
+    /// positive rows in the sample, so compare it with that share and not with 0.5. It equals the sum over thresholds
+    /// of the precision times the increase in recall. It does not join the points of the curve with straight lines.
+    /// </remarks>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="scores">Finite scores. Rows that are more likely to be positive have higher ones.</param>
+    /// <returns>The average precision, or NaN if no row is positive.</returns>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, or a score is
+    /// not finite.</exception>
+    public static double AveragePrecision(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores)
+        => Rank(labels, scores).AveragePrecision;
+
+    /// <summary>
+    /// Returns the log loss: the mean of −ln(p), where p is the probability that the model gave to the outcome that
+    /// occurred.
+    /// </summary>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="probabilities">The probability, from 0 to 1, that each row is positive.</param>
+    /// <returns>
+    /// The mean loss, which is 0 for a perfect prediction. It is infinite if the model gave the probability 0 to an
+    /// outcome that occurred. The probabilities are never moved away from 0 or 1 to avoid that.
+    /// </returns>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, or a
+    /// probability is not between 0 and 1.</exception>
+    public static double LogLoss(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities)
+    {
+        CheckProbabilities(labels, probabilities);
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        for (var i = 0; i < labels.Length; i++)
+        {
+            // double.LogP1 rounds 1 − p first, which loses the digits of a small probability.
+            var loss = labels[i] == 1 ? -Math.Log(probabilities[i]) : -GammaFunctions.LogOnePlus(-probabilities[i]);
+            if (double.IsInfinity(loss))
+            {
+                return double.PositiveInfinity;
+            }
+
+            sum.Add(loss);
+        }
+
+        return sum.GetSum() / labels.Length;
+    }
+
+    /// <summary>
+    /// Returns the Brier score: the mean squared difference between each probability and the label, 0 or 1.
+    /// </summary>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="probabilities">The probability, from 0 to 1, that each row is positive.</param>
+    /// <returns>The score, from 0 for a perfect prediction to 1.</returns>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, or a
+    /// probability is not between 0 and 1.</exception>
+    public static double BrierScore(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities)
+    {
+        CheckProbabilities(labels, probabilities);
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var error = probabilities[i] - labels[i];
+            sum.Add(error * error);
+        }
+
+        return sum.GetSum() / labels.Length;
+    }
+
+    /// <summary>
+    /// Sorts the rows by score once, for the areas, curves, top rows and groups of one set of scores.
+    /// </summary>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="scores">Finite scores, such as probabilities. Rows that are more likely to be positive have higher
+    /// ones.</param>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, or a score is
+    /// not finite.</exception>
+    public static ScoreRanking Rank(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores)
+    {
+        CheckLabels(labels, scores.Length, nameof(scores));
+        for (var i = 0; i < scores.Length; i++)
+        {
+            if (!double.IsFinite(scores[i]))
+            {
+                throw new ArgumentException($"The score at row {i} must be finite.", nameof(scores));
+            }
+        }
+
+        return new ScoreRanking(labels, scores);
+    }
+
+    private static void CheckProbabilities(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities)
+    {
+        CheckLabels(labels, probabilities.Length, nameof(probabilities));
+        for (var i = 0; i < probabilities.Length; i++)
+        {
+            // The comparison is false for NaN.
+            if (!(probabilities[i] is >= 0 and <= 1))
+            {
+                throw new ArgumentException($"The probability at row {i} must be between 0 and 1.", nameof(probabilities));
+            }
+        }
+    }
+
+    private static void CheckLabels(ReadOnlySpan<double> labels, int predictions, string name)
+    {
+        if (labels.IsEmpty)
+        {
+            throw new ArgumentException("At least one row is required.", nameof(labels));
+        }
+
+        if (predictions != labels.Length)
+        {
+            throw new ArgumentException("Supply one value for each label.", name);
+        }
+
+        for (var i = 0; i < labels.Length; i++)
+        {
+            if (labels[i] is not (0 or 1))
+            {
+                throw new ArgumentException($"The label at row {i} must be 0 or 1.", nameof(labels));
+            }
+        }
+    }
+}

@@ -9,12 +9,39 @@ namespace Axiotypic.Learning;
 /// <summary>Scores predictions against their corresponding targets.</summary>
 public delegate double RegressionMetric(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions);
 
-/// <summary>Regression scores for two nonempty, equally sized samples of finite values.</summary>
-public static class Metrics
+/// <summary>Scores for predictions of a number, and for predictions of a yes-or-no outcome.</summary>
+/// <remarks>Every sample needs at least one row, one prediction for each row, and finite values.</remarks>
+public static partial class Metrics
 {
     /// <summary>Returns the mean absolute prediction error.</summary>
     public static double MeanAbsoluteError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
         => Error(targets, predictions, squared: false);
+
+    /// <summary>
+    /// Returns the median absolute prediction error, or the mean of the middle two for an even number of rows.
+    /// </summary>
+    /// <remarks>A few very large errors do not change it, however large they are.</remarks>
+    public static double MedianAbsoluteError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
+    {
+        CheckFinite(targets, predictions);
+        var errors = new double[targets.Length];
+        TensorPrimitives.Subtract(targets, predictions, errors);
+        TensorPrimitives.Abs(errors, errors);
+        var median = SpanPrimitives.Median<double>(errors);
+        if (double.IsFinite(median))
+        {
+            return median;
+        }
+
+        // An error between opposite extremes can overflow although the mean of the middle two fits. Half an error
+        // always fits.
+        for (var i = 0; i < errors.Length; i++)
+        {
+            errors[i] = Math.Abs(targets[i] / 2 - predictions[i] / 2);
+        }
+
+        return 2 * SpanPrimitives.Median<double>(errors);
+    }
 
     /// <summary>Returns the square root of the mean squared prediction error.</summary>
     public static double RootMeanSquaredError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
@@ -111,29 +138,10 @@ public static class Metrics
     private static (double Mean, double Scale) ScaledError(ReadOnlySpan<double> targets,
         ReadOnlySpan<double> predictions, bool squared)
     {
-        if (targets.IsEmpty)
-        {
-            throw new ArgumentException("At least one observation is required.", nameof(targets));
-        }
-
-        if (predictions.Length != targets.Length)
-        {
-            throw new ArgumentException("Each target requires one prediction.", nameof(predictions));
-        }
-
+        CheckFinite(targets, predictions);
         var largest = 0.0;
         for (var i = 0; i < targets.Length; i++)
         {
-            if (!double.IsFinite(targets[i]))
-            {
-                throw new ArgumentException($"The target at row {i} must be finite.", nameof(targets));
-            }
-
-            if (!double.IsFinite(predictions[i]))
-            {
-                throw new ArgumentException($"The prediction at row {i} must be finite.", nameof(predictions));
-            }
-
             largest = Math.Max(largest, Math.Abs(targets[i] - predictions[i]));
         }
 
@@ -154,5 +162,35 @@ public static class Metrics
         }
 
         return (sum.GetSum() / targets.Length, scale);
+    }
+    private static void CheckFinite(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
+    {
+        if (targets.IsEmpty)
+        {
+            throw new ArgumentException("At least one observation is required.", nameof(targets));
+        }
+
+        if (predictions.Length != targets.Length)
+        {
+            throw new ArgumentException("Each target requires one prediction.", nameof(predictions));
+        }
+
+        if (TensorPrimitives.IsFiniteAll(targets) && TensorPrimitives.IsFiniteAll(predictions))
+        {
+            return;
+        }
+
+        for (var i = 0; i < targets.Length; i++)
+        {
+            if (!double.IsFinite(targets[i]))
+            {
+                throw new ArgumentException($"The target at row {i} must be finite.", nameof(targets));
+            }
+
+            if (!double.IsFinite(predictions[i]))
+            {
+                throw new ArgumentException($"The prediction at row {i} must be finite.", nameof(predictions));
+            }
+        }
     }
 }
