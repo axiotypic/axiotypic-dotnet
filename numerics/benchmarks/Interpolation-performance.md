@@ -17,6 +17,10 @@ uses a 31-sample cubic fit.
 `EvaluateLinearZeros` reads straight segments between 1 and −1 at their midpoints, where every result is exactly zero.
 `DifferentiateSpline` takes slopes at the ordered queries. `IntegrateSpline` returns one area over all the knots.
 
+`FitPeriodicSpline` fits the same samples, except that the last value repeats the first. `EvaluatePeriodicSpline` moves
+the ordered queries 100 times the length to the right, so that each one must first find its place in the first period.
+`SolvePchip` finds the one place where a rising PCHIP curve has a given value.
+
 ## Measurements
 
 Fitting the cubic spline to 4,096 knots took 48.4 µs. Evaluating 4,096 ordered queries took 15.3 µs, compared with

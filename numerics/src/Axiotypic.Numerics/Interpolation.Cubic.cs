@@ -30,6 +30,62 @@ public sealed partial class Interpolation
         return factor;
     }
 
+    // Slopes in the units of the scaled axes.
+    private void ScaleSlopes(ReadOnlySpan<double> slopes, Span<double> scaled)
+    {
+        var exponent = Math.ILogB(_yScale) - Math.ILogB(_xScale);
+        for (var i = 0; i < slopes.Length; i++)
+        {
+            scaled[i] = Math.ScaleB(slopes[i], exponent);
+            if (Math.ScaleB(scaled[i], -exponent) != slopes[i])
+            {
+                throw new ArithmeticException("The range of slope magnitudes is too wide for cubic interpolation.");
+            }
+        }
+    }
+
+    // A slope from the caller, or from a much narrower interval beside this one, can take the curve out of range
+    // between two knots.
+    private bool CanOverflowBetweenKnots()
+    {
+        const double Limit = 1e300;
+        for (var i = 1; i < _x.Length; i++)
+        {
+            var width = _x[i] - _x[i - 1];
+            var factor = _storesSlopes ? width : width * width;
+            if (!(factor * Math.Abs(_coefficients![i - 1]) < Limit && factor * Math.Abs(_coefficients[i]) < Limit))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The slope at a knot is a weighted mean of the secants beside it. Each weight is the change between the two
+    // secants on the other side, so the curve follows the side that is closer to a line.
+    // H. Akima (1970), https://doi.org/10.1145/321607.321609
+    private static void FitAkima(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> slopes)
+    {
+        // Two more secants beyond each end continue the change between the last two there.
+        var c = (y[1] - y[0]) / (x[1] - x[0]);
+        var d = (y[2] - y[1]) / (x[2] - x[1]);
+        var b = 2 * c - d;
+        var a = 2 * b - c;
+        for (var i = 0; i < x.Length; i++)
+        {
+            var left = Math.Abs(b - a);
+            var right = Math.Abs(d - c);
+            // Lines on both sides leave the weights to rounding. Then the slope is the plain mean, as Akima chose.
+            // SciPy has the same limit but compares with the largest change of all, so a distant sample can alter the
+            // curve.
+            var known = left + right > 1e-9 * (Math.Abs(a) + Math.Abs(b) + Math.Abs(c) + Math.Abs(d));
+            slopes[i] = known ? b + left / (left + right) * (c - b) : 0.5 * b + 0.5 * c;
+            (a, b, c) = (b, c, d);
+            d = i + 3 < x.Length ? (y[i + 3] - y[i + 2]) / (x[i + 3] - x[i + 2]) : 2 * c - b;
+        }
+    }
+
     private static void FitPchip(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> slopes)
     {
         var h = x[1] - x[0];
@@ -86,11 +142,12 @@ public sealed partial class Interpolation
 
     // Write the second derivative divided by six at each knot. Solving for curvature
     // uses differences of secants, so equal secants give an exactly flat curvature
-    // even when adjacent intervals differ greatly in width.
+    // even when adjacent intervals differ greatly in width. Slopes at the ends replace the boundary condition.
     private static void FitSpline(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> curvature,
-        SplineBoundaryCondition boundary)
+        SplineBoundaryCondition boundary, ReadOnlySpan<double> endSlopes)
     {
-        if (x.Length <= 4 && boundary == SplineBoundaryCondition.NotAKnot)
+        var notAKnot = boundary == SplineBoundaryCondition.NotAKnot && endSlopes.IsEmpty;
+        if (x.Length <= 4 && notAKnot)
         {
             // A single quadratic or cubic. Use Newton divided differences directly,
             // avoiding a singular system when the two central knots almost coincide.
@@ -122,6 +179,13 @@ public sealed partial class Interpolation
             // splines the array's initial zeros already impose the endpoint conditions.
             var h = x[1] - x[0];
             var first = (y[1] - y[0]) / h;
+            upper[0] = 0;
+            if (!endSlopes.IsEmpty)
+            {
+                upper[0] = 0.5;
+                curvature[0] = 0.5 * ((first - endSlopes[0]) / h);
+            }
+
             for (var i = 1; i < x.Length - 1; i++)
             {
                 var nextH = x[i + 1] - x[i];
@@ -133,7 +197,7 @@ public sealed partial class Interpolation
 
                 // Not-a-knot matches third derivatives across the first two and last
                 // two intervals. Eliminate the endpoint using that linear relation.
-                if (boundary == SplineBoundaryCondition.NotAKnot)
+                if (notAKnot)
                 {
                     if (i == 1)
                     {
@@ -149,32 +213,78 @@ public sealed partial class Interpolation
                     }
                 }
 
-                if (i > 1)
-                {
-                    diagonal -= lower * upper[i - 1];
-                    rhs -= lower * curvature[i - 1];
-                }
-
+                diagonal -= lower * upper[i - 1];
+                rhs -= lower * curvature[i - 1];
                 upper[i] = above / diagonal;
                 curvature[i] = rhs / diagonal;
                 h = nextH;
                 first = second;
             }
 
-            for (var i = x.Length - 3; i > 0; i--)
+            if (!endSlopes.IsEmpty)
+            {
+                curvature[^1] = ((endSlopes[1] - first) / h - curvature[^2]) / (2 - upper[x.Length - 2]);
+            }
+
+            for (var i = x.Length - 2; i >= 0; i--)
             {
                 curvature[i] -= upper[i] * curvature[i + 1];
             }
 
-            if (boundary == SplineBoundaryCondition.NotAKnot)
+            if (notAKnot)
             {
                 curvature[0] = Endpoint(x, y, curvature, 0, 1);
                 curvature[^1] = Endpoint(x, y, curvature, x.Length - 1, -1);
+            }
+            else if (boundary == SplineBoundaryCondition.Periodic)
+            {
+                JoinEnds(x, y, curvature, upper);
             }
         }
         finally
         {
             ArrayPool<double>.Shared.Return(upper);
+        }
+    }
+
+    // Turn a natural spline into a periodic one. Add a multiple of the spline that passes through zeros and has a unit
+    // coefficient at both ends, so that the slopes at the ends agree.
+    private static void JoinEnds(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> curvature,
+        ReadOnlySpan<double> upper)
+    {
+        var n = x.Length;
+        var unit = ArrayPool<double>.Shared.Rent(n);
+        try
+        {
+            // The rows are those of the natural spline, so its elimination still holds.
+            unit[0] = 1;
+            for (var i = 1; i < n - 1; i++)
+            {
+                var lower = (x[i] - x[i - 1]) / (x[i + 1] - x[i - 1]);
+                unit[i] = -lower * unit[i - 1] / (2 - lower * upper[i - 1]);
+            }
+
+            unit[n - 1] = 1;
+            for (var i = n - 2; i > 0; i--)
+            {
+                unit[i] -= upper[i] * unit[i + 1];
+            }
+
+            var h = x[1] - x[0];
+            var last = x[^1] - x[^2];
+            var right = h / (last + h);
+            var left = last / (last + h);
+            var rhs = ((y[1] - y[0]) / h - (y[^1] - y[^2]) / last) / (last + h);
+            var end = (rhs - right * curvature[1] - left * curvature[^2])
+                / (2 + right * unit[1] + left * unit[n - 2]);
+            for (var i = 0; i < n; i++)
+            {
+                curvature[i] += end * unit[i];
+            }
+        }
+        finally
+        {
+            ArrayPool<double>.Shared.Return(unit);
         }
     }
 

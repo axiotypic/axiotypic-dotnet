@@ -20,6 +20,9 @@ public enum Extrapolation
 
     /// <summary>Continue in a straight line with the slope at the nearest endpoint.</summary>
     Tangent,
+
+    /// <summary>Repeat the curve. The period is the distance from the first knot to the last.</summary>
+    Periodic,
 }
 
 /// <summary>Conditions at the ends of a cubic spline.</summary>
@@ -30,6 +33,12 @@ public enum SplineBoundaryCondition
 
     /// <summary>The second derivative is zero at both endpoints.</summary>
     Natural,
+
+    /// <summary>
+    /// The first two derivatives are the same at both endpoints, so that the curve can repeat without a corner. The
+    /// first and last sample values must be equal.
+    /// </summary>
+    Periodic,
 }
 
 /// <summary>A piecewise polynomial passing through a set of one-dimensional samples.</summary>
@@ -46,12 +55,27 @@ public sealed partial class Interpolation
     private readonly double _end;
     private readonly double _xScale = 1;
     private readonly double _yScale = 1;
+    private readonly bool _isStep;
+
+    // The coefficients of a cubic are its slopes at the knots, or its curvatures there divided by six.
+    private readonly bool _storesSlopes;
     private readonly bool _preserveShape;
+
+    private enum Method
+    {
+        Linear,
+        Step,
+        Spline,
+        Pchip,
+        Akima,
+        Hermite,
+    }
 
     private bool IsUnscaled => _xScale == 1 && _yScale == 1;
 
-    private Interpolation(ReadOnlySpan<double> x, ReadOnlySpan<double> y, bool cubic, bool preserveShape = false,
-        SplineBoundaryCondition boundary = SplineBoundaryCondition.NotAKnot)
+    // The slopes that a caller chose are one for each knot of a Hermite curve, or the two at the ends of a spline.
+    private Interpolation(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Method method,
+        SplineBoundaryCondition boundary = SplineBoundaryCondition.NotAKnot, ReadOnlySpan<double> slopes = default)
     {
         if (x.Length < 2 || x.Length != y.Length)
         {
@@ -78,52 +102,139 @@ public sealed partial class Interpolation
         _y = y.ToArray();
         _start = x[0];
         _end = x[^1];
-        if (cubic && x.Length > 2)
+        _isStep = method == Method.Step;
+        if (method is Method.Linear or Method.Step || (x.Length == 2 && slopes.IsEmpty))
         {
-            _preserveShape = preserveShape;
-            _xScale = ScaleSamples(_x, Math.Max(Math.Abs(x[0]), Math.Abs(x[^1])));
-            _yScale = ScaleSamples(_y, magnitude);
-            _coefficients = new double[x.Length];
-            if (preserveShape)
-            {
-                FitPchip(_x, _y, _coefficients);
-            }
-            else
-            {
-                FitSpline(_x, _y, _coefficients, boundary);
-            }
+            return;
+        }
 
-            if (!VectorKernels.AllFinite(_coefficients))
-            {
-                throw new ArithmeticException("A cubic coefficient is outside the supported numeric range.");
-            }
+        _storesSlopes = method != Method.Spline;
+        _preserveShape = method == Method.Pchip;
+        _xScale = ScaleSamples(_x, Math.Max(Math.Abs(x[0]), Math.Abs(x[^1])));
+        _yScale = ScaleSamples(_y, magnitude);
+        _coefficients = new double[x.Length];
+        switch (method)
+        {
+            case Method.Pchip:
+                FitPchip(_x, _y, _coefficients);
+                break;
+            case Method.Akima:
+                FitAkima(_x, _y, _coefficients);
+                break;
+            case Method.Hermite:
+                ScaleSlopes(slopes, _coefficients);
+                break;
+            default:
+                Span<double> ends = stackalloc double[slopes.Length];
+                ScaleSlopes(slopes, ends);
+                FitSpline(_x, _y, _coefficients, boundary, ends);
+                break;
+        }
+
+        if (!VectorKernels.AllFinite(_coefficients) || CanOverflowBetweenKnots())
+        {
+            throw new ArithmeticException("A cubic coefficient is outside the supported numeric range.");
         }
     }
 
     /// <summary>Joins each pair of successive samples by a straight line.</summary>
     /// <exception cref="NumericsArgumentException">The sample pairs are invalid.</exception>
     public static Interpolation Linear(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        new(x, y, cubic: false);
+        new(x, y, Method.Linear);
+
+    /// <summary>Holds each sample value until the next knot.</summary>
+    /// <remarks>
+    /// The curve jumps at a knot, and the knot has its own value. Outside the samples, every continuation except
+    /// <see cref="Extrapolation.Periodic"/> holds the first or last value.
+    /// </remarks>
+    /// <exception cref="NumericsArgumentException">The sample pairs are invalid.</exception>
+    public static Interpolation Step(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => new(x, y, Method.Step);
 
     /// <summary>Fits a cubic spline with continuous first and second derivatives.</summary>
     /// <remarks>Two points give a line. Three points with not-a-knot conditions give a parabola.</remarks>
-    /// <exception cref="NumericsArgumentException">The sample pairs are invalid.</exception>
+    /// <exception cref="NumericsArgumentException">The sample pairs are invalid, or the boundary is periodic and the
+    /// first and last values differ.</exception>
     /// <exception cref="ArithmeticException">The samples cannot be scaled or fitted in double precision.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The boundary condition is not a named one.</exception>
+    // RS0027 keeps the longest overload the one with optional parameters, so that a later parameter cannot make a call
+    // match two of them. The other overload needs two numbers in place of the boundary condition.
+#pragma warning disable RS0027
     public static Interpolation CubicSpline(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         SplineBoundaryCondition boundary = SplineBoundaryCondition.NotAKnot)
+#pragma warning restore RS0027
     {
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)boundary, (uint)SplineBoundaryCondition.Natural,
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)boundary, (uint)SplineBoundaryCondition.Periodic,
             nameof(boundary));
-        return new(x, y, cubic: true, boundary: boundary);
+        if (boundary == SplineBoundaryCondition.Periodic && !y.IsEmpty && y[0] != y[^1])
+        {
+            throw new NumericsArgumentException("A periodic spline needs equal first and last values.", nameof(y));
+        }
+
+        return new(x, y, Method.Spline, boundary);
+    }
+
+    /// <summary>Fits a cubic spline with a chosen slope at each end.</summary>
+    /// <remarks>
+    /// The first and second derivatives are continuous. Choose this when the slopes are known, for example when a
+    /// movement starts and stops at rest. Two points give a single cubic.
+    /// </remarks>
+    /// <param name="x">The knots, strictly increasing.</param>
+    /// <param name="y">One value for each knot.</param>
+    /// <param name="startSlope">The first derivative at the first knot.</param>
+    /// <param name="endSlope">The first derivative at the last knot.</param>
+    /// <exception cref="NumericsArgumentException">The sample pairs are invalid, or a slope is not finite.</exception>
+    /// <exception cref="ArithmeticException">The samples or slopes cannot be scaled or fitted in double
+    /// precision.</exception>
+    public static Interpolation CubicSpline(ReadOnlySpan<double> x, ReadOnlySpan<double> y, double startSlope,
+        double endSlope)
+    {
+        RequireFinite(startSlope, nameof(startSlope));
+        RequireFinite(endSlope, nameof(endSlope));
+        return new(x, y, Method.Spline, slopes: [startSlope, endSlope]);
+    }
+
+    /// <summary>Joins samples with known slopes by cubics.</summary>
+    /// <remarks>
+    /// The first derivative is continuous and has the given value at each knot. This is a cubic Hermite spline. Each
+    /// interval depends only on the values and slopes at its two ends.
+    /// </remarks>
+    /// <param name="x">The knots, strictly increasing.</param>
+    /// <param name="y">One value for each knot.</param>
+    /// <param name="slopes">One first derivative for each knot.</param>
+    /// <exception cref="NumericsArgumentException">The sample pairs are invalid, a slope is not finite, or there is not
+    /// one slope for each knot.</exception>
+    /// <exception cref="ArithmeticException">The samples or slopes cannot be scaled in double precision.</exception>
+    public static Interpolation CubicHermite(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+        ReadOnlySpan<double> slopes)
+    {
+        if (slopes.Length != x.Length)
+        {
+            throw new NumericsArgumentException("Supply one slope for each knot.", nameof(slopes));
+        }
+
+        foreach (var slope in slopes)
+        {
+            RequireFinite(slope, nameof(slopes));
+        }
+
+        return new(x, y, Method.Hermite, slopes: slopes);
     }
 
     /// <summary>Fits a shape-preserving piecewise cubic Hermite interpolating polynomial (PCHIP).</summary>
     /// <remarks>First derivatives are continuous. Each interval stays between its endpoint values.</remarks>
     /// <exception cref="NumericsArgumentException">The sample pairs are invalid.</exception>
     /// <exception cref="ArithmeticException">The samples cannot be scaled or fitted in double precision.</exception>
-    public static Interpolation Pchip(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        new(x, y, cubic: true, preserveShape: true);
+    public static Interpolation Pchip(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => new(x, y, Method.Pchip);
+
+    /// <summary>Fits an Akima curve, which follows its nearest samples and bends little beside an outlier.</summary>
+    /// <remarks>
+    /// First derivatives are continuous. The slope at a knot depends on two samples on each side, so a change to one
+    /// sample alters at most three intervals on each side of it. Unlike <see cref="Pchip"/>, the curve can pass above a
+    /// peak or below a trough.
+    /// </remarks>
+    /// <exception cref="NumericsArgumentException">The sample pairs are invalid.</exception>
+    /// <exception cref="ArithmeticException">The samples cannot be scaled or fitted in double precision.</exception>
+    public static Interpolation Akima(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => new(x, y, Method.Akima);
 
     /// <summary>The first knot. The samples say nothing about the curve before it.</summary>
     public double Start => _start;
@@ -166,8 +277,16 @@ public sealed partial class Interpolation
     }
 
     private static void Validate(Extrapolation extrapolation) =>
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)extrapolation, (uint)Extrapolation.Tangent,
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)extrapolation, (uint)Extrapolation.Periodic,
             nameof(extrapolation));
+
+    private static void RequireFinite(double slope, string parameterName)
+    {
+        if (!double.IsFinite(slope))
+        {
+            throw new NumericsArgumentException("A slope must be finite.", parameterName);
+        }
+    }
 
     private static void ValidateDestination(ReadOnlySpan<double> points, Span<double> destination)
     {
@@ -238,6 +357,16 @@ public sealed partial class Interpolation
                 return double.NaN;
             }
 
+            if (extrapolation == Extrapolation.Periodic)
+            {
+                return EvaluateCore(Wrap(point, out _, out _), Extrapolation.None, ref interval);
+            }
+
+            if (_isStep)
+            {
+                return point < _start ? _y[0] : _y[^1];
+            }
+
             interval = point < _start ? 0 : _x.Length - 2;
         }
         else
@@ -259,6 +388,11 @@ public sealed partial class Interpolation
             return y1 / _yScale;
         }
 
+        if (_coefficients is null)
+        {
+            return _isStep ? y0 : Line(x, x0, x1, y0, y1);
+        }
+
         // Evaluate from the nearer end to keep precision close to a knot.
         var reverse = x - x0 > x1 - x;
         if (reverse)
@@ -269,23 +403,6 @@ public sealed partial class Interpolation
 
         var width = x1 - x0;
         var t = (x - x0) / width;
-        if (_coefficients is null)
-        {
-            if (y0 == y1)
-            {
-                return y0;
-            }
-
-            var value = Math.FusedMultiplyAdd(t, y1 - y0, y0);
-            if (double.IsNormal(t) && double.IsFinite(value)
-                && (Math.Abs(value) > 1e-8 * Math.Abs(y0) || IsRoundedOnce(x, x0, x1, y0, y1)))
-            {
-                return value;
-            }
-
-            return ExactLinear(x, x0, x1, y0, y1);
-        }
-
         var a = _coefficients[reverse ? interval + 1 : interval];
         var b = _coefficients[reverse ? interval : interval + 1];
         var delta = y1 - y0;
@@ -321,16 +438,15 @@ public sealed partial class Interpolation
 
         // The curve is y0 + t * change.
         double change;
-        if (!_preserveShape)
+        if (!_storesSlopes)
         {
-            // Spline coefficients are the knot curvatures divided by six. Multiply
-            // each by the width before multiplying again to avoid squaring the width.
+            // Multiply each coefficient by the width before multiplying again to avoid squaring the width.
             var correction = (2 - t) * (width * a) + (1 + t) * (width * b);
             change = delta + (t - 1) * width * correction;
         }
         else
         {
-            // PCHIP coefficients are first derivatives. Express them relative to t.
+            // Express the slopes relative to t.
             a *= width;
             b *= width;
             change = a + t * (3 * delta - 2 * a - b + t * (a + b - 2 * delta));
@@ -349,6 +465,28 @@ public sealed partial class Interpolation
         }
 
         return result / _yScale;
+    }
+
+    // The value at x of the line through two points. Either axis can increase or decrease.
+    private static double Line(double x, double x0, double x1, double y0, double y1)
+    {
+        if (y0 == y1)
+        {
+            return y0;
+        }
+
+        // Work from the nearer end to keep precision close to it.
+        if (Math.Abs(x - x0) > Math.Abs(x1 - x))
+        {
+            (x0, x1) = (x1, x0);
+            (y0, y1) = (y1, y0);
+        }
+
+        var t = (x - x0) / (x1 - x0);
+        var value = Math.FusedMultiplyAdd(t, y1 - y0, y0);
+        return double.IsNormal(t) && double.IsFinite(value)
+            && (Math.Abs(value) > 1e-8 * Math.Abs(y0) || IsRoundedOnce(x, x0, x1, y0, y1))
+            ? value : ExactLinear(x, x0, x1, y0, y1);
     }
 
     // Whether the fraction of the interval and the rise across it are exact, so that evaluating the line rounds
@@ -431,7 +569,7 @@ public sealed partial class Interpolation
 
     private bool IsLinear(double x0, double x1, double y0, double y1, double a, double b)
     {
-        if (!_preserveShape)
+        if (!_storesSlopes)
         {
             return a == 0 && b == 0;
         }
@@ -451,13 +589,13 @@ public sealed partial class Interpolation
     {
         var unit = InSubnormalUnits(1);
         var w = InSubnormalUnits(x1 - x0);
-        var scale = _preserveShape ? unit : unit * unit;
-        var factor = _preserveShape ? w : w * w;
+        var scale = _storesSlopes ? unit : unit * unit;
+        var factor = _storesSlopes ? w : w * w;
         var left = InSubnormalUnits(a) * factor;
         var right = InSubnormalUnits(b) * factor;
         var c0 = InSubnormalUnits(y0) * scale;
         var delta = InSubnormalUnits(y1) * scale - c0;
-        return _preserveShape
+        return _storesSlopes
             ? (c0, left, 3 * delta - 2 * left - right, left + right - 2 * delta, scale)
             : (c0, delta - 2 * left - right, 3 * left, right - left, scale);
     }

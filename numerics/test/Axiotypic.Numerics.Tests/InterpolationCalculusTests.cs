@@ -544,7 +544,7 @@ public sealed class InterpolationCalculusTests
         double[] buffer = [1, 2, 3];
         Assert.Throws<ArgumentOutOfRangeException>("order", () => curve.Derivative(1, 0));
         Assert.Throws<ArgumentOutOfRangeException>("order", () => curve.Derivative([], -1));
-        Assert.Throws<ArgumentOutOfRangeException>("extrapolation", () => curve.Derivative(1, 1, (Extrapolation)4));
+        Assert.Throws<ArgumentOutOfRangeException>("extrapolation", () => curve.Derivative(1, 1, (Extrapolation)5));
         Assert.Throws<ArgumentOutOfRangeException>("extrapolation", () => curve.Integral(1, 2, (Extrapolation)(-1)));
         Assert.Throws<NumericsArgumentException>("destination", () => curve.Derivative(buffer.AsSpan(1), buffer));
         Assert.Throws<NumericsArgumentException>("destination", () => curve.Derivative([0, 1, 2, 3], buffer));

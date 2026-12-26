@@ -13,14 +13,15 @@ public sealed partial class Interpolation
     // The first parameters of these differ in type or in number, so no such call exists.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     /// <summary>
-    /// Evaluates a derivative of the curve at one point: its slope by default. Outside the samples the default result is
-    /// NaN.
+    /// Evaluates a derivative of the curve at one point: its slope by default. Outside the samples the default result
+    /// is NaN.
     /// </summary>
     /// <remarks>
-    /// A derivative can jump at a knot. There the result belongs to the interval on the right, or to the last interval at
-    /// the last knot. Straight segments have only a slope, and orders above three are zero.
+    /// A derivative can jump at a knot. There the result belongs to the interval on the right, or to the last interval
+    /// at the last knot. Straight segments have only a slope, and orders above three are zero.
     /// Outside the samples, <see cref="Extrapolation.Clamp"/> gives zero, <see cref="Extrapolation.Extend"/>
-    /// differentiates the polynomial and <see cref="Extrapolation.Tangent"/> keeps the slope of the nearest endpoint.
+    /// differentiates the polynomial, <see cref="Extrapolation.Tangent"/> keeps the slope of the nearest endpoint and
+    /// <see cref="Extrapolation.Periodic"/> repeats the derivatives within the samples.
     /// A NaN query always returns NaN. Only clamping gives a value for an infinite query.
     /// </remarks>
     /// <param name="point">The query.</param>
@@ -84,7 +85,8 @@ public sealed partial class Interpolation
     /// The formula is exact for the fitted curve apart from rounding. Reversing the limits changes the sign. If a limit
     /// is outside the samples the default result is NaN. The other extrapolations integrate the curve that
     /// <see cref="Evaluate(double, Extrapolation)"/> describes. A limit that is NaN or infinite gives NaN.
-    /// The time is proportional to the number of knots between the limits.
+    /// The time is proportional to the number of knots between the limits, and at most to the number in one period for
+    /// a curve that repeats.
     /// </remarks>
     /// <param name="lower">Where to start.</param>
     /// <param name="upper">Where to stop.</param>
@@ -139,6 +141,11 @@ public sealed partial class Interpolation
                 return double.NaN;
             }
 
+            if (extrapolation == Extrapolation.Periodic)
+            {
+                return DerivativeCore(Wrap(point, out _, out _), order, Extrapolation.None, ref interval);
+            }
+
             interval = point < _start ? 0 : _x.Length - 2;
             if (extrapolation == Extrapolation.Tangent)
             {
@@ -155,7 +162,7 @@ public sealed partial class Interpolation
             interval = Locate(point, interval);
         }
 
-        if (order > 3)
+        if (order > 3 || _isStep)
         {
             return 0;
         }
@@ -194,7 +201,7 @@ public sealed partial class Interpolation
         {
             result = Slope(t, width, secant, a, b);
         }
-        else if (!_preserveShape)
+        else if (!_storesSlopes)
         {
             result = order == 2 ? 6 * (a + t * (b - a)) : 6 * (b - a) / width;
         }
@@ -224,13 +231,13 @@ public sealed partial class Interpolation
     // The slope of the scaled curve at a fraction of an interval.
     private double Slope(double t, double width, double secant, double a, double b)
     {
-        if (!_preserveShape)
+        if (!_storesSlopes)
         {
-            // Spline coefficients are the knot curvatures divided by six, and vary linearly in between.
+            // The curvature varies linearly between the knots.
             return secant + width * (t * (6 * a + 3 * t * (b - a)) - 2 * a - b);
         }
 
-        // PCHIP coefficients are first derivatives. Their differences from the secant are zero on a line.
+        // The differences of the slopes from the secant are zero on a line.
         var p = a - secant;
         var q = b - secant;
         return a - t * (2 * (2 * p + q) - 3 * t * (p + q));
@@ -244,6 +251,11 @@ public sealed partial class Interpolation
     // The area between two limits in increasing order, times 2^exponent.
     private double Area(double from, double to, Extrapolation extrapolation, int exponent)
     {
+        if (extrapolation == Extrapolation.Periodic && (from < _start || to > _end))
+        {
+            return PeriodicArea(from, to, exponent);
+        }
+
         var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         if (from < _start)
         {
@@ -279,6 +291,12 @@ public sealed partial class Interpolation
         var x1 = _x[interval + 1];
         var y0 = _y[interval];
         var y1 = _y[interval + 1];
+        if (_isStep)
+        {
+            // The last value holds from the last knot. Every other holds until the next knot.
+            (y0, y1) = to > _end ? (y1, y1) : (y0, y0);
+        }
+
         double a = 0;
         double b = 0;
         if (_coefficients is null)
@@ -318,7 +336,7 @@ public sealed partial class Interpolation
         if (_coefficients is not null)
         {
             var width = x1 - x0;
-            height += _preserveShape ? (width * a - width * b) / 6
+            height += _storesSlopes ? (width * a - width * b) / 6
                 : -width * (0.5 * (width * a) + 0.5 * (width * b));
         }
 
@@ -363,16 +381,16 @@ public sealed partial class Interpolation
         else
         {
             // The curve is a line from y0 to y1 plus c1 * t + c2 * t^2 + c3 * t^3. Differences from the secant
-            // are zero for PCHIP on a line.
+            // are zero for slopes on a line.
             var secant = rise / width;
-            var p = width * (_preserveShape ? a - secant : width * a);
-            var q = width * (_preserveShape ? b - secant : width * b);
-            var c1 = _preserveShape ? p : -2 * p - q;
-            var c2 = _preserveShape ? -2 * p - q : 3 * p;
-            var c3 = _preserveShape ? p + q : width * (width * (b - a));
+            var p = width * (_storesSlopes ? a - secant : width * a);
+            var q = width * (_storesSlopes ? b - secant : width * b);
+            var c1 = _storesSlopes ? p : -2 * p - q;
+            var c2 = _storesSlopes ? -2 * p - q : 3 * p;
+            var c3 = _storesSlopes ? p + q : width * (width * (b - a));
             height = 2 * y0 + (u + v) * rise + (u + v) * c1
                 + (u * u + u * v + v * v) * c2 * (2.0 / 3) + (u + v) * (u * u + v * v) * c3 * 0.5;
-            accurate &= (!_preserveShape || double.IsNormal(secant) || rise == 0)
+            accurate &= (!_storesSlopes || double.IsNormal(secant) || rise == 0)
                 && Math.Min(u, v) >= -(1 << 26);
         }
 

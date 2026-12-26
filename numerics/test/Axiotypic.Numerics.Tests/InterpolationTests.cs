@@ -26,10 +26,10 @@ public sealed class InterpolationTests
     public void UnknownOptions_AreRejectedEvenOnShortInputs()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Interpolation.CubicSpline([1, 2], [3, 4], (SplineBoundaryCondition)2));
+            Interpolation.CubicSpline([1, 2], [3, 4], (SplineBoundaryCondition)3));
         var curve = Interpolation.Linear([1, 2], [3, 4]);
         Assert.Throws<ArgumentOutOfRangeException>(() => curve.Evaluate(1, (Extrapolation)(-1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => curve.Evaluate([], [], (Extrapolation)4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => curve.Evaluate([], [], (Extrapolation)5));
     }
 
     [Fact]
@@ -97,6 +97,16 @@ public sealed class InterpolationTests
         var tinyLine = Interpolation.Linear([0, double.Epsilon], [0, double.Epsilon]);
         Assert.Equal(1, tinyLine.Evaluate(1, Extrapolation.Extend));
         Assert.Equal(double.Epsilon, Interpolation.Linear([0, 10], [0, 10]).Evaluate(double.Epsilon));
+    }
+
+    [Fact]
+    public void Linear_KeepsItsDigitsCloseToAZeroAtTheLastKnot()
+    {
+        var curve = Interpolation.Linear([0, 3], [3, 0]);
+        foreach (var query in new[] { 2.9999997, 2.99999, 2.7 })
+        {
+            Assert.Equal(3 - query, curve.Evaluate(query), 1e-15 * (3 - query));
+        }
     }
 
     [Fact]
@@ -362,5 +372,8 @@ public sealed class InterpolationTests
             Interpolation.Pchip([0, double.Epsilon, double.MaxValue], [0, 1, 2]));
         Assert.Throws<ArithmeticException>(() =>
             Interpolation.CubicSpline([0, double.Epsilon, 1], [0, 1, 2]));
+        // The slope at the second knot would take the curve to about 1e369 in the next interval.
+        Assert.Throws<ArithmeticException>(() =>
+            Interpolation.CubicSpline([0, 1e-300, 1e70, 2e70], [0, 1, 0, 0], SplineBoundaryCondition.Natural));
     }
 }

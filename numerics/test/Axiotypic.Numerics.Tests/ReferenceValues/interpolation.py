@@ -21,6 +21,13 @@ def curves(name, x, y, rng):
     spline = interpolate.CubicSpline(x, y)
     natural = interpolate.CubicSpline(x, y, bc_type="natural")
     pchip = interpolate.PchipInterpolator(x, y)
+    akima = interpolate.Akima1DInterpolator(x, y, extrapolate=True)
+    # Slopes that no fit would choose.
+    slopes = np.sin(np.arange(len(x)) + 1.0) / widths.mean()
+    ends = interpolate.CubicSpline(x, y, bc_type=((1, slopes[0]), (1, slopes[-1])))
+    hermite = interpolate.CubicHermiteSpline(x, y, slopes)
+    # A constant has no single points to find.
+    levels = [y.min() + f * np.ptp(y) for f in (0.07, 0.37, 0.71, 0.96) if np.ptp(y) > 0]
 
     def tangent(curve):
         # SciPy has no straight continuation. Build it from the value and slope at the nearest end.
@@ -36,11 +43,31 @@ def curves(name, x, y, rng):
     return dict(name=name, x=x, y=y, points=points, linear=linear(points),
                 clamped=np.interp(points, x, y),
                 spline=spline(points), natural=natural(points), pchip=pchip(points),
+                slopes=slopes, akima=akima(points), ends=ends(points), hermite=hermite(points),
+                levels=levels,
+                solutions=dict(spline=solve(spline, levels), pchip=solve(pchip, levels), akima=solve(akima, levels),
+                               hermite=solve(hermite, levels)),
                 tangents=dict(spline=tangent(spline), natural=tangent(natural), pchip=tangent(pchip)),
                 derivatives=dict(linear=[linear(points, 1)], spline=[spline(points, n) for n in (1, 2, 3)],
                                  natural=[natural(points, 1)], pchip=[pchip(points, n) for n in (1, 2, 3)]),
                 limits=limits, integrals=dict(linear=integral(linear), spline=integral(spline),
                                               natural=integral(natural), pchip=integral(pchip)))
+
+
+def solve(curve, levels):
+    return [np.sort(curve.solve(level, extrapolate=False)) for level in levels]
+
+
+def periodic(name, x, y, rng):
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    period = x[-1] - x[0]
+    points = np.r_[x[1:-1], x[0] + period * rng.uniform(-3, 4, 40)]
+    limits = rng.choice(points, (12, 2))
+    curve = interpolate.CubicSpline(x, y, bc_type="periodic")
+    return dict(name=name, x=x, y=y, points=points, values=curve(points),
+                derivatives=[curve(points, n) for n in (1, 2, 3)],
+                limits=limits, integrals=[curve.integrate(a, b) for a, b in limits])
 
 
 def averages(name, values):
@@ -75,8 +102,18 @@ def main():
         ("alternating", np.arange(16), (-1.) ** np.arange(16)),
         ("plateau-at-ends", [-4, -1, 0, 6, 7, 12], [1, 1, 3, 2, -4, -4]),
     ]
+    hours = np.array([0, 5, 7.5, 9, 13, 18, 22, 24])
+    periodic_rng = np.random.Generator(np.random.PCG64DXSM(947))
+    phases = np.r_[0, np.sort(periodic_rng.uniform(0.1, 6.2, 15)), 2 * np.pi]
+    repeating = [
+        ("three", [0, 1, 2], [0, 1, 0]),
+        ("four", [-1, 0, 3, 3.5], [2, -1, 4, 2]),
+        ("hours", hours, [11, 8, 9, 13, 19, 17, 12, 11]),
+        ("phases", phases, np.r_[np.sin(phases[:-1]) + np.cos(3 * phases[:-1]), 1]),
+    ]
     data = dict(numpy=version("numpy"), scipy=version("scipy"),
                 curves=[curves(*sample, rng) for sample in samples],
+                periodic=[periodic(*sample, periodic_rng) for sample in repeating],
                 averages=[averages("singleton", [3]), averages("even", np.arange(8)),
                           averages("signal", rng.standard_normal(101)),
                           averages("impulse", np.r_[1., np.zeros(31)]),

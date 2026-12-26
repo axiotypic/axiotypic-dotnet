@@ -10,6 +10,7 @@ public sealed class InterpolationReferenceTests
     private static readonly JsonElement s_reference = ReferenceFile.Load("interpolation.json");
 
     public static TheoryData<string> Curves => ReferenceFile.Names(s_reference.GetProperty("curves"));
+    public static TheoryData<string> Periodic => ReferenceFile.Names(s_reference.GetProperty("periodic"));
     public static TheoryData<string> Averages => ReferenceFile.Names(s_reference.GetProperty("averages"));
 
     [Theory]
@@ -26,6 +27,10 @@ public sealed class InterpolationReferenceTests
         Check(Interpolation.CubicSpline(x, y), "spline", Extrapolation.Extend);
         Check(Interpolation.CubicSpline(x, y, SplineBoundaryCondition.Natural), "natural", Extrapolation.Extend);
         Check(Interpolation.Pchip(x, y), "pchip", Extrapolation.Extend);
+        Check(Interpolation.Akima(x, y), "akima", Extrapolation.Extend);
+        var slopes = ReferenceFile.Doubles(reference.GetProperty("slopes"));
+        Check(Interpolation.CubicSpline(x, y, slopes[0], slopes[^1]), "ends", Extrapolation.Extend);
+        Check(Interpolation.CubicHermite(x, y, slopes), "hermite", Extrapolation.Extend);
 
         void Check(Interpolation curve, string key, Extrapolation extrapolation)
         {
@@ -82,6 +87,55 @@ public sealed class InterpolationReferenceTests
                 AssertClose(tangent, curve.Evaluate(points, Extrapolation.Tangent));
             }
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Curves))]
+    public void Solve_MatchesSciPy(string name)
+    {
+        var reference = ReferenceFile.Find(s_reference.GetProperty("curves"), name);
+        var x = ReferenceFile.Doubles(reference.GetProperty("x"));
+        var y = ReferenceFile.Doubles(reference.GetProperty("y"));
+        var levels = ReferenceFile.Doubles(reference.GetProperty("levels"));
+        Check(Interpolation.CubicSpline(x, y), "spline");
+        Check(Interpolation.Pchip(x, y), "pchip");
+        Check(Interpolation.Akima(x, y), "akima");
+        Check(Interpolation.CubicHermite(x, y, ReferenceFile.Doubles(reference.GetProperty("slopes"))), "hermite");
+
+        void Check(Interpolation curve, string key)
+        {
+            var solutions = reference.GetProperty("solutions").GetProperty(key);
+            Assert.Equal(levels.Length, solutions.GetArrayLength());
+            for (var i = 0; i < levels.Length; i++)
+            {
+                var found = curve.Solve(levels[i]);
+                Assert.All(found, point => Assert.Equal(point.Start, point.End));
+                AssertClose(solutions[i], [.. found.Select(point => point.Start)]);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Periodic))]
+    public void PeriodicSpline_MatchesSciPy(string name)
+    {
+        var reference = ReferenceFile.Find(s_reference.GetProperty("periodic"), name);
+        var points = ReferenceFile.Doubles(reference.GetProperty("points"));
+        var curve = Interpolation.CubicSpline(ReferenceFile.Doubles(reference.GetProperty("x")),
+            ReferenceFile.Doubles(reference.GetProperty("y")), SplineBoundaryCondition.Periodic);
+        AssertClose(reference.GetProperty("values"), curve.Evaluate(points, Extrapolation.Periodic));
+        var order = 0;
+        foreach (var derivative in reference.GetProperty("derivatives").EnumerateArray())
+        {
+            order++;
+            AssertClose(derivative, curve.Derivative(points, order, Extrapolation.Periodic),
+                1e-12 * ReferenceFile.Doubles(derivative).Max(Math.Abs));
+        }
+
+        var integrals = reference.GetProperty("integrals");
+        AssertClose(integrals, [.. reference.GetProperty("limits").EnumerateArray().Select(ReferenceFile.Doubles)
+            .Select(limits => curve.Integral(limits[0], limits[1], Extrapolation.Periodic))],
+            1e-12 * ReferenceFile.Doubles(integrals).Max(Math.Abs));
     }
 
     [Theory]
