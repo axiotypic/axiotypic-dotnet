@@ -114,6 +114,8 @@ let ``Exact curve steps copy the data and pass through the kernel settings`` () 
     let point = [| -0.25; 0.5 |]
     Assert.Equal<float * float array>(evaluate direct point, evaluate model point)
     let draws = model.SamplePrior(5, 3UL)
+    let reference = direct.SamplePrior(5, 3UL)
+    Assert.Equal<float>(reference["site.f"].Draws(1), draws["site.f"].Draws(1))
     let means = model.PredictExpected(draws)
     Assert.Equal<float>(draws["site.f"].Draws(1), means["site.next"].Draws(1))
     Assert.All(means["site.y"].Draws(), (fun x -> Assert.Equal(1., x)))

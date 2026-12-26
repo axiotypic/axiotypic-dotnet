@@ -30,6 +30,8 @@ let summary = fit["p"].Summary()
 let expected = model.PredictExpected(fit).["water"].Draws()
 let after = model.Simulate(fit, 4UL).["water"].Draws()
 printfn "Divergences %d, R-hat %f, mean p %f" fit.Divergences summary.RankNormalizedRHat summary.Mean
+printfn "Mean hits before observing the data %.2f" (Array.average before)
+printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average expected) (Array.average after)
 ```
 
 `SamplePrior` ignores the observed count. In `before`, all ten counts are equally likely. The fit uses the observation.
