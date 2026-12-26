@@ -670,21 +670,319 @@ public sealed class LostDigitsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void APairsBootstrapChecksEachContrast(bool intercept)
+    public void APairsBootstrapKeepsTheDigitsOfEachContrast(bool intercept)
     {
         // The replicates use the rounded coefficients, so the terms of a mean at a time cancel even with an intercept.
         double[] row = intercept ? [1, 0, 0, Middle] : [-1, 1, 0, 0];
-        IsRefused(() => Interval(1e6, Origin, row));
-        IsRefused(() => Interval(1e14, Origin, row));
-        var expected = Interval(1, 0, intercept ? [1, 0, 0, 20] : row);
-        var interval = Interval(1, Origin, row);
-        Assert.Equal(expected.Lower, interval.Lower, 0.01 * expected.StandardError);
-        Assert.Equal(expected.Upper, interval.Upper, 0.01 * expected.StandardError);
-
-        BootstrapResult Interval(double slope, double origin, double[] weights)
+        double[] near = intercept ? [1, 0, 0, 20] : row;
+        foreach (var slope in new[] { 1, 1e6, 1e12, 1e14 })
         {
-            var fit = Fit(Groups(origin, intercept), Steep(slope));
-            return Bootstrap(fit, Contrast.Linear(fit.Schema, weights))[0];
+            var y = Steep(slope);
+            var expected = Interval(Groups(0, intercept), WithoutSlope(y, slope), near);
+            HasInterval(expected, Interval(Groups(Origin, intercept), y, row), intercept ? 20 * slope : 0);
+        }
+
+        static BootstrapResult Interval(DesignMatrix design, double[] y, double[] weights) =>
+            Bootstrap(Fit(design, y), Contrast.Linear(design.Schema, weights))[0];
+    }
+
+    // Without the more accurate refits, the first two gave a standard error that was 1.6% or 2.5% too large on some processors.
+    [Theory]
+    [InlineData(1085510764353, 1750074817)]
+    [InlineData(932119453672, 1750603615)]
+    [InlineData(1e6, Origin)]
+    [InlineData(1e6, 1000 * Origin)]
+    [InlineData(1e12, Origin)]
+    [InlineData(1e13, Origin)]
+    [InlineData(1e14, Origin)]
+    public void APairsBootstrapOfASteepSlopeIsRight(double slope, double origin)
+    {
+        var y = Steep(slope);
+        var steep = Fit(Groups(origin), y);
+        var flat = Fit(Groups(0), WithoutSlope(y, slope));
+        foreach (var method in Enum.GetValues<BootstrapIntervalMethod>())
+        {
+            var actual = Resample(steep, method);
+            HasInterval(Resample(flat, method).Intervals[3], actual.Intervals[3], slope);
+
+            // The replicates are those of the interval. Their own rounding can hide the noise if the slope is steeper.
+            if (slope <= 1e12)
+            {
+                var estimates = actual.Replicates.Select(replicate => replicate.Estimates[3] - slope).ToArray();
+                Assert.Equal(1, SpanPrimitives.StandardDeviation(estimates) / actual.Intervals[3].StandardError, 0.001);
+            }
+        }
+
+        static PairsBootstrap Resample(GaussianFit fit, BootstrapIntervalMethod method) =>
+            PairsBootstrap.ConfidenceIntervals(fit, 99, 8, method: method, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public void AnEstimateIsWithinItsErrorLimit()
+    {
+        // The slope is a whole number, so the fit to the noise alone gives the difference from it.
+        var needed = 0;
+        for (var slope = 1.0; slope < 1e15; slope *= 10)
+        {
+            var y = Steep(slope);
+            var errors = new double[1];
+            var fit = Fit(Groups(Origin), y);
+            var flat = Fit(Groups(0), WithoutSlope(y, slope));
+            var row = Contrast.Linear(fit.Schema, [0, 0, 0, 1]);
+            var expected = flat.Coefficients[3];
+            var difference = fit.EstimateDifferences(row, [slope], errors)[0];
+            var rounding = 1e-15 * Math.Abs(expected);
+            Assert.Equal(expected, difference, errors[0] + rounding);
+            Assert.InRange(errors[0], 0, 0.01 * flat.GetCoefficientTest(3).StandardError);
+            needed += Math.Abs(fit.Coefficients[3] - slope - expected) > errors[0] + rounding ? 1 : 0;
+        }
+
+        // The rounded coefficient is not always that near.
+        Assert.True(needed > 0);
+    }
+
+    [Fact]
+    public void APairsBootstrapCountsTheReplicatesOnEachSide()
+    {
+        // The last row has nearly all of the influence. The replicates that have it are very close to each other, and rounding
+        // took some of them to the other side of the estimate. The lower limit was then 0.15 standard errors too high.
+        const double Far = 1e7;
+        const double Slope = 1e7;
+        var y = Steep(Slope);
+        y[^1] += Slope * Far + 1e10;
+        var flat = WithoutSlope(y, Slope);
+        flat[^1] -= Slope * Far;
+        HasInterval(Interval(0, flat), Interval(Origin, y), 20 * Slope);
+
+        static BootstrapResult Interval(double origin, double[] response)
+        {
+            var fit = Fit(Groups(origin, last: Far), response);
+            return PairsBootstrap.ConfidenceIntervals(fit, 99, 8, Contrast.Linear(fit.Schema, [1, 0, 0, origin + 20]),
+                method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated,
+                cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
+        }
+    }
+
+    [Fact]
+    public void APairsBootstrapCountsEachSideDespiteALargeResponse()
+    {
+        // The response of the last row is about 1e16. Its rounding is far larger than the distances between the replicates that
+        // have the row, but nearly the same in all of them. The other responses are whole numbers, which have no rounding.
+        // So the sides of these replicates count. Rounding the coefficients moved a limit by 0.1 standard errors.
+        const double Slope = 1e6;
+        double[] x = [.. Enumerable.Range(0, 23), 1e10 + 7];
+        var noise = x.Select((_, i) => (double)((7 * i * i + i / 3) % 5 + i % 2)).ToArray();
+        HasInterval(Interval(0, noise), Interval(1e6, [.. noise.Select((value, i) => value + Slope * x[i])]), 20 * Slope);
+
+        BootstrapResult Interval(double origin, double[] response)
+        {
+            var fit = Fit(TwoColumns([.. x.Select(value => value + origin)]), response);
+            return PairsBootstrap.ConfidenceIntervals(fit, 99, 7, Contrast.Linear(fit.Schema, [1, origin + 20]),
+                method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated,
+                cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
+        }
+    }
+
+    [Fact]
+    public void APairsBootstrapRefusesALimitThatDependsOnATie()
+    {
+        // With so few rows, some samples have each row once. Their estimate is equal to that of the data, and BCa counts it as
+        // half below. Rounding separates the two, and the other methods do not count.
+        const int Rows = 6;
+        const double Slope = 1e6;
+        var y = Steep(Slope).AsSpan(0, Rows).ToArray();
+        var flat = WithoutSlope(y, Slope);
+        HasInterval(Interval(0, flat, BootstrapIntervalMethod.Percentile), Interval(Origin, y, BootstrapIntervalMethod.Percentile),
+            3 * Slope);
+        Assert.True(double.IsFinite(Interval(0, flat, BootstrapIntervalMethod.BiasCorrectedAndAccelerated).Lower));
+        IsRefused(() => Interval(Origin, y, BootstrapIntervalMethod.BiasCorrectedAndAccelerated));
+
+        static BootstrapResult Interval(double origin, double[] response, BootstrapIntervalMethod method)
+        {
+            var fit = Fit(Line(origin, Rows), response);
+            return PairsBootstrap.ConfidenceIntervals(fit, 99, 8, Contrast.Linear(fit.Schema, [1, origin + 3]), method: method,
+                cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
+        }
+    }
+
+    [Fact]
+    public void APairsBootstrapKeepsPredictorsThatNearlyRepeatEachOther()
+    {
+        // Replacing one predictor with its difference from the other changes no fitted value, and the slope over the difference is
+        // the same. The solver leaves a larger error without that.
+        var y = Steep(1);
+        foreach (var gap in new[] { 1e-6, 1e-11, 1e-12 })
+        {
+            var second = Enumerable.Range(0, Count).Select(i => i + gap * (i * 0.5698402909980532 % 1)).ToArray();
+            var difference = second.Select((value, i) => value - i).ToArray();
+            var expected = Bootstrap(Fit(Groups(0, extra: difference), y), null)[4];
+            HasInterval(expected, Bootstrap(Fit(Groups(0, extra: second), y), null)[4], 0);
+        }
+    }
+
+    [Fact]
+    public void APairsBootstrapAcceptsAResponseWithoutNoise()
+    {
+        // The rounding of the responses is the only noise. Some samples have the same estimate, but which side of it they are on
+        // could only move a limit by less than the step between doubles.
+        double[] x = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+        foreach (var divisor in new[] { 3.0, 7, 9, 10, 11, 13 })
+        {
+            var fit = Fit(TwoColumns(x), [.. x.Select(value => value / divisor)]);
+            foreach (var method in Enum.GetValues<BootstrapIntervalMethod>())
+            {
+                var bootstrap = PairsBootstrap.ConfidenceIntervals(fit, 199, 3, method: method,
+                    cancellationToken: TestContext.Current.CancellationToken);
+                var interval = bootstrap.Intervals[1];
+                Assert.InRange(interval.StandardError, 0, 1e-15);
+
+                // BCa has no limits if every fit without one of the rows has the same estimate.
+                if (double.IsNaN(interval.Lower))
+                {
+                    Assert.Single(bootstrap.Jackknife.Select(refit => refit.Estimates![1]).Distinct());
+                    continue;
+                }
+
+                Assert.Equal(1 / divisor, interval.Lower, 1e-15);
+                Assert.Equal(1 / divisor, interval.Upper, 1e-15);
+            }
+        }
+    }
+
+    [Fact]
+    public void APairsBootstrapKeepsTheTiesOfAMean()
+    {
+        // Half of the responses are 1, so many samples have exactly the same mean, and BCa counts each of them as half.
+        var token = TestContext.Current.CancellationToken;
+        var binary = Fit(Mean(16), [.. Enumerable.Range(0, 16).Select(i => i / 8.0 < 1 ? 0.0 : 1)]);
+        var interval = PairsBootstrap.ConfidenceIntervals(binary, 999, 8,
+            method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, cancellationToken: token).Intervals[0];
+        Assert.Equal(0.25, interval.Lower);
+        Assert.Equal(0.75, interval.Upper);
+
+        // Rounded tenths can have different sums although the decimals have the same one. That must not count, so the interval
+        // comes from the replicates as they are.
+        double[] tenths = [0.1, 0.2, 0.5, 0.3, 0.3, 0.7, 0.6, 0.4, 0.1, 0.6, 0.2];
+        foreach (var fit in new[] { Fit(Mean(11), tenths), Fit(TwoColumns([.. Enumerable.Range(0, 11).Select(i => i % 4.0)]), tenths) })
+        {
+            var bootstrap = PairsBootstrap.ConfidenceIntervals(fit, 199, 8,
+                method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, cancellationToken: token);
+            for (var j = 0; j < fit.Rank; j++)
+            {
+                var expected = Statistics.Bootstrap.ConfidenceIntervalFromReplicates(fit.Coefficients[j],
+                    [.. bootstrap.Replicates.Select(refit => refit.Estimates![j])],
+                    method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated,
+                    jackknife: [.. bootstrap.Jackknife.Select(refit => refit.Estimates![j])]);
+                Assert.Equal(expected, bootstrap.Intervals[j]);
+            }
+        }
+    }
+
+    [Fact]
+    public void AConstantOffsetKeepsTheSpreadOfAPairsBootstrap()
+    {
+        // The offset takes all the digits of the coefficients that show the spread, but not those of their differences.
+        var y = Enumerable.Range(0, 40).Select(i => (double)(i % 5)).ToArray();
+        var offset = Enumerable.Repeat(-1e16, 40).ToArray();
+        foreach (var design in new[] { Mean(40), TwoColumns([.. Enumerable.Range(0, 40).Select(i => i % 7.0)]) })
+        {
+            foreach (var method in Enum.GetValues<BootstrapIntervalMethod>())
+            {
+                BootstrapResult Estimate(double[]? offsets) => PairsBootstrap.ConfidenceIntervals(Fit(design, y, offsets), 99, 8,
+                    method: method, cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
+                var expected = Estimate(null);
+                Assert.InRange(expected.StandardError, 0.1, 1);
+                HasInterval(expected, Estimate(offset), 1e16);
+            }
+        }
+    }
+
+    [Fact]
+    public void APairsBootstrapOfAMeanNeedsNoResidualDeviation()
+    {
+        // Without a second row there is no residual deviation. BCa leaves out one of two rows.
+        Assert.Equal([1, 0, 1, 1], Limits(Bootstrap(Fit(Mean(1), [1]), null)[0]));
+        var fit = Fit(Mean(2), [1, Math.BitIncrement(1.0)]);
+        var bootstrap = PairsBootstrap.ConfidenceIntervals(fit, 99, 8, method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal([1, Math.BitIncrement(1.0)], bootstrap.Jackknife.Select(refit => refit.Estimates![0]).Order());
+        Assert.Equal(1, bootstrap.Intervals[0].Lower);
+        Assert.Equal(Math.BitIncrement(1.0), bootstrap.Intervals[0].Upper);
+
+        static double[] Limits(BootstrapResult result) => [result.Estimate, result.StandardError, result.Lower, result.Upper];
+    }
+
+    [Fact]
+    public void APairsBootstrapRefusesASaturatedRefitThatRoundingChanges()
+    {
+        // Without one of its three rows, a line passes through the other two. So it has no residuals that show its rounding,
+        // which moved a limit by one standard error here.
+        double[] noise = [0.75, 0.64, 0.68];
+        var near = Fit(Line(0, 3), noise);
+        var far = Fit(Line(1e7, 3), [.. noise.Select((value, i) => value + 1e8 * i)]);
+        BootstrapResult Estimate(GaussianFit fit, double origin) => PairsBootstrap.ConfidenceIntervals(fit, 3, 1598,
+            Contrast.Linear(fit.Schema, [1, origin + 1]), method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated,
+            cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
+        Assert.True(double.IsFinite(Estimate(near, 0).Lower));
+        IsRefused(() => Estimate(far, 1e7));
+    }
+
+    [Fact]
+    public void APairsBootstrapAcceptsAContrastNearTheLargestDouble()
+    {
+        // The weight of the scaled column is above the largest double, but the standard error is not.
+        var y = Enumerable.Range(0, 100).Select(i => i % 2 == 0 ? 3.0 : -3).ToArray();
+        var fit = Fit(new DesignMatrixBuilder().Continuous("one", [.. y.Select(_ => 1.0)]).Build(), y);
+        var expected = Bootstrap(fit, null)[0];
+        var actual = Bootstrap(fit, Contrast.Linear(fit.Schema, [1e308]))[0];
+        Assert.Equal(expected.StandardError, actual.StandardError / 1e308, 1e-12);
+        Assert.Equal(expected.Lower, actual.Lower / 1e308, 1e-12);
+        Assert.Equal(expected.Upper, actual.Upper / 1e308, 1e-12);
+
+        // The limit for the rounding of the estimate has the same scale.
+        var errors = new double[1];
+        fit.EstimateDifferences(null, [0], errors);
+        var limit = errors[0];
+        Assert.InRange(limit, 1e-40, 1e-10);
+        foreach (var weight in new[] { 1e308, 1e-200 })
+        {
+            fit.EstimateDifferences(Contrast.Linear(fit.Schema, [weight]), [0], errors);
+            Assert.Equal(1, errors[0] / weight / limit, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void APairsBootstrapAcceptsAGroupWithoutSpread()
+    {
+        // Only the other groups vary, so nothing but rounding can separate the estimates of the constant group.
+        var groups = Enumerable.Range(0, 14).Select(i => i % 3).ToArray();
+        var indicators = new DesignMatrixBuilder().Categorical<int>("group", groups, [0, 1, 2], Coding.Indicators()).Build();
+        var constant = Fit(indicators, [.. groups.Select((group, i) => group == 2 ? 1.0 : i % 2)]);
+        var treatment = new DesignMatrixBuilder().Intercept().Categorical<int>("group", groups, [0, 1, 2]).Build();
+        var shifted = Fit(treatment, [.. groups.Select((group, i) => group == 0 ? 0 : i / 13.0)], [.. groups.Select(_ => -1e6)]);
+        foreach (var (fit, row, value) in new[] { (constant, 2, 1.0), (shifted, 0, 1e6) })
+        {
+            var interval = PairsBootstrap.ConfidenceIntervals(fit, 199, 3,
+                cancellationToken: TestContext.Current.CancellationToken).Intervals[row];
+            Assert.InRange(interval.StandardError, 0, 1e-15 * value);
+            Assert.Equal(value, interval.Lower, 1e-15 * value);
+            Assert.Equal(value, interval.Upper, 1e-15 * value);
+        }
+    }
+
+    [Fact]
+    public void APairsBootstrapOfCountsDoesNotTakeRoundingForNoSpread()
+    {
+        // The two terms of the estimate are about 4e8 and cancel. Two refits then often give the same number, although their
+        // estimates differ by about 1e-10.
+        var t = Enumerable.Range(0, 40).Select(i => 1e9 + i % 2).ToArray();
+        var counts = t.Select((_, i) => 1_000_000_000 + i % 2 * 500_000_000 + i % 3).ToArray();
+        var fit = GeneralizedLinearModel.FitPoisson(new RegressionSpec(
+            new DesignMatrixBuilder().Intercept().Continuous("t", t).Build(), Response.Poisson(counts), Link.Log)).GetFitOrThrow();
+        for (var seed = 1ul; seed < 20; seed++)
+        {
+            IsRefused(() => PairsBootstrap.ConfidenceIntervals(fit, 2, seed, Contrast.Linear(fit.Schema, [1, 1e9]),
+                cancellationToken: TestContext.Current.CancellationToken));
         }
     }
 
@@ -692,19 +990,8 @@ public sealed class LostDigitsTests
     public void APairsBootstrapOfOneCoefficientAllowsForTheSolver()
     {
         // One coefficient has no terms that cancel, so rounding it does not matter here. But without an intercept the
-        // columns nearly repeat each other, and the solver leaves a larger error. From a slope of about 1e13, it changes
-        // the standard error by several percent.
-        foreach (var slope in new[] { 1e13, 3e13, 1e14 })
-        {
-            var refused = Fit(Groups(Origin), Steep(slope));
-            IsRefused(() => Bootstrap(refused, null));
-            IsRefused(() => Bootstrap(refused, Contrast.Linear(refused.Schema, [0, 0, 0, 1])));
-        }
-
-        // The columns are closer to each other if the time is further from zero.
-        IsRefused(() => Bootstrap(Fit(Groups(1000 * Origin), Steep(1e9)), null));
-
-        // Without a trend and an origin, the resampled rows have the same standard errors.
+        // columns nearly repeat each other, and the solver leaves a larger error. Without a trend and an origin, the resampled
+        // rows have the same standard errors.
         var near = Fit(Groups(0), Steep(0));
         var mean = Bootstrap(near, Contrast.Linear(near.Schema, [1, 0, 0, -Origin]))[0].StandardError;
         var trend = Bootstrap(near, null)[3].StandardError;
@@ -715,19 +1002,21 @@ public sealed class LostDigitsTests
             Assert.Equal(1, intervals[3].StandardError / trend, 0.001);
         }
 
-        // At a slope of 1e12, the error is near the limit, and the processor decides on which side. An interval must be right.
-        var steep = Fit(Groups(Origin), Steep(1e12));
-        if (Record.Exception(() => Bootstrap(steep, null)) is null)
-        {
-            Assert.Equal(1, Bootstrap(steep, null)[3].StandardError / trend, 0.02);
-        }
-        else
-        {
-            IsRefused(() => Bootstrap(steep, null));
-        }
-
         // The solver subtracts an origin if there is an intercept.
         Assert.Equal(1, Bootstrap(Fit(Groups(Origin, intercept: true), Steep(1e12)), null)[3].StandardError / trend, 0.01);
+    }
+
+    [Fact]
+    public void APairsBootstrapRefusesRefitsThatNoCorrectionHelps()
+    {
+        // A sample of the same two rows fits exactly, so the solver cannot tell the noise from rounding. With this slope, the
+        // error that it leaves could be larger than 0.01 standard errors.
+        var y = Steep(1e10).AsSpan(0, 6).ToArray();
+        IsRefused(() => Bootstrap(Fit(Line(100 * Origin, 6), y), null));
+        Assert.True(Bootstrap(Fit(Line(0, 6), y), null)[1].StandardError > 0);
+
+        // The groups have means of about 1e21. Rounding changes some of the refits so much that they have no correction.
+        IsRefused(() => Bootstrap(Fit(Groups(1000 * Origin), Steep(1e9)), null));
     }
 
     [Fact]
@@ -770,11 +1059,12 @@ public sealed class LostDigitsTests
     public void APairsBootstrapChecksTheRefits(BootstrapIntervalMethod method)
     {
         // The slope of all the rows is almost zero. Without the first row it is one, and the terms of the contrast are then
-        // 1e15 and -1e15. The lower limit was -1 instead of -0.94.
+        // 1e15 and -1e15. The lower limit of the rounded replicates is -1 instead of -0.94.
         const double Far = 1e15;
         double[] y = [0, .. Enumerable.Range(0, 40).Select(i => i % 2 == 0 ? 1.06 : -0.94)];
-        IsRefused(() => Interval(0));
-        Assert.True(Interval(Far).StandardError > 0.4);
+        var expected = Interval(Far);
+        Assert.True(expected.StandardError > 0.4);
+        HasInterval(expected, Interval(0), 0);
 
         BootstrapResult Interval(double origin)
         {
@@ -791,8 +1081,10 @@ public sealed class LostDigitsTests
         // The terms are only 59 times the estimate. But that is 1e13, so its last digits are not far below the noise.
         var steps = Enumerable.Range(-20, 41).ToArray();
         double[] y = [.. steps.Select(i => 1e13 + 3e5 * i + i % 3)];
-        IsRefused(() => Interval(1e9));
-        Assert.Equal(0.1395, Interval(0).StandardError, 1e-4);
+        var expected = Interval(0);
+        Assert.Equal(0.1395, expected.StandardError, 1e-4);
+        HasInterval(expected with { Estimate = expected.Estimate - 1e13, Lower = expected.Lower - 1e13, Upper = expected.Upper - 1e13 },
+            Interval(1e9), 1e13);
 
         BootstrapResult Interval(double origin)
         {
@@ -823,11 +1115,18 @@ public sealed class LostDigitsTests
         // The rounding of the last response is far larger than the noise. It says nothing about the other rows, whose
         // group means have terms that cancel.
         const double Far = 1e7;
-        var y = Steep(1e11);
-        y[^1] += 1e11 * Far;
-        double[] row = [1, 0, 0, Middle];
-        var fit = Fit(Groups(Origin, intercept: true, last: Far), y);
-        IsRefused(() => Bootstrap(fit, Contrast.Linear(fit.Schema, row)));
+        const double Slope = 1e11;
+        var y = Steep(Slope);
+        y[^1] += Slope * Far;
+        var flat = WithoutSlope(y, Slope);
+        flat[^1] -= Slope * Far;
+        HasInterval(Interval(0, flat), Interval(Origin, y), 20 * Slope);
+
+        static BootstrapResult Interval(double origin, double[] response)
+        {
+            var fit = Fit(Groups(origin, intercept: true, last: Far), response);
+            return Bootstrap(fit, Contrast.Linear(fit.Schema, [1, 0, 0, origin + 20]))[0];
+        }
     }
 
     [Fact]
@@ -961,6 +1260,21 @@ public sealed class LostDigitsTests
             cancellationToken: TestContext.Current.CancellationToken);
     }
 
+    // Subtracting a trend whose slope is a whole number leaves the noise and the rounding that the response has.
+    private static double[] WithoutSlope(double[] y, double slope) => [.. y.Select((value, i) => value - slope * i)];
+
+    // The interval is that of a response without a trend, moved by what the trend adds. A limit is a double, which can be less
+    // exact than 0.01 standard errors.
+    private static void HasInterval(BootstrapResult expected, BootstrapResult actual, double trend)
+    {
+        var error = 0.01 * expected.StandardError;
+        var spacing = Math.BitIncrement(Math.Abs(trend)) - Math.Abs(trend);
+        Assert.Equal(expected.StandardError, actual.StandardError, error);
+        Assert.Equal(expected.Estimate, actual.Estimate - trend, error + spacing);
+        Assert.Equal(expected.Lower, actual.Lower - trend, error + spacing);
+        Assert.Equal(expected.Upper, actual.Upper - trend, error + spacing);
+    }
+
     private static void IsRefused(Func<object?> test)
     {
         var error = Assert.Throws<InvalidOperationException>(test);
@@ -1001,6 +1315,8 @@ public sealed class LostDigitsTests
     private static DesignMatrix Line(double origin, int count) => new DesignMatrixBuilder()
         .Continuous("constant", [.. Enumerable.Repeat(1.0, count)])
         .Continuous("t", [.. Enumerable.Range(0, count).Select(i => origin + i)]).Build();
+
+    private static DesignMatrix Mean(int count) => new DesignMatrixBuilder(count).Intercept().Build();
 
     private static DesignMatrix TwoColumns(double[] x) => new DesignMatrixBuilder()
         .Continuous<double>("one", [.. x.Select(_ => 1.0)]).Continuous<double>("x", x).Build();
