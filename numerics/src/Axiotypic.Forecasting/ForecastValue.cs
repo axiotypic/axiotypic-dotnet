@@ -71,6 +71,19 @@ public abstract class ForecastValue
         return GetIntervalCore(level);
     }
 
+    /// <summary>Tries to get a range that should hold the outcome with a given probability.</summary>
+    /// <param name="level">The probability, greater than 0 and less than 1.</param>
+    /// <param name="interval">The ends returned by <see cref="GetInterval"/>. Both are NaN if there is no range.</param>
+    /// <returns><see langword="true"/> if the forecast has a range, even if its ends are equal or an end is infinite.
+    /// A forecast that gives only a point returns <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not between 0 and 1.</exception>
+    public bool TryGetInterval(double level, out (double Lower, double Upper) interval)
+    {
+        interval = GetInterval(level);
+
+        return !double.IsNaN(interval.Lower) && !double.IsNaN(interval.Upper);
+    }
+
     /// <summary>Gets the range for a level between 0 and 1, or NaN for both ends if there is none.</summary>
     protected abstract (double Lower, double Upper) GetIntervalCore(double level);
 

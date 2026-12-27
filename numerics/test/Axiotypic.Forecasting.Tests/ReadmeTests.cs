@@ -25,19 +25,23 @@ public sealed class ReadmeTests
         var method = Forecasters.LastSeason(season: 12);
         var forecast = method.Fit(s_income).Forecast(horizon: 12);
         var january = forecast.Periods[0].Point;
-        var total = forecast.Total();
-        var (low, high) = total.GetInterval(level: 0.90);
+        var total = forecast.Total;
+        var hasRange = total.TryGetInterval(0.90, out var interval);
 
         Assert.Equal(363.0, january);
         Assert.Equal(5029.0, total.Point);
-        Assert.Equal((4939.0, 5119.0), (Math.Round(low), Math.Round(high)));
+        Assert.True(hasRange);
+        Assert.Equal(total.GetInterval(0.90), interval);
+        Assert.Equal((4939.0, 5119.0), (Math.Round(interval.Lower), Math.Round(interval.Upper)));
     }
 
     [Fact]
     public void TheReportMatches()
     {
         var report = Backtest.Run(new StraightLine(), s_income, horizon: 12, origins: 24, season: 12);
+        var totalError = report.LastSeason.Total.MeanAbsoluteError;
 
+        Assert.Equal(116.7, Math.Round(totalError, 1));
         const string start = """
             Test on past data: 24 starting points, 12 periods ahead, season of 12.
 
