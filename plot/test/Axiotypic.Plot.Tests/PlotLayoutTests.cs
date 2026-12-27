@@ -806,6 +806,26 @@ public class PlotLayoutTests
     }
 
     [Fact]
+    public void SortedAndUnsortedPositionsReportTheSameLossEvenWhenTransparent()
+    {
+        var axis = Axis.Linear(_ten);
+        double[][] orders = [[0, double.Epsilon, 10], [10, double.Epsilon, 0], [0, 10, double.Epsilon]];
+        foreach (var order in orders)
+        {
+            var points = Mark.Points(Column.Copy(order), Column.Copy([1, 2, 3]));
+            foreach (var scale in new[] { axis, axis.Reverse() })
+            {
+                var panel = Panel.Create(points.WithOpacity(0)).WithX(scale);
+                var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), _page, _text, out var faults);
+                Assert.NotNull(layout);
+                var warning = Assert.Single(faults);
+                Assert.Equal((PlotDiagnosticCode.PrecisionLoss, "x"), (warning.Code, warning.Channel));
+                Assert.Empty(SvgFile.Read(layout.Picture).Points);
+            }
+        }
+    }
+
+    [Fact]
     public void ARowThatDiffersFromTheOneBeforeIsKeptEvenWhenTheyShareAPoint()
     {
         // The three small values have one position. Equal rows add nothing.

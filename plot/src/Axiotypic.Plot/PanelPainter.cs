@@ -81,6 +81,11 @@ internal static class PanelPainter
         foreach (var layer in panel.Layers)
         {
             var color = Color(layer, theme);
+            if (color.A == 0)
+            {
+                continue;
+            }
+
             if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
             {
                 var vertical = layer.Kind == MarkKind.RuleX;
@@ -131,6 +136,11 @@ internal static class PanelPainter
     {
         var first = entry.Layer;
         var color = Color(first, theme);
+        if (color.A == 0)
+        {
+            return;
+        }
+
         var (left, width, y) = (row.X, row.Width, row.Y + (row.Height / 2));
         if (entry.Fills)
         {

@@ -519,7 +519,11 @@ internal sealed class FigureLayout
                 }
 
                 var points = buffer.AsSpan(0, count);
-                points.Sort(static (a, b) => a.Position.CompareTo(b.Position));
+                if (!IsOrdered(points))
+                {
+                    points.Sort(static (a, b) => a.Position.CompareTo(b.Position));
+                }
+
                 for (var i = 1; i < count; i++)
                 {
                     var previous = points[i - 1];
@@ -538,6 +542,23 @@ internal sealed class FigureLayout
                 ArrayPool<Projection>.Shared.Return(buffer, clearArray: true);
             }
         }
+    }
+
+    // Sorted observations already put equal positions together, even on a reversed axis.
+    private static bool IsOrdered(ReadOnlySpan<Projection> points)
+    {
+        var descending = points.Length > 1 && points[0].Position > points[^1].Position;
+        for (var i = 1; i < points.Length; i++)
+        {
+            var previous = points[i - 1].Position;
+            var current = points[i].Position;
+            if (descending ? current > previous : current < previous)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private readonly record struct Projection(double Position, PreparedColumn Column, int Row, string Key);
