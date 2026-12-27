@@ -8,6 +8,8 @@
 #:include Scoring.cs
 #:include Work.cs
 #:include Comparison.cs
+#:include DiscountedAdam.cs
+#:include StepTrial.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -19,13 +21,13 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 
-if (args is not ([] or ["--fisher"]))
+if (args is not ([] or ["--fisher"] or ["--adam"] or ["--adam", "--paths"]))
 {
-    Console.Error.WriteLine("Expected no arguments or --fisher.");
+    Console.Error.WriteLine("Usage: Run.cs [--fisher | --adam [--paths]]");
     return 2;
 }
 
-var paired = args.Length != 0;
+var paired = args is ["--fisher"];
 var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
 var fixture = Path.Combine(directory, "../../test/Axiotypic.Bayesian.Tests/ReferenceValues/published_posteriors.json");
 var info = new ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true, UseShellExecute = false };
@@ -51,6 +53,54 @@ Target[] targets = [Target.Funnel(true), Target.Funnel(false), Target.Gaussian(f
 var exitCode = 0;
 foreach (var target in targets)
 {
+    if (args is ["--adam", ..])
+    {
+        foreach (var warmup in new[] { 200, 500 })
+        {
+            var settings = Fit.Options(26000) with { Warmup = warmup };
+            foreach (var adam in new[] { false, true })
+            {
+                var optimizer = new StepTrial(adam, includePaths: false).Optimizer;
+                var warm = NutsSampler.SampleRecordedCore(target.Model, settings, null, useFisher: false,
+                    CancellationToken.None, optimizer);
+                if (!warm.Succeeded)
+                {
+                    Console.Error.WriteLine($"{target.Name} primer (Adam={adam}) failed: {warm.Failure.GetBaseException().Message}");
+                    exitCode = 1;
+                }
+            }
+
+            for (ulong seed = 26001; seed <= 26003; seed++)
+            {
+                var first = seed % 2 == 0;
+                foreach (var adam in new[] { first, !first })
+                {
+                    var trial = new StepTrial(adam, includePaths: args.Length == 2);
+                    var fit = Fit.Measure(target, settings with { Seed = seed }, useFisher: false,
+                        CancellationToken.None, trial);
+                    if (fit.Results is null)
+                    {
+                        exitCode = 1;
+                    }
+
+                    var optimizer = adam ? "DiscountedAdam" : "DualAveraging";
+                    double? acceptance = fit.Results is null ? null : trial.Chains.Average(c => c.RetainedAcceptance);
+                    Console.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        Machine = machine,
+                        Optimizer = optimizer,
+                        Fit = fit,
+                        Tuning = trial.Chains,
+                        RetainedAcceptance = acceptance,
+                        Passed = fit.Passed && acceptance is double a && Math.Abs(a - settings.TargetAcceptance) <= 0.05,
+                    }, json));
+                }
+            }
+        }
+
+        continue;
+    }
+
     var firstSeed = paired ? 26900UL : 24000UL;
     WarmProcess(useFisher: false);
     if (paired)
