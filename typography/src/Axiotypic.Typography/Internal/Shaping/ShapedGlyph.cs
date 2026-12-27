@@ -9,4 +9,7 @@ namespace Axiotypic.Typography.Internal.Shaping;
 /// <param name="Advance">The distance to the next pen position, with kerning.</param>
 /// <param name="OffsetX">How far to draw the glyph to the right of the pen position.</param>
 /// <param name="OffsetY">How far to draw the glyph above the baseline.</param>
-internal readonly record struct ShapedGlyph(int GlyphId, int Cluster, int Advance, int OffsetX, int OffsetY);
+internal readonly record struct ShapedGlyph(int GlyphId, int Cluster, int Advance, int OffsetX, int OffsetY)
+{
+    public bool IsHidden { get; init; }
+}

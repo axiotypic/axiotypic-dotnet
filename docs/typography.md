@@ -281,9 +281,9 @@ can move features forward. Full Unicode coverage cannot be inferred from charact
 | Precomposed Latin, Greek, digits and scientific symbols with default kerning and ligatures | Qualify | Ten of ten scientific labels and the 50 selection cases match |
 | Decomposed accents and stacked combining marks | Qualify | The 12 recorded differences match in a complete line, in glyphs, positions and ink. Text from a clipboard or a file name often arrives decomposed |
 | Run-wide features, with tabular and old-style figures, and named language systems | Qualify | 50 of 50, with nine rejections tested |
-| Joiners, zero-width space and the soft hyphen on an unbroken line | Qualify | 8 differences open. These are invisible in pasted text and must add no ink, width or replacement glyph |
-| Variation selectors | Qualify | 2 differences open |
-| Explicit fallback across supplied faces, including supplementary characters | Qualify | A double-struck letter is in the recorded labels. The minus sign from a second face is the planned consumer test |
+| Joiners, zero-width space and the soft hyphen on an unbroken line | Qualify | All eight cases match, including ligature and kerning behavior |
+| Variation selectors | Qualify | Both recorded cases match. A missing presentation keeps the base with a diagnostic |
+| Explicit fallback across supplied faces, including supplementary characters | Qualify | Tests place a minus sign and a supplementary character from a second face |
 | Cyrillic in the tested language systems | Qualify | Serbian and Macedonian forms are in the selection cases |
 | Hebrew, Arabic and any right-to-left or mixed-direction line | Decline | 1 difference open in vocalized Arabic. The tests run from the first change and expect the diagnostic |
 | Indic and other scripts that reorder or need a syllable model | Decline | No model yet. A fluent reader must review before any claim |
@@ -305,9 +305,9 @@ turn part of a line from right to left, even if it belongs to no script. Another
 character such as a tab, which never has a glyph. Private-use characters have no known script. A mark
 that only other scripts use, such as a Hebrew point, makes the letter before it unsupported too.
 
-Until [T10 and T11](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) are done, an
-invisible character also counts as unsupported if the font lacks it, or gives it ink or a width, as
-many fonts do for the soft hyphen. Those changes bring the behavior that the table above asks for.
+Font lookups see joiners before layout hides their ink and advance. Renderers skip slots marked `IsHidden`.
+For a requested variation, layout first looks for a face supporting the sequence. If only the base is available,
+the line uses that glyph and reports `UnsupportedPresentation`.
 
 [Plot](plotting-api.md#errors-rendering-and-updates) passes both choices through.
 

@@ -68,7 +68,19 @@ internal sealed class MappedRun
                 cluster = position;
             }
 
-            part.Add(new(scalar, cluster, new(position, length)));
+            // A supported variation sequence maps to one glyph. The original scalar still decides its
+            // script and mark class. For an unsupported request, keep a hidden selector and the base.
+            if (UnicodeLookup.IsSelector(scalar) && characters.Count > 0 && font is FaceShapingFont face
+                && characters[^1] is { Variant: 0 } previous && previous.Cluster == cluster
+                && previous.Source.End == position && face.Variant(previous.Scalar, scalar) is > 0 and var glyph)
+            {
+                characters[^1] = previous with { Variant = glyph, Source = previous.Source.Union(new(position, length)) };
+            }
+            else
+            {
+                part.Add(new(scalar, cluster, new(position, length)));
+            }
+
             position += length;
         }
 
@@ -93,7 +105,8 @@ internal sealed class MappedRun
     {
         foreach (var character in Characters)
         {
-            buffer.Add(character.Scalar, character.Cluster);
+            var control = UnicodeLookup.IsHiddenOnLine(character.Scalar) ? character.Scalar : 0;
+            buffer.Add(character.Scalar, character.Cluster, new(control, character.Variant));
         }
     }
 
