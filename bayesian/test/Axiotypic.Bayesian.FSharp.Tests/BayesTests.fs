@@ -955,6 +955,19 @@ let ``sums of logarithms take terms whose exponentials round to zero`` () =
     Assert.Equal(3., gradient[0], 12)
 
 [<Fact>]
+let ``Running totals combine bounded values and log probabilities`` () =
+    let model = Model()
+    let x = model.FreeParameter "x"
+    let tied = Functions.Max(x, 0.) + Functions.Min(x, 0.)
+    let root = Functions.Sqrt(1. + Functions.Clip(x, -1., 1.))
+    let terms = Functions.Concat(tied, root, Functions.Expm1 x, Functions.Softplus x, Functions.Log1mExp(x - log 2.))
+    model.AddLogDensity(Functions.Sum(Functions.CumulativeSum terms))
+    let value, gradient = evaluate model [| 0. |]
+    // Each term appears in every total from its own position to the end.
+    Assert.Equal(4. + log 2., value, 12)
+    Assert.Equal(5. + 4. * 0.5 + 3. + 2. * 0.5 - 1., gradient[0], 12)
+
+[<Fact>]
 let ``Numbers and expressions mix without a conversion`` () =
     let model = Model()
     let x = model.Parameter("x", Normal(0., 1.))
