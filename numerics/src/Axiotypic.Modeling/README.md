@@ -345,6 +345,91 @@ For a [pairs bootstrap](https://github.com/axiotypic/axiotypic-dotnet/blob/main/
 It selects the encoded predictors, response, trials and offsets together. It preserves the
 schema and the column indices of reduced models even when a category disappears.
 
+## Ask one question of several studies
+
+An `AnalysisPlan` holds a question and the rules for its data. Bind the same plan to each study. This plan compares
+groups B and A at age 12. It allows the effect of age to differ between the groups.
+
+```csharp
+var age = Formula.Continuous<double>("age", Center.At(10));
+var group = Formula.Categorical("group", Coding.Treatment("A"), ["A", "B", "C"]);
+var at12 = Profile.Empty.With("age", 12d);
+var effect = Estimand.LogOddsRatio("B-A-at-12", at12.With("group", "B"), at12.With("group", "A"));
+
+var plan = AnalysisPlan.Create("task-success-v1",
+        Formula.Binomial("successes", "trials").On(Formula.Intercept + age * group))
+    .WithUnit("age", "year")
+    .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+    .WithEstimand(effect);
+
+// The protocol of this study sets ten trials for each group at each age.
+var grid = BinomialGrid.Create(["A", "B", "C"], [8, 10, 12], trialsPerCell: 10);
+var request = RunRequest.Original(seed: 4101).WithExpectedGrid(grid);
+
+DataFrame frame =
+[
+    Series.Create(["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9"], name: "cell"),
+    Series.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age"),
+    Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"], name: "group"),
+    Series.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "successes"),
+    Series.Create([10, 10, 10, 10, 10, 10, 10, 10, 10], name: "trials"),
+];
+var study = StudyData.FromFrame("original", "v1", frame).WithUnit("age", "year");
+
+foreach (var issue in plan.Check(study, request).Issues)
+{
+    Console.WriteLine(issue);
+}
+
+var analysis = plan.Bind(study, request);
+var weights = analysis.Resolve("B-A-at-12").Contrast.RowSpan(0); // [0, 0, 1, 0, 2, 0]
+var fit = analysis.Specification; // Pass this and the contrast to a regression or a Bayesian model
+```
+
+F# uses the same members.
+
+```fsharp
+let age = Formula.Continuous<float>("age", Center.At 10.0)
+let group = Formula.Categorical<string>("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
+let at12 = Profile.Empty.With("age", 12.0)
+let effect = Estimand.LogOddsRatio("B-A-at-12", at12.With("group", "B"), at12.With("group", "A"))
+
+let plan =
+    AnalysisPlan
+        .Create("task-success-v1", Formula.Binomial("successes", "trials").On(Formula.Intercept + age * group))
+        .WithUnit("age", "year")
+        .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+        .WithEstimand(effect)
+
+let bind (study: StudyData) (request: RunRequest) = plan.Bind(study, request).Resolve "B-A-at-12"
+```
+
+**What a plan supports.** The formula must have fixed effects only, and a binomial response with a column of trials. It
+must list the levels of each category, so that a coefficient means the same in every study. `Create` throws
+`NotSupportedException` for anything else.
+
+**What a study must have.** `Check` lists the issues and does not fit a model. Some checks need an earlier one to pass,
+so check again after you correct a study. `Bind` makes the same checks and throws `InvalidOperationException` if any
+issue is blocking. Each numeric predictor needs the same unit in the plan and in the study. Each row needs a text ID of
+its own, a value in every column that the plan reads, and at least one trial. A row with no trials would add no
+information, but it would make the study seem to cover its age.
+
+**Why the grid is separate.** Two studies can have different ages under one plan, so the request holds the grid. Take it
+from the protocol and not from the data. Without it, nothing shows that a row is missing, because the other rows can
+still be enough to fit the model.
+
+**Extrapolation.** Each age in the question must lie in the range of ages that its group has in the study. If the
+protocol allows a prediction outside that range, use `effect.AllowExtrapolation()` in the plan. `BoundAnalysis.Issues`
+then reports both profiles and the ranges. The study must still have rows in both groups, and those rows must be able to
+estimate the quantity. If every row has age 10, for example, they cannot show how the groups differ at age 12.
+
+**Learned centers.** With `Center.Mean`, each study learns its own center. The estimate from a regression means the
+same, but a prior on the coefficients does not. `BoundEstimand.UnitPriorVariance` shows this. It is the variance of the
+quantity before any data if every coefficient has an independent prior with variance one. It is 5 for the fixed center
+above. With `Center.Mean`, it would be 5 in this study and 1 in a study with a mean age of 12.
+
+A plan cannot be saved yet.
+
 ## Choose inputs and coding
 
 - `Continuous("age", ages)` accepts numeric spans. Choose `Center.At(10)`, `Center.Mean`, `Scale.By(2)`

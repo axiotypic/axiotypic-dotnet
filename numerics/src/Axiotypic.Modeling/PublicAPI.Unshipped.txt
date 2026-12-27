@@ -1,1 +1,100 @@
 #nullable enable
+Axiotypic.Modeling.AnalysisPlan
+Axiotypic.Modeling.AnalysisPlan.Bind(Axiotypic.Modeling.StudyData! data, Axiotypic.Modeling.RunRequest! request) -> Axiotypic.Modeling.BoundAnalysis!
+Axiotypic.Modeling.AnalysisPlan.Check(Axiotypic.Modeling.StudyData! data, Axiotypic.Modeling.RunRequest! request) -> Axiotypic.Modeling.PlanCheck!
+Axiotypic.Modeling.AnalysisPlan.Estimands.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Estimand!>!
+Axiotypic.Modeling.AnalysisPlan.Id.get -> string!
+Axiotypic.Modeling.AnalysisPlan.Sample.get -> Axiotypic.Modeling.SampleRule?
+Axiotypic.Modeling.AnalysisPlan.WithEstimand(Axiotypic.Modeling.Estimand! quantity) -> Axiotypic.Modeling.AnalysisPlan!
+Axiotypic.Modeling.AnalysisPlan.WithSample(Axiotypic.Modeling.SampleRule! rule) -> Axiotypic.Modeling.AnalysisPlan!
+Axiotypic.Modeling.AnalysisPlan.WithUnit(string! column, string! unit) -> Axiotypic.Modeling.AnalysisPlan!
+Axiotypic.Modeling.BinomialGrid
+Axiotypic.Modeling.BinomialGrid.Ages.get -> System.Collections.Generic.IReadOnlyList<double>!
+Axiotypic.Modeling.BinomialGrid.Groups.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Modeling.BinomialGrid.TrialsPerCell.get -> int
+Axiotypic.Modeling.BoundAnalysis
+Axiotypic.Modeling.BoundAnalysis.Data.get -> Axiotypic.Modeling.StudyData!
+Axiotypic.Modeling.BoundAnalysis.Estimands.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.BoundEstimand!>!
+Axiotypic.Modeling.BoundAnalysis.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.RunIssue!>!
+Axiotypic.Modeling.BoundAnalysis.Plan.get -> Axiotypic.Modeling.AnalysisPlan!
+Axiotypic.Modeling.BoundAnalysis.Rank.get -> int
+Axiotypic.Modeling.BoundAnalysis.Request.get -> Axiotypic.Modeling.RunRequest!
+Axiotypic.Modeling.BoundAnalysis.Resolve(string! id) -> Axiotypic.Modeling.BoundEstimand!
+Axiotypic.Modeling.BoundAnalysis.Specification.get -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.BoundEstimand
+Axiotypic.Modeling.BoundEstimand.Contrast.get -> Axiotypic.Modeling.Contrast!
+Axiotypic.Modeling.BoundEstimand.Definition.get -> Axiotypic.Modeling.Estimand!
+Axiotypic.Modeling.BoundEstimand.Support.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.ProfileSupport!>!
+Axiotypic.Modeling.BoundEstimand.UnitPriorVariance.get -> double
+Axiotypic.Modeling.Estimand
+Axiotypic.Modeling.Estimand.AllowExtrapolation() -> Axiotypic.Modeling.Estimand!
+Axiotypic.Modeling.Estimand.AllowsExtrapolation.get -> bool
+Axiotypic.Modeling.Estimand.First.get -> Axiotypic.Modeling.Profile!
+Axiotypic.Modeling.Estimand.Id.get -> string!
+Axiotypic.Modeling.Estimand.Second.get -> Axiotypic.Modeling.Profile!
+Axiotypic.Modeling.PlanCheck
+Axiotypic.Modeling.PlanCheck.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.RunIssue!>!
+Axiotypic.Modeling.PlanCheck.ThrowIfInvalid() -> void
+Axiotypic.Modeling.Profile
+Axiotypic.Modeling.Profile.With<T>(string! name, T value) -> Axiotypic.Modeling.Profile!
+Axiotypic.Modeling.ProfileSupport
+Axiotypic.Modeling.ProfileSupport.Column.get -> string!
+Axiotypic.Modeling.ProfileSupport.IsExtrapolated.get -> bool
+Axiotypic.Modeling.ProfileSupport.Maximum.get -> double
+Axiotypic.Modeling.ProfileSupport.Minimum.get -> double
+Axiotypic.Modeling.ProfileSupport.Profile.get -> Axiotypic.Modeling.Profile!
+Axiotypic.Modeling.ProfileSupport.Value.get -> double
+Axiotypic.Modeling.RunIssue
+Axiotypic.Modeling.RunIssue.Code.get -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssue.Expected.get -> string?
+Axiotypic.Modeling.RunIssue.IsBlocking.get -> bool
+Axiotypic.Modeling.RunIssue.Message.get -> string!
+Axiotypic.Modeling.RunIssue.Observed.get -> string?
+Axiotypic.Modeling.RunIssue.Path.get -> string!
+Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.ColumnTypeMismatch = 6 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.DesignUndefined = 19 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.DuplicateCell = 16 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.DuplicateColumn = 5 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.DuplicateRowId = 8 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.EstimandRequired = 1 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.EstimandUnsupported = 21 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.ExpectedGridRequired = 13 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.InvalidCount = 12 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.MissingCell = 15 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.MissingColumn = 4 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.MissingGroup = 20 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.MissingRowId = 7 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.MissingValue = 9 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.NonfiniteValue = 10 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.OutsideObservedRange = 22 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.SampleRuleRequired = 0 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.TrialCountMismatch = 18 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.UnexpectedCell = 17 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.UnexpectedGrid = 14 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.UnexpectedLevel = 11 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.UnitMismatch = 3 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.UnitRequired = 2 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunRequest
+Axiotypic.Modeling.RunRequest.ExpectedGrid.get -> Axiotypic.Modeling.BinomialGrid?
+Axiotypic.Modeling.RunRequest.Seed.get -> ulong
+Axiotypic.Modeling.RunRequest.WithExpectedGrid(Axiotypic.Modeling.BinomialGrid! grid) -> Axiotypic.Modeling.RunRequest!
+Axiotypic.Modeling.SampleRule
+Axiotypic.Modeling.SampleRule.KeyColumn.get -> string!
+Axiotypic.Modeling.SampleRule.RequireBinomialGrid(string! groupColumn, string! ageColumn, string! trialsColumn) -> Axiotypic.Modeling.SampleRule!
+Axiotypic.Modeling.SampleRule.RequiresGrid.get -> bool
+Axiotypic.Modeling.StudyData
+Axiotypic.Modeling.StudyData.Revision.get -> string!
+Axiotypic.Modeling.StudyData.RowCount.get -> int
+Axiotypic.Modeling.StudyData.StudyId.get -> string!
+Axiotypic.Modeling.StudyData.WithUnit(string! column, string! unit) -> Axiotypic.Modeling.StudyData!
+override Axiotypic.Modeling.Estimand.ToString() -> string!
+override Axiotypic.Modeling.Profile.ToString() -> string!
+override Axiotypic.Modeling.RunIssue.ToString() -> string!
+static Axiotypic.Modeling.AnalysisPlan.Create(string! id, Axiotypic.Modeling.RegressionFormula! formula) -> Axiotypic.Modeling.AnalysisPlan!
+static Axiotypic.Modeling.BinomialGrid.Create(string![]! groups, double[]! ages, int trialsPerCell) -> Axiotypic.Modeling.BinomialGrid!
+static Axiotypic.Modeling.Estimand.LogOddsRatio(string! id, Axiotypic.Modeling.Profile! first, Axiotypic.Modeling.Profile! second) -> Axiotypic.Modeling.Estimand!
+static Axiotypic.Modeling.Profile.Empty.get -> Axiotypic.Modeling.Profile!
+static Axiotypic.Modeling.RunRequest.Original(ulong seed) -> Axiotypic.Modeling.RunRequest!
+static Axiotypic.Modeling.SampleRule.RequireComplete(string! keyColumn) -> Axiotypic.Modeling.SampleRule!
+static Axiotypic.Modeling.StudyData.FromFrame(string! studyId, string! revision, Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> Axiotypic.Modeling.StudyData!

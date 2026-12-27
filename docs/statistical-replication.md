@@ -232,8 +232,14 @@ static RunRequest Replay(RunRecord record);
 RunRequest WithExpectedGrid(BinomialGrid grid);
 
 // RunIssue
+RunIssueCode Code { get; }
 IssueScope Scope { get; }  // Plan, Method or Comparison
 string? MethodId { get; }
+bool IsBlocking { get; }
+string Path { get; }       // For example data.trials[3]
+string Message { get; }    // Includes the remedy where one is known
+string? Expected { get; }
+string? Observed { get; }  // Null for text from a row
 
 // PlanCheck
 IReadOnlyList<RunIssue> Issues { get; }
@@ -241,8 +247,15 @@ void ThrowIfInvalid();
 
 // BoundAnalysis
 RegressionSpec Specification { get; }
+int Rank { get; }
+IReadOnlyList<RunIssue> Issues { get; }  // Those that do not block
 BoundEstimand Resolve(string id);
 AnalysisRun StartRun();
+
+// BoundEstimand
+Contrast Contrast { get; }
+double UnitPriorVariance { get; }        // The sum of the squared weights
+IReadOnlyList<ProfileSupport> Support { get; }  // The observed range of each profile's group
 
 // AnalysisRun
 void Record(MethodOutcome outcome);
@@ -329,7 +342,11 @@ Report when a new population changes the quantity being averaged.
 
 `StudyData.FromFrame(studyId, revision, frame)` snapshots the inputs. Require an explicit unit declaration or a
 validated mapping for scientific variables. A unit is an assertion about a measurement. A conversion requires a named
-transformation, its version and its parameters. Do not infer units from a column title.
+transformation, its version and its parameters. Do not infer units from a column title. The first release requires a
+unit for every numeric predictor in both the plan and the study, and compares the two by their exact characters.
+
+Require the formula to list the levels of each category. If each study supplied its own levels, one coefficient could
+mean different things in two studies.
 
 `RunRequest.Original(seed)` records the first fit. `RunRequest.Replicate(originalRecord, seed, evidence)` carries the
 original plan identity, private observed-cell fingerprint, recorded streams and investigator’s independence statement.
@@ -337,7 +354,8 @@ It supplies no coefficients or posterior draws. `RunRequest.Replay(record)` rest
 resolved choices. Prespecify the seed schedule or its derivation before examining outcomes.
 
 **Separate completeness from coverage.** `RequireComplete("cell")` checks required values and unique, nonmissing row
-IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid.
+IDs, which are text. It also refuses a row with no trials, which has no information but would widen the observed range.
+`RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid.
 `WithExpectedGrid` supplies the protocol’s immutable grid on the request. `BinomialGrid.Create` requires nonempty lists
 of distinct group labels and distinct finite ages, plus a positive trial count. It copies the inputs and expands their
 Cartesian product exactly once. Compare pairs by ordinal group label and age in the declared unit, independently of row
@@ -594,16 +612,17 @@ models. A different analysis sample requires explicit labeling. Preserve step or
 before filtering from one centered afterwards.
 
 Use structured issues such as `UnitMismatch`, `UnexpectedLevel`, `RowAlignmentUnknown`, `PriorScaleChanged` and
-`EstimandUnsupported`. Each includes scope, severity, component path, expected value, observed value when safe, and
-remedy. Never turn missing diagnostics into zero.
+`EstimandUnsupported`. Each includes scope, whether it blocks, component path, expected value, observed value when safe,
+and remedy. Never turn missing diagnostics into zero.
 
 ### Estimability and extrapolation
 
-Validate required groups first. Resolve the contrast through the bound profiles and test whether it lies in the design
-row space using the declared rank tolerance. In this workflow a missing required group or a primary contrast that fails
-this test blocks the plan. A proper prior can supply information about a missing slope, but it cannot establish that the
-data identify the contrast. Check each method’s rank requirements separately. For example, the declared `FitBinomial`
-path requires full rank even if a particular contrast survives rank loss.
+Validate required groups first. A group is required if a profile names it. Resolve the contrast through the bound
+profiles and test whether it lies in the design row space. Modeling uses a fixed rank tolerance on columns scaled to
+unit length, and its tests compare the result with `DesignRank`. In this workflow a missing required group or a primary
+contrast that fails this test blocks the plan. A proper prior can supply information about a missing slope, but it
+cannot establish that the data identify the contrast. Check each method’s rank requirements separately. For example, the
+declared `FitBinomial` path requires full rank even if a particular contrast survives rank loss.
 
 Only then check the age range within each group used in the contrast. By default each age must lie within its group’s
 observed range, including endpoints. `AllowExtrapolation()` returns a new estimand with that range restriction relaxed.

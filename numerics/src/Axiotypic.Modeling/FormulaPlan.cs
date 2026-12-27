@@ -10,12 +10,7 @@ namespace Axiotypic.Modeling;
 // Named declarations resolve a frame at Bind. Direct declarations read their series at On.
 internal sealed class Predictor
 {
-    private readonly Type _type;
     private readonly IReadOnlySeries? _source;
-    private readonly Center _center;
-    private readonly Scale _scale;
-    private readonly Coding? _coding;
-    private readonly Array? _levels;
     private readonly Action<DesignMatrixBuilder, IReadOnlyDataFrame?> _register;
     private readonly Func<bool> _lacksLevels;
 
@@ -26,20 +21,27 @@ internal sealed class Predictor
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
-        _type = type;
+        ItemType = type;
         _source = source;
         _register = register;
-        _center = center;
-        _scale = scale == Scale.By(1) ? default : scale;
-        _coding = coding;
-        _levels = levels;
+        Center = center;
+        Scale = scale == Scale.By(1) ? default : scale;
+        Coding = coding;
+        Levels = levels;
         _lacksLevels = lacksLevels ?? (() => false);
     }
 
     internal string Name { get; }
-    internal bool IsContinuous => _coding is null;
-    internal bool UsesIndicators => _coding?.Kind == CodingKind.Indicators;
-    internal bool UsesDefaultCoding => _coding is { IsDefault: true };
+    internal Type ItemType { get; }
+    internal Center Center { get; }
+    internal Scale Scale { get; }
+    /// <summary>Gets the coding of a category, or null for a numeric predictor.</summary>
+    internal Coding? Coding { get; }
+    /// <summary>Gets the declared keys, or null if the training column supplies them.</summary>
+    internal Array? Levels { get; }
+    internal bool IsContinuous => Coding is null;
+    internal bool UsesIndicators => Coding?.Kind == CodingKind.Indicators;
+    internal bool UsesDefaultCoding => Coding is { IsDefault: true };
     internal bool LacksLevels => _lacksLevels();
 
     internal static Predictor Continuous<T>(string name, IReadOnlySeries<T>? series, Center center, Scale scale)
@@ -54,7 +56,7 @@ internal sealed class Predictor
         var keys = levels?.ToArray();
         return new Predictor(name, typeof(T), series,
             (builder, frame) => builder.Categorical(name, series ?? frame!.RequireUniqueSeries<T>(name), coding, keys),
-            coding: coding ?? Coding.Default, levels: keys, lacksLevels: TooFewLevels);
+            coding: coding ?? Modeling.Coding.Default, levels: keys, lacksLevels: TooFewLevels);
 
         // Treatment and sum coding need two levels. The levels in a frame are not known yet.
         bool TooFewLevels() => keys is not null ? keys.Length < 2
@@ -63,14 +65,14 @@ internal sealed class Predictor
 
     internal void Register(DesignMatrixBuilder builder, IReadOnlyDataFrame? frame) => _register(builder, frame);
 
-    internal bool Matches(Grouping group) => group.Uses(_type, _source);
+    internal bool Matches(Grouping group) => group.Uses(ItemType, _source);
 
     internal bool Matches(Predictor other) =>
-        _type == other._type && ReferenceEquals(_source, other._source)
-        && _center == other._center && _scale == other._scale
-        && _coding?.Kind == other._coding?.Kind && Equals(_coding?.Reference, other._coding?.Reference)
-        && (_levels is null ? other._levels is null
-            : other._levels is not null && _levels.Cast<object>().SequenceEqual(other._levels.Cast<object>()));
+        ItemType == other.ItemType && ReferenceEquals(_source, other._source)
+        && Center == other.Center && Scale == other.Scale
+        && Coding?.Kind == other.Coding?.Kind && Equals(Coding?.Reference, other.Coding?.Reference)
+        && (Levels is null ? other.Levels is null
+            : other.Levels is not null && Levels.Cast<object>().SequenceEqual(other.Levels.Cast<object>()));
 }
 
 internal sealed record VaryingTerm(FormulaPlan Plan, Grouping Group, Covariance Covariance);
@@ -255,6 +257,24 @@ internal sealed class FormulaPlan
         }
 
         _blocks.Add(block);
+    }
+
+    internal IReadOnlyList<Predictor> Inputs => _inputs;
+    internal bool HasVarying => _blocks.Count != 0;
+
+    /// <summary>Lists the population terms in the order of the design: any intercept, then the declared order.</summary>
+    internal IEnumerable<TermIdentity> Terms()
+    {
+        if (_intercept)
+        {
+            yield return default;
+        }
+
+        foreach (var index in _order)
+        {
+            yield return index < _inputs.Count ? new TermIdentity(_inputs[index].Name)
+                : new TermIdentity(_interactions[index - _inputs.Count].Left, _interactions[index - _inputs.Count].Right);
+        }
     }
 
     internal RegressionSpec Bind(IReadOnlyDataFrame? frame, Response response, Link link, Offset? offset)

@@ -7,5 +7,7 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Compile Include="../ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <ProjectReference Include="../../src/Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
+    <!-- Modeling cannot use the rank check in Regression, so the tests compare the two. -->
+    <ProjectReference Include="../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
   </ItemGroup>
 </Project>
