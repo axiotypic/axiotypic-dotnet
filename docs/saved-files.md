@@ -179,16 +179,15 @@ a whole number that starts at 1. An embedded schema keeps its own, so it can cha
 it.
 
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway, and
-  the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its version
-  1 can change in place, because no stable release has written one. Version 2 of `axiotypic.regression-fit` also changed
-  in place twice, before any release had written it. From its first release, it follows the rule.
+  the version gives a clearer error. A version that no stable release has written yet can still change in place. Version
+  2 of `axiotypic.regression-fit` changed twice in this way.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed.
-- **A newer library must read every version that a stable release has written.** Previews carry no promise.
-- **`axiotypic.posterior` can change before its first stable release.** Version 1 can change in place until then. A
-  file from an earlier build may not load, and the error may name a field and not the version.
+- **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
+  promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
+  version.
 
 | Option for older versions | Result |
 | --- | --- |
@@ -702,7 +701,9 @@ without. Each fails with `UnsupportedContent` for the other kind.
 
 ## The fields of a posterior
 
-Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 1 has these fields:
+Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
+with its bounds, and an array of transforms for a block whose columns differ. It changes nothing else. The library writes
+version 2 and reads both. Version 0.23.0 reads only version 1. The format has these fields:
 
 | Field | Content |
 | --- | --- |
@@ -722,7 +723,7 @@ This small fit has one positive parameter:
 ```json
 {
   "format": "axiotypic.posterior",
-  "version": 1,
+  "version": 2,
   "kind": "posterior",
   "chains": 4,
   "draws": 1000,
@@ -909,7 +910,7 @@ training row, leave it out with `Keep` before saving. Draws from the prior have 
 of the model that makes them.
 
 **Curves later.** A curve built from basis functions needs its interval, number of functions, kernel and order of
-coefficients. That change adds fields. Until the first stable release, it can change version 1 in place.
+coefficients. That change adds fields. It can change version 2 in place until a stable release has written that version.
 
 ## The rules in each format
 

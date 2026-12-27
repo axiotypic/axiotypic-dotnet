@@ -15,7 +15,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | Gaussian.Tests | Axiotypic.Bayesian | The Bayesian half of the [shared Gaussian test][gaussian] in C# |
 | Gaussian.FSharp.Tests | Axiotypic.Bayesian.FSharp | The same test with a model from `bayes` |
 | Migration.Tests | Axiotypic.Bayesian | The conditions for [the move from NetMC](#the-move-from-netmc) in C# |
-| Schools.FSharp.Tests | Axiotypic.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, a fit that is saved and loaded, and a [saved file](#the-saved-file) from an earlier build |
+| Schools.FSharp.Tests | Axiotypic.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, a fit that is saved and loaded, and a [saved file](#the-saved-files) of each version |
 
 The graphs of the C# consumers show that a C# program restores neither the companion nor FSharp.Core. The F# consumers
 reference only the companion, so they show that the core and FSharp.Core come through it.
@@ -118,24 +118,29 @@ The package checks reject a project reference, so this consumer cannot reference
 C# compiler on SchoolMethods.cs instead. That compiler gets neither the companion nor FSharp.Core, so the C# code can use
 only the core.
 
-## The saved file
+## The saved files
 
 A newer library [must read every version](../../docs/saved-files.md#versions) of a saved file that a stable release has
 written. [posterior-v1.axiotypic](../test/Fixtures/posterior-v1.axiotypic) is a fit with varying intercepts and slopes in
 version 1 of the format. Schools.FSharp.Tests loads it through C# and checks the school keys and their order, the labels,
-the columns of the effects, and the exact value of every variable in one draw.
+the columns of the effects, and the exact value of every variable in one draw. Release 0.23.0 has this file, so never
+write it again.
 
-The file is a copy of `hierarchical.axiotypic` from the [ArviZ export](../arviz-export/README.md). That directory cannot
-serve here, because its script overwrites the files. Do not write this file again after the first release that includes
-Bayesian. If the format gets a new version, add a second file and keep this one.
+[posterior-v2.axiotypic](../test/Fixtures/posterior-v2.axiotypic) is a regression in version 2, with bounds and with a
+block whose columns have different transforms. The same consumer checks its columns and the values of one draw. The file
+can change until a stable release has written version 2. If the format gets another version, add another file.
 
-The checks run the consumers with the files of this checkout. Once the baseline is a release that has the file, they run
-them again with the files of that release.
+The files are copies of `hierarchical.axiotypic` and `bounded.axiotypic` from the
+[ArviZ export](../arviz-export/README.md). That directory cannot serve here, because its script overwrites the files.
+
+The checks run the consumers with the files of this checkout, and again with those of the baseline. While the baseline
+is 0.23.0, the second run has no file of version 2 and says so. The unit tests load both files too, and check that saving
+them again changes only the version.
 
 ## What the checks leave out
 
 - Files that an earlier release wrote with draws of the kinds `prior`, `updated`, `resampled` and `imported`. The
-  [saved file](#the-saved-file) holds a `posterior`. Migration.Tests saves and loads `updated` and `imported` draws in
+  [saved files](#the-saved-files) hold a `posterior`. Migration.Tests saves and loads `updated` and `imported` draws in
   one run.
 - Trimmed, Native AOT and browser programs. The contract has no `trimmedConsumers` or `browserConsumers`. One build does
   confirm that the [rule in Numerics](../../eng/packages/README.md#programs-for-the-browser) that rejects Mono also
