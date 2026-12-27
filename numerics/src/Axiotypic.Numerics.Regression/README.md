@@ -58,6 +58,18 @@ differences before restoring the offsets. The example has one residual degree of
 a residual sum of squares of 1.5 and estimated variance of 1.5. `LogLikelihood` uses the
 maximum-likelihood variance RSS / n. The unbiased variance uses RSS / (n − rank).
 
+**The formula decides whether there is an intercept.** R and Patsy add one to `y ~ x`. Here you write it.
+
+```csharp
+var x3 = Series.Create([1d, 2, 3], name: "x");
+var y3 = Series.Create([3d, 4, 5], name: "y");
+var line = GeneralizedLinearModel.FitGaussian(Gaussian(y3).On(Intercept + x3)).GetFitOrThrow(); // Intercept 2, slope 1
+var throughZero = GeneralizedLinearModel.FitGaussian(Gaussian(y3).On(x3)).GetFitOrThrow();      // Slope 13/7
+```
+
+The second line must pass through zero at x = 0, so its slope is different. See [how to translate a formula from R or
+Patsy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#specify-a-gaussian-model-with-a-formula).
+
 ## Predict on new rows
 
 Transform with the training schema to reuse its centers, scales, factor levels and interactions.
@@ -838,7 +850,21 @@ let predict path (frame: IReadOnlyDataFrame) =
 from `loaded.Schema`. On the same kind of processor, its results have the same bits as those of the original.
 
 The file holds no training rows. An operation that needs them throws `InvalidOperationException` with a message that
-starts with `TrainingDataRequired`. Fit the model again to use one.
+starts with `TrainingDataRequired`. Fit the model again to use one. Code that accepts both kinds of fit can check first:
+
+```csharp
+if (loaded.HasTrainingRows)
+{
+    Console.WriteLine($"{loaded.Residuals.Length} residuals"); // Not reached. The original fit has 3.
+}
+```
+
+```fsharp
+let countResiduals (fit: RegressionFit) =
+    if fit.HasTrainingRows then Some fit.Residuals.Length else None
+```
+
+`fit.TrainingData` cannot tell you this. It describes the file, so it is `None` for the original fit and for its copy.
 
 | After a reload | Members |
 | --- | --- |
@@ -1147,6 +1173,8 @@ results have the same bits as those of the original.
 | Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
 
 A member that needs the rows throws `InvalidOperationException` with a message that starts with `TrainingDataRequired`.
+Check `fit.HasTrainingRows` first if your code accepts both kinds of fit. `fit.TrainingData` describes the file, so it is
+`Derived` for every Gaussian fit, with or without its rows.
 If a fit has no small-sample tests, for example because it is singular, a loaded copy gives the same error.
 
 - **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
