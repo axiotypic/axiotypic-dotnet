@@ -624,7 +624,7 @@ minimum, the ridge predictions would be the same either way, because a word that
 slope of zero.
 
 **A fold can have no words.** If no word occurs in enough of its training documents, the run stops with an
-`ArgumentException`. Lower the minimum or use fewer folds.
+`ArgumentException`. Lower the minimum, or use more folds, so that each one trains on more documents.
 
 ### Validate a classifier
 
