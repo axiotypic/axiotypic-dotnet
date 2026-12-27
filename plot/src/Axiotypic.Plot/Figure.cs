@@ -9,8 +9,9 @@ namespace Axiotypic.Plot;
 
 /// <summary>A panel with a title, ready to prepare and draw.</summary>
 /// <remarks>
-/// A figure never changes, and threads can share one. Each method returns a new figure that shares the data it keeps. Two
-/// figures are equal when they have equal panels and the same title. Comparing them can read every value.
+/// A figure never changes, and threads can share one. Changes return a new figure that shares the data it keeps.
+/// Figures are equal when they have equal panels and the same title, description and theme. Comparing them can read
+/// every value.
 /// </remarks>
 public sealed class Figure
 {
@@ -22,7 +23,7 @@ public sealed class Figure
         Theme = theme;
     }
 
-    /// <summary>Gets the panels. There is one, until grids and facets arrive.</summary>
+    /// <summary>Gets the panels. A figure contains one panel.</summary>
     public ImmutableArray<Panel> Panels { get; }
 
     internal string? Title { get; }
@@ -87,11 +88,12 @@ public sealed class Figure
     /// <para>
     /// The limits of an axis with none of its own are the smallest and the largest value that the layers draw. If there is
     /// only one value, they are one step to each side of it. The step is 1 for zero and for integer types, and a tenth of the
-    /// value for other types. With no values the axis has no limits, and that is not a problem.
+    /// magnitude for other types. With no values a linear axis has no limits, and that is not a problem.
     /// </para>
     /// <para>
-    /// A row with a missing value in either column is not drawn, does not count for the limits and breaks a line. No value or
-    /// limit is rounded, even when the layers have different number types.
+    /// A point, line, bar or rectangle skips a row with a missing coordinate. Such a row does not count for the limits and
+    /// breaks a line. Counts and histograms reject missing values unless you request <see cref="MissingValues.Omit"/>.
+    /// Linear axes compare values exactly, even when the layers have different number types.
     /// </para>
     /// </remarks>
     /// <exception cref="PlotException">The figure has a problem. The exception lists every one that was found.</exception>
@@ -112,7 +114,7 @@ public sealed class Figure
         return prepared is not null;
     }
 
-    /// <summary>Says whether another figure has equal panels and the same title.</summary>
+    /// <summary>Says whether another figure has equal panels and the same title, description and theme.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)

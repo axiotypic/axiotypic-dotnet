@@ -133,6 +133,12 @@ let ``Different lengths are rejected`` () =
     check (fun () -> Plots.lineColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
 
 [<Fact>]
+let ``A missing selector is rejected even when there are no rows`` () =
+    let missing = Unchecked.defaultof<int -> int>
+    Assert.Throws<ArgumentNullException>("x", (fun () -> Plots.pointsBy missing id Seq.empty |> ignore)) |> ignore
+    Assert.Throws<ArgumentNullException>("y", (fun () -> Plots.pointsBy id missing Seq.empty |> ignore)) |> ignore
+
+[<Fact>]
 let ``A missing argument is rejected`` () =
     let check (name: string) (call: unit -> 'T) =
         Assert.Throws<ArgumentNullException>(name, (fun () -> call () |> ignore)) |> ignore

@@ -55,7 +55,8 @@ module Mark =
     /// Counts the levels of a column, including unused categories.
     val counts: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
 
-    /// Draws one bar per category from zero.
+    /// Draws a bar from zero for each complete row. Raises ArgumentException for different lengths.
+    /// A category with two heights fails preparation.
     val bars: categories: 'T array -> heights: 'Y array -> Layer when 'T: not null and 'Y: not null
 
     /// Draws a vertical rule.

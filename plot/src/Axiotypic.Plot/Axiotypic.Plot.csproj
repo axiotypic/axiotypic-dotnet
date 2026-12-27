@@ -10,6 +10,10 @@
     <InternalsVisibleTo Include="Axiotypic.Plot.FSharp.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Use the same replacements for generated metadata as Drawing uses for outlined labels. -->
+    <Compile Include="../../../drawing/src/Axiotypic.Drawing/SvgText.cs" Link="Svg/SvgText.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />

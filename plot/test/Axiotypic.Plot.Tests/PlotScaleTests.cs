@@ -10,6 +10,73 @@ namespace Axiotypic.Plot.Tests;
 public class PlotScaleTests
 {
     [Fact]
+    public void InverseIntegerPositionsRoundBeforeCheckingTheMissingSentinel()
+    {
+        var scale = new PlotScale(new(ExactNumber.FromInteger(0), ExactNumber.FromInteger(1)), 0, 1);
+        Assert.Equal(new NaInt<int>(2), scale.FromPosition<NaInt<int>>(2.5));
+        Assert.Equal(new NaInt<int>(4), scale.FromPosition<NaInt<int>>(3.5));
+        Assert.Throws<OverflowException>(() => scale.FromPosition<NaInt<int>>(NaInt<int>.Sentinel));
+    }
+
+    [Fact]
+    public void InversePositionsChooseTheNearestDecimalAcrossAScaleChange()
+    {
+        // The largest coefficient fits at 28 places. Its next neighbor has only 27.
+        const decimal lower = 7.9228162514264337593543950335m;
+        const decimal upper = 7.922816251426433759354395034m;
+        var positive = new PlotScale(new(ExactNumber.FromDecimal(lower), ExactNumber.FromDecimal(upper)), 0, 5);
+        var negative = new PlotScale(new(ExactNumber.FromDecimal(-upper), ExactNumber.FromDecimal(-lower)), 5, 0);
+        Assert.Equal(lower, positive.FromPosition<decimal>(1));
+        Assert.Equal(-lower, negative.FromPosition<decimal>(2));
+        Assert.Equal(upper, positive.FromPosition<decimal>(2.5));
+        Assert.Equal(-upper, negative.FromPosition<decimal>(3));
+    }
+
+    [Fact]
+    public void InversePositionsBeyondTheDecimalRangeOverflow()
+    {
+        var scale = new PlotScale(new(ExactNumber.FromDecimal(decimal.MinValue), ExactNumber.FromDecimal(decimal.MaxValue)), 0, 1);
+        Assert.Equal(decimal.MinValue, scale.FromPosition<decimal>(0));
+        Assert.Equal(decimal.MaxValue, scale.FromPosition<decimal>(1));
+        Assert.Throws<OverflowException>(() => scale.FromPosition<decimal>(-1));
+        Assert.Throws<OverflowException>(() => scale.FromPosition<decimal>(2));
+    }
+
+    [Fact]
+    public void InversePositionsRoundDirectlyToTheRequestedPrecision()
+    {
+        Check<float>(24, -150);
+        Check<Half>(11, -25);
+        Check<BFloat16>(8, -134);
+
+        static void Check<T>(int precision, int halfEpsilonExponent)
+            where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
+        {
+            // The first position is exactly halfway. Moving by the smallest page distance
+            // changes the nearest value, even though the midpoint is still the nearest double.
+            CheckMidpoint(1 + Math.ScaleB(1, -precision), T.One, T.BitIncrement(T.One));
+            CheckMidpoint(Math.ScaleB(1, halfEpsilonExponent), T.Zero, T.Epsilon);
+
+            static void CheckMidpoint(double midpoint, T lower, T upper)
+            {
+                var scale = new PlotScale(new(ExactNumber.FromDouble(midpoint), ExactNumber.FromInteger(2)), 0, 1);
+                Assert.Equal(lower, scale.FromPosition<T>(0));
+                Assert.Equal(upper, scale.FromPosition<T>(double.Epsilon));
+                Assert.Equal(new NaFloat<T>(upper), scale.FromPosition<NaFloat<T>>(double.Epsilon));
+            }
+        }
+    }
+
+    [Fact]
+    public void AnInversePositionJustBelowTheOverflowThresholdStillFits()
+    {
+        // The last two finite Half values are 32 apart. The overflow threshold is 65504 + 16.
+        var scale = new PlotScale(new(ExactNumber.FromInteger(65520), ExactNumber.FromInteger(65521)), 0, 1);
+        Assert.Equal(Half.MaxValue, scale.FromPosition<Half>(-double.Epsilon));
+        Assert.Throws<OverflowException>(() => scale.FromPosition<Half>(0));
+    }
+
+    [Fact]
     public void EveryDoubleHasItsExactPlace()
     {
         var random = new Philox(20261226);

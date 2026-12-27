@@ -65,7 +65,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         if (plan.HasText)
         {
             var separate = description is not null;
-            foreach (var text in SvgPlan.TextsOf(picture).Select(ToXml).Distinct(StringComparer.Ordinal))
+            foreach (var text in SvgPlan.TextsOf(picture).Select(SvgText.ToXml).Distinct(StringComparer.Ordinal))
             {
                 if (separate)
                 {
@@ -187,7 +187,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
         if (nested.Text is not null)
         {
-            xml.WriteElementString("title", Svg, ToXml(nested.Text));
+            xml.WriteElementString("title", Svg, SvgText.ToXml(nested.Text));
         }
 
         if (id is null)
@@ -198,32 +198,6 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         {
             xml.WriteEndElement();
         }
-    }
-
-    /// <summary>Puts U+FFFD in place of each character that XML does not allow.</summary>
-    /// <remarks>Text can hold a control character or half of a surrogate pair when its outlines show a box there.</remarks>
-    private static string ToXml(string text)
-    {
-        char[]? characters = null;
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (XmlConvert.IsXmlChar(text[i]))
-            {
-                continue;
-            }
-
-            if (i + 1 < text.Length && XmlConvert.IsXmlSurrogatePair(text[i + 1], text[i]))
-            {
-                i++;
-            }
-            else
-            {
-                characters ??= text.ToCharArray();
-                characters[i] = '\uFFFD';
-            }
-        }
-
-        return characters is null ? text : new(characters);
     }
 
     private void WriteMark(PictureCommand command, PointD origin, double scale)

@@ -146,7 +146,7 @@ line. Keep this choice on the export request so the same figure can still produc
 | `Figure` | One or more panels, page title, description, layout and theme | `Figure.Single(panel)`, later `Figure.Grid(...)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
 | `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
-| `ViewState` | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
+| `ViewState` (proposed) | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
 
 `Plots` and `Mark` are factories. With arrays, `Plots.Line(x, y)` means
 `Panel.Create(Mark.Line(Column.Copy(x), Column.Copy(y)))`, so the two give equal panels. Figures, panels, layers,
@@ -255,11 +255,9 @@ let figure =
     |> Figure.withTitle "Responses by stage"
 ```
 
-`Counts` uses the complete category domain and records the source rows for each count. A raw `Bars(categories, heights)`
-call accepts already aggregated heights. Repeated categories in that call need an explicit policy
-such as grouping or stacking. Use the series' value labels when available, otherwise format the codes.
-A display mapping 40 → Started, 10 → Practicing, 70 → Complete changes the labels only. Selecting
-Complete returns source positions 0 and 2. Selecting Practicing returns an empty set.
+`Counts` includes every declared category. The table's `SourceRows[2]` holds rows 0 and 2 for code 70, while
+`SourceRows[1]` is empty for code 10. Value labels such as Started, Practicing and Complete change only the display.
+`Bars(categories, heights)` takes one height per category. Aggregate repeated categories before calling it.
 
 ### A histogram that remains inspectable
 
@@ -281,10 +279,9 @@ let result = bars |> Panel.single |> Figure.single |> Figure.prepare
 let table = result.GetTable("heights")
 ```
 
-Find a table by the key of the layer that produced it. A position such as `Tables[0]` changes when someone adds a
-layer in front. `Tables` still lists every table in paint order for a caller that wants them all. An unknown key is an
-argument error that names the keys present. Layer keys are unique within a panel only. When two panels of a figure hold
-the same layer key, `result.GetTable` reports the ambiguity, and the caller asks the prepared panel for the table.
+Find a table by the key of the layer that produced it. `GetTable` throws an argument error for an unknown key or a
+layer without a table. `TryGetTable` returns false in either case. A figure has one panel. A future grid will need
+panel-specific lookup because layer keys are unique only within a panel.
 
 The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. The
 density heights are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a
@@ -384,8 +381,8 @@ A `PlotDiagnostic` has a code, a message and, where they apply, the panel, layer
 row. Callers test the code and never the message. When Typography declines a label, `Label` holds the
 label and `Text` holds Typography's own diagnostic, with the range and the script.
 
-A style can ask for replacement glyphs, and then the layout succeeds. `PlotLayout.Diagnostics` lists the
-replaced labels in the same form, whichever call made the layout.
+A style can request replacement glyphs. A successful layout lists replacements in `PlotLayout.Diagnostics` alongside
+warnings about precision or indistinguishable series. The examples below select just the text warnings.
 
 ```csharp
 if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
@@ -393,7 +390,10 @@ if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagn
     SvgWriter.Write(layout.Picture, svg);
     foreach (var replaced in layout.Diagnostics)
     {
-        Console.Error.WriteLine($"Replaced part of '{replaced.Label}': {replaced.Text?.Code}");
+        if (replaced.Text is { } text)
+        {
+            Console.Error.WriteLine($"Replaced part of '{replaced.Label}': {text.Code}");
+        }
     }
 }
 else
