@@ -140,7 +140,7 @@ would need its own evidence on premature convergence and reproducibility across 
 [warmup]: ../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
 [mass]: ../../bayesian/src/Axiotypic.Bayesian/Sampling/MassAdaptation.cs
 [integrator]: ../../bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs
-[groups]: ../../bayesian/src/Axiotypic.Bayesian/GroupEffects.cs
+[groups]: ../../bayesian/src/Axiotypic.Bayesian/Model.GroupEffects.cs
 [ranks]: ../../bayesian/src/Axiotypic.Bayesian/RankDiagnostics.cs
 [diagnostics]: ../../bayesian/src/Axiotypic.Bayesian/SamplerDiagnostics.cs
 [validation]: ../numerical-validation.md#what-the-posterior-check-does
