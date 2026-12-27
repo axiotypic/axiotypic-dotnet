@@ -11,6 +11,7 @@
 #:include DiscountedAdam.cs
 #:include StepTrial.cs
 #:include ScheduleTrial.cs
+#:include ProgressTrial.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -22,9 +23,10 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 
-if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--schedules"] or ["--adam"] or ["--adam", "--paths"]))
+if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--schedules"] or ["--progress"]
+    or ["--adam"] or ["--adam", "--paths"]))
 {
-    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --schedules | --adam [--paths]]");
+    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --schedules | --progress | --adam [--paths]]");
     return 2;
 }
 
@@ -49,6 +51,27 @@ var machine = new
     LogicalProcessors = Environment.ProcessorCount,
 };
 var json = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+if (args is ["--progress"])
+{
+    var progressJson = new JsonSerializerOptions(json);
+    progressJson.Converters.Add(new JsonStringEnumConverter());
+    foreach (var model in new[] { Target.Gaussian(false), Target.Radon(fixture) })
+    {
+        foreach (var chains in new[] { 2, 4, 8 })
+        {
+            var settings = Fit.Options(28000) with { Chains = chains, MaxDegreeOfParallelism = chains };
+            _ = ProgressTrial.Measure(model, settings, monitorFirst: false);
+            for (ulong seed = 28001; seed <= 28006; seed++)
+            {
+                var trial = ProgressTrial.Measure(model, settings with { Seed = seed }, monitorFirst: seed % 2 == 0);
+                Console.WriteLine(JsonSerializer.Serialize(new { Machine = machine, Trial = trial }, progressJson));
+            }
+        }
+    }
+
+    return 0;
+}
+
 Target[] targets = [Target.Funnel(true), Target.Funnel(false), Target.Gaussian(false), Target.Gaussian(true),
     Target.Radon(fixture)];
 var exitCode = 0;
