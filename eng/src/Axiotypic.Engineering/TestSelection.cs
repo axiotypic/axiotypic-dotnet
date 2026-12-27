@@ -22,7 +22,7 @@ internal static partial class TestSelection
     /// Files that no project in the solution reads unless it links them. The CI workflow always runs the F# scripts in
     /// docs/, and other workflows check the rest.
     /// </summary>
-    [GeneratedRegex("^((docs|notes|site)/|[^/]+/(arviz-export|eng|test/PackageConsumers)/)")]
+    [GeneratedRegex("^((docs|notes|proofs|site)/|[^/]+/(arviz-export|eng|test/PackageConsumers)/)")]
     private static partial Regex OtherCheck { get; }
 
     /// <summary>

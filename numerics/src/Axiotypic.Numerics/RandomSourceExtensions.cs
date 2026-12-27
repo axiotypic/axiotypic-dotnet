@@ -78,6 +78,7 @@ public static partial class RandomSourceExtensions
 
         // Lemire's multiply-and-reject method. Reject the incomplete interval at
         // the bottom of the product, leaving equally many words for each result.
+        // proofs/Axiotypic/Numerics/BoundedRandom.lean proves this. Change its model with this code.
         var product = (ulong)rng.NextUInt32() * maxExclusive;
         if (unchecked((uint)product) < maxExclusive)
         {

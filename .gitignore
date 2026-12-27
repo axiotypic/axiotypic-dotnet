@@ -347,6 +347,9 @@ __pycache__/
 # Packages that renv installs for the R scripts
 renv/
 
+# Lean packages and compiled proofs
+.lake/
+
 # Cake - Uncomment if you are using it
 # tools/**
 # !tools/packages.config

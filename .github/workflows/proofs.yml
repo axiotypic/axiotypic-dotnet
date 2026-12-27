@@ -1,0 +1,35 @@
+name: Proofs
+
+# Checks the Lean proofs. The .NET build needs neither Lean nor these files, and nothing here compares a proof with the
+# C# that it models.
+
+on:
+  pull_request:
+    paths:
+      - 'proofs/**'
+      - '.github/workflows/proofs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proofs:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs the version of Lean that proofs/lean-toolchain names, downloads the compiled Mathlib and builds the
+      # proofs. The compiled Mathlib is several gigabytes. GitHub's cache would keep a copy of it for each commit, and
+      # soon push out everything else in the repository's cache.
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          lake-package-directory: proofs
+          use-github-cache: false
