@@ -535,7 +535,8 @@ the file must have the Kenward-Roger adjustment, because no .NET array can hold 
 
 ## The fields of a pipeline
 
-Learning owns `axiotypic.pipeline`. Version 1 has these fields, and all are always present:
+Learning owns `axiotypic.pipeline`. Version 2 adds the optional field `weighted` to the exact sums of ridge, and changes
+nothing else. The library writes version 2 and reads both. A pipeline has these fields, and all are always present:
 
 | Field | Content |
 | --- | --- |
@@ -548,7 +549,7 @@ This ridge model has one feature and has solved its coefficients exactly:
 ```json
 {
   "format": "axiotypic.pipeline",
-  "version": 1,
+  "version": 2,
   "features": 1,
   "elementType": "float64",
   "steps": [
@@ -619,6 +620,11 @@ integer with an exponent is odd, or it is zero and its exponent is zero. Its val
      penalty if the intercept is penalized.
   4. Σxz for each pair of columns, by row of the upper triangle, with the diagonal.
 
+**Weights in `sums`.** If the fit had a row weight other than 0 and 1, `weighted` is `true`. It is otherwise absent.
+Every sum above then has the weight v of the row as another factor: `Σvy`, `Σvx`, `W Σvxy − D Σvx Σvy` and `Σvxz`. W is
+D times the total weight, plus the penalty if the intercept is penalized. A last item holds the total weight Σv, which
+must be positive. `observations` is still a number of rows, without those of weight 0.
+
 **Columns in `sums`.** Ridge treats proportional columns as one group and leaves constant columns out. If a fit has
 either, `groups` gives the group of each feature, or -1 for a constant column. `representatives` gives the feature
 that stands for each group, and the sums use only these. Two more fields are optional:
@@ -677,8 +683,8 @@ and then one `sparseRidge`. All their fields are always present.
 digits. The model then predicts from these values and not from the rounded public ones.
 
 **Why a separate format.** Version 0.22.0 of Learning reads version 1 of `axiotypic.pipeline`. New steps in that format
-would need version 2. A writer writes only the newest version, so version 0.22.0 could then read no new dense file,
-although nothing in those files had changed.
+would have needed a new version. A writer writes only the newest version, so version 0.22.0 could then have read no new
+dense file, although nothing in those files had changed.
 
 **Checks.** Every number is finite. The penalty is positive, and `iterations` and `errorBound` are not negative. Each
 scale is positive and at least the smallest normal `float64`. The exponents are from -2048 to 2048, and no coefficient can
@@ -754,10 +760,15 @@ a dimension and a schema, its labels are the columns of the schema.
 | Item | Fields |
 | --- | --- |
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows neither of the others; `elementNames`, a different name for each element, in order; and `trainingRows`, which is `true` if there is one value for each training row. |
-| Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit` or `scaledLogit`. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
+| Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit`, `scaledLogit` or an array for mixed coefficients. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
+
+When transforms or bounds differ across design columns, `transform` is an array with one entry per column in schema
+order. For example, `["identity", {"transform": "scaledLogit", "lower": 2, "upper": 5}]` describes a real intercept
+and a slope between 2 and 5. Only a bounded entry with `scaledLogit` uses an object. The block keeps coordinates
+for every column. Use a single transform when all columns have the same transform and bounds.
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.

@@ -599,6 +599,44 @@ no chosen coding, unless one category uses full indicators. Check numerical rank
 - A later `Coding.Custom` can take a finite matrix with one row per level and named, independent columns.
   Check rank together with the intercept. The builder supports treatment, sum and full indicator coding.
 
+### How coding changes a prior
+
+Suppose a, b and c are independent standard normal coefficients. With A as the treatment reference, the group means
+on the linear predictor scale are A = a, B = a + b and C = a + c. Both B and C inherit the uncertainty in a. Their
+covariance is Var(a) = 1 and their variances are 1 + 1 = 2. The difference B − A is just b. With three indicators and
+no intercept, each group gets its own independent coefficient.
+
+| Design | Prior predictions for (A, B, C) | Group variances | Cov(B, C) | Var(B − A) |
+| --- | --- | --- | ---: | ---: |
+| Intercept, treatment A | (a, a + b, a + c) | (1, 2, 2) | 1 | 1 |
+| Intercept, treatment B | (a + b, a, a + c) | (2, 1, 2) | 1 | 1 |
+| Indicators alone | (a, b, c) | (1, 1, 1) | 0 | 2 |
+
+For example, a draw of (0.5, −1, 2) predicts (0.5, −0.5, 2.5) with reference A and (−0.5, 0.5, 2.5) with reference B.
+Changing the reference and assigning fresh independent priors moves the narrowest prior to the new reference. To
+preserve the original predictions instead, transform the same draws to (a + b, −b, c − b) for reference B. The new
+coefficients are then dependent.
+
+Compare prior predictions before seeing any responses by keeping the level order and random seed fixed. Each row
+represents one group. The predictions omit observation noise.
+
+```csharp
+static VariableDraws PriorMeans(string reference)
+{
+    string[] groups = ["A", "B", "C"];
+    var design = new DesignMatrixBuilder().Intercept()
+        .Categorical("group", groups, groups, Coding.Treatment(reference)).Build();
+    var model = new Model();
+    var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+    model.Deterministic("means", Functions.Dot(design, beta));
+    return model.SamplePrior(1000, 42)["means"];
+}
+
+var before = PriorMeans("A");
+var after = PriorMeans("B");
+// Compare before.Draws(0) with after.Draws(0) for group A, and Draws(1) for B.
+```
+
 ### Group membership
 
 A grouping variable can identify observations that share a parameter. `GroupIndex.Create(series)` snapshots the ordered
@@ -752,7 +790,7 @@ explicitly. Exhaustive enumeration describes the computation and does not establ
 
 `model.Coefficients` returns a `CoefficientExpr` with `Schema` and symbolic `Values`. Its coordinates follow the
 columns. A prior can have one mean and scale for all columns or one per column, so the intercept can have its
-own. A later API could assign priors by term. Posterior draws retain the
+own. Vector inputs pair by position. Posterior draws retain the
 coefficient labels. `model.Observe` builds a differentiable log likelihood on the graph
 and checks that the vector and design have the same schema. Use stable logit and log likelihood calculations
 at extreme predictor values. For Gaussian observations require an explicit fixed or modeled standard deviation.
@@ -785,6 +823,59 @@ probability by trials. An update conditions on new evidence.
 To use saved draws with new predictor data, restore the schema and check its compatibility first. Keep raw observations
 out of the saved schema. Record the link, family and offset convention in the model description. A saved coefficient
 vector alone cannot reconstruct the design.
+
+### Assign a prior to a design column
+
+Suppose weight is measured in kilograms relative to a chosen center. At that center, give mean height in centimeters a
+normal prior with mean 155 and standard deviation 10. Give the slope a log-normal prior so that it is positive. The
+mean and standard deviation of its logarithm are 0 and 0.5. These choices are illustrative.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("weight", [-2, 0, 1]).Build();
+var schema = design.Schema;
+var intercept = schema.Columns[0];
+var weight = schema.Columns[schema.Term("weight").ColumnIndices.Single()];
+var model = new Model();
+var beta = model.CoefficientsByColumn("beta", schema,
+    [(weight, new LogNormal(0, 0.5)), (intercept, new Normal(155, 10))]);
+var spec = new RegressionSpec(design, Response.Gaussian([152, 155, 157]), Link.Identity);
+model.Observe("height", spec, beta, standardDeviation: 3);
+```
+
+```fsharp
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open Axiotypic.Modeling
+
+let design = DesignMatrixBuilder().Intercept().Continuous<float>("weight", [| -2.; 0.; 1. |]).Build()
+let schema = design.Schema
+let spec = RegressionSpec(design, Response.Gaussian([| 152.; 155.; 157. |]), Link.Identity)
+let weight = schema.Columns[schema.Term("weight").ColumnIndices[0]]
+let priors: (DesignColumn * RealDistribution) array =
+    [| weight, LogNormal(0., 0.5); schema.Columns[0], Normal(155., 10.) |]
+let model =
+    build (
+        bayes {
+            let! beta = coefficientsByColumn "beta" schema priors None
+            do! observeGaussian "height" spec beta (Expr.FromDouble 3.)
+        }
+    )
+```
+
+Give the assignments in any order. Use columns from this exact schema, including for categorical inputs. For example,
+with levels A, B, C and reference A, the first column of the group term represents B minus A. A display label cannot
+identify a column. If you rebuild the design, look up its columns again. A repeated or foreign column fails before
+the graph changes.
+
+Each prior takes scalar inputs and can depend on earlier parameters. Assign every column once or supply
+`defaultPrior: new Normal(0, 1)` in C# or `Some (Normal(0., 1.))` in F# for independent draws at the remaining columns.
+Use separate `Parameter` declarations when one coefficient needs to depend on another in the same regression.
+
+The sampler coordinates here are the intercept and the **log** slope. The density includes each change of variables.
+`model.Compile().Parameters[0].TransformAt(1)` gives `ParameterTransform.Log`. In prior and posterior draws,
+`draws["beta"].Draws(1)` gives the positive slope. A saved mixed block keeps the transforms in column order and the
+original coordinates. For a `Uniform(2, 5)` slope, `LowerBoundAt(1)` and `UpperBoundAt(1)` give 2 and 5 even when the
+intercept has different bounds. After loading, use the schema from `FittedCoefficients("beta")` for new rows.
 
 ### Which prediction do you need?
 

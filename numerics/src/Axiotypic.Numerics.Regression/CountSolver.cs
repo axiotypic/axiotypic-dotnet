@@ -155,7 +155,7 @@ internal sealed class CountSolver
         }
     }
 
-    internal static FitResult<CountSolution> Fit(RegressionSpec spec, int maxIterations, double tolerance)
+    internal static FitResult<CountSolution> Fit(RegressionSpec spec, int maxIterations, double tolerance, FitRecord? record = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
         if (tolerance is not (> 0 and < 1))
@@ -163,6 +163,7 @@ internal sealed class CountSolver
             throw new ArgumentOutOfRangeException(nameof(tolerance));
         }
 
+        record?.Count?.Validate();
         if (spec.Missing.Count != 0)
         {
             return new MissingData(spec.Missing);
@@ -175,11 +176,16 @@ internal sealed class CountSolver
                 nameof(spec));
         }
 
-        return spec.Design.ColumnCount > spec.Response.Count ? new RankDeficient()
-            : new CountSolver(spec).Run(maxIterations, tolerance);
+        if (spec.Design.ColumnCount > spec.Response.Count || (record?.Count?.RankTolerance is { } rankTolerance
+            && DesignRank.Find(spec.Design, rankTolerance).Rank < spec.Design.ColumnCount))
+        {
+            return new RankDeficient();
+        }
+
+        return new CountSolver(spec).Run(maxIterations, tolerance, record);
     }
 
-    private FitResult<CountSolution> Run(int maxIterations, double tolerance)
+    private FitResult<CountSolution> Run(int maxIterations, double tolerance, FitRecord? record)
     {
         var design = TryFactor(_design);
         if (design is null)
@@ -260,6 +266,11 @@ internal sealed class CountSolver
                     (largest <= tolerance || candidate <= deviance + allowance))
                 {
                     break;
+                }
+
+                if (record is not null)
+                {
+                    record.StepHalvings++;
                 }
 
                 step *= 0.5;

@@ -50,6 +50,17 @@ only the first case has groups. The tests check the rule for equal scores by try
 
 The tests allow 10⁻¹⁴ for rounding.
 
+## Row weights
+
+[`RowWeightTests`](../RowWeightTests.cs) compares weighted fits with `weights.json`, and
+[`WeightedMetricsTests`](../WeightedMetricsTests.cs) compares weighted scores with it.
+
+The script solves the weighted normal equations with fractions, for least squares and for ridge with a penalty of 0.75.
+It works out the weighted means, scales and scores from their definitions. It then checks everything against
+scikit-learn's `sample_weight`. The one exception is the median absolute error, which the tests check by repeating rows.
+
+The example data is made up, from a fixed seed. It has 60 rows and 3 features. Some rows have weight 0.
+
 ## Update the values
 
 Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directory:
@@ -57,6 +68,7 @@ Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directo
 ```shell
 uv run --locked sparse_ridge.py
 uv run --locked classification.py
+uv run --locked weights.py
 ```
 
 With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and

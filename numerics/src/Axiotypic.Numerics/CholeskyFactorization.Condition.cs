@@ -29,6 +29,10 @@ public sealed partial class CholeskyFactorization
     /// also be zero for a condition number above 1e250.
     /// </para>
     /// <para>The method takes as long as several solves with one right-hand side, and does not keep the result.</para>
+    /// <para>
+    /// See <see href="https://doi.org/10.1137/0911047">Higham (1990)</see> for the method and
+    /// <see href="https://doi.org/10.1137/S0895479899356080">Higham and Tisseur (2000)</see> for its accuracy.
+    /// </para>
     /// </remarks>
     public double EstimateReciprocalConditionNumber() =>
         ConditionEstimate.GetReciprocal(_factor, Order, _norm, isSymmetric: true);

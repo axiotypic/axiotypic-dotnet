@@ -184,6 +184,8 @@ public sealed partial class MixedModelFit
     public int ObservationCount => Summary.Observations;
     /// <summary>Gets the number of accepted outer optimization steps.</summary>
     public int Iterations => Summary.Iterations;
+    /// <summary>Gets the opt-in optimizer record. Ordinary and reloaded fits have none.</summary>
+    public FitRecord? Record { get; internal set; }
     /// <summary>Gets the projected gradient infinity norm in predictor-scaled coordinates.</summary>
     public double ProjectedGradientNorm { get; }
     /// <summary>Gets the fitted population coefficients in schema order.</summary>

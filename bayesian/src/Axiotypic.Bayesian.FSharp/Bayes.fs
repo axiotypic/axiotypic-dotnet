@@ -5,6 +5,7 @@ namespace Axiotypic.Bayesian.FSharp
 
 open System
 open System.Numerics
+open System.Numerics.Tensors
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 
@@ -74,6 +75,10 @@ module ModelProgram =
         let data = Array.copy observed
         Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<float>(data)))
 
+    let observeMultivariateNormal name (distribution: MultivariateNormal) (observed: float[,]) =
+        let data = Array2D.copy observed
+        Step(fun context -> context.Observe(name, distribution, ReadOnlyTensorSpan<float>(data)))
+
     let observeNumeric name (distribution: RealDistribution) (observed: 'T array) =
         let data = Array.copy observed
         Step(fun context -> context.Observe<'T>(name, distribution, ReadOnlySpan<'T>(data)))
@@ -94,6 +99,17 @@ module ModelProgram =
         Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<CountRange>(data)))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
+
+    let coefficientsByColumn
+        name
+        schema
+        (priors: (DesignColumn * RealDistribution) array)
+        (defaultPrior: RealDistribution option)
+        =
+        let assignments = priors |> Array.map (fun (column, prior) -> struct (column, prior))
+        Step(fun context ->
+            context.CoefficientsByColumn(name, schema, ReadOnlySpan assignments, Option.toObj defaultPrior))
+
     let designColumn design column = Functions.DesignColumn(design, column)
     let byRow groups effect = Functions.ByRow(groups, effect)
     let correlationMatrix name order prior = Step(fun context -> context.CorrelationMatrix(name, order, prior))
@@ -119,6 +135,9 @@ module ModelProgram =
         Step(fun context -> context.Observe(name, spec, beta, varying = effects, standardDeviation = sd))
 
     let outcomeValues name (distribution: RealDistribution) count =
+        Step(fun context -> context.Outcome(name, distribution, count))
+
+    let outcomeMultivariateNormal name (distribution: MultivariateNormal) count =
         Step(fun context -> context.Outcome(name, distribution, count))
 
     let outcomeSuccesses name (distribution: SuccessDistribution) (trials: int array) =

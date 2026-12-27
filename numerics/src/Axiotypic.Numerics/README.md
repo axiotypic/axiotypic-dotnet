@@ -576,8 +576,10 @@ NumericMatrix<double> q = eigen.GetEigenvectors(); // columns correspond to eige
 ```
 
 `SingularValues` is descending. `GetU()` and `GetVT()` return thin factors. Pass `full: true` for complete
-orthonormal bases. `Eigenvalues` is ascending and both triangles of a symmetric matrix must agree. When only values are
-needed, use `SvdFactorization.ComputeSingularValues(a)` or `SymmetricEigenDecomposition.ComputeEigenvalues(symmetric)`.
+orthonormal bases. `Eigenvalues` is ascending. The two triangles of a symmetric matrix must agree, unless you name
+[one triangle](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#symmetric-input) to
+read, as in `SymmetricEigenDecomposition.Create(symmetric, Triangle.Lower)`. When only values are needed, use
+`SvdFactorization.ComputeSingularValues(a)` or `SymmetricEigenDecomposition.ComputeEigenvalues(symmetric)`.
 
 ## Interpolation and smoothing
 

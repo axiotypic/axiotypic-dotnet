@@ -775,6 +775,33 @@ Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/doc
 or [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs)
 for executable checks.
 
+## Record fit controls
+
+Pass a `CountFitOptions` or `MixedFitOptions` to keep the requested controls and the decisions made by the solver. The
+result still gives the reason for a failed fit. Save the record separately from the estimates.
+
+```csharp
+var controls = new CountFitOptions { MaxIterations = 80, Tolerance = 1e-10 };
+var run = GeneralizedLinearModel.FitBinomial(spec, controls);
+run.Record.Save(destination);
+var fit = run.GetFitOrThrow();
+```
+
+```fsharp
+let controls = CountFitOptions(MaxIterations = 80, Tolerance = 1e-10)
+let run = GeneralizedLinearModel.FitBinomial(spec, controls)
+run.Record.Save(destination)
+let fit = run.GetFitOrThrow()
+```
+
+`FitRecord.Load(source)` recovers the controls and outcome. The ordinary fit file carries no optimizer record or
+training rows. For a mixed model, inspect `Preliminary` for the fixed fit and `EffectiveTolerance` for the outer search.
+
+Use `ParametricBootstrapTest.CompareRecorded`, `CompareMixedRecorded` or `PairsBootstrap.ConfidenceIntervalsRecorded`
+to record each refit. Choose `RefitPolicy.LibraryDefaults` for the usual behavior, `InheritObserved` to reuse the
+controls of each recorded fit or `Explicit` to supply replacements. BCa uses this choice for delete-one fits too.
+Replicate indices identify the children of `Streams`. An exact permutation test has no streams.
+
 ## Save and load a fit
 
 Save a Gaussian, logistic or Poisson fit to predict and to test coefficients in another program or on another day.

@@ -33,8 +33,7 @@ public sealed partial class Posterior : ParameterDraws
         var i = 0;
         foreach (var block in model.Parameters)
         {
-            variables[i++] = new VariableDraws(options.Chains, options.Draws, block.Name, block.Length,
-                block.Dimension, block.Schema, false);
+            variables[i++] = new VariableDraws(options.Chains, options.Draws, block);
         }
 
         CompiledModel.AllocateOutputs(model.Outputs, variables, i, options.Chains, options.Draws);
@@ -55,7 +54,10 @@ public sealed partial class Posterior : ParameterDraws
             }
         }
 
-        var sampler = new SamplerDiagnostics(options, sample.Chains.Select(c => c.RetainedDiagnostics).ToArray());
+        var sampler = new SamplerDiagnostics(options, sample.Chains.Select(c => c.RetainedDiagnostics).ToArray())
+        {
+            Record = sample.Record,
+        };
         return new Posterior(sampler, variables, model.Parameters, model.DensityId);
     }
 
@@ -64,6 +66,8 @@ public sealed partial class Posterior : ParameterDraws
 
     /// <summary>Gets the sampling settings.</summary>
     public NutsOptions Options => Sampler!.Options;
+    /// <summary>Gets the requested private record. Ordinary and reloaded posteriors have none.</summary>
+    public SamplingRecord? Record => Sampler!.Record;
     /// <summary>Gets the diagnostics of retained transitions in one chain.</summary>
     public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => Sampler!.Statistics(chain);
     /// <summary>Gets the number of divergent retained transitions, excluding warm-up.</summary>

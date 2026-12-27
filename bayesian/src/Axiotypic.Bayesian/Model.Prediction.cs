@@ -9,9 +9,15 @@ namespace Axiotypic.Bayesian;
 /// <remarks>Category counts use one output per cell and get their means directly from the shapes.</remarks>
 internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
     RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
-    CountDistribution? Counts = null, DirichletMultinomial? Categories = null)
+    CountDistribution? Counts = null, DirichletMultinomial? Categories = null, MultivariateNormal? Multivariate = null)
 {
     internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs ?? [];
+
+    // An observation with several values has one cell for each.
+    private int Columns => Categories?.Inputs.Length ?? Multivariate?.Columns ?? 1;
+
+    internal Dimension Dimension => Columns == 1 ? new("observation", Length)
+        : new("cell", Length) { RowLength = Columns };
 }
 
 public sealed partial class Model

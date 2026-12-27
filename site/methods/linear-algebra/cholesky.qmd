@@ -1,0 +1,130 @@
+---
+title: Cholesky factorization
+description: Factor a symmetric positive definite matrix, solve with it, or test whether a matrix is one.
+apis:
+  - Axiotypic.Numerics.CholeskyFactorization
+  - Axiotypic.Numerics.ScaledLinearSolution
+---
+
+## Definition
+
+A symmetric matrix $A$ is *positive definite* if $x^\top A x > 0$ for every vector $x$ other than zero. A covariance
+matrix is an example, if no variable is a linear combination of the others. Such a matrix has exactly one factorization
+
+$$ A = L L^\top , $$ {#eq-cholesky-factors}
+
+in which $L$ has zeros above its diagonal and positive numbers on it [@higham2009, introduction]. The factor plays the
+part of a square root. It solves $A x = b$, gives the determinant of $A$, and turns independent random numbers into
+correlated ones.
+
+## Algorithm
+
+The method follows the review by @higham2009, which names it after André-Louis Cholesky. The review writes
+$A = R^\top R$, so its $R$ is our $L^\top$.
+
+### Factorization
+
+Matching the entries on both sides of @eq-cholesky-factors gives $L$ one row at a time
+[@higham2009, equation 1 and the algorithm after it]. For row $i$, the entries to the left of the diagonal come first:
+
+$$ l_{ij} = \frac{1}{l_{jj}} \Bigl( a_{ij} - \sum_{k < j} l_{ik}\, l_{jk} \Bigr) , \qquad j < i . $$ {#eq-cholesky-entries}
+
+The entry on the diagonal follows:
+
+$$ l_{ii} = \Bigl( a_{ii} - \sum_{k < i} l_{ik}^2 \Bigr)^{1/2} . $$ {#eq-cholesky-diagonal}
+
+If the number under the root is not positive, $A$ is not positive definite. `TryCreate` then returns false and `Create`
+throws. @higham2009 [section "Semidefinite Matrices"] recommends this as a test, because it takes much less time than
+the eigenvalues.
+
+### Blocks
+
+From order 72, the code works on 24 columns at a time if the processor has vector instructions. The first block also
+takes the columns left over. For each block, the code
+
+1. subtracts the products of all the earlier columns,
+2. factors the square at the top with @eq-cholesky-entries and @eq-cholesky-diagonal, and
+3. solves for the rows below it.
+
+@higham2009 [equation 2] gives the same three operations in another order, in which each block is subtracted from the
+whole of the matrix that remains. Our order is the one in LAPACK's
+[`dpotrf`](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dpotrf.f), which @lucas2004 [section 4]
+describes.
+
+### Pivoting
+
+`CreatePivoted` also chooses the order of the rows and columns, and factors $P^\top A P$ for the permutation $P$. After
+some steps, let $s_i$ be what is left of the diagonal entry $a_{ii}$:
+
+$$ s_i = a_{ii} - \sum_{k} l_{ik}^2 . $$ {#eq-cholesky-residual}
+
+*Complete pivoting* takes the row with the largest $s_i$ next [@higham2009, section "Semidefinite Matrices"]. Our code
+takes the largest ratio $s_i / a_{ii}$ instead, or the first of them if several are equal. For a covariance matrix, the
+ratio is the fraction of the variance of variable $i$ that the variables already chosen do not explain.
+
+This is the same as complete pivoting after every variable is divided by its standard deviation. That division makes
+each diagonal entry 1, and turns $s_i$ into $s_i / a_{ii}$.
+
+From order 72, the code works on 48 columns at a time. It updates the diagonal after each column, because the next pivot
+depends on it, and the rest of the matrix after each block. This is Algorithm 5.1 of @lucas2004 with another rule for
+the pivot. The blocks do not change the pivots or the factor.
+
+### Solving, determinant and inverse
+
+The code solves $L y = b$ and then $L^\top x = y$ [@higham2009, section "Computation"], in the way that
+[the page on LU](lu.qmd) describes. Two other methods follow from the definition and need no source:
+
+- `LogDeterminant` returns $\log \det A = 2 \sum_i \log l_{ii}$. It sums the logarithms, because the product of the
+  diagonal entries can be too large or too small for a `double`.
+- `GetInverse` solves for the columns of the identity matrix, 32 at a time. It calculates one triangle and copies it to
+  the other.
+
+`SolveScaled` returns the solution with a separate power of two for each entry, so that an entry outside the range of a
+`double` can still take part in a dot product. This changes only how the numbers are stored, so it needs no source.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The pivot has the largest $s_i / a_{ii}$ and not the largest $s_i$. | The choice does not depend on the units of the variables. |
+| `CreatePivoted` throws if no ratio exceeds `relativeTolerance`, which the caller chooses. @lucas2004 [equation 3.5] compares $s_i$ with $n u$ times the largest diagonal entry, stops there and reports a rank. | Not recorded in the source code. |
+| If a diagonal entry is below $10^{-302}$, the code multiplies its row and column by a power of two, and divides the row of $L$ at the end. | Products below about $2 \times 10^{-308}$ have fewer correct digits, which can change the sign of a pivot. |
+| By default the code reads both triangles, and rejects a matrix whose triangles differ at all. Both sources read one triangle. | It finds mistakes, such as the wrong matrix. A caller can name one triangle to read instead. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The factor is exact for a nearby matrix.** The computed $\hat L$ satisfies
+  $\lVert \hat L \hat L^\top - A \rVert_2 \le c\, n^2 u \lVert A \rVert_2$, where $c$ is a constant of about 1,
+  $u = 2^{-53}$ is the rounding unit and $\lVert \cdot \rVert_2$ is the largest stretch that a matrix gives a vector.
+  The solution of $A x = b$ has a bound of the same form [@higham2009, equations 4 and 5]. Neither needs pivoting.
+- **Rounding can decide the test.** If $A$ is nearly singular, the answer is the right one for a matrix within that
+  distance of $A$ [@higham2009, section "Semidefinite Matrices"]. The answer can differ between processors.
+- **A nearby matrix can have a very different solution.** `Solve` does not check for this. See
+  [the estimate of the condition number](condition-number.qmd).
+- **A pivoted factor has its own order.** `CreatePivoted` returns the order. The right-hand side and the solution both use
+  it.
+
+## Validation
+
+The tests compare the results with SciPy 1.18.1 and NumPy 2.5.5.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Five matrices of up to 24 rows, for the factor and a solution, and for the solution with pivoting | NumPy's `cholesky` and SciPy's `cho_solve` | $2 \times 10^{-12} \max(1, \lvert v \rvert)$ for a reference value $v$ |
+| Six systems with several right-hand sides | NumPy and SciPy | $3 \times 10^{-12}$ of the largest entry, and $2 \times 10^{-12}$ in $\log \det A$ |
+| Factors of whole numbers and powers of two, on each side of order 72 | The factor that the matrix was made from | None |
+| Pivoted factors of 16 orders from 1 to 260 | The same method without blocks | None, in the factor or the order |
+| Inverses of matrices with 1 to 67 rows | $A A^{-1} = I$ | $10^{-12}$ in each entry |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+NumPy and SciPy have no function that chooses pivots by the ratio $s_i / a_{ii}$. The tests of the pivots therefore use
+our own direct version of the method.
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/LinearAlgebraReferenceTests.cs),
+the [tests of the pivoted blocks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/CholeskyPivotedBlockTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/linear_algebra.py).
+
+## References {.unnumbered}

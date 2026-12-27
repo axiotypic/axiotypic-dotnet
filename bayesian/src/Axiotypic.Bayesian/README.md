@@ -651,6 +651,11 @@ let priors =
 coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one, such
 as `LogNormal`, makes every coefficient positive, and this includes the intercept.
 
+To give the intercept a normal prior and a slope a log-normal prior, use
+[`CoefficientsByColumn`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-modelling.md#assign-a-prior-to-a-design-column).
+It pairs scalar priors with columns from the design schema in any order. Assign each column once or supply a default
+for the remaining columns.
+
 ### Use a uniform prior
 
 For a height model with a known mean of 160 cm, suppose the standard deviation is between 0 and 50 cm. Give the
@@ -870,6 +875,57 @@ change. The message gives the index of a finite value.
   `Simulate`, which fails only if a simulated value overflows.
 - A simulated beta value can round to exactly 0 or 1, and a simulated log-normal value to 0. `Observe` refuses these.
 
+## Fit several measurements together
+
+Each row below holds two measurements of one person. People are independent given the parameters. The two
+measurements can vary together. Give each column a mean and a standard deviation, and estimate the correlation with
+an LKJ prior. A shape of 2 gives more weight to correlations near zero than to those near 1 or −1.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Bayesian;
+
+var model = new Model();
+var columns = new Dimension("measurement", 2);
+var mean = model.Parameter("mean", new Normal(0, 2), columns);
+var sd = model.Parameter("sd", new HalfNormal(1), columns);
+var r = model.CorrelationMatrix("r", 2, CorrelationPrior.Lkj(2));
+var pair = new MultivariateNormal(mean, r, sd);
+var data = new ReadOnlyTensorSpan<double>([0.2, 1.1, -0.4, double.NaN, 0.7, 0.3], [3, 2]);
+model.Observe("pair", pair, data);
+model.Outcome("next", pair, count: 1);
+var fit = model.Sample(new NutsOptions(12));
+var loo = model.LogLikelihood(fit, "pair").Loo();
+var simulated = model.Simulate(fit, 13)["pair"].ChainValues(0);
+```
+
+The mean can also be a single value or a vector with one entry per cell in row order. A single standard deviation
+applies to every column. The model copies the matrix. Use `double.NaN` for a missing value. The second person here
+contributes the density of the first measurement alone. A row with no measurements contributes zero on the log scale.
+`Loo` leaves out one person at a time. To leave out several people together, pass one key per row to `ByGroup`.
+
+`Simulate` draws a fresh pair for each person, including the second. It does not fill gaps conditional on the observed
+values. Both `Simulate` and `PredictExpectedResponse` list the measurements in row order. For example,
+`simulated[0, 3]` is the second measurement of the second person at the first draw. The prediction summary labels
+that measurement `pair[1, 1]`. The first index gives the row and the second gives the column. Both start at zero.
+
+For a factor model, give one row of loadings per measurement and a separate residual variance for each. Here the
+first and third measurements each depend on one factor. The middle measurement depends on both.
+
+```csharp
+var factors = new Model();
+var phi = factors.CorrelationMatrix("phi", 2, CorrelationPrior.Lkj(2));
+var a = factors.Parameter("a", new Normal(0, 1));
+var b = factors.Parameter("b", new Normal(0, 1));
+var v = factors.Parameter("v", new HalfNormal(1), new Dimension("measurement", 3));
+var response = MultivariateNormal.FromFactors(0, [[1, 0], [a, b], [0, 1]], v, phi);
+factors.Observe("scores", response, new ReadOnlyTensorSpan<double>([0.5, 1.1, 0.3, -1, 0.2, 0.7], [2, 3]));
+```
+
+For loadings B and factor correlations R, the covariance is B R Bᵀ plus the residual variances on the diagonal. Omit
+the last argument for independent factors. A fit rejects a position if the full covariance or a measured part fails
+the Cholesky factorization. This can happen through rounding when two columns are nearly perfectly correlated.
+
 ## Fit counts with any probability
 
 A [regression specification](#compile-logistic-regression) computes the probability of success from a design matrix. If
@@ -1008,9 +1064,11 @@ value per row. The sum must be finite. With two categories, the first count foll
 - `LogLikelihood` gives one log probability per row. [Leave-one-out scoring](#compare-predictive-accuracy) holds out
   all the counts of one child together. A row with no trials has log probability and score 0. It still needs valid shapes.
 - `PredictExpectedResponse` and `Simulate` return the cells in row order. For example,
-  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. After each
-  simulated category, the next one uses the trials left by that draw. The counts always add up to the row total, even
-  if all the observed words fell in one category.
+  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. A summary labels
+  that cell `words[1, 2]`, with the row and then the category. Both start at 0. The dimension of the result is `cell`,
+  because each observation has several.
+- After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
+  total, even if all the observed words fell in one category.
 
 ## Fit counts with any rate
 
@@ -1397,6 +1455,32 @@ larger entry. The schedule follows the [Stan warm-up description](https://mc-sta
   [Stan's variance adaptation](https://github.com/stan-dev/stan/blob/develop/src/stan/mcmc/var_adaptation.hpp).
   Reset the moments, bracket a new step size and restart dual averaging at the same position.
   The terminal buffer adapts the step size to the final mass. Both stay fixed during sampling.
+
+### Record starts and tuning
+
+Use `NutsSampler.SampleRecorded` in `Axiotypic.Bayesian.Sampling` to keep initialization attempts and warm-up diagnostics.
+The record contains private unconstrained coordinates, including rejected points. Store it separately from the posterior.
+
+```csharp
+var run = NutsSampler.SampleRecorded(compiled, options);
+run.Record.Save(destination);
+if (run.Sample is { } sample)
+{
+    var posterior = sample.ToPosterior();
+}
+```
+
+```fsharp
+let run = NutsSampler.SampleRecorded(compiled, options)
+run.Record.Save(destination)
+let posterior = Option.ofObj run.Sample |> Option.map (fun sample -> sample.ToPosterior())
+```
+
+If initialization or a chain fails, inspect `run.Failure`. Cancellation throws without returning partial draws.
+`SamplingRecord.Load(source).Replay(compiled)` requires the same target. It regenerates random starts so that warm-up
+continues at the same point in the stream. It copies supplied positions without drawing any random numbers for them.
+Use `first.Streams.Intersect(second.Streams)` on two records to find shared children. Changing the worker limit or the
+starting positions leaves the assignment unchanged.
 
 ## Inspect named posterior draws
 

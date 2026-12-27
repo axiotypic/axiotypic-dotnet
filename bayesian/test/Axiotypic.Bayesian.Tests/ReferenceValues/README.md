@@ -7,6 +7,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
+| `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | Pareto smoothed importance sampling from [ArviZ](https://python.arviz.org/): tail shapes, held-out log densities and, for one case, the weights and their effective sample size. The file also holds the log likelihoods that went in and the package versions. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
@@ -19,6 +20,7 @@ Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
 
 ```shell
 uv run --locked distributions.py
+uv run --locked multivariate_normal.py
 uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked nist_mcmc.py
@@ -27,6 +29,14 @@ uv run --locked nist_mcmc.py
 With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
 [Pareto smoothing](#pareto-smoothing) explains. To move to newer packages, edit `pyproject.toml` and run `uv lock` first.
 Commit `uv.lock` and the JSON together, and check any value that moved.
+
+## Multivariate normal rows
+
+The script uses synthetic measurements. It builds the covariance from standard deviations and correlations, then
+from loadings, factor correlations and residual variances. For each row it selects the measured columns and computes
+the determinant and quadratic form with mpmath at 60 digits. It checks the log density against SciPy and uses
+`mp.diff` to differentiate the total, including the LKJ prior on the logit scale. The absolute tolerance of 1e-12
+allows for rounding in the double precision matrix operations on these small examples.
 
 ## Distributions
 
@@ -44,7 +54,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
 | `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
-| `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Three or four categories, empty cells, a row with no trials and up to 2,147,483,647 trials |
+| `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Two to eight categories, empty cells, rows with no trials, shapes from 1e-300 to 1e300 and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
 | `poissonRate` | Log probability, and the derivative for the rate | No events, rates from 1e-300 to 1e300, and up to 2,147,483,647 events |
@@ -76,6 +86,9 @@ these symbols:
 - For the Dirichlet-multinomial, `K` is the number of categories, `A` the sum of the shapes and `L` the log probability.
   The derivative for shape `α` with count `k` is the gain `ψ(α + k) - ψ(α)` less the loss `ψ(A + n) - ψ(A)` for the
   whole row of `n` trials. Allow for rounding at each split. With no trials every tolerance is zero.
+  No case has an empty cell whose shape and later shapes are all tiny, after a cell with counts. The splits then add
+  terms near `1 / α` that cancel. With counts 2, 4 and 0 and shapes 1, 1e-200 and 1e-200, the last derivative is 0 and
+  not -2.45. The error times `α` stays near one rounding error, so the derivative for `ln α` is still accurate.
 - For the derivatives, `q(z)` is `(1 + |ln min(z, 1)|) / (1 + z)`, the size of `ln z - ψ(z) - 1 / z`. The reciprocals in
   the digamma values can be huge and nearly equal, and `c` is the size of what is left of them. It is `β / (α (α + β))`,
   or `n / ((α + β) N)` without successes.

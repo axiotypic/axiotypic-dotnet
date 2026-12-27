@@ -72,6 +72,9 @@ module ModelProgram =
     /// Register a likelihood with any continuous distribution for a snapshot of an array.
     val observeValues: name: string -> distribution: RealDistribution -> observed: float array -> Step<unit>
 
+    /// Copy a matrix and give each row one joint normal likelihood. NaN marks a missing measurement.
+    val observeMultivariateNormal: name: string -> distribution: MultivariateNormal -> observed: float[,] -> Step<unit>
+
     /// Register a likelihood with any continuous distribution for a snapshot of an array of any number type.
     /// The values become floats, which can round, for example a large int64 or a decimal.
     val observeNumeric:
@@ -97,6 +100,15 @@ module ModelProgram =
 
     /// One coefficient for each column of a design, with any continuous prior.
     val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>
+    /// Assign scalar priors to columns from this schema in any order. Copies the assignments. A column can occur once.
+    /// Supply a default for all omitted columns or use None to require a prior for every column.
+    val coefficientsByColumn:
+        name: string ->
+        schema: DesignSchema ->
+        priors: (DesignColumn * RealDistribution) array ->
+        defaultPrior: RealDistribution option ->
+            Step<CoefficientExpr>
+
     /// A constant expression for an encoded design column.
     val designColumn: design: DesignMatrix -> column: DesignColumn -> Expr
     /// Gather fitted group effects into observation order.
@@ -128,6 +140,9 @@ module ModelProgram =
 
     /// Predict continuous values without adding observations.
     val outcomeValues: name: string -> distribution: RealDistribution -> count: int -> Step<unit>
+
+    /// Predict complete normal rows without adding observations. Predictions list the values in row order.
+    val outcomeMultivariateNormal: name: string -> distribution: MultivariateNormal -> count: int -> Step<unit>
 
     /// Predict counts of successes. The step copies the trial counts at creation.
     val outcomeSuccesses: name: string -> distribution: SuccessDistribution -> trials: int array -> Step<unit>

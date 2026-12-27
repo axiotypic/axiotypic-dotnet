@@ -62,6 +62,7 @@ public sealed partial class Dimension
         (Name, Length, ElementNames) = (names.Name, names.Length, names.ElementNames);
         (HasTrainingRows, Basis, Kernel) = (origin.HasTrainingRows, origin.Basis, origin.Kernel);
         HoldsCoefficients = origin.HoldsCoefficients;
+        RowLength = names.RowLength;
     }
 
     /// <summary>Creates a named dimension tied to the exact lookup used by the supplied groups.</summary>
@@ -80,6 +81,9 @@ public sealed partial class Dimension
 
     // A saved file must say that it holds a value for each training row.
     internal bool HasTrainingRows { get; init; }
+
+    // The number of values in each row, such as one count per category. The values of a row are side by side.
+    internal int RowLength { get; init; } = 1;
 
     // What a file must know about recorded values stays with them under any name and dimension.
     // A caller can take the dimension of a curve's coefficients and give it to other values. Those are not coefficients.
@@ -102,7 +106,7 @@ public sealed partial class Dimension
     {
         if (Groups is null)
         {
-            return ElementNames?[element];
+            return RowLength == 1 ? ElementNames?[element] : $"{element / RowLength}, {element % RowLength}";
         }
 
         var texts = _keyTexts ??= KeyTexts(Groups);
@@ -140,6 +144,8 @@ public enum ParameterTransform
     Logit,
     /// <summary>The coordinate is the log odds of the fraction of the interval below the parameter.</summary>
     ScaledLogit,
+    /// <summary>The columns have different transforms or bounds. Use <see cref="ModelParameter.TransformAt"/> for each.</summary>
+    Mixed,
 }
 
 /// <summary>
@@ -149,12 +155,32 @@ public enum ParameterTransform
 public sealed record ModelParameter(string Name, int Offset, int Length, Dimension? Dimension,
     ParameterTransform Transform, DesignSchema? Schema)
 {
+    internal Support[]? ColumnSupports { get; init; }
     internal Interval? Bounds { get; init; }
 
     /// <summary>Gets the lower bound for <see cref="ParameterTransform.ScaledLogit"/>, otherwise null.</summary>
     public double? LowerBound => Bounds?.Lower;
     /// <summary>Gets the upper bound for <see cref="ParameterTransform.ScaledLogit"/>, otherwise null.</summary>
     public double? UpperBound => Bounds?.Upper;
+
+    /// <summary>Returns the transform of one zero-based element, in schema order for coefficients.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The element is outside the block.</exception>
+    public ParameterTransform TransformAt(int element) => SupportAt(element).Transform;
+
+    /// <summary>Returns the lower bound of one element with a scaled logit, otherwise null.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The element is outside the block.</exception>
+    public double? LowerBoundAt(int element) => SupportAt(element).Bounds?.Lower;
+
+    /// <summary>Returns the upper bound of one element with a scaled logit, otherwise null.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The element is outside the block.</exception>
+    public double? UpperBoundAt(int element) => SupportAt(element).Bounds?.Upper;
+
+    internal Support SupportAt(int element)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(element);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(element, Length);
+        return ColumnSupports?[element] ?? new Support(Transform, Bounds);
+    }
 }
 
 /// <summary>Symbolic coefficients tied to one design schema.</summary>
@@ -637,14 +663,19 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors);
     }
 
-    private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null)
+    private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null,
+        Support[]? columnSupports = null)
     {
         var length = dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
         dimension = Dimension.ForOtherValues(dimension);
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
-        _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema) { Bounds = support.Bounds });
+        _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema)
+        {
+            Bounds = support.Bounds,
+            ColumnSupports = columnSupports,
+        });
         _count = next;
         return node;
     }
@@ -661,7 +692,7 @@ public sealed partial class Model
 
 /// <summary>How to score and draw a block. A flat prior has no entries.</summary>
 internal readonly record struct ParameterPrior(Expr? Density, RealDistribution? Distribution = null,
-    double[]? PartialShapes = null, string? CorrelationName = null);
+    double[]? PartialShapes = null, string? CorrelationName = null, RealDistribution[]? Columns = null);
 
 internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension)
 {

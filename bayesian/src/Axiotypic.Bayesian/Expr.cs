@@ -13,6 +13,7 @@ internal enum Operation
     LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
     Max, Min, Sqrt, Expm1, Log1mExp, CumulativeSum,
     PoissonRange,
+    MultivariateNormal,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
@@ -46,6 +47,7 @@ public sealed class Expr
         Dimension = value.Dimension;
         Operation = value.Operation;
         Process = value.Process;
+        Multivariate = value.Multivariate;
         Weights = value.Weights;
         Length = value.Length;
         Left = value.Left;
@@ -94,6 +96,7 @@ public sealed class Expr
     internal Dimension? GroupDimension => Dimension?.Groups is null ? null : Dimension;
     internal Operation Operation { get; }
     internal GaussianProcessNode? Process { get; init; }
+    internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
     internal Expr? Left { get; }
     internal Expr? Right { get; }

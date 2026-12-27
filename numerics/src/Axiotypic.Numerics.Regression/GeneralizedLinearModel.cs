@@ -30,13 +30,15 @@ public static class GeneralizedLinearModel
     // A Gaussian fit refuses columns that are combinations of others apart from rounding. A new design needs that check. Leave it
     // out if an earlier fit accepted the same columns, or if the caller of FitEstimable chose to keep them.
     internal static FitResult<RegressionFit> FitCore(RegressionSpec spec, bool correct, bool? restore = null,
-        double allowed = RegressionFit.LargestMovement, bool checkColumns = true)
+        double allowed = RegressionFit.LargestMovement, bool checkColumns = true, FitRecord? record = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
+        var maxIterations = record?.Count?.MaxIterations ?? CountFitOptions.DefaultIterations;
+        var tolerance = record?.Count?.Tolerance ?? CountFitOptions.DefaultTolerance;
         return spec.Response switch
         {
-            PoissonResponse => FitPoisson(spec).Then<RegressionFit>(static fit => fit),
-            BinomialResponse => FitBinomial(spec).Then<RegressionFit>(static fit => fit),
+            PoissonResponse => FitPoissonCore(spec, maxIterations, tolerance, record).Then<RegressionFit>(static fit => fit),
+            BinomialResponse => FitBinomialCore(spec, maxIterations, tolerance, record).Then<RegressionFit>(static fit => fit),
             GaussianResponse => FitGaussianCore(spec, correct, restore, allowed, checkColumns).Then<RegressionFit>(static fit => fit),
         };
     }
@@ -44,8 +46,9 @@ public static class GeneralizedLinearModel
     /// <summary>Fits a design whose columns can be combinations of each other, to estimate the contrasts that have one value.</summary>
     /// <remarks>
     /// <para>
-    /// The other methods refuse such a design. Rounding can hide a combination from <see cref="FitPoisson"/> and
-    /// <see cref="FitBinomial"/>, and then their coefficients have no meaning. This fit has no coefficients. It uses the
+    /// The other methods refuse such a design. Rounding can hide a combination from
+    /// <see cref="FitPoisson(RegressionSpec,int,double)"/> and <see cref="FitBinomial(RegressionSpec,int,double)"/>,
+    /// and then their coefficients have no meaning. This fit has no coefficients. It uses the
     /// independent columns that <see cref="DesignRank.Find"/> reports. If every column is independent, its estimates are those
     /// of <see cref="Fit"/>. With a smaller tolerance, it also fits Gaussian designs that <see cref="FitGaussian"/> refuses.
     /// </para>
@@ -57,7 +60,8 @@ public static class GeneralizedLinearModel
     /// </para>
     /// <para>
     /// Count models use the default iteration limit and tolerance. To change them, build the design without the columns in
-    /// <see cref="DesignRank.AliasedColumns"/>, and call <see cref="FitBinomial"/> or <see cref="FitPoisson"/>.
+    /// <see cref="DesignRank.AliasedColumns"/>, and call <see cref="FitBinomial(RegressionSpec,int,double)"/>
+    /// or <see cref="FitPoisson(RegressionSpec,int,double)"/>.
     /// </para>
     /// </remarks>
     /// <param name="spec">The specification, without varying coefficients.</param>
@@ -101,7 +105,24 @@ public static class GeneralizedLinearModel
     /// <summary>Fits a Bernoulli or grouped binomial response by iteratively reweighted least squares.</summary>
     /// <remarks>Tolerance bounds the largest change in a fitted log odds at a full Newton step.</remarks>
     /// <exception cref="ArgumentException">The response is not binomial, or a row has no trials.</exception>
-    public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec, int maxIterations = 50, double tolerance = 1e-9)
+    public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec,
+        int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        return FitBinomialCore(spec, maxIterations, tolerance, null);
+    }
+
+    /// <summary>Fits the binomial response and records the controls and outcome, including rejected fits.</summary>
+    public static RecordedFit<BinomialFit> FitBinomial(RegressionSpec spec, CountFitOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(options);
+        var record = new FitRecord(spec, options);
+        return new(FitBinomialCore(spec, options.MaxIterations, options.Tolerance, record), record);
+    }
+
+    private static FitResult<BinomialFit> FitBinomialCore(RegressionSpec spec, int maxIterations, double tolerance,
+        FitRecord? record)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not BinomialResponse)
@@ -109,13 +130,30 @@ public static class GeneralizedLinearModel
             throw new ArgumentException("Supply a binomial response with a logit link.", nameof(spec));
         }
 
-        return CountSolver.Fit(spec, maxIterations, tolerance)
+        return CountSolver.Fit(spec, maxIterations, tolerance, record)
             .Then<BinomialFit>(solution => new BinomialFit(spec, solution));
     }
 
     /// <summary>Fits a log-linear Poisson model with optional exposure using Fisher scoring.</summary>
     /// <remarks>Tolerance bounds the largest full-step change in a fitted log mean.</remarks>
-    public static FitResult<PoissonFit> FitPoisson(RegressionSpec spec, int maxIterations = 50, double tolerance = 1e-9)
+    public static FitResult<PoissonFit> FitPoisson(RegressionSpec spec,
+        int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        return FitPoissonCore(spec, maxIterations, tolerance, null);
+    }
+
+    /// <summary>Fits the Poisson response and records the controls and outcome, including rejected fits.</summary>
+    public static RecordedFit<PoissonFit> FitPoisson(RegressionSpec spec, CountFitOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(options);
+        var record = new FitRecord(spec, options);
+        return new(FitPoissonCore(spec, options.MaxIterations, options.Tolerance, record), record);
+    }
+
+    private static FitResult<PoissonFit> FitPoissonCore(RegressionSpec spec, int maxIterations, double tolerance,
+        FitRecord? record)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not PoissonResponse)
@@ -123,7 +161,7 @@ public static class GeneralizedLinearModel
             throw new ArgumentException("Supply a Poisson response with a log link.", nameof(spec));
         }
 
-        return CountSolver.Fit(spec, maxIterations, tolerance)
+        return CountSolver.Fit(spec, maxIterations, tolerance, record)
             .Then<PoissonFit>(solution => new PoissonFit(spec, solution));
     }
 
