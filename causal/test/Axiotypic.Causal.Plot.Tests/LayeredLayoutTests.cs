@@ -121,6 +121,44 @@ public sealed class LayeredLayoutTests
     }
 
     [Fact]
+    public void APageWithExactlyEnoughHeightCanReuseItsOwnPositions()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var c = builder.Observed("c");
+        var d = builder.Observed("d");
+        var graph = builder.Arrow(a, b).Arrow(b, c).Arrow(c, d).Build();
+        var diagram = CausalPlot.Diagram(graph);
+        // Four 34.625 unit nodes, three gaps of 1.6 em and two margins of 0.25 em at 16 units per em.
+        var page = new SizeD(200, 223.3);
+        var view = diagram.Layout(page, Style);
+        var saved = DagLayout.Layered(graph).WithPositions(view.Positions);
+        var repeat = diagram.WithLayout(saved).Layout(page, Style);
+
+        Assert.Equal(view.Nodes.Select(node => node.Center), repeat.Nodes.Select(node => node.Center));
+        Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(200, 223.29), Style));
+    }
+
+    [Fact]
+    public void APageWithExactlyEnoughWidthCanReuseItsOwnPositions()
+    {
+        var builder = new DagBuilder();
+        builder.Observed("x");
+        var graph = builder.Build();
+        var diagram = CausalPlot.Diagram(graph);
+        var style = new TextStyle(DejaVuSans.Regular, 10.2);
+        // A short label takes 3 em, with a quarter of an em at each edge.
+        var page = new SizeD(3.5 * style.Size, 100);
+        var view = diagram.Layout(page, style);
+        var saved = DagLayout.Layered(graph).WithPositions(view.Positions);
+        var repeat = diagram.WithLayout(saved).Layout(page, style);
+
+        Assert.Equal(view.Positions["x"], repeat.Positions["x"]);
+        Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(page.Width - 0.01, 100), style));
+    }
+
+    [Fact]
     public void PinsReserveSpaceAndConflictsAreReportedInsteadOfMovingNodes()
     {
         var builder = new DagBuilder();
