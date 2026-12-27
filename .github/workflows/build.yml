@@ -82,7 +82,7 @@ jobs:
           Configuration: Release
           RunAnalyzers: ${{ inputs.analyzers }}
         run: |
-          for fsharp in bayesian/samples/*/*.fsx; do
+          for fsharp in bayesian/samples/*/*.fsx causal/samples/*/*.fsx; do
             for script in "$fsharp" "${fsharp%.fsx}.cs"; do
               echo "Running $script"
               checkout=$(mktemp -d "$RUNNER_TEMP/sample.XXXXXXXX")

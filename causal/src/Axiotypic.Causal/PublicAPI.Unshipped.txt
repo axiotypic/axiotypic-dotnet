@@ -1,0 +1,42 @@
+#nullable enable
+Axiotypic.Causal.Dag
+Axiotypic.Causal.Dag.Ancestors(Axiotypic.Causal.Variable! variable) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.Dag.CanReach(Axiotypic.Causal.Variable! first, Axiotypic.Causal.Variable! second) -> bool
+Axiotypic.Causal.Dag.Children(Axiotypic.Causal.Variable! variable) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.Dag.Descendants(Axiotypic.Causal.Variable! variable) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.Dag.IsDSeparated(Axiotypic.Causal.Variable! first, Axiotypic.Causal.Variable! second, System.Collections.Generic.IEnumerable<Axiotypic.Causal.Variable!>! given) -> bool
+Axiotypic.Causal.Dag.IsDSeparated(Axiotypic.Causal.Variable! first, Axiotypic.Causal.Variable! second, System.Collections.Generic.IEnumerable<Axiotypic.Causal.Variable!>! given, out Axiotypic.Causal.OpenTrail? trail) -> bool
+Axiotypic.Causal.Dag.Parents(Axiotypic.Causal.Variable! variable) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.Variable! first, Axiotypic.Causal.Variable! second, int limit) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!>!
+Axiotypic.Causal.Dag.TopologicalOrder.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.Dag.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.DagBuilder
+Axiotypic.Causal.DagBuilder.Arrow(Axiotypic.Causal.Variable! from, Axiotypic.Causal.Variable! to) -> Axiotypic.Causal.DagBuilder!
+Axiotypic.Causal.DagBuilder.Build() -> Axiotypic.Causal.Dag!
+Axiotypic.Causal.DagBuilder.DagBuilder() -> void
+Axiotypic.Causal.DagBuilder.DiscardChanges() -> void
+Axiotypic.Causal.DagBuilder.Latent(string! id, int? time = null) -> Axiotypic.Causal.Variable!
+Axiotypic.Causal.DagBuilder.Observed(string! id, int? time = null) -> Axiotypic.Causal.Variable!
+Axiotypic.Causal.DagBuilder.TryBuild(out Axiotypic.Causal.Dag? dag, out System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagFault!>! faults) -> bool
+Axiotypic.Causal.DagBuildException
+Axiotypic.Causal.DagBuildException.Faults.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagFault!>!
+Axiotypic.Causal.DagFault
+Axiotypic.Causal.DagFault.Code.get -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.DagFault.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.DagFaultCode.Cycle = 5 -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.DagFaultCode.DuplicateArrow = 4 -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.DagFaultCode.DuplicateId = 1 -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.DagFaultCode.EmptyId = 0 -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.DagFaultCode.ForeignHandle = 2 -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.DagFaultCode.SelfLoop = 3 -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.DagFaultCode.TimeOrder = 6 -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.OpenTrail
+Axiotypic.Causal.OpenTrail.Colliders.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.OpenTrail.OpeningRoute(Axiotypic.Causal.Variable! collider) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.OpenTrail.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
+Axiotypic.Causal.Variable
+Axiotypic.Causal.Variable.Id.get -> string!
+Axiotypic.Causal.Variable.IsLatent.get -> bool
+Axiotypic.Causal.Variable.Time.get -> int?
+override Axiotypic.Causal.Variable.ToString() -> string!

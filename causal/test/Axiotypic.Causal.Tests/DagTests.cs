@@ -1,0 +1,119 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Causal;
+
+public sealed class DagTests
+{
+    [Fact]
+    public void AConditionedDescendantOpensTheTrailThroughALatentCollider()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("A");
+        var b = builder.Observed("B");
+        var c = builder.Latent("C");
+        var d = builder.Observed("D");
+        var graph = builder.Arrow(a, c).Arrow(b, c).Arrow(c, d).Build();
+
+        Assert.Equal([a, b, c, d], graph.TopologicalOrder);
+        Assert.Equal([a, b], graph.Parents(c));
+        Assert.Equal([d], graph.Children(c));
+        Assert.Equal([c, a, b], graph.Ancestors(d));
+        Assert.Equal([c, d], graph.Descendants(a));
+        Assert.True(graph.CanReach(a, d));
+        Assert.True(graph.IsDSeparated(a, b, [], out var absent));
+        Assert.Null(absent);
+        Assert.False(graph.IsDSeparated(a, b, [d, d], out var trail));
+        Assert.Equal([a, c, b], trail.Variables);
+        Assert.Equal([c], trail.Colliders);
+        Assert.Equal([c, d], trail.OpeningRoute(c));
+        Assert.Throws<ArgumentException>(() => trail.OpeningRoute(a));
+        Assert.Equal(trail.Variables, Assert.Single(graph.SimplePaths(a, b, 1)));
+        Assert.False(graph.IsDSeparated(a, b, [c, d], out var direct));
+        Assert.Equal([c], direct.OpeningRoute(c));
+    }
+
+    [Fact]
+    public void TwoCollidersCanSharePartOfTheRouteToAConditionedDescendant()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("A");
+        var b = builder.Observed("B");
+        var c = builder.Observed("C");
+        var d = builder.Observed("D");
+        var e = builder.Observed("E");
+        var f = builder.Observed("F");
+        var g = builder.Observed("G");
+        var dag = builder.Arrow(a, b).Arrow(c, b).Arrow(c, d).Arrow(e, d)
+            .Arrow(b, f).Arrow(d, f).Arrow(f, g).Build();
+
+        Assert.False(dag.IsDSeparated(a, e, [g], out var trail));
+        Assert.Equal([a, b, c, d, e], trail.Variables);
+        Assert.Equal([b, d], trail.Colliders);
+        Assert.Equal([b, f, g], trail.OpeningRoute(b));
+        Assert.Equal([d, f, g], trail.OpeningRoute(d));
+    }
+
+    [Fact]
+    public void PathsFollowBothDirectionsAndStopAtTheLimit()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("A");
+        var b = builder.Observed("B");
+        var c = builder.Observed("C");
+        var d = builder.Observed("D");
+        var graph = builder.Arrow(a, b).Arrow(c, b).Arrow(c, d).Arrow(b, d).Build();
+
+        Assert.Empty(graph.SimplePaths(a, d, 0));
+        Assert.Equal([a, b, c, d], Assert.Single(graph.SimplePaths(a, d, 1)));
+        Assert.Equal([[a, b, c, d], [a, b, d]], graph.SimplePaths(a, d, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.SimplePaths(a, d, -1));
+    }
+
+    [Fact]
+    public void APathLimitDoesNotRequireExploringEveryPermutationOfADeadEnd()
+    {
+        var builder = new DagBuilder();
+        var first = builder.Observed("first");
+        var second = builder.Observed("second");
+        var branch = "ABCDEFGHIJKLMNOP".Select(letter => builder.Observed($"{letter}")).ToArray();
+        for (var i = 0; i < branch.Length; i++)
+        {
+            builder.Arrow(first, branch[i]);
+            for (var j = 0; j < i; j++)
+            {
+                builder.Arrow(branch[j], branch[i]);
+            }
+        }
+
+        var dag = builder.Arrow(first, second).Build();
+        Assert.Equal([first, second], Assert.Single(dag.SimplePaths(first, second, 1)));
+    }
+
+    [Fact]
+    public void QueriesRejectForeignHandlesAndOverlappingArguments()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("A");
+        var b = builder.Observed("B");
+        var other = new DagBuilder().Observed("A");
+        var dag = builder.Arrow(a, b).Build();
+
+        Assert.Throws<ArgumentException>(() => dag.Parents(other));
+        Assert.Throws<ArgumentException>(() => dag.Children(other));
+        Assert.Throws<ArgumentException>(() => dag.Ancestors(other));
+        Assert.Throws<ArgumentException>(() => dag.Descendants(other));
+        Assert.Throws<ArgumentException>(() => dag.CanReach(a, other));
+        Assert.Throws<ArgumentException>(() => dag.CanReach(a, a));
+        Assert.Throws<ArgumentException>(() => dag.SimplePaths(other, b, 1));
+        Assert.Throws<ArgumentException>(() => dag.SimplePaths(b, b, 0));
+        Assert.Throws<ArgumentException>("first", () => dag.IsDSeparated(other, b, []));
+        Assert.Throws<ArgumentException>("second", () => dag.IsDSeparated(a, other, []));
+        Assert.Throws<ArgumentException>(() => dag.IsDSeparated(a, a, []));
+        Assert.Throws<ArgumentException>("given", () => dag.IsDSeparated(a, b, [other]));
+        Assert.Throws<ArgumentException>("given", () => dag.IsDSeparated(a, b, [a]));
+        Assert.Throws<ArgumentException>("given", () => dag.IsDSeparated(a, b, [b]));
+        Assert.Throws<ArgumentNullException>("given", () => dag.IsDSeparated(a, b, null!));
+        Assert.Throws<ArgumentNullException>("given", () => dag.IsDSeparated(a, b, [null!]));
+    }
+}
