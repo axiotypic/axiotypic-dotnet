@@ -21,6 +21,9 @@ internal sealed partial class SemanticVersion : IComparable<SemanticVersion>
 
     public bool IsPrerelease => _labels.Length > 0;
 
+    /// <summary>The MAJOR.MINOR that a version shares with its fixes.</summary>
+    public string Line => $"{_numbers[0]}.{_numbers[1]}";
+
     [GeneratedRegex(@"^([0-9]+)\.([0-9]+)\.([0-9]+)(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?\z")]
     private static partial Regex Format { get; }
 
