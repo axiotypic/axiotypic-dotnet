@@ -12,6 +12,7 @@
     <Compile Include="../../samples/QuickStart/ReferencePopulation.fs" Link="ReferencePopulation.fs" />
     <Compile Include="ReferencePopulationTests.fs" />
     <Compile Include="SensitivityTests.fs" />
+    <Compile Include="QuantityTests.fs" />
     <Compile Include="ReplicationTests.fs" />
     <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/replication.csv"
              Link="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />

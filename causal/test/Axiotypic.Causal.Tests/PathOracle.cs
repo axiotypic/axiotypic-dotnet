@@ -65,6 +65,9 @@ internal sealed class PathOracle
         return _descendants[variable];
     }
 
+    /// <summary>Says whether the graph declares this directed arrow.</summary>
+    public bool HasArrow(int from, int to) => _arrows[from][to];
+
     /// <summary>Says whether every arrow on a path points toward its end.</summary>
     public bool IsDirected(int[] path)
     {

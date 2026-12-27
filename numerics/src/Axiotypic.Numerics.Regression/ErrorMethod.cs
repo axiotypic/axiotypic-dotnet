@@ -18,8 +18,14 @@ public abstract class ErrorMethod
 
     /// <summary>Allows each row to have a variance of its own. The rows must still be independent.</summary>
     /// <remarks>
+    /// <para>
     /// Tests use a t distribution with n - p degrees of freedom for a Gaussian fit, and a normal distribution for a
     /// logistic or Poisson fit. HC2 and HC3 are undefined for a row with a leverage of 1, and refuse it.
+    /// </para>
+    /// <para>
+    /// See <see href="https://doi.org/10.18637/jss.v011.i10">Zeileis (2004)</see> for a Gaussian fit and section 4.2 of
+    /// <see href="https://doi.org/10.18637/jss.v016.i09">Zeileis (2006)</see> for a logistic or Poisson fit.
+    /// </para>
     /// </remarks>
     /// <param name="correction">The correction for leverage. The default, HC3, usually gives the widest intervals.</param>
     /// <exception cref="ArgumentOutOfRangeException">The correction is not a named one.</exception>
@@ -29,9 +35,16 @@ public abstract class ErrorMethod
 
     /// <summary>Allows any dependence and any variances within a group of rows. The groups must be independent.</summary>
     /// <remarks>
+    /// <para>
     /// For G groups, the variance has the factor G / (G - 1), and (n - 1) / (n - p) as well for a Gaussian fit. Tests use
     /// a t distribution with G - 1 degrees of freedom, or n - p if that is fewer. With few groups, or groups of very
     /// different sizes, the intervals are still too short.
+    /// </para>
+    /// <para>
+    /// See <see href="https://doi.org/10.3368/jhr.50.2.317">Cameron and Miller (2015)</see>, and section 3.2 of
+    /// <see href="https://doi.org/10.18637/jss.v095.i01">Zeileis, Köll and Graham (2020)</see> for a logistic or Poisson
+    /// fit.
+    /// </para>
     /// </remarks>
     /// <param name="groups">The group of each training row. Declared groups with no row do not count.</param>
     public static ErrorMethod Groups(GroupIndex groups)

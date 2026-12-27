@@ -1,0 +1,160 @@
+#!/usr/bin/env -S dotnet --
+#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+// Can a model predict the spread of batch counts and still miss the difference between processes?
+using System.Globalization;
+using Axiotypic.Bayesian;
+using Axiotypic.Modeling;
+
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+// The tests stage the fixture beside the published program. In a checkout it is beside this source file.
+var path = Path.Combine(AppContext.BaseDirectory, "Batches.csv");
+if (!File.Exists(path))
+{
+    path = Path.Combine((string)AppContext.GetData("EntryPointFileDirectoryPath")!, "Batches.csv");
+}
+
+var batches = File.ReadLines(path).Skip(1).Select(line =>
+{
+    var fields = line.Split(',');
+    return new Batch(fields[0], int.Parse(fields[1], CultureInfo.InvariantCulture),
+        int.Parse(fields[2], CultureInfo.InvariantCulture), fields[3], fields[4]);
+}).ToArray();
+
+const int Chains = 4;
+const int Warmup = 500;
+const int Draws = 2000;
+const double TargetAcceptance = 0.8;
+
+Console.WriteLine($"""
+    Each batch has ten trials. Spread and gap are inclusive upper-tail shares.
+    Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions.
+    {Chains} chains, {Warmup} warm-up steps, {Draws} draws per chain, target acceptance {TargetAcceptance}.
+    R-hat is the maximum. E-BFMI and effective sample sizes are minima.
+    Expected B-A is signed. The observed gap is absolute. Structural means zero by construction.
+    ELPD changes are candidate minus reference with paired standard errors.
+    """);
+Run("original", row => row.Original);
+Run("balanced", row => row.Balanced);
+
+void Run(string assignment, Func<Batch, string> label)
+{
+    var group = batches.Select(row => label(row) == "A" ? 0 : 1).ToArray();
+    var counts = Response.Binomial(batches.Select(row => row.Successes).ToArray(), batches.Select(row => row.Trials).ToArray());
+    var observed = Statistics(i => batches[i].Successes);
+    Console.WriteLine();
+    Console.WriteLine($"{assignment} | observed gap {observed.Gap / 10:F1} | A batches " +
+        string.Join(" ", batches.Where(row => label(row) == "A").Select(row => row.Key)));
+    Console.WriteLine("Model | Purpose | Priors | Seed | Prior spread gap | Divergences Depth E-BFMI R-hat Bulk Tail " +
+        "| Posterior spread gap | Expected B-A | LOO ELPD | Warnings");
+
+    // Reuse seeds across assignments to isolate the change of labels. Fit fresh models each time.
+    var common = new Model();
+    var p = common.Parameter("p", new Beta(2, 2));
+    common.Observe("y", new Binomial(p), counts);
+    var baseline = Examine("common", "baseline", "Beta(2,2)", 10, common.Compile());
+
+    var varying = new Model();
+    var mean = varying.Parameter("mean", new Beta(2, 2));
+    var size = varying.Parameter("size", new LogNormal(1, 1));
+    varying.Observe("y", BetaBinomial.FromMeanAndConcentration(mean, size), counts);
+    var flexible = Examine("varying", "candidate", "Beta(2,2) LogNormal(1,1)", 20, varying.Compile());
+
+    // Deliberately limit the pilot to a single leapfrog step. Keep its failed diagnostic check visible.
+    Examine("separate", "pilot", "2 x Beta(2,2)", 40, Separate(), maxDepth: 1);
+    var separate = Examine("separate", "candidate", "2 x Beta(2,2)", 30, Separate());
+
+    Compare("varying - common", baseline, flexible);
+    Compare("separate - varying", flexible, separate);
+
+    // The baseline helps explain the change. Only the two candidates are considered for averaging.
+    var eligible = new[] { (Name: "varying", Score: flexible), (Name: "separate", Score: separate) }
+        .Where(item => item.Score is { WarningCount: 0 })
+        .OrderByDescending(item => item.Score!.Elpd)
+        .Select(item => item.Name);
+    Console.WriteLine("Candidates for averaging in ELPD order | " + string.Join(" ", eligible));
+
+    CompiledModel Separate()
+    {
+        var model = new Model();
+        var a = model.Parameter("a", new Beta(2, 2));
+        var b = model.Parameter("b", new Beta(2, 2));
+        model.Deterministic("difference", 10 * (b - a));
+        model.Observe("y", new Binomial(Functions.Gather(Functions.Concat(a, b), group)), counts);
+        return model.Compile();
+    }
+
+    (double Spread, double Gap) Statistics(Func<int, double> value)
+    {
+        // For two groups of ten, integer multiples of the variance and mean gap preserve ties exactly.
+        double sum = 0, squares = 0, difference = 0;
+        for (var i = 0; i < group.Length; i++)
+        {
+            var x = value(i);
+            sum += x;
+            squares += x * x;
+            difference += group[i] == 1 ? x : -x;
+        }
+
+        return ((group.Length * squares) - (sum * sum), Math.Abs(difference));
+    }
+
+    string Check(Predictions draws)
+    {
+        var spread = draws.Probability(d => Statistics(i => d["y", i]).Spread >= observed.Spread);
+        var gap = draws.Probability(d => Statistics(i => d["y", i]).Gap >= observed.Gap);
+        return $"{spread:F5} {gap:F5}";
+    }
+
+    PredictiveScore? Examine(string name, string purpose, string priors, ulong seed, CompiledModel model, int maxDepth = 10)
+    {
+        var prior = Check(model.Simulate(model.SamplePrior(Chains * Draws, seed), seed + 1));
+        var fit = model.Sample(new NutsOptions(seed + 2)
+        {
+            Chains = Chains,
+            Warmup = Warmup,
+            Draws = Draws,
+            TargetAcceptance = TargetAcceptance,
+            MaxDepth = maxDepth,
+        });
+        var rows = fit.Summary().ToArray();
+        var energy = Enumerable.Range(0, fit.Chains).Min(fit.Ebfmi);
+        var rHat = rows.Max(row => row.RankNormalizedRHat);
+        var bulk = rows.Min(row => row.BulkEffectiveSampleSize);
+        var tail = rows.Min(row => row.TailEffectiveSampleSize);
+        Console.Write($"{name} | {purpose} | {priors} | {seed} | {prior} | " +
+            $"{fit.Divergences} {fit.MaximumDepthHits} {energy:F3} {rHat:F4} {bulk:F0} {tail:F0} | ");
+
+        if (fit.Divergences != 0 || fit.MaximumDepthHits != 0 || !(energy >= 0.3 && rHat <= 1.01 && bulk >= 400 && tail >= 400))
+        {
+            Console.WriteLine("unavailable | unavailable | unavailable | failed sampling check");
+            return null;
+        }
+
+        var posterior = Check(model.Simulate(fit, seed + 3));
+        var expected = name == "separate" ? $"{fit["difference"].Summary().Mean:F5}" : "0 structural";
+        var score = model.LogLikelihood(fit, "y").Loo();
+        Console.WriteLine($"{posterior} | {expected} | {score.Elpd:F5} | {score.WarningCount}");
+        return score;
+    }
+}
+
+static void Compare(string pair, PredictiveScore? reference, PredictiveScore? candidate)
+{
+    if (reference is null || candidate is null)
+    {
+        Console.WriteLine($"{pair} | unavailable");
+        return;
+    }
+
+    var comparison = ModelComparison.Compare(reference, candidate);
+    Console.WriteLine($"{pair} | {comparison.ElpdDifference:F5} | {comparison.StandardError:F5}");
+    if (comparison.HasWarnings)
+    {
+        Console.WriteLine("Inspect the flagged units before interpreting this comparison.");
+    }
+}
+
+internal sealed record Batch(string Key, int Successes, int Trials, string Original, string Balanced);

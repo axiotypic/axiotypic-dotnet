@@ -8,8 +8,8 @@ using Axiotypic.Numerics.Optimization;
 
 namespace Axiotypic.Learning;
 
-// Minimizes F(b, w) = Σ log(1 + exp(sᵢ ηᵢ)) + (λ/2) ‖w‖², where ηᵢ = b + xᵢ·w are the log odds of a row, and sᵢ is −1
-// for a positive row and 1 for a negative one.
+// Minimizes F(b, w) = Σ aᵢ log(1 + exp(sᵢ ηᵢ)) + (λ/2) ‖w‖², where aᵢ is the weight of a row, ηᵢ = b + xᵢ·w its
+// log odds, and sᵢ is −1 for a positive row and 1 for a negative one.
 //
 // The intercept has no penalty, so moving a column by a constant changes only the intercept. The solver therefore works
 // with zᵢⱼ = (xᵢⱼ − cⱼ) kⱼ and slopes vⱼ = wⱼ / kⱼ. The center cⱼ is close to the mean. The factor kⱼ makes the second
@@ -20,12 +20,12 @@ namespace Axiotypic.Learning;
 // The error bound comes from the gradient g of F with respect to w, at the intercept that is best for these slopes. Let d
 // be w minus the exact slopes, and mark the exact fit with a star:
 //
-// 1. The gradient of the exact fit is zero, so g·d = Σ (pᵢ − pᵢ*) (ηᵢ − ηᵢ*) + λ ‖d‖².
-// 2. Each term of the sum is the divergence KL(pᵢ, pᵢ*) + KL(pᵢ*, pᵢ). By Pinsker's inequality, it is at least
-//    4 (pᵢ − pᵢ*)².
-// 3. So 4 Σ (pᵢ − pᵢ*)² ≤ ‖g‖ ‖d‖ − λ ‖d‖², which is at most ‖g‖² / (4λ) for any d.
+// 1. The gradient of the exact fit is zero, so g·d = Σ aᵢ (pᵢ − pᵢ*) (ηᵢ − ηᵢ*) + λ ‖d‖².
+// 2. Each term is aᵢ times the divergence KL(pᵢ, pᵢ*) + KL(pᵢ*, pᵢ). By Pinsker's inequality, it is at least
+//    4 aᵢ (pᵢ − pᵢ*)².
+// 3. So 4 Σ aᵢ (pᵢ − pᵢ*)² ≤ ‖g‖ ‖d‖ − λ ‖d‖², which is at most ‖g‖² / (4λ) for any d.
 //
-// The root mean square of the n differences is therefore at most ‖g‖ / (4 √(λn)). In terms of the scaled slopes,
+// The weighted root mean square is therefore at most ‖g‖ / (4 √(λ Σ aᵢ)). In terms of the scaled slopes,
 // ‖g‖² / λ = Σ gⱼ² / ρⱼ.
 internal sealed class LogisticSolver
 {
@@ -36,7 +36,7 @@ internal sealed class LogisticSolver
     private readonly LogisticDesign _design;
     private readonly int _rows;
     private readonly int _columns;
-    private readonly int _positiveRows;
+    private readonly BinaryWeights _weights;
 
     // 1 for a negative row and −1 for a positive one.
     private readonly double[] _signs;
@@ -50,20 +50,20 @@ internal sealed class LogisticSolver
     private readonly double[] _residuals;
     private readonly double[] _scratch;
 
-    private LogisticSolver(LogisticDesign design, ReadOnlySpan<double> targets, double curvatureRoot,
+    private LogisticSolver(LogisticDesign design, ReadOnlySpan<double> targets, BinaryWeights weights,
         CancellationToken cancellationToken)
     {
         _cancellationToken = cancellationToken;
         _design = design;
         (_rows, _columns) = (design.Rows, design.Columns);
-        _positiveRows = BinaryTargets.CountPositive(targets);
+        _weights = weights;
         _signs = new double[_rows];
         for (var i = 0; i < _rows; i++)
         {
             _signs[i] = 1 - 2 * targets[i];
         }
 
-        _interceptFactor = 1 / curvatureRoot;
+        _interceptFactor = 1 / weights.CurvatureRoot;
         _base = new double[_columns + 1];
         _step = new double[_columns + 1];
         _signedBase = new double[_rows];
@@ -74,34 +74,27 @@ internal sealed class LogisticSolver
 
     // The targets are 1 for each positive row and 0 for each negative one.
     internal static LogisticClassificationModel Fit(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
-        LogisticClassifier settings, CancellationToken cancellationToken)
+        ReadOnlySpan<double> weights, LogisticClassifier settings, CancellationToken cancellationToken)
     {
-        var curvatureRoot = CurvatureRoot(targets);
-        var design = new DenseLogisticDesign(features, Math.Sqrt(settings.Penalty), curvatureRoot, cancellationToken);
-        return new LogisticSolver(design, targets, curvatureRoot, cancellationToken).Solve(settings);
+        var counts = new BinaryWeights(targets, weights);
+        var penaltyRoot = Math.ScaleB(Math.Sqrt(settings.Penalty), -counts.Exponent / 2);
+        var design = new DenseLogisticDesign(features, penaltyRoot, counts.CurvatureRoot, cancellationToken, counts.Values);
+        return new LogisticSolver(design, targets, counts, cancellationToken).Solve(settings);
     }
 
     internal static LogisticClassificationModel Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets,
         LogisticClassifier settings, CancellationToken cancellationToken)
     {
-        var curvatureRoot = CurvatureRoot(targets);
-        var design = new SparseLogisticDesign(features, Math.Sqrt(settings.Penalty), curvatureRoot, cancellationToken);
-        return new LogisticSolver(design, targets, curvatureRoot, cancellationToken).Solve(settings);
-    }
-
-    // The root of the sum of p (1 − p) over the rows at the start, where every row has the same probability. The product of
-    // the counts is exact, so exchanging the labels changes nothing.
-    private static double CurvatureRoot(ReadOnlySpan<double> targets)
-    {
-        var positive = BinaryTargets.CountPositive(targets);
-        return Math.Sqrt((double)positive * (targets.Length - positive) / targets.Length);
+        var counts = new BinaryWeights(targets, []);
+        var design = new SparseLogisticDesign(features, Math.Sqrt(settings.Penalty), counts.CurvatureRoot, cancellationToken);
+        return new LogisticSolver(design, targets, counts, cancellationToken).Solve(settings);
     }
 
     private LogisticClassificationModel Solve(LogisticClassifier settings)
     {
         // The last element is the intercept divided by its factor.
         var point = new double[_columns + 1];
-        point[^1] = LogOdds.FromCounts(_positiveRows, _rows - _positiveRows) / _interceptFactor;
+        point[^1] = _weights.InitialLogOdds / _interceptFactor;
 
         var gradientTolerance = GradientTolerance(settings.Tolerance);
         var iterations = 0;
@@ -158,7 +151,7 @@ internal sealed class LogisticSolver
 
     // L-BFGS stops when no element of the gradient is larger than this. The bound is then within the tolerance.
     private double GradientTolerance(double tolerance) =>
-        4 * tolerance * Math.Sqrt(_rows) / TensorPrimitives.Norm<double>(_design.BoundFactors);
+        4 * tolerance * Math.Sqrt(_weights.Total) / TensorPrimitives.Norm<double>(_design.BoundFactors);
 
     // How much the loss is above that of the base point, and its gradient there. Once the steps are small, the difference
     // of two losses would only be rounding error, and the line search would fail. This keeps the digits of a small one.
@@ -172,13 +165,18 @@ internal sealed class LogisticSolver
         TensorPrimitives.Multiply(_moves, _signs, _moves);
 
         // After a step that is far too long, the change is not a finite number, and the line search tries a shorter one.
-        var change = LogisticLoss.Change(_signedBase, _moves);
+        var change = LogisticLoss.Change(_signedBase, _moves, _weights.Values);
         for (var j = 0; j < _columns; j++)
         {
             change += _design.Penalties[j] * _step[j] * (_base[j] + _step[j] / 2);
         }
 
         WriteResiduals(_scratch);
+        if (_weights.Values.Length != 0)
+        {
+            TensorPrimitives.Multiply(_residuals, _weights.Values, _residuals);
+        }
+
         gradient[^1] = _interceptFactor * TensorPrimitives.Sum<double>(_residuals);
         WriteSlopeGradient(point[..^1], gradient[..^1]);
         return change;
@@ -198,9 +196,9 @@ internal sealed class LogisticSolver
         var slopes = point[..^1];
         _design.Multiply(slopes, _moves);
 
-        // The probabilities must add up to the number of positive rows. If every row had the smallest or the largest of
-        // these log odds, one of these two intercepts would do that, so the solution is between them.
-        var shared = LogOdds.FromCounts(_positiveRows, _rows - _positiveRows);
+        // The weighted probabilities must sum to the weight of the positive rows. If every row had the smallest or the
+        // largest of these log odds, one of these two intercepts would do that, so the solution is between them.
+        var shared = _weights.InitialLogOdds;
         var lower = shared - TensorPrimitives.Max<double>(_moves);
         var upper = shared - TensorPrimitives.Min<double>(_moves);
         var intercept = Math.Clamp(point[^1] * _interceptFactor, lower, upper);
@@ -209,6 +207,7 @@ internal sealed class LogisticSolver
             TensorPrimitives.Add(_moves, intercept, _signedBase);
             TensorPrimitives.Multiply(_signedBase, _signs, _signedBase);
             WriteResiduals(_signedBase);
+            var curvature = WeightResidualsAndGetCurvature();
             var excess = Stats.SumChecked<double>(_residuals, SummationCompensation.KahanBabushkaNeumaier);
             if (excess > 0)
             {
@@ -219,9 +218,7 @@ internal sealed class LogisticSolver
                 lower = intercept;
             }
 
-            // The sum of p (1 − p). Halve the bracket where Newton's method would leave it.
-            var curvature = TensorPrimitives.SumOfMagnitudes<double>(_residuals)
-                - TensorPrimitives.SumOfSquares<double>(_residuals);
+            // Halve the bracket where Newton's method would leave it.
             var next = intercept - excess / curvature;
             if (Math.Abs(next - intercept) <= 2e-16 * Math.Max(1, Math.Abs(intercept)))
             {
@@ -252,7 +249,26 @@ internal sealed class LogisticSolver
             sum += term * term;
         }
 
-        return Math.Sqrt(sum / _rows) / 4;
+        return Math.Sqrt(sum / _weights.Total) / 4;
+    }
+
+    // Σ aᵢ pᵢ (1 − pᵢ). Apply each weight once, including in the squared term.
+    private double WeightResidualsAndGetCurvature()
+    {
+        if (_weights.Values.Length == 0)
+        {
+            return TensorPrimitives.SumOfMagnitudes<double>(_residuals) - TensorPrimitives.SumOfSquares<double>(_residuals);
+        }
+
+        var curvature = 0.0;
+        for (var i = 0; i < _rows; i++)
+        {
+            var magnitude = Math.Abs(_residuals[i]);
+            _residuals[i] *= _weights.Values[i];
+            curvature += Math.Abs(_residuals[i]) * (1 - magnitude);
+        }
+
+        return curvature;
     }
 
     // Zᵀr + ρv.

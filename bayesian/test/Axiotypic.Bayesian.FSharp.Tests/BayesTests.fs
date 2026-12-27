@@ -85,6 +85,30 @@ let ``A caller can score rows and groups, use refits and check calibration`` () 
     Assert.Equal(0.25, randomized[0].Value)
 
 [<Fact>]
+let ``A caller can rank models and mix their predictions`` () =
+    let fit (scale: float) =
+        let model =
+            bayes {
+                let! mu = parameter "mu" (Normal(0., scale))
+                do! observeValues "y" (Normal(mu, 1.)) [| 0.; 1.; 3. |]
+            }
+            |> build
+        let draws = model.Sample(NutsOptions(73UL, Chains = 2, Warmup = 100, Draws = 200))
+        model.LogLikelihood(draws, "y").Loo(), model.Simulate(draws, 74UL)
+    let narrow, narrowDraws = fit 0.1
+    let wide, wideDraws = fit 2.
+    let ranking = ModelRanking.Create(dict [ "narrow", narrow; "wide", wide ])
+    Assert.Equal<string list>([ "wide"; "narrow" ], [ for model in ranking.Models -> model.Name ])
+    let expected = ModelComparison.Compare(wide, narrow)
+    Assert.Equal(expected.ElpdDifference, ranking.Models[1].Comparison.ElpdDifference)
+    Assert.Equal(expected.StandardError, ranking.Models[1].Comparison.StandardError)
+    Assert.Equal(1., ranking.Models |> Seq.sumBy _.Weight, 12)
+    Assert.StartsWith("Models ranked by PSIS-LOO on 3 units", string ranking)
+    let mix = ranking.MixPredictions(dict [ "narrow", narrowDraws; "wide", wideDraws ], 75UL)
+    Assert.Equal(400, mix.Draws)
+    Assert.Equal(3, mix["y"].Length)
+
+[<Fact>]
 let ``A normal intercept and log-normal slope match separate parameters`` () =
     let x = [| -2.; 0.; 1. |]
     let heights = [| 152.; 155.; 157. |]
@@ -1066,6 +1090,20 @@ let ``Exact and hidden counts can share a response in a fit and an update`` () =
     let rate = Functions.Exp(batch.Retain "x")
     batch.Observe("more", new Poisson(rate), ReadOnlySpan<CountRange>([| hidden |]))
     Assert.True(Double.IsFinite(batch.Update().["x"].Summary().Mean))
+
+[<Fact>]
+let ``A negative binomial likelihood sums the masses of the hidden counts`` () =
+    let model =
+        bayes {
+            let! x = parameter "x" prior
+            let counts = [| CountRange 0; CountRange(1, 2) |]
+            do! observeCountRanges "events" (NegativeBinomial(Functions.Exp x, 1.)) counts
+        }
+        |> build
+    let density, gradient = evaluate model [| 0. |]
+    // With unit mean and precision, P(0) = 1/2 and P(1 or 2) = 3/8.
+    Assert.Equal(log (3. / 16.) - 0.5 * log (2. * Math.PI), density, 1e-13)
+    Assert.Equal(-1. / 3., gradient[0], 1e-13)
 
 [<Fact>]
 let ``A prior can be an argument, a piped value or a choice between two kinds`` () =
