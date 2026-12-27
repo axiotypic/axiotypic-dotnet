@@ -18,6 +18,7 @@
     <ProjectReference Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <Compile Include="../../../commandline/test/Axiotypic.Processes.Tests/TestProgram.cs" Link="TestProgram.cs" />
+    <Content Include="../../samples/ChangeYear/coal.json" Link="programs/ChangeYear/coal.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

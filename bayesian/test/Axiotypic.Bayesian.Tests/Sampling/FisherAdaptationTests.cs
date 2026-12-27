@@ -11,61 +11,118 @@ public sealed class FisherAdaptationTests
     [Theory]
     [InlineData(0.0625)]
     [InlineData(16)]
-    public void NormalScoresRecoverVarianceBeforeRegularization(double variance)
+    public void NonconstantNormalSampleRecoversVarianceBeforeShrinkage(double variance)
     {
-        // At mean + [-2, -1, 3] the centered sums of squares are 14 and 14 / v².
-        var result = MassAdaptation.FisherEstimate(14, 14 / (variance * variance), 2);
-        Assert.Equal(variance, result, 13);
-        // Changing the unit of position by 8 divides the score by 8.
-        Assert.Equal(64 * variance, MassAdaptation.FisherEstimate(14 * 64, 14 / (64 * variance * variance), 2), 12);
+        // Deliberately biased with repeats. Its empirical position variance is unrelated to the target variance.
+        double[] sample = [4, 1, 4, -2, 8];
+        var moments = new FisherMoments();
+        var rescaled = new FisherMoments();
+        for (var i = 0; i < sample.Length; i++)
+        {
+            var q = sample[i];
+            var gradient = -(q - 3) / variance;
+            moments.Add(q, gradient, i + 1);
+            rescaled.Add(3 * q + 100, gradient / 3, i + 1);
+        }
+
+        Assert.Equal(variance, moments.Estimate(sample.Length), 12);
+        Assert.Equal(9 * variance, rescaled.Estimate(sample.Length), 11);
+    }
+
+    [Theory]
+    [InlineData(900, 850)]
+    [InlineData(-900, -850)]
+    [InlineData(500, -500)]
+    [InlineData(-500, 500)]
+    [InlineData(1023, 1023)]
+    [InlineData(-1074, -1074)]
+    public void ScalingKeepsRepresentableRatios(int qExponent, int gExponent)
+    {
+        var moments = OppositePairs(qExponent, gExponent);
+        Assert.Equal(Math.ScaleB(1, qExponent - gExponent), moments.Estimate(2));
+    }
+
+    [Theory]
+    [InlineData(900, -900)]
+    [InlineData(-900, 900)]
+    public void NonzeroRatiosOutsideTheDoubleRangeFailExplicitly(int qExponent, int gExponent)
+    {
+        var moments = OppositePairs(qExponent, gExponent);
+        Assert.Throws<InvalidOperationException>(() => moments.Estimate(2));
+    }
+
+    private static FisherMoments OppositePairs(int qExponent, int gExponent)
+    {
+        var q = Math.ScaleB(1, qExponent);
+        var g = Math.ScaleB(1, gExponent);
+        var moments = new FisherMoments();
+        moments.Add(q, -g, 1);
+        moments.Add(-q, g, 2);
+        return moments;
     }
 
     [Fact]
-    public void RootsAvoidOverflowAndUnderflowOfTheVarianceRatio()
+    public void NonfiniteObservationsCannotSilentlyTriggerTheFallback()
     {
-        var large = MassAdaptation.FisherEstimate(1e300, 1e-300, 1);
-        var small = MassAdaptation.FisherEstimate(1e-300, 1e300, 1);
-        Assert.Equal(1, large / 1e300, 14);
-        Assert.Equal(1, small / 1e-300, 14);
+        var moments = new FisherMoments();
+        Assert.Throws<InvalidOperationException>(() => moments.Add(double.PositiveInfinity, 1, 1));
+        Assert.Throws<InvalidOperationException>(() => moments.Add(0, double.NaN, 1));
     }
 
     [Fact]
-    public void DegenerateCoordinatesUseTheControlAndOverflowNamesTheCoordinate()
+    public void EveryMetricUpdateDiscardsBothHistories()
+    {
+        var mass = new MassAdaptation(1, 200, MassAdaptationMode.WindowedFisher);
+        for (var i = 76; i <= 150; i++)
+        {
+            var first = i <= 100;
+            var q = first ? 1000 + i : i - 100;
+            var score = first ? -q / 2.0 : 700 - q / 8.0;
+            var result = mass.Observe(i, [q], [score]);
+            if (i is 100 or 150)
+            {
+                var n = first ? 25 : 50;
+                Assert.NotNull(result);
+                Assert.Equal((n * (first ? 2 : 8) + 0.005) / (n + 5), result[0], 11);
+            }
+        }
+
+        Assert.Equal(2, mass.Updates);
+    }
+
+    [Fact]
+    public void DegenerateCoordinatesUsePositionVarianceAndTheUsualShrinkage()
     {
         var mass = new MassAdaptation(3, 20, MassAdaptationMode.WindowedFisher);
-        double[]? result = null;
         for (var i = 4; i <= 18; i++)
         {
-            result = mass.Observe(i, [i, 7, i], [4, 0, -i / 2.0]);
+            var result = mass.Observe(i, [i, 7, 2], [1, i, 0]);
+            if (i == 18)
+            {
+                // Sample variance of 15 consecutive integers is 20.
+                Assert.NotNull(result);
+                Assert.Equal((15 * 20 + 0.005) / 20, result[0], 12);
+                Assert.Equal(0.005 / 20, result[1]);
+                Assert.Equal(0.005 / 20, result[2]);
+            }
         }
-
-        // Fifteen consecutive integers have sample variance 20. Only the third coordinate has both spreads.
-        Assert.NotNull(result);
-        Assert.Equal((15 * 20 + 0.005) / 20, result[0], 12);
-        Assert.Equal(0.005 / 20, result[1]);
-        Assert.Equal((15 * 2 + 0.005) / 20, result[2], 12);
-
-        var extreme = new MassAdaptation(2, 20, MassAdaptationMode.WindowedFisher);
-        for (var i = 4; i < 18; i++)
-        {
-            extreme.Observe(i, [i, i], [-i, 0]);
-        }
-
-        var error = Assert.Throws<InvalidOperationException>(() => extreme.Observe(18, [18, 18], [-18, 1e200]));
-        Assert.Contains("coordinate 1", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ExpandingWindowsResetBothMomentsAndIgnoreBothBuffers()
+    public void OnlySelectedStatesInEachWindowContributeAndObservationNeverEvaluatesTheTarget()
     {
-        var mass = new MassAdaptation(1, 500, MassAdaptationMode.WindowedFisher);
+        var target = new Counter(Target.Gaussian(rotated: false).Model);
+        var integrator = new LeapfrogIntegrator(target);
+        var mass = new MassAdaptation(2, 500, MassAdaptationMode.WindowedFisher);
         int[] ends = [100, 150, 250, 450];
         var previous = 75;
         for (var i = 1; i <= 500; i++)
         {
-            var window = mass.Updates;
-            var scale = 1 << window;
-            var result = mass.Observe(i, [1e9 + (10000 * window) + i], [1e6 * window - (i * scale)]);
+            // The 2nd coordinate is constant within a window but changes between windows and buffers.
+            var offset = i <= 75 || i > 450 ? -100 : 100 * mass.Updates;
+            var state = integrator.CreateState([i + offset, offset], [0, 0]);
+            var result = mass.Observe(i, state);
+            Assert.Equal(i, target.Calls);
             if (!ends.Contains(i))
             {
                 Assert.Null(result);
@@ -74,133 +131,85 @@ public sealed class FisherAdaptationTests
 
             Assert.NotNull(result);
             var n = i - previous;
-            Assert.Equal(((double)n / scale + 0.005) / (n + 5), result[0], 12);
+            Assert.Equal((n * 0.0625 + 0.005) / (n + 5), result[0], 12);
+            Assert.Equal(0.005 / (n + 5), result[1]);
             previous = i;
         }
 
         Assert.Equal(ends.Length, mass.Updates);
     }
 
-    [Fact]
-    public void RepeatedSelectedStatesUseOnlyTheirCachedGradients()
-    {
-        var counter = new Counter(Target.Gaussian(rotated: false).Model);
-        var integrator = new LeapfrogIntegrator(counter);
-        var first = integrator.CreateState([1, 2], [0, 0]);
-        var second = integrator.CreateState([2, 3], [0, 0]);
-        var mass = new MassAdaptation(2, 20, MassAdaptationMode.WindowedFisher);
-        double[]? result = null;
-        for (var i = 1; i <= 18; i++)
-        {
-            var selected = i % 3 == 0 ? first : second;
-            result = mass.Observe(i, selected.Position, selected.Gradient);
-        }
-
-        Assert.Equal(2, counter.Calls);
-        Assert.NotNull(result);
-        Assert.Equal((15 / 16.0 + 0.005) / 20, result[0], 12);
-        Assert.Equal((15 * 16 + 0.005) / 20, result[1], 12);
-    }
-
     [Theory]
-    [InlineData(19, 0, 0)]
-    [InlineData(20, 1, 15)]
-    [InlineData(500, 4, 200)]
-    public void SamplingFreezesTheLastFisherWindow(int iterations, int updates, int count)
+    [InlineData(19, 0)]
+    [InlineData(20, 1)]
+    [InlineData(149, 1)]
+    [InlineData(150, 1)]
+    [InlineData(199, 1)]
+    [InlineData(200, 2)]
+    public void WarmupUsesTheSelectedGradientThenFreezesTheMetric(int iterations, int updates)
     {
-        var options = Fit.Options(39) with { Warmup = iterations };
         var integrator = new LeapfrogIntegrator(Target.Gaussian(rotated: false).Model);
-        var start = integrator.CreateState([0.1, -1], [0, 0]);
-        var rng = new Philox(options.Seed);
+        var start = integrator.CreateState([0.125, -1], [0, 0]);
+        var options = Fit.Options(892) with { Warmup = iterations, InitialStepSize = 0.1 };
+        var rng = new Philox(892);
         var token = TestContext.Current.CancellationToken;
         var warm = NutsWarmup.RunChain(start, rng, options, MassAdaptationMode.WindowedFisher, out _, token);
         Assert.Equal(updates, warm.MassUpdates);
-        var final = warm.Trajectory.Integrator;
-        var frozen = final.InverseMass.ToArray();
-        Assert.Equal(count == 0 ? 1 : (count / 16.0 + 0.005) / (count + 5), frozen[0], 12);
-        Assert.Equal(count == 0 ? 1 : (count * 16 + 0.005) / (count + 5), frozen[1], 12);
-        var draw = warm.Trajectory.Transition(warm.State, rng, token);
-        Assert.Same(final, draw.State.Integrator);
-        Assert.Equal(frozen, final.InverseMass.ToArray());
-    }
-
-    [Fact]
-    public void ConstantScoresReplayTheControlIncludingAllTargetCalls()
-    {
-        var options = Fit.Options(81) with { Chains = 1, Warmup = 200, Draws = 10, MaxDepth = 3 };
-        var token = TestContext.Current.CancellationToken;
-        var position = new Counter(new Uniform());
-        var fisher = new Counter(new Uniform());
-        var control = NutsSampler.SampleRecorded(position, options, cancellationToken: token);
-        var trial = NutsSampler.SampleRecordedCore(fisher, options, null, MassAdaptationMode.WindowedFisher, token);
-        Assert.True(control.Succeeded);
-        Assert.True(trial.Succeeded);
-        Assert.Equal(2, trial.Sample.Chains[0].MassUpdates);
-        Assert.True(Fit.SameChains(control.Sample, trial.Sample));
-        Assert.Equal(position.Calls, fisher.Calls);
-        Assert.Equal(position.NonfiniteCalls, fisher.NonfiniteCalls);
-    }
-
-    private sealed class Uniform : ILogDensity
-    {
-        public int CoordinateCount => 1;
-
-        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
+        var frozen = warm.Trajectory.Integrator;
+        var metric = frozen.InverseMass.ToArray();
+        if (updates == 0)
         {
-            gradient[0] = 0;
-            return Math.Abs(position[0]) <= 2 ? 0 : double.NegativeInfinity;
+            Assert.Same(integrator, frozen);
+        }
+        else
+        {
+            var n = iterations < 150 ? iterations - iterations / 10 - 3 * iterations / 20
+                : iterations == 200 ? 50 : iterations - 125;
+            Assert.Equal((n * 0.0625 + 0.005) / (n + 5), metric[0], 11);
+            Assert.Equal((n * 16 + 0.005) / (n + 5), metric[1], 11);
+        }
+
+        var state = warm.State;
+        for (var i = 0; i < 10; i++)
+        {
+            state = warm.Trajectory.Transition(state, rng, token).State;
+            Assert.Same(frozen, state.Integrator);
+            Assert.Equal(metric, frozen.InverseMass.ToArray());
         }
     }
 
     [Fact]
-    public void GradientBudgetPaysForCompleteRoundsOfAllChains()
+    public void TrialIsOptInAndReplaysAcrossWorkerCounts()
     {
-        var options = Fit.Options(79) with { Warmup = 20, Draws = 8, MaxDepth = 1 };
-        var sample = NutsSampler.Sample(Target.Gaussian(rotated: false).Model, options,
-            cancellationToken: TestContext.Current.CancellationToken);
-        // At depth one each of four chains attempts exactly one leapfrog step per draw.
-        Assert.Equal(0, FisherTrial.AffordableDraws(sample, -1));
-        Assert.Equal(4, FisherTrial.AffordableDraws(sample, 19));
-        Assert.Equal(5, FisherTrial.AffordableDraws(sample, 20));
-        Assert.Equal(8, FisherTrial.AffordableDraws(sample, 33));
-    }
-
-    [Fact]
-    public void APassMustHoldAtEveryLaterCheckpoint()
-    {
-        var target = Target.Gaussian(rotated: false);
-        var options = Fit.Options(47) with { Warmup = 20, Draws = 20 };
-        var measured = Fit.Measure(target, options, TestContext.Current.CancellationToken);
-        Assert.NotNull(measured.Results);
-        var first = measured with { Failures = [] };
-        var second = measured with { Settings = options with { Draws = 40 }, Failures = ["x bulk ESS"] };
-        var third = first with { Settings = options with { Draws = 80 } };
-        var trial = new FisherTrial("Position", [first, second, third], 1000, null, null);
-        Assert.Equal(80, trial.AccuracyDraws);
-        Assert.Null((trial with { Checkpoints = [first, second] }).AccuracyDraws);
-        Assert.Equal(20, (trial with { Checkpoints = [first, third] }).AccuracyDraws);
-    }
-
-    [Fact]
-    public void PublicSamplingPreservesTheControlAndFisherReplaysAcrossWorkers()
-    {
-        var options = Fit.Options(78) with { Warmup = 200, Draws = 20 };
         var target = Target.Gaussian(rotated: true);
         var token = TestContext.Current.CancellationToken;
-        var control = NutsSampler.Sample(target.Model, options, cancellationToken: token);
+        var options = Fit.Options(78) with { Warmup = 40, Draws = 20 };
+        var ordinary = NutsSampler.SampleRecorded(target.Model, options, cancellationToken: token);
+        var off = NutsSampler.SampleRecordedCore(target.Model, options, null, MassAdaptationMode.Position, token);
         var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, MassAdaptationMode.WindowedFisher, token);
         var parallel = NutsSampler.SampleRecordedCore(target.Model, options with { MaxDegreeOfParallelism = 4 },
             null, MassAdaptationMode.WindowedFisher, token);
-        Assert.True(serial.Succeeded);
-        Assert.True(parallel.Succeeded);
+        Assert.True(ordinary.Succeeded && off.Succeeded && serial.Succeeded && parallel.Succeeded);
+        Assert.True(Fit.SameChains(ordinary.Sample, off.Sample));
         Assert.True(Fit.SameChains(serial.Sample, parallel.Sample));
-        Assert.False(Fit.SameChains(control, serial.Sample));
-        var replay = NutsSampler.SampleRecorded(target.Model, options, cancellationToken: token);
-        Assert.True(replay.Succeeded);
-        Assert.True(Fit.SameChains(control, replay.Sample));
-        var fit = Fit.Measure(target, options, MassAdaptationMode.WindowedFisher, out _, token);
-        var work = Assert.IsType<Assessment>(fit.Results).Work;
-        Assert.Equal(2 * options.Chains, work.MetricRefreshes);
-        Assert.Equal(fit.CountedCalls, fit.StartAttempts + work.WarmupCalls + work.SamplingCalls);
+        Assert.False(ordinary.Sample.Chains[0].InverseMass.SequenceEqual(serial.Sample.Chains[0].InverseMass));
+        var fit = Fit.Measure(target, options, MassAdaptationMode.WindowedFisher, token);
+        var result = Assert.IsType<Assessment>(fit.Results);
+        Assert.Equal(options.Chains, result.Work.MetricRefreshes);
+        Assert.Equal(fit.CountedCalls, fit.StartAttempts + result.Work.WarmupCalls + result.Work.SamplingCalls);
+    }
+
+    [Theory]
+    [InlineData(false, 40)]
+    [InlineData(true, 19)]
+    public void WithoutAWindowTheOptInHasNoEffect(bool adapt, int warmup)
+    {
+        var target = Target.Gaussian(rotated: true).Model;
+        var options = Fit.Options(78) with { AdaptMass = adapt, Warmup = warmup, Draws = 10 };
+        var token = TestContext.Current.CancellationToken;
+        var ordinary = NutsSampler.Sample(target, options, cancellationToken: token);
+        var trial = NutsSampler.SampleRecordedCore(target, options, null, MassAdaptationMode.WindowedFisher, token);
+        Assert.True(trial.Succeeded);
+        Assert.True(Fit.SameChains(ordinary, trial.Sample));
     }
 }

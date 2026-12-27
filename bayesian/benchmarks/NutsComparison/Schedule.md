@@ -35,16 +35,16 @@ the new observation weight one. The multiplier tends to one. Keep the moments an
 The coefficient 2 gives effective counts of 14.45, 42.23, 97.78 and 208.89 at the four boundaries. The last value
 after 375 observations approximates the 200 observations in the final control window.
 
-Start both weight sums, the mean and the centered sum of squares at zero. For each position and score, subtract
-its first observation to preserve small differences at large offsets. For each resulting x, use this weighted
-version of Welford’s update.
+Start both weight sums, the mean and the centered sum of squares at zero. Use the same power-of-two scaling
+as the windowed control. For discounted histories subtract the first scaled observation to preserve small
+differences at large offsets. For each resulting x, update the moments as follows.
 
 ```text
 W = d W + 1
 Q = d² Q + 1
 delta = x − mean
 mean = mean + delta / W
-S = d S + delta × (x − mean)
+S = d S + delta × (delta × ((W − 1) / W))
 ```
 
 Here Q sums squared weights. The variance is `S / (W − Q/W)` after at least two observations. Its common divisor
@@ -69,13 +69,16 @@ paired ratios across three passing seeds. Check funnel tail coverage independent
 
 ## Results
 
-**Keep expanding windows as the experimental control.** The windowed schedule passed 23 of 30 fits. Discounted
+**Keep expanding windows as the experimental control.** The windowed schedule passed 21 of 30 fits. Discounted
 and smooth each passed 22. Both lost a passing rotated normal fit. Neither improved all four efficiency rates
 at both budgets on even one target. These results leave the public position estimator and defaults unchanged.
 
 The [90 measurements](schedule.jsonl) include every fit on Windows x64 with 32 logical processors, SDK 11.0.101
 and .NET 11.0.1. All fits completed, each with four successful first starts. Counted and timed runs agreed.
 Every final inverse mass was positive and finite.
+
+Repeating the same seeds with the [scaled Fisher control](Fisher.md) changed some trajectories and pass counts.
+The decision rule and recommendation remained the same.
 
 ### Accuracy and metric variability
 
@@ -85,21 +88,21 @@ fits including initialization, warm-up and sampling.
 
 | Target | Warm-up | Passes | Spread | Warm-up calls | Fit time (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Centered | 200 | 0 / 0 / 0 | 2.2472 / 1.6077 / 1.3833 | 25120 / 21000 / 16749 | 182.7 / 368.5 / 293.0 |
-| Centered | 500 | 0 / 0 / 0 | 1.0557 / 1.1196 / 0.5852 | 42760 / 45731 / 42843 | 191.4 / 247.2 / 265.8 |
-| Noncentered | 200 | 3 / 3 / 3 | 0.0000 / 0.0000 / 0.0000 | 5472 / 5446 / 5707 | 41.0 / 37.2 / 38.8 |
-| Noncentered | 500 | 3 / 3 / 3 | 0.0000 / 0.0000 / 0.0000 | 12440 / 12512 / 13979 | 87.3 / 43.7 / 46.7 |
-| Independent | 200 | 3 / 3 / 3 | 0.0000 / 0.0000 / 0.0000 | 8389 / 8431 / 8598 | 24.3 / 23.6 / 18.9 |
-| Independent | 500 | 3 / 3 / 3 | 0.0000 / 0.0000 / 0.0000 | 12704 / 12827 / 14265 | 41.1 / 49.5 / 61.8 |
-| Rotated | 200 | 3 / 2 / 3 | 0.3547 / 0.2672 / 0.3461 | 13589 / 13697 / 13496 | 118.3 / 66.2 / 119.4 |
-| Rotated | 500 | 2 / 2 / 1 | 0.2516 / 0.1998 / 0.1386 | 32303 / 31158 / 32069 | 162.1 / 173.5 / 134.4 |
-| Radon | 200 | 3 / 3 / 3 | 0.0983 / 0.0483 / 0.0726 | 4881 / 4884 / 5125 | 322.3 / 334.8 / 333.1 |
-| Radon | 500 | 3 / 3 / 3 | 0.0259 / 0.0395 / 0.0318 | 10462 / 10581 / 11973 | 431.8 / 429.6 / 647.9 |
+| Centered | 200 | 0 / 0 / 0 | 2.2472 / 1.6319 / 1.3833 | 24234 / 22094 / 17699 | 150.4 / 219.6 / 163.2 |
+| Centered | 500 | 0 / 0 / 0 | 1.2051 / 0.6134 / 1.9422 | 47862 / 48972 / 41463 | 249.5 / 216.8 / 297.1 |
+| Noncentered | 200 | 3 / 3 / 3 | 0.0000 / 0.0000 / 0.0000 | 5472 / 5446 / 5707 | 48.7 / 48.4 / 49.4 |
+| Noncentered | 500 | 3 / 3 / 3 | 0.0000 / 0.0000 / 0.0000 | 12440 / 12512 / 13954 | 60.4 / 59.6 / 61.8 |
+| Independent | 200 | 3 / 3 / 3 | 0.0000 / 0.0000 / 0.0000 | 8389 / 8431 / 8598 | 29.2 / 27.5 / 27.3 |
+| Independent | 500 | 3 / 3 / 3 | 0.0000 / 0.0000 / 0.0000 | 12704 / 12827 / 14265 | 32.8 / 35.0 / 36.4 |
+| Rotated | 200 | 2 / 2 / 3 | 0.3547 / 0.2672 / 0.3461 | 13602 / 13697 / 13496 | 62.4 / 67.8 / 61.4 |
+| Rotated | 500 | 1 / 2 / 1 | 0.1242 / 0.1759 / 0.1707 | 30633 / 32035 / 31763 | 78.6 / 79.3 / 81.7 |
+| Radon | 200 | 3 / 3 / 3 | 0.0983 / 0.0483 / 0.0726 | 4881 / 4884 / 5125 | 441.5 / 447.1 / 426.4 |
+| Radon | 500 | 3 / 3 / 3 | 0.0253 / 0.0395 / 0.0318 | 10462 / 10581 / 11960 | 573.3 / 551.3 / 592.8 |
 
 For independent normals and the noncentered funnel, each score is proportional to its coordinate, so the Fisher
-ratio cancels the sample spread. For the rotated normal at 500 transitions, smooth updates nearly halved median
-spread, yet only one fit passed. Both alternatives failed R-hat on seed 27003 there. Discounting also lost seed
-27002 at 200 transitions and gained it at 500. Tail ESS ruled out that last windowed fit.
+ratio cancels the sample spread. On the rotated normal, both alternatives gained seed 27001 at both budgets.
+Discounting lost seed 27002 at 200 transitions on R-hat and tail ESS. Smooth updates lost seed 27003 at 500 on
+R-hat. At that budget the one windowed pass and the one smooth pass came from different seeds.
 
 ### Adaptation cost and warnings
 
@@ -115,27 +118,27 @@ searches and refreshes. Hits count trajectories at the depth limit.
 
 | Warm-up | Schedule | Steps | Refreshes | Search calls | Warm-up calls | Warm-up divergences | Warm-up hits | Retained divergences | Retained hits |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 200 | Windowed | 168461 | 120 | 466–708 | 169047 | 242 | 0 | 16 | 0 |
-| 200 | Discounted | 168426 | 120 | 464–701 | 169010 | 237 | 0 | 4 | 6 |
-| 200 | Smooth | 156093 | 3060 | 464–697 | 159617 | 233 | 0 | 6 | 0 |
-| 500 | Windowed | 329296 | 240 | 740–1118 | 330276 | 378 | 0 | 23 | 1 |
-| 500 | Discounted | 339604 | 240 | 728–1119 | 340572 | 391 | 1 | 5 | 0 |
-| 500 | Smooth | 316170 | 21060 | 737–1112 | 337967 | 375 | 0 | 9 | 1 |
+| 200 | Windowed | 166857 | 120 | 465–709 | 167442 | 244 | 0 | 21 | 47 |
+| 200 | Discounted | 169374 | 120 | 463–702 | 169957 | 239 | 0 | 10 | 0 |
+| 200 | Smooth | 157611 | 3060 | 462–696 | 161133 | 234 | 0 | 14 | 7 |
+| 500 | Windowed | 333465 | 240 | 736–1143 | 334441 | 407 | 0 | 21 | 4 |
+| 500 | Discounted | 346826 | 240 | 734–1125 | 347800 | 391 | 0 | 7 | 1 |
+| 500 | Smooth | 316310 | 21060 | 726–1103 | 338096 | 377 | 0 | 7 | 26 |
 
 ### Funnel tails
 
-All retained divergences and depth hits came from the centered funnel. Reducing divergences from 39 to 9 or 15
+All retained divergences and depth hits came from the centered funnel. Reducing divergences from 42 to 17 or 21
 still left every centered fit short of the expected 15.87% below −3 and 2.28% below −6. Each row pools 24,000
 retained draws over both budgets. The last column counts fits with no draws below −6, out of six.
 
 | Funnel | Schedule | ω below −3 | ω below −6 | Missed −6 |
 | --- | --- | ---: | ---: | ---: |
-| Centered | Windowed | 971 (4.05%) | 0 (0.00%) | 6 |
-| Centered | Discounted | 929 (3.87%) | 0 (0.00%) | 6 |
-| Centered | Smooth | 952 (3.97%) | 0 (0.00%) | 6 |
+| Centered | Windowed | 919 (3.83%) | 0 (0.00%) | 6 |
+| Centered | Discounted | 482 (2.01%) | 0 (0.00%) | 6 |
+| Centered | Smooth | 412 (1.72%) | 0 (0.00%) | 6 |
 | Noncentered | Windowed | 3775 (15.73%) | 558 (2.33%) | 0 |
 | Noncentered | Discounted | 3860 (16.08%) | 511 (2.13%) | 0 |
-| Noncentered | Smooth | 3814 (15.89%) | 555 (2.31%) | 0 |
+| Noncentered | Smooth | 3828 (15.95%) | 570 (2.38%) | 0 |
 
 ### Efficiency of passing pairs
 
@@ -145,15 +148,15 @@ and sampling. No centered funnel pair qualified.
 
 | Target | Warm-up | Pairs | Discounted per gradient | Discounted per second | Pairs | Smooth per gradient | Smooth per second |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Noncentered | 200 | 3 | 0.948 / 1.050 | 1.018 / 1.130 | 3 | 0.920 / 0.995 | 0.931 / 1.007 |
-| Noncentered | 500 | 3 | 1.161 / 0.991 | 1.682 / 1.306 | 3 | 1.060 / 1.007 | 1.070 / 1.151 |
-| Independent | 200 | 3 | 1.110 / 1.136 | 1.169 / 1.371 | 3 | 1.011 / 1.078 | 1.280 / 1.364 |
-| Independent | 500 | 3 | 0.853 / 0.927 | 0.864 / 0.944 | 3 | 0.973 / 0.878 | 0.710 / 0.636 |
-| Rotated | 200 | 2 | 0.981 / 0.966 | 1.067 / 1.061 | 3 | 0.924 / 0.895 | 1.027 / 0.905 |
-| Rotated | 500 | 1 | 0.877 / 1.024 | 0.879 / 1.026 | 1 | 0.940 / 0.816 | 1.111 / 0.963 |
-| Radon | 200 | 3 | 0.903 / 0.986 | 0.885 / 0.971 | 3 | 1.014 / 1.015 | 0.955 / 0.981 |
-| Radon | 500 | 3 | 0.975 / 1.018 | 0.967 / 1.009 | 3 | 1.021 / 0.891 | 0.685 / 0.677 |
+| Noncentered | 200 | 3 | 0.948 / 1.050 | 0.967 / 1.065 | 3 | 0.920 / 0.995 | 0.910 / 0.984 |
+| Noncentered | 500 | 3 | 1.161 / 0.991 | 1.181 / 0.992 | 3 | 1.002 / 1.018 | 1.016 / 1.052 |
+| Independent | 200 | 3 | 1.110 / 1.136 | 1.150 / 1.141 | 3 | 1.011 / 1.078 | 1.052 / 1.081 |
+| Independent | 500 | 3 | 0.853 / 0.927 | 0.878 / 0.894 | 3 | 0.973 / 0.878 | 0.981 / 0.892 |
+| Rotated | 200 | 1 | 1.049 / 0.839 | 0.985 / 0.788 | 2 | 0.998 / 0.768 | 1.002 / 0.771 |
+| Rotated | 500 | 1 | 0.700 / 1.021 | 0.684 / 0.998 | 0 | – | – |
+| Radon | 200 | 3 | 0.903 / 1.031 | 0.919 / 1.031 | 3 | 1.010 / 1.044 | 1.033 / 1.033 |
+| Radon | 500 | 3 | 0.990 / 0.993 | 0.966 / 0.979 | 3 | 1.028 / 0.864 | 1.038 / 0.905 |
 
 Both alternatives improved all four median rates on independent normals at 200 transitions and lost on all four
-at 500. Across the 21 passing pairs for discounted and 22 for smooth, only three pairs for each improved all four
-rates together. Three seeds and variable timings limit how precisely this trial can estimate a speedup.
+at 500. Each alternative improved all four rates together in five of its 20 passing pairs. Three seeds and
+variable timings limit how precisely this trial can estimate a speedup.

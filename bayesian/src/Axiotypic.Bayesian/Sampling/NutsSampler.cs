@@ -1,11 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
-
-// The Release comparison exercises experimental warm-up without adding a public sampler option.
-[assembly: InternalsVisibleTo("Axiotypic.Bayesian.NutsComparison")]
 
 namespace Axiotypic.Bayesian.Sampling;
 
@@ -31,7 +27,7 @@ public static class NutsSampler
     /// element of a free vector with no other use in the density.</exception>
     public static NutsSample Sample(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default) =>
-        SampleCore(target, options, initialPositions, null, cancellationToken);
+        SampleCore(target, options, initialPositions, null, MassAdaptationMode.Position, cancellationToken);
 
     /// <summary>Samples with a private record of initialization, streams and adaptation, including rejected starts.</summary>
     /// <remarks>
@@ -42,16 +38,16 @@ public static class NutsSampler
         IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default) =>
         SampleRecordedCore(target, options, initialPositions, MassAdaptationMode.Position, cancellationToken);
 
-    // Experimental records are for in-process comparisons only. Saved settings describe the public estimator.
     internal static SamplingRun SampleRecordedCore(ILogDensity target, NutsOptions options,
-        IReadOnlyList<double[]>? initialPositions, MassAdaptationMode mode, CancellationToken cancellationToken)
+        IReadOnlyList<double[]>? initialPositions, MassAdaptationMode mode, CancellationToken cancellationToken,
+        StepFactory? optimizer = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         var capture = new SamplingCapture();
         NutsSample sample;
         try
         {
-            sample = SampleCore(target, options, initialPositions, capture, cancellationToken, mode);
+            sample = SampleCore(target, options, initialPositions, capture, mode, cancellationToken, optimizer);
         }
         catch (Exception error) when (capture.Started && error is ArgumentException or AggregateException)
         {
@@ -64,8 +60,8 @@ public static class NutsSampler
     }
 
     private static NutsSample SampleCore(ILogDensity target, NutsOptions options,
-        IReadOnlyList<double[]>? initialPositions, SamplingCapture? capture, CancellationToken cancellationToken,
-        MassAdaptationMode mode = MassAdaptationMode.Position)
+        IReadOnlyList<double[]>? initialPositions, SamplingCapture? capture, MassAdaptationMode mode,
+        CancellationToken cancellationToken, StepFactory? optimizer = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
@@ -143,7 +139,7 @@ public static class NutsSampler
         {
             // A random start has already taken the first values of this stream.
             var rng = streams[i];
-            var warm = NutsWarmup.RunChain(starts[i], rng, options, mode, out _, token);
+            var warm = NutsWarmup.RunChain(starts[i], rng, options, mode, out _, token, optimizer);
 
             capture?.Adapted(i, warm);
             var state = warm.State;

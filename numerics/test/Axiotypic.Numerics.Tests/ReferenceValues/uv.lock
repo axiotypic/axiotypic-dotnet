@@ -8,6 +8,19 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "arviz-stats"
+version = "1.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a3/3a/a049adc3289c8922469e95434060ad23cfb50447f140bf03b574b0f08e37/arviz_stats-1.4.0.tar.gz", hash = "sha256:42af2d63cde6a01a073da11067d41dbc84a10d3f7be8cff63d9b98028e536c72", size = 204367, upload-time = "2026-12-21T08:51:31.815Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/94/5a/0c196082509e5e9ef8c91ab21a37011e513b8afd610369deb7c06bcb6f0e/arviz_stats-1.4.0-py3-none-any.whl", hash = "sha256:0cfb6197e1014049bd1b24d0701c927cac7562e6d39bc4eb3933dfafe74d79a7", size = 237598, upload-time = "2026-12-21T08:51:30.657Z" },
+]
+
+[[package]]
 name = "axiotypic-numerics-reference-values"
 version = "0"
 source = { virtual = "." }
@@ -18,6 +31,11 @@ dependencies = [
     { name = "scipy" },
 ]
 
+[package.dev-dependencies]
+arviz = [
+    { name = "arviz-stats" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "mpmath", specifier = "==1.4.1" },
@@ -25,6 +43,9 @@ requires-dist = [
     { name = "pandas", specifier = "==3.1.2" },
     { name = "scipy", specifier = "==1.18.1" },
 ]
+
+[package.metadata.requires-dev]
+arviz = [{ name = "arviz-stats", specifier = "==1.4.0" }]
 
 [[package]]
 name = "mpmath"

@@ -1,95 +1,95 @@
-# Diagonal Fisher warm-up trial
+# Diagonal Fisher mass adaptation
 
-**Keep the position estimator as the default and defer a public Fisher option.** Fisher consistently saved
-evaluations at the same accuracy threshold on just one of five targets, the noncentered funnel. It still missed
-most of the centered funnel’s deep tail.
-
-Run both estimators from the repository root with the Release JIT and the default runtime settings.
+Run the paired experiment in one Release JIT process from the repository root.
 
 ```shell
 dotnet run --file bayesian/benchmarks/NutsComparison/Run.cs -c Release -- --fisher
 ```
 
-## What changes
+Without the flag the command runs the original [position-variance comparison](../../../docs/bayesian-nuts/Comparison.md).
+The trial uses the same target graphs, posterior references, checks, counters and timing protocol. The estimator is
+internal. There is no public setting for it.
 
-Only the estimate inside each expanding window changes. For each coordinate, pair the selected unconstrained
-position with its cached log-density gradient, including repeated states. Accumulate the two centered sums of
-squares separately with Welford’s recurrence. Divide the square root of the position sum by the square root of the
-gradient sum. The sample variance divisors cancel. Taking the roots first avoids overflow or underflow in a squared
-ratio. This estimates the diagonal **inverse** mass for kinetic energy `pᵀ W p / 2`, following
-[Seyboldt, Carlson and Carpenter, equation 6](https://arxiv.org/abs/2603.18845).
+## Decision rule
 
-If either sum is zero, including underflow to zero, use the position sample variance for that coordinate. For n draws,
-both arms use `(n × estimate + 0.005) / (n + 5)`. A negative or nonfinite sum or a nonpositive or nonfinite entry fails
-the Fisher fit and identifies the coordinate. Fisher adds two doubles per coordinate. Its tuning records stay in memory.
-Public replay and saved formats describe the position estimator.
+Fix the following design before collecting the paired results.
 
-## Comparison rules
+- Keep four chains, one worker, 500 warm-up transitions and the original starts and stopping rules. Both arms use the
+  comparison's explicit acceptance target of 0.8. The library default of 0.9 remains unchanged.
+  Warm the process with seed 26900 for each model and estimator. Use fresh seeds 26901 through 26904 for both methods.
+  Alternate which method runs first. Each method gets a separate fit at each budget with identical starting streams.
+- At the common budget of 1,000 draws per chain, report all failures. Compare minimum bulk and tail ESS per gradient
+  and per second only where both fits pass. Each minimum is over the quantities for that model.
+- To compare costs at a common accuracy threshold, use 250, 500, 1,000 and 2,000 retained draws per chain. Choose the
+  smallest tested budget that passes the [accuracy checks](../../../docs/bayesian-nuts/Comparison.md#acceptance-rule)
+  and passes at every larger tested budget for that seed, model and estimator. This guards against an isolated pass.
+  Record a miss if no such budget exists. Compare calls and elapsed time for the chosen complete fits including
+  initialization and warm-up. Keep misses in the counts. The budgets share prefixes and are not independent trials.
+  This is a retrospective comparison at a common standard. The sampler always runs the specified budget.
+- Consider a public option only if Fisher loses no previously passing case at either comparison, and reduces the
+  median paired gradient cost at the common accuracy threshold by at least 10% on both the independent and rotated
+  normals. Treat timing as supporting evidence. Four seeds per model can screen for a promising result but cannot
+  establish an advantage across models.
 
-Keep the [reference values, tolerances, diagnostics and timing protocol](../../../docs/bayesian-nuts/Comparison.md).
-Keep four chains on one worker, 500 warm-up transitions, target acceptance 0.8, depth 10 and the same random starts
-and streams within each pair. Warm both estimators with seed 25000. Alternate which runs first on seeds 25001 through
-25003. Each output line holds one estimator on one target and seed. Retain failed fits and all warnings.
+## Estimator
 
-- **Fixed draws.** Compare the 1,000-draw checkpoint with the same transition count in each arm.
-- **Equal accuracy.** Check 500, 1,000 and 2,000 retained draws per chain. Use the first checkpoint that passes and
-  stays passing through 2,000. If none qualifies, report a failure. Compare total calls and median fit time at the
-  qualifying checkpoint. Each run starts from scratch with the same seed. Assess the checkpoints only after all
-  three runs finish.
-- **Equal gradient budget.** Fix caps from the earlier control runs at 200,000 calls for the centered funnel, 40,000
-  for the noncentered funnel, 28,000 for independent normals, 90,000 for the rotated normal and 30,000 for radon.
-  Subtract starts and warm-up, then charge one evaluation per attempted sampling step. This conservatively charges
-  even an overflow before evaluation. Rerun the longest affordable prefix of up to 2,000 draws per chain, keeping
-  chains equal in length. Verify the actual evaluation count against the cap.
+For each selected unconstrained position, use its cached log-density gradient. The inverse mass in the kinetic
+energy `pᵀ W p / 2` is the ratio of the sample standard deviations of position and gradient, coordinate by coordinate
+([Fisher divergence, equation 6](https://arxiv.org/pdf/2603.18845)). For a scalar normal with variance v the
+gradient is −(q − μ)/v, so any nonconstant sample yields v before regularization.
 
-Compare efficiency only when both fits pass. Recommend a public option only if Fisher loses no passing control at
-the fixed budgets and consistently lowers cost at equal accuracy on more than one target. Assess the centered
-funnel separately using both tail probabilities, even if rates or warnings improve.
+Both statistics use the same expanding windows. Reset both moments at each boundary. With n pairs use the usual
+shrinkage toward 0.001 with weight 5/(n + 5) on that reference. If the gradient is constant, use the position
+variance for that coordinate. A constant position gives zero before shrinkage. Use powers of two to scale the
+running moments and restore the difference of exponents after taking square roots. Fail explicitly if a nonzero
+estimate cannot be represented as a finite positive double. The step-size search, dual averaging, terminal buffer
+and sampling transitions are shared with the position-variance driver.
 
-## Results
+## Results and recommendation
 
-The [per-seed measurements](fisher.jsonl) cover 15 pairs of experiments and 120 fits on Windows x64 with
-32 logical processors, SDK 11.0.101 and .NET 11.0.1. All fits completed. At both 1,000 draws and the gradient caps,
-the position estimator passed 11 of 15 fits and Fisher passed 12. The extra pass was the rotated normal with
-seed 25002. The position estimator missed both effective sample size (ESS) thresholds on x, y and the wide axis.
+Keep the position-variance estimator as the default. This trial does **not** justify a public Fisher option.
+Both methods passed 15 of 20 fits at the common budget. Fisher lost one previously passing rotated-normal seed
+and gained another. Its median reductions in calls at the common accuracy threshold were 2.3% on independent
+normals and 2.8% on the rotated normal. Both fall short of 10%.
 
-At the first sustained pass Fisher used fewer evaluations in eight of twelve pairs and less time in five. On the
-noncentered funnel it saved 1.1%, 3.2% and 6.5% of evaluations. On the rotated normal, the one earlier pass saved
-43% while the other two seeds cost 3.6% and 4.8% more. These three seeds and the variation in the warmed timings
-give little evidence of a general speedup. In particular, the checkpoint grid only bounds the work needed to pass.
+The [per-fit results](Fisher/results.jsonl) include all 160 fits. All completed, and 50 failed at least one
+statistical check. The two pass columns show position variance / Fisher out of four seeds each. All other measures
+except pair counts are medians of **Fisher divided by position variance** on seeds where both passed.
 
-Each pair below gives **position / Fisher**. Warm-up calls include searches. The cap column gives the affordable
-draws per chain. The last three columns give draws per chain, total gradient evaluations and median milliseconds
-at the first sustained pass. A dash means neither estimator qualified. The centered control on seed 25002 reached
-the 2,000-draw ceiling at 193,026 evaluations.
+- At 1,000 draws per chain, larger ESS rates are better. Bulk and tail rates use the lowest ESS across the checked
+  quantities, divided by all gradient calls or by the median duration of three complete fits.
+- At the common accuracy threshold, fewer gradient calls and less time are better. Compare the selected budgets,
+  which can differ between estimators. A dash means there were no comparable fits.
 
-| Target | Seed | Warm-up calls | Draws at cap | Passing draws | Total calls | Median ms |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Centered | 25001 | 68712 / 95081 | 1154 / 164 | – | – | – |
-| Centered | 25002 | 63245 / 92363 | 2000 / 1239 | – | – | – |
-| Centered | 25003 | 64672 / 62650 | 1372 / 834 | – | – | – |
-| Noncentered | 25001 | 13120 / 12563 | 1070 / 1059 | 500 / 500 | 25748 / 25467 | 131.6 / 128.7 |
-| Noncentered | 25002 | 13202 / 12610 | 1055 / 1103 | 500 / 500 | 25790 / 24974 | 166.2 / 120.9 |
-| Noncentered | 25003 | 13352 / 12424 | 1012 / 1107 | 500 / 500 | 26552 / 24820 | 58.4 / 82.2 |
-| Independent | 25001 | 13039 / 13064 | 943 / 1038 | 500 / 500 | 20907 / 20238 | 45.1 / 46.5 |
-| Independent | 25002 | 11963 / 11941 | 1094 / 1104 | 500 / 500 | 19297 / 19267 | 31.7 / 40.1 |
-| Independent | 25003 | 12837 / 12712 | 1042 / 1036 | 500 / 500 | 20095 / 20132 | 27.1 / 31.0 |
-| Rotated | 25001 | 30021 / 32170 | 995 / 947 | 1000 / 1000 | 90303 / 93524 | 93.0 / 100.5 |
-| Rotated | 25002 | 30885 / 30943 | 946 / 1018 | 2000 / 1000 | 156229 / 88979 | 174.7 / 90.1 |
-| Rotated | 25003 | 29190 / 33249 | 1027 / 962 | 1000 / 1000 | 88108 / 92371 | 88.0 / 107.5 |
-| Radon | 25001 | 10415 / 10564 | 963 / 972 | 500 / 500 | 20573 / 20594 | 472.7 / 452.5 |
-| Radon | 25002 | 10427 / 10329 | 996 / 1111 | 500 / 500 | 20279 / 19387 | 388.8 / 355.5 |
-| Radon | 25003 | 10179 / 10233 | 1009 / 1029 | 500 / 500 | 19853 / 19807 | 415.6 / 444.2 |
+| Model | Passes | Pairs | Bulk/call | Tail/call | Bulk/s | Tail/s | At threshold | Cost pairs | Calls | Time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| centered | 0 / 0 | 0 | — | — | — | — | 0 / 0 | 0 | — | — |
+| noncentered | 4 / 4 | 4 | 1.057 | 1.094 | 1.016 | 0.961 | 4 / 4 | 4 | 0.966 | 0.609 |
+| independent | 4 / 4 | 4 | 1.077 | 1.030 | 1.032 | 1.059 | 4 / 4 | 4 | 0.977 | 0.934 |
+| rotated | 3 / 3 | 2 | 1.325 | 1.286 | 1.962 | 2.033 | 4 / 4 | 4 | 0.972 | 1.318 |
+| radon_mn-radon_pooled | 4 / 4 | 4 | 1.059 | 1.097 | 1.114 | 1.171 | 4 / 4 | 4 | 0.966 | 1.109 |
 
-### Tail coverage
+At 1,000 draws per chain, each estimator missed ω < −6 in all 16,000 centered draws against a reference probability
+of 2.28%. The Fisher fit with seed 26901 had no retained divergences or depth hits. The noncentered model passed
+every check at every budget with both estimators.
 
-Each row pools 12,000 retained draws at the 1,000-draw checkpoint. The exact probabilities are 15.87% below −3
-and 2.28% below −6. All 24 deep-tail draws for centered Fisher came from seed 25001. Every centered fit had R-hat
-above 1.01 for ω. The reduction in divergences came with 76 depth hits and poor tail coverage.
+For the rotated normal the two comparable fits at 1,000 draws suggest a gain. The two excluded seeds explain why
+that comparison alone is misleading.
 
-| Funnel | Estimator | ω < −3 | ω < −6 | Divergences | Depth hits |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Centered | Position | 274 (2.28%) | 0 (0%) | 26 | 0 |
-| Centered | Fisher | 522 (4.35%) | 24 (0.20%) | 9 | 76 |
-| Noncentered | Position | 1876 (15.63%) | 265 (2.21%) | 0 | 0 |
-| Noncentered | Fisher | 1968 (16.40%) | 274 (2.28%) | 0 | 0 |
+| Seed | Position variance | Fisher | Reason for the larger budget |
+| ---: | ---: | ---: | --- |
+| 26901 | 1,000 | 2,000 | Fisher tail ESS fell to 366 on the wide axis at 1,000 draws. |
+| 26902 | 1,000 | 1,000 | Both passed from 1,000 draws. |
+| 26903 | 2,000 | 1,000 | Position variance had R-hat about 1.013 on both coordinates and the wide axis at 1,000 draws. |
+| 26904 | 1,000 | 1,000 | Both passed from 1,000 draws. |
+
+The noncentered funnel, independent normals and pooled radon regression all passed at the smallest budget with both
+methods. Smaller differences in the draws needed for comparable accuracy are unresolved. Times varied with machine
+load and the small number of pairs. Use the evaluation counts for the decision.
+
+Rebuild the table from the saved results with the following command. To summarize another run, redirect the
+experiment's standard output to a new file and pass its path after the final `--`.
+
+```shell
+dotnet run --file bayesian/benchmarks/NutsComparison/Fisher/Summarize.cs -c Release --
+```

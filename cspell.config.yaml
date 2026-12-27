@@ -56,6 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
 words:
+  - Abril
   - Akima
   - alef
   - Alefeld
@@ -286,6 +287,7 @@ words:
   - kenward
   - kidiq
   - kidscore
+  - Kingma
   - Kleene
   - Kleiber
   - Koehler
@@ -533,6 +535,7 @@ words:
   - shadda
   - shampine
   - shanno
+  - shapley
   - shellcheck
   - significands
   - skia
@@ -620,7 +623,6 @@ words:
   - watanabe
   - webassembly
   - weibull
-  - Welford
   - wilk
   - winkler
   - workdps

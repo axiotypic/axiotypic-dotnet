@@ -123,12 +123,14 @@ internal static class DistributionInputs
         }
     }
 
-    internal static void Validate(object owner, int count, Dimension? dimension, string parameter,
+    internal static void Validate(object? owner, int count, Dimension? dimension, string parameter,
         params ReadOnlySpan<(string Name, Expr Value)> inputs)
     {
         var groups = dimension?.Groups;
         foreach (var (_, input) in inputs)
         {
+            // A standalone likelihood has no declaring model. Its first nonconstant input sets the owner.
+            owner ??= input.Owner;
             if (input.Owner is not null && input.Owner != owner)
             {
                 throw new ArgumentException("The distribution refers to another model.", parameter);

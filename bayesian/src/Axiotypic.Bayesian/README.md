@@ -89,6 +89,9 @@ saved draws. Replace `QuickStart` in both the folder and file names to run eithe
 
 The [Mediation example](#simulate-a-mediator-and-an-outcome) follows a change in one input through two responses.
 
+Two samples show how to sum over a small set of possibilities. [ChangeYear][change-year] estimates when the rate
+of coal mining accidents changed. [NormalMixture][normal-mixture] estimates which instrument gave each reading.
+
 ## Compile Gaussian regression
 
 ```csharp
@@ -1453,28 +1456,77 @@ that size. Use these functions instead:
 | `Functions.LogSumExp(x)` | ln(exp(x₁) + exp(x₂) + …), one value for the whole vector |
 | `Functions.LogAddExp(x, y)` | ln(exp(x) + exp(y)) for each pair of elements. A single value pairs with every element |
 
-Here a measurement comes from a precise instrument with a probability whose log odds are `logit`, and otherwise from a
-coarse one:
+A distribution can return an expression with one term per observation. `LogDensities` gives log densities for real
+values and `LogProbabilities` gives log probabilities for counts, including successes, ranges and category counts.
+For multivariate normal data or category counts, one row gives one joint term. The methods copy the data and include
+the same constants and checks as `Observe`. They add no evidence. Combine the terms, then call `AddLogDensity` once.
+Calling `Observe` as well would count the data twice.
+
+**Which sum comes first?** If all rows share one unknown, add the row log probabilities for each possible value, add
+its log prior probability once, then use `LogSumExp`. If each row makes its own choice, use `LogAddExp` within each row
+before summing the rows. NUTS samples only the continuous parameters in both cases.
+
+### When did the rate change?
+
+The [ChangeYear sample][change-year] fits two accident rates with one change year shared by all observations.
+The [C# model][change-csharp] and [F# script][change-fsharp] use `Poisson.LogProbabilities` twice to score each
+observed year at both rates. A running total gives the log likelihood for each possible split. Add the log prior
+probability of each year to get `joint`, then combine years.
 
 ```csharp
-Expr readings = Expr.Constant([0.1, -0.2, 4.0]);
-var instruments = new Model();
-var logit = instruments.Parameter("logit", new Normal(0, 1.5));
-var constant = 0.5 * Math.Log(2 * Math.PI);
-var precise = Functions.LogLogistic(logit) - 0.5 * readings * readings - constant;
-var coarse = Functions.Log1mLogistic(logit) - readings * readings / 50 - Math.Log(5) - constant;
-instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)));
+var total = Functions.LogSumExp(joint);
+model.AddLogDensity(total);
+model.Deterministic("year", Functions.Exp(joint - total));
 ```
 
 ```fsharp
-let readings = Expr.Constant [| 0.1; -0.2; 4.0 |]
-let instruments = Model()
-let logit = instruments.Parameter("logit", Normal(0., 1.5))
-let constant = 0.5 * log (2. * Math.PI)
-let precise = Functions.LogLogistic logit - 0.5 * readings * readings - constant
-let coarse = Functions.Log1mLogistic logit - readings * readings / 50. - log 5. - constant
-instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
+let total = Functions.LogSumExp joint
+do! addLogDensity total
+let! _ = deterministic "year" (Functions.Exp(joint - total))
 ```
+
+At each draw, subtracting `total` and exponentiating gives the conditional probabilities of all 111 years.
+They sum to one. After fitting, `fit["year"].Summaries()` averages each probability with the draw weights, which
+are equal for NUTS and can differ after reweighting. Normalize within each draw before averaging.
+
+### Which instrument gave each reading?
+
+In [NormalMixture][normal-mixture], a precise instrument and a coarse one both measure a known zero. Each reading
+independently comes from the precise instrument with probability p. The [C# model][mixture-csharp] and
+[F# script][mixture-fsharp] give p a uniform prior. With the functions from `Axiotypic.Bayesian.Functions` in scope,
+combine the two sources within each row.
+
+```csharp
+var precise = Log(p) + new Normal(0, 1).LogDensities(readings);
+var coarse = Log(1 - p) + new Normal(0, 5).LogDensities(readings);
+var rows = LogAddExp(precise, coarse);
+model.AddLogDensity(Sum(rows));
+model.Deterministic("precise", Exp(precise - rows));
+```
+
+```fsharp
+let precise = Log p + Normal(0., 1.).LogDensities(readings)
+let coarse = Log(1. - p) + Normal(0., 5.).LogDensities(readings)
+let rows = LogAddExp(precise, coarse)
+do! addLogDensity (Sum rows)
+let! _ = deterministic "precise" (Exp(precise - rows))
+```
+
+Here `fit["precise"].Summary(i).Mean` is the chance that the precise instrument gave reading `i`. The chance for
+the coarse instrument is one minus that value. Each row has its own denominator. The probabilities across rows need
+not sum to one. [Check convergence](#check-convergence-and-sampling-precision) before using either fit.
+
+`AddLogDensity` supplies a custom factor. It prevents prior sampling and does not register a named observation for
+prediction, simulation or leave-one-out scoring.
+
+[change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/README.md
+[change-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYearModel.cs
+[change-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx
+[normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/README.md
+[mixture-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixtureModel.cs
+[mixture-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixture.fsx
+
+### Limits of sums on the log scale
 
 - **More than two sources.** Add the next one to the result, as in `LogAddExp(LogAddExp(x, y), z)`.
 - **Derivatives.** The derivative for each term is its share of the total. The shares add up to one, and equal terms
@@ -2684,9 +2736,10 @@ likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave 
 response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,
 the file holds one total for each group, and the group keys.
 
-**A reloaded score cannot be compared.** `ModelComparison.Compare` checks that both models have the same responses. The
-file does not hold them, so it throws an exception that starts with `TrainingDataRequired`. Compare the models before you
-save. If you know that both files have the same rows in the same order, `Pointwise` gives the values to compare yourself.
+**A reloaded score cannot be compared.** `ModelComparison.Compare` and `ModelRanking.Create` check that the models have
+the same responses. The file does not hold them, so both throw an exception that starts with `TrainingDataRequired`.
+Compare the models before you save. If you know that both files have the same rows in the same order, `Pointwise` gives
+the values to compare yourself.
 
 `Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
 damaged or unknown file throws `FormatException` with a word for the reason. The [file layout][saved-fields] describes
@@ -2843,6 +2896,69 @@ may differ if they group the same rows together. For example, `[0, 0, 1, 1]` and
 Each model retains its own keys for display. Keep both data sets in identical unit order. The comparison checks values,
 so it cannot detect swapped units with identical responses and denominators.
 
+### Rank several models
+
+`ModelRanking` takes any number of scores and compares each model with the best one. Here three distributions describe
+the same 20 waiting times.
+
+```csharp
+double[] minutes = [0.4, 0.9, 1.1, 1.3, 1.6, 1.8, 2.0, 2.3, 2.5, 2.9, 3.2, 3.6, 4.1, 4.8, 5.5, 6.3, 7.9, 9.6, 14.2, 21.5];
+var scores = new Dictionary<string, PredictiveScore>();
+var next = new Dictionary<string, Predictions>();
+Fit("exponential", m => new Exponential(m.Parameter("rate", new HalfNormal(1))));
+Fit("log-normal", m => new LogNormal(m.Parameter("center", new Normal(1, 1)), m.Parameter("spread", new HalfNormal(1))));
+Fit("normal", m => new Normal(m.Parameter("mean", new Normal(5, 5)), m.Parameter("sd", new HalfNormal(5))));
+
+var ranking = ModelRanking.Create(scores);
+Console.WriteLine(ranking);
+
+void Fit(string name, Func<Model, RealDistribution> declare)
+{
+    var model = new Model();
+    model.Observe("wait", declare(model), minutes);
+    var fit = model.Sample(new NutsOptions(1));
+    scores[name] = model.LogLikelihood(fit, "wait").Loo();
+    next[name] = model.Simulate(fit, seed: 2);
+}
+```
+
+```text
+Models ranked by PSIS-LOO on 20 units, best first.
+
+               ELPD  Difference  Paired SE  Weight  Warnings
+log-normal   -52.17        0.00       0.00    0.93         0
+exponential  -52.90       -0.73       1.27    0.07         0
+normal       -64.30      -12.13       4.48    0.00         1
+
+The score of 'normal' is unreliable. 1 of 20 units has a Pareto k above the limit. The largest is 1.01.
+Not clearly worse than 'log-normal': 'exponential'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
+The best of several models tends to look better than it is, because luck helps to decide which one comes first.
+```
+
+- **Differences.** `Models` runs from best to worst. The `Comparison` of each model is the result of
+  `ModelComparison.Compare` with the best model as the reference, and the same checks apply. If the data of two models
+  differ, the exception names both.
+- **Clearly worse.** `IsClearlyWorse` needs a difference above 4 and above two standard errors. When two models make
+  similar predictions, their difference is small and its standard error is [unreliable](https://doi.org/10.1214/25-BA1569).
+  This is a rule of thumb and not a test.
+- **Luck.** Each score has some error. The more models you compare, the more likely it is that one of them comes first
+  because its error is large. Its score is then [too high](https://doi.org/10.1007/s11222-024-10442-4). If no model is
+  clearly best, use the mix below or choose for another reason, such as simplicity.
+- **Weights.** [Stacking](https://doi.org/10.1214/17-BA1091) finds the mix of the models that predicts left-out data best.
+  A weight is not the probability that a model is true. A close second can have a weight near zero, if the first model
+  already predicts everything that it does. Two copies of a model share the weight of one.
+
+To predict with every model at once, mix their predictions by the weights:
+
+```csharp
+var mix = ranking.MixPredictions(next, seed: 3);
+Console.WriteLine($"Chance of a wait over 10 minutes: {mix["wait"].Probability(wait => wait > 10):P0}");
+```
+
+This gives 13%. Each draw of the mix comes whole from one model, and `mix.Models` names it. The mix has as many draws as
+the model with the fewest, in random order, so its summaries have no R-hat or effective sample size. Check those for each
+model. Predict the same rows in the same order with every model. The mix keeps the variables that all of them predict.
+
 ### Score an entire new group
 
 Leaving out one visit predicts another visit for a participant whose other visits are known. Leaving out the whole
@@ -2985,12 +3101,12 @@ positive mean takes a gamma draw and then a Poisson count.
 `ResampleAndMove` gives the recorded sweeps of chain c the child index c of operation 3. Tuning uses the next index,
 which is the number of chains. It takes one value to pick its starts, then the values of its transitions.
 
-Global resampling uses child zero of operation 6. For moves, chain c uses child c. Update prediction uses the
-declaring batch's update number. For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per joint
-draw, with child index `chain * drawsPerChain + draw`. Allocate deviations in outcome declaration order, then
-block order, first occurrence of the new key and local column order. Matching keys in the same block reuse the
-original slots. Operation 8 supplies only new deviations. Operation 9 supplies observation noise for all rows of
-these outcomes, including fitted keys.
+Global resampling uses child zero of operation 6. For moves, chain c uses child c. `MixPredictions` uses child zero of
+operation 6 with update zero, which no resampling uses. Update prediction uses the declaring batch's update number. For
+`OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per joint draw, with child index
+`chain * drawsPerChain + draw`. Allocate deviations in outcome declaration order, then block order, first occurrence of
+the new key and local column order. Matching keys in the same block reuse the original slots. Operation 8 supplies only
+new deviations. Operation 9 supplies observation noise for all rows of these outcomes, including fitted keys.
 
 For `PredictGaussianProcess`, operation 10 uses the same joint draw index. Advance the Philox counter by the zero-based
 observation declaration index times 2¹²⁸ blocks before drawing the curve and its observation noise. This separates

@@ -14,27 +14,30 @@ public sealed class FisherScheduleTests
         double[] x = [0, 0, 1, -2, 0.5, 0.5, 4, -1, 7, -0.25];
         double[] g = [3, 3, 3, 0, 1, 1, 2, 2, 5, 8];
         const double Offset = 1e12;
-        var moments = new MassAdaptation.Moments(2, center: true);
+        var moments = new FisherMoments.Variation();
+        var scores = new FisherMoments.Variation();
         var weights = new MomentWeights();
         for (var i = 0; i < x.Length; i++)
         {
             weights = weights.Discount(i + 1);
-            moments.Add([Offset + x[i], g[i]], weights);
+            moments.Add(Offset + x[i], weights);
+            scores.Add(g[i], weights);
             var position = Direct(x.AsSpan(0, i + 1));
             var gradient = Direct(g.AsSpan(0, i + 1));
             Assert.Equal(position.Total, weights.Total, 12);
             Assert.Equal(position.Count, weights.EffectiveCount, 12);
-            Assert.Equal(Offset + position.Mean, moments.Mean(0));
-            Assert.Equal(gradient.Mean, moments.Mean(1), 12);
+            Assert.Equal(Offset + position.Mean, moments.Mean);
+            Assert.Equal(gradient.Mean, scores.Mean, 12);
             if (i == 0)
             {
                 Assert.Equal(0, weights.VarianceDivisor);
-                Assert.Equal([0.0, 0.0], moments.SumSquares);
+                Assert.Equal(0, moments.Squares);
+                Assert.Equal(0, scores.Squares);
                 continue;
             }
 
-            Assert.Equal(position.Variance, moments.SumSquares[0] / weights.VarianceDivisor, 11);
-            Assert.Equal(gradient.Variance, moments.SumSquares[1] / weights.VarianceDivisor, 11);
+            Assert.Equal(position.Variance, moments.Squares / weights.VarianceDivisor, 11);
+            Assert.Equal(gradient.Variance, scores.Squares / weights.VarianceDivisor, 11);
         }
     }
 
@@ -43,19 +46,19 @@ public sealed class FisherScheduleTests
     {
         var x = Enumerable.Range(0, 100000).Select(i => (double)(i % 17)).ToArray();
         var expected = Direct(x);
-        var moments = new MassAdaptation.Moments(1, center: true);
+        var moments = new FisherMoments.Variation();
         var weights = new MomentWeights();
         var before = AllocationCounter.Start();
         for (var i = 0; i < x.Length; i++)
         {
             weights = weights.Discount(i + 1);
-            moments.Add(x.AsSpan(i, 1), weights);
+            moments.Add(x[i], weights);
         }
 
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(0, allocated);
-        Assert.Equal(expected.Mean, moments.Mean(0), 9);
-        Assert.Equal(expected.Variance, moments.SumSquares[0] / weights.VarianceDivisor, 9);
+        Assert.Equal(expected.Mean, moments.Mean, 9);
+        Assert.Equal(expected.Variance, moments.Squares / weights.VarianceDivisor, 9);
         Assert.Equal(1, weights.EffectiveCount / expected.Count, 10);
     }
 
