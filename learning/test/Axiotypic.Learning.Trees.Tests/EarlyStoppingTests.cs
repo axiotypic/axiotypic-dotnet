@@ -156,6 +156,46 @@ public sealed class EarlyStoppingTests
     }
 
     [Fact]
+    public void ARandomSplitLeavesOutTheRowsWithWeightZero()
+    {
+        // Only one row in eight counts. The fit must be the same, bit for bit, as if the others were not there.
+        var (x, y) = NoisyData();
+        double[] weights = [.. Enumerable.Range(0, RowCount).Select(row => row % 8 == 3 ? 1 + (row % 5) : 0.0)];
+        int[] rows = [.. Enumerable.Range(0, RowCount).Where(row => weights[row] > 0)];
+        for (var seed = 0UL; seed < 20; seed++)
+        {
+            var options = new FitOptions { Seed = seed };
+            var plan = Plan.StopEarly(Splits.Holdout(0.1), 10);
+            var all = plan.FitWeighted(x, y, weights, options, Token);
+            var alone = plan.FitWeighted(Rows(x, rows), [.. rows.Select(row => y[row])], [.. rows.Select(row => weights[row])],
+                options, Token);
+            AssertSameModel(alone, all);
+            Assert.Equal(alone.EarlyStopping!.Scores[0], all.EarlyStopping!.Scores[0]);
+            Assert.Equal(alone.EarlyStopping.HeldOutRows.Select(row => rows[row]), all.EarlyStopping.HeldOutRows);
+        }
+
+        double[] single = [.. weights.Select((_, row) => row == 3 ? 1.0 : 0)];
+        var error = Assert.Throws<ArgumentException>(() =>
+            Plan.StopEarly(Splits.Holdout(0.1)).FitWeighted(x, y, single, s_options, Token));
+        Assert.Equal("weights", error.ParamName);
+    }
+
+    [Fact]
+    public void APipelineCannotUseLabelsWithRowsOfWeightZero()
+    {
+        // The pipeline leaves out the row of weight 0, but the split still has its label. The first step needs complete features.
+        var (_, y) = NoisyData();
+        var x = Column(y);
+        int[] groups = [.. Enumerable.Range(0, RowCount).Select(row => row / 4)];
+        var plan = Pipeline.Start(Transforms.Standardize()).Then(Plan.StopEarly(Splits.GroupHoldout(0.25, groups), 10));
+        double[] weights = [.. Enumerable.Repeat(2.0, RowCount)];
+        Assert.NotEmpty(plan.FitWeighted(x, y, weights, s_options, Token).Model.EarlyStopping!.HeldOutRows);
+        weights[5] = 0;
+        var error = Assert.Throws<ArgumentException>(() => plan.FitWeighted(x, y, weights, s_options, Token));
+        Assert.Contains("a pipeline leaves out those of weight 0", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CrossValidationCanHoldOutPartOfEachFold()
     {
         var (x, y) = NoisyData();
@@ -176,6 +216,9 @@ public sealed class EarlyStoppingTests
         Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, metrics: []));
         Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, metrics: [null!]));
         Assert.Throws<ArgumentOutOfRangeException>(() => Plan.StopEarly(holdout, patience: 0));
+
+        // The score of a loss is always better if it is lower.
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, higherIsBetter: true));
         Assert.Throws<InvalidOperationException>(() =>
             Plan.StopEarly(holdout, metrics: [(_, _, _) => double.NaN]).Fit(x, y, s_options, Token));
         var first = Splits.FromAssignments([.. Enumerable.Range(0, RowCount).Select(row => row < 40 ? 0 : -1)]);

@@ -11,7 +11,8 @@ public static class TreeRegressors
     /// <summary>Fits one tree by splitting the leaf with the largest reduction in penalized squared error.</summary>
     /// <param name="maxLeaves">Maximum number of leaves, including the root if it never splits.</param>
     /// <param name="maxDepth">Maximum number of splits on a path. Zero keeps only the root.</param>
-    /// <param name="minRowsPerLeaf">Minimum training rows on each side of a split.</param>
+    /// <param name="minRowsPerLeaf">Minimum training rows on each side of a split. For boosted trees with row weights, this
+    /// is the minimum total weight.</param>
     /// <param name="minGain">A split must reduce the total penalized squared error by more than this amount.</param>
     /// <param name="l1Penalty">Penalty per unit of absolute leaf value, in units of half the squared error.</param>
     /// <param name="l2Penalty">Penalty per unit of squared leaf value, in units of squared error.</param>
@@ -121,7 +122,7 @@ public sealed class RegressionTreeRegressor : Regressor<RegressionTreeModel>
         // Without room for a split there is no need for bins.
         var width = (int)features.Lengths[1];
         var canSplit = MaxLeaves > 1 && MaxDepth > 0 && targets.Length / 2 >= MinRowsPerLeaf;
-        var builder = new TreeBuilder(this, canSplit ? BinnedColumn.Create(features, workers) : [], targets.Length, [],
+        var builder = new TreeBuilder(this, canSplit ? BinnedColumn.Create(features, workers) : [], targets.Length, null,
             workers);
         for (var row = 0; row < targets.Length; row++)
         {

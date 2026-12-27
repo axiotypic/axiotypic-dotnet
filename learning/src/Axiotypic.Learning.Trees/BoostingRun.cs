@@ -49,7 +49,7 @@ internal sealed class BoostingRun
             CancellationToken = cancellationToken,
         };
         _columns = BinnedColumn.Create(features, workers);
-        _builder = new TreeBuilder(plan.Tree, _columns, targets.Length, weights, workers);
+        _builder = new TreeBuilder(plan.Tree, _columns, targets.Length, _weights, workers);
         Start = _loss.GetCenter(targets, weights);
         _predictions = new double[targets.Length];
         Array.Fill(_predictions, Start);

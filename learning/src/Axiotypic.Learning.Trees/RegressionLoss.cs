@@ -129,6 +129,12 @@ public sealed class RegressionLoss
         var (sum, total) = (0.0, 0.0);
         for (var i = 0; i < targets.Length; i++)
         {
+            if (scaled[i] == 0)
+            {
+                // The loss can be infinite, and 0 times infinity is NaN.
+                continue;
+            }
+
             var error = Math.Abs(targets[i] - predictions[i]);
             sum += scaled[i] * (error <= threshold ? 0.5 * error * error : threshold * (error - (0.5 * threshold)));
             total += scaled[i];

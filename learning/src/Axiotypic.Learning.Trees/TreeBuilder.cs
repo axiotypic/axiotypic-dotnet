@@ -18,21 +18,22 @@ internal sealed class TreeBuilder
     private readonly double[] _targets;
     private readonly double[] _centered;
     private readonly double[]? _weights;
+    private readonly double[] _scaledWeights = [];
     private readonly double[] _leafWeights = [];
-    private readonly int _weightPower;
-    private readonly double _l2;
-    private readonly double _minWeight;
     private readonly List<TreeNode> _nodes = [];
     private readonly List<int> _starts = [];
     private readonly PriorityQueue<Leaf, (double Gain, int Column, int Cut, int Node)> _queue = new();
     private int[] _candidates = [];
     private Split[] _splits = [];
     private int _power;
+    private int _weightPower;
     private double _l1;
+    private double _l2;
     private double _minGain;
+    private double _minWeight;
 
     // Without weights every row counts once. The caller must not change the weights, which are all above 0.
-    internal TreeBuilder(RegressionTreeRegressor plan, BinnedColumn[] columns, int rows, ReadOnlySpan<double> weights,
+    internal TreeBuilder(RegressionTreeRegressor plan, BinnedColumn[] columns, int rows, double[]? weights,
         ParallelOptions workers)
     {
         _plan = plan;
@@ -42,16 +43,14 @@ internal sealed class TreeBuilder
         _scratch = new int[rows];
         _targets = new double[rows];
         _centered = new double[rows];
+        _l2 = plan.L2Penalty;
         _minWeight = plan.MinRowsPerLeaf;
-        if (!weights.IsEmpty)
+        _weights = weights;
+        if (weights is not null)
         {
-            // Weights scale like a count. The small allowance is for rounding: ten weights of 0.1 must count as one row.
-            _weights = RowWeights.Scale(weights, out _weightPower);
+            _scaledWeights = new double[rows];
             _leafWeights = new double[rows];
-            _minWeight = Math.ScaleB(_minWeight * (1 - 1e-12), -_weightPower);
         }
-
-        _l2 = Math.ScaleB(plan.L2Penalty, -_weightPower);
     }
 
     // The caller lists the rows of the next tree at the start, in increasing order. After a fit each leaf owns a slice
@@ -65,6 +64,11 @@ internal sealed class TreeBuilder
     // The columns that the tree can split on must be in increasing order, which decides ties.
     internal void Fit(ReadOnlySpan<double> targets, int count, int[] candidates)
     {
+        if (_weights is not null)
+        {
+            ScaleWeights(_weights, _rows.AsSpan(0, count));
+        }
+
         // Keep squared gains in range for both tiny and large targets. L1 scales like a target times a weight,
         // and the gain like the square of a target times a weight.
         var largest = Math.Abs(TensorPrimitives.MaxMagnitude(targets));
@@ -124,6 +128,27 @@ internal sealed class TreeBuilder
         }
     }
 
+    // Weights scale like a count. The largest one in the tree becomes at least 1/2 and below 1. A row outside the tree can have a
+    // weight so much larger that all the weights in the tree would be 0 beside it.
+    private void ScaleWeights(double[] weights, ReadOnlySpan<int> rows)
+    {
+        var largest = 0.0;
+        foreach (var row in rows)
+        {
+            largest = Math.Max(largest, weights[row]);
+        }
+
+        _weightPower = 1 + Math.ILogB(largest);
+        foreach (var row in rows)
+        {
+            _scaledWeights[row] = Math.ScaleB(weights[row], -_weightPower);
+        }
+
+        // The small allowance is for rounding: ten weights of 0.1 must count as one row.
+        _minWeight = Math.ScaleB(_plan.MinRowsPerLeaf * (1 - 1e-12), -_weightPower);
+        _l2 = Math.ScaleB(_plan.L2Penalty, -_weightPower);
+    }
+
     private void AddLeaf(int start, int count, int depth, bool search)
     {
         _workers.CancellationToken.ThrowIfCancellationRequested();
@@ -140,8 +165,8 @@ internal sealed class TreeBuilder
             constant &= value == first;
             if (_weights is not null)
             {
-                weight += _weights[row];
-                value *= _weights[row];
+                weight += _scaledWeights[row];
+                value *= _scaledWeights[row];
             }
 
             var next = sum + value;
@@ -174,7 +199,7 @@ internal sealed class TreeBuilder
         {
             for (var i = start; i < start + count; i++)
             {
-                _leafWeights[i] = _weights[_rows[i]];
+                _leafWeights[i] = _scaledWeights[_rows[i]];
                 _centered[i] *= _leafWeights[i];
             }
         }

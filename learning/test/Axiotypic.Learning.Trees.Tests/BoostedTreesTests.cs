@@ -112,6 +112,15 @@ public sealed class BoostedTreesTests
 
     [Theory]
     [MemberData(nameof(Losses))]
+    public void ARowOfWeightZeroDoesNotAffectAScore(string name)
+    {
+        // The error of the second row is infinite in a double.
+        var loss = Loss(name);
+        Assert.Equal(loss.Score([0], [1], [1]), loss.Score([0, 1.7e308], [1, -1.7e308], [1, 0]));
+    }
+
+    [Theory]
+    [MemberData(nameof(Losses))]
     public void AWeightActsAsCopiesOfARow(string name)
     {
         var (x, y) = MakeData(120, 3, levels: 12);
@@ -213,6 +222,51 @@ public sealed class BoostedTreesTests
 
         // Each count has mean 2,000 and standard deviation 32.
         Assert.All(counts, count => Assert.InRange(count, 1840, 2160));
+    }
+
+    [Fact]
+    public void WeightsThatAddUpToOneAllowNoSplit()
+    {
+        // A leaf needs a total weight of 1, so two leaves need 2. The documentation tells callers to divide by the mean.
+        const int Rows = 64;
+        var (x, y) = MakeData(Rows, 2);
+        var plan = TreeRegressors.BoostedTrees(5);
+        var options = new FitOptions { Seed = 3 };
+        double[] weights = [.. Enumerable.Repeat(1.0 / Rows, Rows)];
+        Assert.Equal([0, 0], plan.FitWeighted(x, y, weights, options, Token).SplitCounts.ToArray());
+        var mean = weights.Average();
+        AssertSameModel(plan.Fit(x, y, options, Token),
+            plan.FitWeighted(x, y, [.. weights.Select(weight => weight / mean)], options, Token));
+    }
+
+    [Fact]
+    public void ATreeCanDrawOnlyRowsWithTinyWeights()
+    {
+        // Beside the weight of the first row, the others are 0 in a double. Each tree has one leaf, which moves the prediction
+        // to the weighted mean of the four rows that the tree drew. That is 1, the first target, if it drew the first row.
+        // Otherwise the weights are equal, and four times the mean is the sum of four other powers of two.
+        const int Trees = 40;
+        double[] y = [.. Enumerable.Range(0, 8).Select(row => Math.ScaleB(1, row))];
+        double[] weights = [1e300, .. Enumerable.Repeat(1e-300, 7)];
+        var model = TreeRegressors.BoostedTrees(Trees, 1, tree: TreeRegressors.RegressionTree(maxLeaves: 1), rowShare: 0.5)
+            .FitWeighted(Column(y), y, weights, new FitOptions { Seed = 9 }, Token);
+        var (prediction, without) = (model.StartingValue, 0);
+        for (var tree = 0; tree < Trees; tree++)
+        {
+            prediction += model.Nodes[model.Roots[tree]].Number;
+            var random = PhiloxStreams.Create(9, (RandomStreamOperation)257, job: tree);
+            var drawn = 0;
+            for (var row = 0; row < 8; row++)
+            {
+                drawn |= random.NextDouble() * (8 - row) < 4 - int.PopCount(drawn) ? 1 << row : 0;
+            }
+
+            var hasFirst = (drawn & 1) != 0;
+            without += hasFirst ? 0 : 1;
+            Assert.Equal(hasFirst ? 1 : drawn / 4.0, prediction, 1e-9);
+        }
+
+        Assert.InRange(without, 1, Trees - 1);
     }
 
     [Fact]

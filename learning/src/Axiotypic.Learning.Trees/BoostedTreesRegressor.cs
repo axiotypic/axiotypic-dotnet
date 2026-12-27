@@ -48,6 +48,8 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
     /// <para>A row with weight 2 counts as two copies of that row in the starting value, the leaves, the choice of splits and
     /// <see cref="RegressionTreeRegressor.MinRowsPerLeaf"/>. That limit is therefore a total weight. Multiplying every
     /// weight by the same number changes the effect of the penalties and the limits.</para>
+    /// <para>A tree cannot split if the weights of its rows add up to less than twice that limit. If all the weights add up
+    /// to 1, the model has no splits and predicts one value for every row. Divide such weights by their mean first.</para>
     /// <para>The weights do not affect the edges of the bins, or which rows a tree samples. A model can then differ from one
     /// fitted to repeated rows if a column has more than 254 different values, or if <see cref="RowShare"/> is below 1.</para>
     /// </remarks>
@@ -65,8 +67,10 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
     /// <param name="patience">Stop after this many trees in a row without a better score.</param>
     /// <param name="metrics">The scores to watch, or null for <see cref="RegressionLoss.Score"/>. Each gets the weights of the
     /// held-out rows, which are 1 for a fit without weights.</param>
-    /// <param name="higherIsBetter">Whether a higher value of the first metric is better.</param>
-    /// <exception cref="ArgumentException">The split has more than one fold, or the list of metrics is empty or has a null.</exception>
+    /// <param name="higherIsBetter">Whether a higher value of the first metric is better. Leave it false if
+    /// <paramref name="metrics"/> is null, because a lower loss is always better.</param>
+    /// <exception cref="ArgumentException">The split has more than one fold, the list of metrics is empty or has a null, or
+    /// <paramref name="higherIsBetter"/> is true without a list of metrics.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The patience is not positive.</exception>
     public EarlyStoppingRegressor StopEarly(ValidationSplit holdout, int patience = 50,
         IReadOnlyList<WeightedRegressionMetric>? metrics = null, bool higherIsBetter = false)
@@ -76,6 +80,12 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
         if (holdout.Folds != 1)
         {
             throw new ArgumentException("Early stopping needs a split with one fold, such as a holdout.", nameof(holdout));
+        }
+
+        if (metrics is null && higherIsBetter)
+        {
+            throw new ArgumentException("A lower loss is always better. Supply the metric for which a higher value is better.",
+                nameof(higherIsBetter));
         }
 
         WeightedRegressionMetric[] watched = metrics is null ? [Loss.Score] : [.. metrics];

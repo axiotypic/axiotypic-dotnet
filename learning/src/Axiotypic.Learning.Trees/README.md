@@ -150,6 +150,9 @@ let scores = (nonNull stopped.EarlyStopping).Scores[0] // scores[stopped.TreeCou
   little too good.
 - **Cross-validation.** The plan holds out part of the training rows of each fold. `Splits.GroupHoldout` labels
   the rows of one data set, so it does not fit the smaller folds. Use `Splits.Holdout` there, or fit each fold yourself.
+- **Rows of weight 0.** They have no effect with `Splits.Holdout`. With `Splits.GroupHoldout` they count toward the
+  share to hold out. In a pipeline that fit fails, because a pipeline leaves these rows out first and the
+  labels no longer match. Leave out the rows and their labels yourself there.
 
 ### Sample rows and columns
 
@@ -162,6 +165,10 @@ on a new random 80% of the columns. This makes the trees differ more, which ofte
 `FitWeighted` takes one weight per row. A row with weight 2 counts as two copies. `minRowsPerLeaf` is then a total
 weight. The weights do not affect the bins, or which rows a tree samples. `RegressionTree` alone does not take weights
 yet.
+
+Check what your weights add up to. A tree cannot split if the weights of its rows add up to less than twice
+`minRowsPerLeaf`. If all the weights add up to 1, the model has no splits and predicts one value for every row.
+Divide such weights by their mean, so that they add up to the number of rows.
 
 ### See which columns matter
 

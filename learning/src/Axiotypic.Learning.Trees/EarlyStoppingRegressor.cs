@@ -12,6 +12,8 @@ namespace Axiotypic.Learning.Trees;
 /// <para>In cross-validation, each fit holds out part of its own training rows. A split with labels, such as
 /// <see cref="Splits.GroupHoldout"/>, has one label for each row that it was made for, so it cannot divide the smaller number
 /// of rows in a fold. Use <see cref="Splits.Holdout"/> there, or fit each fold yourself.</para>
+/// <para>A pipeline leaves out the rows of weight 0 before it calls this plan, so a split with labels fails there too. Leave
+/// out those rows and their labels yourself.</para>
 /// </remarks>
 public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegressionModel>
 {
@@ -50,9 +52,11 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         CancellationToken cancellationToken = default) => Fit(features, targets, null, options, cancellationToken);
 
     /// <inheritdoc/>
-    /// <remarks>Both the trees and the scores use the weights.</remarks>
+    /// <remarks>Both the trees and the scores use the weights. A split without labels, such as <see cref="Splits.Holdout"/>,
+    /// divides only the rows with a weight above 0, so the others have no effect. A split with labels divides every row, and those
+    /// of weight 0 count toward the share to hold out.</remarks>
     /// <exception cref="ArgumentException">The data have the wrong shape, the split is for another number of rows, a value is not
-    /// valid, or every training row or every held-out row has weight 0.</exception>
+    /// valid, or too few rows have a weight above 0 to train on some and hold out others.</exception>
     /// <exception cref="InvalidOperationException">The first metric gave NaN, so it cannot choose a number of trees.</exception>
     public BoostedTreesRegressionModel FitWeighted(Tensor<double> features, double[] targets, double[] weights,
         FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -77,15 +81,19 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
 
         if (Holdout.RowCount is { } expected && expected != rows)
         {
-            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}.", nameof(features));
+            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}. Cross-validation fits part of " +
+                "the rows, and a pipeline leaves out those of weight 0.", nameof(features));
         }
 
-        if (rows < 2)
+        // Labels belong to every row. Without them, a row of weight 0 must not take a place in the holdout.
+        var divided = weights is null || Holdout.RowCount is not null ? null : RowWeights.FindPositive(weights);
+        if ((divided?.Length ?? rows) < 2)
         {
-            throw new ArgumentException("Early stopping needs a row to train on and one to hold out.", nameof(features));
+            throw new ArgumentException("Early stopping needs a row to train on and one to hold out.",
+                divided is null ? nameof(features) : nameof(weights));
         }
 
-        var (training, heldOut) = Divide(rows, weights, settings.Seed!.Value);
+        var (training, heldOut) = Divide(divided ?? [.. Enumerable.Range(0, rows)], weights, settings.Seed!.Value);
         double[] heldOutWeights;
         if (weights is null)
         {
@@ -149,14 +157,15 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
     }
 
     // Lists the training rows with a weight above 0, and the held-out rows. Both are in source order.
-    private (int[] Training, int[] HeldOut) Divide(int rows, double[]? weights, ulong seed)
+    private (int[] Training, int[] HeldOut) Divide(int[] rows, double[]? weights, ulong seed)
     {
-        var assignments = Holdout.Assign(rows, seed);
+        var assignments = Holdout.Assign(rows.Length, seed);
         var training = new List<int>();
         var heldOut = new List<int>();
-        for (var row = 0; row < rows; row++)
+        for (var i = 0; i < rows.Length; i++)
         {
-            if (assignments[row] != FoldAssignment.NotHeldOut)
+            var row = rows[i];
+            if (assignments[i] != FoldAssignment.NotHeldOut)
             {
                 heldOut.Add(row);
             }
