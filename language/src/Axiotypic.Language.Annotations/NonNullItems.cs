@@ -22,12 +22,17 @@ internal static class NonNullItems
 
         foreach (var item in value)
         {
-            if (item is null)
-            {
-                throw new ArgumentException("The collection cannot contain null.", nameof(value));
-            }
+            ThrowIfNull(item, nameof(value));
         }
 
         return value;
+    }
+
+    public static void ThrowIfNull<T>(T item, string? paramName)
+    {
+        if (item is null)
+        {
+            throw new ArgumentException("The collection cannot contain null.", paramName);
+        }
     }
 }

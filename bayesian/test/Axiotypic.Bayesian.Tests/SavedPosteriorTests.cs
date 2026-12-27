@@ -77,7 +77,7 @@ public sealed class SavedPosteriorTests
             AssertSame(Move((batch, expected)), Move((loadedBatch, actual)));
         }
 
-        AssertSameValues(batch.PredictExpected(expected, Token), loadedBatch.PredictExpected(actual, Token));
+        AssertSameValues(batch.PredictExpectedResponse(expected, Token), loadedBatch.PredictExpectedResponse(actual, Token));
         AssertSameValues(batch.Simulate(expected, 71, Token), loadedBatch.Simulate(actual, 71, Token));
 
         // A prediction from the draws alone needs no new evidence.
@@ -527,7 +527,7 @@ public sealed class SavedPosteriorTests
                 + (Functions.ByRow(rows, next.Fitted("school.slope.effect")) * Functions.DesignColumn(design, schema.Columns[1]));
             next.Deterministic("eta", eta);
             next.Outcome("next", new Normal(eta, 1), rows.RowCount);
-            return next.PredictExpected(draws, Token);
+            return next.PredictExpectedResponse(draws, Token);
         }
     }
 
@@ -589,7 +589,7 @@ public sealed class SavedPosteriorTests
             var batch = draws.BeginUpdate();
             batch.Deterministic("eta", batch.Fitted("beta") + Functions.ByRow(schools, batch.Fitted("school.intercept.effect")) +
                 (Functions.ByRow(schools, batch.Fitted("school.slope.effect")) * Functions.DesignColumn(design, slope.EffectColumn!)));
-            return batch.PredictExpected(draws, Token);
+            return batch.PredictExpectedResponse(draws, Token);
         }
     }
 

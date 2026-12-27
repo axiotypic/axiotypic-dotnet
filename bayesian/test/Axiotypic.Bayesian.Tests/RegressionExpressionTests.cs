@@ -55,14 +55,18 @@ public sealed class RegressionExpressionTests
         model.Observe("y", spec, beta);
 
         var draws = model.SamplePrior(16, 42, token);
-        var expected = model.PredictExpected(draws, token)["y"];
+        var expected = model.PredictExpectedResponse(draws, token)["y"];
         var counts = model.Simulate(draws, 43, token)["y"];
         for (var d = 0; d < draws.Draws; d++)
         {
             var draw = draws.GetDraw(0, d);
-            var numeric = spec.PredictMean(design.Schema.BindCoefficients([draw["beta"]]));
+            var coefficients = design.Schema.BindCoefficients([draw["beta"]]);
+            var numeric = spec.PredictMean(coefficients);
+            var logOdds = spec.LinearPredictor(coefficients);
             for (var row = 0; row < 3; row++)
             {
+                Assert.Equal(logOdds[row], draw["eta", row], 1e-12);
+                Assert.Equal(spec.InverseLink(logOdds[row]), draw["p", row], 1e-12);
                 Assert.Equal(numeric[row], draw["p", row], 1e-12);
                 Assert.Equal(numeric[row], draw["direct", row], 1e-12);
                 var count = counts.ChainValues(0)[d, row];
@@ -126,7 +130,7 @@ public sealed class RegressionExpressionTests
 
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(16, 42, token);
-        var predictions = model.PredictExpected(draws, token);
+        var predictions = model.PredictExpectedResponse(draws, token);
         for (var d = 0; d < draws.Draws; d++)
         {
             var b = draws.GetDraw(0, d)["beta"];
@@ -174,7 +178,7 @@ public sealed class RegressionExpressionTests
         Assert.Throws<ArgumentException>(() => spec.PredictMean(spec.Design, beta));
         Assert.Throws<ArgumentException>("coefficients", () => other.LinearPredictor(beta));
         Assert.Throws<ArgumentException>("offset", () => spec.LinearPredictor(spec.Design, beta));
-        Assert.Throws<ArgumentNullException>("coefficients", () => spec.LinearPredictor(null!));
+        Assert.Throws<ArgumentNullException>("coefficients", () => spec.LinearPredictor((CoefficientExpr)null!));
         Assert.Throws<ArgumentNullException>("linearPredictor", () => spec.InverseLink(null!));
         Assert.Throws<ArgumentException>(() => Contrast.ForTerm(other.Design.Schema.Terms[1]).Evaluate(beta));
         Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, 1, Expr.Constant([1, 2])));

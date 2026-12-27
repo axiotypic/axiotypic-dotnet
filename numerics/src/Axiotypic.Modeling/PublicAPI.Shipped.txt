@@ -161,6 +161,9 @@ Axiotypic.Modeling.RegressionFormula.Bind(Axiotypic.Numerics.IReadOnlyDataFrame!
 Axiotypic.Modeling.RegressionSpec
 Axiotypic.Modeling.RegressionSpec.Design.get -> Axiotypic.Modeling.DesignMatrix!
 Axiotypic.Modeling.RegressionSpec.FullColumnIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Modeling.RegressionSpec.InverseLink(double linearPredictor) -> double
+Axiotypic.Modeling.RegressionSpec.LinearPredictor(Axiotypic.Modeling.CoefficientVector! coefficients) -> double[]!
+Axiotypic.Modeling.RegressionSpec.LinearPredictor(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.CoefficientVector! coefficients, Axiotypic.Modeling.Offset? offset = null) -> double[]!
 Axiotypic.Modeling.RegressionSpec.Link.get -> Axiotypic.Modeling.Link
 Axiotypic.Modeling.RegressionSpec.Missing.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.MissingObservation>!
 Axiotypic.Modeling.RegressionSpec.Offset.get -> Axiotypic.Modeling.Offset?

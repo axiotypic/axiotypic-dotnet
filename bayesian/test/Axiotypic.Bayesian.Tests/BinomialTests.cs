@@ -42,7 +42,7 @@ public sealed class BinomialTests
         var fit = regression.Sample(options, cancellationToken: token);
         var other = logit.Sample(options, cancellationToken: token);
         Assert.Equal(fit["beta"].Draws(1), other["beta"].Draws(1));
-        Assert.Equal(regression.PredictExpected(fit, token)["hits"].Draws(2), logit.PredictExpected(other, token)["hits"].Draws(2));
+        Assert.Equal(regression.PredictExpectedResponse(fit, token)["hits"].Draws(2), logit.PredictExpectedResponse(other, token)["hits"].Draws(2));
         Assert.Equal(regression.Simulate(fit, 5, token)["hits"].Draws(2), logit.Simulate(other, 5, token)["hits"].Draws(2));
         var reference = regression.LogLikelihood(fit, "hits", token);
         var candidate = logit.LogLikelihood(other, "hits", token);
@@ -188,7 +188,7 @@ public sealed class BinomialTests
         var x = model.Parameter("x", new Normal(0, 1));
         model.Outcome("future", new Binomial(x), [3]);
         var draws = model.SamplePrior(50, 3, token);
-        var error = Assert.Throws<ArithmeticException>(() => model.PredictExpected(draws, token));
+        var error = Assert.Throws<ArithmeticException>(() => model.PredictExpectedResponse(draws, token));
         Assert.Contains("'future'", error.Message, StringComparison.Ordinal);
         Assert.Throws<ArithmeticException>(() => model.Simulate(draws, 4, token));
         var batch = draws.BeginUpdate();
@@ -241,7 +241,7 @@ public sealed class BinomialTests
         model.Outcome("rows", new Binomial(Functions.Gather(complement, [0, 0])), [1, 1]);
         model.Outcome("logit", new Binomial(Functions.Logistic(-logit)), [1]);
 
-        var means = model.PredictExpected(model.SamplePrior(1, 1, token), token);
+        var means = model.PredictExpectedResponse(model.SamplePrior(1, 1, token), token);
 
         var expected = means["logit"].Draws()[0];
         Assert.True(expected > 0);
@@ -394,7 +394,7 @@ public sealed class BinomialTests
             + LogProbability(0, 5, 0.9 * p) + LogProbability(7, 10, Logistic(Math.Log(p / (1 - p)) + 0.5)))).ToArray();
         var expected = source["rate"].Draws().Zip(weights, (p, w) => p * w).Sum() / weights.Sum();
         Assert.Equal(expected, updated["rate"].Summary().Mean, 11);
-        var means = batch.PredictExpected(updated, token)["future"];
+        var means = batch.PredictExpectedResponse(updated, token)["future"];
         Assert.Equal(18 * source["rate"].Draws()[9], means.Draws(0)[9], 12);
         Assert.Equal(6 * source["rate"].Draws()[9], means.Draws(1)[9], 12);
         Assert.All(batch.Simulate(updated, 4, token)["future"].Draws(0), k => Assert.InRange(k, 0, 20));
@@ -413,7 +413,7 @@ public sealed class BinomialTests
         model.Outcome("logit", new Binomial(Functions.Logistic(Math.Log(p / (1 - p)))), [trials]);
         model.Outcome("limits", new Binomial(Expr.Constant([0, 1])), [trials, trials]);
         var draws = model.SamplePrior(50_000, 41, token);
-        var means = model.PredictExpected(draws, token);
+        var means = model.PredictExpectedResponse(draws, token);
         var counts = model.Simulate(draws, 42, token);
         var variance = trials * p * (1 - p);
         var fourth = variance * (1 + (3 * (trials - 2) * p * (1 - p)));

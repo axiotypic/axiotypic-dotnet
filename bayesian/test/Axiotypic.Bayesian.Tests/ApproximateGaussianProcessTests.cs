@@ -426,7 +426,7 @@ public sealed class ApproximateGaussianProcessTests
 
         // A model that is declared again finds no coordinates, so it cannot predict from another curve.
         var again = Declare("normal", s_inputs).Model;
-        var missing = Assert.Throws<ArgumentException>(() => again.PredictExpected(loaded, Token));
+        var missing = Assert.Throws<ArgumentException>(() => again.PredictExpectedResponse(loaded, Token));
         Assert.Contains("'trend.z'", missing.Message, StringComparison.Ordinal);
 
         static ParameterDraws Copies(Posterior posterior) =>
@@ -442,8 +442,8 @@ public sealed class ApproximateGaussianProcessTests
         var model = new Model();
         model.Deterministic("values", model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 2, 3), 1, 1).Values);
         var draws = plain.SamplePrior(5, 1, Token);
-        Assert.Throws<ArgumentException>(() => model.PredictExpected(draws, Token));
-        var error = Assert.Throws<ArgumentException>(() => model.PredictExpected(Reload(draws), Token));
+        Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(draws, Token));
+        var error = Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(Reload(draws), Token));
         Assert.Contains("'trend.z'", error.Message, StringComparison.Ordinal);
         Assert.Contains("interval", error.Message, StringComparison.Ordinal);
     }

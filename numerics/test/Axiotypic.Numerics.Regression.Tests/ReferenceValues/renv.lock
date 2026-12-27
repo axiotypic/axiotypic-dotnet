@@ -73,6 +73,21 @@
       ],
       "Hash": "45f0398006e83a5b10b72a90663d8d8c"
     },
+    "RTMB": {
+      "Package": "RTMB",
+      "Version": "3.0",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "MASS",
+        "Matrix",
+        "Rcpp",
+        "RcppEigen",
+        "TMB",
+        "methods"
+      ],
+      "Hash": "b0f31b04f68b383144b93ee3b2713b6d"
+    },
     "Rcpp": {
       "Package": "Rcpp",
       "Version": "1.1.2",
@@ -138,6 +153,22 @@
       ],
       "Hash": "2397ac72c2db107b5ce88453d740f9e1"
     },
+    "TMB": {
+      "Package": "TMB",
+      "Version": "1.9.27",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "Matrix",
+        "R",
+        "RcppEigen",
+        "graphics",
+        "methods",
+        "stats",
+        "utils"
+      ],
+      "Hash": "d5223b2577b4bde9d1b1a1da1b3e2632"
+    },
     "backports": {
       "Package": "backports",
       "Version": "1.5.1",
@@ -191,6 +222,16 @@
         "utils"
       ],
       "Hash": "175366daa4afe55508e2a4bb156678a6"
+    },
+    "codetools": {
+      "Package": "codetools",
+      "Version": "0.2-20",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "R"
+      ],
+      "Hash": "61e097f35917d342622f21cdc79c256e"
     },
     "colorspace": {
       "Package": "colorspace",
@@ -357,6 +398,28 @@
       ],
       "Hash": "19ad1e357782162a5d1e624a99b19161"
     },
+    "glmmTMB": {
+      "Package": "glmmTMB",
+      "Version": "1.1.15.2",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "Matrix",
+        "R",
+        "RTMB",
+        "RcppEigen",
+        "TMB",
+        "lme4",
+        "methods",
+        "mgcv",
+        "nlme",
+        "numDeriv",
+        "pbkrtest",
+        "reformulas",
+        "sandwich"
+      ],
+      "Hash": "c50df595c280adfc0ceb149e71827174"
+    },
     "glue": {
       "Package": "glue",
       "Version": "1.8.1",
@@ -513,6 +576,23 @@
         "R"
       ],
       "Hash": "665e77ab6e5f37a7913226d40b324e37"
+    },
+    "mgcv": {
+      "Package": "mgcv",
+      "Version": "1.9-4",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "Matrix",
+        "R",
+        "graphics",
+        "methods",
+        "nlme",
+        "splines",
+        "stats",
+        "utils"
+      ],
+      "Hash": "347e906be9f134c45ee8ed36430cad5a"
     },
     "minqa": {
       "Package": "minqa",

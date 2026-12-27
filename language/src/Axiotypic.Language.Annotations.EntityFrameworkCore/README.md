@@ -26,11 +26,11 @@ annotation.Property(a => a.Features).HasConversion(
     ReadOnlyWordFeatureValueCollectionToStringConverter.Comparer);
 ```
 
-The feature and attribute collections, and the comments of a sentence, expose `ICollection<T>` for deserialization. If
-code edits one of them in place after loading, EF Core's default snapshot can share the same object and miss the edit.
-Each comparer copies the original values, including nested word features and attributes, so `SaveChanges()` can detect
-the change. The tokens and words of a sentence refuse edits, so assign a changed copy of the sentence to the property
-instead. The other six properties are value types and only need their converter.
+By default, EF Core can keep a reference to the original collection and miss edits made through `ICollection<T>`.
+The [value comparers](https://learn.microsoft.com/en-us/ef/core/modeling/value-comparers) copy the editable
+collections, including sentence comments and each word's features and attributes. The copies share individual
+features and attributes because their values cannot change. To replace tokens or words, assign a copy of the
+sentence to the property. The six value types below need only their converter.
 
 ## Stored values
 
@@ -45,16 +45,17 @@ instead. The other six properties are value types and only need their converter.
 
 For each type except `Sentence`, use the type name followed by `ToStringConverter`.
 
-`TokenText`, `PosTag`, `Sentence` and the attribute collections can contain any script, so their columns must be
-Unicode, which is the EF Core default. If you set `IsUnicode(false)`, SQL Server stores `?` for characters outside the
-column's code page. A `PosTag` column that was created as non-Unicode needs a migration.
+Use columns that can store Unicode for `TokenText`, `PosTag`, `Sentence` and attribute collections. A column with a
+limited character set can lose text. Check the encoding of existing columns before storing tags in a new script.
 
-A database sorts and compares a stored `TokenIndex` as text, so `10` comes before `2`. To sort or
-compare positions, do it after loading, or store the number in a column of its own.
+The database compares a stored `TokenIndex` as text, so `10` can sort before `2`. For numeric order, sort after
+loading or store the number in its own column.
 
-These converters throw a `FormatException` for stored text that is not valid for its type. The `default` value of a tag,
-`TokenText` or `TokenIndex` is not valid, although it can be saved. Set these properties, or make them nullable.
+The text converters throw `FormatException` when they cannot parse a stored value. A tag, `TokenText` or `TokenIndex`
+set to `default` can be saved but cannot be read back. Set these properties or make them nullable. EF Core passes
+database nulls through without calling a converter.
 
-EF Core passes database nulls through without calling a converter. The sentence converter rejects
-the JSON literal `null` and malformed JSON with a `JsonException`. It uses relaxed JSON escaping
-to preserve characters such as `&` and `<`. Encode the text before displaying it in HTML.
+The sentence converter throws `JsonException` for the JSON literal `null` or malformed JSON. Valid JSON can still
+fail a model check. For example, a null token raises `ArgumentException`. The converter uses
+[relaxed JSON escaping](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/character-encoding#serialize-all-characters),
+so the stored string can contain `&` and `<`. Never insert it directly into HTML or a script.

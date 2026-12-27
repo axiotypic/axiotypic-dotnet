@@ -168,6 +168,7 @@ words:
   - expon
   - exponentials
   - exponentiate
+  - exponentiates
   - exponentiating
   - fantomas
   - fcluster
@@ -335,6 +336,7 @@ words:
   - nextafter
   - nfev
   - nfkc
+  - nlme
   - nocedal
   - nologo
   - nonblank
@@ -372,6 +374,7 @@ words:
   - parameterization
   - parameterizations
   - parseval
+  - pathspecs
   - pbkrtest
   - pchip
   - pdist
@@ -479,6 +482,7 @@ words:
   - statespace
   - statsforecast
   - strang
+  - strd
   - subinterval
   - subintervals
   - submodel
