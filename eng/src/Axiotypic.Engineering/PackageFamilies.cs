@@ -39,27 +39,35 @@ internal static partial class PackageFamilies
     public static IReadOnlyCollection<string> FindDependencies(Checkout checkout, string family)
     {
         var found = new SortedSet<string>(StringComparer.Ordinal);
-        var pending = new Queue<string>([family, .. PackageContract.ReadSettings(checkout, family).Families.Keys]);
-        while (pending.TryDequeue(out var next))
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Queue<string>(checkout.Match(family, "src", "*", "*.*proj"));
+        foreach (var (other, packages) in PackageContract.ReadSettings(checkout, family).Families)
         {
-            if (next != family && !found.Add(next))
+            foreach (var package in packages)
+            {
+                pending.Enqueue(PackageBuild.FindProject(checkout.PathTo(other, "src", package), package));
+            }
+        }
+
+        // Follow the referenced project. Its family can also contain adapters with unrelated dependencies.
+        while (pending.TryDequeue(out var project))
+        {
+            if (!visited.Add(project))
             {
                 continue;
             }
 
-            foreach (var project in checkout.Match(next, "src", "*", "*.*proj"))
+            var source = FirstPart(checkout, project);
+            if (source != family)
             {
-                foreach (var reference in XDocument.Load(project).Descendants()
-                    .Where(element => element.Name.LocalName == "ProjectReference")
-                    .Select(element => element.Attribute("Include")?.Value).OfType<string>())
-                {
-                    var path = Path.GetFullPath(reference.Replace('\\', '/'), Path.GetDirectoryName(project)!);
-                    var other = FirstPart(checkout, path);
-                    if (other != family)
-                    {
-                        pending.Enqueue(other);
-                    }
-                }
+                found.Add(source);
+            }
+
+            foreach (var reference in XDocument.Load(project).Descendants()
+                .Where(element => element.Name.LocalName == "ProjectReference")
+                .Select(element => element.Attribute("Include")?.Value).OfType<string>())
+            {
+                pending.Enqueue(Path.GetFullPath(reference.Replace('\\', '/'), Path.GetDirectoryName(project)!));
             }
         }
 
