@@ -74,6 +74,11 @@ public sealed class Column<T>
     /// <remarks>It is always an <c>IReadOnlyValueLabelCollection&lt;T&gt;</c>. See <see cref="Categories"/>.</remarks>
     internal IReadOnlyValueLabelCollection? ValueLabels { get; }
 
+    /// <summary>Finds the position of a key among the declared, nonmissing categories.</summary>
+    internal int CategoryIndex(T value) => _categoryOf!(value);
+
+    internal Func<T, string?>? LabelOf { get; init; }
+
     /// <summary>Says whether a source row has a value.</summary>
     internal bool IsValid(int row)
     {

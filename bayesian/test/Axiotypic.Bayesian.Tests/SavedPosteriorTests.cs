@@ -28,6 +28,7 @@ public sealed class SavedPosteriorTests
         ["named"] = () => Fit(Named()),
         ["scored"] = () => Scored(Mixed()),
         ["regression"] = () => Fit(Regression()),
+        ["columns"] = () => Fit(Columns()),
         ["hierarchical"] = () => Fit(Hierarchical().Model),
         ["marginalProcess"] = () => Fit(MarginalProcess()),
         ["latentProcess"] = () => Fit(LatentProcess()),
@@ -116,7 +117,7 @@ public sealed class SavedPosteriorTests
               "trainingData": "none",
               "content": {
                 "format": "axiotypic.posterior",
-                "version": 1,
+                "version": 2,
                 "kind": "posterior",
                 "chains": 2,
                 "draws": 3,
@@ -187,6 +188,53 @@ public sealed class SavedPosteriorTests
         // The last index changes fastest.
         Assert.Equal(fit["beta"].ChainValues(1)[0, 1],
             BinaryPrimitives.ReadDoubleLittleEndian(arrays["values.0"].Bytes.AsSpan(((1 * 3 + 0) * 2 + 1) * 8)));
+    }
+
+    // Version 2 only adds bounds and blocks with several transforms, so any other file has the same fields in both.
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void AVersionOneFileLoadsAndIsSavedAsVersionTwo(string name)
+    {
+        var newest = Save(s_examples[name]());
+        var load = Change(newest, (manifest, _) => manifest["content"]!["version"] = 1);
+        if (name is "bounded" or "columns")
+        {
+            Assert.Throws<FormatException>(load);
+            return;
+        }
+
+        Assert.Equal(newest, Save(load()));
+    }
+
+    // With no bounds, the name alone must fail. Version 1 did not have it.
+    [Fact]
+    public void VersionOneHasNoScaledLogit() =>
+        AssertWord("UnknownType", Change(Save(s_examples["bounded"]()), (manifest, _) =>
+        {
+            var content = manifest["content"]!;
+            content["version"] = 1;
+            var parameter = content["parameters"]![0]!.AsObject();
+            Assert.True(parameter.Remove("lower") && parameter.Remove("upper"));
+        }));
+
+    // The library wrote each file while its version was the newest. Every later version of the library must read them.
+    [Theory]
+    [InlineData(1, "posterior-v1.axiotypic", "beta", "school.slope2.effect")]
+    [InlineData(2, "posterior-v2.axiotypic", "beta", "noise")]
+    public void AFileOfEachVersionStillLoads(int version, string name, string first, string last)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine("Fixtures", name));
+        var (manifest, arrays) = Parts(bytes);
+        Assert.Equal(version, (int)manifest["content"]!["version"]!);
+        var loaded = Load<Posterior>(bytes);
+        Assert.Equal((first, last), (loaded.Variables[0].Name, loaded.Variables[^1].Name));
+
+        // Saving again changes nothing else.
+        var (newManifest, newArrays) = Parts(Save(loaded));
+        manifest["content"]!["version"] = 2;
+        Assert.True(JsonNode.DeepEquals(manifest, newManifest));
+        Assert.Equal(arrays.Keys, newArrays.Keys);
+        Assert.All(arrays, array => Assert.Equal(array.Value.Bytes, newArrays[array.Key].Bytes));
     }
 
     [Fact]
@@ -989,7 +1037,10 @@ public sealed class SavedPosteriorTests
 
     [Theory]
     [InlineData("posterior", "UnknownFormat", "", "format", "\"axiotypic.pipeline\"")]
-    [InlineData("posterior", "UnknownVersion", "", "version", "2")]
+    [InlineData("posterior", "UnknownVersion", "", "version", "3")]
+    [InlineData("posterior", "UnknownVersion", "", "version", "0")]
+    [InlineData("bounded", "UnknownField", "", "version", "1")]
+    [InlineData("columns", "InvalidValue", "", "version", "1")]
     [InlineData("posterior", "UnknownField", "", "extra", "1")]
     [InlineData("posterior", "MissingField", "", "sampler", null)]
     [InlineData("posterior", "MissingField", "", "seed", null)]
@@ -1347,6 +1398,19 @@ public sealed class SavedPosteriorTests
         var beta = model.Coefficients("β", design.Schema, new Normal(0, 2));
         model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta,
             model.Parameter("sigma", new HalfNormal(1)));
+        return model;
+    }
+
+    // One block with every transform: real, bounded, positive and a probability.
+    private static Model Columns()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("a", [-1, 0, 2, 4])
+            .Continuous<double>("b", [1, -1, 0, 2]).Continuous<double>("c", [0, 1, 1, -1]).Build();
+        var columns = design.Schema.Columns;
+        var model = new Model();
+        var beta = model.CoefficientsByColumn("beta", design.Schema,
+            [(columns[1], new Uniform(-1, 2)), (columns[2], new HalfNormal(1)), (columns[3], new Beta(2, 3))], new Normal(0, 2));
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta, 1);
         return model;
     }
 

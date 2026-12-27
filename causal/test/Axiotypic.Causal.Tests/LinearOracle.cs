@@ -1,0 +1,166 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+
+namespace Axiotypic.Causal;
+
+/// <summary>
+/// A linear model of a graph. Each variable is the sum of its parents, each times the coefficient of its arrow, and of
+/// a disturbance of its own. The covariances that this implies give the coefficients of any regression in the
+/// population, with no simulation.
+/// </summary>
+/// <remarks>
+/// The coefficients and the variances of the disturbances are whole numbers. All sums, products and determinants are
+/// then whole numbers too, so each comparison is exact.
+/// </remarks>
+internal sealed class LinearOracle
+{
+    // Distinct primes make it unlikely that two different sums of products are equal by accident.
+    private static readonly int[] s_primes =
+    [
+        2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107,
+        109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173,
+    ];
+
+    private readonly BigInteger[][] _effects;
+    private readonly BigInteger[][] _covariances;
+
+    /// <summary>
+    /// Creates a model with a coefficient for each arrow and a positive variance for the disturbance of each variable.
+    /// </summary>
+    public LinearOracle(GraphRecord graph, IReadOnlyList<int> coefficients, IReadOnlyList<int> variances)
+    {
+        var count = graph.Variables.Count;
+        Assert.Equal(graph.Arrows.Count, coefficients.Count);
+        Assert.Equal(count, variances.Count);
+        Assert.All(variances, variance => Assert.True(variance > 0));
+
+        var effects = Zeros(count, count);
+        var isDone = new bool[count];
+
+        for (var variable = 0; variable < count; variable++)
+        {
+            AddEffectsOn(variable);
+        }
+
+        _effects = effects;
+        _covariances = Zeros(count, count);
+
+        for (var i = 0; i < count; i++)
+        {
+            for (var j = 0; j < count; j++)
+            {
+                for (var source = 0; source < count; source++)
+                {
+                    _covariances[i][j] += variances[source] * effects[source][i] * effects[source][j];
+                }
+            }
+        }
+
+        // The effect of any variable on this one goes through the parents of this one.
+        void AddEffectsOn(int variable)
+        {
+            if (isDone[variable])
+            {
+                return;
+            }
+
+            effects[variable][variable] = 1;
+
+            for (var arrow = 0; arrow < coefficients.Count; arrow++)
+            {
+                if (graph.IndexOf(graph.Arrows[arrow].To) != variable)
+                {
+                    continue;
+                }
+
+                var parent = graph.IndexOf(graph.Arrows[arrow].From);
+                AddEffectsOn(parent);
+
+                for (var source = 0; source < count; source++)
+                {
+                    effects[source][variable] += effects[source][parent] * coefficients[arrow];
+                }
+            }
+
+            isDone[variable] = true;
+        }
+    }
+
+    /// <summary>
+    /// Creates three models of a graph of up to eight variables. All coefficients are positive in the first. The others
+    /// mix the signs.
+    /// </summary>
+    public static IReadOnlyList<LinearOracle> Choices(GraphRecord graph)
+    {
+        return [.. Enumerable.Range(0, 3).Select(choice => new LinearOracle(
+            graph,
+            [.. graph.Arrows.Select((_, i) => s_primes[i + (4 * choice)] * (((i + 1) * choice) % 3 == 1 ? -1 : 1))],
+            [.. graph.Variables.Select((_, i) => 1 + ((i + choice) % 4))]))];
+    }
+
+    /// <summary>
+    /// Gets the sum, over the directed paths from the treatment to the outcome, of the products of their coefficients.
+    /// </summary>
+    public BigInteger TotalEffect(int treatment, int outcome)
+    {
+        return _effects[treatment][outcome];
+    }
+
+    /// <summary>
+    /// Gets the coefficient of the treatment in a regression of the outcome on the treatment and a set, as a fraction
+    /// with a positive denominator. The set must hold neither of them.
+    /// </summary>
+    public (BigInteger Numerator, BigInteger Denominator) Coefficient(int treatment, int outcome, int set)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(treatment, outcome);
+        ArgumentOutOfRangeException.ThrowIfNotEqual(set & ((1 << treatment) | (1 << outcome)), 0);
+
+        // These are the normal equations, with the treatment last. Eliminating the set leaves one equation.
+        int[] rows = [.. GraphRecord.Members(set), treatment];
+        int[] columns = [.. rows, outcome];
+        var last = rows.Length - 1;
+        var equations = Zeros(rows.Length, columns.Length);
+
+        for (var i = 0; i < rows.Length; i++)
+        {
+            for (var j = 0; j < columns.Length; j++)
+            {
+                equations[i][j] = _covariances[rows[i]][columns[j]];
+            }
+        }
+
+        // Bareiss (1968) shows that each division leaves no remainder. https://doi.org/10.1090/S0025-5718-1968-0226829-0
+        // The pivots are determinants of covariance matrices. They are positive, because each disturbance has a variance.
+        var previous = BigInteger.One;
+
+        for (var pivot = 0; pivot < last; pivot++)
+        {
+            for (var i = pivot + 1; i < rows.Length; i++)
+            {
+                for (var j = pivot + 1; j < columns.Length; j++)
+                {
+                    equations[i][j] = ((equations[i][j] * equations[pivot][pivot])
+                        - (equations[i][pivot] * equations[pivot][j])) / previous;
+                }
+            }
+
+            previous = equations[pivot][pivot];
+        }
+
+        return (equations[last][last + 1], equations[last][last]);
+    }
+
+    /// <summary>Says whether <see cref="Coefficient"/> equals <see cref="TotalEffect"/>.</summary>
+    public bool GivesTotalEffect(int treatment, int outcome, int set)
+    {
+        var (numerator, denominator) = Coefficient(treatment, outcome, set);
+        return numerator == TotalEffect(treatment, outcome) * denominator;
+    }
+
+    private static BigInteger[][] Zeros(int rows, int columns)
+    {
+        return [.. Enumerable.Range(0, rows).Select(_ => new BigInteger[columns])];
+    }
+}

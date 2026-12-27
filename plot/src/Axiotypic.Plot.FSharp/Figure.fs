@@ -31,3 +31,7 @@ module Figure =
         match figure.TryLayout(size, style) with
         | true, NonNull layout, _ -> Ok layout
         | _, _, diagnostics -> Error diagnostics
+
+    let withDescription (description: string) (figure: Figure) : Figure = figure.WithDescription description
+
+    let withTheme (theme: PlotTheme) (figure: Figure) : Figure = figure.WithTheme theme

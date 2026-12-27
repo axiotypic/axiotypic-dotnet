@@ -68,19 +68,8 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
-        return RunClassifier<TModel>(plan.LabelRule, targets, split, metric, run, FitAndPredict, cancellationToken);
-
-        (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
-            FitOptions fitOptions)
-        {
-            var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), trainTargets, fitOptions,
-                cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            var probabilities = new double[testRows.Length];
-            model.PredictProbabilitiesInto(
-                SelectRows(features, testRows, cancellationToken).AsReadOnlyTensorSpan(), probabilities);
-            return (model, probabilities);
-        }
+        return RunClassifier(plan.LabelRule, targets, split, metric, run, FoldFitOf(plan, features, targets, cancellationToken),
+            cancellationToken);
     }
 
     /// <summary>Fits and tests a classifier on each fold of a split of sparse features, and scores its probabilities with
@@ -123,54 +112,69 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, plan.AcceptsMissingFeatures);
-        return RunClassifier<TModel>(plan.LabelRule, targets, split, metric, run, FitAndPredict, cancellationToken);
+        return RunClassifier(plan.LabelRule, targets, split, metric, run, FoldFitOf(plan, features, targets, cancellationToken),
+            cancellationToken);
+    }
+#pragma warning restore RS0026
 
-        (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
-            FitOptions fitOptions)
+    // Fits each fold to the labels themselves, in place of the 1 and 0 that the metric gets.
+    private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
+        double[] targets, CancellationToken cancellationToken)
+        where TModel : IBinaryClassificationModel
+        => (_, trainRows, _, testRows, fitOptions) =>
         {
-            var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), trainTargets, fitOptions,
-                cancellationToken);
+            var labels = Array.ConvertAll(trainRows, row => targets[row]);
+            var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), labels, fitOptions, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var probabilities = new double[testRows.Length];
+            model.PredictProbabilitiesInto(
+                SelectRows(features, testRows, cancellationToken).AsReadOnlyTensorSpan(), probabilities);
+            return (model, probabilities);
+        };
+
+    private static FoldFit<TModel> FoldFitOf<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
+        double[] targets, CancellationToken cancellationToken)
+        where TModel : ISparseBinaryClassificationModel
+        => (_, trainRows, _, testRows, fitOptions) =>
+        {
+            var labels = Array.ConvertAll(trainRows, row => targets[row]);
+            var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), labels, fitOptions, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var probabilities = new double[testRows.Length];
             model.PredictProbabilitiesInto(SelectRows(features, testRows, cancellationToken), probabilities);
             return (model, probabilities);
-        }
-    }
-#pragma warning restore RS0026
+        };
 
-    // Scores with 1 and 0 in place of the labels, but fits each fold to the labels themselves.
     private static CrossValidationResult RunClassifier<TModel>(LabelRule rule, double[] targets, ValidationSplit split,
         RegressionMetric metric, FitOptions run, FoldFit<TModel> fitAndPredict, CancellationToken cancellationToken)
     {
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
-        return Run<TModel>(encoded.Length, encoded, split, (actual, predicted, _) => metric(actual, predicted), run,
-            (fold, trainRows, _, testRows, options) =>
-                fitAndPredict(fold, trainRows, Array.ConvertAll(trainRows, row => targets[row]), testRows, options),
-            keepModels: false, cancellationToken, CheckFolds);
+        return Run(encoded.Length, encoded, split, (actual, predicted, _) => metric(actual, predicted), run, fitAndPredict,
+            keepModels: false, cancellationToken, assignments => CheckFoldLabels(rule, encoded, assignments, split));
+    }
 
-        // Finds the first fold whose training rows all have one label, before any fold is fitted.
-        void CheckFolds(int[] assignments)
+    // Finds the first fold whose training rows all have one label, before any fold is fitted.
+    private static void CheckFoldLabels(LabelRule rule, double[] encoded, int[] assignments, ValidationSplit split)
+    {
+        var heldOut = new int[split.Folds];
+        var heldOutPositive = new int[split.Folds];
+        for (var row = 0; row < assignments.Length; row++)
         {
-            var heldOut = new int[split.Folds];
-            var heldOutPositive = new int[split.Folds];
-            for (var row = 0; row < assignments.Length; row++)
+            if (assignments[row] is var fold and not FoldAssignment.NotHeldOut)
             {
-                if (assignments[row] is var fold and not FoldAssignment.NotHeldOut)
-                {
-                    heldOut[fold]++;
-                    heldOutPositive[fold] += (int)encoded[row];
-                }
+                heldOut[fold]++;
+                heldOutPositive[fold] += (int)encoded[row];
             }
+        }
 
-            var positive = BinaryTargets.CountPositive(encoded);
-            for (var fold = 0; fold < split.Folds; fold++)
+        var positive = BinaryTargets.CountPositive(encoded);
+        for (var fold = 0; fold < split.Folds; fold++)
+        {
+            if (rule.FindOnlyLabel(encoded.Length - heldOut[fold], positive - heldOutPositive[fold]) is { } label)
             {
-                if (rule.FindOnlyLabel(encoded.Length - heldOut[fold], positive - heldOutPositive[fold]) is { } label)
-                {
-                    throw new ArgumentException($"Every row that fold {fold} trains on has the label {label}, but a "
-                        + "classifier needs rows with both labels. A split by class, such as Splits.StratifiedKFold, keeps "
-                        + "both in the training rows of every fold.", nameof(split));
-                }
+                throw new ArgumentException($"Every row that fold {fold} trains on has the label {label}, but a "
+                    + "classifier needs rows with both labels. A split by class, such as Splits.StratifiedKFold, keeps "
+                    + "both in the training rows of every fold.", nameof(split));
             }
         }
     }

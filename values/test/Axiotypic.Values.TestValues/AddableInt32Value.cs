@@ -4,7 +4,7 @@
 namespace Axiotypic.Values.TestValues;
 
 [AddableValue]
-public readonly partial struct AddableInt32Value : IAddableValue<AddableInt32Value, int>
+public readonly partial struct AddableInt32Value : IAddableValue<AddableInt32Value, int>, INegatableValue<AddableInt32Value>
 {
     public static int MaxSerializedCharLength => 128;
 

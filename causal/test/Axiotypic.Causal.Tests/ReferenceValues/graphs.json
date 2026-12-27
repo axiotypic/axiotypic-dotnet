@@ -1,0 +1,1984 @@
+{
+  "command": "Rscript graphs.R",
+  "versions": {"R":"4.6.2","dagitty":"0.3-4"},
+  "graphs": [
+    {
+      "name": "tutoring",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"prior","latent":false},
+        {"name":"tutoring","latent":false},
+        {"name":"practice","latent":false},
+        {"name":"passed","latent":false},
+        {"name":"reply","latent":false}
+      ],
+      "arrows": [
+        {"from":"prior","to":"tutoring"},
+        {"from":"prior","to":"passed"},
+        {"from":"tutoring","to":"practice"},
+        {"from":"practice","to":"passed"},
+        {"from":"tutoring","to":"passed"},
+        {"from":"tutoring","to":"reply"},
+        {"from":"passed","to":"reply"}
+      ],
+      "relatives": [
+        {"variable":"prior","parents":[],"children":["tutoring","passed"],"ancestors":[],"descendants":["tutoring","practice","passed","reply"]},
+        {"variable":"tutoring","parents":["prior"],"children":["practice","passed","reply"],"ancestors":["prior"],"descendants":["practice","passed","reply"]},
+        {"variable":"practice","parents":["tutoring"],"children":["passed"],"ancestors":["prior","tutoring"],"descendants":["passed","reply"]},
+        {"variable":"passed","parents":["prior","tutoring","practice"],"children":["reply"],"ancestors":["prior","tutoring","practice"],"descendants":["reply"]},
+        {"variable":"reply","parents":["tutoring","passed"],"children":[],"ancestors":["prior","tutoring","practice","passed"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"prior","second":"tutoring","separatedBy":[]},
+        {"first":"prior","second":"practice","separatedBy":[["tutoring"]]},
+        {"first":"prior","second":"passed","separatedBy":[]},
+        {"first":"prior","second":"reply","separatedBy":[["tutoring","passed"],["tutoring","practice","passed"]]},
+        {"first":"tutoring","second":"practice","separatedBy":[]},
+        {"first":"tutoring","second":"passed","separatedBy":[]},
+        {"first":"tutoring","second":"reply","separatedBy":[]},
+        {"first":"practice","second":"passed","separatedBy":[]},
+        {"first":"practice","second":"reply","separatedBy":[["tutoring","passed"],["prior","tutoring","passed"]]},
+        {"first":"passed","second":"reply","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"prior","second":"tutoring","sets":[]},
+        {"first":"prior","second":"practice","sets":[["tutoring"]]},
+        {"first":"prior","second":"passed","sets":[]},
+        {"first":"prior","second":"reply","sets":[["tutoring","passed"]]},
+        {"first":"tutoring","second":"practice","sets":[]},
+        {"first":"tutoring","second":"passed","sets":[]},
+        {"first":"tutoring","second":"reply","sets":[]},
+        {"first":"practice","second":"passed","sets":[]},
+        {"first":"practice","second":"reply","sets":[["tutoring","passed"]]},
+        {"first":"passed","second":"reply","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"prior","outcome":"tutoring","valid":[[]],"minimal":[[]]},
+        {"treatment":"tutoring","outcome":"prior","valid":[],"minimal":[]},
+        {"treatment":"prior","outcome":"practice","valid":[[]],"minimal":[[]]},
+        {"treatment":"practice","outcome":"prior","valid":[["tutoring"]],"minimal":[["tutoring"]]},
+        {"treatment":"prior","outcome":"passed","valid":[[]],"minimal":[[]]},
+        {"treatment":"passed","outcome":"prior","valid":[],"minimal":[]},
+        {"treatment":"prior","outcome":"reply","valid":[[]],"minimal":[[]]},
+        {"treatment":"reply","outcome":"prior","valid":[["tutoring","passed"],["tutoring","practice","passed"]],"minimal":[["tutoring","passed"]]},
+        {"treatment":"tutoring","outcome":"practice","valid":[[],["prior"]],"minimal":[[]]},
+        {"treatment":"practice","outcome":"tutoring","valid":[],"minimal":[]},
+        {"treatment":"tutoring","outcome":"passed","valid":[["prior"]],"minimal":[["prior"]]},
+        {"treatment":"passed","outcome":"tutoring","valid":[],"minimal":[]},
+        {"treatment":"tutoring","outcome":"reply","valid":[["prior"]],"minimal":[["prior"]]},
+        {"treatment":"reply","outcome":"tutoring","valid":[],"minimal":[]},
+        {"treatment":"practice","outcome":"passed","valid":[["tutoring"],["prior","tutoring"]],"minimal":[["tutoring"]]},
+        {"treatment":"passed","outcome":"practice","valid":[],"minimal":[]},
+        {"treatment":"practice","outcome":"reply","valid":[["tutoring"],["prior","tutoring"]],"minimal":[["tutoring"]]},
+        {"treatment":"reply","outcome":"practice","valid":[["tutoring","passed"],["prior","tutoring","passed"]],"minimal":[["tutoring","passed"]]},
+        {"treatment":"passed","outcome":"reply","valid":[["tutoring"],["prior","tutoring"],["tutoring","practice"],["prior","tutoring","practice"]],"minimal":[["tutoring"]]},
+        {"treatment":"reply","outcome":"passed","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "tutoringLatentResources",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"resources","latent":true},
+        {"name":"prior","latent":false},
+        {"name":"tutoring","latent":false},
+        {"name":"practice","latent":false},
+        {"name":"passed","latent":false},
+        {"name":"reply","latent":false}
+      ],
+      "arrows": [
+        {"from":"resources","to":"tutoring"},
+        {"from":"resources","to":"passed"},
+        {"from":"prior","to":"tutoring"},
+        {"from":"prior","to":"passed"},
+        {"from":"tutoring","to":"practice"},
+        {"from":"practice","to":"passed"},
+        {"from":"tutoring","to":"passed"},
+        {"from":"tutoring","to":"reply"},
+        {"from":"passed","to":"reply"}
+      ],
+      "relatives": [
+        {"variable":"resources","parents":[],"children":["tutoring","passed"],"ancestors":[],"descendants":["tutoring","practice","passed","reply"]},
+        {"variable":"prior","parents":[],"children":["tutoring","passed"],"ancestors":[],"descendants":["tutoring","practice","passed","reply"]},
+        {"variable":"tutoring","parents":["resources","prior"],"children":["practice","passed","reply"],"ancestors":["resources","prior"],"descendants":["practice","passed","reply"]},
+        {"variable":"practice","parents":["tutoring"],"children":["passed"],"ancestors":["resources","prior","tutoring"],"descendants":["passed","reply"]},
+        {"variable":"passed","parents":["resources","prior","tutoring","practice"],"children":["reply"],"ancestors":["resources","prior","tutoring","practice"],"descendants":["reply"]},
+        {"variable":"reply","parents":["tutoring","passed"],"children":[],"ancestors":["resources","prior","tutoring","practice","passed"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"resources","second":"prior","separatedBy":[[]]},
+        {"first":"resources","second":"tutoring","separatedBy":[]},
+        {"first":"resources","second":"practice","separatedBy":[["tutoring"],["prior","tutoring"]]},
+        {"first":"resources","second":"passed","separatedBy":[]},
+        {"first":"resources","second":"reply","separatedBy":[["tutoring","passed"],["prior","tutoring","passed"],["tutoring","practice","passed"],["prior","tutoring","practice","passed"]]},
+        {"first":"prior","second":"tutoring","separatedBy":[]},
+        {"first":"prior","second":"practice","separatedBy":[["tutoring"],["resources","tutoring"]]},
+        {"first":"prior","second":"passed","separatedBy":[]},
+        {"first":"prior","second":"reply","separatedBy":[["tutoring","passed"],["resources","tutoring","passed"],["tutoring","practice","passed"],["resources","tutoring","practice","passed"]]},
+        {"first":"tutoring","second":"practice","separatedBy":[]},
+        {"first":"tutoring","second":"passed","separatedBy":[]},
+        {"first":"tutoring","second":"reply","separatedBy":[]},
+        {"first":"practice","second":"passed","separatedBy":[]},
+        {"first":"practice","second":"reply","separatedBy":[["tutoring","passed"],["resources","tutoring","passed"],["prior","tutoring","passed"],["resources","prior","tutoring","passed"]]},
+        {"first":"passed","second":"reply","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"prior","second":"tutoring","sets":[]},
+        {"first":"prior","second":"practice","sets":[["tutoring"]]},
+        {"first":"prior","second":"passed","sets":[]},
+        {"first":"prior","second":"reply","sets":[["tutoring","passed"]]},
+        {"first":"tutoring","second":"practice","sets":[]},
+        {"first":"tutoring","second":"passed","sets":[]},
+        {"first":"tutoring","second":"reply","sets":[]},
+        {"first":"practice","second":"passed","sets":[]},
+        {"first":"practice","second":"reply","sets":[["tutoring","passed"]]},
+        {"first":"passed","second":"reply","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"prior","outcome":"tutoring","valid":[[]],"minimal":[[]]},
+        {"treatment":"tutoring","outcome":"prior","valid":[],"minimal":[]},
+        {"treatment":"prior","outcome":"practice","valid":[[]],"minimal":[[]]},
+        {"treatment":"practice","outcome":"prior","valid":[["tutoring"]],"minimal":[["tutoring"]]},
+        {"treatment":"prior","outcome":"passed","valid":[[]],"minimal":[[]]},
+        {"treatment":"passed","outcome":"prior","valid":[],"minimal":[]},
+        {"treatment":"prior","outcome":"reply","valid":[[]],"minimal":[[]]},
+        {"treatment":"reply","outcome":"prior","valid":[["tutoring","passed"],["tutoring","practice","passed"]],"minimal":[["tutoring","passed"]]},
+        {"treatment":"tutoring","outcome":"practice","valid":[[],["prior"]],"minimal":[[]]},
+        {"treatment":"practice","outcome":"tutoring","valid":[],"minimal":[]},
+        {"treatment":"tutoring","outcome":"passed","valid":[],"minimal":[]},
+        {"treatment":"passed","outcome":"tutoring","valid":[],"minimal":[]},
+        {"treatment":"tutoring","outcome":"reply","valid":[],"minimal":[]},
+        {"treatment":"reply","outcome":"tutoring","valid":[],"minimal":[]},
+        {"treatment":"practice","outcome":"passed","valid":[["tutoring"],["prior","tutoring"]],"minimal":[["tutoring"]]},
+        {"treatment":"passed","outcome":"practice","valid":[],"minimal":[]},
+        {"treatment":"practice","outcome":"reply","valid":[["tutoring"],["prior","tutoring"]],"minimal":[["tutoring"]]},
+        {"treatment":"reply","outcome":"practice","valid":[["tutoring","passed"],["prior","tutoring","passed"]],"minimal":[["tutoring","passed"]]},
+        {"treatment":"passed","outcome":"reply","valid":[["tutoring"],["prior","tutoring"],["tutoring","practice"],["prior","tutoring","practice"]],"minimal":[["tutoring"]]},
+        {"treatment":"reply","outcome":"passed","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "chain",
+      "source": "The plan for causal modeling, docs/causal-modeling-plan.md",
+      "variables": [
+        {"name":"A","latent":false},
+        {"name":"B","latent":false},
+        {"name":"C","latent":false},
+        {"name":"D","latent":false}
+      ],
+      "arrows": [
+        {"from":"A","to":"B"},
+        {"from":"B","to":"C"},
+        {"from":"C","to":"D"}
+      ],
+      "relatives": [
+        {"variable":"A","parents":[],"children":["B"],"ancestors":[],"descendants":["B","C","D"]},
+        {"variable":"B","parents":["A"],"children":["C"],"ancestors":["A"],"descendants":["C","D"]},
+        {"variable":"C","parents":["B"],"children":["D"],"ancestors":["A","B"],"descendants":["D"]},
+        {"variable":"D","parents":["C"],"children":[],"ancestors":["A","B","C"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"A","second":"B","separatedBy":[]},
+        {"first":"A","second":"C","separatedBy":[["B"],["B","D"]]},
+        {"first":"A","second":"D","separatedBy":[["B"],["C"],["B","C"]]},
+        {"first":"B","second":"C","separatedBy":[]},
+        {"first":"B","second":"D","separatedBy":[["C"],["A","C"]]},
+        {"first":"C","second":"D","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"A","second":"B","sets":[]},
+        {"first":"A","second":"C","sets":[["B"]]},
+        {"first":"A","second":"D","sets":[["B"],["C"]]},
+        {"first":"B","second":"C","sets":[]},
+        {"first":"B","second":"D","sets":[["C"]]},
+        {"first":"C","second":"D","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"A","outcome":"B","valid":[[]],"minimal":[[]]},
+        {"treatment":"B","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"C","valid":[[]],"minimal":[[]]},
+        {"treatment":"C","outcome":"A","valid":[["B"],["B","D"]],"minimal":[["B"]]},
+        {"treatment":"A","outcome":"D","valid":[[]],"minimal":[[]]},
+        {"treatment":"D","outcome":"A","valid":[["B"],["C"],["B","C"]],"minimal":[["B"],["C"]]},
+        {"treatment":"B","outcome":"C","valid":[[],["A"]],"minimal":[[]]},
+        {"treatment":"C","outcome":"B","valid":[],"minimal":[]},
+        {"treatment":"B","outcome":"D","valid":[[],["A"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"B","valid":[["C"],["A","C"]],"minimal":[["C"]]},
+        {"treatment":"C","outcome":"D","valid":[[],["A"],["B"],["A","B"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"C","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "fork",
+      "source": "The plan for causal modeling, docs/causal-modeling-plan.md",
+      "variables": [
+        {"name":"A","latent":false},
+        {"name":"B","latent":false},
+        {"name":"C","latent":false}
+      ],
+      "arrows": [
+        {"from":"B","to":"A"},
+        {"from":"B","to":"C"}
+      ],
+      "relatives": [
+        {"variable":"A","parents":["B"],"children":[],"ancestors":["B"],"descendants":[]},
+        {"variable":"B","parents":[],"children":["A","C"],"ancestors":[],"descendants":["A","C"]},
+        {"variable":"C","parents":["B"],"children":[],"ancestors":["B"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"A","second":"B","separatedBy":[]},
+        {"first":"A","second":"C","separatedBy":[["B"]]},
+        {"first":"B","second":"C","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"A","second":"B","sets":[]},
+        {"first":"A","second":"C","sets":[["B"]]},
+        {"first":"B","second":"C","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"A","outcome":"B","valid":[],"minimal":[]},
+        {"treatment":"B","outcome":"A","valid":[[],["C"]],"minimal":[[]]},
+        {"treatment":"A","outcome":"C","valid":[["B"]],"minimal":[["B"]]},
+        {"treatment":"C","outcome":"A","valid":[["B"]],"minimal":[["B"]]},
+        {"treatment":"B","outcome":"C","valid":[[],["A"]],"minimal":[[]]},
+        {"treatment":"C","outcome":"B","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "collider",
+      "source": "The plan for causal modeling, docs/causal-modeling-plan.md",
+      "variables": [
+        {"name":"A","latent":false},
+        {"name":"B","latent":false},
+        {"name":"C","latent":false}
+      ],
+      "arrows": [
+        {"from":"A","to":"B"},
+        {"from":"C","to":"B"}
+      ],
+      "relatives": [
+        {"variable":"A","parents":[],"children":["B"],"ancestors":[],"descendants":["B"]},
+        {"variable":"B","parents":["A","C"],"children":[],"ancestors":["A","C"],"descendants":[]},
+        {"variable":"C","parents":[],"children":["B"],"ancestors":[],"descendants":["B"]}
+      ],
+      "separation": [
+        {"first":"A","second":"B","separatedBy":[]},
+        {"first":"A","second":"C","separatedBy":[[]]},
+        {"first":"B","second":"C","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"A","second":"B","sets":[]},
+        {"first":"A","second":"C","sets":[[]]},
+        {"first":"B","second":"C","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"A","outcome":"B","valid":[[],["C"]],"minimal":[[]]},
+        {"treatment":"B","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"C","valid":[[]],"minimal":[[]]},
+        {"treatment":"C","outcome":"A","valid":[[]],"minimal":[[]]},
+        {"treatment":"B","outcome":"C","valid":[],"minimal":[]},
+        {"treatment":"C","outcome":"B","valid":[[],["A"]],"minimal":[[]]}
+      ]
+    },
+    {
+      "name": "colliderDescendant",
+      "source": "The plan for causal modeling, docs/causal-modeling-plan.md",
+      "variables": [
+        {"name":"A","latent":false},
+        {"name":"B","latent":false},
+        {"name":"C","latent":false},
+        {"name":"D","latent":false}
+      ],
+      "arrows": [
+        {"from":"A","to":"B"},
+        {"from":"C","to":"B"},
+        {"from":"B","to":"D"}
+      ],
+      "relatives": [
+        {"variable":"A","parents":[],"children":["B"],"ancestors":[],"descendants":["B","D"]},
+        {"variable":"B","parents":["A","C"],"children":["D"],"ancestors":["A","C"],"descendants":["D"]},
+        {"variable":"C","parents":[],"children":["B"],"ancestors":[],"descendants":["B","D"]},
+        {"variable":"D","parents":["B"],"children":[],"ancestors":["A","B","C"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"A","second":"B","separatedBy":[]},
+        {"first":"A","second":"C","separatedBy":[[]]},
+        {"first":"A","second":"D","separatedBy":[["B"],["B","C"]]},
+        {"first":"B","second":"C","separatedBy":[]},
+        {"first":"B","second":"D","separatedBy":[]},
+        {"first":"C","second":"D","separatedBy":[["B"],["A","B"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"A","second":"B","sets":[]},
+        {"first":"A","second":"C","sets":[[]]},
+        {"first":"A","second":"D","sets":[["B"]]},
+        {"first":"B","second":"C","sets":[]},
+        {"first":"B","second":"D","sets":[]},
+        {"first":"C","second":"D","sets":[["B"]]}
+      ],
+      "adjustment": [
+        {"treatment":"A","outcome":"B","valid":[[],["C"]],"minimal":[[]]},
+        {"treatment":"B","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"C","valid":[[]],"minimal":[[]]},
+        {"treatment":"C","outcome":"A","valid":[[]],"minimal":[[]]},
+        {"treatment":"A","outcome":"D","valid":[[],["C"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"A","valid":[["B"],["B","C"]],"minimal":[["B"]]},
+        {"treatment":"B","outcome":"C","valid":[],"minimal":[]},
+        {"treatment":"C","outcome":"B","valid":[[],["A"]],"minimal":[[]]},
+        {"treatment":"B","outcome":"D","valid":[[],["A"],["C"],["A","C"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"B","valid":[],"minimal":[]},
+        {"treatment":"C","outcome":"D","valid":[[],["A"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"C","valid":[["B"],["A","B"]],"minimal":[["B"]]}
+      ]
+    },
+    {
+      "name": "effect",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"Y","latent":false}
+      ],
+      "arrows": [
+        {"from":"T","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":[],"children":["Y"],"ancestors":[],"descendants":["Y"]},
+        {"variable":"Y","parents":["T"],"children":[],"ancestors":["T"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"T","second":"Y","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"T","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "effectLatentTreatment",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"T","latent":true},
+        {"name":"Y","latent":false}
+      ],
+      "arrows": [
+        {"from":"T","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":[],"children":["Y"],"ancestors":[],"descendants":["Y"]},
+        {"variable":"Y","parents":["T"],"children":[],"ancestors":["T"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"T","second":"Y","separatedBy":[]}
+      ],
+      "minimalSeparators": [],
+      "adjustment": []
+    },
+    {
+      "name": "effectLatentOutcome",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"Y","latent":true}
+      ],
+      "arrows": [
+        {"from":"T","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":[],"children":["Y"],"ancestors":[],"descendants":["Y"]},
+        {"variable":"Y","parents":["T"],"children":[],"ancestors":["T"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"T","second":"Y","separatedBy":[]}
+      ],
+      "minimalSeparators": [],
+      "adjustment": []
+    },
+    {
+      "name": "colliderPath",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"A","latent":false},
+        {"name":"C","latent":false},
+        {"name":"B","latent":false},
+        {"name":"Y","latent":false}
+      ],
+      "arrows": [
+        {"from":"A","to":"T"},
+        {"from":"A","to":"C"},
+        {"from":"B","to":"C"},
+        {"from":"B","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":["A"],"children":[],"ancestors":["A"],"descendants":[]},
+        {"variable":"A","parents":[],"children":["T","C"],"ancestors":[],"descendants":["T","C"]},
+        {"variable":"C","parents":["A","B"],"children":[],"ancestors":["A","B"],"descendants":[]},
+        {"variable":"B","parents":[],"children":["C","Y"],"ancestors":[],"descendants":["C","Y"]},
+        {"variable":"Y","parents":["B"],"children":[],"ancestors":["B"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"T","second":"A","separatedBy":[]},
+        {"first":"T","second":"C","separatedBy":[["A"],["A","B"],["A","Y"],["A","B","Y"]]},
+        {"first":"T","second":"B","separatedBy":[[],["A"],["Y"],["A","C"],["A","Y"],["A","C","Y"]]},
+        {"first":"T","second":"Y","separatedBy":[[],["A"],["B"],["A","C"],["A","B"],["C","B"],["A","C","B"]]},
+        {"first":"A","second":"C","separatedBy":[]},
+        {"first":"A","second":"B","separatedBy":[[],["T"],["Y"],["T","Y"]]},
+        {"first":"A","second":"Y","separatedBy":[[],["T"],["B"],["T","B"],["C","B"],["T","C","B"]]},
+        {"first":"C","second":"B","separatedBy":[]},
+        {"first":"C","second":"Y","separatedBy":[["B"],["T","B"],["A","B"],["T","A","B"]]},
+        {"first":"B","second":"Y","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"A","sets":[]},
+        {"first":"T","second":"C","sets":[["A"]]},
+        {"first":"T","second":"B","sets":[[]]},
+        {"first":"T","second":"Y","sets":[[]]},
+        {"first":"A","second":"C","sets":[]},
+        {"first":"A","second":"B","sets":[[]]},
+        {"first":"A","second":"Y","sets":[[]]},
+        {"first":"C","second":"B","sets":[]},
+        {"first":"C","second":"Y","sets":[["B"]]},
+        {"first":"B","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"T","valid":[[],["C"],["B"],["Y"],["C","B"],["C","Y"],["B","Y"],["C","B","Y"]],"minimal":[[]]},
+        {"treatment":"T","outcome":"C","valid":[["A"],["A","B"],["A","Y"],["A","B","Y"]],"minimal":[["A"]]},
+        {"treatment":"C","outcome":"T","valid":[["A"],["A","B"],["A","Y"],["A","B","Y"]],"minimal":[["A"]]},
+        {"treatment":"T","outcome":"B","valid":[[],["A"],["Y"],["A","C"],["A","Y"],["A","C","Y"]],"minimal":[[]]},
+        {"treatment":"B","outcome":"T","valid":[[],["A"],["Y"],["A","C"],["A","Y"],["A","C","Y"]],"minimal":[[]]},
+        {"treatment":"T","outcome":"Y","valid":[[],["A"],["B"],["A","C"],["A","B"],["C","B"],["A","C","B"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"T","valid":[[],["A"],["B"],["A","C"],["A","B"],["C","B"],["A","C","B"]],"minimal":[[]]},
+        {"treatment":"A","outcome":"C","valid":[[],["T"],["B"],["Y"],["T","B"],["T","Y"],["B","Y"],["T","B","Y"]],"minimal":[[]]},
+        {"treatment":"C","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"B","valid":[[],["T"],["Y"],["T","Y"]],"minimal":[[]]},
+        {"treatment":"B","outcome":"A","valid":[[],["T"],["Y"],["T","Y"]],"minimal":[[]]},
+        {"treatment":"A","outcome":"Y","valid":[[],["T"],["B"],["T","B"],["C","B"],["T","C","B"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"A","valid":[[],["T"],["B"],["T","B"],["C","B"],["T","C","B"]],"minimal":[[]]},
+        {"treatment":"C","outcome":"B","valid":[],"minimal":[]},
+        {"treatment":"B","outcome":"C","valid":[[],["T"],["A"],["Y"],["T","A"],["T","Y"],["A","Y"],["T","A","Y"]],"minimal":[[]]},
+        {"treatment":"C","outcome":"Y","valid":[["B"],["T","B"],["A","B"],["T","A","B"]],"minimal":[["B"]]},
+        {"treatment":"Y","outcome":"C","valid":[["B"],["T","B"],["A","B"],["T","A","B"]],"minimal":[["B"]]},
+        {"treatment":"B","outcome":"Y","valid":[[],["T"],["A"],["C"],["T","A"],["T","C"],["A","C"],["T","A","C"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"B","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "colliderPathChild",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"A","latent":false},
+        {"name":"C","latent":false},
+        {"name":"B","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"D","latent":false}
+      ],
+      "arrows": [
+        {"from":"A","to":"T"},
+        {"from":"A","to":"C"},
+        {"from":"B","to":"C"},
+        {"from":"B","to":"Y"},
+        {"from":"C","to":"D"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":["A"],"children":[],"ancestors":["A"],"descendants":[]},
+        {"variable":"A","parents":[],"children":["T","C"],"ancestors":[],"descendants":["T","C","D"]},
+        {"variable":"C","parents":["A","B"],"children":["D"],"ancestors":["A","B"],"descendants":["D"]},
+        {"variable":"B","parents":[],"children":["C","Y"],"ancestors":[],"descendants":["C","Y","D"]},
+        {"variable":"Y","parents":["B"],"children":[],"ancestors":["B"],"descendants":[]},
+        {"variable":"D","parents":["C"],"children":[],"ancestors":["A","C","B"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"T","second":"A","separatedBy":[]},
+        {"first":"T","second":"C","separatedBy":[["A"],["A","B"],["A","Y"],["A","D"],["A","B","Y"],["A","B","D"],["A","Y","D"],["A","B","Y","D"]]},
+        {"first":"T","second":"B","separatedBy":[[],["A"],["Y"],["A","C"],["A","Y"],["A","D"],["A","C","Y"],["A","C","D"],["A","Y","D"],["A","C","Y","D"]]},
+        {"first":"T","second":"Y","separatedBy":[[],["A"],["B"],["A","C"],["A","B"],["A","D"],["C","B"],["B","D"],["A","C","B"],["A","C","D"],["A","B","D"],["C","B","D"],["A","C","B","D"]]},
+        {"first":"T","second":"D","separatedBy":[["A"],["C"],["A","C"],["A","B"],["A","Y"],["C","B"],["C","Y"],["A","C","B"],["A","C","Y"],["A","B","Y"],["C","B","Y"],["A","C","B","Y"]]},
+        {"first":"A","second":"C","separatedBy":[]},
+        {"first":"A","second":"B","separatedBy":[[],["T"],["Y"],["T","Y"]]},
+        {"first":"A","second":"Y","separatedBy":[[],["T"],["B"],["T","B"],["C","B"],["B","D"],["T","C","B"],["T","B","D"],["C","B","D"],["T","C","B","D"]]},
+        {"first":"A","second":"D","separatedBy":[["C"],["T","C"],["C","B"],["C","Y"],["T","C","B"],["T","C","Y"],["C","B","Y"],["T","C","B","Y"]]},
+        {"first":"C","second":"B","separatedBy":[]},
+        {"first":"C","second":"Y","separatedBy":[["B"],["T","B"],["A","B"],["B","D"],["T","A","B"],["T","B","D"],["A","B","D"],["T","A","B","D"]]},
+        {"first":"C","second":"D","separatedBy":[]},
+        {"first":"B","second":"Y","separatedBy":[]},
+        {"first":"B","second":"D","separatedBy":[["C"],["T","C"],["A","C"],["C","Y"],["T","A","C"],["T","C","Y"],["A","C","Y"],["T","A","C","Y"]]},
+        {"first":"Y","second":"D","separatedBy":[["C"],["B"],["T","C"],["T","B"],["A","C"],["A","B"],["C","B"],["T","A","C"],["T","A","B"],["T","C","B"],["A","C","B"],["T","A","C","B"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"A","sets":[]},
+        {"first":"T","second":"C","sets":[["A"]]},
+        {"first":"T","second":"B","sets":[[]]},
+        {"first":"T","second":"Y","sets":[[]]},
+        {"first":"T","second":"D","sets":[["A"],["C"]]},
+        {"first":"A","second":"C","sets":[]},
+        {"first":"A","second":"B","sets":[[]]},
+        {"first":"A","second":"Y","sets":[[]]},
+        {"first":"A","second":"D","sets":[["C"]]},
+        {"first":"C","second":"B","sets":[]},
+        {"first":"C","second":"Y","sets":[["B"]]},
+        {"first":"C","second":"D","sets":[]},
+        {"first":"B","second":"Y","sets":[]},
+        {"first":"B","second":"D","sets":[["C"]]},
+        {"first":"Y","second":"D","sets":[["C"],["B"]]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"T","valid":[[],["C"],["B"],["Y"],["D"],["C","B"],["C","Y"],["C","D"],["B","Y"],["B","D"],["Y","D"],["C","B","Y"],["C","B","D"],["C","Y","D"],["B","Y","D"],["C","B","Y","D"]],"minimal":[[]]},
+        {"treatment":"T","outcome":"C","valid":[["A"],["A","B"],["A","Y"],["A","D"],["A","B","Y"],["A","B","D"],["A","Y","D"],["A","B","Y","D"]],"minimal":[["A"]]},
+        {"treatment":"C","outcome":"T","valid":[["A"],["A","B"],["A","Y"],["A","D"],["A","B","Y"],["A","B","D"],["A","Y","D"],["A","B","Y","D"]],"minimal":[["A"]]},
+        {"treatment":"T","outcome":"B","valid":[[],["A"],["Y"],["A","C"],["A","Y"],["A","D"],["A","C","Y"],["A","C","D"],["A","Y","D"],["A","C","Y","D"]],"minimal":[[]]},
+        {"treatment":"B","outcome":"T","valid":[[],["A"],["Y"],["A","C"],["A","Y"],["A","D"],["A","C","Y"],["A","C","D"],["A","Y","D"],["A","C","Y","D"]],"minimal":[[]]},
+        {"treatment":"T","outcome":"Y","valid":[[],["A"],["B"],["A","C"],["A","B"],["A","D"],["C","B"],["B","D"],["A","C","B"],["A","C","D"],["A","B","D"],["C","B","D"],["A","C","B","D"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"T","valid":[[],["A"],["B"],["A","C"],["A","B"],["A","D"],["C","B"],["B","D"],["A","C","B"],["A","C","D"],["A","B","D"],["C","B","D"],["A","C","B","D"]],"minimal":[[]]},
+        {"treatment":"T","outcome":"D","valid":[["A"],["C"],["A","C"],["A","B"],["A","Y"],["C","B"],["C","Y"],["A","C","B"],["A","C","Y"],["A","B","Y"],["C","B","Y"],["A","C","B","Y"]],"minimal":[["A"],["C"]]},
+        {"treatment":"D","outcome":"T","valid":[["A"],["C"],["A","C"],["A","B"],["A","Y"],["C","B"],["C","Y"],["A","C","B"],["A","C","Y"],["A","B","Y"],["C","B","Y"],["A","C","B","Y"]],"minimal":[["A"],["C"]]},
+        {"treatment":"A","outcome":"C","valid":[[],["T"],["B"],["Y"],["T","B"],["T","Y"],["B","Y"],["T","B","Y"]],"minimal":[[]]},
+        {"treatment":"C","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"B","valid":[[],["T"],["Y"],["T","Y"]],"minimal":[[]]},
+        {"treatment":"B","outcome":"A","valid":[[],["T"],["Y"],["T","Y"]],"minimal":[[]]},
+        {"treatment":"A","outcome":"Y","valid":[[],["T"],["B"],["T","B"],["C","B"],["B","D"],["T","C","B"],["T","B","D"],["C","B","D"],["T","C","B","D"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"A","valid":[[],["T"],["B"],["T","B"],["C","B"],["B","D"],["T","C","B"],["T","B","D"],["C","B","D"],["T","C","B","D"]],"minimal":[[]]},
+        {"treatment":"A","outcome":"D","valid":[[],["T"],["B"],["Y"],["T","B"],["T","Y"],["B","Y"],["T","B","Y"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"A","valid":[["C"],["T","C"],["C","B"],["C","Y"],["T","C","B"],["T","C","Y"],["C","B","Y"],["T","C","B","Y"]],"minimal":[["C"]]},
+        {"treatment":"C","outcome":"B","valid":[],"minimal":[]},
+        {"treatment":"B","outcome":"C","valid":[[],["T"],["A"],["Y"],["T","A"],["T","Y"],["A","Y"],["T","A","Y"]],"minimal":[[]]},
+        {"treatment":"C","outcome":"Y","valid":[["B"],["T","B"],["A","B"],["B","D"],["T","A","B"],["T","B","D"],["A","B","D"],["T","A","B","D"]],"minimal":[["B"]]},
+        {"treatment":"Y","outcome":"C","valid":[["B"],["T","B"],["A","B"],["B","D"],["T","A","B"],["T","B","D"],["A","B","D"],["T","A","B","D"]],"minimal":[["B"]]},
+        {"treatment":"C","outcome":"D","valid":[[],["T"],["A"],["B"],["Y"],["T","A"],["T","B"],["T","Y"],["A","B"],["A","Y"],["B","Y"],["T","A","B"],["T","A","Y"],["T","B","Y"],["A","B","Y"],["T","A","B","Y"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"C","valid":[],"minimal":[]},
+        {"treatment":"B","outcome":"Y","valid":[[],["T"],["A"],["C"],["D"],["T","A"],["T","C"],["T","D"],["A","C"],["A","D"],["C","D"],["T","A","C"],["T","A","D"],["T","C","D"],["A","C","D"],["T","A","C","D"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"B","valid":[],"minimal":[]},
+        {"treatment":"B","outcome":"D","valid":[[],["T"],["A"],["Y"],["T","A"],["T","Y"],["A","Y"],["T","A","Y"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"B","valid":[["C"],["T","C"],["A","C"],["C","Y"],["T","A","C"],["T","C","Y"],["A","C","Y"],["T","A","C","Y"]],"minimal":[["C"]]},
+        {"treatment":"Y","outcome":"D","valid":[["C"],["B"],["T","C"],["T","B"],["A","C"],["A","B"],["C","B"],["T","A","C"],["T","A","B"],["T","C","B"],["A","C","B"],["T","A","C","B"]],"minimal":[["C"],["B"]]},
+        {"treatment":"D","outcome":"Y","valid":[["C"],["B"],["T","C"],["T","B"],["A","C"],["A","B"],["C","B"],["T","A","C"],["T","A","B"],["T","C","B"],["A","C","B"],["T","A","C","B"]],"minimal":[["C"],["B"]]}
+      ]
+    },
+    {
+      "name": "latentCause",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"U","latent":true},
+        {"name":"Y","latent":false}
+      ],
+      "arrows": [
+        {"from":"U","to":"T"},
+        {"from":"U","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":["U"],"children":[],"ancestors":["U"],"descendants":[]},
+        {"variable":"U","parents":[],"children":["T","Y"],"ancestors":[],"descendants":["T","Y"]},
+        {"variable":"Y","parents":["U"],"children":[],"ancestors":["U"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"T","second":"U","separatedBy":[]},
+        {"first":"T","second":"Y","separatedBy":[["U"]]},
+        {"first":"U","second":"Y","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"T","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "twoMinimalSets",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"A","latent":false},
+        {"name":"B","latent":false},
+        {"name":"Y","latent":false}
+      ],
+      "arrows": [
+        {"from":"A","to":"T"},
+        {"from":"A","to":"B"},
+        {"from":"B","to":"Y"},
+        {"from":"T","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":["A"],"children":["Y"],"ancestors":["A"],"descendants":["Y"]},
+        {"variable":"A","parents":[],"children":["T","B"],"ancestors":[],"descendants":["T","B","Y"]},
+        {"variable":"B","parents":["A"],"children":["Y"],"ancestors":["A"],"descendants":["Y"]},
+        {"variable":"Y","parents":["T","B"],"children":[],"ancestors":["T","A","B"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"T","second":"A","separatedBy":[]},
+        {"first":"T","second":"B","separatedBy":[["A"]]},
+        {"first":"T","second":"Y","separatedBy":[]},
+        {"first":"A","second":"B","separatedBy":[]},
+        {"first":"A","second":"Y","separatedBy":[["T","B"]]},
+        {"first":"B","second":"Y","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"A","sets":[]},
+        {"first":"T","second":"B","sets":[["A"]]},
+        {"first":"T","second":"Y","sets":[]},
+        {"first":"A","second":"B","sets":[]},
+        {"first":"A","second":"Y","sets":[["T","B"]]},
+        {"first":"B","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"T","valid":[[],["B"]],"minimal":[[]]},
+        {"treatment":"T","outcome":"B","valid":[["A"]],"minimal":[["A"]]},
+        {"treatment":"B","outcome":"T","valid":[["A"]],"minimal":[["A"]]},
+        {"treatment":"T","outcome":"Y","valid":[["A"],["B"],["A","B"]],"minimal":[["A"],["B"]]},
+        {"treatment":"Y","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"B","valid":[[],["T"]],"minimal":[[]]},
+        {"treatment":"B","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"A","valid":[["T","B"]],"minimal":[["T","B"]]},
+        {"treatment":"B","outcome":"Y","valid":[["T"],["A"],["T","A"]],"minimal":[["T"],["A"]]},
+        {"treatment":"Y","outcome":"B","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "treatmentDescendant",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"D","latent":false}
+      ],
+      "arrows": [
+        {"from":"T","to":"Y"},
+        {"from":"T","to":"D"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":[],"children":["Y","D"],"ancestors":[],"descendants":["Y","D"]},
+        {"variable":"Y","parents":["T"],"children":[],"ancestors":["T"],"descendants":[]},
+        {"variable":"D","parents":["T"],"children":[],"ancestors":["T"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"T","second":"Y","separatedBy":[]},
+        {"first":"T","second":"D","separatedBy":[]},
+        {"first":"Y","second":"D","separatedBy":[["T"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"Y","sets":[]},
+        {"first":"T","second":"D","sets":[]},
+        {"first":"Y","second":"D","sets":[["T"]]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"Y","valid":[[],["D"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"T","outcome":"D","valid":[[],["Y"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"D","valid":[["T"]],"minimal":[["T"]]},
+        {"treatment":"D","outcome":"Y","valid":[["T"]],"minimal":[["T"]]}
+      ]
+    },
+    {
+      "name": "mediatorDescendant",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"M","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"D","latent":false}
+      ],
+      "arrows": [
+        {"from":"T","to":"M"},
+        {"from":"M","to":"Y"},
+        {"from":"M","to":"D"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":[],"children":["M"],"ancestors":[],"descendants":["M","Y","D"]},
+        {"variable":"M","parents":["T"],"children":["Y","D"],"ancestors":["T"],"descendants":["Y","D"]},
+        {"variable":"Y","parents":["M"],"children":[],"ancestors":["T","M"],"descendants":[]},
+        {"variable":"D","parents":["M"],"children":[],"ancestors":["T","M"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"T","second":"M","separatedBy":[]},
+        {"first":"T","second":"Y","separatedBy":[["M"],["M","D"]]},
+        {"first":"T","second":"D","separatedBy":[["M"],["M","Y"]]},
+        {"first":"M","second":"Y","separatedBy":[]},
+        {"first":"M","second":"D","separatedBy":[]},
+        {"first":"Y","second":"D","separatedBy":[["M"],["T","M"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"M","sets":[]},
+        {"first":"T","second":"Y","sets":[["M"]]},
+        {"first":"T","second":"D","sets":[["M"]]},
+        {"first":"M","second":"Y","sets":[]},
+        {"first":"M","second":"D","sets":[]},
+        {"first":"Y","second":"D","sets":[["M"]]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"M","valid":[[]],"minimal":[[]]},
+        {"treatment":"M","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"T","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"T","valid":[["M"],["M","D"]],"minimal":[["M"]]},
+        {"treatment":"T","outcome":"D","valid":[[]],"minimal":[[]]},
+        {"treatment":"D","outcome":"T","valid":[["M"],["M","Y"]],"minimal":[["M"]]},
+        {"treatment":"M","outcome":"Y","valid":[[],["T"],["D"],["T","D"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"M","valid":[],"minimal":[]},
+        {"treatment":"M","outcome":"D","valid":[[],["T"],["Y"],["T","Y"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"M","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"D","valid":[["M"],["T","M"]],"minimal":[["M"]]},
+        {"treatment":"D","outcome":"Y","valid":[["M"],["T","M"]],"minimal":[["M"]]}
+      ]
+    },
+    {
+      "name": "noCausalPath",
+      "source": "The proposal for causal modeling, docs/causal-modeling.md",
+      "variables": [
+        {"name":"Y","latent":false},
+        {"name":"D","latent":false},
+        {"name":"T","latent":false}
+      ],
+      "arrows": [
+        {"from":"Y","to":"D"},
+        {"from":"D","to":"T"}
+      ],
+      "relatives": [
+        {"variable":"Y","parents":[],"children":["D"],"ancestors":[],"descendants":["D","T"]},
+        {"variable":"D","parents":["Y"],"children":["T"],"ancestors":["Y"],"descendants":["T"]},
+        {"variable":"T","parents":["D"],"children":[],"ancestors":["Y","D"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"Y","second":"D","separatedBy":[]},
+        {"first":"Y","second":"T","separatedBy":[["D"]]},
+        {"first":"D","second":"T","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"Y","second":"D","sets":[]},
+        {"first":"Y","second":"T","sets":[["D"]]},
+        {"first":"D","second":"T","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"Y","outcome":"D","valid":[[]],"minimal":[[]]},
+        {"treatment":"D","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"T","valid":[[]],"minimal":[[]]},
+        {"treatment":"T","outcome":"Y","valid":[["D"]],"minimal":[["D"]]},
+        {"treatment":"D","outcome":"T","valid":[[],["Y"]],"minimal":[[]]},
+        {"treatment":"T","outcome":"D","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "latentButterfly",
+      "source": "Written for these tests",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"C","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"U1","latent":true},
+        {"name":"U2","latent":true}
+      ],
+      "arrows": [
+        {"from":"U1","to":"T"},
+        {"from":"U1","to":"C"},
+        {"from":"U2","to":"C"},
+        {"from":"U2","to":"Y"},
+        {"from":"C","to":"T"},
+        {"from":"C","to":"Y"},
+        {"from":"T","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":["C","U1"],"children":["Y"],"ancestors":["C","U1","U2"],"descendants":["Y"]},
+        {"variable":"C","parents":["U1","U2"],"children":["T","Y"],"ancestors":["U1","U2"],"descendants":["T","Y"]},
+        {"variable":"Y","parents":["T","C","U2"],"children":[],"ancestors":["T","C","U1","U2"],"descendants":[]},
+        {"variable":"U1","parents":[],"children":["T","C"],"ancestors":[],"descendants":["T","C","Y"]},
+        {"variable":"U2","parents":[],"children":["C","Y"],"ancestors":[],"descendants":["T","C","Y"]}
+      ],
+      "separation": [
+        {"first":"T","second":"C","separatedBy":[]},
+        {"first":"T","second":"Y","separatedBy":[]},
+        {"first":"T","second":"U1","separatedBy":[]},
+        {"first":"T","second":"U2","separatedBy":[["C","U1"]]},
+        {"first":"C","second":"Y","separatedBy":[]},
+        {"first":"C","second":"U1","separatedBy":[]},
+        {"first":"C","second":"U2","separatedBy":[]},
+        {"first":"Y","second":"U1","separatedBy":[["T","C","U2"]]},
+        {"first":"Y","second":"U2","separatedBy":[]},
+        {"first":"U1","second":"U2","separatedBy":[[]]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"C","sets":[]},
+        {"first":"T","second":"Y","sets":[]},
+        {"first":"C","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"C","valid":[],"minimal":[]},
+        {"treatment":"C","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"T","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"C","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"C","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "latentButterflyMeasured",
+      "source": "Written for these tests",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"P","latent":false},
+        {"name":"C","latent":false},
+        {"name":"Q","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"U1","latent":true},
+        {"name":"U2","latent":true}
+      ],
+      "arrows": [
+        {"from":"P","to":"T"},
+        {"from":"U1","to":"P"},
+        {"from":"U1","to":"C"},
+        {"from":"U2","to":"C"},
+        {"from":"U2","to":"Q"},
+        {"from":"Q","to":"Y"},
+        {"from":"C","to":"T"},
+        {"from":"C","to":"Y"},
+        {"from":"T","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":["P","C"],"children":["Y"],"ancestors":["P","C","U1","U2"],"descendants":["Y"]},
+        {"variable":"P","parents":["U1"],"children":["T"],"ancestors":["U1"],"descendants":["T","Y"]},
+        {"variable":"C","parents":["U1","U2"],"children":["T","Y"],"ancestors":["U1","U2"],"descendants":["T","Y"]},
+        {"variable":"Q","parents":["U2"],"children":["Y"],"ancestors":["U2"],"descendants":["Y"]},
+        {"variable":"Y","parents":["T","C","Q"],"children":[],"ancestors":["T","P","C","Q","U1","U2"],"descendants":[]},
+        {"variable":"U1","parents":[],"children":["P","C"],"ancestors":[],"descendants":["T","P","C","Y"]},
+        {"variable":"U2","parents":[],"children":["C","Q"],"ancestors":[],"descendants":["T","C","Q","Y"]}
+      ],
+      "separation": [
+        {"first":"T","second":"P","separatedBy":[]},
+        {"first":"T","second":"C","separatedBy":[]},
+        {"first":"T","second":"Q","separatedBy":[["U2"],["P","C"],["P","U2"],["C","U1"],["C","U2"],["U1","U2"],["P","C","U1"],["P","C","U2"],["P","U1","U2"],["C","U1","U2"],["P","C","U1","U2"]]},
+        {"first":"T","second":"Y","separatedBy":[]},
+        {"first":"T","second":"U1","separatedBy":[["P","C"],["P","C","Q"],["P","C","U2"],["P","C","Q","Y"],["P","C","Q","U2"],["P","C","Y","U2"],["P","C","Q","Y","U2"]]},
+        {"first":"T","second":"U2","separatedBy":[["P","C"],["C","U1"],["P","C","Q"],["P","C","U1"],["C","Q","U1"],["P","C","Q","Y"],["P","C","Q","U1"],["C","Q","Y","U1"],["P","C","Q","Y","U1"]]},
+        {"first":"P","second":"C","separatedBy":[["U1"],["Q","U1"],["U1","U2"],["Q","U1","U2"]]},
+        {"first":"P","second":"Q","separatedBy":[[],["U1"],["U2"],["T","U2"],["C","U1"],["C","U2"],["U1","U2"],["T","C","U1"],["T","C","U2"],["T","U1","U2"],["C","U1","U2"],["T","C","Y","U1"],["T","C","Y","U2"],["T","C","U1","U2"],["T","C","Y","U1","U2"]]},
+        {"first":"P","second":"Y","separatedBy":[["T","C","Q"],["T","C","U1"],["T","C","U2"],["T","C","Q","U1"],["T","C","Q","U2"],["T","C","U1","U2"],["T","C","Q","U1","U2"]]},
+        {"first":"P","second":"U1","separatedBy":[]},
+        {"first":"P","second":"U2","separatedBy":[[],["Q"],["U1"],["C","U1"],["Q","U1"],["T","C","U1"],["C","Q","U1"],["T","C","Q","U1"],["T","C","Y","U1"],["C","Q","Y","U1"],["T","C","Q","Y","U1"]]},
+        {"first":"C","second":"Q","separatedBy":[["U2"],["T","U2"],["P","U2"],["U1","U2"],["T","P","U2"],["T","U1","U2"],["P","U1","U2"],["T","P","U1","U2"]]},
+        {"first":"C","second":"Y","separatedBy":[]},
+        {"first":"C","second":"U1","separatedBy":[]},
+        {"first":"C","second":"U2","separatedBy":[]},
+        {"first":"Q","second":"Y","separatedBy":[]},
+        {"first":"Q","second":"U1","separatedBy":[[],["P"],["U2"],["T","U2"],["P","U2"],["C","U2"],["T","P","U2"],["T","C","U2"],["P","C","U2"],["T","P","C","U2"],["T","C","Y","U2"],["P","C","Y","U2"],["T","P","C","Y","U2"]]},
+        {"first":"Q","second":"U2","separatedBy":[]},
+        {"first":"Y","second":"U1","separatedBy":[["T","C","Q"],["T","C","U2"],["P","C","Q"],["P","C","U2"],["T","P","C","Q"],["T","P","C","U2"],["T","C","Q","U2"],["P","C","Q","U2"],["T","P","C","Q","U2"]]},
+        {"first":"Y","second":"U2","separatedBy":[["T","C","Q"],["P","C","Q"],["C","Q","U1"],["T","P","C","Q"],["T","C","Q","U1"],["P","C","Q","U1"],["T","P","C","Q","U1"]]},
+        {"first":"U1","second":"U2","separatedBy":[[],["P"],["Q"],["P","Q"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"P","sets":[]},
+        {"first":"T","second":"C","sets":[]},
+        {"first":"T","second":"Q","sets":[["P","C"]]},
+        {"first":"T","second":"Y","sets":[]},
+        {"first":"P","second":"C","sets":[]},
+        {"first":"P","second":"Q","sets":[[]]},
+        {"first":"P","second":"Y","sets":[["T","C","Q"]]},
+        {"first":"C","second":"Q","sets":[]},
+        {"first":"C","second":"Y","sets":[]},
+        {"first":"Q","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"P","valid":[],"minimal":[]},
+        {"treatment":"P","outcome":"T","valid":[["C"],["C","Q"]],"minimal":[["C"]]},
+        {"treatment":"T","outcome":"C","valid":[],"minimal":[]},
+        {"treatment":"C","outcome":"T","valid":[["P"],["P","Q"]],"minimal":[["P"]]},
+        {"treatment":"T","outcome":"Q","valid":[["P","C"]],"minimal":[["P","C"]]},
+        {"treatment":"Q","outcome":"T","valid":[["P","C"]],"minimal":[["P","C"]]},
+        {"treatment":"T","outcome":"Y","valid":[["P","C"],["C","Q"],["P","C","Q"]],"minimal":[["P","C"],["C","Q"]]},
+        {"treatment":"Y","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"P","outcome":"C","valid":[],"minimal":[]},
+        {"treatment":"C","outcome":"P","valid":[],"minimal":[]},
+        {"treatment":"P","outcome":"Q","valid":[[]],"minimal":[[]]},
+        {"treatment":"Q","outcome":"P","valid":[[]],"minimal":[[]]},
+        {"treatment":"P","outcome":"Y","valid":[["C","Q"]],"minimal":[["C","Q"]]},
+        {"treatment":"Y","outcome":"P","valid":[["T","C","Q"]],"minimal":[["T","C","Q"]]},
+        {"treatment":"C","outcome":"Q","valid":[],"minimal":[]},
+        {"treatment":"Q","outcome":"C","valid":[],"minimal":[]},
+        {"treatment":"C","outcome":"Y","valid":[["P","Q"]],"minimal":[["P","Q"]]},
+        {"treatment":"Y","outcome":"C","valid":[],"minimal":[]},
+        {"treatment":"Q","outcome":"Y","valid":[["T","C"],["P","C"],["T","P","C"]],"minimal":[["T","C"],["P","C"]]},
+        {"treatment":"Y","outcome":"Q","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "latentMediator",
+      "source": "Written for these tests",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"D","latent":false},
+        {"name":"A","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"L","latent":true},
+        {"name":"U","latent":true}
+      ],
+      "arrows": [
+        {"from":"T","to":"L"},
+        {"from":"L","to":"Y"},
+        {"from":"L","to":"D"},
+        {"from":"U","to":"T"},
+        {"from":"U","to":"A"},
+        {"from":"A","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":["U"],"children":["L"],"ancestors":["U"],"descendants":["D","Y","L"]},
+        {"variable":"D","parents":["L"],"children":[],"ancestors":["T","L","U"],"descendants":[]},
+        {"variable":"A","parents":["U"],"children":["Y"],"ancestors":["U"],"descendants":["Y"]},
+        {"variable":"Y","parents":["A","L"],"children":[],"ancestors":["T","A","L","U"],"descendants":[]},
+        {"variable":"L","parents":["T"],"children":["D","Y"],"ancestors":["T","U"],"descendants":["D","Y"]},
+        {"variable":"U","parents":[],"children":["T","A"],"ancestors":[],"descendants":["T","D","A","Y","L"]}
+      ],
+      "separation": [
+        {"first":"T","second":"D","separatedBy":[["L"],["A","L"],["Y","L"],["L","U"],["A","Y","L"],["A","L","U"],["Y","L","U"],["A","Y","L","U"]]},
+        {"first":"T","second":"A","separatedBy":[["U"],["D","U"],["L","U"],["D","L","U"],["Y","L","U"],["D","Y","L","U"]]},
+        {"first":"T","second":"Y","separatedBy":[["A","L"],["L","U"],["D","A","L"],["D","L","U"],["A","L","U"],["D","A","L","U"]]},
+        {"first":"T","second":"L","separatedBy":[]},
+        {"first":"T","second":"U","separatedBy":[]},
+        {"first":"D","second":"A","separatedBy":[["T"],["L"],["U"],["T","L"],["T","U"],["Y","L"],["L","U"],["T","Y","L"],["T","L","U"],["Y","L","U"],["T","Y","L","U"]]},
+        {"first":"D","second":"Y","separatedBy":[["L"],["T","L"],["A","L"],["L","U"],["T","A","L"],["T","L","U"],["A","L","U"],["T","A","L","U"]]},
+        {"first":"D","second":"L","separatedBy":[]},
+        {"first":"D","second":"U","separatedBy":[["T"],["L"],["T","A"],["T","L"],["A","L"],["Y","L"],["T","A","Y"],["T","A","L"],["T","Y","L"],["A","Y","L"],["T","A","Y","L"]]},
+        {"first":"A","second":"Y","separatedBy":[]},
+        {"first":"A","second":"L","separatedBy":[["T"],["U"],["T","D"],["T","U"],["D","U"],["T","D","U"]]},
+        {"first":"A","second":"U","separatedBy":[]},
+        {"first":"Y","second":"L","separatedBy":[]},
+        {"first":"Y","second":"U","separatedBy":[["T","A"],["A","L"],["T","D","A"],["T","A","L"],["D","A","L"],["T","D","A","L"]]},
+        {"first":"L","second":"U","separatedBy":[["T"],["T","D"],["T","A"],["T","D","A"],["T","A","Y"],["T","D","A","Y"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"T","second":"D","sets":[]},
+        {"first":"T","second":"A","sets":[]},
+        {"first":"T","second":"Y","sets":[]},
+        {"first":"D","second":"A","sets":[["T"]]},
+        {"first":"D","second":"Y","sets":[]},
+        {"first":"A","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"D","valid":[[],["A"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"T","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"T","outcome":"Y","valid":[["A"]],"minimal":[["A"]]},
+        {"treatment":"Y","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"D","outcome":"A","valid":[["T"]],"minimal":[["T"]]},
+        {"treatment":"A","outcome":"D","valid":[["T"]],"minimal":[["T"]]},
+        {"treatment":"D","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"D","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"Y","valid":[["T"],["T","D"]],"minimal":[["T"]]},
+        {"treatment":"Y","outcome":"A","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "unequalSizes",
+      "source": "Written for these tests",
+      "variables": [
+        {"name":"T","latent":false},
+        {"name":"A","latent":false},
+        {"name":"B1","latent":false},
+        {"name":"B2","latent":false},
+        {"name":"D","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"U1","latent":true},
+        {"name":"U2","latent":true}
+      ],
+      "arrows": [
+        {"from":"A","to":"T"},
+        {"from":"A","to":"B1"},
+        {"from":"B1","to":"Y"},
+        {"from":"A","to":"B2"},
+        {"from":"B2","to":"Y"},
+        {"from":"U1","to":"T"},
+        {"from":"U1","to":"D"},
+        {"from":"U2","to":"D"},
+        {"from":"U2","to":"Y"},
+        {"from":"T","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"T","parents":["A","U1"],"children":["Y"],"ancestors":["A","U1"],"descendants":["Y"]},
+        {"variable":"A","parents":[],"children":["T","B1","B2"],"ancestors":[],"descendants":["T","B1","B2","Y"]},
+        {"variable":"B1","parents":["A"],"children":["Y"],"ancestors":["A"],"descendants":["Y"]},
+        {"variable":"B2","parents":["A"],"children":["Y"],"ancestors":["A"],"descendants":["Y"]},
+        {"variable":"D","parents":["U1","U2"],"children":[],"ancestors":["U1","U2"],"descendants":[]},
+        {"variable":"Y","parents":["T","B1","B2","U2"],"children":[],"ancestors":["T","A","B1","B2","U1","U2"],"descendants":[]},
+        {"variable":"U1","parents":[],"children":["T","D"],"ancestors":[],"descendants":["T","D","Y"]},
+        {"variable":"U2","parents":[],"children":["D","Y"],"ancestors":[],"descendants":["D","Y"]}
+      ],
+      "separation": null,
+      "minimalSeparators": [
+        {"first":"T","second":"A","sets":[]},
+        {"first":"T","second":"B1","sets":[["A"]]},
+        {"first":"T","second":"B2","sets":[["A"]]},
+        {"first":"T","second":"D","sets":[]},
+        {"first":"T","second":"Y","sets":[]},
+        {"first":"A","second":"B1","sets":[]},
+        {"first":"A","second":"B2","sets":[]},
+        {"first":"A","second":"D","sets":[[]]},
+        {"first":"A","second":"Y","sets":[["T","B1","B2"]]},
+        {"first":"B1","second":"B2","sets":[["A"]]},
+        {"first":"B1","second":"D","sets":[[]]},
+        {"first":"B1","second":"Y","sets":[]},
+        {"first":"B2","second":"D","sets":[[]]},
+        {"first":"B2","second":"Y","sets":[]},
+        {"first":"D","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"T","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"T","valid":[[],["B1"],["B2"],["D"],["B1","B2"],["B1","D"],["B2","D"],["B1","B2","D"]],"minimal":[[]]},
+        {"treatment":"T","outcome":"B1","valid":[["A"],["A","B2"],["A","D"],["A","B2","D"]],"minimal":[["A"]]},
+        {"treatment":"B1","outcome":"T","valid":[["A"],["A","B2"],["A","D"],["A","B2","D"]],"minimal":[["A"]]},
+        {"treatment":"T","outcome":"B2","valid":[["A"],["A","B1"],["A","D"],["A","B1","D"]],"minimal":[["A"]]},
+        {"treatment":"B2","outcome":"T","valid":[["A"],["A","B1"],["A","D"],["A","B1","D"]],"minimal":[["A"]]},
+        {"treatment":"T","outcome":"D","valid":[],"minimal":[]},
+        {"treatment":"D","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"T","outcome":"Y","valid":[["A"],["A","B1"],["A","B2"],["B1","B2"],["A","B1","B2"]],"minimal":[["A"],["B1","B2"]]},
+        {"treatment":"Y","outcome":"T","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"B1","valid":[[],["T"],["B2"],["D"],["T","B2"],["T","D"],["B2","D"],["T","B2","D"]],"minimal":[[]]},
+        {"treatment":"B1","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"B2","valid":[[],["T"],["B1"],["D"],["T","B1"],["T","D"],["B1","D"],["T","B1","D"]],"minimal":[[]]},
+        {"treatment":"B2","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"D","valid":[[],["B1"],["B2"],["B1","B2"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"A","valid":[[],["B1"],["B2"],["B1","B2"]],"minimal":[[]]},
+        {"treatment":"A","outcome":"Y","valid":[[],["D"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"A","valid":[["T","B1","B2"]],"minimal":[["T","B1","B2"]]},
+        {"treatment":"B1","outcome":"B2","valid":[["A"],["T","A"],["A","D"],["T","A","D"]],"minimal":[["A"]]},
+        {"treatment":"B2","outcome":"B1","valid":[["A"],["T","A"],["A","D"],["T","A","D"]],"minimal":[["A"]]},
+        {"treatment":"B1","outcome":"D","valid":[[],["A"],["B2"],["T","A"],["A","B2"],["T","A","B2"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"B1","valid":[[],["A"],["B2"],["T","A"],["A","B2"],["T","A","B2"]],"minimal":[[]]},
+        {"treatment":"B1","outcome":"Y","valid":[["A"],["T","A"],["T","B2"],["A","B2"],["A","D"],["T","A","B2"],["T","A","D"],["A","B2","D"],["T","A","B2","D"]],"minimal":[["A"],["T","B2"]]},
+        {"treatment":"Y","outcome":"B1","valid":[],"minimal":[]},
+        {"treatment":"B2","outcome":"D","valid":[[],["A"],["B1"],["T","A"],["A","B1"],["T","A","B1"]],"minimal":[[]]},
+        {"treatment":"D","outcome":"B2","valid":[[],["A"],["B1"],["T","A"],["A","B1"],["T","A","B1"]],"minimal":[[]]},
+        {"treatment":"B2","outcome":"Y","valid":[["A"],["T","A"],["T","B1"],["A","B1"],["A","D"],["T","A","B1"],["T","A","D"],["A","B1","D"],["T","A","B1","D"]],"minimal":[["A"],["T","B1"]]},
+        {"treatment":"Y","outcome":"B2","valid":[],"minimal":[]},
+        {"treatment":"D","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"D","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel1",
+      "source": "Cinelli, Forney and Pearl (2022), Model 1. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false}
+      ],
+      "arrows": [
+        {"from":"Z","to":"X"},
+        {"from":"Z","to":"Y"},
+        {"from":"X","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"good"},
+      "relatives": [
+        {"variable":"X","parents":["Z"],"children":["Y"],"ancestors":["Z"],"descendants":["Y"]},
+        {"variable":"Y","parents":["X","Z"],"children":[],"ancestors":["X","Z"],"descendants":[]},
+        {"variable":"Z","parents":[],"children":["X","Y"],"ancestors":[],"descendants":["X","Y"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"Y","valid":[[]],"minimal":[[]]}
+      ]
+    },
+    {
+      "name": "controlsModel2",
+      "source": "Cinelli, Forney and Pearl (2022), Model 2. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"U","latent":true}
+      ],
+      "arrows": [
+        {"from":"Z","to":"X"},
+        {"from":"U","to":"Z"},
+        {"from":"U","to":"Y"},
+        {"from":"X","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"good"},
+      "relatives": [
+        {"variable":"X","parents":["Z"],"children":["Y"],"ancestors":["Z","U"],"descendants":["Y"]},
+        {"variable":"Y","parents":["X","U"],"children":[],"ancestors":["X","Z","U"],"descendants":[]},
+        {"variable":"Z","parents":["U"],"children":["X"],"ancestors":["U"],"descendants":["X","Y"]},
+        {"variable":"U","parents":[],"children":["Y","Z"],"ancestors":[],"descendants":["X","Y","Z"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"X","second":"U","separatedBy":[["Z"]]},
+        {"first":"Y","second":"Z","separatedBy":[["X","U"]]},
+        {"first":"Y","second":"U","separatedBy":[]},
+        {"first":"Z","second":"U","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"Y","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel3",
+      "source": "Cinelli, Forney and Pearl (2022), Model 3. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"U","latent":true}
+      ],
+      "arrows": [
+        {"from":"U","to":"X"},
+        {"from":"U","to":"Z"},
+        {"from":"Z","to":"Y"},
+        {"from":"X","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"good"},
+      "relatives": [
+        {"variable":"X","parents":["U"],"children":["Y"],"ancestors":["U"],"descendants":["Y"]},
+        {"variable":"Y","parents":["X","Z"],"children":[],"ancestors":["X","Z","U"],"descendants":[]},
+        {"variable":"Z","parents":["U"],"children":["Y"],"ancestors":["U"],"descendants":["Y"]},
+        {"variable":"U","parents":[],"children":["X","Z"],"ancestors":[],"descendants":["X","Y","Z"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[["U"]]},
+        {"first":"X","second":"U","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[]},
+        {"first":"Y","second":"U","separatedBy":[["X","Z"]]},
+        {"first":"Z","second":"U","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"Y","valid":[["X"]],"minimal":[["X"]]}
+      ]
+    },
+    {
+      "name": "controlsModel4",
+      "source": "Cinelli, Forney and Pearl (2022), Model 4. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"M","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false}
+      ],
+      "arrows": [
+        {"from":"Z","to":"X"},
+        {"from":"Z","to":"M"},
+        {"from":"X","to":"M"},
+        {"from":"M","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"good"},
+      "relatives": [
+        {"variable":"X","parents":["Z"],"children":["M"],"ancestors":["Z"],"descendants":["M","Y"]},
+        {"variable":"M","parents":["X","Z"],"children":["Y"],"ancestors":["X","Z"],"descendants":["Y"]},
+        {"variable":"Y","parents":["M"],"children":[],"ancestors":["X","M","Z"],"descendants":[]},
+        {"variable":"Z","parents":[],"children":["X","M"],"ancestors":[],"descendants":["X","M","Y"]}
+      ],
+      "separation": [
+        {"first":"X","second":"M","separatedBy":[]},
+        {"first":"X","second":"Y","separatedBy":[["M"],["M","Z"]]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"M","second":"Y","separatedBy":[]},
+        {"first":"M","second":"Z","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[["M"],["X","M"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"M","sets":[]},
+        {"first":"X","second":"Y","sets":[["M"]]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"M","second":"Y","sets":[]},
+        {"first":"M","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[["M"]]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"M","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"M","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Y","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"Y","outcome":"X","valid":[["M"],["M","Z"]],"minimal":[["M"]]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[[]],"minimal":[[]]},
+        {"treatment":"M","outcome":"Y","valid":[[],["X"],["Z"],["X","Z"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"M","valid":[],"minimal":[]},
+        {"treatment":"M","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"M","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"Z","valid":[["M"],["X","M"]],"minimal":[["M"]]},
+        {"treatment":"Z","outcome":"Y","valid":[[]],"minimal":[[]]}
+      ]
+    },
+    {
+      "name": "controlsModel5",
+      "source": "Cinelli, Forney and Pearl (2022), Model 5. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"M","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"U","latent":true}
+      ],
+      "arrows": [
+        {"from":"Z","to":"X"},
+        {"from":"U","to":"Z"},
+        {"from":"U","to":"M"},
+        {"from":"X","to":"M"},
+        {"from":"M","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"good"},
+      "relatives": [
+        {"variable":"X","parents":["Z"],"children":["M"],"ancestors":["Z","U"],"descendants":["M","Y"]},
+        {"variable":"M","parents":["X","U"],"children":["Y"],"ancestors":["X","Z","U"],"descendants":["Y"]},
+        {"variable":"Y","parents":["M"],"children":[],"ancestors":["X","M","Z","U"],"descendants":[]},
+        {"variable":"Z","parents":["U"],"children":["X"],"ancestors":["U"],"descendants":["X","M","Y"]},
+        {"variable":"U","parents":[],"children":["M","Z"],"ancestors":[],"descendants":["X","M","Y","Z"]}
+      ],
+      "separation": [
+        {"first":"X","second":"M","separatedBy":[]},
+        {"first":"X","second":"Y","separatedBy":[["M"],["M","Z"],["M","U"],["M","Z","U"]]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"X","second":"U","separatedBy":[["Z"]]},
+        {"first":"M","second":"Y","separatedBy":[]},
+        {"first":"M","second":"Z","separatedBy":[["X","U"],["X","Y","U"]]},
+        {"first":"M","second":"U","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[["M"],["X","M"],["X","U"],["M","U"],["X","M","U"]]},
+        {"first":"Y","second":"U","separatedBy":[["M"],["X","M"],["M","Z"],["X","M","Z"]]},
+        {"first":"Z","second":"U","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"M","sets":[]},
+        {"first":"X","second":"Y","sets":[["M"]]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"M","second":"Y","sets":[]},
+        {"first":"M","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[["M"]]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"M","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"M","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Y","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"Y","outcome":"X","valid":[["M"],["M","Z"]],"minimal":[["M"]]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[[]],"minimal":[[]]},
+        {"treatment":"M","outcome":"Y","valid":[[],["X"],["Z"],["X","Z"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"M","valid":[],"minimal":[]},
+        {"treatment":"M","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"M","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"Z","valid":[["M"],["X","M"]],"minimal":[["M"]]},
+        {"treatment":"Z","outcome":"Y","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel6",
+      "source": "Cinelli, Forney and Pearl (2022), Model 6. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"M","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"U","latent":true}
+      ],
+      "arrows": [
+        {"from":"U","to":"X"},
+        {"from":"U","to":"Z"},
+        {"from":"Z","to":"M"},
+        {"from":"X","to":"M"},
+        {"from":"M","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"good"},
+      "relatives": [
+        {"variable":"X","parents":["U"],"children":["M"],"ancestors":["U"],"descendants":["M","Y"]},
+        {"variable":"M","parents":["X","Z"],"children":["Y"],"ancestors":["X","Z","U"],"descendants":["Y"]},
+        {"variable":"Y","parents":["M"],"children":[],"ancestors":["X","M","Z","U"],"descendants":[]},
+        {"variable":"Z","parents":["U"],"children":["M"],"ancestors":["U"],"descendants":["M","Y"]},
+        {"variable":"U","parents":[],"children":["X","Z"],"ancestors":[],"descendants":["X","M","Y","Z"]}
+      ],
+      "separation": [
+        {"first":"X","second":"M","separatedBy":[]},
+        {"first":"X","second":"Y","separatedBy":[["M"],["M","Z"],["M","U"],["M","Z","U"]]},
+        {"first":"X","second":"Z","separatedBy":[["U"]]},
+        {"first":"X","second":"U","separatedBy":[]},
+        {"first":"M","second":"Y","separatedBy":[]},
+        {"first":"M","second":"Z","separatedBy":[]},
+        {"first":"M","second":"U","separatedBy":[["X","Z"],["X","Y","Z"]]},
+        {"first":"Y","second":"Z","separatedBy":[["M"],["X","M"],["M","U"],["X","M","U"]]},
+        {"first":"Y","second":"U","separatedBy":[["M"],["X","M"],["X","Z"],["M","Z"],["X","M","Z"]]},
+        {"first":"Z","second":"U","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"M","sets":[]},
+        {"first":"X","second":"Y","sets":[["M"]]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"M","second":"Y","sets":[]},
+        {"first":"M","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[["M"]]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"M","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"M","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Y","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"Y","outcome":"X","valid":[["M"],["M","Z"]],"minimal":[["M"]]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"M","outcome":"Y","valid":[[],["X"],["Z"],["X","Z"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"M","valid":[],"minimal":[]},
+        {"treatment":"M","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"M","valid":[["X"]],"minimal":[["X"]]},
+        {"treatment":"Y","outcome":"Z","valid":[["M"],["X","M"]],"minimal":[["M"]]},
+        {"treatment":"Z","outcome":"Y","valid":[["X"]],"minimal":[["X"]]}
+      ]
+    },
+    {
+      "name": "controlsModel7",
+      "source": "Cinelli, Forney and Pearl (2022), Model 7. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"U1","latent":true},
+        {"name":"U2","latent":true}
+      ],
+      "arrows": [
+        {"from":"U1","to":"X"},
+        {"from":"U1","to":"Z"},
+        {"from":"U2","to":"Z"},
+        {"from":"U2","to":"Y"},
+        {"from":"X","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"bad"},
+      "relatives": [
+        {"variable":"X","parents":["U1"],"children":["Y"],"ancestors":["U1"],"descendants":["Y"]},
+        {"variable":"Y","parents":["X","U2"],"children":[],"ancestors":["X","U1","U2"],"descendants":[]},
+        {"variable":"Z","parents":["U1","U2"],"children":[],"ancestors":["U1","U2"],"descendants":[]},
+        {"variable":"U1","parents":[],"children":["X","Z"],"ancestors":[],"descendants":["X","Y","Z"]},
+        {"variable":"U2","parents":[],"children":["Y","Z"],"ancestors":[],"descendants":["Y","Z"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[["U1"],["U1","U2"],["Y","U1","U2"]]},
+        {"first":"X","second":"U1","separatedBy":[]},
+        {"first":"X","second":"U2","separatedBy":[[],["U1"],["Z","U1"]]},
+        {"first":"Y","second":"Z","separatedBy":[["X","U2"],["U1","U2"],["X","U1","U2"]]},
+        {"first":"Y","second":"U1","separatedBy":[["X"],["X","U2"],["X","Z","U2"]]},
+        {"first":"Y","second":"U2","separatedBy":[]},
+        {"first":"Z","second":"U1","separatedBy":[]},
+        {"first":"Z","second":"U2","separatedBy":[]},
+        {"first":"U1","second":"U2","separatedBy":[[],["X"],["X","Y"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"Y","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel7Variation",
+      "source": "Cinelli, Forney and Pearl (2022), variation of Model 7. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"U1","latent":true},
+        {"name":"U2","latent":true}
+      ],
+      "arrows": [
+        {"from":"U1","to":"X"},
+        {"from":"U1","to":"Z"},
+        {"from":"U2","to":"Z"},
+        {"from":"U2","to":"Y"},
+        {"from":"Z","to":"Y"},
+        {"from":"X","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"undecidable"},
+      "relatives": [
+        {"variable":"X","parents":["U1"],"children":["Y"],"ancestors":["U1"],"descendants":["Y"]},
+        {"variable":"Y","parents":["X","Z","U2"],"children":[],"ancestors":["X","Z","U1","U2"],"descendants":[]},
+        {"variable":"Z","parents":["U1","U2"],"children":["Y"],"ancestors":["U1","U2"],"descendants":["Y"]},
+        {"variable":"U1","parents":[],"children":["X","Z"],"ancestors":[],"descendants":["X","Y","Z"]},
+        {"variable":"U2","parents":[],"children":["Y","Z"],"ancestors":[],"descendants":["Y","Z"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[["U1"],["U1","U2"]]},
+        {"first":"X","second":"U1","separatedBy":[]},
+        {"first":"X","second":"U2","separatedBy":[[],["U1"],["Z","U1"]]},
+        {"first":"Y","second":"Z","separatedBy":[]},
+        {"first":"Y","second":"U1","separatedBy":[["X","Z","U2"]]},
+        {"first":"Y","second":"U2","separatedBy":[]},
+        {"first":"Z","second":"U1","separatedBy":[]},
+        {"first":"Z","second":"U2","separatedBy":[]},
+        {"first":"U1","second":"U2","separatedBy":[[],["X"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"Y","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel8",
+      "source": "Cinelli, Forney and Pearl (2022), Model 8. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false}
+      ],
+      "arrows": [
+        {"from":"X","to":"Y"},
+        {"from":"Z","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"neutral"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["Y"],"ancestors":[],"descendants":["Y"]},
+        {"variable":"Y","parents":["X","Z"],"children":[],"ancestors":["X","Z"],"descendants":[]},
+        {"variable":"Z","parents":[],"children":["Y"],"ancestors":[],"descendants":["Y"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[[]]},
+        {"first":"Y","second":"Z","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[[]]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[[],["Z"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[[]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"Y","valid":[[],["X"]],"minimal":[[]]}
+      ]
+    },
+    {
+      "name": "controlsModel9",
+      "source": "Cinelli, Forney and Pearl (2022), Model 9. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false}
+      ],
+      "arrows": [
+        {"from":"X","to":"Y"},
+        {"from":"Z","to":"X"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"neutral"},
+      "relatives": [
+        {"variable":"X","parents":["Z"],"children":["Y"],"ancestors":["Z"],"descendants":["Y"]},
+        {"variable":"Y","parents":["X"],"children":[],"ancestors":["X","Z"],"descendants":[]},
+        {"variable":"Z","parents":[],"children":["X"],"ancestors":[],"descendants":["X","Y"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[["X"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[["X"]]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[[],["Z"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"Z","valid":[["X"]],"minimal":[["X"]]},
+        {"treatment":"Z","outcome":"Y","valid":[[]],"minimal":[[]]}
+      ]
+    },
+    {
+      "name": "controlsModel10",
+      "source": "Cinelli, Forney and Pearl (2022), Model 10. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"U","latent":true}
+      ],
+      "arrows": [
+        {"from":"Z","to":"X"},
+        {"from":"U","to":"X"},
+        {"from":"U","to":"Y"},
+        {"from":"X","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"bad"},
+      "relatives": [
+        {"variable":"X","parents":["Z","U"],"children":["Y"],"ancestors":["Z","U"],"descendants":["Y"]},
+        {"variable":"Y","parents":["X","U"],"children":[],"ancestors":["X","Z","U"],"descendants":[]},
+        {"variable":"Z","parents":[],"children":["X"],"ancestors":[],"descendants":["X","Y"]},
+        {"variable":"U","parents":[],"children":["X","Y"],"ancestors":[],"descendants":["X","Y"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"X","second":"U","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[["X","U"]]},
+        {"first":"Y","second":"U","separatedBy":[]},
+        {"first":"Z","second":"U","separatedBy":[[]]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"X","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"Y","valid":[[]],"minimal":[[]]}
+      ]
+    },
+    {
+      "name": "controlsModel11",
+      "source": "Cinelli, Forney and Pearl (2022), Model 11. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"Y","latent":false}
+      ],
+      "arrows": [
+        {"from":"X","to":"Z"},
+        {"from":"Z","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"bad"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["Z"],"ancestors":[],"descendants":["Z","Y"]},
+        {"variable":"Z","parents":["X"],"children":["Y"],"ancestors":["X"],"descendants":["Y"]},
+        {"variable":"Y","parents":["Z"],"children":[],"ancestors":["X","Z"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"X","second":"Y","separatedBy":[["Z"]]},
+        {"first":"Z","second":"Y","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"X","second":"Y","sets":[["Z"]]},
+        {"first":"Z","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Z","valid":[[]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"Z","outcome":"Y","valid":[[],["X"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel11Variation",
+      "source": "Cinelli, Forney and Pearl (2022), variation of Model 11. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"U","latent":true}
+      ],
+      "arrows": [
+        {"from":"X","to":"Z"},
+        {"from":"Z","to":"Y"},
+        {"from":"U","to":"Z"},
+        {"from":"U","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"bad"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["Z"],"ancestors":[],"descendants":["Z","Y"]},
+        {"variable":"Z","parents":["X","U"],"children":["Y"],"ancestors":["X","U"],"descendants":["Y"]},
+        {"variable":"Y","parents":["Z","U"],"children":[],"ancestors":["X","Z","U"],"descendants":[]},
+        {"variable":"U","parents":[],"children":["Z","Y"],"ancestors":[],"descendants":["Z","Y"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"X","second":"Y","separatedBy":[["Z","U"]]},
+        {"first":"X","second":"U","separatedBy":[[]]},
+        {"first":"Z","second":"Y","separatedBy":[]},
+        {"first":"Z","second":"U","separatedBy":[]},
+        {"first":"Y","second":"U","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"Z","second":"Y","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Z","valid":[[]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel12",
+      "source": "Cinelli, Forney and Pearl (2022), Model 12. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"M","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false}
+      ],
+      "arrows": [
+        {"from":"X","to":"M"},
+        {"from":"M","to":"Y"},
+        {"from":"M","to":"Z"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"bad"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["M"],"ancestors":[],"descendants":["M","Y","Z"]},
+        {"variable":"M","parents":["X"],"children":["Y","Z"],"ancestors":["X"],"descendants":["Y","Z"]},
+        {"variable":"Y","parents":["M"],"children":[],"ancestors":["X","M"],"descendants":[]},
+        {"variable":"Z","parents":["M"],"children":[],"ancestors":["X","M"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"X","second":"M","separatedBy":[]},
+        {"first":"X","second":"Y","separatedBy":[["M"],["M","Z"]]},
+        {"first":"X","second":"Z","separatedBy":[["M"],["M","Y"]]},
+        {"first":"M","second":"Y","separatedBy":[]},
+        {"first":"M","second":"Z","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[["M"],["X","M"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"M","sets":[]},
+        {"first":"X","second":"Y","sets":[["M"]]},
+        {"first":"X","second":"Z","sets":[["M"]]},
+        {"first":"M","second":"Y","sets":[]},
+        {"first":"M","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[["M"]]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"M","valid":[[]],"minimal":[[]]},
+        {"treatment":"M","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[["M"],["M","Z"]],"minimal":[["M"]]},
+        {"treatment":"X","outcome":"Z","valid":[[]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[["M"],["M","Y"]],"minimal":[["M"]]},
+        {"treatment":"M","outcome":"Y","valid":[[],["X"],["Z"],["X","Z"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"M","valid":[],"minimal":[]},
+        {"treatment":"M","outcome":"Z","valid":[[],["X"],["Y"],["X","Y"]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"M","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"Z","valid":[["M"],["X","M"]],"minimal":[["M"]]},
+        {"treatment":"Z","outcome":"Y","valid":[["M"],["X","M"]],"minimal":[["M"]]}
+      ]
+    },
+    {
+      "name": "controlsModel13",
+      "source": "Cinelli, Forney and Pearl (2022), Model 13. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"M","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false}
+      ],
+      "arrows": [
+        {"from":"X","to":"M"},
+        {"from":"M","to":"Y"},
+        {"from":"Z","to":"M"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"neutral"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["M"],"ancestors":[],"descendants":["M","Y"]},
+        {"variable":"M","parents":["X","Z"],"children":["Y"],"ancestors":["X","Z"],"descendants":["Y"]},
+        {"variable":"Y","parents":["M"],"children":[],"ancestors":["X","M","Z"],"descendants":[]},
+        {"variable":"Z","parents":[],"children":["M"],"ancestors":[],"descendants":["M","Y"]}
+      ],
+      "separation": [
+        {"first":"X","second":"M","separatedBy":[]},
+        {"first":"X","second":"Y","separatedBy":[["M"],["M","Z"]]},
+        {"first":"X","second":"Z","separatedBy":[[]]},
+        {"first":"M","second":"Y","separatedBy":[]},
+        {"first":"M","second":"Z","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[["M"],["X","M"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"M","sets":[]},
+        {"first":"X","second":"Y","sets":[["M"]]},
+        {"first":"X","second":"Z","sets":[[]]},
+        {"first":"M","second":"Y","sets":[]},
+        {"first":"M","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[["M"]]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"M","valid":[[],["Z"]],"minimal":[[]]},
+        {"treatment":"M","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Y","valid":[[],["Z"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[["M"],["M","Z"]],"minimal":[["M"]]},
+        {"treatment":"X","outcome":"Z","valid":[[]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[[]],"minimal":[[]]},
+        {"treatment":"M","outcome":"Y","valid":[[],["X"],["Z"],["X","Z"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"M","valid":[],"minimal":[]},
+        {"treatment":"M","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"M","valid":[[],["X"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"Z","valid":[["M"],["X","M"]],"minimal":[["M"]]},
+        {"treatment":"Z","outcome":"Y","valid":[[],["X"]],"minimal":[[]]}
+      ]
+    },
+    {
+      "name": "controlsModel14",
+      "source": "Cinelli, Forney and Pearl (2022), Model 14. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false}
+      ],
+      "arrows": [
+        {"from":"X","to":"Y"},
+        {"from":"X","to":"Z"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"neutral"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["Y","Z"],"ancestors":[],"descendants":["Y","Z"]},
+        {"variable":"Y","parents":["X"],"children":[],"ancestors":["X"],"descendants":[]},
+        {"variable":"Z","parents":["X"],"children":[],"ancestors":["X"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[["X"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[["X"]]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[[],["Z"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[[],["Y"]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"Z","valid":[["X"]],"minimal":[["X"]]},
+        {"treatment":"Z","outcome":"Y","valid":[["X"]],"minimal":[["X"]]}
+      ]
+    },
+    {
+      "name": "controlsModel15",
+      "source": "Cinelli, Forney and Pearl (2022), Model 15. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"W","latent":false},
+        {"name":"U","latent":true}
+      ],
+      "arrows": [
+        {"from":"X","to":"Y"},
+        {"from":"X","to":"Z"},
+        {"from":"Z","to":"W"},
+        {"from":"U","to":"W"},
+        {"from":"U","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"neutral"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["Y","Z"],"ancestors":[],"descendants":["Y","Z","W"]},
+        {"variable":"Y","parents":["X","U"],"children":[],"ancestors":["X","U"],"descendants":[]},
+        {"variable":"Z","parents":["X"],"children":["W"],"ancestors":["X"],"descendants":["W"]},
+        {"variable":"W","parents":["Z","U"],"children":[],"ancestors":["X","Z","U"],"descendants":[]},
+        {"variable":"U","parents":[],"children":["Y","W"],"ancestors":[],"descendants":["Y","W"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"X","second":"W","separatedBy":[["Z"],["Z","U"],["Y","Z","U"]]},
+        {"first":"X","second":"U","separatedBy":[[],["Z"],["Z","W"]]},
+        {"first":"Y","second":"Z","separatedBy":[["X"],["X","U"],["X","W","U"]]},
+        {"first":"Y","second":"W","separatedBy":[["X","U"],["Z","U"],["X","Z","U"]]},
+        {"first":"Y","second":"U","separatedBy":[]},
+        {"first":"Z","second":"W","separatedBy":[]},
+        {"first":"Z","second":"U","separatedBy":[[],["X"],["X","Y"]]},
+        {"first":"W","second":"U","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"X","second":"W","sets":[["Z"]]},
+        {"first":"Y","second":"Z","sets":[["X"]]},
+        {"first":"Y","second":"W","sets":[]},
+        {"first":"Z","second":"W","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[[],["Z"],["Z","W"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[[],["Y"]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"W","valid":[[]],"minimal":[[]]},
+        {"treatment":"W","outcome":"X","valid":[["Z"]],"minimal":[["Z"]]},
+        {"treatment":"Y","outcome":"Z","valid":[["X"]],"minimal":[["X"]]},
+        {"treatment":"Z","outcome":"Y","valid":[["X"]],"minimal":[["X"]]},
+        {"treatment":"Y","outcome":"W","valid":[],"minimal":[]},
+        {"treatment":"W","outcome":"Y","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"W","valid":[[],["X"],["X","Y"]],"minimal":[[]]},
+        {"treatment":"W","outcome":"Z","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel16",
+      "source": "Cinelli, Forney and Pearl (2022), Model 16. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false},
+        {"name":"U","latent":true}
+      ],
+      "arrows": [
+        {"from":"X","to":"Y"},
+        {"from":"X","to":"Z"},
+        {"from":"U","to":"Z"},
+        {"from":"U","to":"Y"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"bad"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["Y","Z"],"ancestors":[],"descendants":["Y","Z"]},
+        {"variable":"Y","parents":["X","U"],"children":[],"ancestors":["X","U"],"descendants":[]},
+        {"variable":"Z","parents":["X","U"],"children":[],"ancestors":["X","U"],"descendants":[]},
+        {"variable":"U","parents":[],"children":["Y","Z"],"ancestors":[],"descendants":["Y","Z"]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"X","second":"U","separatedBy":[[]]},
+        {"first":"Y","second":"Z","separatedBy":[["X","U"]]},
+        {"first":"Y","second":"U","separatedBy":[]},
+        {"first":"Z","second":"U","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[[]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"Z","valid":[],"minimal":[]},
+        {"treatment":"Z","outcome":"Y","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel17",
+      "source": "Cinelli, Forney and Pearl (2022), Model 17. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false}
+      ],
+      "arrows": [
+        {"from":"X","to":"Y"},
+        {"from":"X","to":"Z"},
+        {"from":"Y","to":"Z"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"bad"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["Y","Z"],"ancestors":[],"descendants":["Y","Z"]},
+        {"variable":"Y","parents":["X"],"children":["Z"],"ancestors":["X"],"descendants":["Z"]},
+        {"variable":"Z","parents":["X","Y"],"children":[],"ancestors":["X","Y"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[]},
+        {"first":"Y","second":"Z","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[[]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"Y","outcome":"Z","valid":[["X"]],"minimal":[["X"]]},
+        {"treatment":"Z","outcome":"Y","valid":[],"minimal":[]}
+      ]
+    },
+    {
+      "name": "controlsModel18",
+      "source": "Cinelli, Forney and Pearl (2022), Model 18. https://doi.org/10.1177/00491241221099552",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"Y","latent":false},
+        {"name":"Z","latent":false}
+      ],
+      "arrows": [
+        {"from":"X","to":"Y"},
+        {"from":"Y","to":"Z"}
+      ],
+      "control": {"treatment":"X","outcome":"Y","variable":"Z","verdict":"bad"},
+      "relatives": [
+        {"variable":"X","parents":[],"children":["Y"],"ancestors":[],"descendants":["Y","Z"]},
+        {"variable":"Y","parents":["X"],"children":["Z"],"ancestors":["X"],"descendants":["Z"]},
+        {"variable":"Z","parents":["Y"],"children":[],"ancestors":["X","Y"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"X","second":"Y","separatedBy":[]},
+        {"first":"X","second":"Z","separatedBy":[["Y"]]},
+        {"first":"Y","second":"Z","separatedBy":[]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"Y","sets":[]},
+        {"first":"X","second":"Z","sets":[["Y"]]},
+        {"first":"Y","second":"Z","sets":[]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Z","valid":[[]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"X","valid":[["Y"]],"minimal":[["Y"]]},
+        {"treatment":"Y","outcome":"Z","valid":[[],["X"]],"minimal":[[]]},
+        {"treatment":"Z","outcome":"Y","valid":[],"minimal":[]}
+      ]
+    }
+  ]
+}

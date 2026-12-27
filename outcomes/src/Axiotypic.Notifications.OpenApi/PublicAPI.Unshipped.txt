@@ -1,0 +1,3 @@
+#nullable enable
+Axiotypic.Notifications.OpenApi.NotificationsOpenApiExtensions
+static Axiotypic.Notifications.OpenApi.NotificationsOpenApiExtensions.AddNotificationSchemas(this Microsoft.AspNetCore.OpenApi.OpenApiOptions! options, System.Action<Axiotypic.OpenApi.ValueTypeSchemaOptions!>? configure = null) -> Microsoft.AspNetCore.OpenApi.OpenApiOptions!

@@ -100,12 +100,16 @@ public static partial class Column
         where T : IEquatable<T>
     {
         var categories = values.IsCategorical ? CopyCategories(values, parameter) : null;
+        var labels = values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null;
         return new(
             [.. values.AsReadOnlySpan()],
             name,
             categories,
             categories is null ? null : IndexCategories(categories).IndexOf,
-            values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null);
+            labels)
+        {
+            LabelOf = labels is null ? null : value => labels.TryGetLabel(value, out var label) ? label : null,
+        };
     }
 
     private static ReadOnlyCategorySet<T> CopyCategories<T>(IReadOnlySeries<T> values, string parameter)

@@ -505,3 +505,28 @@ sameList
     [ transition.LogDensity; transition.Energy ]
 same "an earlier file, leapfrog steps" 15 transition.LeapfrogSteps
 passed "a file from an earlier build"
+
+// Version 2 of the format added bounds, and a block whose columns have different transforms. The same reader took these
+// values. The unit tests fail if this checkout has no such file.
+match Assembly.GetExecutingAssembly().GetManifestResourceStream "posterior-v2.axiotypic" with
+| null -> Console.WriteLine "skipped: a file of version 2, because these fixtures have none"
+| resource ->
+    use file = resource
+    let bounded = Methods.Load file
+    sameList "a file of version 2, chains and draws" [ 2; 30 ] [ bounded.Chains; bounded.Draws ]
+    sameList "a file of version 2, variables" [ "beta"; "noise" ] (bounded.Variables |> Seq.map _.Name)
+
+    sameList
+        "a file of version 2, columns"
+        [ "Intercept"; "dose"; "age"; "weight" ]
+        ((nonNull bounded["beta"].Schema).Columns |> Seq.map _.DisplayName)
+
+    let draw = bounded.GetDraw(1, 17)
+
+    sameList
+        "a file of version 2, draw of beta"
+        [ -0.03463572395218702; 1.2760318844143104; 0.35046089238688805; 0.25489553901651385 ]
+        [ for i in 0..3 -> draw["beta", i] ]
+
+    same "a file of version 2, draw of noise" 0.38690144875888777 draw["noise"]
+    passed "a file of version 2"

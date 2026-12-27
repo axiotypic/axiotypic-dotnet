@@ -8,7 +8,16 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Numerics;
 
 /// <summary>Real singular value decomposition A = U diag(σ) Vᵀ with reusable minimum-norm solves.</summary>
-/// <remarks>Factors are owned by this instance. Rank and solves use the original column units.</remarks>
+/// <remarks>
+/// <para>Factors are owned by this instance. Rank and solves use the original column units.</para>
+/// <para>
+/// The one-sided Jacobi method finds the factors. See
+/// <see href="https://doi.org/10.1137/0613074">Demmel and Veselić (1992)</see>, and
+/// <see href="https://doi.org/10.1137/140952429">Novaković (2015)</see> for the rotations in blocks.
+/// <see href="https://doi.org/10.1007/BF02163027">Golub and Reinsch (1970)</see> describe the pseudoinverse and the
+/// minimum-norm solution.
+/// </para>
+/// </remarks>
 public sealed class SvdFactorization
 {
     private readonly double[] _u;

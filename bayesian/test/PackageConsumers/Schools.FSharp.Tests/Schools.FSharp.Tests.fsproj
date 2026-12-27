@@ -4,6 +4,8 @@
     <Compile Include="SchoolModel.fs" />
     <Compile Include="Program.fs" />
     <EmbeddedResource Include="$(FixtureDirectory)/posterior-v1.axiotypic" LogicalName="posterior-v1.axiotypic" />
+    <!-- The checks also run with the files of the baseline release, and 0.23.0 has no file of version 2. -->
+    <EmbeddedResource Include="$(FixtureDirectory)/posterior-v2.axiotypic" LogicalName="posterior-v2.axiotypic" Condition="Exists('$(FixtureDirectory)/posterior-v2.axiotypic')" />
     <PackageReference Include="Axiotypic.Bayesian.FSharp" />
   </ItemGroup>
 

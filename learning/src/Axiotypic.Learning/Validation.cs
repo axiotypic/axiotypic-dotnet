@@ -105,16 +105,18 @@ public static partial class Validation
 
         var run = FitOptions.Resolve(options);
         var (rows, _) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
-        return Run<TModel>(rows, targets, split, (actual, predicted, _) => metric(actual, predicted), run, FitAndPredict,
-            keepModels, cancellationToken);
+        return Run(rows, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
+            FoldFitOf(plan, features, cancellationToken), keepModels, cancellationToken);
+    }
 
-        (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
-            FitOptions fitOptions)
+    private static FoldFit<TModel> FoldFitOf<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        CancellationToken cancellationToken)
+        where TModel : IRegressionModel
+        => (_, trainRows, trainTargets, testRows, fitOptions) =>
         {
             var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), trainTargets, fitOptions, cancellationToken);
             return (model, Predict(model, features, testRows, cancellationToken));
-        }
-    }
+        };
 
     private static double[] Predict<TModel>(TModel model, Tensor<double> features, int[] rows,
         CancellationToken cancellationToken) where TModel : IRegressionModel
@@ -141,6 +143,14 @@ public static partial class Validation
         FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, CancellationToken cancellationToken,
         Action<int[]>? checkAssignments = null)
     {
+        var seed = run.Seed!.Value;
+        var assignments = AssignFolds(split, rows, seed);
+        checkAssignments?.Invoke(assignments);
+        return RunFolds(assignments, split.Folds, targets, score, run, fitAndPredict, keepModels, null, cancellationToken);
+    }
+
+    private static int[] AssignFolds(ValidationSplit split, int rows, ulong seed)
+    {
         if (split.RowCount is { } expected && expected != rows)
         {
             throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}.", nameof(split));
@@ -152,20 +162,26 @@ public static partial class Validation
                 + $"{rows}.", nameof(split));
         }
 
-        var seed = run.Seed!.Value;
-        var assignments = split.Assign(rows, seed);
-        checkAssignments?.Invoke(assignments);
-        var heldOutCounts = FoldAssignment.CountHeldOut(assignments, split.Folds);
+        return split.Assign(rows, seed);
+    }
+
+    // Runs one plan on folds that are already drawn. A plan index is given if the run is one of several that are compared.
+    // A failure then names the plan and the fold, and a score of NaN is a failure.
+    private static CrossValidationResult RunFolds<TModel>(int[] assignments, int folds, double[] targets, RowMetric score,
+        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, int? planIndex, CancellationToken cancellationToken)
+    {
+        var rows = assignments.Length;
+        var heldOutCounts = FoldAssignment.CountHeldOut(assignments, folds);
         var predictions = new double[rows];
         Array.Fill(predictions, double.NaN);
-        var scores = new double[split.Folds];
-        var models = keepModels ? new TModel[split.Folds] : null;
+        var scores = new double[folds];
+        var models = keepModels ? new TModel[folds] : null;
         var fitOptions = run with { MaxDegreeOfParallelism = 1 };
         if (run.MaxDegreeOfParallelism == 1)
         {
-            for (var fold = 0; fold < split.Folds; fold++)
+            for (var fold = 0; fold < folds; fold++)
             {
-                EvaluateFold(fold);
+                RunFold(fold);
             }
         }
         else
@@ -173,14 +189,14 @@ public static partial class Validation
             var workers = new ParallelOptions
             {
                 // Each fold checks the token. The loop's own exception would replace that of a failed fold.
-                MaxDegreeOfParallelism = Math.Min(run.MaxDegreeOfParallelism, split.Folds),
+                MaxDegreeOfParallelism = Math.Min(run.MaxDegreeOfParallelism, folds),
             };
-            var failures = new ExceptionDispatchInfo?[split.Folds];
-            var loop = Parallel.For(0, split.Folds, workers, (fold, state) =>
+            var failures = new ExceptionDispatchInfo?[folds];
+            var loop = Parallel.For(0, folds, workers, (fold, state) =>
             {
                 try
                 {
-                    EvaluateFold(fold);
+                    RunFold(fold);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -204,14 +220,18 @@ public static partial class Validation
         // Reduce in source order after all disjoint writes have completed.
         cancellationToken.ThrowIfCancellationRequested();
         int[] heldOut = [.. Enumerable.Range(0, rows).Where(row => assignments[row] != FoldAssignment.NotHeldOut)];
-        var pooled = heldOut.Length == rows ? score(targets, predictions, heldOut)
-            : score(RowWeights.Select(targets, heldOut), RowWeights.Select(predictions, heldOut), heldOut);
+        var pooled = Score(planIndex, "on the held-out rows of all folds together", () => heldOut.Length == rows
+            ? score(targets, predictions, heldOut)
+            : score(RowWeights.Select(targets, heldOut), RowWeights.Select(predictions, heldOut), heldOut), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return models is null
-            ? new CrossValidationResult(seed, assignments, predictions, scores, pooled)
-            : new CrossValidationResult<TModel>(seed, assignments, predictions, scores, pooled, models);
+            ? new CrossValidationResult(run.Seed!.Value, assignments, predictions, scores, pooled)
+            : new CrossValidationResult<TModel>(run.Seed!.Value, assignments, predictions, scores, pooled, models);
 
-        void EvaluateFold(int fold)
+        void RunFold(int fold) =>
+            scores[fold] = Score(planIndex, $"on fold {fold}", () => EvaluateFold(fold), cancellationToken);
+
+        double EvaluateFold(int fold)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var testCount = heldOutCounts[fold];
@@ -242,11 +262,12 @@ public static partial class Validation
                 models[fold] = model;
             }
 
-            scores[fold] = score(testTargets, estimates, testRows);
             for (var i = 0; i < testCount; i++)
             {
                 predictions[testRows[i]] = estimates[i];
             }
+
+            return score(testTargets, estimates, testRows);
         }
     }
 

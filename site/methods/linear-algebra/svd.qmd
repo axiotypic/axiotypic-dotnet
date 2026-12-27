@@ -1,0 +1,153 @@
+---
+title: Singular value decomposition
+description: Find the rank and pseudoinverse of a matrix, or the shortest solution of a least-squares problem.
+apis:
+  - Axiotypic.Numerics.SvdFactorization
+---
+
+## Definition
+
+An $m \times n$ matrix $A$ is written as
+
+$$ A = U \Sigma V^\top , $$ {#eq-svd-factors}
+
+in which the columns of $U$ have length 1 and are at right angles to each other, and so are the columns of $V$. The
+matrix $\Sigma$ has zeros except on its diagonal, which holds the *singular values*
+$\sigma_1 \ge \sigma_2 \ge \dots \ge 0$ [@golub1970, equation 1]. There are $\min(m, n)$ of them.
+
+The factors show what $A$ does to a vector. Column $i$ of $V$ becomes column $i$ of $U$, stretched by $\sigma_i$. The
+number of singular values that are not zero is the *rank* of $A$. If it is less than $n$, some column is a linear
+combination of the others.
+
+## Algorithm
+
+The code follows Algorithm 4.1 of @demmel1992, the *one-sided Jacobi method*. @hestenes1958 introduced it, as
+@novakovic2015 [section 1] and @drmac2008 [section 1] report. We did not read Hestenes.
+
+We read the other three as reports: [LAPACK Working Note 15](https://www.netlib.org/lapack/lawnspdf/lawn15.pdf),
+[version 3 on arXiv](https://arxiv.org/abs/1401.2720v3) and
+[LAPACK Working Note 169](https://www.netlib.org/lapack/lawnspdf/lawn169.pdf). The numbers of sections, equations and
+algorithms on this page are those of the reports.
+
+### Rotations
+
+The method takes two columns of $A$ at a time, and rotates them until they are at right angles. A *rotation* replaces
+the columns $x$ and $y$ with
+
+$$ c\, (x - t\, y) \quad \text{and} \quad c\, (y + t\, x) , \qquad c = \frac{1}{\sqrt{1 + t^2}} . $$ {#eq-svd-rotation}
+
+Two values of $t$ make a right angle, and the method uses the smaller. Let $x$ be the shorter of the two columns and
+$\rho$ its length divided by that of $y$. Let $r$ be the cosine of the angle between the columns, which the code calls
+their correlation:
+
+$$ r = \frac{x^\top y}{\lVert x \rVert_2\, \lVert y \rVert_2} . $$ {#eq-svd-correlation}
+
+Then
+
+$$ t = \frac{2 r \rho}{1 - \rho^2 + \sqrt{(1 - \rho^2)^2 + 4 r^2 \rho^2}} . $$ {#eq-svd-tangent}
+
+One *sweep* takes each pair of columns once: 1 with 2, 1 with 3 and so on, then 2 with 3. A rotation can spoil the right
+angle of an earlier pair, so the code repeats the sweeps. It leaves out a pair if
+$\lvert r \rvert \le 2^{-52} \sqrt{m}$, and stops after a sweep that leaves out every pair.
+
+If $W$ is the product of all the rotations, the columns of $A W$ are at right angles. Their lengths are the singular
+values, the columns divided by their lengths are $U$, and $V = W$ [@novakovic2015, equation 2.5]. The code then sorts
+them. If $m < n$, it works on $A^\top$ and exchanges $U$ and $V$.
+
+### Blocks
+
+If one dimension is at least twice the other, the smaller is at least 8 and the matrix has at least 4,096 entries, the
+code first makes many rotations at once. Columns of zeros do not count. The idea is from @novakovic2015
+[section 2, equations 2.7 and 2.9]. Each round has four steps:
+
+1. Calculate the matrix $C$ of the correlations of all pairs of columns.
+2. Factor $C = R^\top R$ as on [the page on Cholesky](cholesky.qmd), with the largest remaining diagonal entry first.
+   The columns of $R$ then have the same angles as those of $A$. Multiply each one by the length of its column of $A$.
+3. Rotate the columns of this small square matrix, as above, until they are at right angles. Let $W$ be the product of
+   these rotations.
+4. Replace $A$ with $A W$.
+
+Steps 1 and 4 are matrix products, which use the cache and the vector instructions of a processor better than single
+rotations do. There are at most five rounds. If $n$ times the largest $\lvert r \rvert$ is less than 0.5, one more round
+is the last, because it leaves only rounding errors. Every pair must then pass the same test as in a sweep. If one does
+not, ordinary sweeps finish the work.
+
+The products only choose the rotations. Their rounding errors can cost another round or sweep, but the rotations act on
+the columns themselves.
+
+### Columns of zeros and full bases
+
+A singular value of zero gives no column of $U$, and `GetU(full: true)` asks for columns that $A$ does not give. The
+code makes each of these from a column of the identity matrix. It subtracts the parts that lie along the columns it
+already has, does so once more to remove rounding errors, and divides by the length. Any columns of length 1 at right
+angles would do, so this needs no source.
+
+### Rank and pseudoinverse
+
+The code counts $\sigma_i$ as zero if $\sigma_i \le \tau \sigma_1$. The caller can choose $\tau$. The default is
+$2^{-52} \max(m, n)$, as in NumPy's
+[`matrix_rank`](https://numpy.org/doc/stable/reference/generated/numpy.linalg.matrix_rank.html). Let $\Sigma^+$ hold
+$1 / \sigma_i$ for the values that are left, and zeros elsewhere. The *pseudoinverse* of $A$ is
+
+$$ A^+ = V \Sigma^+ U^\top , $$ {#eq-svd-pseudoinverse}
+
+and $A^+ b$ is the shortest of the vectors $x$ that make $\lVert b - A x \rVert_2$ smallest
+[@golub1970, sections 2.1 and 2.3]. @golub1970 also leave it to the user to say which singular values are zero.
+[The page on least squares](least-squares.qmd) describes this solution.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code finds $t$ from $\rho$ and $r$. Algorithm 4.1 uses $(\lVert y \rVert_2^2 - \lVert x \rVert_2^2) / (2 x^\top y)$. | The code can then still subtract the right multiple of the longer column if $t$ is too small for a `double`. |
+| The code multiplies each column by its own power of two. Algorithm 4.1 does not scale the columns. | One scale for the whole matrix could turn a short, independent column into zeros. |
+| The code calculates $c$ as $1 - t^2 / (w (1 + w))$ with $w = \sqrt{1 + t^2}$. | For a small $t$, rounding makes $1 / w$ too large on average. The columns would then grow with every rotation. |
+| The code leaves out pairs with $\lvert r \rvert \le 2^{-52} \sqrt{m}$. Algorithm 4.1 leaves the limit to the user. | Not recorded in the source code. LAPACK's [`dgesvj`](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dgesvj.f) uses half of this. |
+| The code throws after 100 sweeps. Algorithm 4.1 has no limit. | Not recorded in the source code. `dgesvj` stops after 30. |
+| All the columns form one block. @novakovic2015 [equation 2.6] divides them into several, and takes two blocks at a time. | Not recorded in the source code. |
+| The code factors the matrix of correlations. @novakovic2015 [equation 2.7] factors the products before division by the lengths. | Not recorded in the source code. |
+| The code uses sweeps alone if a diagonal entry in the factorization of $C$ falls below $10^{-6}$. If the longest column is over 1,000 times the length of the shortest, the limit is $10^{-3}$. @novakovic2015 [section 4.2] uses a QR factorization if the scales are bad. | The rounding error of a matrix product could be too large for a short column, or for what is left when columns nearly cancel. |
+| A round ends with the test for all pairs. @novakovic2015 [section 4.5] counts the rotations, without those by a very small angle. | The result must be as good as after a sweep. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Small singular values are accurate too.** @demmel1992 [corollary 4.3] bound the error of each singular value from
+  Algorithm 4.1, relative to that value and not to the largest one. The bound grows with the *condition number* of the
+  columns after each is divided by its length. That is the ratio of the largest singular value to the smallest. The
+  units of a column therefore do not matter.
+- **The bound has limits.** It assumes that no column is a linear combination of the others. It uses the largest
+  condition number that occurs during the sweeps. That hardly grew in tests, but the theory is incomplete
+  [@demmel1992, section 1]. The bound does not cover the rounds with blocks, which we test instead.
+- **Dependent columns give small values, not zeros.** Use the rank, and not a comparison with zero.
+- **The rank depends on units.** Multiplying a column by a constant changes the singular values. With the default
+  $\tau$, a column in much larger units can hide another one.
+- **The factors are not unique.** Other software can return a column of $U$ and the matching column of $V$ with the
+  opposite sign. If two singular values are equal, their columns can differ in other ways too.
+
+## Validation
+
+The tests compare the results with SciPy 1.18.1, NumPy 2.5.5 and mpmath 1.4.1. The first two use LAPACK. The last
+calculates with as many digits as the script asks for.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 27 matrices of up to 64 rows or 32 columns: the singular values, and the product $U \Sigma V^\top$ | NumPy's `svd`, and the matrix itself | $2 \times 10^{-13}$ of the largest entry |
+| The same matrices: the space that the columns of $U$ or $V$ span for each singular value | NumPy's `svd` | $2 \times 10^{-12}$, or $2 \times 10^{-8}$ for three matrices with a condition number of $10^7$ |
+| The same matrices: the shortest solution, the pseudoinverse and the rank | SciPy's `lstsq` and `pinv` | $2 \times 10^{-12}$ of the largest entry, or $2 \times 10^{-8}$ for one matrix, and no difference in the rank |
+| Nine matrices of 128 or 256 rows, which use blocks | mpmath | $10^{-14}$ times the condition number of the columns at equal length, relative to each singular value |
+| 12 matrices of up to 3,000 rows or 128 columns | The same method without blocks | $10^{-13}$, relative to each singular value |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+One of the nine matrices has two singular values that should be zero. For those, the difference is relative to the
+largest one.
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/SpectralReferenceTests.cs),
+the [tests of the blocks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/JacobiSvdTests.cs),
+and the scripts that write the reference values with
+[NumPy and SciPy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/spectral.py)
+and with [mpmath](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/tall_svd.py).
+
+## References {.unnumbered}
