@@ -1,7 +1,7 @@
 # Axiotypic.Typography.Fonts.DejaVuSans
 
 This library holds one font, DejaVu Sans, for a program that has no font of its own to supply. The same bytes give the
-same text on every computer. The project is in development and has packaging disabled.
+same text on every computer. It works without installed fonts.
 
 ## Use the font
 
@@ -45,5 +45,6 @@ another name. [LICENSE.txt](LICENSE.txt) holds both licenses.
 
 ## Scope
 
-The library has the regular weight only. To use another font, load its file with `FontFace.Load`. See
+The library supplies the regular weight only. It does not find system fonts or synthesize bold or italic faces.
+Load only trusted fonts when supplying a different face to `FontFace.Load`. See
 [a default face](../../../docs/typography.md#a-default-face) for why the library has this font.

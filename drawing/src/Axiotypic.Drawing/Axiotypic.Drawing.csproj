@@ -2,9 +2,7 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Recorded 2D pictures and SVG output in managed .NET.</Description>
-    <!-- Hold the first release until Typography, Drawing and Plot can ship together. See docs/plotting-implementation-plan.md. -->
-    <IsPackable>false</IsPackable>
-    <RequireDocumentation>true</RequireDocumentation>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <!-- The steps inside a picture are not public. The text library records the original text in one of them, and the

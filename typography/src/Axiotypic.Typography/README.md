@@ -1,8 +1,7 @@
 # Axiotypic.Typography
 
 This library measures a line of text and places its glyphs, in a font that you supply. It needs no native library or
-installed font. The project is in development and has packaging disabled. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes still to come, in order.
+installed font. Load only trusted fonts. See the [qualification table](#scope) for the scripts and formats covered.
 
 ## Lay out a line
 

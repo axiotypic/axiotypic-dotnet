@@ -1,8 +1,11 @@
 # Axiotypic.Plot
 
 This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data and
-draws them for SVG. The project is in development and has packaging disabled. See the [paired gallery](../../README.md)
+draws them for SVG. See the [paired gallery](../../README.md)
 for working examples of figures, statistics and SVG export in both languages.
+
+Use the bundled DejaVu Sans face or supply a text style. Load only trusted fonts. Labels use one horizontal line.
+The preview declines right-to-left text, paragraph layout and color fonts. Export supports SVG and excludes PNG.
 
 See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
 [API design](../../../docs/plotting-api.md) for the proposed C# and F# calls.

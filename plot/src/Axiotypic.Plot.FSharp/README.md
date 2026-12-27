@@ -1,8 +1,11 @@
 # Axiotypic.Plot.FSharp
 
 This library composes figures from F# with pipelines over [Axiotypic.Plot](../Axiotypic.Plot/README.md).
-The project is in development and has packaging disabled. See the [paired gallery](../../README.md) for working
-examples of figures, statistics and SVG export in both languages.
+See the [paired gallery](../../README.md) for examples of figures, statistics and SVG export in both languages.
+
+Use the pipelines for measured columns, panels, statistics and figures. Export writes SVG. Labels use the same
+single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are outside the preview.
+Load only trusted fonts when supplying a text style.
 
 The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `MeasuredPlot` and `Figure`. They
 return the C# types, so a C# program can use the result. The Plot README shows [the same figure in both languages](../Axiotypic.Plot/README.md#compose-a-figure).
