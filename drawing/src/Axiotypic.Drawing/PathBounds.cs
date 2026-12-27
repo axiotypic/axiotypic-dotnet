@@ -69,7 +69,7 @@ internal static class PathBounds
         internal void IncludeQuadratic(double start, double control, double end)
         {
             Include(end);
-            if (IsBetween(control, start, end))
+            if (control >= Math.Min(start, end) && control <= Math.Max(start, end))
             {
                 return;
             }
@@ -97,23 +97,31 @@ internal static class PathBounds
         internal void IncludeCubic(double start, double control1, double control2, double end)
         {
             Include(end);
-            if (IsBetween(control1, start, end) && IsBetween(control2, start, end))
-            {
-                return;
-            }
 
-            // Look from both ends, for the same reason as above.
+            // A cubic is a weighted average of its ends and controls. If the path already spans them on
+            // this axis, no turn can extend the range.
+            if (!Contains(control1) || !Contains(control2))
+            {
+                // Pass a copy so the JIT can keep the running bounds in registers in the command loop.
+                this = WithCubicTurns(this, start, control1, control2, end);
+            }
+        }
+
+        private static Extent WithCubicTurns(Extent bounds, double start, double control1, double control2, double end)
+        {
             var scale = ScaleFor(start, control1, control2, end);
             start *= scale;
             control1 *= scale;
             control2 *= scale;
             end *= scale;
-            IncludeTurnsNearStart(start, control1, control2, end, scale);
-            IncludeTurnsNearStart(end, control2, control1, start, scale);
-        }
 
-        private void IncludeTurnsNearStart(double start, double control1, double control2, double end, double scale)
-        {
+            // When the ends match and the controls match, the slope is proportional to 1 - 2t.
+            if (start == end && control1 == control2)
+            {
+                bounds.IncludeCubicAt(0.5, start, control1, control2, end, scale);
+                return bounds;
+            }
+
             // The slope is d0(1-t)² + 2 d1 t(1-t) + d2 t², up to a constant. Dividing by the largest of the three
             // keeps the squares finite.
             var d0 = control1 - start;
@@ -122,21 +130,34 @@ internal static class PathBounds
             var largest = Math.Max(Math.Abs(d0), Math.Max(Math.Abs(d1), Math.Abs(d2)));
             (d0, d1, d2) = (d0 / largest, d1 / largest, d2 / largest);
 
-            // Solve a t² + 2 b t + d0 = 0. Adding numbers of the same sign in q avoids losing digits, and the second
-            // root stays right when a is zero.
-            var a = d0 - (2 * d1) + d2;
-            var b = d1 - d0;
             var discriminant = (d1 * d1) - (d0 * d2);
             if (discriminant < 0)
             {
-                return;
+                return bounds;
             }
 
             // At a flat end the discriminant is just d1 squared, which can round to zero even when d1 matters.
             var root = d0 == 0 || d2 == 0 ? Math.Abs(d1) : Math.Sqrt(discriminant);
+
+            // Measure from both ends to keep the digits of a turn near either one. Reversing the curve reverses
+            // and negates the differences, leaving their scale and the discriminant unchanged.
+            var (first, second) = TurnPositions(d0, d1, d2, root);
+            bounds.IncludeCubicAt(first, start, control1, control2, end, scale);
+            bounds.IncludeCubicAt(second, start, control1, control2, end, scale);
+            (first, second) = TurnPositions(-d2, -d1, -d0, root);
+            bounds.IncludeCubicAt(first, end, control2, control1, start, scale);
+            bounds.IncludeCubicAt(second, end, control2, control1, start, scale);
+            return bounds;
+        }
+
+        private static (double First, double Second) TurnPositions(double d0, double d1, double d2, double root)
+        {
+            // Solve a t² + 2 b t + d0 = 0. Adding numbers of the same sign in q avoids losing digits, and the second
+            // root stays right when a is zero.
+            var a = d0 - (2 * d1) + d2;
+            var b = d1 - d0;
             var q = -(b + Math.CopySign(root, b));
-            IncludeCubicAt(q / a, start, control1, control2, end, scale);
-            IncludeCubicAt(d0 / q, start, control1, control2, end, scale);
+            return (q / a, d0 / q);
         }
 
         private void IncludeCubicAt(double t, double start, double control1, double control2, double end, double scale)
@@ -180,9 +201,9 @@ internal static class PathBounds
                 || (start <= 0 && first <= 0 && second <= 0 && end <= 0) ? start : 0;
         }
 
-        private static bool IsBetween(double value, double first, double second)
+        private readonly bool Contains(double value)
         {
-            return value >= Math.Min(first, second) && value <= Math.Max(first, second);
+            return value >= Minimum && value <= Maximum;
         }
 
         private static double Mix(double first, double second, double t)

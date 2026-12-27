@@ -163,6 +163,46 @@ public class PathTests
         Assert.Equal(new RectD(0, 0, 100, 75), bounds);
     }
 
+    [Fact]
+    public void AnEarlierContourCanBoundJustOneAxisOfACubic()
+    {
+        // The line spans both x controls but only the first y control. The cubic reaches y = 4 at t = 2/3.
+        var path = new PathBuilder();
+        path.MoveTo(new(-10, -1));
+        path.LineTo(new(12, 1));
+        path.MoveTo(default);
+        path.CubicTo(new(12, 0), new(-6, 9), new(6, 0));
+        var bounds = path.Build().Bounds!.Value;
+
+        Assert.Equal((-10, 12, -1), (bounds.X, bounds.Right, bounds.Y));
+        Assert.Equal(4, bounds.Bottom, 1e-14);
+    }
+
+    [Fact]
+    public void AContainedCubicHasTheSameBoundsInEitherDrawingOrder()
+    {
+        // With the curve first we must measure its turns. With the line first both controls fit.
+        var curveFirst = new PathBuilder();
+        var lineFirst = new PathBuilder();
+        AddCurve(curveFirst);
+        foreach (var path in new[] { curveFirst, lineFirst })
+        {
+            path.MoveTo(new(-10, -20));
+            path.LineTo(new(25, 30));
+        }
+
+        AddCurve(lineFirst);
+        var measured = curveFirst.Build().Bounds;
+        Assert.Equal(new RectD(-10, -20, 35, 50), measured);
+        Assert.Equal(measured, lineFirst.Build().Bounds);
+
+        static void AddCurve(PathBuilder path)
+        {
+            path.MoveTo(default);
+            path.CubicTo(new(25, 30), new(-10, -20), new(6, 3));
+        }
+    }
+
     [Theory]
     [InlineData(1e16, true)]
     [InlineData(-1e16, false)]
@@ -171,14 +211,15 @@ public class PathTests
     [InlineData(0, false)]
     public void AClipKeepsACurveNarrowerThanOneStepOfADouble(double start, bool increasing)
     {
-        // The quadratic reaches half a step and the cubic reaches four ninths of a step. The smallest
-        // rectangle that contains either one spans a full step.
+        // The quadratic reaches half a step. The cubics reach four ninths and three quarters of a step.
+        // The smallest rectangle that contains any one of them spans a full step.
         var control = increasing ? Math.BitIncrement(start) : Math.BitDecrement(start);
         var clip = RectD.FromCorners(new(start, 0), new(control, 10));
         Path2D[] paths =
         [
             Quadratic(new(start, 0), new(control, 5), new(start, 10)),
             Cubic(new(start, 0), new(control, 3), new(start, 7), new(start, 10)),
+            Cubic(new(start, 0), new(control, 3), new(control, 7), new(start, 10)),
         ];
 
         Assert.All(paths, path =>
@@ -251,8 +292,10 @@ public class PathTests
         // Y = -3e130 t² + (1e300 + 3e130) t³ turns at 2e130 / (1e300 + 3e130), about 2e-170.
         // The height of the turn fits in a double even though the square of its position rounds to zero.
         var curve = Cubic(default, new(1, 0), new(2, -1e130), new(3, 1e300));
+        var reversed = Cubic(new(3, 1e300), new(2, -1e130), new(1, 0), default);
 
         Assert.Equal(-4e-210, curve.Bounds!.Value.Y, 1e-222);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
     }
 
     [Fact]
