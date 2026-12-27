@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>ASP.NET Core OpenAPI schemas for language tags, ISO codes and money.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Pass the OpenAPI generator's build settings on to applications that reference only this package (CS9137). -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="none" />
+    <ProjectReference Include="../Axiotypic.Globalization/Axiotypic.Globalization.csproj" />
+    <ProjectReference Include="../../../openapi/src/Axiotypic.OpenApi.Core/Axiotypic.OpenApi.Core.csproj" />
+  </ItemGroup>
+</Project>

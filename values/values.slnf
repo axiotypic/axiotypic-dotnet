@@ -8,6 +8,8 @@
       "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
       "values/src/Axiotypic.Values/Axiotypic.Values.csproj",
       "values/src/Axiotypic.Values.EntityFrameworkCore/Axiotypic.Values.EntityFrameworkCore.csproj",
+      "openapi/src/Axiotypic.OpenApi.Core/Axiotypic.OpenApi.Core.csproj",
+      "values/src/Axiotypic.Values.OpenApi/Axiotypic.Values.OpenApi.csproj",
       "values/test/Axiotypic.Values.FSharp.Tests/Axiotypic.Values.FSharp.Tests.fsproj",
       "values/test/Axiotypic.Values.Generators.Tests/Axiotypic.Values.Generators.Tests.csproj",
       "values/test/Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj",

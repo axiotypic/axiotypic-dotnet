@@ -37,7 +37,7 @@ for levels. A level is then written as that converter writes it, for example as 
 
 Codes and levels use their own converters, so generated JSON schemas and OpenAPI documents leave their types
 open. In ASP.NET Core, add
-[Axiotypic.OpenApi](https://github.com/axiotypic/axiotypic-dotnet/blob/main/openapi/src/Axiotypic.OpenApi/README.md)
+[Axiotypic.Notifications.OpenApi](https://github.com/axiotypic/axiotypic-dotnet/blob/main/outcomes/src/Axiotypic.Notifications.OpenApi/README.md)
 to describe them.
 
 `AddDebug` and `AddTrace` are compiled only into callers that define `DEBUG`.
