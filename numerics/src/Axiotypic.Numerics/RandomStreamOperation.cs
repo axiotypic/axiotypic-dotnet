@@ -36,6 +36,8 @@ public enum RandomStreamOperation
     LearningBoostingRows = 257,
     /// <summary>Drawing the columns of a boosted tree. The job is the zero-based tree.</summary>
     LearningBoostingColumns = 258,
+    /// <summary>Shuffling inputs for a SHAP order and its reverse. The job is the zero-based pair.</summary>
+    LearningShapPermutation = 259,
     /// <summary>Drawing bootstrap samples. The job is the zero-based replicate.</summary>
     NumericsBootstrap = 512,
     /// <summary>Drawing the assignments of a permutation test. The job is the zero-based permutation.</summary>

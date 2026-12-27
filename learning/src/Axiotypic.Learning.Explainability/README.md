@@ -1,4 +1,4 @@
-# Explaining a prediction with exact Shapley values
+# Explaining a prediction with Shapley values
 
 A fitted model predicts 11.7 for one row. Its mean prediction for four reference rows is 6.5. How much of the
 difference goes to each input? In this example the first input adds 2.8 and the second adds 2.4. Together they
@@ -92,10 +92,47 @@ For example, let `f(x, y) = 5 + 2x - 3y`. The reference rows `(0, 0)` and `(2, 2
 Their mean is 4. At `(4, 0)`, the first column adds `2 × (4 - 1) = 6` and the second adds `-3 × (0 - 1) = 3`.
 The prediction is `4 + 6 + 3 = 13`.
 
-The calculation uses the fitted transform on both matrices. It keeps the part of each column mean that rounding
-would lose before subtraction. It averages the model's predictions for the starting value. For logistic regression,
-converting log odds to probability changes the contribution of a column depending on the other columns. Use
-`ExactBinary` for probabilities. The linear methods reject unsupported models and scales before scoring.
+The calculation transforms both matrices and keeps the part of each mean that rounding would lose. It averages
+the model's predictions for the starting value. On the probability scale, a column's effect can depend on other
+columns. Use `ExactBinary` or `PermutationBinary` for probabilities. The linear methods reject unsupported models
+and scales before scoring.
+
+## Sample orders for a wide or nonlinear model
+
+Choose `Shap.Permutation` or `Shap.PermutationBinary` when there are too many subsets. Supply a positive pair count
+and a seed. Each pair uses a uniform random order and its reverse. Both use every reference row. For each input,
+average the two changes within each pair, then average across pairs.
+
+```csharp
+var sampled = Shap.Permutation(model, reference, rows, pairs: 128, seed: 42);
+var probability = Shap.PermutationBinary(classifier, reference, rows, ShapOutput.Probability, 128, 42);
+var first = sampled.GetValues(0)[0];
+var error = sampled.GetStandardErrors(0)[0];
+```
+
+```fsharp
+let sampled = Shap.Permutation(model, reference, rows, pairs = 128, seed = 42UL)
+let probability = Shap.PermutationBinary(classifier, reference, rows, ShapOutput.Probability, 128, 42UL)
+let first = sampled.GetValues(0)[0]
+let error = sampled.GetStandardErrors(0)[0]
+```
+
+For a product of three inputs, explain `(1, 1, 1)` against `(0, 0, 0)`. Only the last input to enter changes the product.
+With seed 4 the first order is `(2, 1, 0)`. Pair it with `(0, 1, 2)` and each end gets 1/2. The middle gets zero.
+The sum is 1, yet all three estimates differ from the exact value of 1/3. The next two pairs put each other input
+in the middle once. Together the three pairs give 1/3 per input with a standard error of 1/6.
+
+`StandardErrors` has the same row and input order as `Values`. Divide the sample standard deviation of the independent
+pair averages by the square root of the number of pairs. The two directions within a pair depend on each other.
+With one pair the error is unknown, so `StandardErrors` and `GetStandardErrors(row)` are empty. They are also empty
+for the exact and linear methods. The error measures the effect of sampling orders alone. The fitted model, query
+and reference population stay fixed. A small error estimate cannot rule out an interaction the sample missed.
+
+The result records `ShapMethod.Permutation`, `Seed` and `PairCount`. Every query uses the same orders. To replay
+pair `i`, start with the input indices in ascending order and shuffle them with
+`PhiloxStreams.Create(seed, RandomStreamOperation.LearningShapPermutation, job: i)`. Operation 259 uses run zero
+and a zero-based pair index. Workers keep separate prediction buffers and the calculation combines pairs in index
+order. The default is one worker. Set `maxDegreeOfParallelism` above one only if the model permits concurrent calls.
 
 ## Bound the work
 
@@ -108,6 +145,11 @@ The linear methods score just `b + n` rows. They compute the reference means onc
 work proportional to the number of columns. Pass several queries in one matrix to share the reference calculation.
 The result reports `ShapMethod.Linear` for this calculation and `ShapMethod.Exact` for enumeration.
 
+With `k` pairs, sampling scores `b + n + 2 × k × n × b × (p - 1)` rows. Each direction reuses the starting value and
+the complete prediction. For 100 reference rows, one query, 20 inputs and 128 pairs, this gives 486,501 scores.
+Each worker reuses a batch and the space for one pair. Increasing the number of pairs at a fixed worker count
+does not require keeping earlier orders or their contributions.
+
 | Setting in `ShapLimits` | Default | What it limits |
 | --- | ---: | --- |
 | `MaxBatchRows` | 256 | Rows in one call to the predictor |
@@ -115,8 +157,8 @@ The result reports `ShapMethod.Linear` for this calculation and `ShapMethod.Exac
 | `MaxBytes` | 64 MiB | Array data for the result and working storage |
 
 The byte count excludes object headers, caller data and memory the model uses. Enumeration supports at most 30 inputs
-and needs `8 × 2^p` bytes for the subset table alone. The linear methods have no subset table or 30-input limit.
-All methods check sizes before allocating the arrays or scoring rows. They never switch to sampling.
+and needs `8 × 2^p` bytes for the subset table alone. Linear and sampled methods have no subset table or 30-input limit.
+All methods check sizes before allocating the arrays or scoring rows. The caller chooses the method explicitly.
 
 Invalid arguments raise `ArgumentException`. A request beyond the limits raises `NotSupportedException`. A nonfinite
 score, including infinite log odds, raises `ArithmeticException` with zero-based row indices. If the predictor fails

@@ -63,7 +63,7 @@ public static partial class Shap
 
     private static ShapResult Explain(ShapPredictor predictor, Tensor<double> reference, Tensor<double> rows,
         int[][]? groups, ShapLimits? limits, ShapMethod method, ReadOnlySpan<double> slopes,
-        FittedStandardizer? standardizer, CancellationToken cancellationToken)
+        FittedStandardizer? standardizer, CancellationToken cancellationToken, Sampling sampling = default)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(rows);
@@ -77,7 +77,7 @@ public static partial class Shap
             throw new ArgumentException("Each group must contain at least one distinct column.", nameof(groups));
         }
 
-        var batch = CheckSize(b, n, width, inputs, limits ?? new ShapLimits(), method, standardizer is not null);
+        var batch = CheckSize(b, n, width, inputs, limits ?? new ShapLimits(), method, standardizer is not null, sampling);
         var owners = new int[width];
         var columns = new int[width];
         var offsets = new int[inputs + 1];
@@ -90,8 +90,14 @@ public static partial class Shap
 
         var values = new double[n * inputs];
         var predictions = new double[n];
+        var errors = sampling.Pairs > 1 ? new double[values.Length] : null;
         double baseline;
-        if (method == ShapMethod.Linear)
+        if (method == ShapMethod.Permutation)
+        {
+            baseline = sampling.Calculate(predictor, reference, rows, columns, offsets, batch,
+                predictions, values, errors, cancellationToken);
+        }
+        else if (method == ShapMethod.Linear)
         {
             var linear = new LinearContributions(predictor, standardizer, width, batch);
             baseline = linear.Calculate(background, queries, slopes, columns, offsets,
@@ -105,7 +111,8 @@ public static partial class Shap
 
         cancellationToken.ThrowIfCancellationRequested();
         return new ShapResult(baseline, predictions, values, columns, offsets, predictor.Output,
-            predictor.PositiveLabel, b, predictor.EvaluationCount, predictor.BatchCount, method);
+            predictor.PositiveLabel, b, predictor.EvaluationCount, predictor.BatchCount, method,
+            sampling.Pairs, sampling.Pairs == 0 ? null : sampling.Seed, errors);
     }
 
     private static double Enumerate(ShapPredictor predictor, in ReadOnlyTensorSpan<double> background,
@@ -150,7 +157,7 @@ public static partial class Shap
     }
 
     private static int CheckSize(int b, int n, int width, int inputs, ShapLimits limits,
-        ShapMethod method, bool standardize)
+        ShapMethod method, bool standardize, Sampling sampling)
     {
         if (limits.MaxBatchRows < 1 || limits.MaxEvaluations < 1 || limits.MaxBytes < 1)
         {
@@ -170,14 +177,20 @@ public static partial class Shap
         {
             evaluations += (Int128)n * b * (subsets - 2);
         }
+        else if (method == ShapMethod.Permutation)
+        {
+            // Each direction reuses the baseline and the complete query.
+            evaluations += (Int128)2 * n * b * sampling.Pairs * (inputs - 1);
+        }
 
         if (evaluations > limits.MaxEvaluations)
         {
             throw new NotSupportedException($"Need {evaluations} scores. The limit is {limits.MaxEvaluations}.");
         }
 
-        var batch = Math.Min(limits.MaxBatchRows, enumerate ? b : Math.Max(b, n));
-        var cells = enumerate || standardize ? (long)batch * width : 0;
+        var linear = method == ShapMethod.Linear;
+        var batch = Math.Min(limits.MaxBatchRows, linear ? Math.Max(b, n) : b);
+        var cells = !linear || standardize ? (long)batch * width : 0;
         var values = (long)n * inputs;
         if (cells > Array.MaxLength || values > Array.MaxLength || width > Array.MaxLength ||
             inputs >= Array.MaxLength || n > Array.MaxLength)
@@ -185,13 +198,15 @@ public static partial class Shap
             throw new NotSupportedException("A prediction batch or result exceeds the maximum array length.");
         }
 
-        // Both methods own the maps, offsets, result and batch buffers. Linear scoring writes query
-        // predictions directly to the result and stores a sum and a two-part mean for each column.
-        var bytes = sizeof(int) * (2L * width + inputs + 1) +
-            sizeof(double) * (cells + Math.Min(b, batch) + n + values);
-        bytes += enumerate
-            ? sizeof(double) * ((long)subsets + inputs)
-            : (long)width * (Unsafe.SizeOf<CompensatedTotal>() + 2 * sizeof(double));
+        // Count result storage once and batch storage once per concurrent worker.
+        Int128 bytes = sizeof(int) * (2L * width + inputs + 1) + sizeof(double) * (n + values);
+        var buffers = sizeof(double) * (cells + Math.Min(b, batch));
+        bytes += method switch
+        {
+            ShapMethod.Exact => buffers + sizeof(double) * ((long)subsets + inputs),
+            ShapMethod.Linear => buffers + (long)width * (Unsafe.SizeOf<CompensatedTotal>() + 2 * sizeof(double)),
+            _ => sampling.Bytes(buffers, inputs, values),
+        };
         if (bytes > limits.MaxBytes)
         {
             throw new NotSupportedException($"Need {bytes} bytes of array data. The limit is {limits.MaxBytes}.");

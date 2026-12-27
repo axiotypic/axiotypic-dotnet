@@ -62,3 +62,28 @@ let LogisticSlopesExplainGroupedLogOdds () =
 
     for row in 0..3 do
         Assert.Equal(exact.GetValues(row)[0], result.GetValues(row)[0], 1e-12)
+
+[<Fact>]
+let PairedOrdersReportTheSeedAndSamplingError () =
+    let x = Tensor.Create([| 1.; 0.; 2.; 1.; 4.; 1.; 5.; 0. |], ReadOnlySpan [| 4n; 2n |])
+    let model = Regressors.Ridge(1.).Fit(x, [| 1.; 2.; 7.; 4. |])
+    let exact = Shap.Exact(model, x, x)
+    let result = Shap.Permutation(model, x, x, pairs = 3, seed = 42UL, maxDegreeOfParallelism = 2)
+    Assert.Equal(ShapMethod.Permutation, result.Method)
+    Assert.Equal(42UL, result.Seed.Value)
+    Assert.Equal(3, result.PairCount)
+
+    for row in 0..3 do
+        for input in 0..1 do
+            Assert.Equal(exact.GetValues(row)[input], result.GetValues(row)[input], 1e-12)
+            Assert.Equal(0., result.GetStandardErrors(row)[input], 1e-12)
+
+[<Fact>]
+let OneReversePairExplainsGroupedProbabilitiesWithoutAnErrorEstimate () =
+    let x = Tensor.Create([| 1.; 0.; 2.; 1.; 4.; 1.; 5.; 0. |], ReadOnlySpan [| 4n; 2n |])
+    let model = Classifiers.Logistic(1., LabelRule(2., 7.)).Fit(x, [| 2.; 7.; 2.; 7. |])
+    let groups = [| [| 1; 0 |] |]
+    let result = Shap.PermutationBinary(model, x, x, ShapOutput.Probability, 1, 42UL, groups = groups)
+    Assert.Equal(2., result.PositiveLabel.Value)
+    Assert.True(result.GetStandardErrors(0).IsEmpty)
+    Assert.Equal(result.Predictions[0] - result.BaseValue, result.GetValues(0)[0], 1e-12)
