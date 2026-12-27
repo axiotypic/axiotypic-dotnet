@@ -3,6 +3,7 @@
 
 using System.Xml.Linq;
 using Axiotypic.Drawing;
+using Axiotypic.Drawing.Raster;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot.Tests;
@@ -176,6 +177,52 @@ public class RangeTests
         {
             Assert.Equal("4", path.Attribute("stroke-width")?.Value);
             Assert.Equal("0.502", path.Attribute("stroke-opacity")?.Value);
+        }
+    }
+
+    [Fact]
+    public void DashedStemsKeepSolidCapsEvenAtEqualBounds()
+    {
+        // The third series starts with a one-unit dash. Its first gap would cut the middle out of an eight-unit cap.
+        var bars = Mark.RangeY([1, 2], [1, 2], [3, 2], caps: true)
+            .WithColor(Colors.Red).WithOpacity(0.5).WithLineWidth(4);
+        var panel = Panel.Create(Mark.RuleY(0), Mark.RuleY(4), bars).WithX(Axis.Linear(new Range<int>(0, 3)));
+        var layout = Layout(Figure.Single(panel).Prepare());
+        var axes = Assert.Single(layout.Panels);
+        using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
+        var center = bitmap.GetRowSpan((int)axes.Y!.ToPosition(2)).Slice(4 * (int)axes.X!.ToPosition(2), 4);
+        Assert.Equal<byte>([255, 127, 127, 255], center);
+
+        var svg = XDocument.Parse(SvgFile.Write(layout.Picture));
+        var red = svg.Descendants().Where(e => e.Attribute("stroke")?.Value == "#ff0000");
+        Assert.Collection(red,
+            stem => Assert.Equal("1 6", stem.Attribute("stroke-dasharray")?.Value),
+            caps =>
+            {
+                Assert.Null(caps.Attribute("stroke-dasharray"));
+                Assert.Equal("4", caps.Attribute("stroke-width")?.Value);
+                Assert.Equal("0.502", caps.Attribute("stroke-opacity")?.Value);
+                Assert.Equal(3, caps.Attribute("d")!.Value.Count(c => c == 'M'));
+            });
+    }
+
+    [Fact]
+    public void APlainRangeStillShowsTheEndThatFallsInADashGap()
+    {
+        // Use the same explicit limits for both layouts so the second interval ends four units into the pattern.
+        var first = Draw(2);
+        var x = first.Panels[0].X!;
+        var end = x.ToPosition(1) + 4;
+        var layout = Draw(x.FromPosition<double>(end));
+        using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
+        var pixel = bitmap.GetRowSpan((int)layout.Panels[0].Y!.ToPosition(2)).Slice(4 * (int)end, 4);
+        Assert.Equal<byte>([255, 0, 0, 255], pixel);
+
+        static PlotLayout Draw(double upper)
+        {
+            var range = Mark.RangeX([2], [1.0], [upper], caps: false).WithColor(Colors.Red).WithLineWidth(4);
+            var panel = Panel.Create(Mark.RuleY(0), Mark.RuleY(4), range).WithX(Axis.Linear(new Range<int>(0, 3)));
+            return Layout(Figure.Single(panel).Prepare());
         }
     }
 

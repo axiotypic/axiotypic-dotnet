@@ -212,10 +212,10 @@ Reject an empty `Range<T>`. Expand a constant auto-domain by a documented type-a
 Keep axis reversal separate. A categorical band returns a key on inverse lookup. Continuous inversion gives a coordinate
 estimate. Nearest-point queries then resolve the actual observation.
 
-**Ranges.** Compare the lower and upper bounds in the source type before applying axis reversal. Omit incomplete
-rows from both domains. Draw a separate segment per row and clip it to the endpoint axis. Skip a position outside
-the other axis. An error bar has an eight-unit crossbar at each visible endpoint. A cut through the segment adds
-no crossbar. Equal bounds give one crossbar or a round dot for an uncapped range.
+**Ranges.** Compare bounds in the source type before reversing axes. Omit incomplete rows from both domains.
+Clip each segment to the endpoint axis. Skip positions outside the other axis. Keep the true ends visible even
+when a dash ends early. Draw solid eight-unit caps at visible endpoints of error bars, never at a cut. Equal bounds
+give one cap or, for a plain range, a round dot.
 
 **Guides.** Separate tick location, label formatting and drawing. Start with decimal steps of 1, 2, 2.5, 5 or 10 times
 a power of ten. Compute ticks from integer indices to avoid accumulated drift. Escalate precision or add an explicit

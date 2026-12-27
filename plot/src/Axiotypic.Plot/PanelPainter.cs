@@ -278,7 +278,7 @@ internal static class PanelPainter
                 break;
             case MarkKind.RangeX:
             case MarkKind.RangeY:
-                builder.DrawPath(MakeRanges(layer, x, y), Stroke(layer, color));
+                PaintRanges(builder, layer, x, y, Stroke(layer, color));
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
@@ -365,12 +365,14 @@ internal static class PanelPainter
     }
 
     // Each row stands alone. Cut the stem at the limits, keeping caps only at the original endpoints.
-    private static Path2D MakeRanges(PreparedLayer layer, PlotScale x, PlotScale y)
+    private static void PaintRanges(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Pen stroke)
     {
         const double HalfCap = 4;
         var horizontal = layer.Kind == MarkKind.RangeX;
         var (positions, endpoints) = horizontal ? (y, x) : (x, y);
         var path = new PathBuilder();
+        // A dash gap can split a short crossbar. Use a separate solid stroke only when the stem is dashed.
+        var caps = layer.Caps && !stroke.Dashes.IsEmpty ? new PathBuilder() : path;
         foreach (var run in layer.Runs)
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
@@ -404,6 +406,14 @@ internal static class PanelPainter
                     path.LineTo(Point(high, at));
                 }
 
+                // A dash starts at the lower end but can leave the upper end in a gap. Finish a plain
+                // range with a round dot in the same stroke so overlapping ink keeps the same opacity.
+                if (!layer.Caps && !stroke.Dashes.IsEmpty && highSide == 0 && low != high)
+                {
+                    path.MoveTo(Point(high, at));
+                    path.LineTo(Point(high, at));
+                }
+
                 if (layer.Caps && lowSide == 0)
                 {
                     Cap(low, at);
@@ -416,14 +426,18 @@ internal static class PanelPainter
             }
         }
 
-        return path.Build();
+        builder.DrawPath(path.Build(), stroke);
+        if (caps != path)
+        {
+            builder.DrawPath(caps.Build(), new(stroke.Color, stroke.Width) { Cap = stroke.Cap });
+        }
 
         PointD Point(double value, double at) => horizontal ? new(value, at) : new(at, value);
 
         void Cap(double value, double at)
         {
-            path.MoveTo(Point(value, at - HalfCap));
-            path.LineTo(Point(value, at + HalfCap));
+            caps.MoveTo(Point(value, at - HalfCap));
+            caps.LineTo(Point(value, at + HalfCap));
         }
     }
 
