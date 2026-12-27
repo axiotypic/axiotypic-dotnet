@@ -388,8 +388,47 @@ the exit code. A tool that reads and runs one command line after another cannot 
 An `OperationCanceledException` counts as a cancellation only if the user canceled the command. Otherwise something else
 gave up, such as an `HttpClient` whose request took too long. That is a failure.
 
-`RunAsync` also takes a token. Canceling it does what Ctrl+C does, so a test can check how a command stops. It also cancels
-an option's asynchronous action that runs before the command, and the command then does not start.
+### Cancel from your own code
+
+`RunAsync` also takes a token, for a host that has its own reason to stop. Canceling the token does what Ctrl+C does. It
+also cancels an option's asynchronous action that runs before the command, and the command then does not start.
+
+This limits a whole run to 10 minutes and writes to the console. `Tool.Create` is a method of yours that builds the
+runner:
+
+```csharp
+using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+return await Tool.Create().RunAsync(args, cancellation.Token);
+```
+
+The same in F#, with the `tool` from [the first example](#write-a-tool):
+
+```fsharp
+[<EntryPoint>]
+let main args =
+    use cancellation = new CancellationTokenSource(TimeSpan.FromMinutes 10.)
+    tool.RunAsync(args, cancellation.Token).GetAwaiter().GetResult()
+```
+
+| Call | Use it when |
+| --- | --- |
+| `RunAsync(args)` | You have no token. Ctrl+C still cancels the command. |
+| `RunAsync(args, cancellationToken)` | You have a token, and the tool writes to the console. |
+| `RunAsync(args, output, error, cancellationToken)` | A test, a file or something else gets what the tool writes. The token is optional. |
+
+### When the command was running another program
+
+`CancellationExitCode` says how your tool ended. It says nothing of a program that the command had started. The runner
+does not see that program or its exit code.
+
+If the command runs the program with
+[Axiotypic.Processes](https://github.com/axiotypic/axiotypic-dotnet/blob/main/commandline/src/Axiotypic.Processes/README.md)
+and passes its token on, a cancellation stops the program too. The command then gets a `ProcessCanceledException`. It has
+the token, and its `Result` has the output so far and whether everything was stopped.
+
+- **Catch it in the command** if you need that result, for example to report what was done.
+- **Let it go** if you do not. It is an `OperationCanceledException`, so the run ends as in
+  [the table above](#how-a-run-ends), with `CancellationExitCode`.
 
 ## Arguments that start with @
 

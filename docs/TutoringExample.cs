@@ -1,17 +1,17 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Bayesian;
 using Axiotypic.Drawing;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
+using Axiotypic.Plot;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
 namespace Axiotypic.Engineering;
-
-using Axiotypic.Plot;
 
 internal sealed record TutoringExample(
     double WithoutTutoring, double WithTutoring, double StandardError, Posterior Posterior)
@@ -86,11 +86,11 @@ internal sealed record TutoringExample(
         model.Deterministic("difference", Functions.Sum(differences) / on.RowCount);
         var posterior = model.Sample(options, cancellationToken: cancellationToken);
 
-        var figure = Figure.Single(Plot.Points([0, 1], [p0, p1])
+        var figure = Figure.Single(Plots.Points([0, 1], [p0, p1])
             .WithX(Axis.Linear().WithTitle("Tutoring"))
             .WithY(Axis.Linear(new Range<double>(0, 1)).WithTitle("Standardized probability of passing")));
         var prepared = figure.Prepare();
-        var layout = prepared.Layout(new SizeD(640, 480), new TextStyle(DejaVuSans.Regular, 12));
+        var layout = prepared.Layout(new SizeD(640, 480), new TextStyle(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
         using var svg = new MemoryStream();
         SvgWriter.Write(layout.Picture, svg);
 

@@ -17,6 +17,10 @@ internal enum MarkKind
 {
     Points,
     Line,
+    Bars,
+    Rectangles,
+    RuleX,
+    RuleY,
 }
 
 /// <summary>Two columns of equal length. The same row of each gives one position.</summary>

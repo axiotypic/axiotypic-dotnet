@@ -145,8 +145,7 @@ accompany the original-scale diagnostics.
    models, custom densities and the Hilbert space Gaussian process approximation. Convert QuickStart and GrowthCurve.
    Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group), a curve reconstructed from
    saved draws and the same examples after reloading a result. Keep each curve's interval and coefficient order with its
-   draws, so that an update or a saved file can rebuild it. A saved file cannot do that yet without
-   [help from the program](../bayesian/Move-from-NetMC.md#save-a-curve) that reads it.
+   draws, so that an update or a saved file can rebuild it.
 3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
    expressions in Bayesian. As in NetMC, a binomial likelihood accepts [any probability
    expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability). A Poisson likelihood

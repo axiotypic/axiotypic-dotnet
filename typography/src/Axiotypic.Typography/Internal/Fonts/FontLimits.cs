@@ -13,4 +13,6 @@ internal sealed record FontLimits(int Bytes, int Tables, int Points, int Compone
 {
     /// <summary>Well above what the test fonts need. DejaVu Sans nests components four deep.</summary>
     public static readonly FontLimits Default = new(32 * 1024 * 1024, 64, 20_000, 256, 8);
+
+    public int InkSlots { get; init; } = 8192;
 }

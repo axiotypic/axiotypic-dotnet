@@ -4,7 +4,7 @@
     "Repositories": [
       {
         "Name": "CRAN",
-        "URL": "https://packagemanager.posit.co/cran/2026-12-22"
+        "URL": "https://packagemanager.posit.co/cran/2026-12-26"
       }
     ]
   },
@@ -96,13 +96,13 @@
     },
     "jsonlite": {
       "Package": "jsonlite",
-      "Version": "2.0.0",
+      "Version": "2.1.0",
       "Source": "Repository",
       "Repository": "CRAN",
       "Requirements": [
         "methods"
       ],
-      "Hash": "b0776f526d36d8bd4a3344a88fe165c4"
+      "Hash": "a928c57d6eeaaf8d3ff201386ea115af"
     },
     "lifecycle": {
       "Package": "lifecycle",

@@ -89,6 +89,9 @@ public sealed class DiagnosticCodeTests
         Assert.False(DiagnosticCode.TryParse(text.AsSpan(), out _));
         _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new DiagnosticCode(text));
         _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new DiagnosticCode(text.AsSpan()));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => DiagnosticCode.FromString(text));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => ConvertImplicitly(text));
+        _ = Assert.Throws<FormatException>(() => DiagnosticCode.Parse(text, null));
         _ = Assert.Throws<FormatException>(() => DiagnosticCode.ParseInvariant(text));
         _ = Assert.Throws<FormatException>(() => DiagnosticCode.ParseInvariant(text.AsSpan()));
     }
@@ -98,7 +101,30 @@ public sealed class DiagnosticCodeTests
     {
         Assert.False(DiagnosticCode.TryParse((string?)null, out _));
         _ = Assert.Throws<ArgumentNullException>("code", () => new DiagnosticCode((string)null!));
+        _ = Assert.Throws<ArgumentNullException>("code", () => DiagnosticCode.FromString(null!));
+        _ = Assert.Throws<ArgumentNullException>("code", () => ConvertImplicitly(null!));
+        _ = Assert.Throws<ArgumentNullException>("s", () => DiagnosticCode.Parse((string)null!, null));
         _ = Assert.Throws<ArgumentNullException>("s", () => DiagnosticCode.ParseInvariant((string)null!));
+    }
+
+    [Theory]
+    [InlineData("not a code", typeof(ArgumentOutOfRangeException))]
+    [InlineData("", typeof(ArgumentOutOfRangeException))]
+    [InlineData(null, typeof(ArgumentNullException))]
+    public void Equality_accepts_text_that_ordering_refuses(string? text, Type refusal)
+    {
+        var code = DiagnosticCode.FromString("ABCD12345678");
+
+        Assert.False(code == text);
+        Assert.False(code.Equals(text));
+        Assert.Throws(refusal, () => code < text!);
+        Assert.Throws(refusal, () => text! >= code);
+        Assert.Throws(refusal, () => (object)code.CompareTo(text!));
+    }
+
+    private static DiagnosticCode ConvertImplicitly(string text)
+    {
+        return text;
     }
 
     [Fact]

@@ -135,6 +135,30 @@ public partial class ValueTypesGenerator
                     ? $"{GlobalTypes.EqualityComparer}<{spec.ContainedValueTypeName}>.Default.Equals(_value, default) && !{validate}(_value)"
                     : "_value is null";
 
+                // Keep serialization independent of any TryGetValue supplied by the partial struct.
+                writer.WriteBlock($"private bool __IsUninitialized() => {isUninitialized};");
+
+                if (spec.EmitTryGetValue)
+                {
+                    var annotation = spec.ContainedTypeIsValueType ? "" : "[global::System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] ";
+                    writer.WriteBlock($$"""
+                                        /// <summary>Attempts to read the underlying value.</summary>
+                                        /// <param name="value">The underlying value on success, or <see langword="default"/> on failure.</param>
+                                        /// <returns><see langword="false"/> for an uninitialized instance, otherwise <see langword="true"/>.</returns>
+                                        public bool TryGetValue({{annotation}}out {{spec.ContainedValueTypeName}} value)
+                                        {
+                                            if (__IsUninitialized())
+                                            {
+                                                value = default;
+                                                return false;
+                                            }
+
+                                            value = _value;
+                                            return true;
+                                        }
+                                        """);
+                }
+
                 writer.WriteBlock($$"""
                                     /// <summary>
                                     /// Returns the wrapped value, or throws if this instance was created with <see langword="default"/>
@@ -143,7 +167,7 @@ public partial class ValueTypesGenerator
                                     /// <exception cref="{{GlobalTypes.InvalidOperationException}}">This instance is the invalid default value.</exception>
                                     private {{spec.ContainedValueTypeName}} {{GuardedValueMethodName}}()
                                     {
-                                        if ({{isUninitialized}})
+                                        if (__IsUninitialized())
                                         {
                                             throw new {{GlobalTypes.InvalidOperationException}}(
                                                 $"This {nameof({{spec.ValueTypeName}})} was created with default, which is not a valid {nameof({{spec.ValueTypeName}})} value. Create it from a valid value instead.");

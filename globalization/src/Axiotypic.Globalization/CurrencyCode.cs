@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Values;
@@ -91,11 +92,22 @@ public readonly partial struct CurrencyCode
     }
 
     /// <summary>
-    /// Gets the numeric code and decimal digits of this currency, or <see langword="null"/> if ISO 4217 gives the
-    /// code no minor unit, as for <see cref="NoCurrency"/>.
+    /// Gets the details of this currency, or <see langword="null"/> if the code is uninitialized or ISO 4217
+    /// gives it no minor unit, as for <see cref="NoCurrency"/>.
     /// </summary>
     public CurrencyInfo? TryGetCurrencyInfo()
     {
-        return CurrencyInfo.TryGetInfo(this, out var info) ? info : null;
+        return TryGetCurrencyInfo(out var info) ? info : null;
+    }
+
+    /// <summary>Attempts to get the details of this currency.</summary>
+    /// <param name="info">The currency details on success, or <see langword="null"/> on failure.</param>
+    /// <returns>
+    /// <see langword="true"/> if ISO 4217 gives the code a minor unit. Returns <see langword="false"/> for
+    /// an uninitialized code or a code without a minor unit, such as <see cref="NoCurrency"/>.
+    /// </returns>
+    public bool TryGetCurrencyInfo([NotNullWhen(true)] out CurrencyInfo? info)
+    {
+        return CurrencyInfo.TryGetInfo(this, out info);
     }
 }

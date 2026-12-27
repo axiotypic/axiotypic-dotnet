@@ -1,1 +1,2 @@
 #nullable enable
+static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.CreateFromStream(Microsoft.EntityFrameworkCore.DbContext! context, System.IO.Stream! dacpac) -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison!

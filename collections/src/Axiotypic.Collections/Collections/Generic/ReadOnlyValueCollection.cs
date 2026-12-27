@@ -48,7 +48,6 @@ public static class ReadOnlyValueCollection
     {
         ArgumentNullException.ThrowIfNull(items);
 
-        // ICollection<T>.Add and Clear are available to deserializers, so copies must own their lists.
         return new(items);
     }
 

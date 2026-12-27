@@ -45,7 +45,7 @@ Axiotypic.Forecasting.Forecast
 Axiotypic.Forecasting.Forecast.Forecast(System.Collections.Generic.IEnumerable<Axiotypic.Forecasting.ForecastValue!>! periods, Axiotypic.Forecasting.ForecastValue! total) -> void
 Axiotypic.Forecasting.Forecast.Horizon.get -> int
 Axiotypic.Forecasting.Forecast.Periods.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Forecasting.ForecastValue!>!
-Axiotypic.Forecasting.Forecast.Total() -> Axiotypic.Forecasting.ForecastValue!
+Axiotypic.Forecasting.Forecast.Total.get -> Axiotypic.Forecasting.ForecastValue!
 Axiotypic.Forecasting.Forecaster
 Axiotypic.Forecasting.Forecaster.Fit(System.ReadOnlySpan<double> history) -> Axiotypic.Forecasting.ForecastModel!
 Axiotypic.Forecasting.Forecaster.Fit<T>(Axiotypic.Numerics.IReadOnlySeries<T>! history) -> Axiotypic.Forecasting.ForecastModel!
@@ -59,6 +59,7 @@ Axiotypic.Forecasting.ForecastValue
 Axiotypic.Forecasting.ForecastValue.ForecastValue(double point) -> void
 Axiotypic.Forecasting.ForecastValue.GetInterval(double level) -> (double Lower, double Upper)
 Axiotypic.Forecasting.ForecastValue.Point.get -> double
+Axiotypic.Forecasting.ForecastValue.TryGetInterval(double level, out (double Lower, double Upper) interval) -> bool
 override Axiotypic.Forecasting.BacktestPrediction.GetHashCode() -> int
 override Axiotypic.Forecasting.BacktestReport.ToString() -> string!
 static Axiotypic.Forecasting.Backtest.Run<T>(Axiotypic.Forecasting.Forecaster! method, Axiotypic.Numerics.IReadOnlySeries<T>! series, int horizon, int origins, int season, double level = 0.9) -> Axiotypic.Forecasting.BacktestReport!

@@ -19,4 +19,8 @@ public readonly record struct PositionedGlyph(
     double OriginY,
     double OffsetX,
     double OffsetY,
-    double Advance);
+    double Advance)
+{
+    /// <summary>Gets whether the slot preserves a source range without drawing its outline.</summary>
+    public bool IsHidden { get; internal init; }
+}

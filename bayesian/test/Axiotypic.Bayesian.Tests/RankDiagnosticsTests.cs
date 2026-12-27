@@ -42,7 +42,9 @@ public sealed class RankDiagnosticsTests
         var chains = Enumerable.Range(1, 4).Select(j => Enumerable.Range(0, 80)
             .Select(i => (2.0 * (i % 2) - 1) * (1 + (i / 2 + j) % 9) * j * j).ToArray()).ToArray();
         var result = ChainDiagnostics.EvaluateRanks(chains);
-        Assert.True(ChainDiagnostics.SplitRHat(chains) < 1);
+        // Each half has 40 draws in opposite pairs. All means are zero, so classic split R-hat is
+        // sqrt(39/40), about 0.99. Ranking distances from the median exposes the unequal spreads (about 1.87).
+        Assert.Equal(Math.Sqrt(39.0 / 40), ChainDiagnostics.SplitRHat(chains), 12);
         AssertMatchesPosterior("scales", result);
         foreach (var exponent in new[] { -1060, 1016 })
         {

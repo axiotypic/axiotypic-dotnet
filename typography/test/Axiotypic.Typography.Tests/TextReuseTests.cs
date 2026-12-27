@@ -36,19 +36,19 @@ public class TextReuseTests
             {
                 for (var i = 0; i < styles.Length; i++)
                 {
-                    AssertSame(TextLayout.SingleLine(text, styles[i](TestFont.LoadNew(Font))), TextLayout.SingleLine(text, reused[i]));
+                    AssertSame(TextLayout.SingleLine(text, styles[i](TestFont.LoadNew(Font)), TestContext.Current.CancellationToken), TextLayout.SingleLine(text, reused[i], TestContext.Current.CancellationToken));
                 }
             }
         }
 
         // Otherwise a mistake could give every style the same line.
-        Assert.NotEqual(TextLayout.SingleLine("AV", reused[0]).Advance, TextLayout.SingleLine("AV", reused[1]).Advance);
+        Assert.NotEqual(TextLayout.SingleLine("AV", reused[0], TestContext.Current.CancellationToken).Advance, TextLayout.SingleLine("AV", reused[1], TestContext.Current.CancellationToken).Advance);
         Assert.NotEqual(
-            TextLayout.SingleLine("ffi", reused[0]).Runs[0].Glyphs.Length,
-            TextLayout.SingleLine("ffi", reused[2]).Runs[0].Glyphs.Length);
+            TextLayout.SingleLine("ffi", reused[0], TestContext.Current.CancellationToken).Runs[0].Glyphs.Length,
+            TextLayout.SingleLine("ffi", reused[2], TestContext.Current.CancellationToken).Runs[0].Glyphs.Length);
         Assert.NotEqual(
-            TextLayout.SingleLine("\u0431", reused[0]).Runs[0].Glyphs[0].GlyphId,
-            TextLayout.SingleLine("\u0431", reused[3]).Runs[0].Glyphs[0].GlyphId);
+            TextLayout.SingleLine("\u0431", reused[0], TestContext.Current.CancellationToken).Runs[0].Glyphs[0].GlyphId,
+            TextLayout.SingleLine("\u0431", reused[3], TestContext.Current.CancellationToken).Runs[0].Glyphs[0].GlyphId);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class TextReuseTests
 
         for (var i = 0; i < 3; i++)
         {
-            var error = Assert.Throws<TypographyException>(() => TextLayout.SingleLine("A", style));
+            var error = Assert.Throws<TypographyException>(() => TextLayout.SingleLine("A", style, TestContext.Current.CancellationToken));
             Assert.Equal(TextDiagnosticCode.UnsupportedFont, Assert.Single(error.Diagnostics).Code);
         }
     }
@@ -73,7 +73,7 @@ public class TextReuseTests
 
         foreach (var text in new[] { "A", "AB", "A" })
         {
-            var error = Assert.Throws<TypographyException>(() => TextLayout.SingleLine(text, style));
+            var error = Assert.Throws<TypographyException>(() => TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken));
             var diagnostic = Assert.Single(error.Diagnostics);
             Assert.Equal(TextDiagnosticCode.UnsupportedFeature, diagnostic.Code);
             Assert.Equal((0, text.Length), (diagnostic.Start, diagnostic.Length));
@@ -83,12 +83,12 @@ public class TextReuseTests
     [Fact]
     public void ManyThreadsCanSetTextsInANewStyleAtOnce()
     {
-        var expected = s_texts.Select(text => TextLayout.SingleLine(text, new(TestFont.Load(Font), 1000))).ToArray();
+        var expected = s_texts.Select(text => TextLayout.SingleLine(text, new(TestFont.Load(Font), 1000), TestContext.Current.CancellationToken)).ToArray();
         for (var round = 0; round < 10; round++)
         {
             var style = new TextStyle(TestFont.LoadNew(Font), 1000);
             Parallel.For(0, 20 * s_texts.Length, i =>
-                AssertSame(expected[i % s_texts.Length], TextLayout.SingleLine(s_texts[i % s_texts.Length], style)));
+                AssertSame(expected[i % s_texts.Length], TextLayout.SingleLine(s_texts[i % s_texts.Length], style, TestContext.Current.CancellationToken)));
         }
     }
 

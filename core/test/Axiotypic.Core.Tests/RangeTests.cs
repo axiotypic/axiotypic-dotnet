@@ -14,6 +14,31 @@ public class RangeTests
     };
 
     [Fact]
+    public void TryGetBounds_DistinguishesEmptyFromThePointZero()
+    {
+        Assert.False(Range<int>.Empty.TryGetBounds(out var start, out var end));
+        Assert.Equal(0, start);
+        Assert.Equal(0, end);
+
+        var point = new Range<int>(0, 0);
+        Assert.True(point.TryGetBounds(out start, out end));
+        Assert.Equal(0, start);
+        Assert.Equal(0, end);
+
+        Range<int> range = (-2, 5);
+        Assert.True(range.TryGetBounds(start: out start, end: out end));
+        Assert.Equal(-2, start);
+        Assert.Equal(5, end);
+    }
+
+    [Fact]
+    public void ReversedBounds_ThrowForBothConstructionAndTupleConversion()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Range<int>(5, 2));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => (Range<int>)(5, 2));
+    }
+
+    [Fact]
     public void Deconstruct()
     {
         var r = new Range<int>(2, 20);
@@ -378,6 +403,8 @@ public class RangeTests
         Assert.False(Range<int>.Empty.Includes(0));
         Assert.Equal("\"0:0\"", JsonSerializer.Serialize(zeroRange));
         Assert.Equal(zeroRange, JsonSerializer.Deserialize<Range<int>>("\"0:0\""));
+        Assert.Equal("\"\"", JsonSerializer.Serialize(Range<int>.Empty));
+        Assert.Equal(Range<int>.Empty, JsonSerializer.Deserialize<Range<int>>("\"\""));
 
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Range<double>(double.NaN, 1.0));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Range<double>(1.0, double.NaN));

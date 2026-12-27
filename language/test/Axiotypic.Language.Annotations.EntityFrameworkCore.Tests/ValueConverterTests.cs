@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using Axiotypic.Collections.Generic;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Axiotypic.Language.Annotations.EntityFrameworkCore.Tests;
@@ -96,13 +97,14 @@ public sealed class ValueConverterTests
     }
 
     [Fact]
-    public void SentenceSnapshotCopiesEditableCollectionsAndIgnoresTheWordsCache()
+    public void SentenceSnapshotCopiesCollectionsAndIgnoresTheWordsCache()
     {
+        var comments = new List<string> { "# text = Birds" };
         var sentence = new Sentence
         {
             Text = "Birds",
             Tokens = [Token.ParseInvariant("1\tBirds\tbird\tNOUN\tNNS\tNumber[psor]=Plur\t0\troot\t_\tSpaceAfter=No")],
-            Comments = ["# text = Birds"]
+            Comments = new CommentView(comments)
         };
         var originalWord = sentence.Words[0];
         var comparer = SentenceToJsonStringConverter.Comparer;
@@ -114,13 +116,13 @@ public sealed class ValueConverterTests
         Assert.Same(Assert.Single(originalWord.Attributes), Assert.Single(snapshot.Words[0].Attributes));
         Assert.Same(Assert.Single(originalWord.Features), Assert.Single(snapshot.Words[0].Features));
 
-        ((ICollection<string>)sentence.Comments).Add("# extra comment");
+        comments.Add("# extra comment");
         Assert.False(comparer.Equals(sentence, snapshot));
         Assert.Single(snapshot.Comments);
 
         // A single CoNLL-U row gives the token and its word the same attribute collection.
-        ((ICollection<AttributeValue>)sentence.Tokens[0].Attributes).Clear();
-        ((ICollection<WordFeature>)originalWord.Features).Clear();
+        Assert.Throws<NotSupportedException>(((ICollection<AttributeValue>)sentence.Tokens[0].Attributes).Clear);
+        Assert.Throws<NotSupportedException>(((ICollection<WordFeature>)originalWord.Features).Clear);
         Assert.Equal("SpaceAfter=No", snapshot.Tokens[0].Attributes.ToString());
         Assert.Equal("SpaceAfter=No", snapshot.Words[0].Attributes.ToString());
         Assert.Equal("Number[psor]=Plur", snapshot.Words[0].Features.ToString());
@@ -129,14 +131,17 @@ public sealed class ValueConverterTests
     [Fact]
     public void ASentenceWithHalfOfASurrogatePairInAnAddedCommentIsNotStored()
     {
-        var sentence = new Sentence { Text = "a", Tokens = [], Comments = ["# a"] };
-        ((ICollection<string>)sentence.Comments).Add("# \uD83D");
+        var comments = new List<string> { "# a" };
+        var sentence = new Sentence { Text = "a", Tokens = [], Comments = new CommentView(comments) };
+        comments.Add("# \uD83D");
 
         Assert.Throws<FormatException>(() => SentenceToJsonStringConverter.Default.ConvertToProvider(sentence));
     }
 
+    private sealed class CommentView(List<string> comments) : ReadOnlyValueCollection<string>(comments, noCopy: true);
+
     [Fact]
-    public void EmptyColumnsDoNotShareMutableCollectionsAcrossRows()
+    public void EmptyColumnsReturnSeparateCollectionsAcrossRows()
     {
         Assert.NotSame(ReadOnlyAttributeValueCollectionToStringConverter.ConvertFrom(string.Empty),
             ReadOnlyAttributeValueCollectionToStringConverter.ConvertFrom(string.Empty));

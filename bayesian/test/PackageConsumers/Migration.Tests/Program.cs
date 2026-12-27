@@ -128,8 +128,7 @@ static void CheckFiles()
     Console.WriteLine("files: read all five");
 }
 
-// A file cannot hold the coefficients of a curve that this library fitted, because it has no place for their basis. It
-// can hold a calculated copy, and the program that reads it must know the basis.
+// The program that reads the file knows neither the basis nor the model, only the name of the curve and new inputs.
 static void CheckSavedCurve()
 {
     double[] inputs = [0, 2, 2, 4, 5, 7, 9, 10];
@@ -138,13 +137,12 @@ static void CheckSavedCurve()
     var model = new Model();
     var trend = model.ApproximateGaussianProcess("trend", inputs, basis, lengthScale: 4, variance: 1);
     model.Observe("y", new Normal(trend.Values, 0.5), [0, 0.2, 0.1, 0.9, 1.4, 1.2, 0.3, -0.2]);
-    model.Deterministic("waves", 1 * trend.Coefficients);
     model.Deterministic("expected", trend.At(later));
     var fit = model.Sample(new NutsOptions(SamplingSeed) { Draws = 100 });
 
-    var next = Reload(fit.Keep("waves", "expected")).BeginUpdate();
+    var next = Reload(fit.Keep("trend.coefficients", "expected")).BeginUpdate();
     next.Retain("expected");
-    next.Deterministic("curve", CurveAt(basis, later, next.Fitted("waves")));
+    next.Deterministic("curve", next.FittedCurve("trend", later).Values);
     SameCurve("curve from a file", next.Update());
 }
 

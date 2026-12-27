@@ -6,13 +6,12 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Learning;
 
-/// <summary>Starts a regression pipeline for sparse features, with a transformation fitted on each training partition.
-/// </summary>
+/// <summary>Starts a pipeline for sparse features, with a transformation fitted on each training partition.</summary>
 public sealed class SparsePipeline
 {
-    private readonly SparseScaler _scaler;
+    private SparsePipeline(SparseScaler scaler) => Scaler = scaler;
 
-    private SparsePipeline(SparseScaler scaler) => _scaler = scaler;
+    internal SparseScaler Scaler { get; }
 
     /// <summary>Configures the scaling step.</summary>
     public static SparsePipeline Start(SparseScaler transform)
@@ -26,7 +25,7 @@ public sealed class SparsePipeline
         where TModel : ISparseRegressionModel
     {
         ArgumentNullException.ThrowIfNull(regressor);
-        return new SparseRegressionPipeline<TModel>(_scaler, regressor);
+        return new SparseRegressionPipeline<TModel>(Scaler, regressor);
     }
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>

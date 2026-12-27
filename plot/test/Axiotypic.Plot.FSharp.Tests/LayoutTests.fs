@@ -23,7 +23,7 @@ let private write (layout: PlotLayout) =
     stream.ToArray()
 
 let private prepared =
-    Plot.points [| 0; 1; 10 |] [| 10.; -7.; 22. |]
+    Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |]
     |> Panel.withX (Axis.linearBetween (Range<int>(0, 10)) |> Axis.withTitle "Dose")
     |> Figure.single
     |> Figure.withTitle "Response by dose"
@@ -49,7 +49,7 @@ let ``A figure from F# gives the same bytes as the same figure through the C# ty
     let figure =
         Figure
             .Single(
-                Plot.Points([| 0; 1; 10 |], [| 10.; -7.; 22. |]).WithX(Axis.Linear(Range<int>(0, 10)).WithTitle "Dose")
+                Plots.Points([| 0; 1; 10 |], [| 10.; -7.; 22. |]).WithX(Axis.Linear(Range<int>(0, 10)).WithTitle "Dose")
             )
             .WithTitle
             "Response by dose"

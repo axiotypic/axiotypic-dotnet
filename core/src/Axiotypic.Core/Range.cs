@@ -123,7 +123,18 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
     }
 
     /// <summary>
-    /// Deconstructs this range into its start and end values.
+    /// Gets the inclusive bounds. Returns <see langword="false"/> for an empty range and sets both
+    /// outputs to the default value of <typeparamref name="T"/>. Otherwise returns <see langword="true"/>.
+    /// </summary>
+    public bool TryGetBounds([MaybeNullWhen(false)] out T start, [MaybeNullWhen(false)] out T end)
+    {
+        Deconstruct(out start, out end);
+        return _hasValue;
+    }
+
+    /// <summary>
+    /// Deconstructs this range into its start and end values. Use <see cref="TryGetBounds"/>
+    /// to distinguish an empty range from one whose bounds both have the default value.
     /// </summary>
     public void Deconstruct(out T start, out T end)
     {
@@ -294,6 +305,7 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
     /// <summary>
     /// Implicitly converts a tuple of <c>(start, end)</c> to a <see cref="Range{T}"/>.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The bounds are reversed or either bound is <c>NaN</c>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static implicit operator Range<T>((T start, T end) valueTuple)
     {
@@ -302,6 +314,8 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
 
     /// <summary>
     /// Implicitly converts a <see cref="Range{T}"/> to a tuple of <c>(start, end)</c>.
+    /// The tuple loses the distinction between an empty range and two default bounds.
+    /// Use <see cref="TryGetBounds"/> to preserve it.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static implicit operator (T start, T end)(Range<T> range)

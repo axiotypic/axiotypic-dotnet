@@ -88,26 +88,24 @@ public class ReadOnlyWordFeatureValueCollectionTests
     }
 
     [Fact]
-    public void NewCollections_CanBeFilled()
+    public void NewCollections_RejectWrites()
     {
-        CheckCanBeFilled([]);
-        CheckCanBeFilled(new());
-        CheckCanBeFilled(new(ReadOnlyWordFeatureValueCollection.Empty));
-        CheckCanBeFilled(JsonSerializer.Deserialize<ReadOnlyWordFeatureValueCollection>("[]")!);
+        Check([]);
+        Check(new());
+        Check(new(ReadOnlyWordFeatureValueCollection.Empty));
+        Check(JsonSerializer.Deserialize<ReadOnlyWordFeatureValueCollection>("[]")!);
+        Check(JsonSerializer.Deserialize<ReadOnlyWordFeatureValueCollection>("""["Number=Sing"]""")!);
+        Check(ReadOnlyWordFeatureValueCollection.ParseInvariant("Number=Sing"));
 
-        static void CheckCanBeFilled(ReadOnlyWordFeatureValueCollection collection)
+        static void Check(ReadOnlyWordFeatureValueCollection collection)
         {
             ICollection<WordFeature> items = collection;
+            var before = collection.ToString();
 
-            Assert.False(items.IsReadOnly);
-            items.Add(WordFeature.ParseInvariant("Number=Sing"));
-            Assert.Equal("Number=Sing", collection.ToString());
-
-            // Check before Clear, which would hide storage that a copy shares with Empty.
-            Assert.Empty(ReadOnlyWordFeatureValueCollection.Empty);
-
-            items.Clear();
-            Assert.Empty(collection);
+            Assert.True(items.IsReadOnly);
+            _ = Assert.Throws<NotSupportedException>(() => items.Add(WordFeature.ParseInvariant("Number=Sing")));
+            _ = Assert.Throws<NotSupportedException>(items.Clear);
+            Assert.Equal(before, collection.ToString());
         }
     }
 

@@ -23,15 +23,15 @@ module MeasuredPlot =
         { Panel = panel; X = ValueNone; Y = ValueNone; Titles = ValueNone }
 
     let points (x: float<'X> array) (y: float<'Y> array) : MeasuredPanel<'X, 'Y> =
-        Plot.points (plain x) (plain y) |> start
+        Plots.points (plain x) (plain y) |> start
 
-    let line (x: float<'X> array) (y: float<'Y> array) : MeasuredPanel<'X, 'Y> = Plot.line (plain x) (plain y) |> start
+    let line (x: float<'X> array) (y: float<'Y> array) : MeasuredPanel<'X, 'Y> = Plots.line (plain x) (plain y) |> start
 
     let pointsDecimal (x: decimal<'X> array) (y: decimal<'Y> array) : MeasuredPanel<'X, 'Y> =
-        Plot.points (plainDecimal x) (plainDecimal y) |> start
+        Plots.points (plainDecimal x) (plainDecimal y) |> start
 
     let lineDecimal (x: decimal<'X> array) (y: decimal<'Y> array) : MeasuredPanel<'X, 'Y> =
-        Plot.line (plainDecimal x) (plainDecimal y) |> start
+        Plots.line (plainDecimal x) (plainDecimal y) |> start
 
     let withXLimits (lower: float<'X>) (upper: float<'X>) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
         { panel with X = ValueSome(Axis.linearBetween (Range<float>(float lower, float upper))) }
