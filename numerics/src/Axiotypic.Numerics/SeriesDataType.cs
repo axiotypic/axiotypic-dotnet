@@ -129,4 +129,7 @@ public enum SeriesDataType : byte
     /// <summary>Base-10 decimal number (<see cref="decimal"/>).</summary>
     [JsonStringEnumMemberName(SeriesDataTypeLabel.Decimal)]
     Decimal,
+    /// <summary>NA-aware decimal number (<see cref="NaValue{T}"/> over <see cref="decimal"/>).</summary>
+    [JsonStringEnumMemberName(SeriesDataTypeLabel.NaDecimal)]
+    NaDecimal,
 }

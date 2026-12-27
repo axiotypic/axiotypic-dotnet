@@ -28,6 +28,8 @@ public class NaValueJsonConverterTests
         AssertRoundTrip(NaValue<bool>.Na, "null", options);
         AssertRoundTrip<NaValue<char>>('x', "\"x\"", options);
         AssertRoundTrip(NaValue<char>.Na, "null", options);
+        AssertRoundTrip<NaValue<decimal>>(12.50m, "12.50", options);
+        AssertRoundTrip(NaValue<decimal>.Na, "null", options);
         AssertRoundTrip<NaValue<string>>("NA", "\"NA\"", options);
         AssertRoundTrip<NaValue<string>>("", "\"\"", options);
         AssertRoundTrip(NaValue<string>.Na, "null", options);
