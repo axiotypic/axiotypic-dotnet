@@ -1006,9 +1006,11 @@ value per row. The sum must be finite. With two categories, the first count foll
 - `LogLikelihood` gives one log probability per row. [Leave-one-out scoring](#compare-predictive-accuracy) holds out
   all the counts of one child together. A row with no trials has log probability and score 0. It still needs valid shapes.
 - `PredictExpectedResponse` and `Simulate` return the cells in row order. For example,
-  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. After each
-  simulated category, the next one uses the trials left by that draw. The counts always add up to the row total, even
-  if all the observed words fell in one category.
+  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. A summary labels
+  that cell `words[1, 2]`, with the row and then the category. Both start at 0. The dimension of the result is `cell`,
+  because each observation has several.
+- After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
+  total, even if all the observed words fell in one category.
 
 ## Fit counts with any rate
 
