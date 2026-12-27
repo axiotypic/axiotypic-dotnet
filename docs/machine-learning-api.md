@@ -297,16 +297,18 @@ operands with exact sums.
 
 ## Named data
 
-Use the existing `Series<T>` and `ReadOnlyDataFrame` as column sources. Plan an optional adapter
-to the statistical modeling work. A user requests predictors, response and optional metadata by
-role. Bind by unique ordinal name and exact type, even if the frame allows duplicate names.
-Exclude the target and split keys from predictors unless explicitly selected as valid inputs.
-Keep an input schema distinct from the encoded feature layout and the design's coefficient order.
+The [data frame design](data-frames.md#fit-a-recipe-on-training-rows) shows how to combine these rules in C# and F#.
+The [implementation plan](data-frames-plan.md#stage-3-fit-and-reuse-a-model) covers validation and saved recipes.
 
-The proposed boundary is a reusable **recipe** that binds a fresh `DesignMatrixBuilder` to training
-rows. The builder can learn centers at registration time. Registering the full dataset before
-splitting leaks information. Carry the resulting schema into prediction and call `TransformInto`
-for new frames. Bind an explicit intercept exactly once and keep offsets separate.
+Use `Series<T>` and `IReadOnlyDataFrame` as column sources. Bind predictors, response and optional metadata by
+unique ordinal name and exact type, even if a frame allows duplicate names. Keep the input schema distinct from
+the encoded feature layout and coefficient order. The first adapter rejects the target, split keys and weights
+as predictors. Any future option to reuse a split key must explain when it is available at prediction time.
+
+A reusable **recipe** binds a fresh `DesignMatrixBuilder` to training rows. The builder can learn centers at
+registration time, so split first. Apply fitted preparation steps to each new frame before calling the schema's
+`TransformInto`. Give the intercept to one component only. For example, ridge fits its own intercept, so leave
+it out of the design matrix. Keep offsets separate.
 
 Preserve the scaling policy of the step that owns the transformation. For a Learning scaler,
 request unscaled continuous columns from Modeling. For a recipe that specifies Modeling's
