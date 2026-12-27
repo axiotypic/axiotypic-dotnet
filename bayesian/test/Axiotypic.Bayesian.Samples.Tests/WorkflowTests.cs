@@ -86,7 +86,7 @@ public sealed class WorkflowTests
     {
         var rows = table.SkipWhile(line => !line.StartsWith(pair + " | ", StringComparison.Ordinal)).Skip(1).ToArray();
         Assert.StartsWith("Batch | Process | Count |", rows[0], StringComparison.Ordinal);
-        var fixture = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "programs", "Workflow", "Batches.csv"));
+        var fixture = File.ReadAllLines(Path.Combine(SampleProgram.DirectoryFor("Workflow"), "Batches.csv"));
         double first = 0, second = 0, total = 0;
         for (var i = 1; i < fixture.Length; i++)
         {
