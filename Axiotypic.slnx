@@ -15,6 +15,9 @@
     <Project Path="bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj" />
     <Project Path="bayesian/benchmarks/Axiotypic.Bayesian.Benchmarks/Axiotypic.Bayesian.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/Causal/">
+    <Project Path="causal/test/Axiotypic.Causal.Tests/Axiotypic.Causal.Tests.csproj" />
+  </Folder>
   <Folder Name="/Collections/">
     <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
