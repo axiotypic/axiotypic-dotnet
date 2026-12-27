@@ -168,6 +168,19 @@ Axiotypic.Bayesian.LikelihoodKind.Density = 1 -> Axiotypic.Bayesian.LikelihoodKi
 Axiotypic.Bayesian.LikelihoodKind.Probability = 0 -> Axiotypic.Bayesian.LikelihoodKind
 Axiotypic.Bayesian.LogNormal
 Axiotypic.Bayesian.LogNormal.LogNormal(Axiotypic.Bayesian.DistributionInput logMean, Axiotypic.Bayesian.DistributionInput logStandardDeviation) -> void
+Axiotypic.Bayesian.LooPitValue
+Axiotypic.Bayesian.LooPitValue.Deconstruct(out int Unit, out double Value, out double ParetoK, out bool HasWarning) -> void
+Axiotypic.Bayesian.LooPitValue.Equals(Axiotypic.Bayesian.LooPitValue other) -> bool
+Axiotypic.Bayesian.LooPitValue.HasWarning.get -> bool
+Axiotypic.Bayesian.LooPitValue.HasWarning.init -> void
+Axiotypic.Bayesian.LooPitValue.LooPitValue() -> void
+Axiotypic.Bayesian.LooPitValue.LooPitValue(int Unit, double Value, double ParetoK, bool HasWarning) -> void
+Axiotypic.Bayesian.LooPitValue.ParetoK.get -> double
+Axiotypic.Bayesian.LooPitValue.ParetoK.init -> void
+Axiotypic.Bayesian.LooPitValue.Unit.get -> int
+Axiotypic.Bayesian.LooPitValue.Unit.init -> void
+Axiotypic.Bayesian.LooPitValue.Value.get -> double
+Axiotypic.Bayesian.LooPitValue.Value.init -> void
 Axiotypic.Bayesian.Model
 Axiotypic.Bayesian.Model.AddLogDensity(Axiotypic.Bayesian.Expr! factor) -> void
 Axiotypic.Bayesian.Model.ApproximateGaussianProcess(string! name, System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis! basis, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance) -> Axiotypic.Bayesian.ApproximateGaussianProcess!
@@ -203,6 +216,7 @@ Axiotypic.Bayesian.Model.Scope(string! segment) -> Axiotypic.Bayesian.ModelScope
 Axiotypic.Bayesian.Model.Simulate(Axiotypic.Bayesian.ParameterDraws! source, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Predictions!
 Axiotypic.Bayesian.ModelComparison
 Axiotypic.Bayesian.ModelComparison.ElpdDifference.get -> double
+Axiotypic.Bayesian.ModelComparison.HasExactRefits.get -> bool
 Axiotypic.Bayesian.ModelComparison.HasWarnings.get -> bool
 Axiotypic.Bayesian.ModelComparison.PointwiseDifferences.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Bayesian.ModelComparison.StandardError.get -> double
@@ -373,6 +387,7 @@ Axiotypic.Bayesian.PointwiseLogLikelihood.CopyTo(System.Numerics.Tensors.TensorS
 Axiotypic.Bayesian.PointwiseLogLikelihood.Distribution.get -> string!
 Axiotypic.Bayesian.PointwiseLogLikelihood.Kind.get -> Axiotypic.Bayesian.LikelihoodKind
 Axiotypic.Bayesian.PointwiseLogLikelihood.Loo(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.PredictiveScore!
+Axiotypic.Bayesian.PointwiseLogLikelihood.LooPit(System.Numerics.Tensors.ReadOnlyTensorSpan<double> predictions, System.ReadOnlySpan<double> uniforms = default(System.ReadOnlySpan<double>), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>!
 Axiotypic.Bayesian.PointwiseLogLikelihood.Name.get -> string!
 Axiotypic.Bayesian.PointwiseLogLikelihood.Source.get -> Axiotypic.Bayesian.Posterior!
 Axiotypic.Bayesian.PointwiseLogLikelihood.Units.get -> System.Collections.Generic.IReadOnlyList<int>!
@@ -386,6 +401,7 @@ Axiotypic.Bayesian.PointwiseScore.Elpd.init -> void
 Axiotypic.Bayesian.PointwiseScore.Equals(Axiotypic.Bayesian.PointwiseScore other) -> bool
 Axiotypic.Bayesian.PointwiseScore.HasWarning.get -> bool
 Axiotypic.Bayesian.PointwiseScore.HasWarning.init -> void
+Axiotypic.Bayesian.PointwiseScore.IsExactRefit.get -> bool
 Axiotypic.Bayesian.PointwiseScore.ParetoK.get -> double?
 Axiotypic.Bayesian.PointwiseScore.ParetoK.init -> void
 Axiotypic.Bayesian.PointwiseScore.PointwiseScore() -> void
@@ -417,10 +433,12 @@ Axiotypic.Bayesian.PredictiveScore
 Axiotypic.Bayesian.PredictiveScore.Criterion.get -> Axiotypic.Bayesian.PredictiveCriterion
 Axiotypic.Bayesian.PredictiveScore.EffectiveParameters.get -> double
 Axiotypic.Bayesian.PredictiveScore.Elpd.get -> double
+Axiotypic.Bayesian.PredictiveScore.ExactRefitCount.get -> int
 Axiotypic.Bayesian.PredictiveScore.InformationCriterion.get -> double
 Axiotypic.Bayesian.PredictiveScore.Pointwise.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.PointwiseScore>!
 Axiotypic.Bayesian.PredictiveScore.StandardError.get -> double
 Axiotypic.Bayesian.PredictiveScore.WarningCount.get -> int
+Axiotypic.Bayesian.PredictiveScore.WithExactRefits(System.Collections.Generic.IReadOnlyDictionary<int, double>! elpdByUnit) -> Axiotypic.Bayesian.PredictiveScore!
 Axiotypic.Bayesian.PriorDraws
 Axiotypic.Bayesian.RankDiagnostics
 Axiotypic.Bayesian.RankDiagnostics.BulkEffectiveSampleSize.get -> double
@@ -645,6 +663,7 @@ override Axiotypic.Bayesian.ElementSummary.GetHashCode() -> int
 override Axiotypic.Bayesian.ElementSummary.ToString() -> string!
 override Axiotypic.Bayesian.ImportedDrawDiagnostics.GetHashCode() -> int
 override Axiotypic.Bayesian.JointDraw.GetHashCode() -> int
+override Axiotypic.Bayesian.LooPitValue.GetHashCode() -> int
 override Axiotypic.Bayesian.ModelParameter.Equals(object? obj) -> bool
 override Axiotypic.Bayesian.ModelParameter.GetHashCode() -> int
 override Axiotypic.Bayesian.ModelParameter.ToString() -> string!
@@ -753,6 +772,8 @@ static Axiotypic.Bayesian.ImportedDrawDiagnostics.operator ==(Axiotypic.Bayesian
 static Axiotypic.Bayesian.ImportedPosterior.FromNetMC(System.IO.Stream! source, string! randomStreams, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Bayesian.ImportedPosterior!
 static Axiotypic.Bayesian.JointDraw.operator !=(Axiotypic.Bayesian.JointDraw left, Axiotypic.Bayesian.JointDraw right) -> bool
 static Axiotypic.Bayesian.JointDraw.operator ==(Axiotypic.Bayesian.JointDraw left, Axiotypic.Bayesian.JointDraw right) -> bool
+static Axiotypic.Bayesian.LooPitValue.operator !=(Axiotypic.Bayesian.LooPitValue left, Axiotypic.Bayesian.LooPitValue right) -> bool
+static Axiotypic.Bayesian.LooPitValue.operator ==(Axiotypic.Bayesian.LooPitValue left, Axiotypic.Bayesian.LooPitValue right) -> bool
 static Axiotypic.Bayesian.ModelComparison.Compare(Axiotypic.Bayesian.PredictiveScore! reference, Axiotypic.Bayesian.PredictiveScore! candidate) -> Axiotypic.Bayesian.ModelComparison!
 static Axiotypic.Bayesian.ModelParameter.operator !=(Axiotypic.Bayesian.ModelParameter? left, Axiotypic.Bayesian.ModelParameter? right) -> bool
 static Axiotypic.Bayesian.ModelParameter.operator ==(Axiotypic.Bayesian.ModelParameter? left, Axiotypic.Bayesian.ModelParameter? right) -> bool
@@ -767,6 +788,7 @@ static Axiotypic.Bayesian.NutsDrawDiagnostics.operator ==(Axiotypic.Bayesian.Nut
 static Axiotypic.Bayesian.NutsOptions.operator !=(Axiotypic.Bayesian.NutsOptions? left, Axiotypic.Bayesian.NutsOptions? right) -> bool
 static Axiotypic.Bayesian.NutsOptions.operator ==(Axiotypic.Bayesian.NutsOptions? left, Axiotypic.Bayesian.NutsOptions? right) -> bool
 static Axiotypic.Bayesian.ParameterDraws.Load<TDraws>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TDraws!
+static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, string! name, Axiotypic.Bayesian.LikelihoodKind kind, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), System.ReadOnlySpan<int> groups = default(System.ReadOnlySpan<int>)) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 static Axiotypic.Bayesian.PointwiseScore.operator !=(Axiotypic.Bayesian.PointwiseScore left, Axiotypic.Bayesian.PointwiseScore right) -> bool
 static Axiotypic.Bayesian.PointwiseScore.operator ==(Axiotypic.Bayesian.PointwiseScore left, Axiotypic.Bayesian.PointwiseScore right) -> bool
 static Axiotypic.Bayesian.RankDiagnostics.operator !=(Axiotypic.Bayesian.RankDiagnostics left, Axiotypic.Bayesian.RankDiagnostics right) -> bool
@@ -804,6 +826,8 @@ static Axiotypic.Bayesian.WeightCheck.operator ==(Axiotypic.Bayesian.WeightCheck
 ~override Axiotypic.Bayesian.ImportedDrawDiagnostics.ToString() -> string
 ~override Axiotypic.Bayesian.JointDraw.Equals(object obj) -> bool
 ~override Axiotypic.Bayesian.JointDraw.ToString() -> string
+~override Axiotypic.Bayesian.LooPitValue.Equals(object obj) -> bool
+~override Axiotypic.Bayesian.LooPitValue.ToString() -> string
 ~override Axiotypic.Bayesian.NutsDrawDiagnostics.Equals(object obj) -> bool
 ~override Axiotypic.Bayesian.NutsDrawDiagnostics.ToString() -> string
 ~override Axiotypic.Bayesian.PointwiseScore.Equals(object obj) -> bool
