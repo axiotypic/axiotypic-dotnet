@@ -7,7 +7,7 @@ using System.Runtime.ExceptionServices;
 
 namespace Axiotypic.Learning;
 
-/// <summary>Evaluates a regressor by fitting it afresh on each training partition.</summary>
+/// <summary>Evaluates a regressor or a classifier by fitting it afresh on each training partition.</summary>
 public static partial class Validation
 {
     /// <summary>Fits and tests a plan on each fold of a split, and scores it with root mean squared error.</summary>
@@ -138,7 +138,8 @@ public static partial class Validation
 
     // Runs the folds on data that are already checked. Every kind of features follows the same rules here.
     private static CrossValidationResult Run<TModel>(int rows, double[] targets, ValidationSplit split, RowMetric score,
-        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, CancellationToken cancellationToken)
+        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, CancellationToken cancellationToken,
+        Action<int[]>? checkAssignments = null)
     {
         if (split.RowCount is { } expected && expected != rows)
         {
@@ -153,6 +154,7 @@ public static partial class Validation
 
         var seed = run.Seed!.Value;
         var assignments = split.Assign(rows, seed);
+        checkAssignments?.Invoke(assignments);
         var heldOutCounts = FoldAssignment.CountHeldOut(assignments, split.Folds);
         var predictions = new double[rows];
         Array.Fill(predictions, double.NaN);

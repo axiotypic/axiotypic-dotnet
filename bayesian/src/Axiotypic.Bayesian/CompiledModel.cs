@@ -177,11 +177,13 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         {
             var node = order[i];
             var isLogSum = node.Operation is Operation.LogSumExp or Operation.LogAddExp;
-            var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather;
+            var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather
+                or Operation.Concat;
             if (!refused.Contains(node)
-                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Binomial or Operation.BinomialOfLog
+                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Log1mExp
+                    or Operation.Binomial or Operation.BinomialOfLog
                     // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
-                    || node is { Operation: Operation.Poisson, Right: null }))
+                    || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null }))
             {
                 allowed.Add(node);
             }
@@ -507,6 +509,15 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     x.CopyTo(output);
                     y.CopyTo(output[x.Length..]);
                     return;
+                case Operation.CumulativeSum:
+                    var total = new CompensatedSum();
+                    for (var i = 0; i < x.Length; i++)
+                    {
+                        total.Add(x[i]);
+                        output[i] = total.Value;
+                    }
+
+                    return;
                 case Operation.Sum:
                     var sum = 0.0;
                     foreach (var value in x)
@@ -598,6 +609,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Divide:
                     VectorKernels.Divide(x, y, output);
                     return;
+                case Operation.Max:
+                case Operation.Min:
+                    VectorKernels.Extremum(x, y, output, node.Operation == Operation.Max);
+                    return;
                 case Operation.LogAddExp:
                     LogSumKernels.LogAddExp(x, y, output);
                     return;
@@ -606,6 +621,23 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.Exp:
                     ExponentialKernels.Exp(x, output);
+                    return;
+                case Operation.Sqrt:
+                    TensorPrimitives.Sqrt(x, output);
+                    return;
+                case Operation.Expm1:
+                    for (var i = 0; i < output.Length; i++)
+                    {
+                        output[i] = BinomialKernels.ExpMinusOne(x[i]);
+                    }
+
+                    return;
+                case Operation.Log1mExp:
+                    for (var i = 0; i < output.Length; i++)
+                    {
+                        output[i] = BinomialKernels.LogOneMinusExp(x[i]);
+                    }
+
                     return;
                 case Operation.Log:
                     TensorPrimitives.Log(x, output);
@@ -626,6 +658,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.Logistic:
                     VectorFunctions.Logistic(x, output);
+                    return;
+                case Operation.ScaledLogistic:
+                    var interval = new Interval(node.Data![0], node.Data[1]);
+                    for (var i = 0; i < output.Length; i++)
+                    {
+                        output[i] = interval.FromCoordinate(x[i]);
+                    }
+
                     return;
                 case Operation.LogLogistic:
                     VectorFunctions.LogLogistic(x, output);
@@ -655,6 +695,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.BinomialOfLogit:
                     BinomialKernels.LogitTerms(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), output);
+                    return;
+                case Operation.PoissonRange:
+                    PoissonRangeKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), x, y, output);
                     return;
                 case Operation.Poisson when node.Right is not null:
                     PoissonKernels.LogProbabilityOfLog(Rows(node, 0, first, output.Length),
@@ -720,6 +764,16 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.Sum:
                     VectorKernels.Add(dx, upstream, dx);
+                    return;
+                case Operation.CumulativeSum:
+                    // Input i appears once in each total from i to the end.
+                    var total = new CompensatedSum();
+                    for (var i = upstream.Length - 1; i >= 0; i--)
+                    {
+                        total.Add(upstream[i]);
+                        dx[i] += total.Value;
+                    }
+
                     return;
                 case Operation.LogSumExp:
                     LogSumKernels.AccumulateLogSumExpDerivative(dx, upstream[0], x);
@@ -806,6 +860,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.LogAddExp:
                     LogSumKernels.AccumulateLogAddExpDerivatives(upstream, x, y, dx, dy);
                     return;
+                case Operation.Max:
+                case Operation.Min:
+                    VectorKernels.AccumulateExtremumDerivatives(upstream, x, y, output, dx, dy);
+                    return;
                 case Operation.BetaLogit:
                     var split = node.Right!.Left!.Length;
                     BetaKernels.AccumulateDensityDerivatives(upstream, x, y[..split], y[split..], dx,
@@ -817,6 +875,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.BetaBinomial:
                     BetaKernels.AccumulateProbabilityDerivatives(upstream, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), x, y, dx, dy);
+                    return;
+                case Operation.PoissonRange:
+                    PoissonRangeKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 2, first, upstream.Length), x, output, node.Right is not null, node.Right is null ? dx : dy);
                     return;
                 case Operation.Poisson when node.Right is not null:
                     // The rate is the exponential of the right operand, so both depend on the same parameters.
@@ -836,6 +898,35 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.Exp:
                     VectorKernels.AccumulateProduct(dx, upstream, output);
+                    return;
+                case Operation.Sqrt:
+                    for (var i = 0; i < dx.Length; i++)
+                    {
+                        dx[i] += output[i] == 0 ? 0 : upstream[i] / (2 * output[i]);
+                    }
+
+                    return;
+                case Operation.Expm1:
+                    for (var i = 0; i < dx.Length; i++)
+                    {
+                        // Adding one back to the result would lose the negative tail.
+                        dx[i] += x[i] < BinomialKernels.SmallLogProbability
+                            ? LogSumKernels.ScaledExp(upstream[i], x[i]) : upstream[i] * Math.Exp(x[i]);
+                    }
+
+                    return;
+                case Operation.Log1mExp:
+                    for (var i = 0; i < dx.Length; i++)
+                    {
+                        // Divide the weight directly. The reciprocal alone can overflow near zero. Far below zero,
+                        // 1 - exp(x) rounds to one and the denominator exp(-x) - 1 can overflow.
+                        if (upstream[i] != 0)
+                        {
+                            dx[i] -= x[i] < BinomialKernels.SmallLogProbability
+                                ? LogSumKernels.ScaledExp(upstream[i], x[i]) : upstream[i] / BinomialKernels.ExpMinusOne(-x[i]);
+                        }
+                    }
+
                     return;
                 case Operation.Log:
                     for (var i = 0; i < dx.Length; i++)
@@ -883,6 +974,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Logistic:
                     // Preserve small derivatives even when the positive-tail probability rounds to one.
                     VectorFunctions.AccumulateLogisticDerivative(dx, upstream, x);
+                    return;
+                case Operation.ScaledLogistic:
+                    var interval = new Interval(node.Data![0], node.Data[1]);
+                    for (var i = 0; i < dx.Length; i++)
+                    {
+                        dx[i] += upstream[i] * interval.Derivative(x[i]);
+                    }
+
                     return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");

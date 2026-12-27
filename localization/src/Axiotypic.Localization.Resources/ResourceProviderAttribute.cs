@@ -4,18 +4,15 @@
 namespace Axiotypic.Localization.Resources;
 
 /// <summary>
-/// Marks a partial class as a localized resource provider to be completed by the
-/// <c>Axiotypic.Localization.Generators</c> source generator. The generator emits a
-/// <see cref="PackagedLocalizedResourceProvider"/> subclass with a strongly-typed accessor
-/// for every key declared in the designated resource type.
+/// Marks a partial class for the localization generator, which adds a method for each resource key.
 /// </summary>
 /// <param name="resource">
-/// The resource type (typically the empty designer class sitting alongside a
-/// <c>.restext</c> file) whose keys the provider exposes.
+/// The marker type beside the neutral <c>.restext</c> file with the same name.
 /// </param>
+/// <exception cref="ArgumentNullException"><paramref name="resource"/> is null.</exception>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class ResourceProviderAttribute(Type resource) : Attribute
 {
     /// <summary>The resource type whose keys this provider exposes.</summary>
-    public Type Resource { get; } = resource;
+    public Type Resource { get; } = resource ?? throw new ArgumentNullException(nameof(resource));
 }

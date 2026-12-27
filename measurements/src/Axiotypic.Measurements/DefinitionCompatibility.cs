@@ -6,24 +6,27 @@ namespace Axiotypic.Measurements;
 /// <summary>Compares variable representations without guessing equivalence between different identifiers.</summary>
 public static class DefinitionCompatibility
 {
+    private static readonly CompatibilityReport SameDefinition = new(true, []);
+    private static readonly CompatibilityReport SameRepresentation = new(false, []);
+
     /// <summary>Compares semantics, storage and domains. Translations and nominal display order may differ.</summary>
     /// <remarks>The path of a category that differs gives its position in <paramref name="left"/>.</remarks>
     public static CompatibilityReport Compare(IVariableDefinition left, IVariableDefinition right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
-        var differences = new List<ValidationIssue>();
+        List<ValidationIssue>? differences = null;
         bool sameId = left.Id == right.Id;
 
         if (left is not ICatalogEntry entry || right is not ICatalogEntry)
         {
-            differences.Add(new ValidationIssue("UnsupportedDomain", "domain", "Unrecognized definition implementation."));
-            return new CompatibilityReport(sameId, differences);
+            return new CompatibilityReport(sameId,
+                [new ValidationIssue("UnsupportedDomain", "domain", "Unrecognized definition implementation.")]);
         }
 
         if (ReferenceEquals(left, right))
         {
-            return new CompatibilityReport(true, differences);
+            return SameDefinition;
         }
 
         Check(left.ValueType == right.ValueType, "valueType");
@@ -38,7 +41,7 @@ public static class DefinitionCompatibility
         var b = right.DescribeDomain();
         if (a.Kind == DomainKind.Custom || b.Kind == DomainKind.Custom)
         {
-            differences.Add(new ValidationIssue("UnsupportedDomain", "domain",
+            (differences ??= []).Add(new ValidationIssue("UnsupportedDomain", "domain",
                 "Custom domains do not have a portable representation.", left.Id));
         }
         else if (a.Kind == b.Kind && left.ValueType == right.ValueType)
@@ -77,7 +80,8 @@ public static class DefinitionCompatibility
             }
         }
 
-        return new CompatibilityReport(sameId, differences);
+        if (differences is not null) return new CompatibilityReport(sameId, differences);
+        return sameId ? SameDefinition : SameRepresentation;
 
         void Check(bool matches, string path)
         {
@@ -85,6 +89,6 @@ public static class DefinitionCompatibility
         }
 
         void Differ(string path) =>
-            differences.Add(new ValidationIssue("DefinitionConflict", path, "Variable representations differ.", left.Id));
+            (differences ??= []).Add(new ValidationIssue("DefinitionConflict", path, "Variable representations differ.", left.Id));
     }
 }

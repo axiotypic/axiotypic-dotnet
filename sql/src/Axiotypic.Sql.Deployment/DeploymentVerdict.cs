@@ -19,7 +19,7 @@ public enum DeploymentOutcome
     [JsonStringEnumMemberName("refused")]
     Refused,
 
-    /// <summary>Every gate passed, and a publish was made and recorded.</summary>
+    /// <summary>Every gate passed. For a publish, the release was also applied and recorded.</summary>
     [JsonStringEnumMemberName("permitted")]
     Permitted,
 }
@@ -285,6 +285,8 @@ public sealed record CollationCheck(string Database, string Model, IReadOnlyList
 public sealed record DefaultCollationColumn(string Object, string Column, string DataType, string Kind, int Line);
 
 [JsonSourceGenerationOptions(
+    AllowDuplicateProperties = false,
+    RespectNullableAnnotations = true,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     WriteIndented = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.Never)]

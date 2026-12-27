@@ -121,6 +121,20 @@ public sealed class TranslatedResourceFormattingTests
     }
 
     [Fact]
+    public void MixedAliasesKeepTheOrderOfTheFirstOccurrence()
+    {
+        Assert.Equal("Ada 7 Ada 7", ResourceProvider.Default.MixedAliases("Ada", 7, CultureInfo.InvariantCulture));
+        Assert.Equal("7 pour Ada et Ada", ResourceProvider.Default.MixedAliases("Ada", 7, s_french));
+    }
+
+    [Fact]
+    public void EscapesInNeutralPlaceholdersMatchTheEmbeddedMessage()
+    {
+        Assert.Equal("Ada\n7 \\u007b", ResourceProvider.Default.EscapedTokens("Ada", 7, CultureInfo.InvariantCulture));
+        Assert.Equal("7 pour Ada", ResourceProvider.Default.EscapedTokens("Ada", 7, s_french));
+    }
+
+    [Fact]
     public void ParameterlessEscapedBracesAreUnescapedInNeutralAndSatelliteTemplates()
     {
         Assert.Equal("{alpha} and {beta}", ResourceProvider.Default.ParameterlessEscaped(CultureInfo.InvariantCulture));

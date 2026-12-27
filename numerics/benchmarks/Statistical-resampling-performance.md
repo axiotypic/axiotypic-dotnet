@@ -68,10 +68,9 @@ evaluation on the original data.
 
 ## Several workers
 
-These calls compare one Philox generator for every replicate with a
-[seed and a number of workers](../Statistical-resampling.md#use-several-processor-cores).
-Each call uses 1,999 replicates or randomized assignments, and gives the same result
-for any number of workers. The times are in microseconds.
+The times in microseconds cover 1,999 replicates or randomized assignments. The generator uses one continuous Philox
+stream. The [workers](../Statistical-resampling.md#use-several-processor-cores) use a separate stream per replicate.
+This changes the draws, but the number of workers has no effect on them.
 
 | Method | Observations | Generator | 1 worker | 4 workers | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: |

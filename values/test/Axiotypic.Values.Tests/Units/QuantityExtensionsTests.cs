@@ -8,13 +8,33 @@ namespace Axiotypic.Values.Tests.Units;
 public class QuantityExtensionsTests
 {
     [Fact]
+    public void Formatting_rejects_missing_units_before_calling_the_quantity()
+    {
+        var quantity = new TestQuantity(1.5, TestUnit.Meter);
+        Assert.Throws<ArgumentNullException>("units", () => quantity.ToString((TestUnit)null!));
+        Assert.Throws<ArgumentNullException>("units", () => quantity.ToString("F2", (TestUnit)null!));
+        Assert.Throws<ArgumentNullException>("units", () => quantity.ToStringInvariant(null!));
+    }
+
+    [Fact]
+    public void Custom_units_require_a_scale_for_comparison()
+    {
+        Assert.Throws<ArgumentNullException>("units", () => new CustomUnit(null!));
+    }
+
+    private sealed class CustomUnit(string scale) : UnitOfMeasure<string>(scale, "custom", "cu")
+    {
+        public override UnitOfMeasure<string> BaseUnitOfMeasure => this;
+    }
+
+    [Fact]
     public void ToString_WithUnits_DelegatesWithNullFormatAndCurrentCulture()
     {
         var quantity = new TestQuantity(1.5, TestUnit.Meter);
 
         var result = quantity.ToString(TestUnit.Meter);
 
-        Assert.Equal($"1.5 m (format=null,culture={CultureInfo.CurrentCulture.Name})", result);
+        Assert.Equal($"{1.5} m (format=null,culture={CultureInfo.CurrentCulture.Name})", result);
     }
 
     [Fact]
@@ -24,7 +44,7 @@ public class QuantityExtensionsTests
 
         var result = quantity.ToString("F2", TestUnit.Meter);
 
-        Assert.Equal($"1.5 m (format=F2,culture={CultureInfo.CurrentCulture.Name})", result);
+        Assert.Equal($"{1.5:F2} m (format=F2,culture={CultureInfo.CurrentCulture.Name})", result);
     }
 
     [Fact]
@@ -90,10 +110,11 @@ public class QuantityExtensionsTests
             return ToString(format, formatProvider, Units);
         }
 
-        public string ToString(string? format, IFormatProvider? formatProvider, TestUnit unitOfMass)
+        public string ToString(string? format, IFormatProvider? formatProvider, TestUnit units)
         {
             var cultureName = formatProvider is CultureInfo c ? c.Name : "";
-            return $"{Amount} {unitOfMass.Abbreviation} (format={format ?? "null"},culture={cultureName})";
+            var amount = Amount.ToString(format, formatProvider);
+            return $"{amount} {units.Abbreviation} (format={format ?? "null"},culture={cultureName})";
         }
     }
 }

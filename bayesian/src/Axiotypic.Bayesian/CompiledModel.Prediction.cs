@@ -49,25 +49,25 @@ public sealed partial class CompiledModel
         return new PriorDraws(seed, variables, Parameters);
     }
 
-    /// <summary>Returns named calculations and conditional response means in the original joint draw order.</summary>
+    /// <summary>Returns named calculations and expected responses, including expected successes, per joint draw.</summary>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
-    public Predictions PredictExpected(ParameterDraws source, CancellationToken cancellationToken = default)
+    public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
     /// <summary>Returns expected responses conditional on seeded draws of previously unseen group effects.</summary>
     /// <remarks>Use the same seed as Simulate to reuse the group draws without adding observation noise.</remarks>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
-    public Predictions PredictExpectedWithNewGroups(ParameterDraws source, ulong seed,
+    public Predictions PredictExpectedResponseWithNewGroups(ParameterDraws source, ulong seed,
         CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken, groupSeed: seed);
 
     /// <summary>Simulates each outcome conditional on a joint draw, preserving within-process covariance.</summary>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Generate(source, seed, cancellationToken);
@@ -93,14 +93,31 @@ public sealed partial class CompiledModel
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
         var outputCount = seed.HasValue ? 0 : Outputs.Count;
-        var variables = new VariableDraws[outputCount + _outcomes.Length];
-        if (variables.Length == 0)
+        if (outputCount == 0 && _outcomes.Length == 0)
         {
             throw new InvalidOperationException("Declare outcomes or observations before simulation, or outputs for prediction.");
         }
 
-        // Reject an incompatible fit before allocating a result for every row of every draw.
-        var inputs = update is null ? Bind(source, cancellationToken) : null;
+        // Check the original fit only for ordinary model predictions. An update has its own evidence.
+        VariableDraws[]? inputs = null;
+        if (update is null)
+        {
+            inputs = Bind(source, cancellationToken);
+            if (HasDifferentFittedDensity(source))
+            {
+                throw new ArgumentException("The original fit and this model have different densities. Use the original " +
+                    "compiled model or declare prediction rows with Outcome. To include new evidence, update or refit.",
+                    nameof(source));
+            }
+        }
+        else if (update.EvidenceId is { } evidence &&
+            !source.AppliedUpdates.Contains(evidence, ReferenceEqualityComparer.Instance))
+        {
+            throw new ArgumentException("Call Update on this batch after adding evidence. Use its result or draws " +
+                "derived from it. To predict without that evidence, declare an Outcome in a separate batch.", nameof(source));
+        }
+
+        var variables = new VariableDraws[outputCount + _outcomes.Length];
         if (!seed.HasValue)
         {
             AllocateOutputs(Outputs, variables, 0, source.Chains, source.Draws);
@@ -123,7 +140,8 @@ public sealed partial class CompiledModel
         groupSeed ??= seed;
         if (groupCount != 0 && groupSeed is null)
         {
-            throw new InvalidOperationException("Use PredictExpectedWithNewGroups or Simulate with a seed for unseen groups.");
+            throw new InvalidOperationException(
+                "Use PredictExpectedResponseWithNewGroups or Simulate with a seed for unseen groups.");
         }
 
         // Stream selection belongs to the declaration even if all its keys happen to be fitted.
@@ -201,10 +219,10 @@ public sealed partial class CompiledModel
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
                     if (noise is not null && _outcomes[i].Distribution is { } distribution)
                     {
-                        var transform = Model.TransformOf(distribution.Support);
+                        var support = distribution.Support;
                         foreach (ref var value in values)
                         {
-                            value = VariableDraws.FromCoordinate(value, transform);
+                            value = VariableDraws.FromCoordinate(value, support.Transform, support.Bounds);
                         }
                     }
 
@@ -257,6 +275,10 @@ public sealed partial class CompiledModel
         }
     }
 
+    // Prior draws have no fit. A file preserves sampler statistics but no in-memory density identity.
+    private bool HasDifferentFittedDensity(ParameterDraws source) =>
+        source.GetOriginalFit()?.DensityId is { } fittedDensity && fittedDensity != DensityId;
+
     private VariableDraws[] Bind(ParameterDraws source, CancellationToken token = default)
     {
         if (source.Import is not null)
@@ -291,13 +313,6 @@ public sealed partial class CompiledModel
             }
 
             CheckSavedOutputs(source, inputs, token);
-        }
-        else if (source is Posterior posterior && posterior.DensityId != DensityId)
-        {
-            // Adding evidence changes the density even when every parameter block is still the same.
-            throw new ArgumentException("The posterior and the model have different densities. Use the original " +
-                "compiled model or declare prediction rows with Outcome. To include new evidence, update or refit.",
-                nameof(source));
         }
 
         return inputs;
@@ -404,7 +419,7 @@ public sealed partial class CompiledModel
             law.Law!.Generate(position, workspace, values, rng, chain, draw);
         }
 
-        variable.Store(chain, draw, values, block.Transform);
+        variable.Store(chain, draw, values, block.Transform, block.Bounds);
     }
 
     // A forward-only plan. It never evaluates the likelihood or allocates gradient storage.
@@ -422,9 +437,16 @@ public sealed partial class CompiledModel
             _inputs = new double[spec.Inputs.Length];
             // A random value needs no mean, which can overflow on its own. The mean of a count must fit an integer.
             // Only compile the process hyperparameters, never its observed residuals.
-            Expr[] inputs = spec.Inputs.Length != 0
-                    ? draws && spec.Counts is null ? spec.Inputs : [.. spec.Inputs, spec.Mean]
-                : spec.ProcessTerms?.Right is { } parameters ? [spec.Mean, parameters] : [spec.Mean];
+            var inputs = spec.Inputs;
+            if (spec.ProcessTerms?.Right is { } parameters)
+            {
+                inputs = [spec.Mean!, parameters];
+            }
+            else if (spec.Mean is { } mean && (!draws || spec.Counts is not null))
+            {
+                inputs = [.. inputs, mean];
+            }
+
             _plan = CompileSteps(inputs, out var size, out _, out _offsets);
             Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? 0));
             foreach (var step in _plan)
@@ -470,7 +492,7 @@ public sealed partial class CompiledModel
 
             if (_spec.ProcessTerms?.Process is { } process)
             {
-                var mean = workspace.Slice(_offsets[0], _spec.Mean.Length);
+                var mean = workspace.Slice(_offsets[0], _spec.Mean!.Length);
                 if (mean.Length == 1)
                 {
                     values.Fill(mean[0]);
@@ -498,6 +520,22 @@ public sealed partial class CompiledModel
             if (_spec.Successes is { } successes)
             {
                 GenerateSuccesses(successes, _spec.Trials!, workspace, values, rng, chain, draw);
+                return;
+            }
+
+            if (_spec.Categories is not null)
+            {
+                var trials = _spec.Trials!;
+                for (var i = 0; i < trials.Length; i++)
+                {
+                    ReadInputs(_spec.Inputs, workspace, _offsets, _inputs, i);
+                    var row = values.Slice(i * _inputs.Length, _inputs.Length);
+                    if (!DirichletMultinomial.TryGenerate(_inputs, trials[i], row, rng))
+                    {
+                        throw Refused("shape", _spec.Name, chain, draw, i);
+                    }
+                }
+
                 return;
             }
 
@@ -558,6 +596,6 @@ public sealed partial class CompiledModel
 
         // The mean comes after the inputs of the distribution.
         private double Mean(ReadOnlySpan<double> workspace, int row) =>
-            workspace[_offsets[^1] + (_spec.Mean.Length == 1 ? 0 : row)];
+            workspace[_offsets[^1] + (_spec.Mean!.Length == 1 ? 0 : row)];
     }
 }

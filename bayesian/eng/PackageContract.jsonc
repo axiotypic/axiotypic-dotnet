@@ -1,7 +1,6 @@
 {
-  // Compare each package's API with this release. It did not publish either package, so there is nothing to compare yet.
-  // Advance it once a release that has them is on the feed.
-  "baseline": "v0.22.0",
+  // Compare each package's API with this release. Advance it after each release.
+  "baseline": "v0.23.0",
 
   "releaseOrder": ["Axiotypic.Bayesian", "Axiotypic.Bayesian.FSharp"],
 
@@ -24,6 +23,8 @@
     "core": ["Axiotypic.Core"],
     "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.GaussianProcesses", "Axiotypic.Modeling"]
   },
+
+  "fixtures": "test/Fixtures",
 
   // Every consumer must resolve exactly the common graph plus its own additions. Gaussian.Tests adds nothing, so it
   // shows that a C# program restores neither the companion nor FSharp.Core. The F# consumers reference only the

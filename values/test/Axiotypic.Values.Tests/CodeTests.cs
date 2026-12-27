@@ -26,23 +26,15 @@ public sealed class CodeTests
     }
 
     [Theory]
-    [InlineData("abc", "abc", true)]
-    [InlineData("abc", "xyz", false)]
-    [InlineData("abc", "ABC", false)]
-    [InlineData(".", ".", true)]
-    [InlineData("", "", true)]
-    public void GetHashCodeReturnsEqualValues(string c1, string c2, bool eq)
+    [InlineData("abc", "abc")]
+    [InlineData(".", " . ")]
+    [InlineData("", "\t")]
+    public void EqualCodesHaveEqualHashCodes(string c1, string c2)
     {
         var code1 = new Code(c1);
         var code2 = new Code(c2);
-        if (eq)
-        {
-            Assert.Equal(code1.GetHashCode(), code2.GetHashCode());
-        }
-        else
-        {
-            Assert.NotEqual(code1.GetHashCode(), code2.GetHashCode());
-        }
+        Assert.Equal(code1, code2);
+        Assert.Equal(code1.GetHashCode(), code2.GetHashCode());
     }
 
     [Theory]
@@ -85,6 +77,21 @@ public sealed class CodeTests
         var v1 = new Code("AAAAAB");
         var v2 = new Code("AAAAAB");
         Assert.True(v1.CompareTo(v2, StringComparison.Ordinal) == 0);
+    }
+
+    [Theory]
+    [InlineData(StringComparison.Ordinal)]
+    [InlineData(StringComparison.InvariantCulture)]
+    [InlineData(StringComparison.InvariantCultureIgnoreCase)]
+    public void CompareTo_and_Equals_compare_empty_text_the_same_way(StringComparison comparison)
+    {
+        // Linguistic comparisons can ignore the null character.
+        var other = new Code("\0");
+        var equal = StringComparer.FromComparison(comparison).Compare("", "\0") == 0;
+
+        Assert.Equal(equal, Code.Empty.Equals(other, comparison));
+        Assert.Equal(equal, Code.Empty.CompareTo(other, comparison) == 0);
+        Assert.Equal(equal, other.CompareTo(Code.Empty, comparison) == 0);
     }
 
     [Fact]

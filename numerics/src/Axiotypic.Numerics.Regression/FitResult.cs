@@ -21,6 +21,10 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
     {
         MissingData missing => string.Create(CultureInfo.InvariantCulture,
             $"The model was not fitted. Missing input values: {missing.Observations.Count}."),
+        RankDeficient { AliasedColumn: { } column } => $"The model was not fitted. Apart from rounding, the column " +
+            $"'{column.DisplayName}' is zero, constant or a combination of the columns before it. If it repeats them, remove it. " +
+            "If the values of this column or a column before it are close together for their size, such as time stamps, subtract " +
+            "the first value from each. Beside a start time, use a duration instead of an end time.",
         RankDeficient => "The model was not fitted. The columns are linearly dependent, or too close to it for the solver, " +
             "or there are more columns than rows.",
         Separated separated => string.Create(CultureInfo.InvariantCulture,
@@ -66,8 +70,24 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
 /// <param name="Observations">The missing inputs, by name and row.</param>
 public sealed record MissingData(IReadOnlyList<MissingObservation> Observations);
 
-/// <summary>The design has more columns than observations or failed the numerical rank check.</summary>
-public sealed record RankDeficient;
+/// <summary>The design has more columns than observations or failed a numerical rank check.</summary>
+public sealed record RankDeficient
+{
+    /// <summary>Gets the first column that is a combination of the columns before it, apart from rounding.</summary>
+    /// <remarks>
+    /// <para>
+    /// This is the first of <see cref="DesignRank.AliasedColumns"/> at the default tolerance. If it repeats the columns before
+    /// it, remove it. A real predictor can also be refused, if its values or those of an earlier column are too close together
+    /// for their size. An example is time stamps within a few milliseconds. Then subtract the first value from each. Beside a
+    /// start time, use a duration instead of an end time.
+    /// </para>
+    /// <para>
+    /// It is null for a design with more columns than observations, for one that only the solver refuses, for a count model,
+    /// for the varying columns of a mixed model and for <see cref="GeneralizedLinearModel.FitEstimable"/>.
+    /// </para>
+    /// </remarks>
+    public DesignColumn? AliasedColumn { get; init; }
+}
 
 /// <summary>A separating direction precludes a finite maximum, including a Poisson rate driven to zero.</summary>
 /// <remarks>An observation that opposes the direction by no more than the possible rounding error counts as none.</remarks>

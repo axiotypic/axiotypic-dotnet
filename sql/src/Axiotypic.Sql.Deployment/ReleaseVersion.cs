@@ -12,7 +12,7 @@ namespace Axiotypic.Sql.Deployment;
 /// </summary>
 internal sealed partial class ReleaseVersion : IComparable<ReleaseVersion>
 {
-    internal const string Pattern = @"\d{1,9}(?:\.\d{1,9}){1,3}(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?";
+    internal const string Pattern = @"(?<numbers>[0-9]{1,9}(?:\.[0-9]{1,9}){1,3})(?:-(?<label>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?";
 
     private readonly int[] _numbers;
     private readonly string[] _labels;
@@ -78,6 +78,6 @@ internal sealed partial class ReleaseVersion : IComparable<ReleaseVersion>
             : string.CompareOrdinal(leftDigits, rightDigits);
     }
 
-    [GeneratedRegex(@"\A(?<numbers>\d{1,9}(?:\.\d{1,9}){1,3})(?:-(?<label>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A" + Pattern + @"\z", RegexOptions.CultureInvariant)]
     private static partial Regex VersionPattern();
 }

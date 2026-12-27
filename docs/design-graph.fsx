@@ -187,7 +187,7 @@ model.Outcome(
     offset = Offset.Fixed(ReadOnlySpan<float>([| 0. |])),
     standardDeviation = Expr.FromDouble 1.
 )
-let conditional = model.PredictExpected(posterior)
+let conditional = model.PredictExpectedResponse(posterior)
 check "new row" (paired["beta", 0] + 2. * paired["beta", 1]) (conditional["future"].Draws()[0])
 let after = model.Simulate(posterior, seed = 17UL)
 if before.Chains <> 1 || after.Chains <> posterior.Chains || after["y"].Length <> 3 then
@@ -229,7 +229,7 @@ let directWeights =
         let error = 5. - (draw["beta", 0] + 2. * draw["beta", 1])
         -0.5 * error * error)
 Array.iter2 (check "importance weight") (updated.Weights()) (directWeights.Weights())
-let updatedPrediction = model.PredictExpected(updated)
+let updatedPrediction = model.PredictExpectedResponse(updated)
 check
     "updated prediction"
     (updated["beta"].Summary(0).Mean + 2. * updated["beta"].Summary(1).Mean)
@@ -254,7 +254,7 @@ if moved.Ancestors |> Seq.indexed |> Seq.exists (fun (i, ancestor) -> i / moved.
     failwith "Draws from another chain"
 if not moved.HasSeparateChains || isNull selected.RHatUnavailableReason then failwith "Separate chains"
 if moved.Draws <> posterior.Draws || moved.MoveCount <> 4 then failwith "Move counts"
-let expectedNext = later.PredictExpected(moved)
+let expectedNext = later.PredictExpectedResponse(moved)
 let simulatedNext = later.Simulate(moved, 83UL)
 let future = expectedNext["next"].Draws()
 for i in 0 .. future.Length - 1 do

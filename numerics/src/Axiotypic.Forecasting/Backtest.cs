@@ -39,7 +39,8 @@ public static class Backtest
     /// <exception cref="ArgumentException">The series holds an infinite value, is shorter than the season, the horizon and
     /// the number of starting points added together, has too few known values before the first starting point, or has no
     /// known value after it.</exception>
-    /// <exception cref="OverflowException">A value or a forecast is too large for a <see cref="double"/>.</exception>
+    /// <exception cref="OverflowException">A value or a forecast is too large for a <see cref="double"/>, or
+    /// <paramref name="horizon"/> times <paramref name="origins"/> exceeds <see cref="Array.MaxLength"/>.</exception>
     public static BacktestReport Run<T>(
         Forecaster method, IReadOnlySeries<T> series, int horizon, int origins, int season, double level = 0.9)
         where T : struct, INumberBase<T>
@@ -58,6 +59,13 @@ public static class Backtest
                 $"The series has {series.Length} periods, and this test needs {needed}: a season of {season}, "
                     + $"{horizon} to forecast and {origins} starting points.",
                 nameof(series));
+        }
+
+        // Each overall score holds one array of all the single-period predictions. Check its length before
+        // allocating the smaller arrays for the individual periods.
+        if ((long)horizon * origins > Array.MaxLength)
+        {
+            throw new OverflowException("The overall score needs more predictions than one array can hold.");
         }
 
         var values = History.Read(series, nameof(series));

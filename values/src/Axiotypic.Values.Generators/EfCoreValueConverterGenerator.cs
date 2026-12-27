@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Values.Generators.Extensions;
 using Axiotypic.Values.Generators.Model;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -152,18 +153,26 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
 
     private static bool AreIntegersOfSameSize(ITypeSymbol left, ITypeSymbol right)
     {
-        var size = GetIntegerSize(left.SpecialType);
-        return size > 0 && size == GetIntegerSize(right.SpecialType);
+        // A native integer's width depends on the target process, so only another native integer always matches.
+        if (left.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr)
+        {
+            return right.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr;
+        }
+
+        var size = GetIntegerSize(left);
+        return size > 0 && size == GetIntegerSize(right);
     }
 
-    private static int GetIntegerSize(SpecialType specialType)
+    private static int GetIntegerSize(ITypeSymbol type)
     {
-        return specialType switch
+        return type.SpecialType switch
         {
             SpecialType.System_SByte or SpecialType.System_Byte => 1,
             SpecialType.System_Int16 or SpecialType.System_UInt16 => 2,
             SpecialType.System_Int32 or SpecialType.System_UInt32 => 4,
             SpecialType.System_Int64 or SpecialType.System_UInt64 => 8,
+            SpecialType.None when type is INamedTypeSymbol { MetadataName: "Int128" or "UInt128" } integer
+                && integer.IsInSystemNamespace() => 16,
             _ => 0,
         };
     }
@@ -185,11 +194,11 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
         var check = spec.Unchecked ? "unchecked" : "checked";
         var (toStore, fromStore) = spec.Mapping switch
         {
-            StoreMapping.Underlying => ($"({spec.StoreTypeName})value", $"({spec.ValueTypeName})value"),
+            StoreMapping.Underlying => ("GetUnderlying(value)", $"FromUnderlying<{spec.ValueTypeName}>(value)"),
             StoreMapping.String => ("FormatInvariant(value)", $"ParseInvariant<{spec.ValueTypeName}>(value)"),
             StoreMapping.Direct => ($"{check}(({spec.StoreTypeName})value)", $"{check}(({spec.ValueTypeName})value)"),
-            _ => ($"{check}(({spec.StoreTypeName})({spec.UnderlyingTypeName})value)",
-                $"{check}(({spec.ValueTypeName})({spec.UnderlyingTypeName})value)"),
+            _ => ($"{check}(({spec.StoreTypeName})GetUnderlying(value))",
+                $"FromUnderlying<{spec.ValueTypeName}>({check}(({spec.UnderlyingTypeName})value))"),
         };
 
         writer.WriteLine($"partial class {spec.ClassName} : {TypeNames.EfCoreValueConverter}<{spec.ValueTypeName}, {spec.StoreTypeName}>");
@@ -231,7 +240,20 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
                             }
                             """);
 
-        if (spec.Mapping == StoreMapping.String)
+        if (spec.Mapping is StoreMapping.Underlying or StoreMapping.ViaUnderlying)
+        {
+            // IValue permits explicit interface implementations and does not require public casts.
+            writer.WriteBlock($$"""
+                                private static {{spec.UnderlyingTypeName}} GetUnderlying<TSelf>(TSelf value)
+                                    where TSelf : struct, {{Namespaces.Values}}.IValue<TSelf, {{spec.UnderlyingTypeName}}>
+                                    => TSelf.ConvertTo(value);
+
+                                private static TSelf FromUnderlying<TSelf>({{spec.UnderlyingTypeName}} value)
+                                    where TSelf : struct, {{Namespaces.Values}}.IValue<TSelf, {{spec.UnderlyingTypeName}}>
+                                    => (TSelf)value;
+                                """);
+        }
+        else if (spec.Mapping == StoreMapping.String)
         {
             // Constrained calls reach members that a value type implements explicitly, without boxing.
             writer.WriteBlock($$"""

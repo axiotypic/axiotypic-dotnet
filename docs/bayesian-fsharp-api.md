@@ -70,7 +70,7 @@ let sensors =
     )
 
 let fit = sensors.Sample(NutsOptions(11UL))
-let means = sensors.PredictExpected(fit)
+let means = sensors.PredictExpectedResponse(fit)
 let simulatedReadings = sensors.Simulate(fit, 12UL)
 ```
 

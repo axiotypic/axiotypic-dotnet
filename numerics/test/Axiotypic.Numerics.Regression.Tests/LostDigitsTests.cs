@@ -133,7 +133,7 @@ public sealed class LostDigitsTests
     {
         // The slope is zero, so no term is large. But the columns are nearly the same, and the solver gives a standard error
         // of 0.4765 instead of 1/√3. The p-value then moves from 0.0564 to 0.0466.
-        var fit = Fit(Line(9e14, 3), [0, 1, 0]);
+        var fit = FitAnyway(Line(9e14, 3), [0, 1, 0]);
         Assert.InRange(fit.Movement, 0, RegressionFit.LargestMovement);
         var slope = Contrast.Linear(fit.Schema, [0, 1]).EqualTo([6.5]);
         IsRefused(() => fit.TTest(slope));
@@ -153,7 +153,7 @@ public sealed class LostDigitsTests
     {
         // The solver gives an F statistic of 14.6 or 20.0, which depends on the processor. The exact one is 21.17.
         double[] y = [5, 4, 1, -3];
-        var fit = Fit(Line(8e14, 4), y);
+        var fit = FitAnyway(Line(8e14, 4), y);
         IsRefused(() => fit.OverallTest);
         IsRefused(() => Reload(fit).OverallTest);
 
@@ -351,7 +351,7 @@ public sealed class LostDigitsTests
         double[] x = [.. Enumerable.Repeat(Value, Rows)];
         double[] other = [Value - Math.ScaleB(1, -41), .. x[1..]];
         double[] y = [1.49, .. Enumerable.Range(1, Rows - 1).Select(i => (double)(i / 2 % 2))];
-        var fit = Fit(new DesignMatrixBuilder().Continuous<double>("x", x).Continuous<double>("other", other).Build(), y);
+        var fit = FitAnyway(new DesignMatrixBuilder().Continuous<double>("x", x).Continuous<double>("other", other).Build(), y);
         var test = fit.GetCoefficientTest(1);
         Assert.Equal(1, test.StandardError / 1.110344516e12, 1e-6);
         Assert.Equal(0.05267037, test.PValue, 1e-3);
@@ -456,8 +456,8 @@ public sealed class LostDigitsTests
     [InlineData(1.75e9, 60, 1e15)]
     [InlineData(1.75e12, 60_000, 1e9)]
     [InlineData(1.75e12, 60_000, 1e15)]
-    [InlineData(1.75e12, 1, 1e4)]
-    [InlineData(1.75e12, 1, 1e6)]
+    [InlineData(1.75e12, 2, 1e4)]
+    [InlineData(1.75e12, 2, 1e6)]
     public void APermutationTestOfASteepSlopeKeepsItsTies(double origin, double step, double slope)
     {
         // Of the 120 orders, 14 have at least the original F. The rounding of the steeper slope first leaves a part of the means
@@ -597,8 +597,8 @@ public sealed class LostDigitsTests
             [[1750000002, 1750000005, 1750000005, 1750000005], [1750000000, 1750000002, 1750000003, 1750000003], [1, 0, 2, 1]],
             [32771, 49155, 32768, 32771], [0, 1, 2, 0], 1, 2
         },
-        // The columns nearly repeat each other, so rounding could decide nearly every F.
-        { [[1, 2, 3, 4], [1e14, 2e14 + 1, 3e14, 4e14]], [1, 2, 3, 2], [0, 0, 1, 2], 1, 2 },
+        // The columns repeat each other nearly as closely as FitGaussian allows.
+        { [[1, 2, 3, 4], [4e11, 8e11 + 1, 12e11, 16e11]], [1, 2, 3, 2], [0, 0, 1, 2], 1, 2 },
         // One order has an F of 0, but rounding along the columns of the smaller model makes it larger than the observed one.
         {
             [[1, 2, 0, 1], [1000000000, 2000000001, 1, 1000000001], [1, 2, 1, 1]],
@@ -1042,14 +1042,15 @@ public sealed class LostDigitsTests
     public void APairsBootstrapKeepsPredictorsThatNearlyRepeatEachOther()
     {
         // Replacing one predictor with its difference from the other changes no fitted value, and the slope over the difference is
-        // the same. The solver leaves a larger error without that.
-        var y = Steep(1);
-        foreach (var gap in new[] { 1e-6, 1e-11, 1e-12 })
+        // the same. The solver leaves a larger error without that. Only the refits of the last case need a correction for it.
+        (double Origin, double Gap, double Slope)[] cases = [(0, 1e-6, 1), (0, 1e-10, 1), (0, 3e-11, 1), (Origin, 0.006125, 3000)];
+        foreach (var (origin, gap, slope) in cases)
         {
-            var second = Enumerable.Range(0, Count).Select(i => i + gap * (i * 0.5698402909980532 % 1)).ToArray();
-            var difference = second.Select((value, i) => value - i).ToArray();
+            var y = Steep(slope);
+            var second = Enumerable.Range(0, Count).Select(i => origin + i + gap * (i * 0.5698402909980532 % 1)).ToArray();
+            var difference = second.Select((value, i) => value - (origin + i)).ToArray();
             var expected = Bootstrap(Fit(Groups(0, extra: difference), y), null)[4];
-            HasInterval(expected, Bootstrap(Fit(Groups(0, extra: second), y), null)[4], 0);
+            HasInterval(expected, Bootstrap(Fit(Groups(origin, extra: second), y), null)[4], 0);
         }
     }
 
@@ -1350,8 +1351,8 @@ public sealed class LostDigitsTests
     public void APairsBootstrapChecksTheRefits(BootstrapIntervalMethod method)
     {
         // The slope of all the rows is almost zero. Without the first row it is one, and the terms of the contrast are then
-        // 1e15 and -1e15. The lower limit of the rounded replicates is -1 instead of -0.94.
-        const double Far = 1e15;
+        // 4e12 and -4e12. If the origin is much further away, the columns of such a sample are dependent apart from rounding.
+        const double Far = 4e12;
         double[] y = [0, .. Enumerable.Range(0, 40).Select(i => i % 2 == 0 ? 1.06 : -0.94)];
         var expected = Interval(Far);
         Assert.True(expected.StandardError > 0.4);
@@ -1487,10 +1488,10 @@ public sealed class LostDigitsTests
         Assert.Equal(1, fit.GetCoefficientTest(1).Statistic / -14665.481404445361, 1e-3);
         Assert.Equal(1, fit.GetCoefficientTest(1).StandardError / 6818981404.061769, 1e-3);
 
-        // The rank check already rejects closer columns if there are more rows.
+        // FitGaussian refuses closer columns. FitEstimable can keep them, but not if there are more rows.
         var close = first.Select((x, i) => x + 1e-13 * (i * 0.5698402909980532 % 1)).ToArray();
         both = new DesignMatrixBuilder().Intercept().Continuous("first", first.AsSpan(0, 8)).Continuous("second", close.AsSpan(0, 8)).Build();
-        var refused = Fit(both, noise[..8]);
+        var refused = FitAnyway(both, noise[..8]);
         var error = Assert.Throws<InvalidOperationException>(() => refused.GetCoefficientTest(1));
         Assert.Contains("nearly repeat each other, keep only one", error.Message, StringComparison.Ordinal);
 
@@ -1673,6 +1674,14 @@ public sealed class LostDigitsTests
         fit.Save(stream);
         stream.Position = 0;
         return GeneralizedLinearModel.Load<GaussianFit>(stream);
+    }
+
+    // Fits columns that are too close together for FitGaussian. FitEstimable with a smaller tolerance fits them in this way.
+    private static GaussianFit FitAnyway(DesignMatrix design, double[] y)
+    {
+        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity);
+        Assert.IsType<RankDeficient>(GeneralizedLinearModel.FitGaussian(spec).Value);
+        return (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: true, checkColumns: false).GetFitOrThrow();
     }
 
     private static GaussianFit Fit(DesignMatrix design, double[] y, double[]? offset = null) =>

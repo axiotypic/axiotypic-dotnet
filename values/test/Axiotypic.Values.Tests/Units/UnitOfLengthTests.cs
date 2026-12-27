@@ -45,16 +45,19 @@ public class UnitOfLengthTests
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData(" ")]
     [InlineData("M")]
     [InlineData("KM")]
     [InlineData("mmm")]
     [InlineData("k m")]
-    public void TryParse_WithUnknownAbbreviation_ShouldReturnFalseAndNullUnit(string value)
+    public void Parse_rejects_null_or_unknown_abbreviations(string? value)
     {
         Assert.False(UnitOfLength.TryParse(value, out var unit));
         Assert.Null(unit);
+        _ = Assert.Throws<ArgumentOutOfRangeException>("abbreviation", () => UnitOfLength.Parse(value!));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("abbreviation", () => UnitOfLength.Parse(value.AsSpan()));
     }
 
     [Fact]
