@@ -1068,6 +1068,20 @@ let ``Exact and hidden counts can share a response in a fit and an update`` () =
     Assert.True(Double.IsFinite(batch.Update().["x"].Summary().Mean))
 
 [<Fact>]
+let ``A negative binomial likelihood sums the masses of the hidden counts`` () =
+    let model =
+        bayes {
+            let! x = parameter "x" prior
+            let counts = [| CountRange 0; CountRange(1, 2) |]
+            do! observeCountRanges "events" (NegativeBinomial(Functions.Exp x, 1.)) counts
+        }
+        |> build
+    let density, gradient = evaluate model [| 0. |]
+    // With unit mean and precision, P(0) = 1/2 and P(1 or 2) = 3/8.
+    Assert.Equal(log (3. / 16.) - 0.5 * log (2. * Math.PI), density, 1e-13)
+    Assert.Equal(-1. / 3., gradient[0], 1e-13)
+
+[<Fact>]
 let ``A prior can be an argument, a piped value or a choice between two kinds`` () =
     let site = Dimension("site", 2)
     let declare wide =
