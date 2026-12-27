@@ -53,9 +53,10 @@ public sealed class RegressionLoss
 
     /// <summary>Works out a threshold for <see cref="Huber"/> from the spread of some targets.</summary>
     /// <remarks>
-    /// <para>The usual rule is 1.345 × 1.4826 × the median distance of the targets from their median. The first factor comes
-    /// from <see href="https://doi.org/10.1214/aoms/1177703732">Huber (1964)</see>. For normal errors it needs about 5% more
-    /// rows than the squared loss for the same accuracy. The second makes the median distance estimate a standard deviation.</para>
+    /// <para>The usual rule is 1.345 × 1.4826 × the median distance of the targets from their median. With the first factor,
+    /// the loss of <see href="https://doi.org/10.1214/aoms/1177703732">Huber (1964)</see> needs about 5% more rows than the
+    /// squared loss to estimate the mean of normal values as accurately. The second factor makes the median distance estimate
+    /// a standard deviation.</para>
     /// <para>The median distance is 0 if more than half of the targets are equal. The result is then 1.345 × the mean distance from
     /// the median, and <see cref="HuberThreshold.UsesMeanDeviation"/> is true.</para>
     /// <para>Use only training targets. In cross-validation, a threshold from every target lets the held-out rows affect
