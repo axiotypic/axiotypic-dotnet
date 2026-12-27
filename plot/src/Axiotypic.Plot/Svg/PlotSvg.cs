@@ -9,7 +9,10 @@ using Axiotypic.Typography.Fonts;
 namespace Axiotypic.Plot.Svg;
 
 /// <summary>Writes accessible SVG with outlined labels. The caller keeps the stream open.</summary>
-/// <remarks>Preparation and layout finish before the first byte is written. A failure in either throws PlotException.</remarks>
+/// <remarks>
+/// Preparation and layout finish before the first byte is written. Characters that XML cannot represent in the title
+/// or generated summary become U+FFFD, as they do in the outlined labels' accessible text.
+/// </remarks>
 public static class PlotSvg
 {
     /// <summary>Writes a panel at 640 by 480 in DejaVu Sans at 12 logical units.</summary>
@@ -45,8 +48,8 @@ public static class PlotSvg
         var layout = prepared.Layout(size, style, culture);
         SvgWriter.Write(layout.Picture, stream, new()
         {
-            Title = string.IsNullOrWhiteSpace(prepared.Title) ? "Plot" : prepared.Title,
-            Description = prepared.Description ?? prepared.Summary,
+            Title = string.IsNullOrWhiteSpace(prepared.Title) ? "Plot" : SvgText.ToXml(prepared.Title),
+            Description = prepared.Description ?? SvgText.ToXml(prepared.Summary),
         });
     }
 }
