@@ -213,6 +213,23 @@ public sealed class LinearTests
         Check(Shap.Exact(model, reference, rows, groups, cancellationToken: Token), result);
     }
 
+    [Theory]
+    [InlineData(1.0, 1e20)]
+    [InlineData(2.0, double.MaxValue)]
+    public void OpposingColumnsKeepTheReferenceOffsetWithinAGroup(double slope, double value)
+    {
+        // The first change loses a unit when rounded. Its product with the slope can even overflow.
+        var x = Tensor.Create<double>([0, 0, 0, 1, 1, 1], [2, 3]);
+        var model = Regressors.Ridge(1).Fit(x, [0, 5 * slope], cancellationToken: Token);
+        var reference = Tensor.Create<double>([1, 0, 0], [1, 3]);
+        var rows = Tensor.Create<double>([value, 3, -value], [1, 3]);
+        int[][] groups = [[0, 2], [1]];
+        var exact = Shap.Exact(model, reference, rows, groups, cancellationToken: Token);
+        Assert.Equal(-slope, exact.Values[0, 0], 1e-12);
+        var result = Shap.Linear(model, reference, rows, groups, cancellationToken: Token);
+        Check(exact, result);
+    }
+
     [Fact]
     public void InfiniteLogOddsIdentifyTheOriginalQueryAcrossBatches()
     {

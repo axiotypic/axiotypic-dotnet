@@ -55,21 +55,24 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
                 token.ThrowIfCancellationRequested();
                 for (var input = 0; input < inputs; input++)
                 {
-                    var group = new CompensatedTotal();
-                    for (var i = offsets[input]; i < offsets[input + 1]; i++)
+                    var group = columns[offsets[input]..offsets[input + 1]];
+                    double value;
+                    if (group.Length == 1)
                     {
-                        var column = columns[i];
+                        var column = group[0];
                         var (center, remainder) = means[column];
                         var x = features[row, column];
                         var delta = (x - center) - remainder;
                         // Opposite finite extremes can overflow before multiplication by a small slope.
                         var slope = slopes[column];
-                        var term = double.IsFinite(delta) ? slope * delta
+                        value = double.IsFinite(delta) ? slope * delta
                             : 2 * (slope * ((0.5 * x - 0.5 * center) - 0.5 * remainder));
-                        group.Add(term);
+                    }
+                    else
+                    {
+                        value = GroupEffect(features, row, group, slopes, means);
                     }
 
-                    var value = group.DivideBy(1);
                     if (!double.IsFinite(value))
                     {
                         throw new OverflowException(
@@ -84,6 +87,45 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
         }
 
         return baseline;
+    }
+
+    private static double GroupEffect(in ReadOnlyTensorSpan<double> features, int row, ReadOnlySpan<int> columns,
+        ReadOnlySpan<double> slopes, ReadOnlySpan<(double Center, double Remainder)> means)
+    {
+        // Individual products can overflow even when the group's effect is small. Leave room for the
+        // product of two significands below 2 and undo the common power of two only after cancellation.
+        var shift = 0;
+        foreach (var column in columns)
+        {
+            var largest = Math.Max(Math.Abs(features[row, column]), Math.Abs(means[column].Center));
+            if (largest != 0 && slopes[column] != 0)
+            {
+                shift = Math.Max(shift, Math.ILogB(largest) + Math.ILogB(slopes[column]) - 1021);
+            }
+        }
+
+        var sum = new CompensatedTotal();
+        // The product errors can themselves be large enough to hide the offset until they cancel.
+        var errors = new CompensatedTotal();
+        foreach (var column in columns)
+        {
+            var slope = shift == 0 ? slopes[column] : Math.ScaleB(slopes[column], -shift);
+            var (center, remainder) = means[column];
+            // Subtracting first could lose the entire reference offset when another column cancels x.
+            AddProduct(ref sum, ref errors, slope, features[row, column]);
+            AddProduct(ref sum, ref errors, slope, -center);
+            AddProduct(ref sum, ref errors, slope, -remainder);
+        }
+
+        sum.Add(errors.DivideBy(1));
+        return Math.ScaleB(sum.DivideBy(1), shift);
+    }
+
+    private static void AddProduct(ref CompensatedTotal sum, ref CompensatedTotal errors, double slope, double value)
+    {
+        var product = slope * value;
+        sum.Add(product);
+        errors.Add(Math.FusedMultiplyAdd(slope, value, -product));
     }
 
     // Use the fitted transform once per batch, for both prediction and attribution. The public means and
