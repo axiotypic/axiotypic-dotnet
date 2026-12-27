@@ -113,7 +113,7 @@ public sealed class PublishedPosteriorTests
             "eight_schools-eight_schools_noncentered" => EightSchools(data, tauScale: 5),
             "sblrc-blr" => LinearRegression(data),
             "kidiq-kidscore_momiq" => KidScore(data),
-            "radon_mn-radon_pooled" => Radon(data),
+            PublishedRadon.Name => PublishedRadon.Build(data),
             "wells_data-wells_dist100_model" => Logistic(data, "switched", "dist", 100),
             "nes_logit_data-nes_logit_model" => Logistic(data, "vote", "income", 1),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No model for this posterior."),
@@ -199,17 +199,6 @@ public sealed class PublishedPosteriorTests
                 Assert.Equal(left[j], right[j], 2e-14 * Math.Max(1, Math.Abs(left[j])));
             }
         }
-    }
-
-    private static Model Radon(JsonElement data)
-    {
-        var model = new Model();
-        var alpha = model.Parameter("alpha", new Normal(0, 10));
-        var beta = model.Parameter("beta", new Normal(0, 10));
-        var sigma = model.Parameter("sigma_y", new HalfNormal(1));
-        var mean = alpha + (beta * Expr.Constant(Doubles(data.GetProperty("floor_measure"))));
-        model.Observe("log_radon", new Normal(mean, sigma), Doubles(data.GetProperty("log_radon")));
-        return model;
     }
 
     // Logistic regression on one predictor, with flat priors.
