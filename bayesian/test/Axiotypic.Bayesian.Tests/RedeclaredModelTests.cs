@@ -128,7 +128,9 @@ public class RedeclaredModelTests
         {
             for (var seed = 1UL; seed <= 200; seed++)
             {
-                var fit = declare(inputs).Sample(new NutsOptions(seed) { Chains = 1, Warmup = 20, Draws = 5 }, cancellationToken: Token);
+                // The seed search was calibrated at this target to find an isolated long length scale.
+                var options = new NutsOptions(seed) { Chains = 1, Warmup = 20, Draws = 5, TargetAcceptance = 0.8 };
+                var fit = declare(inputs).Sample(options, cancellationToken: Token);
                 var length = fit["length"].Draws();
                 if (length[2] > 1 && length.Where((_, draw) => draw != 2).All(value => value < 0.3))
                 {

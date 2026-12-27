@@ -10,6 +10,7 @@ namespace Axiotypic.Bayesian.Sampling;
 /// The initial search and log-step updates follow Hoffman and Gelman (2014), Algorithms 4 and 6,
 /// https://jmlr.org/papers/v15/hoffman14a.html. Each multinomial trajectory contributes its mean
 /// acceptance over all attempted leapfrog steps, including attempts in discarded subtrees.
+/// Both methods target a mean acceptance of 0.9 by default, like <see cref="NutsOptions.TargetAcceptance"/>.
 /// </remarks>
 public static class NutsWarmup
 {
@@ -19,7 +20,7 @@ public static class NutsWarmup
     /// The caller's initial state is preserved. Cancellation is checked before each leapfrog step.
     /// </remarks>
     public static NutsWarmupResult Run(LeapfrogState start, IRandomSource rng, int iterations,
-        double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10,
+        double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)
         => RunCore(start, rng, iterations, targetAcceptance, initialStepSize, maxDepth, maxEnergyIncrease,
             adaptMass: false, cancellationToken);
@@ -30,7 +31,7 @@ public static class NutsWarmup
     /// step-size search and restarts dual averaging. Only the initial search can be skipped.
     /// </remarks>
     public static NutsWarmupResult RunAdaptive(LeapfrogState start, IRandomSource rng, int iterations,
-        double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10,
+        double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)
         => RunCore(start, rng, iterations, targetAcceptance, initialStepSize, maxDepth, maxEnergyIncrease,
             adaptMass: true, cancellationToken);

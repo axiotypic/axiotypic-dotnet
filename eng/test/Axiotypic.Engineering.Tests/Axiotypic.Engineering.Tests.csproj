@@ -9,6 +9,9 @@
   <ItemGroup>
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/TutoringExample.cs" LinkBase="Scripts" />
+    <Compile Include="../../../notes/performance/nuts-target-acceptance/Experiment.cs" LinkBase="Scripts" />
+    <Compile Include="../../../notes/performance/nuts-target-acceptance/Models.cs" LinkBase="Scripts" />
+    <Compile Include="../../../notes/performance/nuts-target-acceptance/Results.cs" LinkBase="Scripts" />
     <Compile Include="../../SolutionFormatter.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/ApiReference.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/Bibliography.cs" LinkBase="Scripts" />

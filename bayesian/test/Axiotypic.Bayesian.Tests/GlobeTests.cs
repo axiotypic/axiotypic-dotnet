@@ -18,7 +18,7 @@ public sealed class GlobeTests
 
         var prior = model.SamplePrior(20_000, 1, token);
         var before = model.Simulate(prior, 2, token)["water"].Draws();
-        var options = new NutsOptions(3) { Chains = 4, Draws = 2000, TargetAcceptance = 0.9 };
+        var options = new NutsOptions(3) { Chains = 4, Draws = 2000 };
         var fit = model.Sample(options, cancellationToken: token);
         var summary = fit["p"].Summary();
         var expected = model.PredictExpectedResponse(fit, token)["water"].Draws();

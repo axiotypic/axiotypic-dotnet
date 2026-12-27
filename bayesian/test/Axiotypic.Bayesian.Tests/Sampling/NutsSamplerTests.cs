@@ -12,13 +12,15 @@ namespace Axiotypic.Bayesian.Sampling;
 [Collection(nameof(NutsSamplerTests))]
 public sealed class NutsSamplerTests
 {
-    [Fact]
-    public void WindowsDiscardBuffersResetMomentsAndRegularizeEachCoordinate()
+    [Theory]
+    [InlineData(500)]
+    [InlineData(1000)]
+    public void WindowsDiscardBuffersResetMomentsAndRegularizeEachCoordinate(int iterations)
     {
-        var mass = new MassAdaptation(2, 1000);
-        int[] ends = [100, 150, 250, 450, 950];
+        var mass = new MassAdaptation(2, iterations);
+        int[] ends = iterations == 500 ? [100, 150, 250, 450] : [100, 150, 250, 450, 950];
         var previous = 75;
-        for (var i = 1; i <= 1000; i++)
+        for (var i = 1; i <= iterations; i++)
         {
             var before = mass.Updates;
             var result = mass.Observe(i, [i + 10000 * before, 1]);
@@ -38,6 +40,20 @@ public sealed class NutsSamplerTests
         }
 
         Assert.Equal(ends.Length, mass.Updates);
+        Assert.Equal(50, iterations - previous);
+    }
+
+    [Fact]
+    public void AdaptiveWarmupAndSamplerDefaultToPointNine()
+    {
+        var options = new NutsOptions(39);
+        Assert.Equal(0.9, options.TargetAcceptance);
+        var start = new LeapfrogIntegrator(Target()).CreateState([0.1, -1], [0, 0]);
+        var token = TestContext.Current.CancellationToken;
+        var adaptive = NutsWarmup.RunAdaptive(start, new Philox(39), options.Warmup, cancellationToken: token);
+        var expected = NutsWarmup.RunAdaptive(start, new Philox(39), options.Warmup, 0.9, cancellationToken: token);
+        Assert.Equal(expected.Trajectory.StepSize, adaptive.Trajectory.StepSize);
+        Assert.Equal(expected.State.Position.ToArray(), adaptive.State.Position.ToArray());
     }
 
     [Theory]

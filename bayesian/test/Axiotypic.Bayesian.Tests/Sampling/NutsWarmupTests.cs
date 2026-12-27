@@ -82,7 +82,7 @@ public sealed class NutsWarmupTests
         var integrator = new LeapfrogIntegrator(target, [0.25]);
         var start = integrator.CreateState([1], [0]);
         var rng = new Philox(17);
-        var result = NutsWarmup.Run(start, rng, 2, targetAcceptance: 0.9, initialStepSize: 0.1,
+        var result = NutsWarmup.Run(start, rng, 2, initialStepSize: 0.1,
             maxDepth: 1, maxEnergyIncrease: 12,
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(3, target.Calls);
@@ -224,7 +224,7 @@ public sealed class NutsWarmupTests
             var rng = InferenceStreams.Create(412, InferenceOperation.Fit, 0, chain);
             var warm = NutsWarmup.Run(start, rng, 500,
                 cancellationToken: TestContext.Current.CancellationToken);
-            Assert.InRange(warm.MeanAcceptance, 0.75, 0.85);
+            Assert.InRange(warm.MeanAcceptance, 0.85, 0.95);
             var state = warm.State;
             var block = new double[expected.Length];
             for (var i = 0; i < Draws; i++)
