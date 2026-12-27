@@ -61,6 +61,7 @@ words:
   - Alefeld
   - allclose
   - analyzer
+  - André
   - anova
   - anticorrelation
   - arctan
@@ -98,6 +99,7 @@ words:
   - brentq
   - brms
   - broyden
+  - Businger
   - bvls
   - byref
   - cdist
@@ -144,6 +146,7 @@ words:
   - dpocon
   - dpotrf
   - drit
+  - drmac
   - dxsm
   - ebfmi
   - ecdf
@@ -205,11 +208,13 @@ words:
   - gmean
   - golay
   - goldfarb
+  - Golub
   - Gosset
   - gpos
   - gsub
   - gtol
   - haemacytometer
+  - Hager
   - halekoh
   - halfnorm
   - Hamiltonians

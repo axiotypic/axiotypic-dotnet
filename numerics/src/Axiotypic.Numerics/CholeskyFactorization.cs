@@ -12,6 +12,7 @@ namespace Axiotypic.Numerics;
 /// Real Cholesky factorization A = L Lᵀ of a symmetric positive definite matrix.
 /// The factorization owns its storage.
 /// </summary>
+/// <remarks>See <see href="https://doi.org/10.1002/wics.18">Higham (2009)</see>.</remarks>
 public sealed partial class CholeskyFactorization
 {
     // L with its mirror image above the diagonal, so that both triangular solves read along rows.
@@ -246,10 +247,16 @@ public sealed partial class CholeskyFactorization
 
     /// <summary>Factors a symmetric positive definite matrix with scaled diagonal pivoting.</summary>
     /// <remarks>
+    /// <para>
     /// At each step choose the largest remaining Schur complement diagonal divided by its original
     /// diagonal, taking the first remaining entry on ties. The factor represents A[p, p] where
     /// p is the returned zero-based permutation. All solves take and return vectors in this order.
     /// The caller owns the permutation. Changing it does not change the factor.
+    /// </para>
+    /// <para>
+    /// See <see href="https://www.netlib.org/lapack/lawnspdf/lawn161.pdf">Lucas (2004)</see> for the method with the
+    /// largest remaining diagonal entry as the pivot.
+    /// </para>
     /// </remarks>
     /// <param name="matrix">
     /// A nonempty, real, finite square matrix whose triangles agree exactly after conversion.
