@@ -46,6 +46,21 @@ public class ValueDictionaryTests
     }
 
     [Fact]
+    public void CreateSnapshot_CopiesEntriesAndSharesValues()
+    {
+        var value = new List<int> { 1 };
+        var dictionary = new ValueDictionary<string, List<int>> { ["a"] = value };
+        var snapshot = dictionary.CreateSnapshot();
+        var edited = new ValueDictionary<string, List<int>>(snapshot) { ["b"] = [] };
+        dictionary.Clear();
+        value.Add(2);
+
+        Assert.Same(value, Assert.Single(snapshot).Value);
+        Assert.Equal([1, 2], snapshot["a"]);
+        Assert.Equal(2, edited.CreateSnapshot().Count);
+    }
+
+    [Fact]
     public void AsReadOnly_ReturnsAnIndependentSnapshot()
     {
         var dictionary = new ValueDictionary<string, int> { ["a"] = 1 };

@@ -34,4 +34,7 @@ public enum TextDiagnosticCode
 
     /// <summary>The font or the text needs more than the library allows.</summary>
     LimitExceeded,
+
+    /// <summary>The supplied fonts lack a requested variation. The line uses the base character.</summary>
+    UnsupportedPresentation,
 }

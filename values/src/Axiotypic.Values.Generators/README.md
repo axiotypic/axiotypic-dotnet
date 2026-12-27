@@ -29,7 +29,7 @@ on the marker attribute and the interfaces present:
 - An explicit conversion from `T`, and a conversion to `T` that is implicit by default or explicit when `ImplicitDowncast=false`.
 - `AsAsciiString()` and an implicit conversion to `AsciiString` when `AsciiStringConversion=true`.
 - `[JsonConverter]` naming one of the shared converters in `Axiotypic.Values.Text.Json.Serialization` when `Json` is set.
-- A guard that refuses to read an invalid `default` instance when `RejectDefault=true`.
+- A guard and a `TryGetValue(out T value)` method when `RejectDefault=true`.
 
 A second generator, `EfCoreValueConverterGenerator`, writes EF Core value converters. See
 [EF Core value converters](#ef-core-value-converters).
@@ -98,6 +98,24 @@ For `*`, `/` and `%`, a public operator taking and returning the underlying type
 generic-math implementation. Other arithmetic operators use generic math. Negating a value that wraps an unsigned type
 (`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws `NotImplementedException`.
 
+For addition alone, use `IAdditionOperators` from `System.Numerics`. For unary minus, require
+`INegatableValue<TSelf>` from `Axiotypic.Values`. Declare it alongside `IAddableValue` or `IDivisibleValue` on a wrapper
+whose domain supports negation. The generated operator satisfies both interfaces. A signed field alone cannot tell
+the generator whether the domain allows negative values. For example, a temperature change can be negative, but
+a percentage restricted to 0 through 100 cannot.
+
+```csharp
+static T Add<T>(T left, T right) where T : IAdditionOperators<T, T, T> => left + right;
+
+static T Negate<T>(T value) where T : struct, INegatableValue<T> => -value;
+```
+
+```fsharp
+let inline add<'T when 'T :> IAdditionOperators<'T, 'T, 'T>> (left: 'T) (right: 'T) = left + right
+
+let inline negate<'T when 'T :> INegatableValue<'T>> (value: 'T) = -value
+```
+
 ### Default guard
 
 A value type is a struct, so `default(TSelf)` skips the constructor and its validation. Some value types accept their
@@ -105,19 +123,55 @@ default, such as a count that can be zero. Others reject it but can still format
 the default `Tag`, and is written to JSON as `""`, which cannot be read back. A type whose `IsValidValue` rejects the
 default, such as an index that starts at one, can set `RejectDefault = true`.
 
-The generator then reads the backing field through a private `__GetInitializedValue()` method, which throws
-`InvalidOperationException`. When `T` is a value type, it throws if the field holds `default(T)` and `IsValidValue`
-rejects that value. When `T` is a reference type, it throws whenever the field is `null`, without calling
-`IsValidValue`. These members use it:
+Use `TryGetValue` when the wrapper may be uninitialized. It returns `false` and sets the output to `default(T)` if
+the field holds a default value that `IsValidValue` rejects. For a reference type, a null field always fails without
+calling `IsValidValue`. A valid default, such as zero, succeeds. Both settings of `ImplicitDowncast` give the same
+result. These examples read a guarded three-letter code.
 
-- the conversions to `T` and to `AsciiString`, and `AsAsciiString()`;
-- `ToString`, `TryFormat` and the UTF-8 formatting members;
-- the arithmetic operators.
+```csharp
+if (code.TryGetValue(out var raw))
+{
+    Console.WriteLine(raw);
+}
+```
 
-`Equals`, `GetHashCode`, `CompareTo` and the equality and comparison operators still read the field, so
-`value == default` tests for an uninitialized instance. The guard adds no field, so the struct's size and layout do not
-change. Calling a member you write yourself bypasses the guard. Generated formatting overloads check the guard
-before calling a custom formatter.
+```fsharp
+match code.TryGetValue() with
+| true, raw -> printfn "%O" raw
+| false, _ -> ()
+```
+
+Conversions to `T` and `AsciiString`, `AsAsciiString()`, formatting (including UTF-8) and arithmetic still throw
+`InvalidOperationException` for an uninitialized instance. They use a private check even if you supply your own
+`TryGetValue`.
+
+The shared JSON converters use these checked members when writing a value or a property name. `Equals`, `GetHashCode`,
+`CompareTo` and the equality and comparison operators still read the field directly. The guard adds no field, so the
+struct's size and layout do not change. Calling a member you write yourself bypasses the guard. Generated formatting
+overloads check the guard before calling a custom formatter. A matching `TryGetValue(out T)` that you declare in a
+partial struct takes precedence over the generated method.
+
+### Compatibility of generated operators
+
+Keep the implicit conversion on existing wrappers. In `Axiotypic.Globalization`, `CountryCode`, `CountryCode3`,
+`CurrencyCode` and `LanguageCode2` all expose it and reject their default. For a new wrapper, set
+`ImplicitDowncast = false` if every throwing conversion should be visible at the call site. Both forms still validate.
+
+Changing an existing wrapper to require a cast replaces `op_Implicit` with `op_Explicit`. In C#, replace
+`AsciiChar3 raw = code` with `code.TryGetValue(out var raw)` and check the result, or use `(AsciiChar3)code` for a
+known valid code. In F#, replace `CurrencyCode.op_Implicit code` with the match above, or use
+`CurrencyCode.op_Explicit code` only after the wrapper changes. Such a change needs a separate release decision.
+Regenerate the wrapper and rebuild its callers together.
+
+The packages publish the arithmetic interfaces and generic collection methods. Generated arithmetic operators belong
+to the consuming assemblies. Keep `IAddableValue` and `IDivisibleValue` unchanged so existing implementations and
+callers constrained to them can still use unary minus. Removing that constraint would break generic `-value` calls
+and could leave explicit implementations of `IUnaryNegationOperators` without their interface. To migrate, opt in to
+`INegatableValue` on suitable types and use the separate constraints above.
+
+Unsigned negation still throws `NotImplementedException`. A change to `NotSupportedException` would describe the
+permanent limitation more precisely, but would break existing handlers and exception assertions. Reserve that change
+for a separate release decision. Keep unsigned values out of generic negation.
 
 ### JSON converters
 
@@ -175,6 +229,7 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 | `AXVG0005` | Warning  | `Json` is set and the same project declares a `[JsonSerializable]` context, which cannot see the generated attribute. |
 | `AXVG0006` | Error    | The generator cannot complete the EF Core converter, for example because the class or a containing type lacks `partial`, or the store type has no suitable conversion. |
 | `AXVG0007` | Error    | The struct is generic or a record, the outermost type is file-local, or the struct or a containing type lacks `partial`. |
+| `AXVG0008` | Error    | An unsigned wrapper with a generated unary minus declares `INegatableValue<TSelf>`. |
 
 ### Customization hooks
 

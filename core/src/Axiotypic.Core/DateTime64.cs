@@ -62,11 +62,20 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     /// <summary>Gets the UTC calendar date at midnight, with <see cref="DateTimeKind.Unspecified"/>.</summary>
     public DateTime Date => DateTimeOffset.FromUnixTimeMilliseconds(TotalMilliseconds).Date;
 
+    /// <summary>Gets the UTC calendar date at midnight, with <see cref="DateTimeKind.Unspecified"/>.</summary>
+    public DateTime UtcDate => Date;
+
     /// <summary>
     /// Gets the local <see cref="System.DateTime"/> representation of this value, with
     /// <see cref="DateTimeKind.Local"/>. Use <see cref="UtcDateTime"/> for the UTC time.
     /// </summary>
     public DateTime DateTime => DateTimeOffset.FromUnixTimeMilliseconds(TotalMilliseconds).LocalDateTime;
+
+    /// <summary>
+    /// Gets the date and time in the computer's local time zone, with <see cref="DateTimeKind.Local"/>.
+    /// Use <c>LocalDateTime.Date</c> for the local calendar date.
+    /// </summary>
+    public DateTime LocalDateTime => DateTime;
 
     /// <summary>Gets the UTC <see cref="System.DateTime"/> representation of this value.</summary>
     public DateTime UtcDateTime => DateTimeOffset.FromUnixTimeMilliseconds(TotalMilliseconds).UtcDateTime;

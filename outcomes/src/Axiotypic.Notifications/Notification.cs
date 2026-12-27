@@ -126,6 +126,11 @@ public sealed record Notification : INotification
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Trace"/> notification.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
+    /// <see cref="DiagnosticCode"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
     public static Notification Trace(string code, string message)
     {
         return new(code, NotificationLevel.Trace, message);
@@ -138,6 +143,11 @@ public sealed record Notification : INotification
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Debug"/> notification.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
+    /// <see cref="DiagnosticCode"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
     public static Notification Debug(string code, string message)
     {
         return new(code, NotificationLevel.Debug, message);
@@ -150,6 +160,11 @@ public sealed record Notification : INotification
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Information"/> notification.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
+    /// <see cref="DiagnosticCode"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
     public static Notification Information(string code, string message)
     {
         return new(code, NotificationLevel.Information, message);
@@ -162,6 +177,11 @@ public sealed record Notification : INotification
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Error"/> notification.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
+    /// <see cref="DiagnosticCode"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
     public static Notification Error(string code, string message)
     {
         return new(code, NotificationLevel.Error, message);
@@ -174,6 +194,11 @@ public sealed record Notification : INotification
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Critical"/> notification.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
+    /// <see cref="DiagnosticCode"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
     public static Notification Critical(string code, string message)
     {
         return new(code, NotificationLevel.Critical, message);
@@ -186,6 +211,11 @@ public sealed record Notification : INotification
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Warning"/> notification.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
+    /// <see cref="DiagnosticCode"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
     public static Notification Warning(string code, string message)
     {
         return new(code, NotificationLevel.Warning, message);

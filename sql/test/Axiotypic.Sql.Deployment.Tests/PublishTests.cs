@@ -219,6 +219,99 @@ public sealed class PublishTests(SqlProjects projects)
     }
 
     [SqlServerFact]
+    public async Task A_publish_canceled_during_its_checks_leaves_the_database_as_it_was()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+        (await deployment.ReportAsync(release)).AssertOutcome(DeploymentOutcome.Permitted);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var runner = new ProcessRunner();
+        var published = false;
+        deployment.Runner = new StandInRunner(async (command, token) =>
+        {
+            published |= command.Arguments.Contains("/Action:Publish");
+            if (!command.Arguments.Contains("/Version"))
+            {
+                await cancellation.CancelAsync();
+            }
+
+            return await runner.RunAsync(command, token);
+        });
+
+        var verdict = await deployment.PublishAsync(release, cancellationToken: cancellation.Token);
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Equal(PublishPhase.Checking, verdict.Publish!.Phase);
+        Assert.Equal("The publish was canceled.", verdict.Failure);
+        Assert.False(published);
+        Assert.Equal(DBNull.Value, await deployment.Database.ScalarAsync("select col_length('dbo.widget', 'added')"));
+    }
+
+    [SqlServerFact]
+    public async Task A_publish_canceled_while_sqlpackage_runs_keeps_what_it_had_changed()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+        (await deployment.ReportAsync(release)).AssertOutcome(DeploymentOutcome.Permitted);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var runner = new ProcessRunner();
+        deployment.Runner = new StandInRunner(async (command, token) =>
+        {
+            if (!command.Arguments.Contains("/Action:Publish"))
+            {
+                return await runner.RunAsync(command, token);
+            }
+
+            // It has made one change when it is stopped.
+            await deployment.Database.ExecuteAsync("create table dbo.partial (id int not null);");
+            await cancellation.CancelAsync();
+            throw new ProcessCanceledException(new ProcessTextResult(command.Program, -1, []), token);
+        });
+
+        var verdict = await deployment.PublishAsync(release, cancellationToken: cancellation.Token);
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.Equal(PublishPhase.Publishing, verdict.Publish!.Phase);
+        Assert.StartsWith("The publish was canceled. A publish is not one transaction, so the database may hold part of it.", verdict.Failure, StringComparison.Ordinal);
+        Assert.IsType<int>(await deployment.Database.ScalarAsync("select object_id('dbo.partial')"));
+        Assert.Empty((await deployment.StatusAsync()).Releases);
+    }
+
+    [SqlServerFact]
+    public async Task A_publish_canceled_once_sqlpackage_has_finished_is_confirmed_and_recorded()
+    {
+        await using var deployment = await InstalledAsync();
+        var release = await deployment.BundleAsync("Additive", "1.2.0");
+        (await deployment.ReportAsync(release)).AssertOutcome(DeploymentOutcome.Permitted);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var runner = new ProcessRunner();
+        var afterwards = new List<string>();
+        deployment.Runner = new StandInRunner(async (command, token) =>
+        {
+            if (cancellation.IsCancellationRequested)
+            {
+                afterwards.Add(command.Arguments.Single(argument => argument.StartsWith("/Action:", StringComparison.Ordinal)));
+            }
+
+            var result = await runner.RunAsync(command, token);
+            if (command.Arguments.Contains("/Action:Publish"))
+            {
+                await cancellation.CancelAsync();
+            }
+
+            return result;
+        });
+
+        var verdict = await deployment.PublishAsync(release, cancellationToken: cancellation.Token);
+
+        Assert.True(cancellation.IsCancellationRequested);
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.Equal(PublishPhase.Recorded, verdict.Publish!.Phase);
+        Assert.Equal(["/Action:DeployReport"], afterwards);
+        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+    }
+
+    [SqlServerFact]
     public async Task A_publish_that_lands_and_cannot_be_recorded_says_which_statement_to_run()
     {
         await using var deployment = await InstalledAsync("create trigger deploy.no_rows on deploy.applied_schema after insert as throw 50000, 'no rows today', 1;");

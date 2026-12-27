@@ -39,6 +39,28 @@ public sealed partial class TextStyle
     /// <summary>The font.</summary>
     public FontFace Face { get; }
 
+    /// <summary>Additional fonts to try in order for a whole cluster. Layout tries at most eight.</summary>
+    /// <exception cref="ArgumentException">A face is null.</exception>
+    public ImmutableArray<FontFace> FallbackFaces
+    {
+        get;
+        init
+        {
+            field = value.IsDefault ? [] : value;
+            if (field.Any(face => face is null))
+            {
+                throw new ArgumentException("Supply a font for each fallback.", nameof(value));
+            }
+        }
+    } = [];
+
+    internal TextStyle ForFace(FontFace face) => new(face, Size)
+    {
+        Features = Features,
+        Language = Language,
+        UnsupportedText = UnsupportedText,
+    };
+
     /// <summary>The em size, in the units of the page.</summary>
     public double Size { get; }
 

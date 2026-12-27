@@ -23,9 +23,9 @@ public class ReadOnlyValueCollectionTests
     }
 
     [Fact]
-    public void CreateRange_IsolatesChangesThroughSerializationInterfaces()
+    public void CreateRange_CopiesMutableItems()
     {
-        ICollection<int> source = new ReadOnlyValueCollection<int>([1]);
+        var source = new List<int> { 1 };
         var list = ReadOnlyListCollection.CreateRange(source);
         var copy = ReadOnlyValueCollection.CreateRange(source);
         source.Clear();
@@ -38,7 +38,7 @@ public class ReadOnlyValueCollectionTests
     public void CreateRange_CannotMutateSharedEmpty()
     {
         ICollection<Guid> copy = ReadOnlyValueCollection.CreateRange(ReadOnlyValueCollection<Guid>.Empty);
-        copy.Add(Guid.Empty);
+        _ = Assert.Throws<NotSupportedException>(() => copy.Add(Guid.Empty));
         Assert.Empty(ReadOnlyValueCollection<Guid>.Empty);
     }
 

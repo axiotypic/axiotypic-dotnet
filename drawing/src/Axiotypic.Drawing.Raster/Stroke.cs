@@ -8,7 +8,8 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
 {
     private readonly List<Vertex> _vertices = [];
     private readonly double _radius = pen.Width / 2;
-    private readonly double _sliver = pen.Width * 1e-9;
+    // A short segment can still be visible after a large or nonuniform scale.
+    private readonly double _sliver = Math.Min(pen.Width * 1e-9, Shape.Tolerance / Stretch(transform));
     private readonly double _cycle = pen.Dashes.Sum() * (pen.Dashes.Length % 2 == 0 ? 1 : 2);
 
     // The sagitta of a chord is at most radius * angle² / 8. Bound the device radius for any direction.
@@ -63,10 +64,14 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
     }
 
+    private static double Stretch(Affine2D transform)
+    {
+        return transform.Transform(new VectorD(1, 0)).Length + transform.Transform(new VectorD(0, 1)).Length;
+    }
+
     private static double MaximumAngle(Affine2D transform, double width)
     {
-        var stretch = transform.Transform(new VectorD(1, 0)).Length + transform.Transform(new VectorD(0, 1)).Length;
-        return Math.Min(Math.PI / 4, Math.Sqrt(16 * Shape.Tolerance / (width * stretch)));
+        return Math.Min(Math.PI / 4, Math.Sqrt(16 * Shape.Tolerance / (width * Stretch(transform))));
     }
 
     private static VectorD Unit(VectorD delta)

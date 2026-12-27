@@ -25,6 +25,8 @@
     <InternalsVisibleTo Include="Axiotypic.Learning" />
     <InternalsVisibleTo Include="Axiotypic.Learning.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.Trees" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.Trees.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Measurements.Numerics" />
     <InternalsVisibleTo Include="Axiotypic.Modeling" />
     <InternalsVisibleTo Include="Axiotypic.Modeling.Tests" />

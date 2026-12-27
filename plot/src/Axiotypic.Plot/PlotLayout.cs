@@ -6,28 +6,29 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A figure at one size, ready to write. Make one with <see cref="PreparedFigure.Layout"/>.</summary>
+/// <summary>A figure at one size, ready to write. Make one with <see cref="PreparedFigure.Layout(SizeD, Typography.TextStyle)"/>.</summary>
 /// <remarks>
 /// It never changes, and threads can share one. Another size needs another layout, because the size decides the ticks and the
 /// margins. A viewer that only enlarges the picture does not.
 /// </remarks>
 public sealed class PlotLayout
 {
-    internal PlotLayout(Picture picture, ImmutableArray<PanelLayout> panels, ImmutableArray<PlacedLabel> labels)
+    internal PlotLayout(Picture picture, ImmutableArray<PanelLayout> panels, ImmutableArray<PlacedLabel> labels, ImmutableArray<PlotDiagnostic> diagnostics)
     {
         Picture = picture;
         Panels = panels;
         Labels = labels;
+        Diagnostics = diagnostics;
     }
 
-    /// <summary>Gets the drawing. It has room for the titles and the tick labels, but does not show them yet.</summary>
+    /// <summary>Gets the drawing. It includes the labels as outlines.</summary>
     public Picture Picture { get; }
 
     /// <summary>Gets where each panel of the figure is on the page, in the order of <see cref="Figure.Panels"/>.</summary>
     public ImmutableArray<PanelLayout> Panels { get; }
 
-    /// <summary>Gets the problems that did not stop the layout. There is no such problem yet, so it is empty.</summary>
-    public ImmutableArray<PlotDiagnostic> Diagnostics { get; } = [];
+    /// <summary>Gets the problems that did not stop the layout.</summary>
+    public ImmutableArray<PlotDiagnostic> Diagnostics { get; }
 
     /// <summary>Gets the room that the layout keeps for each text.</summary>
     internal ImmutableArray<PlacedLabel> Labels { get; }
@@ -65,6 +66,7 @@ internal enum LabelRole
     YTitle,
     XTick,
     YTick,
+    Legend,
 }
 
 /// <summary>The room for one text.</summary>

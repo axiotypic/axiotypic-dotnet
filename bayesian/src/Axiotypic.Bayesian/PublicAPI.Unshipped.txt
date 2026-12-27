@@ -30,6 +30,7 @@ Axiotypic.Bayesian.Exponential
 Axiotypic.Bayesian.Exponential.Exponential(Axiotypic.Bayesian.DistributionInput rate) -> void
 Axiotypic.Bayesian.Gamma
 Axiotypic.Bayesian.Gamma.Gamma(Axiotypic.Bayesian.DistributionInput shape, Axiotypic.Bayesian.DistributionInput rate) -> void
+Axiotypic.Bayesian.GaussianProcessPrediction.HasCovariance.get -> bool
 Axiotypic.Bayesian.HalfStudentT
 Axiotypic.Bayesian.HalfStudentT.HalfStudentT(Axiotypic.Bayesian.DistributionInput degreesOfFreedom, Axiotypic.Bayesian.DistributionInput scale) -> void
 Axiotypic.Bayesian.LogPriorDraws
@@ -101,6 +102,7 @@ Axiotypic.Bayesian.Sampling.SamplingRun
 Axiotypic.Bayesian.Sampling.SamplingRun.Failure.get -> System.Exception?
 Axiotypic.Bayesian.Sampling.SamplingRun.Record.get -> Axiotypic.Bayesian.Sampling.SamplingRecord!
 Axiotypic.Bayesian.Sampling.SamplingRun.Sample.get -> Axiotypic.Bayesian.Sampling.NutsSample?
+Axiotypic.Bayesian.Sampling.SamplingRun.Succeeded.get -> bool
 Axiotypic.Bayesian.Sampling.StartAttempt
 Axiotypic.Bayesian.Sampling.StartAttempt.<Clone>$() -> Axiotypic.Bayesian.Sampling.StartAttempt!
 Axiotypic.Bayesian.Sampling.StartAttempt.Deconstruct(out System.Collections.Immutable.ImmutableArray<double> Position, out Axiotypic.Bayesian.Sampling.StartStatus Status) -> void

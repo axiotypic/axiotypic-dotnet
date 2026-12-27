@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -14,12 +15,11 @@ namespace Axiotypic.Collections.Generic;
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
-/// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization. Its <c>Add</c>,
-/// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
-/// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.
+/// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
 /// </remarks>
 [SuppressMessage("Design", "CA1033:Interface methods should be callable by child types",
     Justification = "A derived class can cast itself to the interface, as other callers do.")]
+[JsonConverter(typeof(JsonReadOnlyValueDictionaryConverter<,>))]
 public class ReadOnlyValueDictionary<TKey, TValue>
     : IReadOnlyDictionary<TKey, TValue>,
       IDictionary<TKey, TValue>,
@@ -29,24 +29,18 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// <summary>
     /// An empty <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> that every caller shares and that rejects changes.
     /// </summary>
-    public static readonly ReadOnlyValueDictionary<TKey, TValue> Empty = new(isReadOnly: true);
+    public static readonly ReadOnlyValueDictionary<TKey, TValue> Empty = new();
 
     private readonly Dictionary<TKey, TValue> _inner;
-    private readonly bool _isReadOnly;
 
     internal Dictionary<TKey, TValue> InnerDictionary => _inner;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>.
     /// </summary>
-    public ReadOnlyValueDictionary() : this(isReadOnly: false)
-    {
-    }
-
-    private ReadOnlyValueDictionary(bool isReadOnly)
+    public ReadOnlyValueDictionary()
     {
         _inner = [];
-        _isReadOnly = isReadOnly;
     }
 
     /// <summary>
@@ -88,11 +82,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     TValue IDictionary<TKey, TValue>.this[TKey key]
     {
         get => _inner[key];
-        set
-        {
-            ReadOnlyGuard.ThrowIf(_isReadOnly);
-            _inner[key] = value;
-        }
+        set => throw ReadOnlyGuard.Error();
     }
 
     private DictionaryView<TKey> KeyCollection => field ??= new(_inner.Keys);
@@ -112,7 +102,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
 
     ICollection<TValue> IDictionary<TKey, TValue>.Values => ValueCollection;
 
-    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => _isReadOnly;
+    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => true;
 
     /// <inheritdoc/>
     public bool ContainsKey(TKey key)
@@ -176,20 +166,17 @@ public class ReadOnlyValueDictionary<TKey, TValue>
 
     void IDictionary<TKey, TValue>.Add(TKey key, TValue value)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-        _inner.Add(key, value);
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-        ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Add(item);
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Clear()
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-        _inner.Clear();
+        throw ReadOnlyGuard.Error();
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Contains(KeyValuePair<TKey, TValue> item)

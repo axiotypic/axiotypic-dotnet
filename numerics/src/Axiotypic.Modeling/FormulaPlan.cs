@@ -17,10 +17,11 @@ internal sealed class Predictor
     private readonly Coding? _coding;
     private readonly Array? _levels;
     private readonly Action<DesignMatrixBuilder, IReadOnlyDataFrame?> _register;
+    private readonly Func<PlanInput> _describe;
     private readonly Func<bool> _lacksLevels;
 
     private Predictor(string name, Type type, IReadOnlySeries? source,
-        Action<DesignMatrixBuilder, IReadOnlyDataFrame?> register,
+        Action<DesignMatrixBuilder, IReadOnlyDataFrame?> register, Func<PlanInput> describe,
         Center center = default, Scale scale = default, Coding? coding = null, Array? levels = null,
         Func<bool>? lacksLevels = null)
     {
@@ -29,6 +30,7 @@ internal sealed class Predictor
         _type = type;
         _source = source;
         _register = register;
+        _describe = describe;
         _center = center;
         _scale = scale == Scale.By(1) ? default : scale;
         _coding = coding;
@@ -46,7 +48,7 @@ internal sealed class Predictor
         where T : struct, INumberBase<T> =>
         new(name, typeof(T), series,
             (builder, frame) => builder.Continuous(name, series ?? frame!.RequireUniqueSeries<T>(name), center, scale),
-            center, scale);
+            () => new PlanNumber<T>(name, SavedNumberType.Of<T>(name), center, scale), center, scale);
 
     internal static Predictor Categorical<T>(string name, IReadOnlySeries<T>? series, Coding? coding, T[]? levels)
         where T : notnull, IEquatable<T>
@@ -54,12 +56,15 @@ internal sealed class Predictor
         var keys = levels?.ToArray();
         return new Predictor(name, typeof(T), series,
             (builder, frame) => builder.Categorical(name, series ?? frame!.RequireUniqueSeries<T>(name), coding, keys),
+            () => PlanCategory<T>.Create(name, coding ?? Coding.Default, keys),
             coding: coding ?? Coding.Default, levels: keys, lacksLevels: TooFewLevels);
 
         // Treatment and sum coding need two levels. The levels in a frame are not known yet.
         bool TooFewLevels() => keys is not null ? keys.Length < 2
             : series is not null && !(series.IsCategorical && series.Categories is IReadOnlyCategorySet<T> { Count: >= 2 });
     }
+
+    internal PlanInput Describe() => _describe();
 
     internal void Register(DesignMatrixBuilder builder, IReadOnlyDataFrame? frame) => _register(builder, frame);
 
@@ -276,6 +281,20 @@ internal sealed class FormulaPlan
         }
 
         return spec;
+    }
+
+    /// <summary>Describes the population terms in the order of the design. A formula over series has no use for this.</summary>
+    internal PlanFormula Describe(BinomialColumns response)
+    {
+        if (_blocks.Count != 0)
+        {
+            throw new NotSupportedException("A plan cannot hold a formula with effects that vary by group.");
+        }
+
+        var terms = _order.ConvertAll(position => position < _inputs.Count
+            ? new PlanTerm(_inputs[position].Name)
+            : new PlanTerm(_interactions[position - _inputs.Count].Left, _interactions[position - _inputs.Count].Right));
+        return new PlanFormula(response, _intercept, [.. _inputs.Select(input => input.Describe())], [.. terms]);
     }
 
     private DesignMatrix Build(IReadOnlyDataFrame? frame, int rows, Dictionary<string, DesignMatrixBuilder> snapshots)

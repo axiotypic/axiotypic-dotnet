@@ -128,7 +128,7 @@ public static class Formula
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(successes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(trials);
-        return new BinomialColumn(successes, null, frame => Response.Binomial(frame.RequireUniqueSeries<int>(successes), trials));
+        return new BinomialColumn(successes, frame => Response.Binomial(frame.RequireUniqueSeries<int>(successes), trials));
     }
 
     /// <summary>Declares successes and denominators stored in Int32 columns.</summary>
@@ -140,8 +140,7 @@ public static class Formula
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(successes);
         ArgumentException.ThrowIfNullOrWhiteSpace(trials);
-        return new BinomialColumn(successes, trials, frame => Response.Binomial(
-            frame.RequireUniqueSeries<T>(successes), frame.RequireUniqueSeries<TTrials>(trials)));
+        return new BinomialColumn(new CountColumn<T>(successes, nameof(successes)), new CountColumn<TTrials>(trials, nameof(trials)));
     }
 
     /// <summary>Selects a double-valued fixed offset.</summary>
@@ -203,11 +202,18 @@ public sealed class PoissonColumn
 public sealed class BinomialColumn
 {
     private readonly string _successes;
-    private readonly string? _trials;
+    private readonly BinomialColumns? _columns;
     private readonly Func<IReadOnlyDataFrame, BinomialResponse> _read;
 
-    internal BinomialColumn(string successes, string? trials, Func<IReadOnlyDataFrame, BinomialResponse> read)
-        => (_successes, _trials, _read) = (successes, trials, read);
+    internal BinomialColumn(string successes, Func<IReadOnlyDataFrame, BinomialResponse> read)
+        => (_successes, _read) = (successes, read);
+
+    internal BinomialColumn(CountColumn successes, CountColumn trials)
+    {
+        _successes = successes.Name;
+        _columns = new BinomialColumns(successes, trials);
+        _read = _columns.Read;
+    }
 
     /// <summary>Validates names, link and terms before any frame is read.</summary>
     public RegressionFormula On(TermSet terms, Link link = Link.Logit, OffsetColumn? offset = null)
@@ -218,7 +224,8 @@ public sealed class BinomialColumn
             throw new ArgumentException("Use the logit link for binomial data.", nameof(link));
         }
 
-        return new RegressionFormula(new FormulaPlan(terms.Terms, _successes, offset?.Name, _trials), _read, offset, link);
+        return new RegressionFormula(new FormulaPlan(terms.Terms, _successes, offset?.Name, _columns?.Trials.Name), _read, offset,
+            link, _columns);
     }
 }
 
@@ -237,10 +244,11 @@ public sealed class RegressionFormula
     private readonly Func<IReadOnlyDataFrame, Response> _response;
     private readonly Link _link;
     private readonly OffsetColumn? _offset;
+    private readonly BinomialColumns? _counts;
 
     internal RegressionFormula(FormulaPlan plan, Func<IReadOnlyDataFrame, Response> response, OffsetColumn? offset,
-        Link link = Link.Identity)
-        => (_plan, _response, _offset, _link) = (plan, response, offset, link);
+        Link link = Link.Identity, BinomialColumns? counts = null)
+        => (_plan, _response, _offset, _link, _counts) = (plan, response, offset, link, counts);
 
     /// <summary>Reads the named columns and learns transforms from this frame alone.</summary>
     public RegressionSpec Bind(IReadOnlyDataFrame frame)
@@ -248,4 +256,13 @@ public sealed class RegressionFormula
         ArgumentNullException.ThrowIfNull(frame);
         return _plan.Bind(frame, _response(frame), _link, _offset?.Read(frame));
     }
+
+    /// <summary>Describes this formula as data, which an <see cref="AnalysisPlan"/> can check and save.</summary>
+    /// <exception cref="NotSupportedException">The formula has a part that a plan cannot hold.</exception>
+    /// <exception cref="ArgumentException">A category has no levels of its own, or its levels do not suit its coding.</exception>
+    internal PlanFormula Describe() =>
+        _counts is null ? throw new NotSupportedException(
+            "A plan needs a binomial formula with a column of successes and a column of trials.")
+        : _offset is not null ? throw new NotSupportedException("A plan cannot hold a formula with an offset.")
+        : _plan.Describe(_counts);
 }

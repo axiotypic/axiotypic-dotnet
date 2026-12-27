@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Numerics.Serialization;
@@ -302,18 +303,13 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
         return false;
     }
 
-    /// <summary>
-    /// Tries to find the value registered with <paramref name="label"/>. Returns
-    /// <see langword="true"/> on hit (with <paramref name="value"/> set to the
-    /// value) and <see langword="false"/> on miss.
-    /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="label"/> is <see langword="null"/>.</exception>
-    public bool TryGetValue(string label, out T value)
+    /// <inheritdoc />
+    public bool TryGetValue(string label, [MaybeNullWhen(false)] out T value)
     {
         ArgumentNullException.ThrowIfNull(label);
 
-        value = default!;
-        return _values is not null && _values.TryGetValue(label, out value!);
+        value = default;
+        return _values is not null && _values.TryGetValue(label, out value);
     }
 
     // Non-empty constructors build both indexes. Empty collections allocate on first insertion.

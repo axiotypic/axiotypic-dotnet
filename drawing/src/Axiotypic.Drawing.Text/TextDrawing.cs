@@ -66,6 +66,11 @@ public static class TextDrawing
             {
                 foreach (var glyph in run.Glyphs)
                 {
+                    if (glyph.IsHidden)
+                    {
+                        continue;
+                    }
+
                     var key = (run.Face, glyph.GlyphId);
                     if (!copies.TryGetValue(key, out var origins))
                     {

@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -14,34 +15,26 @@ namespace Axiotypic.Collections.Generic;
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
-/// <see cref="ICollection{T}"/> and <see cref="ISet{T}"/> are implemented explicitly to support deserialization.
-/// Their <c>Add</c> and <c>Clear</c> can change the set, and their other members that would change it throw
-/// <see cref="NotSupportedException"/>. System.Text.Json cannot deserialize this type with
-/// <see cref="ICollection{T}"/> alone, because it is also an <see cref="IReadOnlySet{T}"/>.
+/// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
 /// </remarks>
 [CollectionBuilder(typeof(ReadOnlyValueSet), nameof(ReadOnlyValueSet.Create))]
+[JsonConverter(typeof(JsonReadOnlyValueSetConverter<>))]
 public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<T>>, ICollection<T>, ISet<T>
 {
     /// <summary>
     /// An empty <see cref="ReadOnlyValueSet{T}"/> that every caller shares and that rejects changes.
     /// </summary>
-    public static readonly ReadOnlyValueSet<T> Empty = new(isReadOnly: true);
+    public static readonly ReadOnlyValueSet<T> Empty = new();
     private readonly HashSet<T> _set;
-    private readonly bool _isReadOnly;
 
     internal HashSet<T> InnerSet => _set;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueSet{T}"/>.
     /// </summary>
-    public ReadOnlyValueSet() : this(isReadOnly: false)
-    {
-    }
-
-    private ReadOnlyValueSet(bool isReadOnly)
+    public ReadOnlyValueSet()
     {
         _set = [];
-        _isReadOnly = isReadOnly;
     }
 
     internal ReadOnlyValueSet(HashSet<T> set)
@@ -82,20 +75,16 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
 
 #pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
 
-    bool ICollection<T>.IsReadOnly => _isReadOnly;
+    bool ICollection<T>.IsReadOnly => true;
 
     void ICollection<T>.Add(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-
-        _ = _set.Add(item);
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection<T>.Clear()
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-
-        _set.Clear();
+        throw ReadOnlyGuard.Error();
     }
 
     bool ICollection<T>.Remove(T item)
@@ -105,9 +94,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
 
     bool ISet<T>.Add(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-
-        return _set.Add(item);
+        throw ReadOnlyGuard.Error();
     }
 
     void ISet<T>.ExceptWith(IEnumerable<T> other)

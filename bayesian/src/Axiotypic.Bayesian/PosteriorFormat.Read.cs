@@ -19,7 +19,7 @@ internal static partial class PosteriorFormat
     public static ParameterDraws Load(Stream source, SavedFileLimits limits)
     {
         var file = SavedFile.Read(source, s_format, limits);
-        var draws = new Reader(file, limits).Read();
+        var draws = new Reader(file, s_format.Check(file.Content), limits).Read();
         return file.TrainingData == draws.TrainingData
             ? draws
             : throw SavedFileError.Load(SavedFileError.InvalidValue,
@@ -40,7 +40,7 @@ internal static partial class PosteriorFormat
         }
     }
 
-    private sealed class Reader(SavedFile file, SavedFileLimits limits)
+    private sealed class Reader(SavedFile file, int version, SavedFileLimits limits)
     {
         private readonly SavedField _content = file.Content;
         private readonly HashSet<object> _used = new(ReferenceEqualityComparer.Instance);
@@ -462,7 +462,9 @@ internal static partial class PosteriorFormat
 
         private Dimension ReadDimension(SavedField field, ModelSchema[] schemas)
         {
-            field.CheckObject("name", "length", "elementNames", "schema", "trainingRows");
+            // Version 1 has no approximate curves.
+            string[] added = version >= 2 ? ["curve"] : [];
+            field.CheckObject(["name", "length", "elementNames", "schema", "trainingRows", .. added]);
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
             var trainingRows = field.Optional("trainingRows");
@@ -471,14 +473,20 @@ internal static partial class PosteriorFormat
                 throw mark.Invalid("true, and no groups");
             }
 
+            var curve = field.Optional("curve");
+            if (curve is { } settings && (trainingRows is not null || field.Optional("schema") is not null))
+            {
+                throw settings.Invalid("no groups and no training rows for the functions of a curve");
+            }
+
             if (field.Optional("elementNames") is { } names)
             {
-                return ReadElementNames(field, names, name, length);
+                return WithCurve(ReadElementNames(field, names, name, length));
             }
 
             if (field.Optional("schema") is not { } reference)
             {
-                return new Dimension(name, length) { HasTrainingRows = trainingRows is not null };
+                return WithCurve(new Dimension(name, length) { HasTrainingRows = trainingRows is not null });
             }
 
             if (Position(reference, schemas) is not { Population: null } schema)
@@ -489,6 +497,19 @@ internal static partial class PosteriorFormat
             var dimension = Dimension.ForGroups(schema.Groups[0]);
             return dimension.Name == name && dimension.Length == length ? dimension
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the dimension at {field.Path}.");
+
+            Dimension WithCurve(Dimension plain) =>
+                curve is { } item ? Dimension.ForRecord(plain, ReadCurve(item, length))! : plain;
+        }
+
+        private static Dimension ReadCurve(SavedField field, int length)
+        {
+            field.CheckObject("center", "halfWidth", "kernel", "holdsCoefficients");
+            var kernel = field.Required("kernel");
+            return kernel.Text() == SquaredExponential
+                ? Dimension.ForBasis(ReadBasis(field.Required("center"), field.Required("halfWidth"), length),
+                    field.Required("holdsCoefficients").Boolean())
+                : throw Unknown(kernel, "kernel");
         }
 
         // Groups have keys, and the points of a curve have no names.
@@ -548,10 +569,17 @@ internal static partial class PosteriorFormat
             var field = _content.Required("parameters");
             var blocks = ReadItems(field, item =>
             {
-                item.CheckObject("name", "length", "dimension", "schema", "transform", "lower", "upper");
+                // Version 1 has no bounds, and one transform for each parameter.
+                string[] added = version >= 2 ? ["lower", "upper"] : [];
+                item.CheckObject(["name", "length", "dimension", "schema", "transform", .. added]);
                 var transform = item.Required("transform");
-                var mixed = transform.Value.ValueKind == JsonValueKind.Array;
+                var mixed = version >= 2 && transform.Value.ValueKind == JsonValueKind.Array;
                 var block = ReadShape(item, dimensions, mixed ? ParameterTransform.Mixed : ReadTransform(transform));
+                if (version < 2 && block.Transform == ParameterTransform.ScaledLogit)
+                {
+                    throw Unknown(transform, "transform");
+                }
+
                 if (block.Transform == ParameterTransform.ScaledLogit)
                 {
                     block = block with { Bounds = ReadBounds(item) };
@@ -559,6 +587,12 @@ internal static partial class PosteriorFormat
                 else if (item.Optional("lower") is not null || item.Optional("upper") is not null)
                 {
                     throw item.Invalid("bounds only for the transform 'scaledLogit'");
+                }
+
+                // A model calculates the coefficients of a curve, and never samples them.
+                if (block.Dimension is { HoldsCoefficients: true })
+                {
+                    throw item.Required("dimension").Invalid("a dimension that does not hold the coefficients of a curve");
                 }
 
                 if (item.Optional("schema") is { } reference)

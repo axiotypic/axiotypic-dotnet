@@ -4,6 +4,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
 using Axiotypic.Processes;
 
 namespace Axiotypic.Sql.Deployment.Tests;
@@ -47,6 +48,55 @@ public sealed class ProcessTests
         Assert.StartsWith(start, verdict.Failure, StringComparison.Ordinal);
         Assert.Contains("could not be stopped and may still be running. First check that it has ended.", verdict.Failure, StringComparison.Ordinal);
         Assert.Contains("could not be stopped", log.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_publish_that_stops_before_its_section_is_made_has_none(bool isCanceled)
+    {
+        using var directory = new TestDirectory();
+        using var cancellation = new CancellationTokenSource();
+        var bundle = Path.Combine(directory.FullName, "bundle");
+        Directory.CreateDirectory(bundle);
+        await DacpacFile.WriteAsync(bundle);
+        var settings = new SqlDeploymentSettings();
+        var manifest = await BundleManifest.CreateAsync(
+            bundle, settings.Bundle, Deployment.Repository, "1.0.0", Deployment.Commit, new Dictionary<string, string> { ["shop"] = "src/Shop.sqlproj" }, TestContext.Current.CancellationToken);
+        await manifest.WriteAsync(bundle, settings.Bundle, TestContext.Current.CancellationToken);
+        var runs = new List<string>();
+        var deployer = new SqlDeployer(settings, null, new StandInRunner(async (command, token) =>
+        {
+            runs.AddRange(command.Arguments);
+            if (isCanceled)
+            {
+                await cancellation.CancelAsync();
+                token.ThrowIfCancellationRequested();
+            }
+
+            return new ProcessTextResult(command.Program, 0, [new("1.0", false)]);
+        }));
+        var output = Path.Combine(directory.FullName, "output");
+
+        // The bundle is another release's, so a publish that is not canceled refuses it.
+        var verdict = await deployer.PublishAsync(
+            new PublishRequest
+            {
+                Database = "shop",
+                Environment = "test",
+                Target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token")),
+                Release = new ReleaseRequest { BundleDirectory = bundle, Repository = Deployment.Repository, Tag = "v1.1.0", Commit = Deployment.Commit },
+                ReviewedDirectory = Path.Combine(directory.FullName, "review"),
+                OutputDirectory = output,
+            },
+            cancellation.Token);
+
+        verdict.AssertOutcome(isCanceled ? DeploymentOutcome.Failed : DeploymentOutcome.Refused);
+        Assert.Null(verdict.Publish);
+        Assert.Equal(isCanceled ? "The publish was canceled." : null, verdict.Failure);
+        Assert.Equal(["/Version"], runs);
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output, "verdict.json"), TestContext.Current.CancellationToken));
+        Assert.False(saved.RootElement.TryGetProperty("publish", out _));
     }
 
     [Fact]

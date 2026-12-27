@@ -1,0 +1,26 @@
+# Plot gallery
+
+Run the gallery with `dotnet test --solution plot/plot.slnf`. The [C# figures](test/Axiotypic.Plot.Tests/GalleryTests.cs)
+and [F# figures](test/Axiotypic.Plot.FSharp.Tests/Gallery.fs) share the types in
+[Axiotypic.Plot](src/Axiotypic.Plot/README.md). Each pair runs in one process. The tests compare both tables with the
+expected file, then compare the summaries, labels, diagnostics and SVG bytes. Each language also writes the figure it
+receives from the other using the bundled font.
+
+| C# test | F# function | What to look for | Expected table |
+| --- | --- | --- | --- |
+| `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
+| `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
+| `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
+| `RulesAndRectangles` | `intervals` | Intervals and two reference lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
+| `DecimalSecondsAndLargeIntegers` | `precise` | A reversed axis with neighbors at 2⁵³ and decimal seconds | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
+| `MaskAndOption` | `gap` | A missing row breaks a line in two | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
+| `NoCompleteRows` | `empty` | A null and an absent value option give no limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/empty.txt) |
+| `MeasuredLimits` | `measured` | Time and distance with F# units at the limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/measured.txt) |
+| `FrameAndTensor` | `frame` | A named frame column and a strided tensor | [Text](test/Axiotypic.Plot.Tests/ExpectedText/frame.txt) |
+| `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
+
+[Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
+script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)
+check inverse positions, colors and the source rows behind counts. The
+[F# unit tests](test/Axiotypic.Plot.FSharp.Tests/MeasuredPlotTests.fs) compile examples with incompatible limits and
+require the compiler to reject them.

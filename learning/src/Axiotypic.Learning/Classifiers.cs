@@ -20,7 +20,7 @@ public static class Classifiers
     /// The fit minimizes the summed log loss plus half the penalty times the sum of squared slopes. The intercept has no
     /// penalty. This is the scale of <c>alpha</c> in scikit-learn, whose older parameter <c>C</c> is one divided by it.
     /// The effect of a penalty depends on the units of the features, so put them on one scale first, as with
-    /// <see cref="Transforms.Standardize"/>.
+    /// <see cref="Transforms.Standardize"/>. It fits dense and sparse features.
     /// </remarks>
     /// <param name="penalty">Positive finite multiplier for half the sum of squared slopes. It keeps the slopes finite
     /// even if a line separates the two labels perfectly.</param>

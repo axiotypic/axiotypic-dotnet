@@ -36,9 +36,9 @@ its parent by the one-based word index. Zero marks the root. Use `sentence.ToStr
 `Sentence.Tokens`, `Token.Words` and the values of a feature or attribute are snapshots. To change the tokens, make a
 copy, such as `sentence with { Tokens = [.. sentence.Tokens, token] }`. The copy gets its own list of words.
 
-A document keeps the sentence collection you supply. A sentence keeps its comments. These collections, and the
-feature and attribute collections on words and tokens, can allow edits through `ICollection<T>`. Check `IsReadOnly`
-first. JSON and CoNLL-U writers reject null items. An empty collection shared by all callers refuses edits.
+A document keeps the sentence collection you supply. A sentence keeps its comments. These collections and the feature
+and attribute collections on words and tokens reject edits through `ICollection<T>`. To add a comment, use
+`sentence with { Comments = [.. sentence.Comments, "# note"] }`. JSON and CoNLL-U writers reject null items.
 
 ## How token and word attributes combine
 

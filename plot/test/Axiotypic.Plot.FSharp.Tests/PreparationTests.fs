@@ -32,7 +32,7 @@ let ``A fitted line ends where the fit says`` () =
 
     let table =
         [
-            for column in prepared.Table("fit").Columns ->
+            for column in prepared.GetTable("fit").Columns ->
                 match column with
                 | :? PreparedColumn<float> as column -> column.Name, column.Values.Values[0]
                 | other -> failwith $"Unexpected column {other}."
@@ -41,6 +41,16 @@ let ``A fitted line ends where the fit says`` () =
     Assert.Equal<(string * float) list>([ "intercept", fit.Intercept; "slope", fit.Slope ], table)
     Assert.Equal(1., fit.Intercept, tolerance)
     Assert.Equal(2., fit.Slope, tolerance)
+
+[<Fact>]
+let ``Read a slope and handle a missing statistic through the public API`` () =
+    let line = Mark.fittedLine fit (Range<int>(0, 10)) |> Mark.withKey "fit"
+    let prepared = Plots.points x y |> Panel.add line |> Figure.single |> Figure.prepare
+    Assert.Equal(2., prepared.GetTable("fit").Values<float>("slope")[0], tolerance)
+    for key in [ "layer-1"; "absent" ] do
+        let found, table = prepared.TryGetTable key
+        Assert.False found
+        Assert.Null table
 
 [<Fact>]
 let ``Both faults of a figure come back as values`` () =
@@ -82,7 +92,7 @@ let ``Both faults of a figure come back as values`` () =
 
 [<Fact>]
 let ``A figure with no fault gives the same result either way`` () =
-    let figure = Plot.points x y |> Figure.single
+    let figure = Plots.points x y |> Figure.single
 
     match Figure.tryPrepare figure with
     | Ok prepared ->

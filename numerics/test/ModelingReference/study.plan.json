@@ -1,0 +1,81 @@
+{
+  "format": "axiotypic.analysis-plan",
+  "version": 1,
+  "id": "task-success-v1",
+  "response": {
+    "family": "binomial",
+    "link": "logit",
+    "successes": {
+      "name": "successes",
+      "type": "int32"
+    },
+    "trials": {
+      "name": "trials",
+      "type": "int32"
+    }
+  },
+  "intercept": true,
+  "inputs": [
+    {
+      "name": "age",
+      "kind": "continuous",
+      "type": "float64",
+      "center": 10,
+      "divisor": 1
+    },
+    {
+      "name": "group",
+      "kind": "categorical",
+      "type": "string",
+      "comparer": "ordinal",
+      "keys": [
+        "A",
+        "B",
+        "C"
+      ],
+      "coding": "treatment",
+      "reference": 0
+    }
+  ],
+  "terms": [
+    [
+      "age"
+    ],
+    [
+      "group"
+    ],
+    [
+      "age",
+      "group"
+    ]
+  ],
+  "units": [
+    {
+      "column": "age",
+      "unit": "year"
+    }
+  ],
+  "sample": {
+    "key": "cell",
+    "grid": {
+      "group": "group",
+      "value": "age",
+      "trials": "trials"
+    }
+  },
+  "estimands": [
+    {
+      "id": "B-A-at-12",
+      "kind": "logOddsRatio",
+      "first": {
+        "age": 12,
+        "group": "B"
+      },
+      "second": {
+        "age": 12,
+        "group": "A"
+      },
+      "allowExtrapolation": false
+    }
+  ]
+}

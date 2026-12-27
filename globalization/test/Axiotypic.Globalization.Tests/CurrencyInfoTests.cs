@@ -83,11 +83,45 @@ public class CurrencyInfoTests
     }
 
     [Fact]
-    public void Codes_without_a_minor_unit_have_no_details()
+    public void Both_lookups_return_details_for_a_currency_with_a_minor_unit()
     {
-        Assert.Null(CurrencyCode.NoCurrency.TryGetCurrencyInfo());
-        Assert.False(CurrencyInfo.TryGetInfo(default, out _));
-        Assert.Throws<InvalidOperationException>(() => CurrencyInfo.GetInfo(CurrencyCode.TestCurrency));
+        var code = CurrencyCode.UsDollar;
+
+        Assert.True(code.TryGetCurrencyInfo(info: out var info));
+        Assert.Equal(2, info.DecimalDigits);
+        Assert.Same(code.TryGetCurrencyInfo(), info);
+        Assert.Same(CurrencyInfo.GetInfo(code), info);
+    }
+
+    [Fact]
+    public void GetInfo_reports_an_uninitialized_currency_code()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => CurrencyInfo.GetInfo(default));
+
+        Assert.Contains("uninitialized", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Both_lookups_fail_for_uninitialized_codes_and_codes_without_a_minor_unit()
+    {
+        foreach (var code in new[] { CurrencyCode.NoCurrency, CurrencyCode.TestCurrency, default })
+        {
+            Assert.Null(code.TryGetCurrencyInfo());
+            Assert.False(code.TryGetCurrencyInfo(out var info));
+            Assert.Null(info);
+            Assert.False(CurrencyInfo.TryGetInfo(code, out _));
+        }
+    }
+
+    [Theory]
+    [InlineData("XXX")]
+    [InlineData("XTS")]
+    public void GetInfo_reports_the_code_without_a_minor_unit(string text)
+    {
+        var code = CurrencyCode.ParseInvariant(text);
+        var error = Assert.Throws<InvalidOperationException>(() => CurrencyInfo.GetInfo(code));
+
+        Assert.Contains(text, error.Message, StringComparison.Ordinal);
     }
 
     internal static IEnumerable<string> AcceptedCodes => Iso4217Entries.Concat(s_withdrawn).Order(StringComparer.Ordinal);

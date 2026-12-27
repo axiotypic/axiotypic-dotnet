@@ -26,11 +26,10 @@ annotation.Property(a => a.Features).HasConversion(
     ReadOnlyWordFeatureValueCollectionToStringConverter.Comparer);
 ```
 
-By default, EF Core can keep a reference to the original collection and miss edits made through `ICollection<T>`.
-The [value comparers](https://learn.microsoft.com/en-us/ef/core/modeling/value-comparers) copy the editable
+The [value comparers](https://learn.microsoft.com/en-us/ef/core/modeling/value-comparers) take snapshots of the
 collections, including sentence comments and each word's features and attributes. The copies share individual
-features and attributes because their values cannot change. To replace tokens or words, assign a copy of the
-sentence to the property. The six value types below need only their converter.
+features and attributes because their values cannot change. To edit a loaded annotation, assign a new collection
+or a copy of the sentence to the property. The six value types below need only their converter.
 
 ## Stored values
 

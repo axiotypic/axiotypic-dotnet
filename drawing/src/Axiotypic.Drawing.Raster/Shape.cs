@@ -165,9 +165,16 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
     {
         internal double At(double y)
         {
-            if (X == EndX)
+            if (X == EndX || y == Top)
             {
                 return X;
+            }
+
+            // Once the spacing of X coordinates reaches 1/4096 pixel, subtracting
+            // a large displacement can lose the entire visible part of an edge.
+            if (Math.Max(Math.Abs(X), Math.Abs(EndX)) >= 1L << 40)
+            {
+                return DistantIntersection(y);
             }
 
             // Interpolate the displacement. Weighting both endpoints can round a diagonal
@@ -176,8 +183,28 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
             var t = double.IsFinite(height)
                 ? (y - Top) / height
                 : ((y / 2) - (Top / 2)) / ((Bottom / 2) - (Top / 2));
-            var width = EndX - X;
-            return double.IsFinite(width) ? X + (t * width) : double.Lerp(X, EndX, t);
+            return X + (t * (EndX - X));
+        }
+
+        private double DistantIntersection(double y)
+        {
+            // Evaluate the line equation with the sample ordinate separate from the endpoints.
+            // Scale all ordinates by the same power of two so the products cannot overflow.
+            var shift = -Math.ILogB(Math.Max(Math.Abs(Top), Math.Abs(Bottom))) - 2;
+            var top = Math.ScaleB(Top, shift);
+            var bottom = Math.ScaleB(Bottom, shift);
+
+            // Recover the rounding error of the subtracted product when the two almost cancel.
+            var product = EndX * top;
+            var error = Math.FusedMultiplyAdd(-EndX, top, product);
+            var intercept = Math.FusedMultiplyAdd(X, bottom, -product) + error;
+            var halfWidth = (EndX / 2) - (X / 2);
+            var height = bottom - top;
+            var slope = halfWidth / height;
+            var ordinate = Math.ScaleB(y, shift + 1);
+            return double.IsFinite(slope)
+                ? Math.FusedMultiplyAdd(slope, ordinate, intercept / height)
+                : Math.FusedMultiplyAdd(halfWidth, ordinate, intercept) / height;
         }
     }
 }

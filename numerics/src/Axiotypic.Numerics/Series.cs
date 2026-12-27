@@ -100,6 +100,62 @@ public abstract partial class Series : SeriesBase, ISeries
     /// <inheritdoc cref="IReadOnlySeries.IsOrdinal"/>
     public bool IsOrdinal => IsCategorical && GetReadOnlyCategorySet().IsOrdered;
 
+    /// <summary>Creates a series that shares the array, categories and value labels with the caller.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    /// <exception cref="NumericsArgumentException">An element is neither in the supplied categories nor missing.</exception>
+    public static Series<T> Wrap<T>(
+        T[] values,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : IEquatable<T>
+    {
+        return Create(values, name, categories, valueLabels);
+    }
+
+    /// <summary>Creates an unnamed series that shares the memory with the caller.</summary>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    public static Series<T> Wrap<T>(Memory<T> values)
+        where T : IEquatable<T>
+    {
+        return Create(values);
+    }
+
+    /// <summary>Creates a series with independent copies of the elements, categories and value labels.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    /// <exception cref="NumericsArgumentException">An element is neither in the supplied categories nor missing.</exception>
+    public static Series<T> Copy<T>(
+        T[] values,
+        string? name = null,
+        CategorySet<T>? categories = null,
+        ValueLabelCollection<T>? valueLabels = null)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return new Series<T>(
+            CopyToNewArray<T>(values), name, categories?.Copy(), valueLabels is null ? null : new(valueLabels));
+    }
+
+    /// <summary>Creates an unnamed series with an independent copy of the elements.</summary>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    public static Series<T> Copy<T>(ReadOnlySpan<T> values)
+        where T : IEquatable<T>
+    {
+        return Create(values);
+    }
+
+    /// <summary>Creates an unnamed series of <paramref name="count"/> copies of <paramref name="value"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
+    public static Series<T> Repeat<T>(T value, int count)
+        where T : IEquatable<T>
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        return Create(count, scalar: value);
+    }
+
     /// <summary>
     /// Creates a series backed by <paramref name="values"/> (taken by reference)
     /// with optional name, category set and value-label collection.

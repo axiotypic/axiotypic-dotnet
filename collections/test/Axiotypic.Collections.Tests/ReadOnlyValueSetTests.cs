@@ -32,10 +32,11 @@ public class ReadOnlyValueSetTests
     [Fact]
     public void EnumerableCtor_FromAnotherReadOnlyValueSet_CopiesBackingSet()
     {
-        var source = new ReadOnlyValueSet<int>([1, 2, 3]);
+        var backing = new HashSet<int> { 1, 2, 3 };
+        var source = new BackedSet(backing, noCopy: true);
         var copy = new ReadOnlyValueSet<int>(source);
 
-        ((ICollection<int>)source).Add(4);
+        _ = backing.Add(4);
 
         Assert.Contains(4, (IReadOnlySet<int>)source);
         Assert.True(copy.SetEquals([1, 2, 3]));
@@ -103,35 +104,6 @@ public class ReadOnlyValueSetTests
         Assert.True(set.IsSupersetOf([1, 2, 3]));
         Assert.True(set.Overlaps([3, 4]));
         Assert.True(set.SetEquals([3, 1, 2]));
-    }
-
-    [Fact]
-    public void ICollection_Add_AddsToInner()
-    {
-        var set = new ReadOnlyValueSet<int>([1]);
-        ((ICollection<int>)set).Add(2);
-        Assert.Equal(2, set.Count);
-    }
-
-    [Fact]
-    public void ICollection_Clear_EmptiesSet()
-    {
-        var set = new ReadOnlyValueSet<int>([1, 2, 3]);
-        ((ICollection<int>)set).Clear();
-        Assert.Empty(set);
-    }
-
-    [Fact]
-    public void ICollection_Remove_Throws()
-    {
-        var set = new ReadOnlyValueSet<int>([1]);
-        _ = Assert.Throws<NotSupportedException>(() => ((ICollection<int>)set).Remove(1));
-    }
-
-    [Fact]
-    public void ICollection_IsReadOnly_ReturnsFalse()
-    {
-        Assert.False(((ICollection<int>)new ReadOnlyValueSet<int>()).IsReadOnly);
     }
 
     [Fact]
@@ -326,9 +298,6 @@ public class ReadOnlyValueSetTests
         Assert.True(new ReadOnlyValueSet<string>(new StringValueSet(source, source.Comparer)).SetEquals(["VALUE"]));
     }
 
-    // .NET 11's System.Text.Json deserializes an IReadOnlySet<T> that is not also an ISet<T> with a converter
-    // that can create only the interface, so these fail there unless the set implements ISet<T>.
-
     [Fact]
     public void Json_Deserialize_WithReflection_ReadsDistinctItems()
     {
@@ -357,18 +326,6 @@ public class ReadOnlyValueSetTests
 
         Assert.NotNull(set);
         Assert.Empty(set);
-    }
-
-    [Fact]
-    public void SetMutators_OtherThanAdd_Throw()
-    {
-        ISet<int> set = new ReadOnlyValueSet<int>([1, 2]);
-
-        _ = Assert.Throws<NotSupportedException>(() => set.ExceptWith([1]));
-        _ = Assert.Throws<NotSupportedException>(() => set.IntersectWith([1]));
-        _ = Assert.Throws<NotSupportedException>(() => set.SymmetricExceptWith([1]));
-        _ = Assert.Throws<NotSupportedException>(() => set.UnionWith([3]));
-        Assert.True(set.SetEquals([1, 2]));
     }
 }
 

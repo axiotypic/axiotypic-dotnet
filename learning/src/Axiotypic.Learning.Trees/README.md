@@ -1,7 +1,8 @@
 # Axiotypic.Learning.Trees
 
 A regression tree predicts a number. It asks a series of questions about the features, such as "Is the value at most
-2.5?" Each answer selects a branch. A leaf ends the questions and gives the prediction.
+2.5?" Each answer selects a branch. A leaf ends the questions and gives the prediction. You can fit
+[one tree](#fit-one-tree), or [many trees in a sequence](#boost-many-trees) that each correct the ones before.
 
 ## Fit one tree
 
@@ -60,3 +61,130 @@ A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum
 decrease in this total after a split. It must exceed `minGain`. Both penalties and the minimum gain default to zero.
 To get the leaf prediction, subtract the first penalty from the magnitude of the target sum, down to zero. Restore
 the sign and divide by the row count plus the second penalty.
+
+## Boost many trees
+
+One small tree is a rough guess. Boosting fits a second tree to the errors that the first one leaves, a third to what is
+left then, and so on. A prediction is a starting value plus a part of each tree's correction. The learning rate is
+that part.
+
+Here the start is the mean, 5. The first tree finds errors of -5 and 5, and half of them is used. The second tree finds
+-2.5 and 2.5, and again half is used. That gives 5 - 2.5 - 1.25 = 1.25 and 5 + 2.5 + 1.25 = 8.75.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Learning.Trees;
+
+var x = Tensor.Create<double>([1, 2, 3, 4], [4, 1]);
+double[] y = [0, 0, 10, 10];
+var plan = TreeRegressors.BoostedTrees(trees: 2, learningRate: 0.5, tree: TreeRegressors.RegressionTree(maxLeaves: 2));
+var model = plan.Fit(x, y);
+var predictions = model.Predict(x); // 1.25, 1.25, 8.75, 8.75
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Learning.Trees
+
+let x = Tensor.Create([| 1.; 2.; 3.; 4. |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+let y = [| 0.; 0.; 10.; 10. |]
+let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+let plan = TreeRegressors.BoostedTrees(trees = 2, learningRate = 0.5, tree = tree)
+let model = plan.Fit(x, y)
+let predictions = model.Predict x // 1.25, 1.25, 8.75, 8.75
+```
+
+The limits and penalties of `RegressionTree` apply to each tree. The defaults allow a leaf with one row, which follows
+noise closely. For real data, raise `minRowsPerLeaf` and compare settings by cross-validation. The bins come from all
+the training rows, once per fit.
+
+### Choose a loss
+
+The loss says how much an error costs. It decides how hard an extreme target pulls on the trees.
+
+| Loss | Start | Each tree learns | Use it when |
+| --- | --- | --- | --- |
+| `RegressionLoss.Squared` | Mean | The errors | You want to predict the mean and few targets are extreme |
+| `RegressionLoss.Huber(threshold)` | Mean | The errors, cut off at the threshold on both sides | Some targets are extreme |
+| `RegressionLoss.Absolute` | Median | Only the sign of each error | You want to predict the median |
+
+With the absolute loss, each leaf then moves its rows by the median of their errors. The two penalties affect where
+such a tree splits, but not that median.
+
+`RegressionLoss.GetHuberThreshold(targets)` suggests a threshold: 1.345 × 1.4826 × the median distance of the targets from
+their median. If more than half of the targets are equal, that distance is 0. The method then uses 1.345 × the mean
+distance from the median, and says so in `UsesMeanDeviation`. Give it training targets only.
+
+### Stop early
+
+Too few trees miss the pattern, and too many learn the noise. `StopEarly` holds out some rows, scores them after each
+tree and keeps the number of trees with the best score. The held-out rows never affect a tree. If rows come in groups,
+such as several visits of one person, hold out whole groups. Otherwise the score is too good.
+
+```csharp
+int[] person = [.. Enumerable.Range(0, targets.Length).Select(row => row / 4)];
+var stopping = TreeRegressors.BoostedTrees(trees: 1000, learningRate: 0.05)
+    .StopEarly(Splits.GroupHoldout(0.2, person), patience: 50);
+var stopped = stopping.Fit(features, targets, new FitOptions { Seed = 42 });
+var scores = stopped.EarlyStopping!.Scores[0]; // scores[stopped.TreeCount] is the lowest
+```
+
+```fsharp
+let person = Array.init targets.Length (fun row -> row / 4)
+
+let stopping =
+    TreeRegressors
+        .BoostedTrees(trees = 1000, learningRate = 0.05)
+        .StopEarly(Splits.GroupHoldout(0.2, person), patience = 50)
+
+let stopped = stopping.Fit(features, targets, FitOptions(Seed = 42UL))
+let scores = (nonNull stopped.EarlyStopping).Scores[0] // scores[stopped.TreeCount] is the lowest
+```
+
+- **Metrics.** The default score is that of the loss. You can pass a list of metrics. The first one decides, and the
+  others are only recorded. Set `higherIsBetter` for one such as R².
+- **Report.** `EarlyStopping` lists the held-out rows, and the scores from no trees up to the last tree that was
+  fitted. The fewest trees win a tie. A model can keep no trees, if none beats the starting value.
+- **Judge the model on other rows.** The number of trees was chosen to suit the held-out rows, so their best score is a
+  little too good.
+- **Cross-validation.** The plan holds out part of the training rows of each fold. `Splits.GroupHoldout` labels
+  the rows of one data set, so it does not fit the smaller folds. Use `Splits.Holdout` there, or fit each fold yourself.
+- **Rows of weight 0.** They have no effect with `Splits.Holdout`. With `Splits.GroupHoldout` they count toward the
+  share to hold out. In a pipeline that fit fails, because a pipeline leaves these rows out first and the
+  labels no longer match. Leave out the rows and their labels yourself there.
+
+### Sample rows and columns
+
+With `rowShare: 0.8`, each tree learns from a new random 80% of the rows. With `columnShare: 0.8`, it can split only
+on a new random 80% of the columns. This makes the trees differ more, which often helps on new rows. The seed in
+`FitOptions` decides the samples. The same seed gives the same model for any number of workers.
+
+### Weigh the rows
+
+`FitWeighted` takes one weight per row. A row with weight 2 counts as two copies. `minRowsPerLeaf` is then a total
+weight. The weights do not affect the bins, or which rows a tree samples. `RegressionTree` alone does not take weights
+yet.
+
+Check what your weights add up to. A tree cannot split if the weights of its rows add up to less than twice
+`minRowsPerLeaf`. If all the weights add up to 1, the model has no splits and predicts one value for every row.
+Divide such weights by their mean, so that they add up to the number of rows.
+
+### See which columns matter
+
+`TotalGains` adds up how much the splits on each column reduced the squared error of what the trees learned.
+`SplitCounts` counts those splits. Both describe the training rows, and neither shows cause and effect. A column with many
+different values has more cuts to try, so it can gain by chance. Two columns with the same information share their
+gains.
+
+### Save a model
+
+`Save` writes a file for prediction, and `BoostedTreesRegressionModel.Load` reads it. A loaded model gives exactly the
+same predictions. The file does not hold the training rows, but it holds numbers made from them:
+
+- **Cuts.** Each lies halfway between two neighboring training values of a column, or equals one.
+- **Leaf values.** A leaf with few rows can reveal their targets.
+- **Starting value.** It is the mean or the median of the training targets.
+
+So the file says `derived` under [training data](../../../docs/saved-files.md#training-data), and `TrainingData`
+reports it. Treat such a file with the care that the training data need. It leaves out the early stopping report.

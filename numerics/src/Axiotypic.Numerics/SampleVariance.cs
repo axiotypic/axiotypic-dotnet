@@ -27,6 +27,12 @@ internal readonly struct SampleVariance
         return FloatingReduction.Apply<T, SampleVariance, Variance<T>>(span, new(divisor, center));
     }
 
+    public static SampleVariance CreateWithDoubleMean<T>(ReadOnlySpan<T> span, double divisor, double? mean)
+        where T : struct, INumberBase<T>
+    {
+        return FloatingReduction.Apply<T, SampleVariance, Variance<double>>(span, new(divisor, mean));
+    }
+
     private readonly struct Variance<TSource>(double divisor, TSource? center) : FloatingReduction.IOperation<SampleVariance>
         where TSource : struct, INumberBase<TSource>
     {
@@ -39,7 +45,7 @@ internal readonly struct SampleVariance
                 return CreateCore(values, divisor);
             }
 
-            return TSource.IsNaN(value) ? Missing : CreateCore(values, divisor, T.CreateChecked(value));
+            return TSource.IsNaN(value) ? Missing : CreateCore(values, divisor, value);
         }
     }
 
@@ -96,8 +102,9 @@ internal readonly struct SampleVariance
     }
 
     /// <summary>Uses the supplied center, so the deviations need not add up to zero.</summary>
-    private static SampleVariance CreateCore<T>(ReadOnlySpan<T> span, double divisor, T center)
+    private static SampleVariance CreateCore<T, TMean>(ReadOnlySpan<T> span, double divisor, TMean center)
         where T : struct, INumberBase<T>
+        where TMean : struct, INumberBase<TMean>
     {
         var squares = SumSquares(span, center, 1.0);
 
@@ -113,10 +120,11 @@ internal readonly struct SampleVariance
             : new(squares / divisor, 0);
     }
 
-    private static double SumSquares<T>(ReadOnlySpan<T> span, T center, double scale)
+    private static double SumSquares<T, TMean>(ReadOnlySpan<T> span, TMean center, double scale)
         where T : struct, INumberBase<T>
+        where TMean : struct, INumberBase<TMean>
     {
-        var mean = NumericsNumberHelper.ConvertInputChecked<T, double>(center);
+        var mean = NumericsNumberHelper.ConvertInputChecked<TMean, double>(center);
         if (double.IsNaN(mean))
         {
             // Subtracting a non-real center before conversion could cancel its imaginary part.
@@ -129,11 +137,26 @@ internal readonly struct SampleVariance
         }
 
         var squares = 0.0;
+        if (typeof(TMean) == typeof(double))
+        {
+            // Converting the mean to T can lose its fraction. Converting each item to double first
+            // can lose the distance between neighboring large integers.
+            foreach (var item in span)
+            {
+                var deviation = NumericsNumberHelper.GetDistance(item, mean, scale);
+                squares += deviation * deviation;
+            }
+
+            return squares;
+        }
+
+        // FloatingReduction may have unwrapped an NA type.
+        var origin = T.CreateChecked(center);
         foreach (var item in span)
         {
             var difference = !NumericsNumberHelper.ConvertsExactlyToDouble<T>()
-                && T.IsNegative(item) == T.IsNegative(center)
-                ? NumericsNumberHelper.SubtractSameSign(item, center)
+                && T.IsNegative(item) == T.IsNegative(origin)
+                ? NumericsNumberHelper.SubtractSameSign(item, origin)
                 : NumericsNumberHelper.ConvertInputChecked<T, double>(item) - mean;
             var deviation = difference * scale;
             squares += deviation * deviation;

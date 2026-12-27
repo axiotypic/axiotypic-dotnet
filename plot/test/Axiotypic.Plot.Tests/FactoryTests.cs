@@ -14,8 +14,8 @@ public class FactoryTests
         int[] x = [1, 2];
         double[] y = [3, 4];
         DataPoint<double>[] points = [new(1, 2)];
-        Panel[] panels = [Plot.Points(x, y), Plot.Line(x, y), Plot.Points(points)];
-        Panel[] same = [Plot.Points([1, 2], [3.0, 4]), Plot.Line([1, 2], [3.0, 4]), Plot.Points<double>([new(1, 2)])];
+        Panel[] panels = [Plots.Points(x, y), Plots.Line(x, y), Plots.Points(points)];
+        Panel[] same = [Plots.Points([1, 2], [3.0, 4]), Plots.Line([1, 2], [3.0, 4]), Plots.Points<double>([new(1, 2)])];
 
         x.AsSpan().Clear();
         y.AsSpan().Clear();
@@ -29,7 +29,7 @@ public class FactoryTests
     {
         var (x, y) = (Column.Copy([1, 2]), Column.Copy(["a", "b"]));
 
-        var data = Assert.IsType<PairData<int, string>>(Plot.Points(x, y).Layers[0].WithTitle("a").WithKey("b").Data);
+        var data = Assert.IsType<PairData<int, string>>(Plots.Points(x, y).Layers[0].WithTitle("a").WithKey("b").Data);
 
         Assert.Same(x, data.X);
         Assert.Same(y, data.Y);
@@ -48,13 +48,13 @@ public class FactoryTests
 
         Panel[] everyPoints =
         [
-            Plot.Points(x, y), Plot.Points([1, 2, 4], [3m, 5m, 8m]), Plot.Points(columnX, columnY),
-            Plot.Points(Column.Copy(x.AsSpan()), Column.FromSeries(seriesY)), Plot.Points(seriesX, seriesY), Plot.Points(readOnlyX, seriesY),
+            Plots.Points(x, y), Plots.Points([1, 2, 4], [3m, 5m, 8m]), Plots.Points(columnX, columnY),
+            Plots.Points(Column.Copy(x.AsSpan()), Column.FromSeries(seriesY)), Plots.Points(seriesX, seriesY), Plots.Points(readOnlyX, seriesY),
         ];
         Panel[] everyLine =
         [
-            Plot.Line(x, y), Plot.Line([1, 2, 4], [3m, 5m, 8m]), Plot.Line(columnX, columnY),
-            Plot.Line(Column.Copy(x.AsSpan()), Column.FromSeries(seriesY)), Plot.Line(seriesX, seriesY), Plot.Line(readOnlyX, seriesY),
+            Plots.Line(x, y), Plots.Line([1, 2, 4], [3m, 5m, 8m]), Plots.Line(columnX, columnY),
+            Plots.Line(Column.Copy(x.AsSpan()), Column.FromSeries(seriesY)), Plots.Line(seriesX, seriesY), Plots.Line(readOnlyX, seriesY),
         ];
 
         Assert.All(everyPoints, panel => Assert.Equal(points, panel));
@@ -68,7 +68,7 @@ public class FactoryTests
         var x = new Series<int>([10, 40]).WithName("dose").WithCategories(CategorySet.CreateOrdered(40, 10));
         var y = new Series<double>([1, 2]).WithName("response");
 
-        foreach (var panel in new[] { Plot.Points(x, y), Plot.Line(x, y) })
+        foreach (var panel in new[] { Plots.Points(x, y), Plots.Line(x, y) })
         {
             var data = Assert.IsType<PairData<int, double>>(panel.Layers[0].Data);
             Assert.Equal((Column.FromSeries(x), Column.FromSeries(y)), (data.X, data.Y));
@@ -82,10 +82,10 @@ public class FactoryTests
     {
         var reads = 0;
 
-        var panel = Plot.Points(Read(), row => row, row => $"{row}");
+        var panel = Plots.Points(Read(), row => row, row => $"{row}");
 
         Assert.Equal(3, reads);
-        Assert.Equal(Plot.Points([1, 2, 3], ["1", "2", "3"]), panel);
+        Assert.Equal(Plots.Points([1, 2, 3], ["1", "2", "3"]), panel);
 
         IEnumerable<int> Read()
         {
@@ -104,12 +104,12 @@ public class FactoryTests
         int[] y = [1];
         Func<object>[] calls =
         [
-            () => Plot.Points(x, y),
-            () => Plot.Points(Column.Copy(x), Column.Copy(y)),
-            () => Plot.Points(new Series<int>(x), new Series<int>(y)),
-            () => Plot.Line(x, y),
-            () => Plot.Line(Column.Copy(x), Column.Copy(y)),
-            () => Plot.Line(new Series<int>(x), new Series<int>(y)),
+            () => Plots.Points(x, y),
+            () => Plots.Points(Column.Copy(x), Column.Copy(y)),
+            () => Plots.Points(new Series<int>(x), new Series<int>(y)),
+            () => Plots.Line(x, y),
+            () => Plots.Line(Column.Copy(x), Column.Copy(y)),
+            () => Plots.Line(new Series<int>(x), new Series<int>(y)),
             () => Mark.Points(Column.Copy(x), Column.Copy(y)),
             () => Mark.Line(Column.Copy(x), Column.Copy(y)),
         ];
@@ -122,11 +122,11 @@ public class FactoryTests
     public void EmptyDataIsAccepted()
     {
         // Preparing the figure decides what to show for it.
-        Assert.Single(Plot.Points(Array.Empty<int>(), Array.Empty<string>()).Layers);
-        Assert.Single(Plot.Points(Array.Empty<DataPoint<double>>()).Layers);
-        Assert.Single(Plot.Points(Array.Empty<int>(), row => row, row => row).Layers);
-        Assert.Single(Plot.Points(new Series<int>([]), new Series<int>([])).Layers);
-        Assert.Single(Plot.Line(new Series<int>([]), new Series<int>([])).Layers);
+        Assert.Single(Plots.Points(Array.Empty<int>(), Array.Empty<string>()).Layers);
+        Assert.Single(Plots.Points(Array.Empty<DataPoint<double>>()).Layers);
+        Assert.Single(Plots.Points(Array.Empty<int>(), row => row, row => row).Layers);
+        Assert.Single(Plots.Points(new Series<int>([]), new Series<int>([])).Layers);
+        Assert.Single(Plots.Line(new Series<int>([]), new Series<int>([])).Layers);
     }
 
     [Fact]
@@ -150,22 +150,22 @@ public class FactoryTests
         var (column, series) = (Column.Copy(x), new Series<int>(x));
         var layer = Mark.Points(column, column);
 
-        Assert.Throws<ArgumentNullException>("x", () => Plot.Points((int[])null!, x));
-        Assert.Throws<ArgumentNullException>("y", () => Plot.Points(x, (int[])null!));
-        Assert.Throws<ArgumentNullException>("x", () => Plot.Points((Column<int>)null!, column));
-        Assert.Throws<ArgumentNullException>("y", () => Plot.Points(column, (Column<int>)null!));
-        Assert.Throws<ArgumentNullException>("x", () => Plot.Points((IReadOnlySeries<int>)null!, series));
-        Assert.Throws<ArgumentNullException>("y", () => Plot.Points(series, (IReadOnlySeries<int>)null!));
-        Assert.Throws<ArgumentNullException>("points", () => Plot.Points((DataPoint<int>[])null!));
-        Assert.Throws<ArgumentNullException>("rows", () => Plot.Points((int[])null!, row => row, row => row));
-        Assert.Throws<ArgumentNullException>("x", () => Plot.Points(x, (Func<int, int>)null!, row => row));
-        Assert.Throws<ArgumentNullException>("y", () => Plot.Points(x, row => row, (Func<int, int>)null!));
-        Assert.Throws<ArgumentNullException>("x", () => Plot.Line((int[])null!, x));
-        Assert.Throws<ArgumentNullException>("y", () => Plot.Line(x, (int[])null!));
-        Assert.Throws<ArgumentNullException>("x", () => Plot.Line((Column<int>)null!, column));
-        Assert.Throws<ArgumentNullException>("y", () => Plot.Line(column, (Column<int>)null!));
-        Assert.Throws<ArgumentNullException>("x", () => Plot.Line((IReadOnlySeries<int>)null!, series));
-        Assert.Throws<ArgumentNullException>("y", () => Plot.Line(series, (IReadOnlySeries<int>)null!));
+        Assert.Throws<ArgumentNullException>("x", () => Plots.Points((int[])null!, x));
+        Assert.Throws<ArgumentNullException>("y", () => Plots.Points(x, (int[])null!));
+        Assert.Throws<ArgumentNullException>("x", () => Plots.Points((Column<int>)null!, column));
+        Assert.Throws<ArgumentNullException>("y", () => Plots.Points(column, (Column<int>)null!));
+        Assert.Throws<ArgumentNullException>("x", () => Plots.Points((IReadOnlySeries<int>)null!, series));
+        Assert.Throws<ArgumentNullException>("y", () => Plots.Points(series, (IReadOnlySeries<int>)null!));
+        Assert.Throws<ArgumentNullException>("points", () => Plots.Points((DataPoint<int>[])null!));
+        Assert.Throws<ArgumentNullException>("rows", () => Plots.Points((int[])null!, row => row, row => row));
+        Assert.Throws<ArgumentNullException>("x", () => Plots.Points(x, (Func<int, int>)null!, row => row));
+        Assert.Throws<ArgumentNullException>("y", () => Plots.Points(x, row => row, (Func<int, int>)null!));
+        Assert.Throws<ArgumentNullException>("x", () => Plots.Line((int[])null!, x));
+        Assert.Throws<ArgumentNullException>("y", () => Plots.Line(x, (int[])null!));
+        Assert.Throws<ArgumentNullException>("x", () => Plots.Line((Column<int>)null!, column));
+        Assert.Throws<ArgumentNullException>("y", () => Plots.Line(column, (Column<int>)null!));
+        Assert.Throws<ArgumentNullException>("x", () => Plots.Line((IReadOnlySeries<int>)null!, series));
+        Assert.Throws<ArgumentNullException>("y", () => Plots.Line(series, (IReadOnlySeries<int>)null!));
         Assert.Throws<ArgumentNullException>("x", () => Mark.Line((Column<int>)null!, column));
         Assert.Throws<ArgumentNullException>("y", () => Mark.Line(column, (Column<int>)null!));
         Assert.Throws<ArgumentNullException>("title", () => layer.WithTitle(null!));

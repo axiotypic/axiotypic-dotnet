@@ -4,6 +4,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="GeneratedValueTests.fs" />
     <Compile Include="UnitBindingsTests.fs" />
     <Compile Include="ValueParserTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
@@ -11,5 +12,6 @@
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj" />
+    <ProjectReference Include="../Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj" />
   </ItemGroup>
 </Project>

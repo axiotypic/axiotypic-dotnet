@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.GaussianProcesses;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Bayesian;
@@ -23,7 +24,7 @@ public sealed class PosteriorExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(16, Directory.GetFiles(folder).Length);
+        Assert.Equal(18, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -42,6 +43,7 @@ public sealed class PosteriorExchangeTests
         Check<ImportedPosterior>("imported", Results);
         Check<UpdatedPosterior>("continued", Results);
         Check<Posterior>("hierarchical", draws => PredictSchools(DeclareSchools(), draws));
+        Check<Posterior>("trend", draws => PredictTrend(DeclareTrend(), draws));
 
         void Check<TDraws>(string name, Func<TDraws, byte[]> results) where TDraws : ParameterDraws
         {
@@ -79,6 +81,8 @@ public sealed class PosteriorExchangeTests
 
         var schools = DeclareSchools();
         SaveDraws("hierarchical", Fit(schools), draws => PredictSchools(schools, draws));
+        var trend = DeclareTrend();
+        SaveDraws("trend", Fit(trend), draws => PredictTrend(trend, draws));
 
         void SaveDraws<TDraws>(string name, TDraws draws, Func<TDraws, byte[]> results) where TDraws : ParameterDraws
         {
@@ -114,6 +118,17 @@ public sealed class PosteriorExchangeTests
             GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
         hierarchical.Observe("successes", spec, beta, varying: [effects]);
         return hierarchical;
+    }
+
+    private static Model DeclareTrend()
+    {
+        var model = new Model();
+        var height = model.Parameter("height", new HalfNormal(1));
+        var trend = model.ApproximateGaussianProcess("trend", [2.0, 0, 2, -1], new HilbertSpaceBasis(1, 4, 9),
+            model.Parameter("length", new LogNormal(0, 0.25)), height * height);
+        model.Observe("y", new Normal(trend.Values, 0.5), [0.8, -0.3, 0.6, 0.2]);
+        model.Deterministic("grid", trend.At([0.25, 3]));
+        return model;
     }
 
     private static Posterior Fit(Model model) =>
@@ -157,6 +172,15 @@ public sealed class PosteriorExchangeTests
             Functions.ByRow(schools, batch.Fitted("school.intercept.effect")) +
             (slope * Functions.DesignColumn(varying, effect.EffectColumn!)));
         return [.. Bits(model.PredictExpectedResponse(draws, Token)), .. Bits(model.Simulate(draws, 71, Token)), .. Bits(batch.PredictExpectedResponse(draws, Token))];
+    }
+
+    // The curve from the model, from the coefficients alone, and in an update.
+    private static byte[] PredictTrend(Model model, ParameterDraws draws)
+    {
+        var batch = draws.BeginUpdate();
+        batch.Deterministic("rebuilt", batch.FittedCurve("trend", [4.5, -2, 4.5]).Values);
+        return [.. Results(draws), .. Bits(model.PredictExpectedResponse(draws, Token)),
+            .. Bits(draws.PredictCurve("trend", [0.25, 3], Token)), .. Bits(batch.PredictExpectedResponse(draws, Token))];
     }
 
     private static byte[] Bits(DrawSet draws) =>

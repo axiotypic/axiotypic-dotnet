@@ -46,8 +46,7 @@ public sealed class TextLine
     public ImmutableArray<GlyphRun> Runs { get; }
 
     /// <summary>
-    /// The ranges that show a replacement glyph, in the order of the text. Empty unless the style asks for
-    /// <see cref="UnsupportedText.Replace"/>.
+    /// The ranges with replacement glyphs or requests for a variation that used the base character instead.
     /// </summary>
     public ImmutableArray<TextDiagnostic> Diagnostics { get; }
 }

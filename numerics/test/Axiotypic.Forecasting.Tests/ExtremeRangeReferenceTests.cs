@@ -53,14 +53,16 @@ public sealed class ExtremeRangeReferenceTests
         var total = Forecasters.LastSeason(expected.GetProperty("season").GetInt32())
             .Fit(history)
             .Forecast(expected.GetProperty("horizon").GetInt32())
-            .Total();
-        var (lower, upper) = total.GetInterval(Parse(expected.GetProperty("level")));
+            .Total;
+        var level = Parse(expected.GetProperty("level"));
+        Assert.True(total.TryGetInterval(level, out var interval));
+        Assert.Equal(total.GetInterval(level), interval);
 
         // Each sum is rounded once, so the point is exact.
         Assert.Equal(Parse(expected.GetProperty("total")), total.Point);
         var reach = Math.Min(Parse(expected.GetProperty("reach")), double.MaxValue);
-        AssertEnd(Parse(expected.GetProperty("lower")), lower, reach);
-        AssertEnd(Parse(expected.GetProperty("upper")), upper, reach);
+        AssertEnd(Parse(expected.GetProperty("lower")), interval.Lower, reach);
+        AssertEnd(Parse(expected.GetProperty("upper")), interval.Upper, reach);
     }
 
     /// <summary>Allows four units in the last place and a relative 1e-12 of the reach, as set before the comparison.</summary>

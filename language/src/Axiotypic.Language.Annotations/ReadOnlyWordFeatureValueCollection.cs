@@ -23,14 +23,14 @@ namespace Axiotypic.Language.Annotations;
 [JsonConverter(typeof(JsonKeyedCollectionConverter<ReadOnlyWordFeatureValueCollection, WordFeature, JsonStringWordFeatureConverter>))]
 public sealed class ReadOnlyWordFeatureValueCollection
     : ReadOnlyKeyedValueCollection<WordFeatureKey, WordFeature>,
+      IKeyedCollectionFactory<ReadOnlyWordFeatureValueCollection, WordFeature>,
       ISpanParsable<ReadOnlyWordFeatureValueCollection>,
       ISpanFormattable
 {
     /// <summary>
-    /// A shared empty <see cref="ReadOnlyWordFeatureValueCollection"/> that rejects changes. Use <c>[]</c> for one to edit
-    /// through <see cref="ICollection{T}"/>.
+    /// A shared empty <see cref="ReadOnlyWordFeatureValueCollection"/>.
     /// </summary>
-    public static readonly ReadOnlyWordFeatureValueCollection Empty = new(isReadOnly: true);
+    public static readonly ReadOnlyWordFeatureValueCollection Empty = new();
 
     /// <summary>
     /// Initializes a new empty <see cref="ReadOnlyWordFeatureValueCollection"/>.
@@ -39,9 +39,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
     {
     }
 
-    private ReadOnlyWordFeatureValueCollection(bool isReadOnly) : base(isReadOnly)
-    {
-    }
+    ReadOnlyWordFeatureValueCollection IKeyedCollectionFactory<ReadOnlyWordFeatureValueCollection, WordFeature>.FromItems(IEnumerable<WordFeature> items) => new(items);
 
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyWordFeatureValueCollection"/> with the items in <paramref name="list"/>.
@@ -113,7 +111,8 @@ public sealed class ReadOnlyWordFeatureValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyWordFeatureValueCollection result)
     {
-        return ConlluText.TryReadKeyedItems(s, trimEnd: true, (WordFeature f) => f.Key, out result);
+        return ConlluText.TryReadKeyedItems(s, trimEnd: true, (WordFeature f) => f.Key,
+            static items => new ReadOnlyWordFeatureValueCollection(items), out result);
     }
 
     /// <summary>

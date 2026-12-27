@@ -22,12 +22,12 @@ namespace Axiotypic.Numerics;
 /// </typeparam>
 /// <remarks>
 /// <para>
-/// <b>Storage.</b> A series made from an array or a <see cref="Memory{T}"/> wraps it, whether
-/// through a constructor, <see cref="Series.Create{T}(T[], string?, CategorySet{T}?, ValueLabelCollection{T}?)"/>
-/// or an implicit conversion. One made from a span, a tensor, a collection expression, a length or
-/// a scalar, or read from JSON, has an array of its own. <see cref="AsReadOnly"/>, <see cref="Slice(int, int)"/> and the
-/// <c>With</c> methods share the storage; <see cref="ToArray"/> and
-/// <see cref="ReadOnlySeries{T}.ToSeries"/> copy it.
+/// <b>Storage.</b> <c>Series.Wrap</c>, constructors, <c>Series.Create</c> and implicit conversions share an
+/// array or <see cref="Memory{T}"/> with the caller. <c>Series.Copy</c> copies the elements, categories and value
+/// labels. A series made from a span, tensor, collection expression, length, scalar or JSON has an array of its own.
+/// <see cref="AsReadOnly"/>, <see cref="Slice(int, int)"/>, <see cref="SliceWithCopiedMetadata"/> and the
+/// <c>With</c> methods share storage. <see cref="CopySlice"/>, <see cref="ToArray"/> and
+/// <see cref="ReadOnlySeries{T}.ToSeries"/> copy the elements.
 /// </para>
 /// <para>
 /// <b>Who may write.</b> Anyone holding the series may write through the indexer,
@@ -35,7 +35,7 @@ namespace Axiotypic.Numerics;
 /// The caller that supplied an array or memory may keep writing to it. Every series and read-only view over
 /// the same storage sees each write. Only the indexer checks a value against <see cref="Categories"/>. To keep
 /// values that no one else can change, copy them in, for example with
-/// <see cref="Series.Create{T}(ReadOnlySpan{T})"/>.
+/// <c>Series.Copy</c>.
 /// </para>
 /// </remarks>
 [CollectionBuilder(typeof(Series), nameof(Create))]
@@ -396,7 +396,7 @@ public class Series<T>
     /// slice preserves the source's <see cref="ISeries.Name"/>, <see cref="Categories"/>
     /// and <see cref="ValueLabels"/>. The category set and value
     /// labels that the source has now are <b>shared by reference</b>; any that it gains later are
-    /// not. Call <see cref="Slice(int, int, bool)"/> with <c>copy: true</c> to isolate them.
+    /// not. Call <see cref="SliceWithCopiedMetadata"/> to isolate them, or <see cref="CopySlice"/> to copy everything.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Series<T> Slice(int start)
@@ -409,7 +409,7 @@ public class Series<T>
     /// <see cref="ISeries.Name"/>, <see cref="Categories"/> and
     /// <see cref="ValueLabels"/>. The category set and value
     /// labels that the source has now are <b>shared by reference</b>; any that it gains later are
-    /// not. Call <see cref="Slice(int, int, bool)"/> with <c>copy: true</c> to isolate them.
+    /// not. Call <see cref="SliceWithCopiedMetadata"/> to isolate them, or <see cref="CopySlice"/> to copy everything.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Series<T> Slice(int start, int length)
@@ -436,15 +436,34 @@ public class Series<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Series<T> Slice(int start, int length, bool copy)
     {
-        if (!copy)
-        {
-            return Slice(start, length);
-        }
+        return copy ? SliceWithCopiedMetadata(start, length) : Slice(start, length);
+    }
 
+    /// <summary>Returns a slice with its own elements, categories and value labels, keeping the series name.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The requested range is outside the series.</exception>
+    /// <exception cref="NumericsArgumentException">A categorical slice contains a value outside its categories.</exception>
+    public Series<T> CopySlice(int start, int length)
+    {
+        return WithCopiedMetadata(_memory.Slice(start, length).ToArray());
+    }
+
+    /// <summary>
+    /// Returns a slice that shares the elements and copies the categories and value labels, keeping the series name.
+    /// Equivalent to <c>Slice(start, length, copy: true)</c>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The requested range is outside the series.</exception>
+    /// <exception cref="NumericsArgumentException">A categorical slice contains a value outside its categories.</exception>
+    public Series<T> SliceWithCopiedMetadata(int start, int length)
+    {
+        return WithCopiedMetadata(_memory.Slice(start, length));
+    }
+
+    private Series<T> WithCopiedMetadata(Memory<T> values)
+    {
         // Copy gives the set its own storage and keeps its order. Passing a CategorySet<T>
         // to the constructor would select the ISet<T> overload, which shares the storage.
         return new Series<T>(
-            _memory.Slice(start, length),
+            values,
             Name,
             CategoriesToCarry?.Copy(),
             _valueLabels is null ? null : new(_valueLabels),

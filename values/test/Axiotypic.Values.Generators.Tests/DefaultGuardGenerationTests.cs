@@ -127,8 +127,11 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
         var result = CompilationHelper.RunValuesSourceGenerator(compilation);
 
         AssertDiagnosticsCount(0, result.Diagnostics);
-        Assert.All(result.NewCompilation.SyntaxTrees.Skip(1),
-            tree => Assert.DoesNotContain(GuardMethod, tree.ToString(), StringComparison.Ordinal));
+        Assert.All(result.NewCompilation.SyntaxTrees.Skip(1), tree =>
+        {
+            Assert.DoesNotContain(GuardMethod, tree.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("TryGetValue", tree.ToString(), StringComparison.Ordinal);
+        });
     }
 
     [Fact]
@@ -179,6 +182,9 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
         var zeroAllowed = assembly.GetType("Guards.ZeroAllowed", throwOnError: true)!;
         Assert.Equal("0", Activator.CreateInstance(zeroAllowed)!.ToString());
         Assert.Equal(0, Invoke(zeroAllowed, "op_Implicit", Activator.CreateInstance(zeroAllowed)!));
+        object[] arguments = [42];
+        Assert.True((bool)zeroAllowed.GetMethod("TryGetValue")!.Invoke(Activator.CreateInstance(zeroAllowed), arguments)!);
+        Assert.Equal(0, arguments[0]);
     }
 
     [Fact]
@@ -197,6 +203,41 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
 
         Assert.IsType<InvalidOperationException>(Unwrap(() => Activator.CreateInstance(name)!.ToString()));
         Assert.Equal("Ada", ada.ToString());
+
+        var tryGetValue = name.GetMethod("TryGetValue")!;
+        object?[] arguments = [null];
+        Assert.True((bool)tryGetValue.Invoke(ada, arguments)!);
+        Assert.Equal("Ada", arguments[0]?.ToString());
+        Assert.False((bool)tryGetValue.Invoke(Activator.CreateInstance(name), arguments)!);
+        Assert.Null(arguments[0]);
+    }
+
+    [Fact]
+    public void A_custom_try_get_value_cannot_bypass_the_default_guard()
+    {
+        var compilation = CompilationHelper.CreateCompilation("""
+            using Axiotypic.Values;
+
+            [EquatableValue(RejectDefault = true, MaxSerializedCharLength = 11)]
+            public readonly partial struct Index : IEquatableValue<Index, int>
+            {
+                public static bool IsValidValue(int value) => value > 0;
+            }
+
+            public readonly partial struct Index
+            {
+                public bool TryGetValue(out int value)
+                {
+                    value = 1;
+                    return true;
+                }
+            }
+            """);
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+        var assembly = CompilationHelper.EmitAndLoad(result.NewCompilation);
+        var type = assembly.GetType("Index", throwOnError: true)!;
+
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Activator.CreateInstance(type)!.ToString()));
     }
 
     [Fact]
