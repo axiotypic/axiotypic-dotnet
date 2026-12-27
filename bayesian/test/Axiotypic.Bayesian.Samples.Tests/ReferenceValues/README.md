@@ -172,3 +172,35 @@ approximation, including for the refit and the tails, for which the baseline giv
   for their mean and standard deviation, using the predictive standard deviation divided by √4000 for each.
   For a normal distribution the standard deviation needs only about 1/√2 as much margin as the mean.
   The larger margin allows for skew in the counts. Allow 0.001 more for printed values.
+
+## Workflow
+
+[`WorkflowTests`](../WorkflowTests.cs) compares both programs with
+[`batch_comparison.json`](../../Axiotypic.Bayesian.Tests/ReferenceValues/README.md#batches-from-two-processes). That page
+gives the exact held-out scores and predictive shares, and the way to calculate them. The counts are made up.
+
+The allowances come from 200 fits per model and set of labels, which the
+[acceptance test](../../Axiotypic.Bayesian.Tests/BatchComparisonSimulationTests.cs) repeats and prints. Their seeds start
+at 1,000,000, and the sample uses 100 to 231. An allowance is at least five standard deviations of one fit, plus 0.00005
+for printing four decimals. The averages of the 200 fits agree with the exact values within five standard errors, so the
+approximate scores need no allowance for bias. Where both sets of labels give a standard deviation, the table has the
+larger one.
+
+| Printed number | Standard deviation of one fit | Allowance |
+| --- | ---: | ---: |
+| Score, common | 0.064 | 0.33 |
+| Score, varying | 0.031 | 0.16 |
+| Score, separate, original labels | 0.033 | 0.17 |
+| Score, separate, balanced labels | 0.074 | 0.38 |
+| Varying minus common | 0.070 | 0.35 |
+| Separate minus varying, original labels | 0.044 | 0.23 |
+| Separate minus varying, balanced labels | 0.076 | 0.38 |
+| Paired standard error | 0.014 | 0.08 |
+| Change of one batch | 0.016 | 0.09 |
+| Expected difference | 0.009 | 0.045 |
+
+- **Shares.** For an exact share q the allowance is `5 √(q (1 − q) / 5000)`, plus 2/8000 for shares near zero or one.
+  The 8,000 simulated datasets after a fit are not independent, because the draws of the sampler are not. The largest
+  standard deviation of a share, 0.0064, matches about 6,000 independent ones. The rule assumes 5,000.
+- **Mean absolute gap.** The gap varies between datasets by less than its own mean, so the allowance is five times the
+  exact mean divided by √5000.
