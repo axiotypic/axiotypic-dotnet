@@ -95,7 +95,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     /// The <c>sent_id</c>, <c>lang</c> and <c>text</c> comments come from <see cref="Id"/>, <see cref="Language"/>
     /// and <see cref="Text"/>. The writer skips a comment here that would repeat one of them. The sentence
     /// keeps the supplied collection. JSON and CoNLL-U writers reject null comments and incomplete surrogate pairs
-    /// added through <see cref="ICollection{T}"/> with a <see cref="FormatException"/>.
+    /// in a derived collection with a <see cref="FormatException"/>.
     /// </remarks>
     [JsonPropertyName("comments")]
     public required ReadOnlyValueCollection<string> Comments
@@ -197,7 +197,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     }
 #pragma warning restore CA1033
 
-    // An edit through ICollection skips the check of the property.
+    // A derived collection can reflect changes to its backing list after initialization.
     private void CheckComments(bool forConllu)
     {
         foreach (var comment in Comments)

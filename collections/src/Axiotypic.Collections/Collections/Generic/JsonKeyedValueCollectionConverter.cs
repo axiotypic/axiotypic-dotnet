@@ -19,21 +19,20 @@ public sealed class JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>
     where TCollection : ReadOnlyKeyedValueCollection<TKey, TValue>, new()
     where TKey : notnull
 {
+    private static readonly CollectionJsonInfo<TCollection> s_info = new(static options =>
+        JsonMetadataServices.CreateImmutableEnumerableInfo<TCollection, TValue>(
+            options, CollectionJsonContext.Sequence<TCollection, TValue>(options),
+            ReadOnlyKeyedValueCollection<TKey, TValue>.FromItems<TCollection>));
+
     /// <inheritdoc/>
     public override TCollection? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        return JsonSerializer.Deserialize(ref reader, GetInfo(options));
+        return JsonSerializer.Deserialize(ref reader, s_info.Get(options));
     }
 
     /// <inheritdoc/>
     public override void Write(Utf8JsonWriter writer, TCollection value, JsonSerializerOptions options)
     {
-        JsonSerializer.Serialize(writer, value, GetInfo(options));
-    }
-
-    private static JsonTypeInfo<TCollection> GetInfo(JsonSerializerOptions options)
-    {
-        return JsonMetadataServices.CreateImmutableEnumerableInfo<TCollection, TValue>(
-            options, new(), ReadOnlyKeyedValueCollection<TKey, TValue>.FromItems<TCollection>);
+        JsonSerializer.Serialize(writer, value, s_info.Get(options));
     }
 }

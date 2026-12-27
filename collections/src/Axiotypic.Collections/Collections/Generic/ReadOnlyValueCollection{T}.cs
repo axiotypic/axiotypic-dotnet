@@ -4,6 +4,7 @@
 using System.Collections;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -12,14 +13,13 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 /// <typeparam name="T">The type of element stored in the collection.</typeparam>
 /// <remarks>
-/// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and
-/// <c>Clear</c> can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
-/// <see cref="IList"/> supports data binding, and its members that would change the collection also throw.
+/// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// </remarks>
 [CollectionBuilder(typeof(ReadOnlyValueCollection), nameof(ReadOnlyValueCollection.Create))]
+[JsonConverter(typeof(JsonReadOnlyValueCollectionConverter<>))]
 public class ReadOnlyValueCollection<T>
     : IReadOnlyList<T>,
       ICollection<T>,
@@ -30,22 +30,16 @@ public class ReadOnlyValueCollection<T>
     /// An empty <see cref="ReadOnlyValueCollection{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     // The collection expression [] would call the builder, which returns this field.
-    public static readonly ReadOnlyValueCollection<T> Empty = new(isReadOnly: true);
+    public static readonly ReadOnlyValueCollection<T> Empty = new();
 
     internal readonly List<T> _items;
-    private readonly bool _isReadOnly;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueCollection{T}"/>.
     /// </summary>
-    public ReadOnlyValueCollection() : this(isReadOnly: false)
-    {
-    }
-
-    private ReadOnlyValueCollection(bool isReadOnly)
+    public ReadOnlyValueCollection()
     {
         _items = [];
-        _isReadOnly = isReadOnly;
     }
 
     /// <summary>
@@ -98,7 +92,7 @@ public class ReadOnlyValueCollection<T>
 
 #pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
 
-    bool ICollection<T>.IsReadOnly => _isReadOnly;
+    bool ICollection<T>.IsReadOnly => true;
 
     bool IList.IsFixedSize => true;
 
@@ -116,7 +110,6 @@ public class ReadOnlyValueCollection<T>
 
     /// <summary>
     /// Returns a <see cref="ReadOnlySpan{T}"/> over the underlying storage of the collection.
-    /// Do not change the collection through <see cref="ICollection{T}"/> while using this span.
     /// </summary>
     public ReadOnlySpan<T> AsSpan()
     {
@@ -125,16 +118,12 @@ public class ReadOnlyValueCollection<T>
 
     void ICollection<T>.Add(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-
-        _items.Add(item);
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection<T>.Clear()
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-
-        _items.Clear();
+        throw ReadOnlyGuard.Error();
     }
 
     bool ICollection<T>.Remove(T item)
