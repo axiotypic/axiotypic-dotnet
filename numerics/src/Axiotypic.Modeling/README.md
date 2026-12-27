@@ -319,7 +319,8 @@ let effect = bound.Resolve "B-A-at-12"
 ```
 
 Fit `bound.Specification` with a method for counts, then evaluate `effect.Contrast`. `Bind` makes the same check as
-`Check` and throws if an issue blocks the study.
+`Check` and throws if an issue blocks the study. To save the answer as well,
+[record what each method did](#record-what-each-method-did).
 
 **What the check finds.** Each issue has a code, a message and, where it applies, a column, a row or an estimand.
 
@@ -368,7 +369,73 @@ so keep it as private as the data.
 The file is plain JSON that people can read and compare. [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-an-analysis-plan)
 lists its fields. The [plan tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/PlanCheckTests.cs)
 break one thing at a time, and the [F# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.FSharp.Tests/AnalysisPlanTests.fs)
-exchange a plan with a C# program.
+exchange a plan and a record with a C# program.
+
+### Record what each method did
+
+A plan can also name its methods. A `MethodSpec` holds the settings as data, so that every study uses the same ones. A
+method that draws random numbers also states how many streams it needs. The seed in each request then gives those streams.
+
+```csharp
+plan = plan
+    .WithMethod(MethodSpec.Create("wald", "wald-logit", 1, "B-A-at-12")
+        .WithSettings(MethodValues.Empty.With("level", 0.95).With("maxIterations", 50).With("tolerance", 1e-9)))
+    .WithMethod(MethodSpec.Create("nuts", "nuts-logit", 1, "B-A-at-12")
+        .WithSettings(MethodValues.Empty.With("chains", 4).With("warmup", 1000).With("draws", 2000))
+        .WithStreams(RandomStreamOperation.BayesianFit, 4));
+```
+
+Modeling runs no method. Run each one yourself with the settings of the plan, then record its outcome. `Finish` makes a
+`RunRecord`, which holds the plan, the request and the answers, and no rows. This example fits the first method with
+[Axiotypic.Numerics.Regression](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/src/Axiotypic.Numerics.Regression).
+
+```csharp
+var bound = plan.Bind(data, request);
+var fit = GeneralizedLinearModel.FitBinomial(bound.Specification, maxIterations: 50, tolerance: 1e-9).GetFitOrThrow();
+var estimate = fit.Estimate(bound.Resolve("B-A-at-12").Contrast)[0];
+var (lower, upper) = estimate.GetConfidenceInterval(0.95);
+
+var run = bound.StartRun();
+run.Record(MethodOutcome.Succeeded(bound, "wald",
+[
+    ReportedEffect.Create("B-A-at-12", EstimateKind.MaximumLikelihood, estimate.Estimate, 0.95, lower, upper,
+        MethodValues.Empty.With("standardError", estimate.StandardError)),
+]));
+run.Record(MethodOutcome.Failed(bound, "nuts", "No start had a finite density."));
+
+using (var file = File.Create("original.run"))
+{
+    run.Finish().Save(file);
+}
+```
+
+Another program can read the answers without the data.
+
+```fsharp
+let original =
+    use file = File.OpenRead "original.run"
+    RunRecord.Load file
+
+for outcome in original.Outcomes do
+    match outcome.Status with
+    | MethodStatus.Succeeded ->
+        let effect = original.Effect(outcome.MethodId, "B-A-at-12")
+        printfn $"{outcome.MethodId}: {effect.Estimate} from {effect.Lower} to {effect.Upper}"
+    | status -> printfn $"{outcome.MethodId}: {status}. {outcome.Reason}"
+```
+
+- **A record shows every method of the plan.** A method with no outcome gets the status `NotAttempted`. The status of the
+  record is `Succeeded` only if every method succeeded, and `Partial` if some did.
+- **A method that did not succeed has no estimate.** `Effect` then throws. Use `MethodSucceeded` to ask first.
+- **Two fingerprints say which rows a study had.** `RowFingerprint` changes with any key, value or order of rows.
+  `ObservedCellFingerprint` leaves out the keys and the order. If two studies have the same one, look for a copy. Two
+  independent studies can also have equal counts by chance.
+- **Keep a record as private as the data.** It has no rows. With a small study, someone can still try each possible count
+  until a fingerprint matches.
+
+A record says what the caller reported. It does not check that the estimate came from these rows or from these settings.
+[Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-run-record)
+lists its fields.
 
 ## Gaussian responses and offsets
 

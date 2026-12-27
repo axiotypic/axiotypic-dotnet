@@ -49,4 +49,9 @@ public sealed class BoundAnalysis
         return Array.Find(_estimands, estimand => estimand.Estimand.Id == id)
             ?? throw new ArgumentException($"The plan has no estimand '{id}'.", nameof(id));
     }
+
+    /// <summary>Starts to record what the methods of the plan do with this study. Each call starts another run.</summary>
+    /// <exception cref="InvalidOperationException">The plan has no method.</exception>
+    public AnalysisRun StartRun() => Plan.Methods.Count > 0 ? new AnalysisRun(this)
+        : throw new InvalidOperationException("The plan has no method. Add one with WithMethod.");
 }

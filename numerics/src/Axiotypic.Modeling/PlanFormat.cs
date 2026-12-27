@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Text.Json;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Modeling;
@@ -18,7 +19,7 @@ internal static class PlanFormat
     private const string Logit = "logit";
     private const string LogOddsRatio = "logOddsRatio";
 
-    private static readonly SavedFormat s_format = new("axiotypic.analysis-plan", 1);
+    private static readonly SavedFormat s_format = new("axiotypic.analysis-plan", 2);
 
     // The same bytes on every system, so the line ends do not depend on it.
     private static readonly JsonWriterOptions s_options = SavedJson.Options with { Indented = true, IndentSize = 2, NewLine = "\n" };
@@ -166,6 +167,13 @@ internal static class PlanFormat
         }
 
         writer.WriteEndArray();
+        writer.WriteStartArray("methods");
+        foreach (var method in plan.Methods)
+        {
+            WriteMethod(method);
+        }
+
+        writer.WriteEndArray();
         writer.WriteEndObject();
 
         void WriteCounts(string role, CountColumn column)
@@ -186,13 +194,82 @@ internal static class PlanFormat
 
             writer.WriteEndObject();
         }
+
+        void WriteMethod(MethodSpec method)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", method.Id);
+            writer.WriteString("kind", method.Kind);
+            writer.WriteNumber("version", method.Version);
+            writer.WriteStartArray("estimands");
+            foreach (var estimand in method.EstimandIds)
+            {
+                writer.WriteStringValue(estimand);
+            }
+
+            writer.WriteEndArray();
+            writer.WriteStartObject("settings");
+            foreach (var (name, value) in method.Settings.Items)
+            {
+                writer.WritePropertyName(name);
+                WriteMethodValue(writer, value);
+            }
+
+            writer.WriteEndObject();
+            if (method.Streams is { } streams)
+            {
+                writer.WriteStartObject("streams");
+                writer.WriteString("scheme", streams.Scheme);
+                writer.WriteString("operation", SavedWord.Of(streams.Operation));
+                writer.WriteNumber("count", streams.Count);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndObject();
+        }
     }
+
+    /// <summary>Writes one of <see cref="MethodValues.Items"/>.</summary>
+    public static void WriteMethodValue(Utf8JsonWriter writer, object value)
+    {
+        switch (value)
+        {
+            case double number:
+                writer.WriteNumberValue(number);
+                break;
+            case bool truth:
+                writer.WriteBooleanValue(truth);
+                break;
+            default:
+                writer.WriteStringValue((string)value);
+                break;
+        }
+    }
+
+    /// <summary>Adds a value from a file, and refuses a second one with the same name.</summary>
+    public static MethodValues ReadMethodValue(MethodValues values, string name, SavedField field) =>
+        values.Contains(name) ? throw SavedFileError.Load(SavedFileError.RepeatedField, $"A value has the name of an earlier one at {field.Path}.")
+        : field.Value.ValueKind switch
+        {
+            JsonValueKind.Number => values.With(name, field.FiniteNumber()),
+            JsonValueKind.True or JsonValueKind.False => values.With(name, field.Boolean()),
+            JsonValueKind.String => values.With(name, field.NonblankText()),
+            _ => throw field.Invalid("a number, text, true or false"),
+        };
 
     private static AnalysisPlan Read(ReadOnlySpan<byte> text, SavedFileLimits limits)
     {
         var root = SavedField.Parse(text, limits.MaxDepth, "$", "the plan");
-        _ = s_format.Check(root);
-        root.CheckObject("format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands");
+        var version = s_format.Check(root);
+        if (version == 1)
+        {
+            root.CheckObject("format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands");
+        }
+        else
+        {
+            root.CheckObject("format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands", "methods");
+        }
+
         var id = root.Required("id");
         var name = id.NonblankText();
         var formula = ReadFormula(root, limits.MaxColumns);
@@ -212,10 +289,21 @@ internal static class PlanFormat
 
         // Add them all at once. A copy of the plan for each one would take time that grows with the square of their number.
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        return plan.WithChecked(root.Required("estimands").Items(item =>
+        plan = plan.WithChecked(root.Required("estimands").Items(item =>
         {
             var estimand = ReadEstimand(item, plan.Description);
             return Valid(item, () => plan.CheckEstimand(estimand, ids.Add(estimand.Id)));
+        }));
+        if (version == 1)
+        {
+            return plan;
+        }
+
+        var methodIds = new HashSet<string>(StringComparer.Ordinal);
+        return plan.WithChecked(root.Required("methods").Items(item =>
+        {
+            var method = ReadMethod(item);
+            return Valid(item, () => AnalysisPlan.CheckMethod(method, methodIds.Add(method.Id), ids.Contains));
         }));
     }
 
@@ -322,6 +410,32 @@ internal static class PlanFormat
 
             return profile;
         }
+    }
+
+    private static MethodSpec ReadMethod(SavedField field)
+    {
+        field.CheckObject("id", "kind", "version", "estimands", "settings", "streams");
+        var (id, kind) = (field.Required("id").NonblankText(), field.Required("kind").NonblankText());
+        var version = field.Required("version").Integer<int>();
+        var estimands = field.Required("estimands").Items(item => item.NonblankText());
+        var settings = MethodValues.Empty;
+        foreach (var (name, value) in field.Required("settings").Members())
+        {
+            settings = string.IsNullOrWhiteSpace(name) ? throw field.Required("settings").Invalid("a name for each setting")
+                : ReadMethodValue(settings, name, value);
+        }
+
+        var method = Valid(field, () => MethodSpec.Create(id, kind, version, estimands).WithSettings(settings));
+        if (field.Optional("streams") is not { } streams)
+        {
+            return method;
+        }
+
+        streams.CheckObject("scheme", "operation", "count");
+        RequireWord(streams.Required("scheme"), PhiloxStreams.Scheme);
+        var operation = SavedWord.Read<RandomStreamOperation>(streams.Required("operation"));
+        var count = streams.Required("count").Integer<long>();
+        return Valid(streams, () => method.WithStreams(operation, count));
     }
 
     private static void RequireWord(SavedField field, string word)

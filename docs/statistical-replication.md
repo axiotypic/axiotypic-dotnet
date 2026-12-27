@@ -187,7 +187,7 @@ execution. A second formula language would create a second set of semantics to t
 | Owner | Proposed public types | Responsibility |
 | --- | --- | --- |
 | Axiotypic.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
-| Axiotypic.Modeling | `MethodSpec`, `AnalysisRun`, `RunRecord`, `PlanDifference`, `RunIssue` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
+| Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `PlanDifference`, `RunIssue` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
 | Axiotypic.Numerics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
 | Axiotypic.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
@@ -236,6 +236,17 @@ static RunRequest Replicate(RunRecord original, ulong seed, string evidence);
 static RunRequest Replay(RunRecord record);
 RunRequest WithExpectedGrid(BinomialGrid grid);
 
+// MethodValues
+static MethodValues Empty { get; }
+MethodValues With(string name, double value);   // Also for bool and string
+bool TryGetNumber(string name, out double value);   // Also TryGetBoolean and TryGetText
+
+// MethodSpec
+static MethodSpec Create(string id, string kind, int version, params string[] estimandIds);
+MethodSpec WithSettings(MethodValues settings);
+MethodSpec WithStreams(RandomStreamOperation operation, long count);
+PhiloxStreamRange? FindStreams(ulong seed);
+
 // StudyData
 static StudyData FromFrame(string studyId, string revision, IReadOnlyDataFrame frame);
 StudyData WithUnit(string column, string unit);
@@ -273,14 +284,30 @@ void Record(MethodOutcome outcome);
 RunRecord Finish();
 
 // MethodOutcome
+static MethodOutcome Succeeded(
+    BoundAnalysis bound, string methodId, ReportedEffect[] effects, MethodValues? details = null);
+static MethodOutcome Failed(
+    BoundAnalysis bound, string methodId, string reason, MethodValues? details = null);
+static MethodOutcome Blocked(BoundAnalysis bound, string methodId, string reason);
+static MethodOutcome Canceled(BoundAnalysis bound, string methodId);
 MethodStatus Status { get; }
+string? Reason { get; }
+PhiloxStreamRange? Streams { get; }
 IReadOnlyList<RunIssue> Issues { get; }
 
+// ReportedEffect
+static ReportedEffect Create(
+    string estimandId, EstimateKind kind, double estimate, double level, double lower, double upper,
+    MethodValues? details = null);
+
 // RunRecord
+RunStatus Status { get; }
+string RowFingerprint { get; }
+string? ObservedCellFingerprint { get; }   // Null if the plan has no grid
 bool MethodSucceeded(string methodId);
-void Save(Stream destination);
-static RunRecord Load(Stream source);
 ReportedEffect Effect(string methodId, string estimandId);
+void Save(Stream destination, SavedFileLimits? limits = null);
+static RunRecord Load(Stream source, SavedFileLimits? limits = null);
 ```
 
 `AnalysisPlan` is immutable. Each `With…` returns a copy with one more part and checks IDs with ordinal comparison. It
@@ -466,7 +493,7 @@ if (bayes.Status == MethodStatus.Blocked)
 var record = run.Finish();
 
 // Keep the observed-cell fingerprint in the private run record.
-using (var file = File.Create("original.run.json"))
+using (var file = File.Create("original.run"))
     record.Save(file);
 
 if (bayes.Posterior is { } draws)
@@ -502,7 +529,7 @@ let plan =
     AnalysisPlan.Load(file)
 
 let original =
-    use file = File.OpenRead "original.run.json"
+    use file = File.OpenRead "original.run"
     RunRecord.Load(file)
 
 let grid =
@@ -546,7 +573,7 @@ if bayes.Status = MethodStatus.Blocked then
 let replication = run.Finish()
 
 let saveRecord () =
-    use file = File.Create "replication.run.json"
+    use file = File.Create "replication.run"
     replication.Save(file)
 saveRecord ()
 
@@ -806,12 +833,14 @@ artifacts. Existing files remain usable without either sidecar. An old fit with 
 | Artifact | Minimum contents | Default handling |
 | --- | --- | --- |
 | `study.plan.json` | Format and version, study question, allowed inputs, eligibility, formula, transform policies, estimands, inference methods and reporting rules | Shareable after review |
-| `study.run.json` | Plan digest, purpose, study and revision, parents, expected grid and digest, private observed-cell fingerprint and version, ordered row digest, observed counts and discrepancies, transforms, stream assignments and verification, settings, outcomes, diagnostics, deviations and artifact digests | Private by default |
+| `study.run` | Plan, purpose, study and revision, parents, expected grid and digest, private observed-cell fingerprint and version, ordered row digest, observed counts and discrepancies, transforms, stream assignments and verification, settings, outcomes, diagnostics, deviations and artifact digests | Private by default |
 | Fit or posterior | Existing estimates, schema, posterior draws, supported diagnostics and optional likelihoods | Explicit save with current `TrainingData` classification |
 | Restricted attachments | Source snapshots or controlled-access references, row maps, group assignments, custom starts and any sensitive calibration values | Separate access controls |
 | Publication export | Redacted summaries, methods, protocol and registry links, data access conditions, source and environment references, limitations | Preview before release. Never auto-publish |
 
-Use a small, strict, UTF-8 JSON schema per artifact. The following is an excerpt from the plan’s primary quantity. The
+The plan is strict UTF-8 JSON that people can review. The run record uses the
+[layout with a checksum](saved-files.md#the-fields-of-a-run-record) that fits and posteriors have, and it holds the whole
+plan. The following is an excerpt from the plan’s primary quantity. The
 input names, treatment reference, units and fitted model live elsewhere in the complete plan. The
 [saved-file rules](saved-files.md#the-fields-of-an-analysis-plan) show all of it.
 

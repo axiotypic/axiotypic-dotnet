@@ -1,0 +1,336 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
+using static Axiotypic.Modeling.ReplicationStudy;
+using static Axiotypic.Modeling.RunRecordTests;
+
+namespace Axiotypic.Modeling;
+
+public sealed class SavedRunTests
+{
+    // The content of a file of version 1, written out by hand. The plan is in an array of its own.
+    private const string VersionOne = """
+        {"format":"axiotypic.run-record","version":1,"plan":{"array":"plan"},
+        "study":{"id":"study","revision":"v1","rows":9,
+        "rowFingerprint":"rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
+        "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b"},
+        "request":{"seed":"4101","grid":{"groups":["A","B","C"],"values":[8,10,12],"trialsPerCell":10}},
+        "notes":[],
+        "outcomes":[{"method":"wald","status":"succeeded","effects":[{"estimand":"B-A-at-12","kind":"maximumLikelihood",
+        "estimate":1.239,"level":0.95,"lower":-0.452,"upper":2.93,"details":[{"name":"standardError","value":0.863}]}],
+        "details":[{"name":"iterations","value":4}]},
+        {"method":"nuts","status":"blocked","reason":"StreamOverlap","effects":[],"details":[]}]}
+        """;
+
+    private static readonly string s_versionOne = VersionOne.ReplaceLineEndings("");
+
+    [Fact]
+    public void AFileHasTheDocumentedContent()
+    {
+        var bytes = Bytes(Example());
+        Assert.Equal(s_versionOne, Content(bytes));
+
+        // Every later version of the library must still read the file in the repository, which has these bytes.
+        Assert.Equal(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "original.v1.run")), bytes);
+        Assert.Equal(SavedTrainingData.Derived, Open(bytes).TrainingData);
+    }
+
+    [Fact]
+    public void ThePlanHasTheTextOfItsOwnFile()
+    {
+        var file = Open(Bytes(Example()));
+        using var plan = new MemoryStream();
+        Plan().Save(plan);
+        Assert.Equal(plan.ToArray(), ((SavedArray<byte>)file.Array(file.Content.Required("plan"))).Values.ToArray());
+    }
+
+    [Fact]
+    public void ALoadedRecordHasEveryPart()
+    {
+        var record = Load(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "original.v1.run")));
+        Assert.Equal(("study", "v1", 9, 4101UL, RunStatus.Partial),
+            (record.StudyId, record.Revision, record.RowCount, record.Request.Seed, record.Status));
+        Assert.Equal((OriginalRows, OriginalCells), (record.RowFingerprint, record.ObservedCellFingerprint));
+        var grid = record.Request.ExpectedGrid!;
+        Assert.Equal(["A", "B", "C"], grid.Groups);
+        Assert.Equal([8, 10, 12], grid.Values);
+        Assert.Equal(10, grid.TrialsPerCell);
+        Assert.Equal([Wald, Nuts], record.Plan.Methods.Select(method => method.Id));
+        var effect = record.Effect(Wald, Effect);
+        Assert.Equal((EstimateKind.MaximumLikelihood, 1.239, 0.95, -0.452, 2.93, "standardError = 0.863"),
+            (effect.Kind, effect.Estimate, effect.Level, effect.Lower, effect.Upper, effect.Details.ToString()));
+        Assert.Equal("iterations = 4", record.Outcomes[0].Details.ToString());
+        Assert.Equal((MethodStatus.Blocked, "StreamOverlap", null), (record.Outcomes[1].Status, record.Outcomes[1].Reason, record.Outcomes[1].Streams));
+
+        // The saved plan and request can bind the same rows again.
+        var again = Finish(record.Plan.Bind(Data(Original), record.Request));
+        Assert.Equal((record.RowFingerprint, record.ObservedCellFingerprint), (again.RowFingerprint, again.ObservedCellFingerprint));
+    }
+
+    public static TheoryData<string> Examples => [.. s_examples.Keys];
+
+    private static readonly Dictionary<string, Func<RunRecord>> s_examples = new(StringComparer.Ordinal)
+    {
+        ["partial"] = Example,
+        ["nothing ran"] = () => Finish(Bind(Original)),
+        ["streams"] = () =>
+        {
+            var bound = Bind(Replication);
+            return Finish(bound, MethodOutcome.Succeeded(bound, Nuts, [NutsEffect()]), MethodOutcome.Canceled(bound, Wald));
+        },
+        ["notes"] = () => Finish(Plan(Center.Mean, Estimand.LogOddsRatio(Effect, At(16, "B"), At(12, "A")).AllowExtrapolation())
+            .Bind(Data(Original), OriginalRequest)),
+        ["no grid"] = () => Finish(AnalysisPlan.Create("p", Formula(Center.At(10))).WithUnit("age", "year").WithSample(SampleRule.RequireComplete("cell"))
+            .WithEstimand(Plan().Estimands[0]).WithMethod(MethodSpec.Create(Wald, "k", 1, Effect)).Bind(Data(Original), RunRequest.Original(ulong.MaxValue))),
+        ["unusual text and numbers"] = () =>
+        {
+            var bound = Plan().Bind(Data(Original, "\u03b1 \"<\n\ud83d\ude00"), OriginalRequest);
+            return Finish(bound, MethodOutcome.Failed(bound, Nuts, "one\r\ntwo\u001b"), MethodOutcome.Succeeded(bound, Wald,
+                [ReportedEffect.Create(Effect, EstimateKind.MaximumLikelihood, -0.0, double.BitDecrement(1), -double.MaxValue, double.Epsilon,
+                    MethodValues.Empty.With("array", "x").With("b", true).With("name", 0.1 + 0.2))], MethodValues.Empty.With("array", 1)));
+        },
+        ["an input with a name that arrays use"] = () =>
+        {
+            var plan = AnalysisPlan.Create("p", Modeling.Formula.Binomial("successes", "trials").On(Modeling.Formula.Intercept +
+                Modeling.Formula.Continuous<double>("array"))).WithUnit("array", "1").WithSample(SampleRule.RequireComplete("cell"))
+                .WithEstimand(Estimand.LogOddsRatio(Effect, Profile.Empty.With("array", 1d), Profile.Empty.With("array", 0d)))
+                .WithMethod(MethodSpec.Create(Wald, "k", 1, Effect));
+            var frame = Frame(Original);
+            frame.Add(Series.Create(new double[] { 0, 1, 0, 1, 0, 1, 0, 1, 0 }, name: "array"));
+            return Finish(plan.Bind(StudyData.FromFrame("s", "v1", frame).WithUnit("array", "1"), RunRequest.Original(0)));
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void AFileThatIsSavedAgainHasTheSameBytes(string example)
+    {
+        var record = s_examples[example]();
+        var bytes = Bytes(record);
+        var loaded = Load(bytes);
+        Assert.Equal(bytes, Bytes(loaded));
+        Assert.Equal(record.StudyId, loaded.StudyId);
+        Assert.Equal(record.Request.Seed, loaded.Request.Seed);
+        Assert.Equal(record.Status, loaded.Status);
+        Assert.Equal(record.Notes.Select(Describe), loaded.Notes.Select(Describe));
+        Assert.Equal(record.Outcomes.Select(outcome => (outcome.MethodId, outcome.Status, outcome.Reason, outcome.Streams, outcome.Details.ToString())),
+            loaded.Outcomes.Select(outcome => (outcome.MethodId, outcome.Status, outcome.Reason, outcome.Streams, outcome.Details.ToString())));
+
+        static (RunIssueCode, string, bool, string?, string?, int?) Describe(RunIssue note) =>
+            (note.Code, note.Message, note.IsBlocking, note.Column, note.EstimandId, note.Row);
+    }
+
+    [Fact]
+    public void TheExampleWithNotesHasBothKinds() =>
+        Assert.Equal([RunIssueCode.TransformLearned, RunIssueCode.OutsideObservedRange], s_examples["notes"]().Notes.Select(note => note.Code));
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    [InlineData("de-DE")]
+    public void TheCultureDoesNotChangeTheFile(string culture)
+    {
+        var expected = s_examples.Values.Select(example => Bytes(example())).ToArray();
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            Assert.Equal(expected, s_examples.Values.Select(example => Bytes(example())));
+            Assert.Equal(expected, expected.Select(bytes => Bytes(Load(bytes))));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Fact]
+    public void AnyChangedByteIsFound()
+    {
+        var bytes = Bytes(Example());
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] ^= 1;
+            Assert.Throws<FormatException>(() => Load(bytes));
+            bytes[i] ^= 1;
+        }
+
+        for (var length = 0; length < bytes.Length; length++)
+        {
+            Assert.Throws<FormatException>(() => Load(bytes[..length]));
+        }
+
+        Assert.StartsWith("TrailingData.", Assert.Throws<FormatException>(() => Load([.. bytes, 0])).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("UnknownField", "\"notes\":[]", "\"notes\":[],\"rows\":[]")]
+    [InlineData("MissingField", "\"notes\":[],", "")]
+    [InlineData("InvalidValue", "\"id\":\"study\"", "\"id\":\"\"")]
+    [InlineData("InvalidValue", "\"rows\":9", "\"rows\":8")]
+    [InlineData("InvalidValue", "\"rows\":9", "\"rows\":0")]
+    [InlineData("InvalidValue", "rows-v1:883f", "rows-v2:883f")]
+    [InlineData("InvalidValue", "rows-v1:883f", "rows-v1:883F")]
+    [InlineData("InvalidValue", "rows-v1:883f", "rows-v1:883")]
+    [InlineData("InvalidValue", "observed-cells-v1:a", "observed-cells-v1:g")]
+    [InlineData("InvalidValue", ",\"observedCellFingerprint\":\"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b\"", "")]
+    [InlineData("InvalidValue", "\"seed\":\"4101\"", "\"seed\":4101")]
+    [InlineData("InvalidValue", "\"seed\":\"4101\"", "\"seed\":\"04101\"")]
+    [InlineData("InvalidValue", "\"seed\":\"4101\"", "\"seed\":\"-1\"")]
+    [InlineData("InvalidValue", "\"seed\":\"4101\"", "\"seed\":\"18446744073709551616\"")]
+    [InlineData("InvalidValue", ",\"grid\":{\"groups\":[\"A\",\"B\",\"C\"],\"values\":[8,10,12],\"trialsPerCell\":10}", "")]
+    [InlineData("InvalidValue", "[8,10,12]", "[8,10,10]")]
+    [InlineData("InvalidValue", "\"trialsPerCell\":10", "\"trialsPerCell\":0")]
+    [InlineData("UnknownType", "\"notes\":[]", "\"notes\":[{\"code\":\"other\",\"message\":\"m\"}]")]
+    [InlineData("InvalidValue", "\"notes\":[]", "\"notes\":[{\"code\":\"transformLearned\",\"message\":\"m\",\"row\":9}]")]
+    [InlineData("InvalidValue", "\"notes\":[]", "\"notes\":[{\"code\":\"transformLearned\",\"message\":\"m\",\"row\":-1}]")]
+    [InlineData("InvalidReference", "\"method\":\"wald\"", "\"method\":\"nuts\"")]
+    [InlineData("InvalidValue", ",{\"method\":\"nuts\",\"status\":\"blocked\",\"reason\":\"StreamOverlap\",\"effects\":[],\"details\":[]}", "")]
+    [InlineData("UnknownType", "\"status\":\"blocked\"", "\"status\":\"stopped\"")]
+    [InlineData("InvalidValue", "\"status\":\"blocked\"", "\"status\":\"canceled\"")]
+    [InlineData("InvalidValue", "\"status\":\"blocked\",\"reason\":\"StreamOverlap\"", "\"status\":\"succeeded\"")]
+    [InlineData("InvalidValue", ",\"reason\":\"StreamOverlap\"", "")]
+    [InlineData("InvalidValue", "\"effects\":[],\"details\":[]", "\"effects\":[],\"details\":[{\"name\":\"n\",\"value\":1}]")]
+    [InlineData("InvalidValue", "\"status\":\"succeeded\"", "\"status\":\"failed\",\"reason\":\"r\"")]
+    [InlineData("InvalidValue", "\"estimand\":\"B-A-at-12\"", "\"estimand\":\"other\"")]
+    [InlineData("UnknownType", "\"kind\":\"maximumLikelihood\"", "\"kind\":\"median\"")]
+    [InlineData("InvalidValue", "\"level\":0.95", "\"level\":95")]
+    [InlineData("InvalidValue", "\"lower\":-0.452", "\"lower\":3")]
+    [InlineData("InvalidValue", "\"upper\":2.93", "\"upper\":\"NaN\"")]
+    [InlineData("InvalidValue", "\"value\":4", "\"value\":null")]
+    [InlineData("RepeatedField", "{\"name\":\"iterations\",\"value\":4}", "{\"name\":\"n\",\"value\":4},{\"name\":\"n\",\"value\":5}")]
+    public void ContentThatDoesNotFitTogetherIsRefused(string word, string old, string replacement)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        Assert.Contains(old, s_versionOne, StringComparison.Ordinal);
+        var start = s_versionOne.IndexOf(old, StringComparison.Ordinal);
+        AssertInvalid(word, Build(string.Concat(s_versionOne.AsSpan(0, start), replacement, s_versionOne.AsSpan(start + old.Length))));
+    }
+
+    [Fact]
+    public void ARecordNeedsAPlanThatCouldHaveRun()
+    {
+        AssertInvalid("InvalidValue", Build(s_versionOne, plan: File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "study.plan.v1.json"))));
+        AssertInvalid("InvalidJson", Build(s_versionOne, plan: "{"u8.ToArray()));
+        AssertInvalid("InvalidValue", Build(s_versionOne, trainingData: SavedTrainingData.None));
+
+        // The builder itself gives a good file if nothing changes.
+        Assert.Equal(Bytes(Example()), Build(s_versionOne));
+    }
+
+    [Fact]
+    public void AMessageDoesNotQuoteTheFile()
+    {
+        foreach (var (old, replacement) in new[]
+        {
+            ("\"estimand\":\"B-A-at-12\"", "\"estimand\":\"SECRET\""), ("\"method\":\"wald\"", "\"method\":\"SECRET\""),
+            ("\"status\":\"blocked\"", "\"status\":\"SECRET\""), ("\"seed\":\"4101\"", "\"seed\":\"SECRET\""),
+            ("rows-v1:883f", "SECRET"), ("[\"A\",\"B\",\"C\"]", "[\"SECRET\",\"SECRET\"]"),
+            ("{\"name\":\"iterations\",\"value\":4}", "{\"name\":\"SECRET\",\"value\":[]}"),
+        })
+        {
+            var file = Build(s_versionOne.Replace(old, replacement, StringComparison.Ordinal));
+            Assert.DoesNotContain("SECRET", Assert.Throws<FormatException>(() => Load(file)).ToString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void LimitsApplyToBothDirections()
+    {
+        var record = Example();
+        var bytes = Bytes(record);
+        Check(new SavedFileLimits { MaxFileBytes = bytes.Length }, new SavedFileLimits { MaxFileBytes = bytes.Length - 1 });
+        Check(new SavedFileLimits { MaxColumns = 6 }, new SavedFileLimits { MaxColumns = 5 });
+        Check(new SavedFileLimits { MaxArrays = 3 }, new SavedFileLimits { MaxArrays = 2 });
+
+        void Check(SavedFileLimits enough, SavedFileLimits tooLow)
+        {
+            Assert.Equal(bytes, Bytes(Load(bytes, enough), enough));
+            Assert.StartsWith("LimitExceeded.", Assert.Throws<FormatException>(() => Load(bytes, tooLow)).Message, StringComparison.Ordinal);
+            using var stream = new MemoryStream();
+            Assert.Throws<NotSupportedException>(() => record.Save(stream, tooLow));
+            Assert.Equal(0, stream.Length);
+        }
+    }
+
+    [Fact]
+    public void AStreamIsNeeded()
+    {
+        Assert.Throws<ArgumentNullException>("source", () => RunRecord.Load(null!));
+        Assert.Throws<ArgumentNullException>("destination", () => Example().Save(null!));
+    }
+
+    /// <summary>A new name for one of these choices would change the files, so this list must never change.</summary>
+    [Fact]
+    public void EachChoiceHasItsWord()
+    {
+        Assert.Equal(["notAttempted", "succeeded", "failed", "blocked", "canceled"], Words<MethodStatus>());
+        Assert.Equal(["maximumLikelihood", "posteriorMean"], Words<EstimateKind>());
+        Assert.Equal(
+        [
+            "planIncomplete", "expectedGridRequired", "expectedGridUnused", "columnUnavailable", "unitMismatch", "missingValue", "duplicateRowKey",
+            "invalidValue", "unexpectedLevel", "missingCell", "duplicateCell", "unexpectedCell", "trialCountMismatch", "designUnavailable",
+            "transformLearned", "requiredGroupMissing", "estimandUnsupported", "outsideObservedRange",
+        ], Words<RunIssueCode>());
+        Assert.Equal(
+        [
+            "none", "bayesianFit", "bayesianUpdate", "bayesianMove", "bayesianPrior", "bayesianPredict", "bayesianResample", "bayesianUpdatePredict",
+            "bayesianNewGroup", "bayesianNewGroupObservation", "bayesianGaussianProcess", "learningSplit", "learningBoostingRows",
+            "learningBoostingColumns", "numericsBootstrap", "numericsPermutation", "regressionParametricBootstrap", "regressionMixedBootstrap",
+            "regressionPairsBootstrap", "regressionPermutation",
+        ], Words<RandomStreamOperation>());
+
+        static IEnumerable<string> Words<T>() where T : struct, Enum => Enum.GetValues<T>().Select(SavedWord.Of);
+    }
+
+    private static RunRecord Example()
+    {
+        var bound = Bind(Original);
+        return Finish(bound, MethodOutcome.Succeeded(bound, Wald, [WaldEffect()], MethodValues.Empty.With("iterations", 4)),
+            MethodOutcome.Blocked(bound, Nuts, "StreamOverlap"));
+    }
+
+    private static byte[] Build(string content, byte[]? plan = null, SavedTrainingData trainingData = SavedTrainingData.Derived)
+    {
+        if (plan is null)
+        {
+            using var text = new MemoryStream();
+            Plan().Save(text);
+            plan = text.ToArray();
+        }
+
+        using var stream = new MemoryStream();
+        SavedFile.Write(stream, Format(), trainingData, writer => writer.WriteRawValue(content), [SavedArray.Create<byte>("plan", plan, plan.Length)],
+            SavedFileLimits.Default);
+        return stream.ToArray();
+    }
+
+    private static SavedFormat Format() => new("axiotypic.run-record", 1, SavedElementType.UInt8);
+
+    private static SavedFile Open(byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes);
+        return SavedFile.Read(stream, Format(), SavedFileLimits.Default);
+    }
+
+    private static string Content(byte[] bytes) => Open(bytes).Content.Value.GetRawText();
+
+    private static void AssertInvalid(string word, byte[] bytes) =>
+        Assert.StartsWith(word + ".", Assert.Throws<FormatException>(() => Load(bytes)).Message, StringComparison.Ordinal);
+
+    private static byte[] Bytes(RunRecord record, SavedFileLimits? limits = null)
+    {
+        using var stream = new MemoryStream();
+        record.Save(stream, limits);
+        return stream.ToArray();
+    }
+
+    private static RunRecord Load(byte[] bytes, SavedFileLimits? limits = null)
+    {
+        using var stream = new MemoryStream(bytes);
+        return RunRecord.Load(stream, limits);
+    }
+}

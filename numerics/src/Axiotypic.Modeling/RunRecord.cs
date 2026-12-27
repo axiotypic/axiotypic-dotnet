@@ -1,0 +1,122 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Runtime.InteropServices;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Modeling;
+
+/// <summary>What was asked of one study and what each method answered. It holds no rows, and it never changes.</summary>
+/// <remarks>
+/// Keep a record as private as the data. It has no rows, but its notes can quote numbers from the study. With few rows,
+/// someone can also try each possible count until a fingerprint matches.
+/// </remarks>
+public sealed class RunRecord
+{
+    internal RunRecord(AnalysisPlan plan, string studyId, string revision, int rowCount, RunRequest request, string rowFingerprint,
+        string? observedCellFingerprint, RunIssue[] notes, MethodOutcome[] outcomes)
+    {
+        Plan = plan;
+        StudyId = studyId;
+        Revision = revision;
+        RowCount = rowCount;
+        Request = request;
+        RowFingerprint = rowFingerprint;
+        ObservedCellFingerprint = observedCellFingerprint;
+        Notes = ImmutableCollectionsMarshal.AsImmutableArray(notes);
+        Outcomes = ImmutableCollectionsMarshal.AsImmutableArray(outcomes);
+    }
+
+    /// <summary>Gets the plan.</summary>
+    public AnalysisPlan Plan { get; }
+
+    /// <summary>Gets the name of the study.</summary>
+    public string StudyId { get; }
+
+    /// <summary>Gets the name of the version of the data.</summary>
+    public string Revision { get; }
+
+    /// <summary>Gets the number of rows in the study.</summary>
+    public int RowCount { get; }
+
+    /// <summary>Gets the request, with the seed and any expected grid.</summary>
+    public RunRequest Request { get; }
+
+    /// <summary>Gets a hash of the rows in their order, with their keys.</summary>
+    /// <remarks>
+    /// It covers the columns that the plan uses. Two studies under one plan have the same value only if they have the same
+    /// rows and keys in the same order.
+    /// </remarks>
+    public string RowFingerprint { get; }
+
+    /// <summary>Gets a hash of the group, number, trials and successes of every row, or null if the plan has no grid.</summary>
+    /// <remarks>
+    /// It leaves out the keys and the order of the rows, so a copy of a study with new keys has the same value. Two
+    /// independent studies can also have the same counts by chance. Different values do not show that two studies are
+    /// independent.
+    /// </remarks>
+    public string? ObservedCellFingerprint { get; }
+
+    /// <summary>Gets the issues that did not stop the study from being bound to the plan.</summary>
+    public IReadOnlyList<RunIssue> Notes { get; }
+
+    /// <summary>Gets one outcome for each method, in the order of the plan.</summary>
+    public IReadOnlyList<MethodOutcome> Outcomes { get; }
+
+    /// <summary>Gets how many methods succeeded.</summary>
+    public RunStatus Status => Outcomes.Count(outcome => outcome.Status == MethodStatus.Succeeded) is var count && count == Outcomes.Count
+        ? RunStatus.Succeeded : count > 0 ? RunStatus.Partial : RunStatus.Unsuccessful;
+
+    /// <summary>Gets whether a method gave its estimates.</summary>
+    /// <param name="methodId">The name of the method in the plan.</param>
+    /// <exception cref="ArgumentException">The plan has no such method.</exception>
+    public bool MethodSucceeded(string methodId) => Find(methodId).Status == MethodStatus.Succeeded;
+
+    /// <summary>Gets the estimate of one method for one estimand.</summary>
+    /// <param name="methodId">The name of the method in the plan.</param>
+    /// <param name="estimandId">The name of the estimand in the plan.</param>
+    /// <exception cref="ArgumentException">The plan has no such method, or does not ask it for this estimand.</exception>
+    /// <exception cref="InvalidOperationException">The method did not succeed, so it has no estimate.</exception>
+    public ReportedEffect Effect(string methodId, string estimandId)
+    {
+        ArgumentNullException.ThrowIfNull(estimandId);
+        var outcome = Find(methodId);
+        if (!Plan.FindMethod(methodId)!.EstimandIds.Contains(estimandId, StringComparer.Ordinal))
+        {
+            throw new ArgumentException($"The plan does not ask '{methodId}' for the estimand '{estimandId}'.", nameof(estimandId));
+        }
+
+        return outcome.Effects.FirstOrDefault(effect => effect.EstimandId == estimandId)
+            ?? throw new InvalidOperationException($"The method '{methodId}' has no estimates. Its status is {outcome.Status}.");
+    }
+
+    /// <summary>Writes the record with a checksum, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The same record always gives the same bytes. The file says that it keeps
+    /// <see cref="SavedTrainingData.Derived"/> values, because the fingerprints come from the rows.
+    /// </remarks>
+    /// <param name="destination">Receives nothing if the record cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        RunFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one record to the end of a stream, checks all of it, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The checksum finds a change by accident. It does not show who wrote the file. Loading a record runs no code from the
+    /// file and opens no other file.
+    /// </remarks>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown format, version or field, does not describe a valid
+    /// record, or exceeds a limit.</exception>
+    public static RunRecord Load(Stream source, SavedFileLimits? limits = null) =>
+        RunFormat.Load(source, limits ?? SavedFileLimits.Default);
+
+    private MethodOutcome Find(string methodId)
+    {
+        ArgumentNullException.ThrowIfNull(methodId);
+        return Outcomes.FirstOrDefault(outcome => outcome.MethodId == methodId)
+            ?? throw new ArgumentException($"The plan has no method '{methodId}'.", nameof(methodId));
+    }
+}

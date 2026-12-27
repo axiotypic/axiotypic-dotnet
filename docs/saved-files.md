@@ -22,8 +22,9 @@ Some words used below:
 The rules start from the [Measurements catalog format](../measurements/src/Axiotypic.Measurements/README.md). They keep
 its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
 
-Modeling also saves an analysis plan, which states a question and holds no model. It follows these rules but not the
-layout of the file, as [its section](#the-fields-of-an-analysis-plan) explains.
+Modeling also saves two files that hold no model. An analysis plan states a question. It follows these rules but not the
+layout of the file, as [its section](#the-fields-of-an-analysis-plan) explains. A [run record](#the-fields-of-a-run-record)
+says what each method of a plan answered for one study, and it follows the layout too.
 
 ## The file
 
@@ -1059,7 +1060,7 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 ```json
 {
   "format": "axiotypic.analysis-plan",
-  "version": 1,
+  "version": 2,
   "id": "task-success-v1",
   "response": {
     "family": "binomial",
@@ -1084,6 +1085,16 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
       "second": { "age": 12, "group": "A" },
       "allowExtrapolation": false
     }
+  ],
+  "methods": [
+    {
+      "id": "nuts",
+      "kind": "nuts-logit",
+      "version": 1,
+      "estimands": ["B-A-at-12"],
+      "settings": { "chains": 4, "draws": 2000, "warmup": 1000 },
+      "streams": { "scheme": "philox4x64-10-v1", "operation": "bayesianFit", "count": 4 }
+    }
   ]
 }
 ```
@@ -1091,15 +1102,20 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 | Field | Content |
 | --- | --- |
 | `id` | The name of the plan |
-| `response` | The family, the link, and the name and type of the two columns of counts. Version 1 has only `binomial` with `logit`. |
+| `response` | The family, the link, and the name and type of the two columns of counts. The only choice so far is `binomial` with `logit`. |
 | `intercept`, `inputs` | As in a design schema, with one addition. `center` can be `"mean"` and `divisor` can be `"sampleStandardDeviation"`, which each study then learns from its own rows. Keys use default or ordinal equality. |
 | `terms` | The terms in the order of the columns. Each has the name of one input, or of two for an interaction. Every input has a term of its own, and those terms are in the order of `inputs`. |
 | `units` | The unit of each numeric input that has one, in ordinal order of the columns when saved |
 | `sample` | Optional. `key` is the column that identifies a row. `grid` is optional and names the columns of a planned grid. |
 | `estimands` | The `kind` is `logOddsRatio`, which is the log odds of `first` minus those of `second`. Each profile gives a value to every input. |
+| `methods` | Version 2 only. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
+| `streams` | Only for a method that draws random numbers. The seed of a request then gives it the jobs from 0 to `count` minus 1, in run 0 of the `operation`. |
 
+- **Version 1 has no methods.** Its other fields are the same. The library writes version 2 and reads both.
 - **A plan can be incomplete.** A file with no `sample`, or with an empty `units` or `estimands`, loads. No study can be
-  bound to it.
+  bound to it. A study can be bound to a plan with no methods, but it cannot start a run.
+- **Modeling does not know the methods.** It loads a method of any `kind`, with any settings. The library that runs the
+  method must check them, and refuse a kind, a version or a setting that it does not know.
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
 - **A number in a profile must fit its input exactly.** A 64-bit integer that a `float64` cannot hold is an error, because
   the design holds the number as a `float64`. A decimal fits if the shortest text of its `float64` gives the same decimal,
@@ -1109,6 +1125,78 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 - **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
   columns before it builds a term.
 - **A plan has nothing from a study.** The file has no rows, seeds, grids or results. Category keys can still be names.
+
+## The fields of a run record
+
+`axiotypic.run-record` says what a program asked of one study and what each method of the plan answered. Modeling owns
+the format. It uses the [layout](#the-file) with a checksum. It has one array, `plan`, which holds the text of
+[the plan's own file](#the-fields-of-an-analysis-plan) as `uint8` values. The rest is in the manifest:
+
+```json
+{
+  "format": "axiotypic.run-record",
+  "version": 1,
+  "plan": { "array": "plan" },
+  "study": {
+    "id": "original",
+    "revision": "v1",
+    "rows": 9,
+    "rowFingerprint": "rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
+    "observedCellFingerprint": "observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b"
+  },
+  "request": { "seed": "4101", "grid": { "groups": ["A", "B", "C"], "values": [8, 10, 12], "trialsPerCell": 10 } },
+  "notes": [],
+  "outcomes": [
+    {
+      "method": "wald",
+      "status": "succeeded",
+      "effects": [
+        {
+          "estimand": "B-A-at-12",
+          "kind": "maximumLikelihood",
+          "estimate": 1.239,
+          "level": 0.95,
+          "lower": -0.452,
+          "upper": 2.93,
+          "details": [{ "name": "standardError", "value": 0.863 }]
+        }
+      ],
+      "details": []
+    },
+    { "method": "nuts", "status": "failed", "reason": "No start had a finite density.", "effects": [], "details": [] }
+  ]
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `study` | The name of the study and of its version of the data, the number of rows, and the fingerprints. `observedCellFingerprint` is present only if the plan has a grid. |
+| `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
+| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, a `row` and an `estimand`. |
+| `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
+| `reason` | Why the method failed or was blocked. It is present only then. |
+| `effects` | One for each estimand of a method that succeeded, in the order of the plan. `kind` is `maximumLikelihood` with a confidence interval, or `posteriorMean` with a credible interval. |
+| `details` | Other values from the method, in ordinal order of their names. Only a method that succeeded or failed has any. |
+
+A **fingerprint** is a SHA-256 hash, after the name of the rule that made it. Two equal hashes from one rule mean equal
+input. A changed rule gets a new name. Every integer below is little-endian and has 4 bytes. A number is the 8 bytes of
+a `float64`, with one form for zero. Text is its number of UTF-16 code units, then those units in 2 bytes each.
+
+| Rule | What it hashes |
+| --- | --- |
+| `rows-v1` | The number of rows and of inputs. The names of the key column, the inputs, the successes and the trials. Then for each row, in the order of the study, its key, its inputs, its successes and its trials. |
+| `observed-cells-v1` | The number of rows. Then the group, the number, the trials and the successes of each row, sorted by group in ordinal order and then by number. |
+
+- **A copy with new keys or another order has the same observed cells.** Its rows have another fingerprint. Two
+  independent studies can also have the same counts by chance, so an equal hash is a reason to look and not a proof.
+- **Keep a record as private as the data.** It has no rows, and its `trainingData` is `derived`. Someone who knows the
+  design of a small study can still try each possible count until a fingerprint matches. The notes and reasons can also
+  quote numbers from the study.
+- **A list holds the details.** The layout gives an object with a field named `array` a meaning of its own, and a method
+  can choose that name.
+- **The reader checks each part against the plan.** The plan must have a sample rule and a method. The number of rows
+  must be the number of cells in any grid, and each method must have one outcome.
+- **The random streams are not in the record.** The plan and the seed give them.
 
 ## The rules in each format
 
