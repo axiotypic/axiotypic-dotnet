@@ -4,6 +4,7 @@
     "projects": [
       "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
       "typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj",
+      "drawing/benchmarks/Axiotypic.Drawing.Benchmarks/Axiotypic.Drawing.Benchmarks.csproj",
       "drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj",
       "drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj",
       "drawing/test/Axiotypic.Drawing.Tests/Axiotypic.Drawing.Tests.csproj",
