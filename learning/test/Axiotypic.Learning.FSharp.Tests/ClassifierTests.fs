@@ -84,3 +84,49 @@ let ``a function that knows the kind of classifier can leave the features withou
     let stratified = Splits.StratifiedKFold(2, y)
     let report = validateSparse (Classifiers.PositiveShare()) (ones 4 [| 0; 2 |]) y stratified
     Assert.Equal<float seq>([ 0.5; 0.5; 0.5; 0.5 ], report.Predictions)
+
+// Neither helper states a type for its argument. An overload of Then on Pipeline itself would stop the first compiling.
+let private standardizeAndRegress regressor = Pipeline.Start(Transforms.Standardize()).Then(regressor)
+
+let private standardizeAndClassify (classifier: IBinaryClassifier<_>) =
+    Pipeline.Start(Transforms.Standardize()).Then(classifier)
+
+[<Fact>]
+let ``logistic regression follows a standardizer`` () =
+    // The standardized ages are -1 and 1. A slope of ln 3 then gives 1/4 and 3/4, and this penalty makes it the best.
+    let penalty = 0.5 / log 3.
+    let ages = column [| 5.; 7. |]
+    let passed = [| 0.; 1. |]
+
+    for plan in
+        [
+            Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(penalty = penalty))
+            standardizeAndClassify (Classifiers.Logistic penalty)
+        ] do
+        let model = plan.Fit(ages, passed)
+        // The default tolerance is 1e-8 for the root mean square error of the two probabilities, so one of them can be off
+        // by 1.5e-8. The slope can then be off by 4 sqrt(2 / penalty) times 1e-8, or 8.4e-8.
+        Assert.Equal(log 3., model.Model.Slopes[0], 1e-7)
+        Assert.Equal(0., model.Model.Intercept, 1e-7)
+        let probabilities = model.PredictProbabilities ages
+        Assert.Equal(0.25, probabilities[0], 1.5e-8)
+        Assert.Equal(0.75, probabilities[1], 1.5e-8)
+        Assert.Equal<float>([| 0.; 1. |], model.PredictLabels ages)
+
+    let regression = (standardizeAndRegress (Regressors.Ridge 2.)).Fit(ages, passed)
+    Assert.Equal(0.75, regression.Predict(ages)[1], 12)
+
+[<Fact>]
+let ``cross validation fits logistic regression without the held out rows`` () =
+    let plan =
+        Pipeline
+            .Start(Transforms.Standardize())
+            .Then(Classifiers.Logistic(1., LabelRule(threshold = 0.6), maxIterations = 100))
+
+    let ages = column [| 5.; 6.; 7.; 8.; 9.; 10.; 11.; 12. |]
+    let passed = [| 0.; 0.; 0.; 1.; 0.; 1.; 1.; 1. |]
+    let report = Validation.CrossValidate(plan, ages, passed, Splits.KFold(8, shuffle = false))
+    // From scikit-learn 1.10.0, with StandardScaler and LogisticRegression(alpha=1).
+    Assert.Equal(0.1624674485, report.Predictions[0], 1e-8)
+    Assert.Equal(0.4213296827, report.PooledScore, 1e-8)
+    Assert.Equal(0.6, plan.LabelRule.Threshold)

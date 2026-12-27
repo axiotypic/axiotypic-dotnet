@@ -191,6 +191,9 @@ public interface IBinaryClassificationModel
 * **Overloads.** `CrossValidate` has optional parameters for a classifier but not for a regressor. If an F# 11 function
   passes on a plan without a type, the compiler prefers an overload that leaves no parameter out, so most such functions
   still get the one for a regressor.
+* **Pipelines.** `Then` for a classifier is an extension method. A second ordinary overload on `Pipeline` would stop an
+  F# 11 function from compiling if it passes on a regressor without a type. The compiler prefers an ordinary method to an
+  extension, so such a function still gets the one for a regressor.
 
 ### Numerical choices that change the answer
 
@@ -245,6 +248,16 @@ directly with the full design, including any intercept column. Check memory for 
 wide problems. `Regressors.SparseRidge` solves the same problem by iteration and leaves the intercept without a penalty.
 A later dual solver must agree with both on the loss and the intercept. Keep inferential tests for unpenalized models
 out of the ridge result.
+
+**Logistic regression.** With targets of 0 and 1 and log odds `ηᵢ = b + zᵢ·w`, minimize
+`Σ[log(1 + exp(ηᵢ)) − yᵢ ηᵢ] + (λ/2)||w||²`. The intercept has no penalty. The half follows scikit-learn. It also makes
+`λ` mean the same as in ridge for errors with a variance of one, because half the ridge loss is then the negative log
+likelihood plus the same penalty. The fit is iterative, and it reports a bound on its error instead of the size of the
+last step. Let `g` be the gradient for the slopes at the best intercept for them. The root mean square difference
+between the `n` training probabilities and those of the exact fit is at most `||g|| / (4√(λn))`. The comments in
+[LogisticSolver](../learning/src/Axiotypic.Learning/LogisticSolver.cs) prove it. The bound stays the same if a feature
+changes its unit and its penalty changes to match. It relies on the penalty alone, so it is of no use for a feature
+whose penalty is very weak on its own scale. Such a fit throws an exception.
 
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.
@@ -358,7 +371,7 @@ Each one introduces an implementation requirement that ridge alone would miss.
 
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
-| Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction minimize stable log loss plus an explicit penalty using L-BFGS. Return logits, probabilities and labels separately. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
+| Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
 | Multiclass classification | Use a declared class axis and softmax loss, then add one-vs-rest composition for compatible estimators. Preserve columns for declared classes. | A training fold missing a class must follow a documented policy and never shift label IDs |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |

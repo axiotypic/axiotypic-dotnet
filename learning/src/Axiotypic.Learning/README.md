@@ -5,7 +5,7 @@ from any model. The package uses `System.Numerics.Tensors` and Axiotypic Numeric
 `[observations, features]` and each observation has one target. The built-in regressors require finite values. Leave the
 intercept to the regressor. Most models take dense tensors.
 [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
-For an outcome with two labels, there is a [baseline classifier](#predict-one-of-two-labels).
+For an outcome with two labels, there are [classifiers](#predict-one-of-two-labels).
 
 It works in trimmed programs and with Native AOT.
 
@@ -132,10 +132,9 @@ deviation of the targets. The fit stops once the bound is at most `tolerance`, w
 bound does not include the rounding error in its own calculation. The slopes can be further from the exact ones than the
 predictions are. With a tiny penalty, very different slopes can give almost the same predictions.
 
-**When a fit fails.** If a fit does not reach the tolerance within `maxIterations`, 10,000 unless you set it, it throws
-`InvalidOperationException`. It does not return the unfinished model. The message gives the last bound. A small penalty,
-or columns on very different scales, can need many more iterations. Rounding can also keep the bound above the
-tolerance. The fit then uses every iteration before it fails, so try a larger tolerance or penalty.
+**When a fit fails.** `Fit` throws `InvalidOperationException` if it cannot meet the tolerance. The usual cause is a
+feature on a very large scale beside a small penalty, such as values of about 10⁸ with a penalty of 1. Standardize the
+features to avoid this.
 
 **Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept. It works with
 `SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its spread, rounding costs the
@@ -221,9 +220,9 @@ These predictions are extension methods of `IRegressionModel`, so they also work
 
 ## Predict one of two labels
 
-A classifier predicts an outcome such as passed or not passed. The only one so far is a baseline. It gives every row the
-share of training rows with the positive label, whatever the features are. A classifier that learns from the features
-should score better than this.
+A classifier predicts an outcome such as passed or not passed. There are two so far: a baseline and [logistic
+regression](#fit-logistic-regression). The baseline gives every row the share of training rows with the positive label,
+whatever the features are. A classifier that learns from the features should score better than this.
 
 ```csharp
 // Four children. The label is 1 for the child who passed and 0 for the others.
@@ -252,7 +251,7 @@ let labels = baseline.PredictLabels ages // 0 for each child
 | `PredictProbabilities` | The probability of the positive label, from 0 to 1. |
 | `PredictLabels` | The positive label if the probability is above the threshold, and the negative label if it is below. |
 
-Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. The same classifier fits a
+Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. The baseline also fits a
 `SparseMatrix<double>`, and its model predicts from either kind of features. Training needs rows with both labels, so
 `Fit` throws `ArgumentException` if all rows have the same one.
 
@@ -277,7 +276,63 @@ let label = other.PredictLabels(ages)[0] // 1, because 0.25 is not above the thr
 are. The model only has to give the log odds. The base class turns them into probabilities and labels. For sparse
 features, implement `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel`.
 
-A classifier cannot follow another step in a pipeline yet, and its model cannot be saved.
+A fitted classifier cannot be saved yet.
+
+### Fit logistic regression
+
+Logistic regression learns how the odds of the positive label change with each feature. A penalty on the squared slopes
+keeps them small. Standardize the features first, because the effect of a penalty depends on their units.
+
+```csharp
+// Eight children, and whether each one passed.
+var years = Tensor.Create(new double[] { 5, 6, 7, 8, 9, 10, 11, 12 }, [8, 1]);
+double[] results = [0, 0, 0, 1, 0, 1, 1, 1];
+
+var plan = Pipeline.Start(Transforms.Standardize())
+                   .Then(Classifiers.Logistic(penalty: 1.0));
+var fitted = plan.Fit(years, results);
+var children = Tensor.Create(new double[] { 6, 11 }, [2, 1]);
+double[] chances = fitted.PredictProbabilities(children); // 0.225 and 0.775
+double slope = fitted.Model.Slopes[0]; // 1.131
+double held = Validation.CrossValidate(plan, years, results, Splits.KFold(8)).PooledScore; // 0.421
+```
+
+```fsharp
+// Eight children, and whether each one passed.
+let years = column [| 5.; 6.; 7.; 8.; 9.; 10.; 11.; 12. |]
+let results = [| 0.; 0.; 0.; 1.; 0.; 1.; 1.; 1. |]
+
+let plan =
+    Pipeline.Start(Transforms.Standardize())
+        .Then(Classifiers.Logistic(penalty = 1.0))
+
+let fitted = plan.Fit(years, results)
+let chances = fitted.PredictProbabilities(column [| 6.; 11. |]) // 0.225 and 0.775
+let slope = fitted.Model.Slopes[0] // 1.131
+let held = Validation.CrossValidate(plan, years, results, Splits.KFold(8)).PooledScore // 0.421
+```
+
+**Read a slope.** A slope is the change in the log odds when its feature goes up by one. After standardization, one is
+one standard deviation, which is 2.29 years here. That multiplies the odds of passing by exp(1.131), or about 3.1.
+
+**What the fit minimizes.** It is the summed log loss plus `penalty / 2` times the sum of the squared slopes. The log
+loss of a row is −ln(p), where p is the probability that the model gives to the label of that row. The intercept has no
+penalty. In scikit-learn 1.10 this penalty is called `alpha`. Its older parameter `C` is 1 divided by it.
+
+**Separate labels.** Suppose that everyone above some age passed and nobody below it did. Without a penalty, a steeper
+slope would then always fit better, and no fit would be the best. With a penalty the slopes stay finite.
+
+**Accuracy.** The fit takes repeated steps toward the best slopes, and stops when `ErrorBound` is at most the
+`tolerance`. The bound is on the error in the probabilities of the training rows, compared with the exact fit. It limits
+the root mean square of those errors. The default is 10⁻⁸. The bound leaves out rounding, and it does not say how well
+the model predicts new rows.
+
+**When a fit fails.** `Fit` throws `InvalidOperationException` if it cannot meet the tolerance. The usual cause is a feature
+on a very large scale beside a small penalty, for example values that spread over more than 10⁸ with a penalty of 1. Then
+standardize the features.
+
+For standard errors and tests of a fit without a penalty, use
+[Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression).
 
 ## Validate a plan
 
