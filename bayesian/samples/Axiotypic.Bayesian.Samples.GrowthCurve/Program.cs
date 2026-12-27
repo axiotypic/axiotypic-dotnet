@@ -37,7 +37,7 @@ var logOdds = Line(ages) + departure.Values;
 model.Observe("score", Scores(logOdds, concentration), Response.Binomial(scores, Questions));
 model.Deterministic("curve", Line(grid) + departure.At(grid));
 
-var fit = model.Sample(new NutsOptions(Seed: 1) { Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.97 });
+var fit = model.Sample(new NutsOptions(Seed: 1) { Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.9 });
 var summaries = fit.Summary();
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
     $"{fit.Divergences} divergences, highest R-hat {summaries.Max(row => row.RHat):F3}, lowest ESS {summaries.Min(row => row.EffectiveSampleSize):F0}"));
