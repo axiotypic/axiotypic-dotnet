@@ -118,11 +118,22 @@ let run assignment label =
             printfn "unavailable | unavailable | unavailable | failed sampling check"
             None
         else
-            let posterior = check (model.CheckPredictions(fit, "y", seed + 3UL, groups))
+            let predictions = model.CheckPredictions(fit, "y", seed + 3UL, groups)
+            let posterior = check predictions
             let expected =
                 if name = "separate" then sprintf "%.5f" (fit["difference"].Summary().Mean) else "0 structural"
             let score = model.LogLikelihood(fit, "y").Loo()
             printfn "%s | %s | %.5f | %d" posterior expected score.Elpd score.WarningCount
+            let first = predictions.Intervals()[0]
+            let pit = predictions.Pit(seed + 4UL)
+            printfn
+                "Batch %s | %s | observed %.0f | 90%% interval [%.0f, %.0f] | PIT %.5f"
+                batches[0].Key
+                name
+                predictions.Observed[0]
+                first.Lower
+                first.Upper
+                pit[0]
             Some score
 
     // Reuse seeds across assignments to isolate the change of labels. Fit fresh models each time.
@@ -174,6 +185,7 @@ let run assignment label =
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 printfn "Each batch has ten trials. Shares include ties for spread (upper tail) and gap (upper and lower tails)."
 printfn "Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions."
+printfn "Offset 4 randomizes the posterior PIT within tied counts. Each interval covers one batch at a time."
 printfn "4 chains, 500 warm-up steps, 2000 draws per chain, target acceptance 0.8."
 printfn "R-hat is the maximum. E-BFMI and effective sample sizes are minima."
 printfn "Expected B-A is signed. The observed gap is absolute. Structural means zero by construction."

@@ -269,6 +269,15 @@ public sealed class PredictiveCheckTests
             custom.CheckPredictions(custom.SamplePrior(8, 11, Token), "custom", 8, cancellationToken: Token)).Message;
         Assert.Contains("custom", message, StringComparison.Ordinal);
         Assert.Contains("draw function", message, StringComparison.Ordinal);
+
+        var densityOnly = new Model();
+        densityOnly.Parameter("p", new Normal(0, 1));
+        var law = new CustomDistribution("No generator", DistributionSupport.Real, [], (y, _) => -0.5 * y * y);
+        densityOnly.Observe("measured", law, [0d]);
+        var failure = Assert.Throws<InvalidOperationException>(() =>
+            densityOnly.CheckPredictions(densityOnly.SamplePrior(8, 11, Token), "measured", 8, cancellationToken: Token));
+        Assert.Contains("measured", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("draw function", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -286,6 +295,12 @@ public sealed class PredictiveCheckTests
         Assert.Throws<ArgumentException>(() => PredictiveCheck.FromSimulations(hits, [1, 1], draws, ["a", "b"]));
         var check = PredictiveCheck.FromSimulations(hits, [0, 1], draws, ["a", "b"]);
         Assert.Equal([0, 4], check.Trials);
+        Assert.Equal(new CredibleInterval(0, 0, 1), check.Intervals(cancellationToken: Token)[0]);
+        var pit = check.Pit(74, Token);
+        var rng = new Philox(74);
+        Assert.Equal(rng.NextDouble(), pit[0]);
+        Assert.Equal(draws.Probability(d => d["hits", 1] == 0) +
+            rng.NextDouble() * draws.Probability(d => d["hits", 1] == 1), pit[1]);
         var shorter = new ObservationTarget("hits", ["a"], "count", "same trials");
         Assert.Throws<ArgumentException>(() => PredictiveCheck.FromSimulations(shorter, [0], draws, ["a"]));
     }

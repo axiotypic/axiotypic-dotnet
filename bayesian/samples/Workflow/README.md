@@ -21,6 +21,9 @@ the label column changes. If you publish the C# program separately, put `Batches
    ties. With the original labels, the varying and separate rates both reproduce the spread. Only separate rates
    routinely reproduce the gap of 4.4. With balanced labels every gap reaches zero, but only about 3% of posterior
    simulations from the varying model tie at zero. The lower tail counts those ties.
+   For batch 01, compare its one success with each model's 90% predictive interval. The probability integral
+   transform (PIT) places it between the shares of replications with zero and with at most one success. The
+   program uses the model seed plus four to pick a point in this step. These are checks on the training data.
 3. **Estimate the difference.** The last prediction column gives the posterior mean of the signed difference
    in expected successes, B minus A. The two models that ignore the labels give zero by construction. The
    separate rates give about 4.23 with the original labels and about zero with the balanced labels.
