@@ -11,7 +11,7 @@ namespace Axiotypic.Numerics.Regression;
 /// <remarks>
 /// Uses the partial F for Gaussian responses and Rao's score for counts. Blocking restricts
 /// permutations to rows with the same label. The caller must justify exchangeability under the null.
-/// See Winkler et al. (2014), https://doi.org/10.1016/j.neuroimage.2014.01.060.
+/// See <see href="https://doi.org/10.1016/j.neuroimage.2014.01.060">Winkler et al. (2014)</see>, who cover Gaussian responses.
 /// </remarks>
 public sealed class RegressionPermutationTest
 {
@@ -51,6 +51,11 @@ public sealed class RegressionPermutationTest
     /// <summary>Gets the number at least as large as the original, including numerical ties.</summary>
     public int Extreme { get; }
     /// <summary>Gets the upper-tail probability, or NaN if any comparison failed.</summary>
+    /// <remarks>
+    /// If the test evaluates every permutation, this is the share of statistics that are at least as large as the original. If it
+    /// draws permutations at random, it adds one to both counts. A draw can repeat, so this probability is slightly larger than
+    /// an exact one. See <see href="https://doi.org/10.2202/1544-6115.1585">Phipson and Smyth (2010)</see>.
+    /// </remarks>
     public double PValue => Failed == 0 ? LowerBound : double.NaN;
     /// <summary>Gets the probability if no failed comparisons were extreme.</summary>
     public double LowerBound => Probability(Extreme);

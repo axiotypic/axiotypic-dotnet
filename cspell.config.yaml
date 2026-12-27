@@ -167,6 +167,7 @@ words:
   - ecdf
   - eckerle
   - efron
+  - Eicker
   - eigenpairs
   - eigenproblems
   - eigensolver
@@ -303,6 +304,7 @@ words:
   - levenberg
   - Lewandowski
   - lfilter
+  - liang
   - libjpeg
   - licence
   - liga
@@ -326,6 +328,7 @@ words:
   - longley
   - lotka
   - lstsq
+  - mackinnon
   - marginaleffects
   - Margossian
   - marquardt
@@ -545,6 +548,7 @@ words:
   - sqlpackage
   - squareform
   - standardizer
+  - Stata
   - statespace
   - statsforecast
   - strang
@@ -628,6 +632,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - Zeger
   - Zeileis
   - zenodo
   - zhang
