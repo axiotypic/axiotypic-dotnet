@@ -211,7 +211,7 @@ public sealed class RegressionPermutationTest
     }
 
     private static GaussianFit Uncorrected(RegressionSpec spec) =>
-        (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false).GetFitOrThrow();
+        (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false, checkColumns: false).GetFitOrThrow();
 
     private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)
     {

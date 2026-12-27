@@ -136,8 +136,9 @@ intervals throw `InvalidOperationException`.
 The fit also checks the columns of its design, whatever the response is. If one column is almost a combination of the
 others, rounding changes the standard errors themselves. The rounding error of a `double` is at most about 1.1e-16 of
 its value, and the condition number of the design says how much the solver can magnify it. The tests throw the same
-exception if the two multiplied together are more than 0.01. Without an intercept, that happens if the mean of a
-predictor is more than about 3e13 times its standard deviation. Unix times in seconds are far below this.
+exception if the two multiplied together are more than 0.01. `FitGaussian` [refuses most such
+designs](#handle-a-failed-fit) before that. The others have several columns that nearly repeat each other, or come from
+`FitEstimable` with a smaller tolerance.
 
 Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
 model again. With an intercept, the solver subtracts origins itself, so this error is rare. If two predictors nearly
@@ -512,6 +513,9 @@ the group estimate and both limits to report a rate ratio. Each replicate draws 
 using the default solver controls. The original centers, scales, category levels and coding stay fixed, so the contrast
 keeps the same meaning. See Efron and Tibshirani, *An Introduction to the Bootstrap* (1993), chapters 9 and 14.
 
+If a refit fails, the intervals have no limits. A sample can leave out the only rows in which a predictor differs, or
+differs enough for its size. The refit is then `RankDeficient`, although the fit to all the rows is not.
+
 The default is a two-sided 95% percentile interval. Use `level`, `alternative` and `method` as in
 [Numerics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#bootstrap-jackknife-and-permutation-tests).
 The basic interval reflects the quantiles about the estimate. BCa also needs n delete-one refits and may
@@ -608,9 +612,9 @@ The effect depends on the response and on the other values:
 ## Estimate contrasts of an aliased design
 
 A design is aliased when a column is a combination of others. With an intercept and a column for every group, the data
-give the group means and their differences, but no single coefficient. `Fit` refuses this design. In other designs,
-rounding can hide a combination [from its check](#handle-a-failed-fit). Call `FitEstimable` to get the contrasts that
-have one value.
+give the group means and their differences, but no single coefficient. `Fit` refuses this design. In a logistic or
+Poisson model, rounding can hide a combination [from its check](#handle-a-failed-fit). Call `FitEstimable` to get the
+contrasts that have one value.
 
 ```csharp
 var design = new DesignMatrixBuilder().Intercept()
@@ -700,6 +704,7 @@ var message = GeneralizedLinearModel.Fit(spec) switch
 {
     RegressionFit success => $"{success.Rank} coefficients",
     MissingData missing => $"Missing input values: {missing.Observations.Count}",
+    RankDeficient { AliasedColumn: { } column } => $"'{column.DisplayName}' repeats the columns before it",
     RankDeficient => "The columns are linearly dependent, or there are too few rows",
     Separated => "There is no finite estimate",
     NotConverged stopped => $"The solver stopped after {stopped.Iterations} iterations",
@@ -732,21 +737,38 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | Case | Meaning |
 | --- | --- |
 | `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
-| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). That section says what to do if it fails too. |
+| `RankDeficient` | The design is wide, a column is a combination of the others apart from rounding, or the QR or SVD rank check failed. `AliasedColumn` names the column if the fit knows it. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). That section says what to do if it fails too. |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
 
-With an intercept, `FitGaussian` also gives `RankDeficient` if another column is constant apart from rounding. An
-example is a total of shares that is 1 in some rows and 0.9999999999999999 in others. The limit is a range of
-8 × 2.2e−16 times the largest absolute value in the column. A time stamp in milliseconds that varies within one minute is
-far above it. The check misses two cases:
+`FitGaussian` refuses a column that is a combination of the columns before it, apart from rounding. Examples are a time
+in seconds beside the same time in milliseconds, and the total of shares that add up to 1. Without this check, rounding
+decides the coefficients of such columns. `RankDeficient.AliasedColumn` is the first column that the check finds, and the
+message of `GetFitOrThrow` names it. The [rule](#estimate-contrasts-of-an-aliased-design) is that of `DesignRank.Find` at
+its default tolerance of 1e-13, so `DesignRank.Find(design).AliasedColumns` lists all of them. A Gaussian mixed-effects
+model checks its population columns in the same way.
 
-- A total of about 50 or more shares can collect more rounding than this and still fit.
-- It looks at one column at a time. A column that repeats another in different units, such as a time stamp in
-  milliseconds and in seconds, can still fit with coefficients that have no meaning.
+The rule also refuses two kinds of independent columns:
 
-`DesignRank.Find` [finds both](#estimate-contrasts-of-an-aliased-design).
+- **Values that are close together for their size, beside an intercept.** As a rough guide for many evenly spaced times
+  in 2025, they must span more than about 1.2 ms in Unix time or 44 ms in .NET ticks. Subtract the first value from each
+  before you convert to `double`.
+- **A start beside an end time.** The standard deviation of the duration must be more than about 0.35 ms in Unix time or
+  13 ms in .NET ticks. Use the duration instead of the end time.
+
+The cause can be a column before the one that is named. For example, the rule can just accept a time that hardly varies
+for its size, and then name a small predictor after it that partly follows the time. Subtract the first value from the
+time. If you know that the columns are independent, you can also call `FitEstimable` with a smaller tolerance, such as
+1e-15.
+
+`AliasedColumn` is null in these cases:
+
+- **The design has more columns than rows.**
+- **Only the solver refuses the design.** The limit of the solver grows with the number of rows. It refuses a row number
+  beside a clock that adds 0.1 for each of 100,000 rows. Rounding that builds up in the clock hides this from the rule.
+- **The model is logistic or Poisson.** Those fits use only the check of the solver, and rounding can hide a combination
+  from it. Call `DesignRank.Find` first if you are not sure of the columns.
 
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
 Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)

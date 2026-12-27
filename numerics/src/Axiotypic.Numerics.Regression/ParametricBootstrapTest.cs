@@ -158,9 +158,11 @@ public sealed partial class ParametricBootstrapTest
             var response = Simulate(spec.Response, noiseOnly ? new double[reduced.ObservationCount] : reduced.FittedValues,
                 reduced is GaussianFit gaussian ? gaussian.ResidualStandardDeviation : 1, rng);
             var offset = noiseOnly ? null : spec.Offset;
-            var a = BootstrapRefits.Fit(spec.WithResponse(response, offset), noiseOnly, false, reducedRefits, index);
+            var a = BootstrapRefits.Fit(spec.WithResponse(response, offset), noiseOnly, false, reducedRefits, index,
+                checkColumns: false);
             small = a.Status;
-            var b = BootstrapRefits.Fit(full.WithResponse(response, offset), noiseOnly, false, fullRefits, index);
+            var b = BootstrapRefits.Fit(full.WithResponse(response, offset), noiseOnly, false, fullRefits, index,
+                checkColumns: false);
             large = b.Status;
             if (a.Value is RegressionFit first && b.Value is RegressionFit second)
             {

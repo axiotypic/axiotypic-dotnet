@@ -65,6 +65,8 @@ Axiotypic.Numerics.Regression.ParametricBootstrapTest.FullRefits.get -> Axiotypi
 Axiotypic.Numerics.Regression.ParametricBootstrapTest.NoiseOnly.get -> bool
 Axiotypic.Numerics.Regression.ParametricBootstrapTest.ReducedRefits.get -> Axiotypic.Numerics.Regression.BootstrapRefits?
 Axiotypic.Numerics.Regression.ParametricBootstrapTest.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
+Axiotypic.Numerics.Regression.RankDeficient.AliasedColumn.get -> Axiotypic.Modeling.DesignColumn?
+Axiotypic.Numerics.Regression.RankDeficient.AliasedColumn.init -> void
 Axiotypic.Numerics.Regression.RecordedFit<TFit>
 Axiotypic.Numerics.Regression.RecordedFit<TFit>.GetFitOrThrow() -> TFit!
 Axiotypic.Numerics.Regression.RecordedFit<TFit>.Record.get -> Axiotypic.Numerics.Regression.FitRecord!

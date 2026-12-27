@@ -303,7 +303,8 @@ public sealed class PairsBootstrap
         // If the columns nearly depend on each other, a fit can need the correction although one number for each coefficient has
         // enough digits.
         if (fit is GaussianFit { IsCorrected: false } gaussian && !(gaussian.LimitEstimateError().Error <= GaussianFit.SmallError) &&
-            GeneralizedLinearModel.FitCore(spec, correct: true, restore, allowed: 0).Value is RegressionFit corrected)
+            GeneralizedLinearModel.FitCore(spec, correct: true, restore, allowed: 0, checkColumns: false).Value
+                is RegressionFit corrected)
         {
             fit = corrected;
         }

@@ -87,10 +87,10 @@ public sealed class BootstrapRefits
         };
 
     internal static FitResult<RegressionFit> Fit(RegressionSpec spec, bool correct, bool restore,
-        BootstrapRefits? capture, int index, bool deleteOne = false)
+        BootstrapRefits? capture, int index, bool deleteOne = false, bool checkColumns = true)
     {
         var record = capture is null ? null : new FitRecord(spec, capture.Count) { Policy = capture.Policy };
-        var result = GeneralizedLinearModel.FitCore(spec, correct, restore, record: record);
+        var result = GeneralizedLinearModel.FitCore(spec, correct, restore, checkColumns: checkColumns, record: record);
         if (capture is not null)
         {
             record!.Complete(result);
