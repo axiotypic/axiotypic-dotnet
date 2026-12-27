@@ -112,7 +112,8 @@ public static class Splits
             throw new ArgumentException("A holdout needs at least two groups, but the rows have one.", nameof(groups));
         }
 
-        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.GroupHoldout(share, labels, random));
+        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.GroupHoldout(share, labels, random),
+            rows => GroupHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row])));
     }
 
     /// <summary>Holds out one share of the rows of each class, chosen at random, and trains once on the rest.</summary>
@@ -130,14 +131,26 @@ public static class Splits
         where T : notnull, IEquatable<T>
     {
         CheckShare(share);
+        ArgumentNullException.ThrowIfNull(classes);
+        return StratifiedHoldout(share, classes, sourceRows: null);
+    }
+
+    private static ValidationSplit StratifiedHoldout<T>(double share, IReadOnlyList<T> classes, int[]? sourceRows)
+        where T : notnull, IEquatable<T>
+    {
         var labels = RowLabels.Create(classes, nameof(classes));
         if (labels.FindSmallerThan(2) is { } small)
         {
-            throw new ArgumentException("A holdout needs at least two rows of each class, but class "
-                + $"'{MessageText.Describe(classes[small.Row])}' has one.", nameof(classes));
+            // A nested fit has only integer codes. The original labels can identify people, so we do not keep them.
+            var which = sourceRows is null
+                ? $"class '{MessageText.Describe(classes[small.Row])}'"
+                : $"the class of source row {sourceRows[small.Row]}";
+            throw new ArgumentException($"A holdout needs at least two rows of each class, but {which} has one.",
+                nameof(classes));
         }
 
-        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.StratifiedHoldout(share, labels, random));
+        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.StratifiedHoldout(share, labels, random),
+            rows => StratifiedHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row]), rows));
     }
 
     /// <summary>
@@ -156,7 +169,8 @@ public static class Splits
         ArgumentNullException.ThrowIfNull(assignments);
         int[] copy = [.. assignments];
         var folds = CountFolds(copy);
-        return new(folds, false, copy.Length, (_, _) => [.. copy]);
+        return new(folds, false, copy.Length, (_, _) => [.. copy],
+            rows => FromAssignments(Array.ConvertAll(rows, row => copy[row])));
     }
 
     private static int CountFolds(int[] assignments)
