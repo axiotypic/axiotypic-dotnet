@@ -51,7 +51,15 @@ public static partial class CatalogJson
             }
             catch (ArgumentException ex)
             {
-                throw Error(item.Path, "Invalid definition.", ex);
+                // The factories check relationships between fields after the reader has checked each token.
+                string path = ex.ParamName switch
+                {
+                    "scale" => item.Path + ".scale",
+                    "maximum" => item.Path + ".domain.maximum",
+                    "categories" => item.Path + ".domain.categories",
+                    _ => item.Path,
+                };
+                throw Error(path, "Invalid definition.", ex);
             }
         }
 
