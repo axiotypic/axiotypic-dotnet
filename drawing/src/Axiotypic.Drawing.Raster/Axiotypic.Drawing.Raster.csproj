@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <PackageReference Include="System.IO.Hashing" />
     <InternalsVisibleTo Include="Axiotypic.Drawing.Tests" />
   </ItemGroup>
 </Project>
