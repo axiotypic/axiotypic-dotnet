@@ -1,9 +1,23 @@
 #nullable enable
+Axiotypic.Bayesian.CountRange
+Axiotypic.Bayesian.CountRange.Contains(double count) -> bool
+Axiotypic.Bayesian.CountRange.CountRange() -> void
+Axiotypic.Bayesian.CountRange.CountRange(int count) -> void
+Axiotypic.Bayesian.CountRange.CountRange(int lower, int upper) -> void
+Axiotypic.Bayesian.CountRange.Equals(Axiotypic.Bayesian.CountRange other) -> bool
+Axiotypic.Bayesian.CountRange.Lower.get -> int
+Axiotypic.Bayesian.CountRange.Upper.get -> int
 Axiotypic.Bayesian.Model.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
+Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.ModelParameter.TransformAt(int element) -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ModelScope.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
+Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.ParameterTransform.Mixed = 3 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.UpdateModel.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
+Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
+static Axiotypic.Bayesian.CountRange.operator !=(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
+static Axiotypic.Bayesian.CountRange.operator ==(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.Functions.Clip(Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Expr! lower, Axiotypic.Bayesian.Expr! upper) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Concat(params Axiotypic.Bayesian.Expr![]! values) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.CumulativeSum(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
@@ -13,3 +27,5 @@ static Axiotypic.Bayesian.Functions.Max(Axiotypic.Bayesian.Expr! left, Axiotypic
 static Axiotypic.Bayesian.Functions.Min(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Softplus(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Sqrt(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+~override Axiotypic.Bayesian.CountRange.Equals(object obj) -> bool
+~override Axiotypic.Bayesian.CountRange.ToString() -> string

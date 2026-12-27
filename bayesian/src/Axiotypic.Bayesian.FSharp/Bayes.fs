@@ -89,6 +89,10 @@ module ModelProgram =
     let observeCounts name (distribution: CountDistribution) (counts: PoissonResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
 
+    let observeCountRanges name (distribution: CountDistribution) (counts: CountRange array) =
+        let data = Array.copy counts
+        Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<CountRange>(data)))
+
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
 
     let coefficientsByColumn

@@ -92,6 +92,9 @@ module ModelProgram =
     /// Register counts with no known upper limit. The distribution is a Poisson, whose rate is any expression.
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
+    /// Copy exact counts and inclusive ranges. Each row contributes one log probability. Simulate returns full counts.
+    val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
+
     /// One coefficient for each column of a design, with any continuous prior.
     val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>
     /// Assign scalar priors to columns from this schema in any order. Copies the assignments. A column can occur once.

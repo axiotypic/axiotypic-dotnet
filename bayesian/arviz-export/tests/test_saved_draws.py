@@ -50,6 +50,8 @@ def test_every_value_has_the_bits_that_dotnet_saved(name):
     expected = EXPECTED[name]
     tree = read_draws(FILES / f"{name}.axiotypic")
     groups = {"prior"} if name == "prior" else {"posterior", "sample_stats"} if name in FITS else {"posterior"}
+    if "logLikelihoods" in expected:
+        groups.add("log_likelihood")
     assert set(tree.children) == groups
     draws = draws_of(tree)
     sizes = (expected["chains"], expected["draws"])
@@ -65,6 +67,100 @@ def test_every_value_has_the_bits_that_dotnet_saved(name):
         assert bits(variable.values) == saved["sha256"]
         assert variable.attrs.get("design_column") == saved["column"]
     assert draws.attrs["seed"] == expected["seed"]
+
+
+@pytest.mark.parametrize("name", ["scored", "pooled"])
+def test_log_likelihoods_keep_each_bit_and_unit_in_order(name):
+    tree = read_draws(FILES / f"{name}.axiotypic")
+    group = tree["log_likelihood"]
+    expected = EXPECTED[name]["logLikelihoods"]
+    assert list(group.data_vars) == list(expected)
+    assert group.attrs["training_data"] == "derived"
+    for response, scores in expected.items():
+        terms = group[response]
+        unit = "visits_group" if response == "visits" else "y_row"
+        assert terms.dims == ("chain", "draw", unit)
+        assert terms[unit].values.tolist() == scores["units"]
+        assert terms.dtype == np.float64
+        assert bits(terms.values) == scores["sha256"]
+
+
+def test_a_posterior_predictive_plot_and_netcdf_use_the_supplied_rows(tmp_path):
+    observed = np.array([0.5, 1.5, 1.0])
+    predicted = np.random.default_rng(7).normal(observed, 1, size=(2, 20, 3))
+    tree = read_draws(FILES / "scored.axiotypic", posterior_predictive={"y": predicted}, observed_data={"y": observed})
+    y = tree["posterior_predictive/y"]
+    assert y.dims == tree["log_likelihood/y"].dims
+    assert tree["observed_data/y"].dims == ("y_row",)
+    assert np.array_equal(y, predicted)
+    assert np.array_equal(tree["observed_data/y"], observed)
+    observed[:] = 0
+    predicted[:] = 0
+    assert y.any() and tree["observed_data/y"].any()
+    image = tmp_path / "check.png"
+    az.plot_ppc_dist(tree, kind="ecdf", num_samples=10).savefig(image)
+    assert image.read_bytes().startswith(b"\x89PNG")
+    write_netcdf(tree, tmp_path / "check.nc")
+    with xr.open_datatree(tmp_path / "check.nc", engine="h5netcdf") as saved:
+        assert_same_bits(tree, saved.load())
+
+
+def test_predictions_use_rows_even_when_the_log_likelihood_holds_group_totals():
+    tree = read_draws(
+        FILES / "pooled.axiotypic",
+        posterior_predictive={"visits": np.ones((2, 50, 4), dtype=int)},
+        observed_data={"visits": [1, 2, 0, 3]},
+    )
+    assert tree["log_likelihood/visits_group"].values.tolist() == [8, -3]
+    assert tree["observed_data/visits_row"].values.tolist() == [0, 1, 2, 3]
+    assert tree["posterior_predictive/visits"].dims == ("chain", "draw", "visits_row")
+
+
+def test_response_names_match_across_groups_even_when_renamed(path):
+    file = SavedFile("scored")
+    file.content["logLikelihoods"][0]["name"] = "draw"
+    with pytest.warns(UserWarning, match="draw_3"):
+        tree = read_draws(
+            file.write(path),
+            observed_data={"draw": [1, 2, 3], "draw_2": [0], "draw_3_row": [1, 1]},
+            posterior_predictive={
+                "draw_2": np.ones((2, 20, 1)),
+                "draw": np.ones((2, 20, 3)),
+                "draw_3_row": np.ones((2, 20, 2)),
+            },
+        )
+    for group in ("log_likelihood", "posterior_predictive", "observed_data"):
+        assert tree[group]["draw_3"].attrs["saved_name"] == "draw"
+        assert tree[group]["draw_3"].dims[-1] == "draw_3_row_2"
+    assert tree["observed_data/draw_2"].shape == (1,)
+
+
+@pytest.mark.parametrize(
+    ("predictions", "observed", "message"),
+    [
+        ({"y": np.ones((20, 2, 3))}, None, "shape"),
+        ({"y": np.ones((2, 20))}, None, "shape"),
+        ({"y": np.ones((2, 20, 1, 3))}, None, "shape"),
+        ({"y": np.ones((2, 20, 2))}, None, "rows"),
+        ({"other": np.ones((2, 20, 2))}, {"other": [0]}, "rows"),
+        ({"y": np.ones((2, 20, 3))}, {"other": [0]}, "names"),
+        ({"y": np.full((2, 20, 3), np.nan)}, None, "finite"),
+        (None, {"y": [1, 2, np.inf]}, "finite"),
+        (None, {"y": np.ma.array([1, 2, 3], mask=[0, 1, 0])}, "finite"),
+        (None, {"y": ["a", "b", "c"]}, "finite"),
+        (None, {"y": [[1, 2, 3]]}, "shape"),
+        (None, {"y": []}, "shape"),
+    ],
+)
+def test_incompatible_response_arrays_are_refused(predictions, observed, message):
+    with pytest.raises(ValueError, match=message):
+        read_draws(FILES / "scored.axiotypic", posterior_predictive=predictions, observed_data=observed)
+
+
+@pytest.mark.parametrize("name", ["prior", "resampled"])
+def test_only_a_fit_can_take_predictions(name):
+    with pytest.raises(ValueError, match="posterior fit"):
+        read_draws(FILES / f"{name}.axiotypic", posterior_predictive={"y": np.zeros((1, 60, 1))})
 
 
 @pytest.mark.parametrize("name", FITS)
@@ -381,12 +477,23 @@ def test_special_values_keep_their_bits(path, tmp_path):
 
 
 @pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
-@pytest.mark.parametrize("name", ["values.0", "sampler.logDensity", "sampler.energy", "sampler.meanAcceptance"])
+@pytest.mark.parametrize(
+    "name", ["values.0", "sampler.logDensity", "sampler.energy", "sampler.meanAcceptance", "logLikelihoods.values.0"]
+)
 def test_the_format_allows_only_finite_draws(path, name, value):
     file = SavedFile("scored")
     values = file.values(name)
     values[3] = value
     file.arrays[name][2] = values.tobytes()
+    assert_refused(file.write(path), "InvalidValue")
+
+
+def test_group_totals_need_distinct_integer_keys(path):
+    file = SavedFile("pooled")
+    keys = file.arrays["logLikelihoods.groups.1"]
+    keys[2] = np.array([8, 8], dtype="<i4").tobytes()
+    assert_refused(file.write(path), "RepeatedKey")
+    keys[0] = "U32"
     assert_refused(file.write(path), "InvalidValue")
 
 
@@ -686,6 +793,11 @@ def remove_energy(content):
         ("scored", set_field("sampler", "terminations", value=["turning", "turning"]), "RepeatedKey"),
         ("scored", set_field("sampler", "terminations", value=["os.system"]), "UnknownType"),
         ("scored", set_field("sampler", "method", value="hmc"), "UnknownType"),
+        ("scored", set_field("logLikelihoods", 0, "name", value=" "), "InvalidText"),
+        ("scored", set_field("logLikelihoods", 0, "distribution", value=""), "InvalidText"),
+        ("scored", set_field("logLikelihoods", 0, "kind", value="unknown"), "UnknownType"),
+        ("scored", set_field("logLikelihoods", 0, "length", value=2**31 - 1), "DimensionMismatch"),
+        ("pooled", set_field("logLikelihoods", 1, "name", value="y"), "RepeatedKey"),
         # An early preview of the library saved no energies.
         ("scored", remove_energy, "MissingField"),
         ("scored", set_field("sampler", "logDensity", value={"array": "values.0"}), "InvalidReference"),
@@ -870,6 +982,18 @@ def test_the_command_writes_netcdf(tmp_path):
     assert "'beta' ('chain': 2, 'draw': 20, 'coefficient': 2)" in result.stdout
     with xr.open_datatree(tmp_path / "scored.nc", engine="h5netcdf") as loaded:
         assert_same_bits(read_draws(FILES / "scored.axiotypic"), loaded.load())
+
+
+def test_log_likelihoods_can_be_left_out_without_changing_the_training_data_mark(tmp_path):
+    path = FILES / "scored.axiotypic"
+    tree = read_draws(path, include_log_likelihood=False)
+    assert set(tree.children) == {"posterior", "sample_stats"}
+    assert tree["posterior"].attrs["training_data"] == "derived"
+    result = run(path, "--no-log-likelihood", "--netcdf", tmp_path / "draws.nc")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "log_likelihood" not in result.stdout
+    with xr.open_datatree(tmp_path / "draws.nc", engine="h5netcdf") as loaded:
+        assert_same_bits(tree, loaded.load())
 
 
 def test_the_command_reports_an_error(tmp_path):
