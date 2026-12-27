@@ -70,8 +70,9 @@ Use the keyed view's `SyncRoot` only for locking. It can be the underlying list,
 `ListCollection<T>.AsReadOnly()` and `ValueDictionary<TKey, TValue>.AsReadOnly()` make shallow copies. Changes to the
 source collection leave the copy intact. Both collections still refer to the same objects if the items are references.
 
-`ListCollection<T>.InsertRange` and `AddRange` can read from the list they change. They buffer queries such as
-`list.Where(x => x > 0)` before changing the list. An array or a plain `List<T>` needs no temporary copy.
+`ListCollection<T>.InsertRange` and `AddRange` can read from the list they change. They use pooled storage to
+finish queries such as `list.Where(x => x > 0)` before changing the list. Inserting a view can also rent a buffer.
+An array or a plain `List<T>` needs no temporary copy.
 
 The argument's declared type selects the constructor. `Set<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>` wraps
 an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload

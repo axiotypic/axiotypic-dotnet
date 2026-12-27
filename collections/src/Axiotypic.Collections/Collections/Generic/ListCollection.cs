@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Runtime.InteropServices;
+using Axiotypic.Collections.Memory;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -123,8 +124,14 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
         ReadOnlyGuard.ThrowIf(_isReadOnly);
         ArgumentNullException.ThrowIfNull(collection);
 
-        // A bulk copy writes past the last item. An iterator could see an append or fail partway through.
-        _items.AddRange(collection is ICollection<T> ? collection : collection.ToArray());
+        if (collection is ICollection<T>)
+        {
+            _items.AddRange(collection);
+        }
+        else
+        {
+            InsertQuery(Count, collection);
+        }
     }
 
     /// <summary>
@@ -331,19 +338,72 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Count);
 
-        // List<T> handles self-insertion. A view or query could read from the gap that InsertRange opens.
-        // Read those sources first so we also move the tail only once.
+        // List<T> handles self-insertion. A view could read from the gap that InsertRange opens.
         var source = collection switch
         {
+            T[] => collection,
+            List<T> list when list.GetType() == typeof(List<T>) => list,
             ListCollection<T> list when list.GetType() == typeof(ListCollection<T>) || list is ValueCollection<T> => list._items,
             ReadOnlyListCollection<T> list when list.GetType() == typeof(ReadOnlyListCollection<T>) => list._items,
             ReadOnlyValueCollection<T> list when list.GetType() == typeof(ReadOnlyValueCollection<T>) => list._items,
-            T[] => collection,
-            List<T> list when list.GetType() == typeof(List<T>) => list,
             ICollection<T> when index == Count => collection,
-            _ => collection.ToArray(),
+            _ => null,
         };
-        _items.InsertRange(index, source);
+
+        if (source is not null)
+        {
+            _items.InsertRange(index, source);
+        }
+        else if (collection is ICollection<T> view)
+        {
+            InsertView(index, view);
+        }
+        else
+        {
+            InsertQuery(index, collection);
+        }
+    }
+
+    private void InsertView(int index, ICollection<T> collection)
+    {
+        // AddRange copies a counted source past the last item before it updates Count.
+        // This keeps the original items visible and never passes a rented array to a caller's CopyTo.
+        var count = Count;
+        _items.AddRange(collection);
+        if (Count == count)
+        {
+            return;
+        }
+
+        // Swap the old tail and the appended items. Save only the shorter of the two.
+        var items = CollectionsMarshal.AsSpan(_items)[index..];
+        var tail = items[..(count - index)];
+        var added = items[tail.Length..];
+#pragma warning disable AXIOTYPIC001 // Only this scope owns the builder and its rented buffer.
+        using var buffer = new ArrayBuilder<T>(Math.Min(tail.Length, added.Length), rentFromPool: true);
+#pragma warning restore AXIOTYPIC001
+        if (tail.Length < added.Length)
+        {
+            buffer.AddSpan(tail);
+            added.CopyTo(items);
+            buffer.Buffer.CopyTo(items[added.Length..]);
+        }
+        else
+        {
+            buffer.AddSpan(added);
+            tail.CopyTo(items[added.Length..]);
+            buffer.Buffer.CopyTo(items);
+        }
+    }
+
+    private void InsertQuery(int index, IEnumerable<T> collection)
+    {
+        // An iterator can read from this list or throw partway through. Finish it before making room.
+#pragma warning disable AXIOTYPIC001 // Only this scope owns the builder and its rented buffers.
+        using var builder = new ArrayBuilder<T>(capacity: 0, rentFromPool: true);
+#pragma warning restore AXIOTYPIC001
+        builder.AddRange(collection);
+        _items.InsertRange(index, builder.Buffer);
     }
 
     /// <summary>

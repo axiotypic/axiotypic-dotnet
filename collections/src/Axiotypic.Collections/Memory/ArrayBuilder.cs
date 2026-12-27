@@ -163,7 +163,7 @@ public ref struct ArrayBuilder<T>
         }
     }
 
-    private void AddSpan(ReadOnlySpan<T> items)
+    internal void AddSpan(ReadOnlySpan<T> items)
     {
         if (items.Length > Capacity - _count)
         {
