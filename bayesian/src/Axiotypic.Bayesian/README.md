@@ -2047,11 +2047,14 @@ A Python script opens a saved file in [ArviZ](https://python.arviz.org/), to plo
 uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
 ```
 
-The tree has the group keys, column names and element names as labels. The script refuses weighted draws, because ArviZ
-would ignore the weights. Call `Resample()` first and save the result. The script does not read draws that began with an
-import from NetMC, even after `Resample()`. The
-[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to use the
-tree in Python, and explains why some diagnostics differ from those of .NET.
+The tree has the group keys, column names and element names as labels. If you
+[save log likelihoods](#save-log-likelihoods-for-loo-and-waic), the script includes them for `az.loo` and `az.compare`.
+They can reveal the responses. Use `--no-log-likelihood` to leave them out. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to supply
+predictions and observed values in Python for a posterior predictive check and explains differences from .NET.
+
+The script refuses weighted draws, because ArviZ would ignore the weights. Call `Resample()` first and save the result.
+The script does not read draws that began with an import from NetMC, even after `Resample()`.
 
 ### Save log likelihoods for LOO and WAIC
 
