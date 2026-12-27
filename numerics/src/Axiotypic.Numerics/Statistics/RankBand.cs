@@ -88,11 +88,14 @@ public sealed class RankBand
     /// The number of points, spaced evenly, from two to the number of values in all samples. The default is
     /// <paramref name="sampleSize"/>, but at least two and at most 1,000.
     /// </param>
-    /// <param name="iterations">The number of simulated sets of samples.</param>
+    /// <param name="iterations">
+    /// The number of simulated sets of samples. Use many times <c>1 / (1 - level)</c>. With fewer than that, the band only
+    /// just holds the most extreme simulated set, and good samples leave it more often than the level says.
+    /// </param>
     /// <param name="cancellationToken">Stops the calculation between sets.</param>
     /// <exception cref="ArgumentNullException">The generator is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A number is outside its range, or there are more values in all than an
-    /// array can hold.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number is outside its range, or an array cannot hold all the values
+    /// or a height for every sample at every point.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public static RankBand Create(
         int sampleCount,
@@ -118,6 +121,13 @@ public sealed class RankBand
         {
             throw new ArgumentOutOfRangeException(nameof(pointCount), points,
                 "The number of points must be from two to the number of values in all samples.");
+        }
+
+        // Compare keeps the height of every curve at every point in one array.
+        if (points > Array.MaxLength / sampleCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pointCount), points,
+                "The number of points times the number of samples is more than an array can hold.");
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 1);

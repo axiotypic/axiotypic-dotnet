@@ -1463,7 +1463,7 @@ ranks of each chain among all the draws spread evenly too. The two need differen
 
 | Values | Call | Allows for |
 | --- | --- | --- |
-| PIT values, including leave-one-out ones | `UniformityTest.PitValues` | Values that depend on each other |
+| PIT values, including leave-one-out ones | `UniformityTest.PitValues` | Values where a high one makes others lower, but not values that rise and fall together |
 | Ranks of two or more chains or other samples | `RankBand` | Ranks that depend on each other between samples, but not draws that do within one |
 
 ### PIT values
@@ -1488,15 +1488,28 @@ A small p-value is evidence against an even spread. `Contributions` shows where 
 `Statistic`. Look first at the largest. A few large contributions can make the others negative, even for a value as
 unusual as 0.003 here.
 
-This is the POT-C test of [Tesso et al. (2026)](https://arxiv.org/abs/2603.02928). Before you rely on it, know its limits:
+This is the POT-C test of [Tesso and Vehtari (2026)](https://arxiv.org/abs/2603.02928). Before you rely on it, know its
+limits:
 
 - **The p-value is approximate.** At a nominal 5%, the test rejected 6% to 7% of 10,000 good samples of each of the
-  sizes 20, 100 and 1,000. It rejected less than 2% of good samples whose values depended strongly on each other.
+  sizes 20, 100 and 1,000.
+- **Some dependence makes it reject good models.** Leave-one-out values depend on each other. If a high value makes the
+  others lower, as when the rows of a group share an unknown mean, the test is cautious. It rejected less than 2% of such
+  samples. If the values rise and fall together, it rejects too often. With 100 values and a correlation of 0.05 between
+  every two, it rejected about 40% of good samples.
 - **The p-value is at most 0.5.** Compare it with a small level. A value near 0.5 is not strong support for the model.
 - **It finds predictions that are too narrow more easily than ones that are too wide.** With 20 values, it rejected 97%
   of samples from a model with half the true spread, and 33% from one with twice the true spread.
 - **The values must be continuous.** For counts, choose a random point inside each step. A value of exactly 0 or 1 makes
-  the p-value almost 0, so calculate PIT values from the distribution of the model where you can.
+  the p-value almost 0.
+- **A share of simulated draws needs a correction.** Calculate PIT values from the distribution of the model where you
+  can. The share of S draws at or below an observation is 0 or 1 by chance about twice in S + 1 times. With 1,000
+  observations and 4,000 draws, the test then rejected about 40% of good samples. Pass a corrected share instead:
+
+```csharp
+// share holds the part of the 4,000 draws for each observation that is at or below it.
+var corrected = Array.ConvertAll(share, s => ((4_000 * s) + rng.NextDouble()) / 4_001);
+```
 
 ### Ranks of several chains
 

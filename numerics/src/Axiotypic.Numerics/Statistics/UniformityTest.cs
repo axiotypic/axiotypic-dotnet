@@ -7,7 +7,10 @@ using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Numerics.Statistics;
 
-/// <summary>A test of whether values are spread evenly between 0 and 1, which allows them to depend on each other.</summary>
+/// <summary>
+/// A test of whether values are spread evenly between 0 and 1. It is made for leave-one-out values, which depend on each
+/// other, but not every kind of dependence is safe.
+/// </summary>
 public static class UniformityTest
 {
     // This keeps the statistic finite when a value is 0 or 1, and the sum of int.MaxValue terms too.
@@ -17,14 +20,19 @@ public static class UniformityTest
     /// <remarks>
     /// <para>
     /// The PIT value of an observation is the probability that the model gave to a value at or below it. If the model
-    /// predicts well, these values spread evenly. Leave-one-out PIT values depend on each other, because any two of them
-    /// share most of the data. This test allows for that. A small p-value is evidence against an even spread.
+    /// predicts well, these values spread evenly. A small p-value is evidence against an even spread.
     /// </para>
     /// <para>
-    /// This is the pointwise order test of Tesso et al. (2026), with the truncated Cauchy combination, which they call
+    /// This is the pointwise order test of Tesso and Vehtari (2026), with the truncated Cauchy combination, which they call
     /// POT-C. It compares each sorted value with the beta distribution that it would have among independent values, and
     /// combines the p-values. The combined p-value is approximate. At a nominal 5%, the test rejects 6% to 7% of
-    /// independent samples of 20 to 1,000 values that are spread evenly. Strong dependence lowers that rate.
+    /// independent samples of 20 to 1,000 values that are spread evenly.
+    /// </para>
+    /// <para>
+    /// Leave-one-out PIT values depend on each other, because any two of them share most of the data. If a high value makes
+    /// the others lower, as when the rows of a group share an unknown mean, the test rejects good models less often than it
+    /// states. If the values rise and fall together, it rejects them too often. With 100 values and a correlation of 0.05
+    /// between every two, it rejected about 40% of good samples. Then a small p-value is not evidence against the model.
     /// </para>
     /// <para>
     /// The test finds values that crowd near 0 and 1, or to one side, more easily than values that crowd near the middle.
@@ -32,11 +40,16 @@ public static class UniformityTest
     /// </para>
     /// <para>
     /// The values must come from a continuous distribution. For counts, choose a random point inside each step. A value of
-    /// exactly 0 or 1 cannot come from an even spread, so it makes the p-value almost 0. A share of simulated values can
-    /// be exactly 0 or 1, so calculate the values from the distribution of the model where you can. A missing value makes
-    /// every result NaN.
+    /// exactly 0 or 1 cannot come from an even spread, so it makes the p-value almost 0. A missing value makes every result
+    /// NaN.
     /// </para>
-    /// <para>See <see href="https://arxiv.org/abs/2603.02928">Tesso et al. (2026)</see>.</para>
+    /// <para>
+    /// Calculate the values from the distribution of the model where you can. If a value is the share of S simulated draws
+    /// that are at or below the observation, it is 0 or 1 by chance about twice in S + 1 times, and the test then rejects a
+    /// good model. So pass <c>(S share + u) / (S + 1)</c> instead, with a new random u between 0 and 1 for each value. If
+    /// the draws are independent and continuous, these values spread evenly when the model is right.
+    /// </para>
+    /// <para>See <see href="https://arxiv.org/abs/2603.02928">Tesso and Vehtari (2026)</see>.</para>
     /// </remarks>
     /// <param name="values">The values, which stay in their order.</param>
     /// <exception cref="EmptySequenceException">There are no values.</exception>

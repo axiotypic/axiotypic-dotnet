@@ -30,7 +30,7 @@ public sealed class UniformityTestTests
     [InlineData(2)]
     [InlineData(5)]
     [InlineData(10)]
-    public void ExactLeaveOneOutValuesAreNotRejectedTooOften(int groupSize)
+    public void ExactLeaveOneOutValuesOfGroupsAreNotRejectedTooOften(int groupSize)
     {
         // The data are normal with a known standard deviation of 1, and each of 50 groups has its own mean with a flat
         // prior. The other rows of a group then predict a row with their mean and a variance of 1 + 1 / (groupSize - 1).
@@ -56,6 +56,51 @@ public sealed class UniformityTestTests
 
         // The dependence makes the test cautious: it rejects less than 2% of them. Only too many rejections would be wrong.
         Assert.InRange(rate, 0.001, 0.05 + LargestError);
+    }
+
+    [Theory]
+    [InlineData(0.05, 0.37, 0.45)]
+    [InlineData(0.5, 0.96, 1.0)]
+    public void ValuesThatRiseAndFallTogetherAreRejectedTooOften(double correlation, double least, double most)
+    {
+        // The documentation warns about this. Each value has an even spread, but all 100 share a random shift. The rates are
+        // 0.41 and 0.98.
+        var rate = GetRejectionRate(2_000, rng =>
+        {
+            var z = DrawNormal(101, rng);
+            return Array.ConvertAll(z[1..], own => NormalDistribution.Standard.CumulativeProbability(
+                (Math.Sqrt(correlation) * z[0]) + (Math.Sqrt(1.0 - correlation) * own)));
+        });
+
+        Assert.InRange(rate, least, most);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void AShareOfDrawsNeedsItsCorrection()
+    {
+        // Each of 100 observations has 1,000 draws from its true distribution. A share is 0 or 1 by chance twice in 1,001
+        // times, so 18% of the samples hold one. The documentation gives the correction.
+        const int Draws = 1_000;
+        var raw = GetRejectionRate(SampleCount, rng => GetShares(rng));
+        var corrected = GetRejectionRate(
+            SampleCount, rng => Array.ConvertAll(GetShares(rng), s => ((Draws * s) + rng.NextDouble()) / (Draws + 1)));
+
+        Assert.InRange(raw, 0.18, 0.30);
+        Assert.InRange(corrected, 0.05 - LargestError, 0.05 + LargestError);
+
+        static double[] GetShares(Philox rng)
+        {
+            var shares = new double[100];
+            for (var i = 0; i < shares.Length; i++)
+            {
+                // A draw is at or below an observation with a probability of the observation's own PIT value.
+                var pit = rng.NextDouble();
+                shares[i] = (double)new BinomialDistribution(Draws, pit).Sample(rng) / Draws;
+            }
+
+            return shares;
+        }
     }
 
     [Theory]

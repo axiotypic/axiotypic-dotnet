@@ -199,6 +199,10 @@ public sealed class RankBandTests
                 "pointCount", () => RankBand.Create(2, 10, rng, pointCount: points, cancellationToken: Token));
         }
 
+        // The values fit in an array, but not the heights of 50,000 curves at 50,000 points.
+        Assert.Throws<ArgumentOutOfRangeException>(
+            "pointCount", () => RankBand.Create(50_000, 1, rng, pointCount: 50_000, iterations: 1, cancellationToken: Token));
+
         Assert.Throws<OperationCanceledException>(
             () => RankBand.Create(2, 10, rng, cancellationToken: new CancellationToken(canceled: true)));
 

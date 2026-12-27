@@ -1,6 +1,6 @@
 """Writes the results that UniformityReferenceTests compares with.
 
-mpmath calculates the pointwise order test of Tesso et al. (2026), https://arxiv.org/abs/2603.02928, from the
+mpmath calculates the pointwise order test of Tesso and Vehtari (2026), https://arxiv.org/abs/2603.02928, from the
 definitions in the paper: beta probabilities of the sorted values, the truncated Cauchy combination, and Shapley values.
 For a short sample it also averages the Shapley values over every coalition, and stops if the closed form differs. ArviZ
 Stats gives its own p-values and contributions for the same samples. Run
