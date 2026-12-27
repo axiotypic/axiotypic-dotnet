@@ -313,7 +313,11 @@ Use `Mark.Bars` for one numeric height per category. Heights need a linear axis 
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
-Layers with the same nonblank title share a color and one legend entry.
+Layers with the same nonblank title are one series. They share a color, a style and one legend entry. The style sets
+the dashes of lines, the shape of points and the pattern on bars and rectangles, so series differ without their color.
+There are six styles. If two titled series with the same kinds of marks need the same one, the layout succeeds and
+reports `IndistinctSeries` once. Untitled layers count toward the six but are not checked.
+
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `PlotSvg.Write` supplies the SVG title and description. Give the
 figure a description with `WithDescription` or let it use `PreparedFigure.Summary`.
 
