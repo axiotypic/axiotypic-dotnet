@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Axiotypic.Bayesian.Samples;
 
 /// <summary>Whole-batch leave-one-out scores, calculated without the model, sampler or scoring library.</summary>
@@ -16,6 +18,28 @@ public sealed class WorkflowReferenceTests
     internal const double Balanced = -58.56053467167823;
     internal const double OriginalError = 2.498892192149464;
     internal const double BalancedError = 4.635688998658453;
+
+    /// <summary>The results of a Python script, which also has the exact shares of simulated datasets.</summary>
+    internal static readonly JsonElement Exact = JsonElement.Parse(File.ReadAllText(
+        Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "batch_comparison.json")));
+
+    [Theory]
+    [InlineData("original", Separate, OriginalError)]
+    [InlineData("balanced", Balanced, BalancedError)]
+    public void ThePythonScriptGivesTheSameScores(string name, double separate, double error)
+    {
+        Assert.Equal(s_counts, Exact.GetProperty("successes").EnumerateArray().Select(count => count.GetInt32()));
+        var assignment = Exact.GetProperty("assignments").GetProperty(name);
+        Func<int, char> label = name == "original" ? Original : Reassigned;
+        Assert.Equal(string.Concat(Enumerable.Range(0, s_counts.Length).Select(label)), assignment.GetProperty("labels").GetString());
+        var scores = assignment.GetProperty("elpd");
+        Assert.Equal(Common, scores.GetProperty("common").GetDouble(), 1e-10);
+        Assert.Equal(Varying, scores.GetProperty("varying").GetDouble(), 1e-10);
+        Assert.Equal(separate, scores.GetProperty("separate").GetDouble(), 1e-10);
+        var change = assignment.GetProperty("separateMinusVarying");
+        Assert.Equal(separate - Varying, change.GetProperty("difference").GetDouble(), 1e-10);
+        Assert.Equal(error, change.GetProperty("standardError").GetDouble(), 1e-10);
+    }
 
     [Fact]
     public void OnlyTheAssignmentChanges()
