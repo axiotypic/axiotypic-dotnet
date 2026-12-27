@@ -69,6 +69,37 @@ Axiotypic.Bayesian.DrawSet.Summary(Axiotypic.Bayesian.SummaryOptions! options) -
 Axiotypic.Bayesian.DrawSet.Summary() -> Axiotypic.Bayesian.SummaryTable!
 Axiotypic.Bayesian.DrawSet.Summary(double level) -> Axiotypic.Bayesian.SummaryTable!
 Axiotypic.Bayesian.SummaryExtensions
+Axiotypic.Bayesian.ParameterDraws.CheckSampling(Axiotypic.Bayesian.SamplingCheckOptions? options = null) -> Axiotypic.Bayesian.SamplingCheck!
+Axiotypic.Bayesian.SamplingCheck
+Axiotypic.Bayesian.SamplingCheck.Findings.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.SamplingFinding!>!
+Axiotypic.Bayesian.SamplingCheck.Passed.get -> bool
+Axiotypic.Bayesian.SamplingCheck.Unavailable.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.UnavailableSamplingCheck!>!
+Axiotypic.Bayesian.SamplingCheckOptions
+Axiotypic.Bayesian.SamplingCheckOptions.MaxDepthHitsPerChain.get -> int
+Axiotypic.Bayesian.SamplingCheckOptions.MaxDivergencesPerChain.get -> int
+Axiotypic.Bayesian.SamplingCheckOptions.MaxRHat.get -> double
+Axiotypic.Bayesian.SamplingCheckOptions.MinEbfmi.get -> double
+Axiotypic.Bayesian.SamplingCheckOptions.MinEssPerChain.get -> int
+Axiotypic.Bayesian.SamplingCheckOptions.SamplingCheckOptions(double maxRHat = 1.01, int minEssPerChain = 100, double minEbfmi = 0.3, int maxDivergencesPerChain = 0, int maxDepthHitsPerChain = 0) -> void
+Axiotypic.Bayesian.SamplingDiagnostic
+Axiotypic.Bayesian.SamplingDiagnostic.BulkEffectiveSampleSize = 3 -> Axiotypic.Bayesian.SamplingDiagnostic
+Axiotypic.Bayesian.SamplingDiagnostic.Divergences = 0 -> Axiotypic.Bayesian.SamplingDiagnostic
+Axiotypic.Bayesian.SamplingDiagnostic.Ebfmi = 5 -> Axiotypic.Bayesian.SamplingDiagnostic
+Axiotypic.Bayesian.SamplingDiagnostic.MaximumDepthHits = 1 -> Axiotypic.Bayesian.SamplingDiagnostic
+Axiotypic.Bayesian.SamplingDiagnostic.RankNormalizedRHat = 2 -> Axiotypic.Bayesian.SamplingDiagnostic
+Axiotypic.Bayesian.SamplingDiagnostic.TailEffectiveSampleSize = 4 -> Axiotypic.Bayesian.SamplingDiagnostic
+Axiotypic.Bayesian.SamplingFinding
+Axiotypic.Bayesian.SamplingFinding.Advice.get -> string!
+Axiotypic.Bayesian.SamplingFinding.Chain.get -> int?
+Axiotypic.Bayesian.SamplingFinding.Diagnostic.get -> Axiotypic.Bayesian.SamplingDiagnostic
+Axiotypic.Bayesian.SamplingFinding.Limit.get -> double
+Axiotypic.Bayesian.SamplingFinding.Quantity.get -> Axiotypic.Bayesian.ElementDraws?
+Axiotypic.Bayesian.SamplingFinding.Value.get -> double
+Axiotypic.Bayesian.UnavailableSamplingCheck
+Axiotypic.Bayesian.UnavailableSamplingCheck.Diagnostic.get -> Axiotypic.Bayesian.SamplingDiagnostic
+Axiotypic.Bayesian.UnavailableSamplingCheck.Reason.get -> string!
+override Axiotypic.Bayesian.SamplingFinding.ToString() -> string!
+override Axiotypic.Bayesian.UnavailableSamplingCheck.ToString() -> string!
 Axiotypic.Bayesian.SummaryInterval
 Axiotypic.Bayesian.SummaryInterval.Central = 0 -> Axiotypic.Bayesian.SummaryInterval
 Axiotypic.Bayesian.SummaryInterval.Shortest = 1 -> Axiotypic.Bayesian.SummaryInterval

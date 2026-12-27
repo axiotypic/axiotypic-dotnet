@@ -69,3 +69,24 @@ let ``A sequence and a variable print the same summary table`` () =
     let interval = draws["rate"].ShortestInterval(0.8, 1)
     Assert.Equal(interval.Lower, shortest[1].Lower)
     Assert.Equal(interval.Upper, shortest[1].Upper)
+
+[<Fact>]
+let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    let fit = model.Sample(NutsOptions(682UL, Chains = 2, Warmup = 50, Draws = 20))
+    let check = fit.CheckSampling()
+    Assert.False(check.Passed)
+    Assert.Empty(check.Unavailable)
+
+    let bulk (result: SamplingCheck) =
+        result.Findings |> Seq.find (fun f -> f.Diagnostic = SamplingDiagnostic.BulkEffectiveSampleSize)
+
+    let warning = bulk check
+    Assert.Same(fit.Quantities[0], warning.Quantity)
+    let summary = fit.Summary()
+    Assert.Equal(summary[0].BulkEffectiveSampleSize, warning.Value)
+    Assert.Equal(200., warning.Limit)
+    Assert.Contains("bulk ESS", sprintf "%O" warning)
+    let custom = fit.CheckSampling(SamplingCheckOptions(minEssPerChain = 150))
+    Assert.Equal(300., (bulk custom).Limit)
