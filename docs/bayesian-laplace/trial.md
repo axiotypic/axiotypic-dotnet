@@ -1,14 +1,19 @@
 # Trial of opt-in Laplace predictions
 
 **Recommendation for [#591](https://github.com/axiotypic/axiotypic-dotnet/issues/591): stop.** The approximation was
-fast. When its checks were quiet, it was accurate enough for one use, mean probabilities and 90% intervals for one new
-row at a time in a logistic regression. The maintainer has decided that users do not need that. It did not give accurate
-tail probabilities or handle a grouped model, and joint draws do not repair it. Keep using NUTS.
+fast. When its checks were quiet, its means and 90% intervals for a logistic regression were accurate on average over a
+batch of 512 new rows. One row could still be off by more than the limit. The maintainer has decided that users do not
+need fast answers for single rows. The approximation did not give accurate tail probabilities or handle a grouped model,
+and joint draws do not repair it. Keep using NUTS.
 
 - **Speed.** The target was three times as fast as NUTS through the mean probabilities. With the checks included, the
   median speedup was 9.7 to 79.5 across nine cases. No single pair of runs was below 4.2.
-- **Means and 90% intervals.** 136 of 348 sets of predictions met both limits. The checks gave no warning on 90 sets,
-  and 89 of those met both limits. The other had a mean gap of 0.202 percentage points against a limit of 0.2.
+- **Means and 90% intervals.** Each set holds 512 rows, and the limits apply to the set as a whole. 136 of 348 sets met
+  both. The checks gave no warning on 90 sets, and 89 of those met both limits. The other had a mean gap of 0.202
+  percentage points against a limit of 0.2.
+- **Single rows.** Of those 89 sets, 59 held at least one row whose mean was off by 0.2 points or more. The largest such
+  gap was 0.47 points. The trial did not test the warnings on one row at a time, so it does not show that a quiet check
+  makes a single answer accurate.
 - **Tails.** No set met both tail limits. The checks were quiet on 43 of the 281 sets that missed the limit at 5%.
 - **Failures.** All 165 fits succeeded at the first attempt, including the inaccurate ones. A successful fit is no
   evidence of accuracy.
@@ -71,8 +76,8 @@ the main peak.
 [earlier benchmark](README.md#what-counted-as-useful) and the third from the [tail
 checks](tails.md#exact-tail-probabilities).
 
-- **Mean.** The mean absolute gap in predicted probability is below 0.2 percentage points.
-- **Interval.** The 95th percentile of the absolute gaps in the ends of 90% intervals is below 1 point.
+- **Mean.** The mean absolute gap in predicted probability, averaged over the rows, is below 0.2 percentage points.
+- **Interval.** The 95th percentile over rows and ends of the absolute gaps in 90% intervals is below 1 point.
 - **Tails.** Take the points that should have 5% and 1% of the probability beyond them. The mass that the reference puts
   there differs by less than a fifth, which is 1 point at 5% and 0.2 points at 1%. The regressions use the 95th
   percentile over rows and sides.
@@ -191,30 +196,35 @@ original case, on two at intercept −1 and on none in the other five.
 
 It depends on the question.
 
-- **One row at a time.** No draws are needed. On the log odds scale each row has a normal distribution under the fit.
+- **Each row by itself.** No draws are needed. On the log odds scale each row has a normal distribution under the fit.
   The interval ends follow directly, and a sum over 65 or more points gives the mean. This was faster than drawing and
   has no simulation error.
 - **Comparing two rows.** The chance that one row has a higher probability than another depends on one difference of log
   odds. That has a normal distribution too, so it needs no draws.
-- **Several probabilities together.** The average probability over a population needs joint draws. For 4,096 rows its
-  90% interval was 54.4–56.8% from both NUTS and joint Laplace draws. Averaging the ends of the separate intervals gave
-  51.8–59.4%.
+- **The mean of an average.** The average probability over a population needs no draws for its mean. That is the average
+  of the means for each row. For 4,096 training rows this gave 55.589%, against 55.587% from joint Laplace draws and
+  55.598% from NUTS.
+- **The interval for an average.** This does need joint draws, because it depends on how the rows vary together. For
+  4,096 training rows the 90% interval was 54.4–56.8% from both NUTS and joint Laplace draws. Averaging the ends of the
+  separate intervals gave 51.8–59.4%.
 
 Joint draws do not repair the approximation. With 27 events the interval for the average was 4.0–7.3% from Laplace and
 3.7–6.7% from NUTS. The [answers](trial-joint.csv) cover four cases.
 
 ## Why stop
 
-The trial left one question open, whether users want fast answers for single rows. They do not, so its one supported use
-has no demand. The other uses fail on accuracy or cost more.
+The trial left one question open, whether users want fast answers for single rows. They do not. That removes the main
+reason to go on, and the trial did not show that single answers are accurate. The other uses fail on accuracy or cost
+more.
 
 - **Joint draws.** They need new types and a new file format, set out in the [earlier
   proposal](../bayesian-laplace.md#keeping-approximate-draws-distinct). They also carry the errors of the approximation.
 - **Tail probabilities.** No set of predictions met both limits, and quiet checks did not mean accurate tails.
 - **Grouped models.** The one tested here failed every limit.
 
-If a need for fast single-row answers appears later, first test the 0.2-point rule on real data. All the data here are
-simulated, with predictors on similar scales. A warning about tails would need a better check and new data.
+If a need for fast single-row answers appears later, first score each row with its own warnings. Then test the 0.2-point
+rule on real data. All the data here are simulated, with predictors on similar scales. A warning about tails would need
+a better check and new data.
 
 ## Reproduction
 

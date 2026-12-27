@@ -151,6 +151,10 @@ internal sealed partial class Logistic
         }
     }
 
+    // The training size is part of the name. Every size predicts the same number of rows, so a mix-up would not show.
+    private static string ReferencePath(string scenario, int trainingRows) =>
+        Path.Combine(ReferenceFolder, $"{scenario}-{trainingRows}.csv");
+
     private static void Accuracy(string scenario, string prior, int rows)
     {
         Directory.CreateDirectory(ReferenceFolder);
@@ -255,7 +259,7 @@ internal sealed partial class Logistic
 
             if (prior == "base" && population == "same" && seed == 3 && rows is 512 or 4096 or 0)
             {
-                File.WriteAllLines(Path.Combine(ReferenceFolder, $"{scenario}.csv"), Enumerable.Range(0, count).Select(i =>
+                File.WriteAllLines(ReferencePath(scenario, rows), Enumerable.Range(0, count).Select(i =>
                     $"{result.Means[i]:R},{result.Bounds[2 * i]:R},{result.Bounds[(2 * i) + 1]:R}"));
             }
 
@@ -346,9 +350,15 @@ internal sealed partial class Logistic
                 "large" => new Logistic(4096, 11),
                 _ => new Logistic(TestRows, 6, name),
             };
+            var trainingRows = name switch
+            {
+                "groups" => 0,
+                "large" => 4096,
+                _ => TestRows,
+            };
             var reference = new Prediction(model._groups ? s_trials.Length : TestRows);
             var row = 0;
-            foreach (var line in File.ReadLines(Path.Combine(ReferenceFolder, $"{name}.csv")))
+            foreach (var line in File.ReadLines(ReferencePath(name, trainingRows)))
             {
                 var fields = Array.ConvertAll(line.Split(','), field => double.Parse(field, CultureInfo.InvariantCulture));
                 (reference.Means[row], reference.Bounds[2 * row], reference.Bounds[(2 * row) + 1]) =

@@ -510,18 +510,34 @@ internal sealed class LaplaceDraws
                 ParameterTransform.Identity => z,
                 ParameterTransform.Log => Math.Exp(z),
                 ParameterTransform.Logit => LogisticPredictions.Sigmoid(z),
-                // Measure from the nearer bound, so that a small distance from it survives.
-                ParameterTransform.ScaledLogit when z < 0 => lower + ((upper - lower) * LogisticPredictions.Sigmoid(z)),
-                ParameterTransform.ScaledLogit => upper - ((upper - lower) * LogisticPredictions.Sigmoid(-z)),
+                ParameterTransform.ScaledLogit => Between(lower, upper, z),
                 _ => throw new NotSupportedException($"The trial does not support {transform}."),
             };
-            if (!double.IsFinite(result[i]))
+            // The library also rejects a positive value that rounds to zero.
+            if (!double.IsFinite(result[i]) || (transform == ParameterTransform.Log && result[i] == 0))
             {
                 throw new ArithmeticException($"Draw {i} of '{name}' is out of range.");
             }
         }
 
         return result;
+    }
+
+    // The same steps as the library. Measure from the nearer bound, so that a small distance from it survives.
+    private static double Between(double lower, double upper, double z)
+    {
+        if (z == 0)
+        {
+            var sum = lower + upper;
+            return double.IsFinite(sum) ? sum / 2 : (lower / 2) + (upper / 2);
+        }
+
+        // The width of finite bounds can overflow. Halve each bound first in that case.
+        var width = upper - lower;
+        var (scale, share) = double.IsFinite(width) ? (width, 1) : ((0.5 * upper) - (0.5 * lower), 2);
+        var r = Math.Exp(-0.5 * Math.Abs(z));
+        var distance = share * r / (1 + (r * r));
+        return z > 0 ? Math.FusedMultiplyAdd(-scale * r, distance, upper) : Math.FusedMultiplyAdd(scale * r, distance, lower);
     }
 
     /// <summary>One line per element, each with the label of the method.</summary>

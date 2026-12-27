@@ -117,6 +117,32 @@ public sealed class LaplaceTrialTests
     }
 
     [Fact]
+    public void AWidthThatOverflowsStillGivesFiniteDraws()
+    {
+        var model = new Model();
+        model.Parameter("wide", new Uniform(-1e308, 1e308));
+        var compiled = model.Compile();
+        var draws = LaplaceFit.TryFit(compiled).RequireFit().Draw(500, 7);
+        var block = compiled.Parameters[0];
+        var values = draws.Values("wide");
+        for (var i = 0; i < draws.Count; i++)
+        {
+            var expected = VariableDraws.FromCoordinate(draws.Position(i)[0], block.Transform, block.Bounds);
+            Assert.Equal(expected, values[i], 1e-13 * Math.Abs(expected));
+        }
+    }
+
+    [Fact]
+    public void APositiveDrawThatRoundsToZeroIsRejected()
+    {
+        // The smallest positive double is about exp(−744.4), so some draws are positive and others round to zero.
+        var model = new Model();
+        model.Parameter("tiny", new LogNormal(-744, 1));
+        var draws = LaplaceFit.TryFit(model.Compile()).RequireFit().Draw(100, 7);
+        Assert.Contains("tiny", Assert.Throws<ArithmeticException>(() => draws.Values("tiny")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ALogisticRegressionMatchesItsSecondDerivativesAndDirectIntegration()
     {
         var (compiled, design) = Regression();

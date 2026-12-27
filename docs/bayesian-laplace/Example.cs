@@ -69,7 +69,7 @@ foreach (var check in checks)
 
 Console.WriteLine(LaplaceFit.Advice(checks));
 
-// Each row alone needs no draws. A statement about several rows together needs joint draws.
+// Each row alone needs no draws. An interval for an average over several rows needs joint draws.
 var approximate = people.Integrate(fit);
 var draws = fit.Draw(4000, seed: 1);
 var posterior = compiled.Sample(new NutsOptions(1) { Chains = 4, Warmup = 1000, Draws = 1000 });

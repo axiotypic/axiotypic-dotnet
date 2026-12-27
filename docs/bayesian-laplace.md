@@ -2,12 +2,13 @@
 
 **Recommendation for [#591](https://github.com/axiotypic/axiotypic-dotnet/issues/591): stop.** Add no Laplace method to
 the library and keep NUTS. The [trial](bayesian-laplace/trial.md) supports only fast approximate means and 90% intervals
-for one new row at a time in a logistic regression. The maintainer has decided that users do not need those.
+in a logistic regression, judged over batches of 512 rows. The maintainer has decided that users do not need fast
+answers for single rows, and the trial did not show that single answers are accurate.
 
 The trial fitted 165 models and compared 348 sets of regression predictions with long NUTS runs. The approximation met
-both accuracy limits on 136 sets, and on 89 of the 90 sets without a warning. Every set missed the limits for tail
-probabilities. Through mean prediction it was at least four times as fast as NUTS in every timed pair, including the
-checks.
+both accuracy limits on 136 sets, and on 89 of the 90 sets without a warning. Even then, 59 of the 89 held at least one
+row whose mean was off by 0.2 percentage points or more. Every set missed the limits for tail probabilities. Through
+mean prediction it was at least four times as fast as NUTS in every timed pair, including the checks.
 
 The rest of this page is the earlier case for [#476](https://github.com/axiotypic/axiotypic-dotnet/issues/476), which
 led to the trial.
@@ -46,8 +47,9 @@ their relative mass before trusting a single Gaussian.
 
 The [trial](bayesian-laplace/trial.md) took the second option with code outside the library. It varied the priors,
 predicted outside the training distribution and counted failed fits. Integrating each Gaussian projection directly was
-faster than drawing and removed draw noise. Only questions that combine several probabilities, such as a population
-average, need joint draws. Any wider proposal would also need the failure reports and safeguards below.
+faster than drawing and removed draw noise. That is enough for each row, and for the mean of an average over a
+population. The interval for that average depends on the rows together, so it needs joint draws. Any wider proposal
+would also need the failure reports and safeguards below.
 
 ## Which density to approximate
 
