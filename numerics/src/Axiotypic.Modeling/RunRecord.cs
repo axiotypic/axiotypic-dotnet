@@ -45,7 +45,7 @@ public sealed class RunRecord
     /// <summary>Gets a hash of the rows in their order, with their keys.</summary>
     /// <remarks>
     /// It covers the columns that the plan uses. Two studies under one plan have the same value only if they have the same
-    /// rows and keys in the same order.
+    /// rows and keys in the same order. It keeps every digit of a whole number or a decimal, even if a design would round it.
     /// </remarks>
     public string RowFingerprint { get; }
 
@@ -53,7 +53,7 @@ public sealed class RunRecord
     /// <remarks>
     /// It leaves out the keys and the order of the rows, so a copy of a study with new keys has the same value. Two
     /// independent studies can also have the same counts by chance. Different values do not show that two studies are
-    /// independent.
+    /// independent. The hash has each number as a double, because the check compares those with the grid.
     /// </remarks>
     public string? ObservedCellFingerprint { get; }
 

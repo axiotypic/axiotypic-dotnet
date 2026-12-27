@@ -3,7 +3,9 @@
 
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Security.Cryptography;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
 
@@ -14,8 +16,12 @@ namespace Axiotypic.Modeling;
 /// from different rules never look like two different studies.
 /// </para>
 /// <para>
-/// All integers are little-endian. A count is 4 bytes. A number is the 8 bytes of a double, with one form for zero. Text is
-/// its number of UTF-16 code units in 4 bytes and then those units, so that no two lists have the same bytes.
+/// All integers are little-endian. A count is 4 bytes. Text is its number of UTF-16 code units in 4 bytes and then those
+/// units. A binary floating-point number is the 8 bytes of a double, with one form for zero.
+/// </para>
+/// <para>
+/// A double can round a 64-bit integer or a decimal. The hash of the rows therefore has the digits of each whole number and
+/// decimal as text. The hash of the cells has doubles for every type, because the check of a grid compares those.
 /// </para>
 /// </remarks>
 internal static class StudyFingerprint
@@ -39,8 +45,15 @@ internal static class StudyFingerprint
             hash.Add(input.Name);
             if (input is PlanNumber)
             {
-                var numbers = Numbers(bound, input.Name);
-                inputs.Add(row => hash.Add(numbers[row]));
+                if (Digits(bound, input.Name) is { } digits)
+                {
+                    inputs.Add(row => hash.Add(digits[row]));
+                }
+                else
+                {
+                    var numbers = Numbers(bound, input.Name);
+                    inputs.Add(row => hash.Add(numbers[row]));
+                }
             }
             else
             {
@@ -103,6 +116,22 @@ internal static class StudyFingerprint
     // The study passed its checks, so each column is there once, has the right type and has no missing value.
     private static double[] Numbers(BoundAnalysis bound, string column) =>
         ((PlanNumber)bound.Plan.Description.Find(column)!).TryRead(bound.Data.Find(column).Single().Values!)!;
+
+    /// <summary>Gets the exact text of each whole number or decimal, or null for a type that a double holds exactly.</summary>
+    private static string[]? Digits(BoundAnalysis bound, string column)
+    {
+        var series = bound.Data.Find(column).Single().Values!;
+        return series is IReadOnlySeries<decimal> decimals ? [.. decimals.AsReadOnlySpan().ToArray().Select(Text)]
+            : SavedKeyType.TryReadLabels(series) is { } labels ? [.. labels.Select(label => label!)]
+            : null;
+
+        // 1.0 and 1.00 are equal and have different text, and so do the two signs of zero.
+        static string Text(decimal number)
+        {
+            var text = number == 0 ? "0" : number.ToString(CultureInfo.InvariantCulture);
+            return text.Contains('.', StringComparison.Ordinal) ? text.TrimEnd('0').TrimEnd('.') : text;
+        }
+    }
 
     private static string?[] Labels(BoundAnalysis bound, string column) =>
         SavedKeyType.TryReadLabels(bound.Data.Find(column).Single().Values!)!;

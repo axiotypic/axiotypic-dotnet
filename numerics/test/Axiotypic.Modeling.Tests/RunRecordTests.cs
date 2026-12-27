@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Numerics;
 using static Axiotypic.Modeling.ReplicationStudy;
 
@@ -230,6 +231,37 @@ public sealed class RunRecordTests
             return (record.RowFingerprint, record.ObservedCellFingerprint);
         }
     }
+
+    [Fact]
+    public void ARowFingerprintKeepsEveryDigit()
+    {
+        // A double rounds both numbers of each pair to one value.
+        Assert.NotEqual(RowsWith(1m), RowsWith(1.0000000000000001m));
+        Assert.NotEqual(RowsWith(9007199254740992), RowsWith(9007199254740993));
+        Assert.NotEqual(RowsWith<NaInt<long>>(9007199254740992), RowsWith<NaInt<long>>(9007199254740993));
+        Assert.NotEqual(RowsWith(ulong.MaxValue), RowsWith(ulong.MaxValue - 1));
+
+        // These numbers are equal.
+        Assert.Equal(RowsWith(1m), RowsWith(1.000m));
+        Assert.Equal(RowsWith(100m), RowsWith(100.0m));
+        Assert.Equal(RowsWith(0m), RowsWith(-0.0m));
+
+    }
+
+    private static string RowsWith<T>(T first) where T : struct, INumberBase<T>
+    {
+        var plan = AnalysisPlan.Create("p", Modeling.Formula.Binomial("successes", "trials").On(Modeling.Formula.Intercept +
+            Modeling.Formula.Continuous<T>("x"))).WithUnit("x", "1").WithSample(SampleRule.RequireComplete("cell"))
+            .WithEstimand(Estimand.LogOddsRatio(Effect, Profile.Empty.With("x", T.One), Profile.Empty.With("x", T.Zero)).AllowExtrapolation())
+            .WithMethod(MethodSpec.Create(Wald, "k", 1, Effect));
+        var frame = Frame(Original);
+        frame.Add(Series.Create([first, .. Enumerable.Range(2, 8).Select(T.CreateChecked)], name: "x"));
+        return Finish(plan.Bind(StudyData.FromFrame("s", "v1", frame).WithUnit("x", "1"), RunRequest.Original(1))).RowFingerprint;
+    }
+
+    [Fact]
+    public void TheDigitsOfADecimalMatchAnotherProgram() =>
+        Assert.Equal("rows-v1:2cf85a4d6761d06e798bbd78f0208771ee379074c4880b2b3df72804041a404d", RowsWith(1.00000000000000010m));
 
     [Fact]
     public void AKeyWithHalfACharacterHasItsOwnFingerprint()

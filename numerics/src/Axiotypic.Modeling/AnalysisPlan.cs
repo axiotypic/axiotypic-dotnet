@@ -56,6 +56,9 @@ public sealed class AnalysisPlan
 
     internal PlanFormula Description { get; }
 
+    /// <summary>Gets the numeric inputs with no unit. No study can be bound to a plan that has one.</summary>
+    internal IEnumerable<PlanNumber> InputsWithoutUnit => Description.Inputs.OfType<PlanNumber>().Where(input => !_units.ContainsKey(input.Name));
+
     /// <summary>Starts a plan from a formula over named columns.</summary>
     /// <param name="id">The name of the plan.</param>
     /// <param name="formula">A formula from <see cref="Modeling.Formula.Binomial(string, string)"/>. Each category needs its own

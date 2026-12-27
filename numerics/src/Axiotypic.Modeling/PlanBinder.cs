@@ -66,14 +66,11 @@ internal sealed class PlanBinder
 
     private void CheckPlan()
     {
-        foreach (var input in Formula.Inputs)
+        foreach (var input in _plan.InputsWithoutUnit)
         {
-            if (input is PlanNumber && !_plan.Units.ContainsKey(input.Name))
-            {
-                Add(new RunIssue(RunIssueCode.PlanIncomplete,
-                    $"The plan has no unit for '{input.Name}'. Add one with WithUnit, or \"1\" if the number has no unit.")
-                { Column = input.Name });
-            }
+            Add(new RunIssue(RunIssueCode.PlanIncomplete,
+                $"The plan has no unit for '{input.Name}'. Add one with WithUnit, or \"1\" if the number has no unit.")
+            { Column = input.Name });
         }
 
         if (_plan.Sample is null)
@@ -437,7 +434,7 @@ internal sealed class PlanBinder
         var inputs = specification.Design.Schema.Inputs;
         for (var i = 0; i < inputs.Count; i++)
         {
-            if (Formula.Inputs[i] is not PlanNumber number || !(number.Center.Learn || number.Scale.Learn))
+            if (Formula.Inputs[i] is not PlanNumber { IsLearned: true } number)
             {
                 continue;
             }

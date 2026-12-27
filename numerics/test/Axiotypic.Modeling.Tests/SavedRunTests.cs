@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 using static Axiotypic.Modeling.ReplicationStudy;
@@ -185,8 +186,11 @@ public sealed class SavedRunTests
     [InlineData("InvalidValue", "[8,10,12]", "[8,10,10]")]
     [InlineData("InvalidValue", "\"trialsPerCell\":10", "\"trialsPerCell\":0")]
     [InlineData("UnknownType", "\"notes\":[]", "\"notes\":[{\"code\":\"other\",\"message\":\"m\"}]")]
-    [InlineData("InvalidValue", "\"notes\":[]", "\"notes\":[{\"code\":\"transformLearned\",\"message\":\"m\",\"row\":9}]")]
-    [InlineData("InvalidValue", "\"notes\":[]", "\"notes\":[{\"code\":\"transformLearned\",\"message\":\"m\",\"row\":-1}]")]
+    [InlineData("UnknownField", "\"notes\":[]", "\"notes\":[{\"code\":\"outsideObservedRange\",\"message\":\"m\",\"row\":1}]")]
+    [InlineData("InvalidValue", "\"notes\":[]", "\"notes\":[{\"code\":\"missingCell\",\"message\":\"m\"}]")]
+    [InlineData("InvalidValue", "\"notes\":[]", "\"notes\":[{\"code\":\"transformLearned\",\"message\":\"m\",\"column\":\"age\"}]")]
+    [InlineData("InvalidValue", "\"notes\":[]", "\"notes\":[{\"code\":\"outsideObservedRange\",\"message\":\"m\",\"estimand\":\"B-A-at-12\"}]")]
+    [InlineData("InvalidValue", "\"groups\":[\"A\",\"B\",\"C\"]", "\"groups\":[\"A\",\"B\",\"D\"]")]
     [InlineData("InvalidReference", "\"method\":\"wald\"", "\"method\":\"nuts\"")]
     [InlineData("InvalidValue", ",{\"method\":\"nuts\",\"status\":\"blocked\",\"reason\":\"StreamOverlap\",\"effects\":[],\"details\":[]}", "")]
     [InlineData("UnknownType", "\"status\":\"blocked\"", "\"status\":\"stopped\"")]
@@ -214,11 +218,62 @@ public sealed class SavedRunTests
     public void ARecordNeedsAPlanThatCouldHaveRun()
     {
         AssertInvalid("InvalidValue", Build(s_versionOne, plan: File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "study.plan.v1.json"))));
+        AssertInvalid("InvalidValue", Build(s_versionOne, plan: Encoding.UTF8.GetBytes(ChangePlan("\"units\": [", "  ],\n  \"sample\"", "\"units\": [\n"))));
         AssertInvalid("InvalidJson", Build(s_versionOne, plan: "{"u8.ToArray()));
         AssertInvalid("InvalidValue", Build(s_versionOne, trainingData: SavedTrainingData.None));
 
         // The builder itself gives a good file if nothing changes.
         Assert.Equal(Bytes(Example()), Build(s_versionOne));
+    }
+
+    [Fact]
+    public void ANoteMustBeOneThatItsPlanAllows()
+    {
+        // This plan learns the center of the age and lets its estimand extrapolate.
+        var record = s_examples["notes"]();
+        using var text = new MemoryStream();
+        record.Plan.Save(text);
+        var content = Content(Bytes(record));
+        const string learned = "\"code\":\"transformLearned\"", range = "\"code\":\"outsideObservedRange\"";
+        Assert.Equal(2, Load(Build(content, text.ToArray())).Notes.Count);
+        foreach (var changed in new[]
+        {
+            content.Replace("\"column\":\"age\"", "\"column\":\"group\"", StringComparison.Ordinal),
+            content.Replace(learned, range, StringComparison.Ordinal),
+            content.Replace(range, learned, StringComparison.Ordinal),
+            content.Replace("\"estimand\":\"B-A-at-12\"}", "\"estimand\":\"other\"}", StringComparison.Ordinal),
+            content[..content.IndexOf("\"notes\":[", StringComparison.Ordinal)] + "\"notes\":[]," + content[content.IndexOf("\"outcomes\"", StringComparison.Ordinal)..],
+        })
+        {
+            Assert.NotEqual(content, changed);
+            AssertInvalid("InvalidValue", Build(changed, text.ToArray()));
+        }
+    }
+
+    [Fact]
+    public void AGridNeedsNumbersThatItsColumnCanHoldAndTellApart()
+    {
+        AssertInvalid("InvalidValue", Build(Grid("[8,10,12.5]"), Typed("int32")));
+        AssertInvalid("InvalidValue", Build(Grid("[8,10,10.0000001]"), Typed("float32")));
+        Assert.Equal(12.1, Load(Build(Grid("[8,10,12.1]"), Typed("float32"))).Request.ExpectedGrid!.Values[2]);
+        Assert.Equal(12, Load(Build(s_versionOne, Typed("int32"))).Request.ExpectedGrid!.Values[2]);
+
+        static string Grid(string values) => s_versionOne.Replace("[8,10,12]", values, StringComparison.Ordinal);
+        static byte[] Typed(string type) => Encoding.UTF8.GetBytes(
+            ChangePlan("\"kind\": \"continuous\",", "\"center\"", $"\"kind\": \"continuous\", \"type\": \"{type}\","));
+    }
+
+    [Fact]
+    public void TheLengthOfThePlanIsCheckedBeforeItIsCopied()
+    {
+        // The parser would refuse these bytes too, so the memory shows which check came first.
+        var file = Build(s_versionOne, plan: new byte[40_000_000]);
+        using var stream = new MemoryStream(file);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.StartsWith("LimitExceeded.", Assert.Throws<FormatException>(() => RunRecord.Load(stream)).Message, StringComparison.Ordinal);
+
+        // The reader needs one copy of the file.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 60_000_000);
     }
 
     [Fact]
@@ -231,12 +286,10 @@ public sealed class SavedRunTests
     [Fact]
     public void ASmallFileWithManyCellsGivesAShortListOfIssues()
     {
-        // The file has less than 40 kB. Its grid has four million cells, and one issue for each takes 700 MB.
-        const int side = 2_000;
-        var file = Build(s_versionOne.Replace("\"rows\":9", "\"rows\":4000000", StringComparison.Ordinal)
-            .Replace("[\"A\",\"B\",\"C\"]", $"[{string.Join(',', Enumerable.Range(0, side).Select(i => $"\"g{i}\""))}]", StringComparison.Ordinal)
-            .Replace("[8,10,12]", $"[{string.Join(',', Enumerable.Range(0, side))}]", StringComparison.Ordinal));
-        Assert.InRange(file.Length, 0, 40_000);
+        // A plan with more levels gives more cells still, because the cells are the product of the groups and the numbers.
+        var file = Build(s_versionOne.Replace("\"rows\":9", "\"rows\":120000", StringComparison.Ordinal)
+            .Replace("[8,10,12]", $"[{string.Join(',', Enumerable.Range(0, 40_000))}]", StringComparison.Ordinal));
+        Assert.InRange(file.Length, 0, 300_000);
         var record = Load(file);
         Assert.InRange(record.Plan.Check(Data(Original), record.Request).Issues.Count, 1, 10_000);
     }
@@ -247,7 +300,7 @@ public sealed class SavedRunTests
         foreach (var (old, replacement) in new[]
         {
             ("\"estimand\":\"B-A-at-12\"", "\"estimand\":\"SECRET\""), ("\"method\":\"wald\"", "\"method\":\"SECRET\""),
-            ("\"status\":\"blocked\"", "\"status\":\"SECRET\""), ("\"seed\":\"4101\"", "\"seed\":\"SECRET\""),
+            ("[\"A\",\"B\",\"C\"]", "[\"A\",\"B\",\"SECRET\"]"), ("\"status\":\"blocked\"", "\"status\":\"SECRET\""), ("\"seed\":\"4101\"", "\"seed\":\"SECRET\""),
             ("rows-v1:883f", "SECRET"), ("[\"A\",\"B\",\"C\"]", "[\"SECRET\",\"SECRET\"]"),
             ("{\"name\":\"iterations\",\"value\":4}", "{\"name\":\"SECRET\",\"value\":[]}"),
         })
@@ -326,6 +379,16 @@ public sealed class SavedRunTests
         SavedFile.Write(stream, Format(), trainingData, writer => writer.WriteRawValue(content), [SavedArray.Create<byte>("plan", plan, plan.Length)],
             SavedFileLimits.Default);
         return stream.ToArray();
+    }
+
+    // Replaces the text of the plan from one place up to another.
+    private static string ChangePlan(string start, string end, string replacement)
+    {
+        using var stream = new MemoryStream();
+        Plan().Save(stream);
+        var text = Encoding.UTF8.GetString(stream.ToArray());
+        var from = text.IndexOf(start, StringComparison.Ordinal);
+        return text[..from] + replacement + text[text.IndexOf(end, from, StringComparison.Ordinal)..];
     }
 
     private static SavedFormat Format() => new("axiotypic.run-record", 1, SavedElementType.UInt8);

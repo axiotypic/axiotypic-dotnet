@@ -84,6 +84,14 @@ internal static class PlanFormat
         }
     }
 
+    /// <summary>Reads a plan that is in memory already, and checks its length first.</summary>
+    /// <exception cref="FormatException">The text is not a valid plan, or exceeds a limit.</exception>
+    public static AnalysisPlan Load(ReadOnlySpan<byte> text, SavedFileLimits limits)
+    {
+        CheckLength(text.Length, limits);
+        return Read(text, limits);
+    }
+
     private static void CheckLength(int length, SavedFileLimits limits)
     {
         if (length > limits.MaxManifestBytes || length > limits.MaxFileBytes)

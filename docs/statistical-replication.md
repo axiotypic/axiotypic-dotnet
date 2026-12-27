@@ -345,9 +345,10 @@ named method in the saved record. A blocked method has no estimate or draws.
 ### Method adapters and results
 
 Each adapter has a static `Plan` factory returning `MethodSpec`, and a static
-`Run(BoundAnalysis bound, string methodId)` returning a method-specific subclass of `MethodOutcome`. The adapter
-verifies the method kind and version, builds the model from the bound specification and resolves each declared estimand
-once. A second overload accepts a cancellation token. Neither adapter references the other assembly.
+`Run(BoundAnalysis bound, string methodId)` returning a method-specific result. Its `Outcome` is a `MethodOutcome`, which
+a run records, and its other members hold the objects of the engine. The adapter verifies the method kind and version,
+builds the model from the bound specification and resolves each declared estimand once. A second overload accepts a
+cancellation token. Neither adapter references the other assembly.
 
 `WaldLogit.Run` exposes the original `FitResult<BinomialFit>` where fitting was attempted. `BayesianLogit.Run` exposes
 the `SamplingRecord` if sampling started and the `Posterior` if it completed. Blocked and canceled runs produce no
@@ -484,11 +485,11 @@ check.ThrowIfInvalid(); // Only plan errors prevent binding.
 
 var bound = plan.Bind(original, request);
 var run = bound.StartRun();
-run.Record(WaldLogit.Run(bound, "wald"));
+run.Record(WaldLogit.Run(bound, "wald").Outcome);
 var bayes = BayesianLogit.Run(bound, "nuts");
-run.Record(bayes); // Record a blocked method without starting NUTS.
-if (bayes.Status == MethodStatus.Blocked)
-    foreach (var issue in bayes.Issues)
+run.Record(bayes.Outcome); // Record a blocked method without starting NUTS.
+if (bayes.Outcome.Status == MethodStatus.Blocked)
+    foreach (var issue in bayes.Outcome.Issues)
         Console.WriteLine($"NUTS blocked by {issue.Code}");
 var record = run.Finish();
 
@@ -564,11 +565,11 @@ for issue in check.Issues do
 check.ThrowIfInvalid() // Method and comparison issues remain on the binding.
 let bound = plan.Bind(data, request)
 let run = bound.StartRun()
-run.Record(WaldLogit.Run(bound, "wald"))
+run.Record(WaldLogit.Run(bound, "wald").Outcome)
 let bayes = BayesianLogit.Run(bound, "nuts")
-run.Record(bayes)
-if bayes.Status = MethodStatus.Blocked then
-    for issue in bayes.Issues do
+run.Record(bayes.Outcome)
+if bayes.Outcome.Status = MethodStatus.Blocked then
+    for issue in bayes.Outcome.Issues do
         printfn "NUTS blocked by %A" issue.Code
 let replication = run.Finish()
 
@@ -746,7 +747,7 @@ parent record. The same scheme, seed, operation and run with any common child gi
 two can overlap. Missing, inconsistent or incomparable metadata gives `StreamIdentityUnknown`. Never silently change a
 seed.
 
-Both issues block only the affected randomized method. `BayesianLogit.Run` returns `Blocked` with the issue before
+Both issues block only the affected randomized method. The outcome of `BayesianLogit.Run` is `Blocked` with the issue before
 initialization or sampling. Record zero sampler calls, no posterior and no Bayesian estimate. With a successful Wald
 fit, `Finish` returns `Partial`. Where study independence and Wald diagnostics hold, `FrequentistComparison.Independent`
 still returns the change and interval.

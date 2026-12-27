@@ -1172,15 +1172,20 @@ the format. It uses the [layout](#the-file) with a checksum. It has one array, `
 | --- | --- |
 | `study` | The name of the study and of its version of the data, the number of rows, and the fingerprints. `observedCellFingerprint` is present only if the plan has a grid. |
 | `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
-| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, a `row` and an `estimand`. |
+| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column` and an `estimand`. The `code` is `transformLearned` or `outsideObservedRange`, because any other issue blocks the study. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
 | `reason` | Why the method failed or was blocked. It is present only then. |
 | `effects` | One for each estimand of a method that succeeded, in the order of the plan. `kind` is `maximumLikelihood` with a confidence interval, or `posteriorMean` with a credible interval. |
 | `details` | Other values from the method, in ordinal order of their names. Only a method that succeeded or failed has any. |
 
-A **fingerprint** is a SHA-256 hash, after the name of the rule that made it. Two equal hashes from one rule mean equal
-input. A changed rule gets a new name. Every integer below is little-endian and has 4 bytes. A number is the 8 bytes of
-a `float64`, with one form for zero. Text is its number of UTF-16 code units, then those units in 2 bytes each.
+A **fingerprint** is a SHA-256 hash, after the name of the rule that made it. Two equal hashes from one rule and
+one plan mean equal input. A changed rule gets a new name. Every count below is a little-endian integer of 4 bytes. Text
+is its number of UTF-16 code units, then those units in 2 bytes each. A floating-point number is the 8 bytes of a
+`float64`, with one form for zero.
+
+A `float64` can round a 64-bit integer or a `decimal`. `rows-v1` therefore has the digits of an integer or a `decimal`
+input as text, with no zeros at the end of a fraction. `observed-cells-v1` has a `float64` for every type, because that
+is what the check compares with a grid.
 
 | Rule | What it hashes |
 | --- | --- |
@@ -1194,8 +1199,10 @@ a `float64`, with one form for zero. Text is its number of UTF-16 code units, th
   quote numbers from the study.
 - **A list holds the details.** The layout gives an object with a field named `array` a meaning of its own, and a method
   can choose that name.
-- **The reader checks each part against the plan.** The plan must have a sample rule and a method. The number of rows
-  must be the number of cells in any grid, and each method must have one outcome.
+- **The reader checks each part against the plan.** The plan must have a sample rule, a method and a unit for each number.
+  The number of rows must be the number of cells in any grid. The groups of a grid must be levels in the plan, and its
+  numbers must be ones that their column can hold and tell apart. Each method must have one outcome. Each note must be one
+  that a study can have under the plan.
 - **The random streams are not in the record.** The plan and the seed give them.
 
 ## The rules in each format

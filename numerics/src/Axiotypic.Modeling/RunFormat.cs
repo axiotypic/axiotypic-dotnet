@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Modeling;
@@ -41,10 +42,10 @@ internal static class RunFormat
             throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The array at {planField.Path} has the wrong shape.");
         }
 
-        using var stream = new MemoryStream(bytes.Values.ToArray());
-        var plan = AnalysisPlan.Load(stream, limits);
-        return plan.Sample is { } sample && plan.Methods.Count > 0 ? Read(root, plan, sample)
-            : throw planField.Invalid("a plan with a sample rule and a method");
+        // A plan of its own can be incomplete, but no study can be bound to one.
+        var plan = PlanFormat.Load(bytes.Values.Span, limits);
+        return plan.Sample is { } sample && plan.Methods.Count > 0 && !plan.InputsWithoutUnit.Any() ? Read(root, plan, sample)
+            : throw planField.Invalid("a plan with a sample rule, a method and a unit for each number");
     }
 
     private static void Write(Utf8JsonWriter writer, RunRecord record)
@@ -98,11 +99,6 @@ internal static class RunFormat
             writer.WriteString("message", note.Message);
             WriteText("column", note.Column);
             WriteText("estimand", note.EstimandId);
-            if (note.Row is { } row)
-            {
-                writer.WriteNumber("row", row);
-            }
-
             writer.WriteEndObject();
         }
 
@@ -167,7 +163,7 @@ internal static class RunFormat
         study.CheckObject("id", "revision", "rows", "rowFingerprint", "observedCellFingerprint");
         var rowsField = study.Required("rows");
         var rows = rowsField.Integer<int>();
-        var request = ReadRequest(root.Required("request"));
+        var request = ReadRequest(root.Required("request"), plan, sample);
         var hasGrid = sample.GroupColumn is not null;
         if ((request.ExpectedGrid is not null) != hasGrid)
         {
@@ -187,7 +183,7 @@ internal static class RunFormat
         }
 
         var cellFingerprint = cellField is { } cells ? ReadFingerprint(cells, isRows: false) : null;
-        var notes = root.Required("notes").Items(field => ReadNote(field, rows));
+        var notes = ReadNotes(root.Required("notes"), plan);
         var outcomesField = root.Required("outcomes");
         if (outcomesField.Count() != plan.Methods.Count)
         {
@@ -203,7 +199,7 @@ internal static class RunFormat
     private static string ReadFingerprint(SavedField field, bool isRows) => field.Text() is var text && StudyFingerprint.IsValid(text, isRows)
         ? text : throw field.Invalid("a fingerprint from a rule that this version knows");
 
-    private static RunRequest ReadRequest(SavedField field)
+    private static RunRequest ReadRequest(SavedField field, AnalysisPlan plan, SampleRule sample)
     {
         field.CheckObject("seed", "grid");
         var seedField = field.Required("seed");
@@ -219,25 +215,54 @@ internal static class RunFormat
             return request;
         }
 
+        if (sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn })
+        {
+            throw gridField.Invalid("no grid, because the plan has no rule that uses one");
+        }
+
+        // These are the rules of the binder. A grid that breaks one can match no study.
+        var (category, number) = ((PlanCategory)plan.Description.Find(groupColumn)!, (PlanNumber)plan.Description.Find(valueColumn)!);
         gridField.CheckObject("groups", "values", "trialsPerCell");
-        var groups = gridField.Required("groups").Items(item => item.NonblankText());
-        var values = gridField.Required("values").Items(item => item.FiniteNumber());
+        var groups = gridField.Required("groups").Items(item =>
+            item.NonblankText() is var group && category.FindText(group) >= 0 ? group : throw item.Invalid("a level of the group in the plan"));
+        var valuesField = gridField.Required("values");
+        var values = valuesField.Items(item =>
+            item.FiniteNumber() is var value && number.CanHold(value) ? value : throw item.Invalid("a number that its column can hold"));
+        if (values.Select(number.Nearest).Distinct(SeededEqualityComparer<double>.Instance).Count() != values.Length)
+        {
+            throw valuesField.Invalid("numbers that its column can tell apart");
+        }
+
         var trials = gridField.Required("trialsPerCell").Integer<int>();
         return request.WithExpectedGrid(Valid(gridField, () => BinomialGrid.Create(groups, values, trials)));
     }
 
-    private static RunIssue ReadNote(SavedField field, int rows)
+    /// <summary>Reads the notes, and accepts only those that the binder can give for this plan.</summary>
+    private static RunIssue[] ReadNotes(SavedField field, AnalysisPlan plan)
     {
-        field.CheckObject("code", "message", "column", "estimand", "row");
-        var row = field.Optional("row");
-        var index = row?.Integer<int>();
-        return index < 0 || index >= rows ? throw row!.Value.Invalid("a row of the study")
-            : new RunIssue(SavedWord.Read<RunIssueCode>(field.Required("code")), field.Required("message").NonblankText(), isBlocking: false)
+        var estimands = plan.Estimands.Where(estimand => estimand.AllowsExtrapolation).Select(estimand => estimand.Id).ToHashSet(StringComparer.Ordinal);
+        var notes = field.Items(item =>
+        {
+            item.CheckObject("code", "message", "column", "estimand");
+            var note = new RunIssue(SavedWord.Read<RunIssueCode>(item.Required("code")), item.Required("message").NonblankText(), isBlocking: false)
             {
-                Column = field.Optional("column")?.NonblankText(),
-                EstimandId = field.Optional("estimand")?.NonblankText(),
-                Row = index,
+                Column = item.Optional("column")?.NonblankText(),
+                EstimandId = item.Optional("estimand")?.NonblankText(),
             };
+            var number = note.Column is { } column ? plan.Description.Find(column) as PlanNumber : null;
+            var isPossible = note.Code switch
+            {
+                RunIssueCode.TransformLearned => number is { IsLearned: true } && note.EstimandId is null,
+                RunIssueCode.OutsideObservedRange => note.EstimandId is { } id && estimands.Contains(id) && (note.Column is null || number is not null),
+                _ => false,
+            };
+            return isPossible ? note : throw item.Invalid("a note that a study can have under this plan");
+        });
+
+        // Every study has one of these for each input that learns from it.
+        var learned = plan.Description.Inputs.OfType<PlanNumber>().Where(number => number.IsLearned).Select(number => number.Name);
+        return notes.Where(note => note.Code == RunIssueCode.TransformLearned).Select(note => note.Column).SequenceEqual(learned, StringComparer.Ordinal)
+            ? notes : throw field.Invalid("one note for each input that learns a center or a divisor, in the order of the plan");
     }
 
     private static MethodOutcome ReadOutcome(SavedField field, MethodSpec method, ulong seed)
