@@ -1198,8 +1198,9 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 ## The fields of a run record
 
 `axiotypic.run-record` says what a program asked of one study and what each method of the plan answered. Modeling owns
-the format. It uses the [layout](#the-file) with a checksum. It has one array, `plan`, which holds the text of
-[the plan's own file](#the-fields-of-an-analysis-plan) as `uint8` values. The rest is in the manifest:
+the format. It uses the [layout](#the-file) with a checksum. The array `plan` holds the text of
+[the plan's own file](#the-fields-of-an-analysis-plan) as `uint8` values. A second array can hold the plan of
+[an earlier run](#a-run-that-replicates-another). The rest is in the manifest:
 
 ```json
 {
@@ -1242,7 +1243,7 @@ the format. It uses the [layout](#the-file) with a checksum. It has one array, `
 | `study` | The name of the study and of its version of the data, the number of rows, and the fingerprints. `observedCellFingerprint` is present only if the plan has a grid. |
 | `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
-| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `suspectedReuse`, `reuseNotChecked` or `streamOverlap`, because any other issue blocks the study. |
+| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked` or `streamOverlap`, because any other issue blocks the study. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
 | `reason` | Why the method failed or was blocked. It is present only then. |
 | `effects` | One for each estimand of a method that succeeded, in the order of the plan. `kind` is `maximumLikelihood` with a confidence interval, or `posteriorMean` with a credible interval. |
@@ -1295,14 +1296,34 @@ A study that replicates an earlier one has a `parent` in its `request`:
 | --- | --- |
 | `study`, `revision`, `seed` | The name of the earlier study, the version of its data, and its seed |
 | `rowFingerprint`, `observedCellFingerprint` | The fingerprints in the earlier record |
-| `randomizedMethods` | The methods that started in the earlier run and draw random numbers, in the order of the plan |
+| `randomizedMethods` | The methods that started in the earlier run and draw random numbers, in the order of the earlier plan |
 | `evidence` | Why the two studies are independent, in the words of a person. Nothing checks it. |
+| `planChange` | Why the two runs have different plans. It is present only if they do. |
 
-- **Both runs have the same plan.** The file therefore holds the plan once. The plan and the earlier seed give the earlier
-  streams.
-- **The reader makes the comparison again.** Two equal fingerprints need the note `suspectedReuse`. A plan with no grid
-  needs `reuseNotChecked` if the rows differ. A method that would share streams with the earlier run needs `streamOverlap`,
-  and it has the status `blocked` or `notAttempted`. The two studies need different names.
+A changed plan adds this to `parent`:
+
+```json
+"planChange": {
+  "plan": { "array": "earlierPlan" },
+  "kind": "plannedAmendment",
+  "reason": "A wider prior"
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `plan` | The array with the text of the earlier plan, as `uint8` values |
+| `kind` | `plannedAmendment` if the change was decided before anyone saw an outcome of the new study, or else `exploratoryAnalysis` |
+| `reason` | Why the plan was changed, in the words of a person |
+
+- **The file holds a plan that both runs share only once.** Without `planChange`, `plan` is the plan of both. The reader
+  refuses a `planChange` with the same plan. The earlier plan and the earlier seed give the earlier streams.
+- **The file does not list the differences.** The two plans give them.
+- **The reader makes the comparison again.** Two different plans need the note `planChanged`. Two equal fingerprints need
+  `suspectedReuse`. Otherwise `reuseNotChecked` is needed if the plan has no grid, or if a copy would not have the same
+  observed cells under both plans. That is so if the plans differ in a column of counts, in a column of the grid or its
+  type, in the levels of the group, or in the unit of the number. A method that would share streams with the earlier run
+  needs `streamOverlap`, and it has the status `blocked` or `notAttempted`. The two studies need different names.
 - **The file has no estimate from the earlier run.** It does not identify the file of the earlier record either.
 
 ## The rules in each format

@@ -13,6 +13,9 @@ internal sealed class PlanBinder
     // could ask for more text than the memory can hold. This is enough for about 2,000 cells with short names.
     private const int MostListedText = 100_000;
 
+    // PlanDifference.Find gives them all.
+    private const int MostListedDifferences = 5;
+
     private readonly AnalysisPlan _plan;
     private readonly StudyData _data;
     private readonly RunRequest _request;
@@ -26,6 +29,7 @@ internal sealed class PlanBinder
     private int[]? _successes;
     private int[]? _trials;
     private string?[]? _keys;
+    private IReadOnlyList<PlanDifference> _planDifferences = [];
 
     private PlanBinder(AnalysisPlan plan, StudyData data, RunRequest request) => (_plan, _data, _request) = (plan, data, request);
 
@@ -113,11 +117,24 @@ internal sealed class PlanBinder
             return;
         }
 
-        if (!PlanFormat.AreEqual(_plan, parent.Plan))
+        _planDifferences = PlanDifference.Find(parent.Plan, _plan);
+        if (_planDifferences.Count == 0 && parent.PlanChange is not null)
         {
-            Add(new RunIssue(RunIssueCode.PlanChanged,
-                $"The study '{parent.StudyId}' that this one replicates had another plan, '{parent.Plan.Id}'. Use the plan in its record. " +
-                "For a changed plan, use RunRequest.Original."));
+            Add(new RunIssue(RunIssueCode.PlanUnchanged,
+                $"The request says why the plan was changed, and the plan is that of '{parent.StudyId}'. Leave out WithPlanChange."));
+        }
+        else if (_planDifferences.Count > 0)
+        {
+            var shown = string.Join("; ", _planDifferences.Take(MostListedDifferences));
+            var more = _planDifferences.Count - MostListedDifferences;
+            var list = more > 0 ? Invariant($"{shown}; and {more} more") : shown;
+            Add(parent.PlanChange is null
+                ? new RunIssue(RunIssueCode.PlanChangeUnexplained,
+                    $"The study '{parent.StudyId}' that this one replicates had another plan. Use the plan in its record, or say why it was " +
+                    $"changed with WithPlanChange. The differences: {list}.")
+                : new RunIssue(RunIssueCode.PlanChanged,
+                    $"The plan differs from that of '{parent.StudyId}', which the study replicates. Find out whether the two still answer " +
+                    $"the same question before you compare them. The differences: {list}."));
         }
 
         if (_data.StudyId == parent.StudyId)
@@ -143,7 +160,8 @@ internal sealed class PlanBinder
             return;
         }
 
-        switch (parent.FindReuse(StudyFingerprint.OfRows(_plan, _data), StudyFingerprint.OfObservedCells(_plan, _data)))
+        switch (parent.FindReuse(StudyFingerprint.OfRows(_plan, _data), StudyFingerprint.OfObservedCells(_plan, _data),
+            ParentRun.CanCompareCells(_plan, _planDifferences)))
         {
             case RunIssueCode.SuspectedReuse:
                 Add(new RunIssue(RunIssueCode.SuspectedReuse,
@@ -152,7 +170,9 @@ internal sealed class PlanBinder
                 break;
             case RunIssueCode.ReuseNotChecked:
                 Add(new RunIssue(RunIssueCode.ReuseNotChecked,
-                    $"The plan has no grid, so the check cannot find a copy of '{parent.StudyId}' that has other row keys or another order.",
+                    _planDifferences.Count == 0
+                        ? $"The plan has no grid, so the check cannot find a copy of '{parent.StudyId}' that has other row keys or another order."
+                        : $"The two plans do not describe the same grid, so the check can miss a copy of '{parent.StudyId}'.",
                     isBlocking: false));
                 break;
         }
