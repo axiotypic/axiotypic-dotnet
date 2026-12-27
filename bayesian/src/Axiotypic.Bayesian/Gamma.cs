@@ -30,8 +30,12 @@ public sealed class Gamma : RealDistribution
     internal override Expr Mean => Inputs[0] / Inputs[1];
     internal override string InputName => "shape or rate";
 
-    internal override Expr LogDensity(Expr coordinates, Expr values) =>
-        Functions.Sum(Terms(coordinates, Operation.GammaLog));
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
+    {
+        var terms = Terms(coordinates, Operation.GammaLog);
+        // The sampler adds log(x) for each positive value. Remove it before summing the declared density.
+        return (Functions.Sum(terms), Functions.Sum(terms - coordinates));
+    }
 
     internal override bool Contains(double value) => value > 0;
 
@@ -73,7 +77,8 @@ public sealed class Exponential : RealDistribution
     internal override Expr Mean => _gamma.Mean;
     internal override string InputName => "rate";
 
-    internal override Expr LogDensity(Expr coordinates, Expr values) => _gamma.LogDensity(coordinates, values);
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values) =>
+        _gamma.PriorTerms(coordinates, values);
     internal override bool Contains(double value) => value >= 0;
     internal override Expr ObservedTerms(Expr observed) => _gamma.ObservedTerms(observed);
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] > 0;

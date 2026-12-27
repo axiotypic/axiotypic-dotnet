@@ -35,7 +35,12 @@ public sealed class StudentT : RealDistribution
     internal override Expr Mean => Expr.Binary(Operation.StudentTMean, Inputs[0], Inputs[1]);
     internal override string InputName => "degrees of freedom or scale";
 
-    internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(ObservedTerms(values));
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
+    {
+        var density = Functions.Sum(ObservedTerms(values));
+        return (density, density);
+    }
+
     internal override bool Contains(double value) => true;
     internal override Expr ObservedTerms(Expr observed) => Terms(observed, Operation.StudentT);
 
@@ -84,8 +89,12 @@ public sealed class HalfStudentT : RealDistribution
     internal override Expr Mean => Expr.Binary(Operation.HalfStudentTMean, Inputs[0], Inputs[1]);
     internal override string InputName => _student.InputName;
 
-    internal override Expr LogDensity(Expr coordinates, Expr values) =>
-        Functions.Sum(_student.Terms(coordinates, Operation.HalfStudentTLog));
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
+    {
+        var terms = _student.Terms(coordinates, Operation.HalfStudentTLog);
+        // Keep the factor of two for the positive half on both scales.
+        return (Functions.Sum(terms), Functions.Sum(terms - coordinates));
+    }
 
     internal override bool Contains(double value) => value >= 0;
     internal override Expr ObservedTerms(Expr observed) => _student.ObservedTerms(observed) + Math.Log(2);

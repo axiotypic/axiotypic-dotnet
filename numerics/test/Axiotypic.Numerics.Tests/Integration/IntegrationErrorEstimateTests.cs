@@ -50,7 +50,9 @@ public sealed class IntegrationErrorEstimateTests
     [Fact]
     public void AnIntegralThatStopsEarlyReportsItsError()
     {
-        var result = Integrate.GaussKronrod(x => Math.Pow(x, -0.99), 0, 1);
+        // With more intervals, the solver extrapolates and converges.
+        var options = new IntegrationOptions { MaxIntervals = 200 };
+        var result = Integrate.GaussKronrod(x => Math.Pow(x, -0.99), 0, 1, options);
         Assert.Equal(IntegrationStatus.IntervalLimit, result.Status);
         var error = 100 - result.Value;
         Assert.InRange(result.EstimatedAbsoluteError, 0.99 * error, 1.01 * error);

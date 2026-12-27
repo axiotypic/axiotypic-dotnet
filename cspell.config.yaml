@@ -251,6 +251,7 @@ words:
   - jacobians
   - jsonlite
   - kahan
+  - Kallioinen
   - KaTeX
   - keepdims
   - kendalltau
@@ -440,6 +441,7 @@ words:
   - reweighted
   - reweighting
   - reweightings
+  - reweights
   - rfft
   - rfftfreq
   - rgba

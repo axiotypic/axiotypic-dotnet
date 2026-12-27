@@ -28,6 +28,32 @@ public sealed class DistributionIntegrationTests
     }
 
     [Fact]
+    public void LogPriorUsesTheDeclaredScaleForGammaAndStudentPriors()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var rate = model.Parameter("rate", new Exponential(2));
+        model.Parameter("time", new Gamma(2, rate));
+        model.Parameter("location", new StudentT(1, 0, 1));
+        model.Parameter("scale", new HalfStudentT(1, 1));
+        var fit = model.Sample(new NutsOptions(37) { Chains = 1, Warmup = 100, Draws = 50 }, cancellationToken: token);
+        var prior = model.LogPrior(fit, token);
+        for (var i = 0; i < fit.Draws; i++)
+        {
+            var draw = fit.GetDraw(0, i);
+            var r = draw["rate"];
+            var x = draw["time"];
+            var m = draw["location"];
+            var s = draw["scale"];
+            Assert.Equal(Math.Log(2) - 2 * r, prior["rate"][0, i], 1e-11);
+            Assert.Equal(2 * Math.Log(r) + Math.Log(x) - r * x, prior["time"][0, i], 1e-11);
+            // One degree of freedom gives the Cauchy and half-Cauchy densities.
+            Assert.Equal(-Math.Log(Math.PI * (1 + m * m)), prior["location"][0, i], 1e-11);
+            Assert.Equal(Math.Log(2 / (Math.PI * (1 + s * s))), prior["scale"][0, i], 1e-11);
+        }
+    }
+
+    [Fact]
     public void ThePriorAndLikelihoodPairVectorInputsByRow()
     {
         var model = new Model();
