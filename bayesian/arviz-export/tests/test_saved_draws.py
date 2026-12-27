@@ -144,6 +144,8 @@ def test_response_names_match_across_groups_even_when_renamed(path):
         ({"y": np.ones((2, 20, 2))}, None, "rows"),
         ({"other": np.ones((2, 20, 2))}, {"other": [0]}, "rows"),
         ({"y": np.ones((2, 20, 3))}, {"other": [0]}, "names"),
+        ({"y": np.ones((2, 20, 3))}, {}, "names"),
+        ({}, {"y": [0, 1, 2]}, "names"),
         ({"y": np.full((2, 20, 3), np.nan)}, None, "finite"),
         (None, {"y": [1, 2, np.inf]}, "finite"),
         (None, {"y": np.ma.array([1, 2, 3], mask=[0, 1, 0])}, "finite"),
@@ -155,6 +157,18 @@ def test_response_names_match_across_groups_even_when_renamed(path):
 def test_incompatible_response_arrays_are_refused(predictions, observed, message):
     with pytest.raises(ValueError, match=message):
         read_draws(FILES / "scored.axiotypic", posterior_predictive=predictions, observed_data=observed)
+
+
+def test_omitting_likelihoods_still_checks_response_lengths():
+    with pytest.raises(ValueError, match="rows"):
+        read_draws(FILES / "scored.axiotypic", observed_data={"y": [1, 2]}, include_log_likelihood=False)
+    tree = read_draws(
+        FILES / "pooled.axiotypic",
+        observed_data={"y": [1, 2, 3], "visits": [1, 2, 3, 4]},
+        include_log_likelihood=False,
+    )
+    assert "log_likelihood" not in tree
+    assert tree["observed_data/visits"].shape == (4,)
 
 
 @pytest.mark.parametrize("name", ["prior", "resampled"])
