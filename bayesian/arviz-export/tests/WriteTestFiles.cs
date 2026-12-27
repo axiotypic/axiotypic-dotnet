@@ -6,7 +6,8 @@
 
 // Writes the files of saved draws that the Python tests open, and expected.json, which says what .NET knows about them.
 // The Python tests compare the two, so nothing in expected.json comes from the file: the hashes and the summaries
-// come from the draws in memory. Give a directory to write somewhere else than files/.
+// come from the draws in memory. Give a directory to write somewhere else than files/. After it, give the names of the
+// files to write. The others then stay as they are, with their part of expected.json.
 
 using System.Buffers.Binary;
 using System.Numerics.Tensors;
@@ -55,10 +56,19 @@ var draws = new Dictionary<string, ParameterDraws>
     ["resampled"] = weighted.Resample(5),
     ["moved"] = batch.ResampleAndMove(weighted, 2, 0.2),
     ["tuned"] = batch.ResampleAndMove(weighted, 2),
+    ["bounded"] = Bounded().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
 };
 
-var expected = new JsonObject();
-foreach (var (name, item) in draws)
+var names = args.Skip(1).ToHashSet();
+if (names.Except(draws.Keys).FirstOrDefault() is { } unknown)
+{
+    Console.Error.WriteLine($"There is no file '{unknown}'. The names are {string.Join(", ", draws.Keys)}.");
+    return 1;
+}
+
+var summary = Path.Combine(directory, "expected.json");
+var expected = names.Count == 0 ? [] : JsonNode.Parse(File.ReadAllText(summary))!.AsObject();
+foreach (var (name, item) in draws.Where(pair => names.Count == 0 || names.Contains(pair.Key)))
 {
     using (var file = File.Create(Path.Combine(directory, name + ".axiotypic")))
     {
@@ -89,7 +99,7 @@ foreach (var (name, item) in draws)
 }
 
 var options = new JsonWriterOptions { Indented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-using (var file = File.Create(Path.Combine(directory, "expected.json")))
+using (var file = File.Create(summary))
 {
     using (var json = new Utf8JsonWriter(file, options))
     {
@@ -98,6 +108,8 @@ using (var file = File.Create(Path.Combine(directory, "expected.json")))
 
     file.WriteByte((byte)'\n');
 }
+
+return 0;
 
 static Model Mixed()
 {
@@ -108,6 +120,20 @@ static Model Mixed()
     model.Parameter("rate", new Beta(2, 3), new Dimension("site", ["Leeds", "Köln"]));
     model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.5, 1.5, 1.0]), Link.Identity), beta, scale);
     model.Deterministic("double", 2 * beta.Values);
+    return model;
+}
+
+// Bounds, and a block with a transform for each column: real, bounded, positive and a probability.
+static Model Bounded()
+{
+    var design = new DesignMatrixBuilder().Intercept().Continuous<double>("dose", [0, 1, 2, 3, 4, 5])
+        .Continuous("age", [0.5, -1, 1, 0, -0.5, 0]).Continuous("weight", [-1, 0, 0.5, 1, -0.5, 0]).Build();
+    var columns = design.Schema.Columns;
+    var model = new Model();
+    var beta = model.CoefficientsByColumn("beta", design.Schema,
+        [(columns[1], new Uniform(-0.5, 3)), (columns[2], new HalfNormal(1)), (columns[3], new Beta(2, 2))], new Normal(0, 5));
+    var noise = model.Parameter("noise", new Uniform(0.1, 2));
+    model.Observe("y", new RegressionSpec(design, Response.Gaussian([-0.8, 0.7, 2.9, 4.1, 4.6, 5.8]), Link.Identity), beta, noise);
     return model;
 }
 
