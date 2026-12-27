@@ -86,7 +86,7 @@ public sealed partial class PointwiseLogLikelihood
     {
         ArgumentNullException.ThrowIfNull(counts);
         CheckTarget(source, target, counts.Count);
-        Model.CheckComplete(counts);
+        SuccessDistribution.CheckComplete(counts);
         return Create(source, target.Name, LikelihoodKind.Probability, target, values,
             NumericValues.ToDoubles(counts.Successes, nameof(counts)), counts.Trials, groups);
     }
