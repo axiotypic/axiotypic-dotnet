@@ -13,9 +13,9 @@ Measurable is a weak condition. Every continuous function meets it, for example.
 ## What the proofs do not show
 
 - **They do not read the C#.** Someone wrote each Lean model by hand from the code. If the model has a mistake, or the
-  code changes and the model does not, the proof can still pass. For example, both theorems about leapfrog also hold for
-  a step that doubles its two changes to the momentum. So Leapfrog also checks its model against the numbers in a C#
-  test of one step.
+  code changes and the model does not, the theorems can still pass. For example, both theorems about leapfrog also hold
+  for a step that doubles its two changes to the momentum. So each file also checks its model against the inputs and
+  answers of a C# test. That catches some differences between the model and the code, but not all.
 - **Leapfrog uses exact real numbers.** The code uses `double`, which rounds, so a step back need not return exactly to
   the start. The model also leaves out the steps that the code rejects because a value is not finite.
 - **BoundedRandom models one draw of 32 bits.** It uses the same wrapping 32-bit and 64-bit integers as the code. It does
@@ -43,9 +43,10 @@ build and tests do not need Lean.
 ## Change or add a proof
 
 - **Change the model with the code.** A comment in the C# points to its proof. When you change that code, change the
-  definitions in the model first, then repair the proof.
+  definitions in the model first, then repair the proof. If the numbers in the C# test change, change the `example` in the
+  proof too.
 - **Put a new proof in `Axiotypic/<Family>/`.** The build finds every file there. Name the C# member that it models, and
-  say what the model leaves out.
+  say what the model leaves out. Add an `example` that shares its inputs and answers with a C# test.
 - **Leave no gap.** Lean accepts `sorry` in place of a proof with only a warning, so the build treats warnings as errors.
 - **Fix the axioms.** End the file with `#guard_msgs in` and `#print axioms` for each main theorem, as the present files
   do. The build then fails if a proof starts to depend on anything beyond Lean's three standard axioms.

@@ -73,6 +73,23 @@ def accepts (s x : UInt32) : Bool :=
 /-- What the code returns for a word that it keeps. -/
 def result (s x : UInt32) : UInt32 := ((x.toUInt64 * s.toUInt64) >>> 32).toUInt32
 
+/-- The model gives the answers of the C# test `BoundedUInt32_KeepsTheWordsThatTheProofKeeps`, from the same rows. Each
+has a value of `s`, a word to reject if there is one, then two words to keep, each with its result. -/
+example : ([
+    (0x00000002, none, 0x00000000, 0x00000000, 0x80000000, 0x00000001),
+    (0x00000003, some 0x00000000, 0xaaaaaaab, 0x00000002, 0x55555556, 0x00000001),
+    (0x00000007, some 0x24924925, 0xdb6db6dc, 0x00000006, 0x92492493, 0x00000004),
+    (0x00000008, none, 0x1fffffff, 0x00000000, 0x20000000, 0x00000001),
+    (0x00000009, some 0xaaaaaaab, 0xe38e38e4, 0x00000008, 0x1c71c71d, 0x00000001),
+    (0x0000000a, some 0x1999999a, 0x66666667, 0x00000004, 0xb3333334, 0x00000007),
+    (0x7fffffff, some 0x7fffffff, 0xfffffffe, 0x7ffffffe, 0x7ffffffd, 0x3ffffffe),
+    (0x80000000, none, 0x00000000, 0x00000000, 0xffffffff, 0x7fffffff),
+    (0x80000001, some 0x7ffffffe, 0xffffffff, 0x80000000, 0x80000000, 0x40000000),
+    (0xffffffff, some 0x00000000, 0xffffffff, 0xfffffffe, 0xfffffffe, 0xfffffffd)
+  ] : List (UInt32 × Option UInt32 × UInt32 × UInt32 × UInt32 × UInt32)).all (fun (s, w, x, r, y, t) =>
+    w.all (!accepts s ·) && accepts s x && result s x == r && accepts s y && result s y == t) := by
+  decide
+
 /-- The test on machine integers is the test in `hits`. -/
 theorem accepts_iff (s x : UInt32) (hs : 0 < s) :
     accepts s x = true ↔ (2^32 - s.toNat) % s.toNat ≤ x.toNat * s.toNat % 2^32 := by
