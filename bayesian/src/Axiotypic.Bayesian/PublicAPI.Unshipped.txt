@@ -47,6 +47,8 @@ Axiotypic.Bayesian.LooPitValue.Value.init -> void
 Axiotypic.Bayesian.Model.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
 Axiotypic.Bayesian.Model.LogPrior(Axiotypic.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.LogPriorDraws!
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, System.Numerics.Tensors.ReadOnlyTensorSpan<double> observed) -> void
+Axiotypic.Bayesian.Model.Outcome(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, int count) -> void
 Axiotypic.Bayesian.Model.Sensitivity(Axiotypic.Bayesian.Posterior! source, System.Collections.Generic.IReadOnlyList<string!>? priorNames = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.SensitivityResult!
 Axiotypic.Bayesian.ModelComparison.HasExactRefits.get -> bool
 Axiotypic.Bayesian.ModelParameter.LowerBound.get -> double?
@@ -56,6 +58,11 @@ Axiotypic.Bayesian.ModelParameter.UpperBound.get -> double?
 Axiotypic.Bayesian.ModelParameter.UpperBoundAt(int element) -> double?
 Axiotypic.Bayesian.ModelScope.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, System.Numerics.Tensors.ReadOnlyTensorSpan<double> observed) -> void
+Axiotypic.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, int count) -> void
+Axiotypic.Bayesian.MultivariateNormal
+Axiotypic.Bayesian.MultivariateNormal.Columns.get -> int
+Axiotypic.Bayesian.MultivariateNormal.MultivariateNormal(Axiotypic.Bayesian.Expr! mean, Axiotypic.Bayesian.CorrelationExpr! correlation, Axiotypic.Bayesian.Expr! standardDeviations) -> void
 Axiotypic.Bayesian.ParameterTransform.Mixed = 4 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ParameterTransform.ScaledLogit = 3 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.PointwiseLogLikelihood.LooPit(System.Numerics.Tensors.ReadOnlyTensorSpan<double> predictions, System.ReadOnlySpan<double> uniforms = default(System.ReadOnlySpan<double>), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>!
@@ -131,6 +138,8 @@ Axiotypic.Bayesian.Uniform
 Axiotypic.Bayesian.Uniform.Uniform(double lower, double upper) -> void
 Axiotypic.Bayesian.UpdateModel.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, System.Numerics.Tensors.ReadOnlyTensorSpan<double> observed) -> void
+Axiotypic.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, int count) -> void
 Axiotypic.Bayesian.VariableDraws.ShortestInterval(double level = 0.9, int element = 0) -> Axiotypic.Bayesian.CredibleInterval
 override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
 override Axiotypic.Bayesian.CredibleInterval.GetHashCode() -> int
@@ -161,6 +170,7 @@ static Axiotypic.Bayesian.Functions.Softplus(Axiotypic.Bayesian.Expr! value) -> 
 static Axiotypic.Bayesian.Functions.Sqrt(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.LooPitValue.operator !=(Axiotypic.Bayesian.LooPitValue left, Axiotypic.Bayesian.LooPitValue right) -> bool
 static Axiotypic.Bayesian.LooPitValue.operator ==(Axiotypic.Bayesian.LooPitValue left, Axiotypic.Bayesian.LooPitValue right) -> bool
+static Axiotypic.Bayesian.MultivariateNormal.FromFactors(Axiotypic.Bayesian.Expr! mean, System.ReadOnlySpan<Axiotypic.Bayesian.Expr![]!> loadings, Axiotypic.Bayesian.Expr! variances, Axiotypic.Bayesian.CorrelationExpr? factorCorrelation = null) -> Axiotypic.Bayesian.MultivariateNormal!
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, string! name, Axiotypic.Bayesian.LikelihoodKind kind, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), System.ReadOnlySpan<int> groups = default(System.ReadOnlySpan<int>)) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 static Axiotypic.Bayesian.Sampling.NutsSampler.SampleRecorded(Axiotypic.Bayesian.Sampling.ILogDensity! target, Axiotypic.Bayesian.NutsOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.SamplingRun!
 static Axiotypic.Bayesian.Sampling.SamplingChainRecord.operator !=(Axiotypic.Bayesian.Sampling.SamplingChainRecord? left, Axiotypic.Bayesian.Sampling.SamplingChainRecord? right) -> bool

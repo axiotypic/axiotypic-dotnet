@@ -7,6 +7,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
+| `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | Pareto smoothed importance sampling from [ArviZ](https://python.arviz.org/): tail shapes, held-out log densities and, for one case, the weights and their effective sample size. The file also holds the log likelihoods that went in and the package versions. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
@@ -19,6 +20,7 @@ Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
 
 ```shell
 uv run --locked distributions.py
+uv run --locked multivariate_normal.py
 uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked nist_mcmc.py
@@ -27,6 +29,14 @@ uv run --locked nist_mcmc.py
 With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
 [Pareto smoothing](#pareto-smoothing) explains. To move to newer packages, edit `pyproject.toml` and run `uv lock` first.
 Commit `uv.lock` and the JSON together, and check any value that moved.
+
+## Multivariate normal rows
+
+The script uses synthetic measurements. It builds the covariance from standard deviations and correlations, then
+from loadings, factor correlations and residual variances. For each row it selects the measured columns and computes
+the determinant and quadratic form with mpmath at 60 digits. It checks the log density against SciPy and uses
+`mp.diff` to differentiate the total, including the LKJ prior on the logit scale. The absolute tolerance of 1e-12
+allows for rounding in the double precision matrix operations on these small examples.
 
 ## Distributions
 

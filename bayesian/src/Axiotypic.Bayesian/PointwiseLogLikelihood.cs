@@ -34,7 +34,7 @@ public sealed partial class CompiledModel
     internal object DensityId { get; }
 
     /// <summary>Evaluates only the selected likelihood in [chain, draw, observation] order.</summary>
-    /// <remarks>Use the fitted density and retain its parameters. A whole row of counts is one observation.</remarks>
+    /// <remarks>Use the fitted density and retain its parameters. A row of counts or measurements is one observation.</remarks>
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name,
         CancellationToken cancellationToken = default)
     {
@@ -116,7 +116,8 @@ public sealed partial class PointwiseLogLikelihood
         _values = values;
         // A marginalized Gaussian process is one correlated observation block.
         var groups = observed.Terms.Process is null ? null : new int[observed.Data.Length];
-        _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups, observed.UpperCounts);
+        _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups,
+            observed.UpperCounts, observed.Terms.Multivariate?.Columns ?? 1);
         IsGrouped = groups is not null;
         Units = Array.AsReadOnly(Enumerable.Range(0, observed.Terms.Length).ToArray());
     }
@@ -206,7 +207,7 @@ public sealed partial class PointwiseLogLikelihood
     public string Name => _target.Name;
     /// <summary>Gets the name of the distribution of the response, for display.</summary>
     /// <remarks>
-    /// Built-in likelihoods give Normal, HalfNormal, LogNormal, Beta, Uniform, Binomial, BetaBinomial,
+    /// Built-in likelihoods give Normal, MultivariateNormal, HalfNormal, LogNormal, Beta, Uniform, Binomial, BetaBinomial,
     /// DirichletMultinomial, Poisson or GaussianProcess. <see cref="FromValues"/> gives Custom.
     /// Do not use the name to decide whether two models can be compared.
     /// </remarks>
