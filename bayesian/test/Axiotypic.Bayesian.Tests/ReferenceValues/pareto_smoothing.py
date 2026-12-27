@@ -1,4 +1,4 @@
-"""Write pareto_smoothing.json from ArviZ with uv run --locked --group arviz pareto_smoothing.py.
+"""Write pareto_smoothing.json from ArviZ Stats with uv run --locked --group arviz pareto_smoothing.py.
 
 With --check, compare the file with new results instead, and write nothing.
 """
@@ -10,8 +10,8 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-import arviz
 import numpy as np
+from arviz_stats.base import array_stats
 from published_posteriors import write
 
 FILENAME = "pareto_smoothing.json"
@@ -23,8 +23,8 @@ KEYS = {"draws", "power", "relativeEfficiency"}
 # Every tolerance in the .NET tests is more than ten times larger.
 ROUNDING = 1e-13
 
-# The number of draws, the power, the relative efficiency, and whether to record the weights. The tail that ArviZ
-# fits has 3√(draws / efficiency) draws or a fifth of all draws, whichever is fewer. ArviZ rounds a fraction up.
+# The number of draws, the power, the relative efficiency, and whether to record the weights. ArviZ Stats rounds
+# the smaller of 3√(draws / efficiency) and a fifth of the draws down, as in Vehtari et al. (2024), Appendix H.
 CASES = [
     (400, 0.33, 1, False),
     # The shape is above 0.7, the limit for a reliable estimate.
@@ -45,8 +45,8 @@ CASES = [
 def smoothing_case(draws, power, efficiency, keep_weights):
     # Another math library can round a logarithm differently, so the tests read these values and do not calculate them.
     log_likelihood = np.array([power * math.log((i + 0.5) / draws) for i in range(draws)])
-    # The importance ratio that leaves an observation out is the reciprocal of its likelihood.
-    log_weights, shape = arviz.psislw(-log_likelihood, reff=efficiency)
+    # ArviZ Stats negates the log likelihoods to get the log importance ratios.
+    log_weights, shape = array_stats.psislw(log_likelihood, r_eff=efficiency)
     result = {
         "draws": draws,
         "power": power,
@@ -59,11 +59,8 @@ def smoothing_case(draws, power, efficiency, keep_weights):
         weights = np.exp(log_weights)
         result["effectiveSampleSize"] = float(1 / np.sum(weights**2))
         result["weights"] = weights.tolist()
-        predictions = np.arange(draws, dtype=float) % 7
-        pit = arviz.loo_pit(
-            idata=None, y=np.array([2.0]), y_hat=predictions[None, :], log_weights=log_weights[None, :]
-        )
-        result["looPit"] = float(pit[0])
+        # Predictions repeat 0 through 6. The continuous predictive CDF at 2 includes all ties at 2.
+        result["looPit"] = math.fsum(weight for i, weight in enumerate(weights) if i % 7 <= 2)
     return result
 
 
@@ -98,7 +95,7 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true", help="compare without writing")
     check = parser.parse_args().check
 
-    versions = {package: version(package) for package in ("arviz", "numpy", "scipy")}
+    versions = {package: version(package) for package in ("arviz-stats", "numpy", "scipy")}
     versions["python"] = f"{sys.version_info.major}.{sys.version_info.minor}"
     cases = [smoothing_case(*case) for case in CASES]
     if check:
