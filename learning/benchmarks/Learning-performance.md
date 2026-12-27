@@ -50,6 +50,35 @@ tries iterative refinement first to limit this cost.
 The fitted standardizer stores an optional reference for columns with subnormal spreads,
 which adds eight bytes on x64. Only those fits need the additional scaling arrays.
 
+## Linear SHAP
+
+[LinearShapBenchmarks](Axiotypic.Learning.Benchmarks/LinearShapBenchmarks.cs) fits standardized ridge with penalty 1
+on 16 reference rows. The training matrix repeats eight distinct columns to keep the fit small. Each column has its
+own slope and gets a separate contribution. Philox with seed 42 supplies the training values and new query values.
+
+Each timed call applies the fitted standardizer, scores both matrices, computes the reference means and returns all
+contributions and predictions. Setup fits the model and checks that the starting value plus the contributions matches
+each prediction to within 10⁻¹². All queries in a call share the same reference calculation.
+
+```sh
+dotnet run --project learning/benchmarks/Axiotypic.Learning.Benchmarks -c Release -- \
+  --filter '*LinearShapBenchmarks*' --launchCount 1 --warmupCount 3 --iterationCount 7 --iterationTime 200
+```
+
+Both runs on 27 December 2026 used an Apple M3 Max on macOS Arm64, .NET SDK 11.0.101 and .NET 11.0.1.
+Each run used one launch per case, three warmup iterations and seven measured iterations targeting 200 ms each.
+Other work shared the machine. For one query with 64 columns, the first run took about four times as long as the second.
+Both runs reported the same managed allocations to the precision shown. All figures are per call.
+
+| Columns | Queries | First mean (µs) | Second mean (µs) | Allocated (KiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 1 | 10.74 | 4.18 | 2.13 |
+| 8 | 64 | 71.06 | 19.01 | 9.56 |
+| 64 | 1 | 67.60 | 16.85 | 12.41 |
+| 64 | 64 | 334.88 | 117.93 | 68.41 |
+| 512 | 1 | 420.45 | 155.26 | 94.66 |
+| 512 | 64 | 3,503.57 | 2,574.29 | 539.42 |
+
 ## Sparse ridge
 
 [SparseRidgeBenchmarks](Axiotypic.Learning.Benchmarks/SparseRidgeBenchmarks.cs) fits the same 2,000 rows with

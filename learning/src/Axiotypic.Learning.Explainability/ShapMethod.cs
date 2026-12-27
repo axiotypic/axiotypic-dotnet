@@ -8,4 +8,7 @@ public enum ShapMethod
 {
     /// <summary>Every subset of inputs, averaged over all supplied reference rows.</summary>
     Exact,
+
+    /// <summary>Exact values from fitted slopes and reference means on the fitted feature scale.</summary>
+    Linear,
 }

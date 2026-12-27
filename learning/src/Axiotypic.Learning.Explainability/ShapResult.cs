@@ -15,7 +15,8 @@ public sealed class ShapResult
     private readonly double[] _values;
 
     internal ShapResult(double baseValue, double[] predictions, double[] values, int[] columns, int[] offsets,
-        ShapOutput output, double? positiveLabel, int referenceCount, long evaluationCount, long batchCount)
+        ShapOutput output, double? positiveLabel, int referenceCount, long evaluationCount, long batchCount,
+        ShapMethod method)
     {
         BaseValue = baseValue;
         _predictions = predictions;
@@ -27,6 +28,7 @@ public sealed class ShapResult
         ReferenceCount = referenceCount;
         EvaluationCount = evaluationCount;
         BatchCount = batchCount;
+        Method = method;
     }
 
     /// <summary>Mean prediction over the supplied reference rows, on the selected scale.</summary>
@@ -67,7 +69,7 @@ public sealed class ShapResult
     public double? PositiveLabel { get; }
 
     /// <summary>The method used for every row.</summary>
-    public ShapMethod Method { get; } = ShapMethod.Exact;
+    public ShapMethod Method { get; }
 
     /// <summary>Number of equally weighted reference rows.</summary>
     public int ReferenceCount { get; }
