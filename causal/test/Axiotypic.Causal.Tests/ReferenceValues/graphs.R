@@ -14,7 +14,7 @@ read_arrows <- function(text) {
   }, head(names, -1), marks, tail(names, -1), USE.NAMES = FALSE)
 }
 
-# Declare a graph. One string names the variables, in the order that every list in the file follows.
+# Declare the variables in the order used for the members of each set.
 graph <- function(name, source, variables, arrows, latent = character()) {
   variables <- strsplit(variables, " ")[[1]]
   arrows <- do.call(c, lapply(arrows, read_arrows))

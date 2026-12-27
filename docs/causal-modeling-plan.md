@@ -53,8 +53,8 @@ checks.
 
 - Write a second oracle from linear models. Give each arrow a coefficient and each variable its own variance. The total
   effect is the sum, over the causal paths, of the products of their coefficients. The covariance that the model implies
-  gives the population coefficient of the treatment in a regression on any set. No simulation is involved, so the
-  comparison is exact to rounding.
+  gives the population coefficient of the treatment in a regression on any set. Integer coefficients and variances
+  let the oracle compare determinants exactly.
 
 - Fix the numbers of the tutoring example as exact fractions: 9/20 and 3/5 for the two standardized probabilities, 3/20
   for their difference and 173/32,000 for its variance. The standard error is then 0.0735272. Repeat them in R with
@@ -65,8 +65,8 @@ checks.
   priors with the values. A single run of the sampler is not a reference for itself, and the proposal quotes one run
   only. This reference is due before stage 3, so it does not hold up the graph work.
 
-- Keep two kinds of error apart in that reference. The integral has an approximation error. Bound it by repeating the
-  calculation with a finer rule, record the bound with each value, and require it to be small beside the Monte Carlo
+- Keep two kinds of error apart in that reference. Estimate the integration error by comparing grids with different
+  steps, ranges and coordinates. Record each estimated bound and require it to be small beside the Monte Carlo
   standard error of the draws. The sampled summaries have Monte Carlo error. Before any run, set the multiple of the
   combined standard error by which each summary may differ. Calculate it from the number of comparisons, as the
   [existing posterior check](numerical-validation.md#what-the-posterior-check-does) does. Compare the mean and the mean
@@ -127,7 +127,7 @@ nodes overlap, and the summary names every variable and arrow. C# and F# give th
 
 - Implement `dag.TotalEffect`. Throw `ArgumentException` for identical endpoints and for a handle from another graph.
   Where an endpoint is latent, return a question whose `IsSupported` is false and whose `Report` holds `LatentEndpoint`
-  and names the endpoint. Every later call on that question returns the same diagnostic, with no formula and no plan.
+  and names the endpoint. Reports on that question repeat the diagnostic, and `HasAdjustmentSet()` returns false.
   Where the treatment cannot reach the outcome, the question stays supported and reports `NoCausalPath`.
 
 - Implement the [adjustment criterion](causal-modeling.md#paths-and-adjustment): the forbidden variables, the graph

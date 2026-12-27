@@ -132,12 +132,14 @@ for finding in selection.Report.Diagnostics do
 `check.Report.Passed` is true. The adjustment formula averages the outcome distribution at each tutoring level over
 the population distribution of prior attainment. The check uses the graph alone. It does not fit a model or check
 whether each group has data. A failed check has a null `Formula`. Inspect each diagnostic's `Code`, `Variables` and
-`Arrows` to see why. For an opened collider, `Trail.OpeningRoute` shows which input opens it.
+`Arrows` to see why. For `OpenedCollider`, `Variables` lists all the inputs that open colliders on the reported path.
+`Trail.OpeningRoute(collider)` shows one route to one such input. Check the whole set again after any change.
 
 - `HasAdjustmentSet()` tests whether any observed set works. An empty set can work. A latent common cause of
   tutoring and passing would leave an open path that no observed set can block.
-- `FindAdjustmentSet()` returns one minimal set. Removing any member would break the check. Other minimal sets
-  may have different sizes.
+- `FindAdjustmentSet()` returns one minimal set if one exists. No proper subset passes. Other minimal sets may
+  have different sizes. A `NoAdjustmentSet` diagnostic rules out adjustment under this graph. Other ways of
+  identifying the effect may still work.
 - `MinimalAdjustmentSets(maxResults)` reports `HasAdjustmentSet` and `IsComplete` separately. Here both are true
   because prior attainment alone is the only minimal set. A limit of zero checks existence without listing sets.
 - `OptimalAdjustmentSet()` checks the parent set described in the [adjustment guide](../../../docs/causal-modeling.md#paths-and-adjustment).
@@ -151,7 +153,8 @@ advisory leaves adjustment checks available.
 ## Build and edit
 
 A variable belongs to its declaration. Keep the returned handle for queries. IDs compare ordinally, so `A` and `a`
-can both occur. An optional integer `time` orders measurements. An arrow cannot go backward when both endpoints
+can both occur. Both `Id` and `ToString()` return the original text. Escape untrusted IDs before writing them to
+logs or terminals. An optional integer `time` orders measurements. An arrow cannot go backward when both endpoints
 have a time. Equal times are allowed.
 
 `TryBuild(out var dag, out var faults)` returns false and a null graph on failure. Inspect each fault's `Code` and
@@ -167,8 +170,12 @@ declarations since the last successful build. Before the first success it clears
 - `Parents` and `Children` give direct neighbors. `Ancestors`, `Descendants` and `CanReach` follow one or more arrows.
 - `IsDSeparated` requires distinct endpoints outside the conditioning set. Its queue visits each variable at most once
   per arrival direction. The search takes linear time and space in the size of the graph and conditioning set.
-- `SimplePaths(first, second, limit)` lists up to the requested number of paths in either direction, including blocked
-  paths. Each visits a variable at most once. There can be exponentially many paths.
+- `SimplePaths(first, second, limit)` follows arrows in either direction and includes blocked paths. Each path visits
+  a variable at most once. In a dense graph even the order of the intermediate variables can vary.
+
+For graphs supplied by other people, cap the number of variables and arrows as well as the output limits for paths
+and minimal sets. A result limit bounds the number returned. Finding them can still require many graph searches.
+Explaining a rejected adjustment set can also require a search for each potential collider.
 
 To benchmark separation on chains of 10, 100 and 1,000 variables, run this command from the repository root.
 
