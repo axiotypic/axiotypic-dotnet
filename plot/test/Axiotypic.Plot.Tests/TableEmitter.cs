@@ -50,6 +50,8 @@ internal static class TableEmitter
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",
             MarkKind.Rectangles => "rectangles",
+            MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
+            MarkKind.RangeY => layer.Caps ? "vertical error bars" : "vertical ranges",
             _ => throw new NotSupportedException($"{layer.Kind}"),
         };
         Line(text, 1, $"layer {layer.Key}: {kind}{Quote(", ", layer.Title)}");
@@ -76,7 +78,6 @@ internal static class TableEmitter
             Line(text, 2, $"table");
             foreach (var column in table.Columns)
             {
-                // Only a fit has a table.
                 Line(text, 3, Describe(column, layer.Source is FitSource ? FitFormat : null));
             }
         }

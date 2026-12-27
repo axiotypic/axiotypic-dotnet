@@ -40,6 +40,13 @@ var ageTerm = Formula.Continuous<double>("age");
 var groupTerm = Formula.Categorical<string>("group");
 var counts = Formula.Binomial("successes", "trials");
 DataFrame observations = [age, group, successes, trials];
+var groupColumn = Col.Named<string>("group");
+var ageColumn = Col.Named<double>("age");
+var inputs = FrameSchema.Create(groupColumn, ageColumn);
+var bound = observations.Bind(inputs);
+Require(ReferenceEquals(bound.Column(ageColumn), age) && ReferenceEquals(bound.Column(groupColumn), group),
+    "The schema must select the original series in either order.");
+Require(observations.Check(inputs, exact: true).Issues.Count == 2, "Both response columns are extra.");
 
 var crossed = Binomial(successes, trials).On(Intercept + (age * group), Link.Logit);
 Check("series operators", crossed, 6, crossedBeta, crossedLogOdds);

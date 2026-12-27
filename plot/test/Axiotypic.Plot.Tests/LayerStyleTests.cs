@@ -152,7 +152,7 @@ public class LayerStyleTests
     }
 
     [Fact]
-    public void OnlyLinesAndRulesTakeAPositiveWidth()
+    public void WidthMustBePositiveAndRequiresAStroke()
     {
         var rule = Mark.RuleY(0);
         Assert.Throws<ArgumentOutOfRangeException>("opacity", () => rule.WithOpacity(1.01));

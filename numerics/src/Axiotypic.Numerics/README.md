@@ -2074,6 +2074,84 @@ let same = ReadOnlyDataFrame.Create columns
 `Create` copies the list of columns but not the series, so a frame sees later writes to the storage of its columns. If
 you pass a `ListCollection<Series>`, the `DataFrame` keeps that list instead of a copy.
 
+### Bind columns by name and type
+
+Use `frame.Column<double>("hours")` to require one column named `hours` that stores `double` values.
+To reuse that requirement, give it a name with `Col.Named<double>("hours")`. A reference holds no data.
+The examples ask for the site first even though it is the second column.
+
+```csharp
+using Axiotypic.Numerics;
+
+var site = Col.Named<string>("site");
+var hours = Col.Named<double>("hours");
+var schema = FrameSchema.Create(site, hours);
+
+ReadOnlyDataFrame visits =
+[
+    ReadOnlySeries.Create([0d, 2d], name: "hours"),
+    ReadOnlySeries.Create(["A", "B"], name: "site")
+];
+var columns = visits.Bind(schema);
+var secondSite = columns.Column(site)[1]; // "B"
+var mean = columns.Column(hours).Mean();  // 1
+var first = visits.Column<double>(0);     // the same series as visits.Column(hours)
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let schema = FrameSchema.Create(site, hours)
+
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 0.; 2. |], name = "hours"),
+        ReadOnlySeries.Create([| "A"; "B" |], name = "site")
+    )
+
+let columns = visits.Bind(schema)
+let secondSite = columns.Column(site)[1] // "B"
+let mean = columns.Column(hours).Mean<float>() // 1
+let first = visits.Column<float>(0) // the same series as visits.Column(hours)
+```
+
+These calls work on any `IReadOnlyDataFrame`. Names must be nonblank and match by ordinal, case-sensitive
+comparison. If two columns are called `hours`, the exception gives both positions, even when only one column
+holds `double`. The name indexer still returns the first match. Use a zero-based position for an unnamed or
+repeated column. A lookup never converts values. For example, a `decimal` column cannot supply `NaValue<decimal>`.
+
+For a lookup by name, `Column` scans names without building an index. When you need many columns, `Bind`
+indexes the names in one pass. The binding shares the selected series, so later edits to their values are
+visible. Bind again after replacing a column or changing a name.
+
+A caller can replace a series through a shared `ListCollection<Series>` without going through the frame.
+For these frames and custom frames, even a lookup by position checks all column lengths. Unequal lengths
+cause an `ArgumentException`. A binding made before the replacement keeps the original series and row count.
+
+Call `DescribeColumns()` for the names, positions, types and category sets. It reads no cells.
+The category sets remain shared.
+
+`Check` reports all missing, ambiguous and mistyped fields in schema order. Extra columns are allowed.
+Set `exact` to reject extras, including unnamed columns. This still allows a different column order.
+
+```csharp
+var required = FrameSchema.Create(hours, Col.Named<int>("score"));
+var check = visits.Check(required, exact: true);
+// "score" is missing. "site" at index 1 is extra.
+foreach (var issue in check.Issues)
+    Console.WriteLine(issue.Code);
+```
+
+```fsharp
+let required = FrameSchema.Create(hours, Col.Named<int>("score"))
+let check = visits.Check(required, exact = true)
+// "score" is missing. "site" at index 1 is extra.
+for issue in check.Issues do
+    printfn "%A" issue.Code
+```
+
 ## JSON
 
 A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an

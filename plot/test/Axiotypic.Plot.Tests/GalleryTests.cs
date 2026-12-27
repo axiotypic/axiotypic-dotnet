@@ -64,6 +64,18 @@ public class GalleryTests
     }
 
     [Fact]
+    public void EstimatesAndRanges()
+    {
+        var levels = CategorySet.CreateOrdered(40, 10, 70);
+        var stage = Column.FromSeries(Series.Create([10, 70, 40], "stage", levels));
+        var ranges = Mark.RangeX(stage, Column.Copy<int>([1, 2, 4]), Column.Copy<int>([3, 2, 7]), caps: true);
+        var estimates = Mark.Points(Column.Copy<int>([2, 2, 5]), stage);
+        var figure = Figure.Single(Panel.Create(ranges.WithKey("limits"), estimates)).WithTitle("Estimates by stage");
+
+        Compare("ranges", figure, Gallery.ranges());
+    }
+
+    [Fact]
     public void DecimalSecondsAndLargeIntegers()
     {
         const long first = 1L << 53;

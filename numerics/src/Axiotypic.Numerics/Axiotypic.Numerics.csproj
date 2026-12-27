@@ -35,6 +35,8 @@
     <InternalsVisibleTo Include="Axiotypic.Numerics.Regression" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Regression.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Tests" />
+    <!-- Plot shares the column index but copies values only when a caller requests a column. -->
+    <InternalsVisibleTo Include="Axiotypic.Plot" />
   </ItemGroup>
   <ItemGroup>
     <!-- Internal helpers that Core also compiles for DateTime64. -->

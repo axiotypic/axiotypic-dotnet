@@ -292,6 +292,13 @@ graphic. Bars of one color are [filled as one path](drawing.md#a-small-recording
 where two of them meet. To overlay a distribution later, add `Mark.Function(distribution.Density, domain)` to this
 panel. A count histogram needs an explicit conversion to expected bin counts before comparison.
 
+### Ranges and error bars
+
+Pass the position, lower bound and upper bound together to [draw intervals](../plot/src/Axiotypic.Plot/README.md#draw-ranges-and-error-bars).
+`Mark.RangeX` and `Mark.RangeY` name the axis that carries the endpoints. Each interval contributes one row to the
+table and to the accessible count. Keep the original position key in the table even when a categorical axis uses its
+index for drawing. A point layer can supply an estimate independently of either bound.
+
 ### Grouping and small multiples
 
 For a later release with temporal axes and facets, assume a frame with `when`, `reading`, `site` and
@@ -328,7 +335,7 @@ Boolean arguments in C# and an enumeration in F# would be two vocabularies for o
 
 Grouping partitions paths. Style mapping chooses colors. A constant `WithColor` sets paint and
 adds no category to the legend. The [layer settings](../plot/src/Axiotypic.Plot/README.md#style-a-layer)
-also include `WithOpacity` for all marks and `WithLineWidth` for lines and rules. Their F# counterparts are
+also include `WithOpacity` for all marks and `WithLineWidth` for lines, ranges and rules. Their F# counterparts are
 `Mark.withColor`, `Mark.withOpacity` and `Mark.withLineWidth`. Each setting leaves the source columns, exact
 tables and description unchanged. Reject a varying line color within one path until segment styles
 are defined. Give matching instruments the same color and dash across sites, even when a site lacks
