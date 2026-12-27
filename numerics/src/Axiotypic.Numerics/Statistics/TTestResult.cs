@@ -13,7 +13,7 @@ public readonly record struct TTestResult
     /// </summary>
     public required double Statistic { get; init; }
 
-    /// <summary>Gets the degrees of freedom, which are a fraction for Welch's test.</summary>
+    /// <summary>Gets the degrees of freedom, which can be fractional for Welch's test.</summary>
     public required double DegreesOfFreedom { get; init; }
 
     /// <summary>

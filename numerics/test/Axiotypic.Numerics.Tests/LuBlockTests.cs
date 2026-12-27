@@ -181,7 +181,7 @@ public class LuBlockTests
     [InlineData(121, 97)]
     [InlineData(97, 121)]
     [InlineData(200, 200)]
-    public void WholeNumberFactorsAreRecoveredExactly(int rows, int columns)
+    public void IntegerAndHalfIntegerFactorsAreRecoveredExactly(int rows, int columns)
     {
         // The multipliers are at most a half, so the pivots are the diagonal of U. Every step is exact, however the
         // sums are rounded or split.

@@ -10,7 +10,7 @@ using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 // The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
 // result can differ there, so a result is checked to a tolerance and printed with six decimals.
-// Only the predictions need the tolerance. The other checks are exact.
+// Allow rounding in the linear predictors and the predicted means.
 const double Tolerance = 1e-12;
 
 int[] successCounts = [2, 3, 4, 3, 5, 7, 4, 6, 8];

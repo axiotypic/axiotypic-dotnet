@@ -124,7 +124,7 @@ solution by up to about 2e-10 of its size. At 2⁻⁵² or less, it can change e
 - **It takes as long as several solves.** The factorization does not store it.
 - **LU needs a square matrix.** For a rectangular matrix the method throws `InvalidOperationException`.
 
-A QR solve rejects a matrix that is numerically rank deficient, by the rule in the next section. Use the
+A [Householder QR](#householder-qr) solve rejects a numerically rank-deficient matrix. Use the
 [singular value decomposition](#singular-value-decomposition) to solve such a system.
 
 ## Inverse of a matrix

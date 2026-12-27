@@ -34,7 +34,7 @@ public sealed record OdeOptions
     public int MaxEvaluations { get; init; } = 1_000_000;
 
     /// <summary>Retain interpolation data for queries inside the integrated interval. Defaults to true.</summary>
-    /// <remarks>This keeps about 48 bytes per component for each accepted step.</remarks>
+    /// <remarks>Each accepted step stores 48 bytes per component and 16 bytes for its length and endpoint time.</remarks>
     public bool DenseOutput { get; init; } = true;
 
     /// <summary>Optional event functions, indexed in declaration order.</summary>

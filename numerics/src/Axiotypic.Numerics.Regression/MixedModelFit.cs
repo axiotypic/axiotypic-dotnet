@@ -185,7 +185,7 @@ public sealed partial class MixedModelFit
     /// This is <see cref="SavedTrainingData.Derived"/> for a Gaussian fit, whose file has matrices for small-sample tests,
     /// and <see cref="SavedTrainingData.None"/> for counts. Neither means that the rows are private. A group mode describes
     /// one group, and a group key can name a person. If each group of a count fit has only one row, the file and the
-    /// other inputs (predictors, offsets and trial counts) give back every response. The value is the same before a save
+    /// other inputs (predictors, offsets and trial counts) can reveal every response. The value is the same before a save
     /// and after a reload. Use <see cref="HasTrainingRows"/> to check whether this fit has its rows.
     /// </remarks>
     public SavedTrainingData TrainingData => QuadratureOrder == 0 ? SavedTrainingData.Derived : SavedTrainingData.None;

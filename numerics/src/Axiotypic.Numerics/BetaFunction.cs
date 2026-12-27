@@ -133,14 +133,14 @@ internal readonly struct BetaFunction
 
     /// <summary>
     /// Integrates the density below <paramref name="x"/>, over <see cref="Front"/>. At <c>x (1 - y r)</c> the exponent
-    /// is three terms that are all negative, so nothing cancels.
+    /// is the sum of three nonpositive terms, so nothing cancels.
     /// </summary>
     /// <param name="a">The first shape.</param>
     /// <param name="b">The second shape.</param>
     /// <param name="x">The argument.</param>
     /// <param name="y">1 - <paramref name="x"/>.</param>
     /// <param name="shortfall"><c>a y - b x</c>, which is not negative.</param>
-    /// <param name="curvature"><c>a y² + b x²</c>, the second derivative of the exponent at the argument.</param>
+    /// <param name="curvature"><c>a y² + b x²</c>, the negative second derivative of the exponent at <c>r = 0</c>.</param>
     private static double Integral(double a, double b, double x, double y, double shortfall, double curvature)
     {
         // Past an exponent of about -44 the rest is less than 1e-17 of the whole. Up to there, 32 nodes leave an error

@@ -417,8 +417,9 @@ The groups of a correlation ratio are labels, even if they are written as number
 correlate two element types, name them and the result: `ages.PearsonCorrelation<int, double, double>(scores)`.
 
 **Spearman and Kendall.** Both use only the order of the values. Spearman is the Pearson correlation of the ranks,
-where equal values share the mean of their ranks. Kendall compares every two pairs, and takes the share that agree on
-the order less the share that disagree. This is the form called tau-b, which allows for equal values.
+where equal values share the mean of their ranks. Kendall's tau-b counts pairs of observations that agree in order
+and subtracts the count that disagree. To account for ties, it divides by the geometric mean of two counts, the
+number of pairs with distinct x values and the number with distinct y values.
 
 **Distance correlation.** It asks whether pairs that are far apart in x are also far apart in y. It has no sign, so it
 does not say whether y rises or falls. In a small sample it is well above zero even for unrelated numbers. For 20
@@ -438,12 +439,11 @@ and concordance correlations. For the distance correlations and the correlation 
 connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
-distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson, concordance and
-bias-corrected correlations, round the result itself. Spearman and Kendall need neither. The test compares the rounded
-numbers, so two that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that
-close, so do not keep fewer digits. If the two means are far apart, the concordance correlations of all orders are close
-to zero and can round to the same number. Test the Pearson correlation instead. It has the same p-value, because a new
-order changes only the covariance.
+distance correlation or a correlation ratio and round the square to 13 decimal places. For the Pearson, concordance and
+bias-corrected correlations, round the result itself. Spearman and Kendall need neither. Results count as tied if
+they round to the same number. Rounding too coarsely can make the p-value too large, especially with outliers.
+If the means are far apart, all permutations can give concordance correlations that round to zero. Use Pearson
+correlation instead. It has the same unrounded permutation p-value because only the covariance changes.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -995,9 +995,11 @@ var median = Bootstrap.ConfidenceInterval(sample, x => x.Median(),
 ```
 
 ```fsharp
+open System
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 
+let sample = [| 3.; 1.; -5.; 3.; 12.; 2.; 9.; 17.; 39. |]
 let median =
     Bootstrap.ConfidenceInterval(
         ReadOnlySpan sample,
@@ -1888,8 +1890,8 @@ bool added = copy.Add("LOW"); // false, because the copy already contains "low"
 
 The comparer must agree with the set and work independently of its contents. Copies share the comparer and store their
 own categories. Series views and copies retain ordering and comparer rules even when the category set is empty. Ordered
-copies keep their positions. A copy fails if the supplied comparer would merge distinct categories. Without a supplied
-or recognized comparer, a copy uses default equality and may reject values the original set accepted.
+copies keep their positions. Without a supplied or recognized comparer, a copy uses default equality. If the copy
+would merge distinct categories, it throws `InvalidOperationException`.
 
 ### Stable category positions
 
@@ -1929,7 +1931,7 @@ decimal average = amounts.Mean();       // 1.00000000000000005
 
 The default sum, mean, extrema and median use decimal arithmetic for decimal inputs. Ordinary decimal rounding applies,
 including division in a mean. Checked accumulation can overflow even if the final mean would fit. General quantiles
-require an explicit binary floating-point result such as `amounts.Quantile<decimal, double>(0.25)`. Conversion can round
+require an explicit IEEE 754 result type as in `amounts.Quantile<decimal, double>(0.25)`. Conversion can round
 distinct decimals to the same value. The same rules apply to tensor reductions. For F# arrays with units of measure, use
 `Axiotypic.Numerics.FSharp` and `Measured.meanDecimal`.
 

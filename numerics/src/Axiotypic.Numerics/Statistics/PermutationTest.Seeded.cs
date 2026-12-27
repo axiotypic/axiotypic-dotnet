@@ -16,7 +16,7 @@ public static partial class PermutationTest
     /// <remarks>
     /// The number of workers does not change a result. Permutation i draws from
     /// <c>PhiloxStreams.Create(seed, RandomStreamOperation.NumericsPermutation, job: i)</c>, so a randomized
-    /// p-value differs from that of a single generator with the same seed. An exact test gives the same result
+    /// p-value can differ from that of a single generator with the same seed. An exact test gives the same result
     /// as the overload that takes a generator. With more than one worker, the statistic runs on several threads
     /// at the same time, so it must not change anything that the calls share.
     /// The statistic must be invariant to the order within each group.
@@ -119,7 +119,7 @@ public static partial class PermutationTest
     /// <remarks>
     /// The number of workers does not change a result. Permutation i draws from
     /// <c>PhiloxStreams.Create(seed, RandomStreamOperation.NumericsPermutation, job: i)</c>, so a randomized
-    /// p-value differs from that of a single generator with the same seed. An exact test gives the same result
+    /// p-value can differ from that of a single generator with the same seed. An exact test gives the same result
     /// as the overload that takes a generator. With more than one worker, the statistic runs on several threads
     /// at the same time, so it must not change anything that the calls share.
     /// </remarks>
@@ -214,7 +214,7 @@ public static partial class PermutationTest
     /// <remarks>
     /// The number of workers does not change a result. Permutation i draws from
     /// <c>PhiloxStreams.Create(seed, RandomStreamOperation.NumericsPermutation, job: i)</c>, so a randomized
-    /// p-value differs from that of a single generator with the same seed. An exact test gives the same result
+    /// p-value can differ from that of a single generator with the same seed. An exact test gives the same result
     /// as the overload that takes a generator. With more than one worker, the statistic runs on several threads
     /// at the same time, so it must not change anything that the calls share.
     /// </remarks>
