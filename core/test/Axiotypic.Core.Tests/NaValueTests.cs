@@ -74,7 +74,8 @@ public class NaValueTests
 
         Assert.True(x.Equals((object)sameAsX));
         Assert.False(x.Equals((object)y));
-        Assert.True(x.Equals((object)small));
+        Assert.False(object.Equals(x, small));
+        Assert.False(object.Equals(small, x));
         Assert.False(x.Equals((object)large));
         Assert.True(na.Equals((object)otherNa));
         Assert.False(na.Equals((object)small));
@@ -119,6 +120,50 @@ public class NaValueTests
         Assert.True(Ternary.Equals<NaValue<T>, T>(x, y).IsFalse);
         Assert.True(Ternary.Equals<NaValue<T>, T>(x, na).IsNa);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HashSet_MixedKeysStayDistinctInEitherOrder(bool wrappedFirst)
+    {
+        var (first, second) = MixedKeys(wrappedFirst);
+        HashSet<object> mixed = [first, second];
+        Assert.Equal(2, mixed.Count);
+        Assert.Contains(1, mixed);
+        Assert.Contains((NaValue<int>)1, mixed);
+
+        HashSet<NaValue<int>> normalized = [Normalize(first), Normalize(second)];
+        Assert.Equal((NaValue<int>)1, Assert.Single(normalized));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Dictionary_MixedKeysStayDistinctInEitherOrder(bool wrappedFirst)
+    {
+        var (first, second) = MixedKeys(wrappedFirst);
+        var mixed = new Dictionary<object, string> { [first] = "first", [second] = "second" };
+        Assert.Equal(2, mixed.Count);
+        Assert.Equal("first", mixed[first]);
+        Assert.Equal("second", mixed[second]);
+
+        var normalized = new Dictionary<NaValue<int>, string>
+        {
+            [Normalize(first)] = "first",
+            [Normalize(second)] = "second",
+        };
+        _ = Assert.Single(normalized);
+        Assert.Equal("second", normalized[Normalize(first)]);
+    }
+
+    private static (object First, object Second) MixedKeys(bool wrappedFirst)
+    {
+        object raw = 1;
+        object wrapped = (NaValue<int>)1;
+        return wrappedFirst ? (wrapped, raw) : (raw, wrapped);
+    }
+
+    private static NaValue<int> Normalize(object key) => key is int value ? value : (NaValue<int>)key;
 
     [Theory]
     [InlineData(1, 2)]

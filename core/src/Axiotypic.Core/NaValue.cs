@@ -133,11 +133,13 @@ public readonly struct NaValue<T> :
         return NaValue.Equals(this, value);
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Returns <see langword="true"/> only for an equal <see cref="NaValue{T}"/>.
+    /// Use <see cref="Equals(T)"/> to compare with an unwrapped value.
+    /// </summary>
     public override bool Equals(object? obj)
     {
-        return (obj is NaValue<T> other && Equals(other))
-            || (obj is T n && Equals(n));
+        return obj is NaValue<T> other && Equals(other);
     }
 
     /// <summary>

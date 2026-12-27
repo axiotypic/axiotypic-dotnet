@@ -75,6 +75,24 @@ Console.WriteLine(skipped.IsNa); // True
 Console.WriteLine(skipped == NaValue<string>.Na); // False
 ```
 
+When you store a value as an `object`, a wrapped integer and a plain integer are distinct keys. A typed comparison
+still lets you compare the wrapped value with the integer.
+
+```csharp
+NaValue<int> wrapped = 1;
+bool sameValue = wrapped.Equals(1); // true
+bool sameKey = object.Equals(wrapped, 1); // false
+```
+
+```fsharp
+let wrapped = NaValue<int>.op_Implicit 1
+let sameValue = wrapped.Equals(1) // true
+let sameKey = System.Object.Equals(box wrapped, box 1) // false
+```
+
+If the two forms mean the same key, use `NaValue<int>` for every insertion and lookup. Rebuild mixed sets and
+dictionaries from the source data. Earlier versions could lose an entry when the wrapped value came first.
+
 `==` is false when either side is NA, but `Equals` treats two NA values as equal. Reading `Value` from NA throws
 `NaValueException`. Parsing the text `NA` gives a missing value even for `NaValue<string>`. In JSON,
 `"NA"` is a string and only `null` means missing. `Axiotypic.Numerics` has types for missing numbers.
