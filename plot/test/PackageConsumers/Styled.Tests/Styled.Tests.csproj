@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Axiotypic.Plot" />
+    <EmbeddedResource Include="../../../../typography/test/Axiotypic.Typography.Tests/Fonts/NotoSans-Regular.ttf"
+                      LogicalName="NotoSans-Regular.ttf" />
+  </ItemGroup>
+  <Target Name="CheckCustomFont" AfterTargets="ILLink" Condition="'$(PublishTrimmed)' == 'true' and '$(PublishAot)' != 'true'">
+    <Error Condition="Exists('$(IntermediateLinkDir)Axiotypic.Typography.Fonts.DejaVuSans.dll')"
+           Text="The trimmed client kept the default font despite passing its own style." />
+  </Target>
+</Project>

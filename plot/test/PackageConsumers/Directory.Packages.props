@@ -1,0 +1,11 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)../../../Directory.Packages.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../../../eng/Version.props" />
+  <PropertyGroup>
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Axiotypic.Plot" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Plot.FSharp" Version="$(AxiotypicVersion)" />
+  </ItemGroup>
+</Project>
