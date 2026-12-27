@@ -162,4 +162,5 @@ let save () =
   because an `img` element hides the title and description in the file.
 
 See the [drawing design](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/drawing.md) for the SVG
-precision rules and plans for bitmap output.
+precision rules. To write pixels or PNG, add
+[Axiotypic.Drawing.Raster](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md).

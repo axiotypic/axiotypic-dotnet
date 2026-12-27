@@ -6,6 +6,7 @@
 
 // Run from the root with dotnet run --file drawing/benchmarks/Scatter.cs -c Release --
 // Use the workload of docs/plotting-bitmap-reference.cs. Time neither the generator nor the checks.
+// To keep the PNG, pass the path of a new file after --.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Axiotypic.Drawing;
@@ -72,3 +73,15 @@ for (var i = -1; i < times.Length; i++)
 Array.Sort(times);
 Array.Sort(bytes);
 Console.WriteLine($"Median of nine renders {times[4]:F2} ms, {bytes[4]} bytes allocated, range {times[0]:F2}–{times[8]:F2} ms");
+
+using var image = Rasterizer.Render(picture);
+using var png = new MemoryStream();
+clock.Restart();
+PngWriter.WriteBitmap(image, png);
+clock.Stop();
+Console.WriteLine($"Encode once {clock.Elapsed.TotalMilliseconds:F2} ms, {png.Length} PNG bytes");
+if (args.Length == 1)
+{
+    using var file = File.Open(args[0], FileMode.CreateNew, FileAccess.Write);
+    png.WriteTo(file);
+}

@@ -1,11 +1,12 @@
 # Axiotypic.Drawing.Raster
 
 Render an [Axiotypic.Drawing](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md)
-picture to pixels using .NET. The project has packaging disabled. SVG works without this library.
+picture to pixels or PNG using .NET. The project has packaging disabled. SVG works without this library.
 
-## Render a picture
+## Write a picture
 
-Use the same picture for several sizes. The scale is pixels per logical unit. The scale defaults to 1.
+Use the same picture for several sizes. The scale is pixels per logical unit. At scale 2 this example writes a
+160 × 80 image. Both writers leave the stream open. Use `WriteBitmap` if you already have a rendered bitmap.
 
 ```csharp
 using Axiotypic.Drawing;
@@ -14,6 +15,9 @@ using Axiotypic.Drawing.Raster;
 var builder = new PictureBuilder(new SizeD(80, 40));
 builder.FillRectangle(new RectD(10, 5, 60, 30), Colors.SteelBlue);
 var picture = builder.Build();
+
+using var file = File.Create("bar.png");
+PngWriter.Write(picture, file, scale: 2);
 
 using var bitmap = Rasterizer.Render(picture, background: Colors.White);
 ReadOnlySpan<byte> top = bitmap.GetRowSpan(0);
@@ -25,6 +29,7 @@ Rasterizer.RenderInto(picture, buffer, stride);
 
 ```fsharp
 open System
+open System.IO
 open Axiotypic.Drawing
 open Axiotypic.Drawing.Raster
 
@@ -32,7 +37,8 @@ let builder = PictureBuilder(SizeD(80., 40.))
 builder.FillRectangle(RectD(10., 5., 60., 30.), Colors.SteelBlue)
 let picture = builder.Build()
 
-let render () =
+let export (file: Stream) =
+    PngWriter.Write(picture, file, scale = 2)
     use bitmap = Rasterizer.Render(picture, background = Colors.White)
     let stride = bitmap.Width * 4
     let buffer = Array.zeroCreate<byte> (stride * bitmap.Height)
@@ -51,7 +57,10 @@ and rounds only after applying the background, which defaults to transparent.
 - `RenderInto` replaces pixels in your buffer. To preserve a row after disposal, copy it or use `CopyPixelsTo`.
   Both calls leave padding alone. With stride in bytes, allow at least `4 * width` per row and
   `(height - 1) * stride + 4 * width` overall. The last row needs no padding.
-- Cancellation throws `OperationCanceledException`. Discard partial rows after any failure.
+- `PngWriter.Write` renders in bands using up to 4 MiB for the color buffer. It writes non-interlaced RGBA8 PNG
+  with adaptive filters and a single zlib stream across chunks of at most 32 KiB. Storage for paths, marks,
+  coverage and compression is separate.
+- Cancellation throws `OperationCanceledException`. Discard partial rows or files after any failure.
 
 ## Scope and limits
 
@@ -69,3 +78,7 @@ subdivides curves to within 0.01 pixel, with a limit of 16 subdivisions along an
 one million marks, two million nonhorizontal edges, 500,000 vertices and one million dash boundaries per
 stroke contour. The renderer also limits total preparation and band replay to 16 million steps and scanline
 work to one billion operations. These are upper bounds, so a picture can hit one limit before another.
+
+Run the [scatter benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/benchmarks/Scatter.cs)
+from the repository root with `dotnet run --file drawing/benchmarks/Scatter.cs -c Release --`.
+It checks all 960,000 pixels and reports recording, first render, repeated renders and PNG encoding separately.
