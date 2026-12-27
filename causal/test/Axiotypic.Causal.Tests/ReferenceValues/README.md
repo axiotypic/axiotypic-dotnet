@@ -41,8 +41,9 @@ any Axiotypic library:
 
 Each graph was typed as arrows from a description. No figure was copied.
 
-- **The proposal and the plan for causal modeling.** These graphs include the tutoring example, the patterns that every
-  path is made of, and cases that a wrong implementation can fail.
+- **The [proposal](../../../../docs/causal-modeling.md) and the [plan](../../../../docs/causal-modeling-plan.md) for causal
+  modeling.** These graphs include the tutoring example, the patterns that every path is made of, and cases that a wrong
+  implementation can fail.
 - **The catalog of good and bad controls.** The graphs named `controlsModel1` to `controlsModel18`, and two variations,
   come from [Cinelli, Forney and Pearl (2022)](https://doi.org/10.1177/00491241221099552). The arrows were checked
   against the covariances in its appendix on 27 December 2026.
