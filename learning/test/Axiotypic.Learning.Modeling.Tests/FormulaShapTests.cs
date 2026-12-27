@@ -1,0 +1,179 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Learning.Explainability;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Regression;
+
+namespace Axiotypic.Learning.Modeling;
+
+public sealed class FormulaShapTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // The R reference keeps full double precision. A mean preserves the bound on one fitted value.
+    // Each contribution averages differences of two means, so allow twice that error.
+    private const double MeanTolerance = 5e-13;
+    private const double ContributionTolerance = 2 * MeanTolerance;
+
+    private static ReadOnlyDataFrame Training() =>
+    [
+        ReadOnlySeries.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age"),
+        ReadOnlySeries.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"], name: "group"),
+        ReadOnlySeries.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "hits"),
+    ];
+
+    private static ReadOnlyDataFrame Rows(double[] ages, string[] groups) =>
+        [ReadOnlySeries.Create(groups, name: "group"), ReadOnlySeries.Create(ages, name: "age")];
+
+    private static BinomialFit Fit(Coding? coding = null)
+    {
+        var age = Formula.Continuous<double>("age", Center.Mean);
+        var group = Formula.Categorical("group", coding ?? Coding.Treatment("A"), ["A", "B", "C"]);
+        var spec = Formula.Binomial("hits", 10).On(Formula.Intercept + age * group).Bind(Training());
+        return GeneralizedLinearModel.FitBinomial(spec, tolerance: 1e-13).GetFitOrThrow();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AgeAndGroupMatchAllFourRMeansUnderEitherCoding(bool sum)
+    {
+        var cases = ReferenceFile.Load("linear_models.json").GetProperty("cases");
+        var binomial = ReferenceFile.Find(cases, "binomial");
+        var p = ReferenceFile.Doubles(binomial.GetProperty("fittedValues"));
+        var empty = p.Average();
+        var age = (p[2] + p[5] + p[8]) / 3;
+        var group = (p[3] + p[4] + p[5]) / 3;
+        var both = p[5];
+        Assert.Equal(46.6667, 100 * empty, 4);
+        Assert.Equal(63.2341, 100 * age, 4);
+        Assert.Equal(50, 100 * group, 4);
+        Assert.Equal(70, 100 * both, 4);
+
+        var fit = Fit(sum ? Coding.Sum() : Coding.Treatment("A"));
+        var query = Rows([12], ["B"]);
+        var result = FormulaShap.Exact(fit, Training(), query, FormulaShapOutput.Probability,
+            limits: new ShapLimits { MaxBatchRows = 2 }, cancellationToken: Token);
+        var atTwelve = FormulaShap.Exact(fit, Rows([12, 12, 12], ["A", "B", "C"]), query,
+            FormulaShapOutput.Probability, cancellationToken: Token);
+        var inB = FormulaShap.Exact(fit, Rows([8, 10, 12], ["B", "B", "B"]), query,
+            FormulaShapOutput.Probability, cancellationToken: Token);
+        Assert.Equal(empty, result.BaseValues[0], MeanTolerance);
+        Assert.Equal(age, atTwelve.BaseValues[0], MeanTolerance);
+        Assert.Equal(group, inB.BaseValues[0], MeanTolerance);
+        Assert.Equal(both, result.Predictions[0], MeanTolerance);
+        Assert.Equal(0, inB.Values[0, 1]);
+        Assert.Equal(both - group, inB.Values[0, 0], ContributionTolerance);
+
+        Assert.Equal(["age", "group"], result.InputNames.ToArray());
+        var contributions = result.GetValues(0);
+        Assert.Equal(((age - empty) + (both - group)) / 2, contributions[0], ContributionTolerance);
+        Assert.Equal(((group - empty) + (both - age)) / 2, contributions[1], ContributionTolerance);
+        Assert.Equal(18.28, 100 * contributions[0], 2);
+        Assert.Equal(5.05, 100 * contributions[1], 2);
+        Assert.Equal(FormulaShapOutput.Probability, result.Output);
+        Assert.Equal(ShapMethod.Exact, result.Method);
+        Assert.Equal(9, result.ReferenceCount);
+        Assert.Equal(28, result.EvaluationCount);
+        Assert.Equal(16, result.BatchCount);
+    }
+
+    [Fact]
+    public void TrialCountsApplyToEveryComparisonAndLogOddsUseTheirOwnMean()
+    {
+        var fit = Fit();
+        var reference = Training();
+        var queries = Rows([12, 12, 12], ["B", "B", "B"]);
+        int[] trials = [1, 25, 0];
+        var successes = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.ExpectedSuccesses, trials: trials, cancellationToken: Token);
+        var probability = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.Probability, cancellationToken: Token);
+        var logOdds = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.LinearPredictor, cancellationToken: Token);
+        var direct = fit.PredictMean(fit.Schema.Transform(queries));
+        var baseline = fit.PredictMean(fit.Schema.Transform(reference)).Average();
+        Assert.Equal(66, probability.EvaluationCount);
+        Assert.Equal(84, successes.EvaluationCount);
+        for (var i = 0; i < trials.Length; i++)
+        {
+            Assert.Equal(trials[i] * direct[i], successes.Predictions[i], MeanTolerance);
+            Assert.Equal(trials[i] * baseline, successes.BaseValues[i], MeanTolerance);
+            for (var input = 0; input < 2; input++)
+            {
+                Assert.Equal(trials[i] * probability.Values[i, input], successes.Values[i, input], ContributionTolerance);
+            }
+        }
+
+        Assert.Equal(fit.Specification.LinearPredictor(fit.Coefficients).Average(), logOdds.BaseValues[0], MeanTolerance);
+        Assert.Equal(Math.Log(direct[0] / (1 - direct[0])), logOdds.Predictions[0], MeanTolerance);
+        Assert.Equal(logOdds.Predictions[0], logOdds.BaseValues[0] + logOdds.Values[0, 0] + logOdds.Values[0, 1], MeanTolerance);
+    }
+
+    [Fact]
+    public void SavedFitCanExplainProbabilitiesWithoutTrainingRows()
+    {
+        var fit = Fit();
+        using var stream = new MemoryStream();
+        fit.Save(stream);
+        stream.Position = 0;
+        var loaded = GeneralizedLinearModel.Load<BinomialFit>(stream);
+        var reference = Training();
+        var query = Rows([12], ["B"]);
+        var result = FormulaShap.Exact(loaded, reference, query, FormulaShapOutput.Probability, cancellationToken: Token);
+        var expected = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Probability, cancellationToken: Token);
+        Assert.Equal(expected.BaseValues[0], result.BaseValues[0]);
+        Assert.Equal(expected.GetValues(0).ToArray(), result.GetValues(0).ToArray());
+        Assert.Throws<InvalidOperationException>(() => FormulaShap.Exact(loaded, reference, query,
+            FormulaShapOutput.LinearPredictor, cancellationToken: Token));
+    }
+
+    [Fact]
+    public void RejectsMismatchedInputsUnknownLevelsAndInvalidScales()
+    {
+        var fit = Fit();
+        var reference = Training();
+        var query = Rows([12], ["B"]);
+        var unknown = Rows([12], ["D"]);
+        var missing = Rows([double.NaN], ["A"]);
+        ReadOnlyDataFrame wrongType = [ReadOnlySeries.Create([12], name: "age"), query[0]];
+        ReadOnlyDataFrame wrongName = [ReadOnlySeries.Create([12d], name: "Age"), query[0]];
+        const FormulaShapOutput probability = FormulaShapOutput.Probability;
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, unknown,
+            probability, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, unknown, query,
+            probability, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, missing,
+            probability, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, wrongName,
+            probability, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, wrongType,
+            probability, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, ReadOnlyDataFrame.Empty, query,
+            probability, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
+            FormulaShapOutput.Mean, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
+            probability, trials: [5], cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
+            FormulaShapOutput.ExpectedSuccesses, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
+            FormulaShapOutput.ExpectedSuccesses, trials: [-1], cancellationToken: Token));
+    }
+
+    [Fact]
+    public void LimitsCoverEveryQueryIncludingRepeatedBaselines()
+    {
+        var fit = Fit();
+        var reference = Training();
+        var queries = Rows([12, 10], ["B", "A"]);
+        var limits = new ShapLimits { MaxEvaluations = 55 };
+        Assert.Throws<NotSupportedException>(() => FormulaShap.Exact(fit, reference, queries,
+            FormulaShapOutput.ExpectedSuccesses, trials: [5, 20], limits: limits, cancellationToken: Token));
+        Assert.Throws<NotSupportedException>(() => FormulaShap.Exact(fit, reference, queries,
+            FormulaShapOutput.Probability, limits: limits with { MaxBytes = 1 }, cancellationToken: Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FormulaShap.Exact(fit, reference, queries,
+            FormulaShapOutput.Probability, limits: limits with { MaxBatchRows = 0 }, cancellationToken: Token));
+        Assert.Throws<OperationCanceledException>(() => FormulaShap.Exact(fit, reference, queries,
+            FormulaShapOutput.Probability, cancellationToken: new CancellationToken(true)));
+    }
+}

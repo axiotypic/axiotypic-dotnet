@@ -1,0 +1,33 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Learning.Modeling.FSharp.Tests.FormulaShapTests
+
+open Axiotypic.Learning.Modeling
+open Axiotypic.Modeling
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Regression
+open Xunit
+
+[<Fact>]
+let AgeAndGroupHaveTheSameContributionsAsInCSharp () =
+    let reference = DataFrame()
+    reference.Add(Series.Create([| 8.; 10.; 12.; 8.; 10.; 12.; 8.; 10.; 12. |], name = "age"))
+    reference.Add(Series.Create([| "A"; "A"; "A"; "B"; "B"; "B"; "C"; "C"; "C" |], name = "group"))
+    reference.Add(Series.Create([| 2; 3; 4; 3; 5; 7; 4; 6; 8 |], name = "hits"))
+    let age = Formula.Continuous<float>("age", Center.Mean)
+    let group = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
+    let spec = Formula.Binomial("hits", 10).On(Formula.Intercept + age * group).Bind(reference)
+    let fit = GeneralizedLinearModel.FitBinomial(spec, tolerance = 1e-13).GetFitOrThrow()
+
+    let query = DataFrame()
+    query.Add(Series.Create([| "B" |], name = "group"))
+    query.Add(Series.Create([| 12. |], name = "age"))
+    let result = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Probability)
+    let values = result.GetValues(0)
+    Assert.Equal("age", result.InputNames[0])
+    Assert.Equal("group", result.InputNames[1])
+    Assert.Equal(0.4666666666666667, result.BaseValues[0], 5e-13)
+    Assert.Equal(0.18283714669617768, values[0], 1e-12)
+    Assert.Equal(0.050496186637155605, values[1], 1e-12)
+    Assert.Equal(0.7, result.Predictions[0], 5e-13)
