@@ -91,8 +91,8 @@ allowance above is at least six times the larger standard deviation in those run
 Compare each prior and posterior share with its exact value q. Allow 5 √(q (1 − q) / 5000), plus 2/8000 for events that
 are almost impossible. The 8,000 datasets simulated after a fit are not independent, because the draws of the sampler
 are not. The largest standard deviation of a share in the 200 runs was 0.00575, as for about 7,500 independent datasets.
-The rule assumes 5,000. The balanced gap is zero, so every inclusive upper share is exactly one, and the lower share is the
-chance of a tie.
+The rule assumes 5,000. The balanced gap is zero, so every inclusive upper share is exactly one, and the lower share is
+the chance of a tie.
 
 The exact shares show that both richer models often produce the observed spread, and that only separate rates
 routinely produce the original gap. The samples also keep a failed depth-one pilot out of both comparisons and the list
