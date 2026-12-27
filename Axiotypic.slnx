@@ -142,6 +142,7 @@
     <Project Path="plot/benchmarks/Axiotypic.Plot.Benchmarks/Axiotypic.Plot.Benchmarks.csproj" />
     <Project Path="plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
     <Project Path="plot/src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
+    <Project Path="plot/test/Axiotypic.Plot.Samples.Tests/Axiotypic.Plot.Samples.Tests.csproj" />
     <Project Path="plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj" />
     <Project Path="plot/test/Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj" />
   </Folder>

@@ -1,10 +1,21 @@
 # Plot gallery
 
+## Run a sample
+
+Choose [Fitted line](samples/FittedLine/), [Histogram](samples/Histogram/) or [Ordered counts](samples/OrderedCounts/).
+Each folder has a C# app, an F# script and instructions. Both programs write the same SVG in `artifacts/plots`.
+On macOS and Linux you can also run either file directly, for example `./plot/samples/Histogram/Histogram.fsx`.
+
+## Test the gallery
+
 Run the gallery with `dotnet test --solution plot/plot.slnf`. The [C# figures](test/Axiotypic.Plot.Tests/GalleryTests.cs)
 and [F# figures](test/Axiotypic.Plot.FSharp.Tests/Gallery.fs) share the types in
 [Axiotypic.Plot](src/Axiotypic.Plot/README.md). Each pair runs in one process. The tests compare both tables with the
 expected file, then compare the summaries, labels, diagnostics and SVG bytes. Each language also writes the figure it
 receives from the other using the bundled font.
+
+The [sample tests](test/Axiotypic.Plot.Samples.Tests/PlotSampleTests.cs) run each program in a separate process.
+They check the SVG page size, title and description and compare the file byte for byte with the gallery figure.
 
 | C# test | F# function | What to look for | Expected table |
 | --- | --- | --- | --- |
