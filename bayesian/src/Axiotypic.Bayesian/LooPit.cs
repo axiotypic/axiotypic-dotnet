@@ -28,20 +28,22 @@ public sealed partial class PointwiseLogLikelihood
     /// See Dunn and Smyth (1996), https://doi.org/10.1080/10618600.1996.10474708.
     /// Supply simulated responses, not conditional means. Exact refit scores do not change the predictions or weights.
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The likelihood is grouped, lacks observations or has fewer than two draws.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The likelihood lacks a single scalar observation per unit or has fewer than two draws.
+    /// </exception>
     /// <exception cref="ArgumentException">The shape is wrong, a prediction is nonfinite or the uniforms are invalid.</exception>
     public IReadOnlyList<LooPitValue> LooPit(ReadOnlyTensorSpan<double> predictions, ReadOnlySpan<double> uniforms = default,
         CancellationToken cancellationToken = default)
     {
         var size = ScoringSize(cancellationToken);
-        if (IsGrouped)
-        {
-            throw new InvalidOperationException("LOO-PIT requires one scalar observation per unit.");
-        }
-
         if (_target.Data is not { } observations)
         {
             throw new InvalidOperationException("TrainingDataRequired. A saved likelihood omits the observed responses.");
+        }
+
+        if (IsGrouped || observations.Length != Units.Count)
+        {
+            throw new InvalidOperationException("LOO-PIT requires one scalar observation per unit.");
         }
 
         if (!predictions.Lengths.SequenceEqual([Source.Chains, Source.Draws, Units.Count]))

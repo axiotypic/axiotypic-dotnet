@@ -70,6 +70,8 @@ public sealed class DirichletMultinomialTests
         Assert.Equal(new PointwiseScore(1, 0, 0, double.NegativeInfinity, false), loo.Pointwise[1]);
         Assert.Equal(loo.Pointwise[0].Elpd + loo.Pointwise[2].Elpd, loo.Elpd, 1e-13);
         Assert.Equal(2, likelihood.ByGroup([0, 0, 1]).Waic(token).Pointwise.Count);
+        // Each row is a vector of category counts. A scalar percentile has no ordering for it.
+        Assert.Throws<InvalidOperationException>(() => likelihood.LooPit(likelihood.AsTensorSpan(), [0.2, 0.5, 0.8], token));
     }
 
     [Fact]
