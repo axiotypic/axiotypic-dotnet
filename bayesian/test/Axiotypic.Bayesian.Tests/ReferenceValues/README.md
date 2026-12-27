@@ -142,8 +142,9 @@ rounding error of about 1e-10.
 
 ## Pareto smoothing
 
-The inputs come from a formula in the script. ArviZ has its own dependency group, and uv installs that group only for a
-command that names it.
+The inputs come from a formula in the script. Only the `arviz` group needs the
+[Pillow build prerequisites](../../../arviz-export/README.md#run-it). The following command installs that group
+and checks the saved results:
 
 ```shell
 uv run --locked --group arviz pareto_smoothing.py --check
