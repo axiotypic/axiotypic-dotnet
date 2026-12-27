@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics;
+
 namespace Axiotypic.Bayesian.Sampling;
 
 internal enum MassAdaptationMode
@@ -9,9 +11,14 @@ internal enum MassAdaptationMode
     WindowedFisher,
     DiscountedFisher,
     SmoothFisher,
+    LowRankFisher,
     StrongDiscountFisher,
     EarlySmoothFisher,
 }
+
+// Only the benchmark replay requests setup timings and allocation counts.
+internal readonly record struct MetricSetup(int Draws, int BasisSize, int Rank, RankStatus Status,
+    int BufferBytes, int MetricBytes, long AllocatedBytes, double Microseconds, double[] Diagonal, double[] Eigenvalues);
 
 // The two sums are shared by every coordinate. Schedule.md uses exp(-2/t) and Schedules.md
 // uses exp(-3/t) with compensated means. Preserve the arithmetic of both seeded comparisons.
@@ -38,6 +45,8 @@ internal sealed class MassAdaptation
     private readonly double[] _mean;
     private readonly double[] _sumSquares;
     private readonly FisherMoments[]? _fisher;
+    private readonly FisherWindow? _window;
+    private readonly Action<MetricSetup>? _report;
     private readonly bool _discount;
     private readonly bool _strong;
     private readonly bool _smooth;
@@ -45,12 +54,15 @@ internal sealed class MassAdaptation
     private int _end;
     private int _count;
 
-    internal MassAdaptation(int coordinateCount, int iterations, MassAdaptationMode mode = MassAdaptationMode.Position)
+    internal MassAdaptation(int coordinateCount, int iterations, MassAdaptationMode mode = MassAdaptationMode.Position,
+        Action<MetricSetup>? report = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 20);
         _initial = iterations < 150 ? 3 * iterations / 20 : 75;
         _last = iterations - (iterations < 150 ? iterations / 10 : 50);
         _end = iterations < 150 ? _last : WindowEnd(_initial, 25);
+        _report = report;
+        _window = mode == MassAdaptationMode.LowRankFisher ? new FisherWindow(coordinateCount) : null;
         _strong = mode is MassAdaptationMode.StrongDiscountFisher or MassAdaptationMode.EarlySmoothFisher;
         _discount = _strong || mode is MassAdaptationMode.DiscountedFisher or MassAdaptationMode.SmoothFisher;
         _smooth = mode is MassAdaptationMode.SmoothFisher or MassAdaptationMode.EarlySmoothFisher;
@@ -60,6 +72,7 @@ internal sealed class MassAdaptation
         _fisher = useFisher ? new FisherMoments[coordinateCount] : null;
     }
 
+    internal LowRankMetric? Correction { get; private set; }
     internal bool RestartStep { get; private set; }
     internal int Updates { get; private set; }
 
@@ -81,6 +94,7 @@ internal sealed class MassAdaptation
         _count++;
         if (_fisher is not null)
         {
+            _window?.Add(position, gradient);
             _weights = _discount ? _weights.Discount(iteration - _initial, _strong) : new(1, _count, _count);
             for (var j = 0; j < _fisher.Length; j++)
             {
@@ -106,6 +120,8 @@ internal sealed class MassAdaptation
             return null;
         }
 
+        var before = _report is null ? 0 : GC.GetAllocatedBytesForCurrentThread();
+        var clock = _report is null ? 0 : Stopwatch.GetTimestamp();
         var inverseMass = new double[_fisher?.Length ?? _mean.Length];
         var count = _discount ? _weights.EffectiveCount : _count;
         var weight = count / (count + 5.0);
@@ -120,6 +136,13 @@ internal sealed class MassAdaptation
                 throw new InvalidOperationException($"Invalid adapted inverse mass at coordinate {j}.");
             }
         }
+
+        var fit = _window?.Finish(inverseMass) ?? default;
+        Correction = fit.Metric;
+        _report?.Invoke(new(_count, fit.BasisSize, Correction?.Rank ?? 0, fit.Status, _window?.BufferBytes ?? 0,
+            Correction?.StorageBytes ?? 0, GC.GetAllocatedBytesForCurrentThread() - before,
+            Stopwatch.GetElapsedTime(clock).TotalMicroseconds, inverseMass,
+            Correction is null ? [] : Correction.Eigenvalues.ToArray()));
 
         Updates++;
         if (!RestartStep)

@@ -136,6 +136,18 @@ public class GalleryTests
     }
 
     [Fact]
+    public void StyledLines()
+    {
+        var day = Column.Copy([1, 2, 3]);
+        var simulated = Mark.Line(day, Column.Copy([2, 4, 3])).WithTitle("Simulated")
+            .WithColor(new(0, 114, 178, 255)).WithOpacity(0.5).WithLineWidth(1);
+        var observed = Mark.Line(day, Column.Copy([1, 3, 5])).WithTitle("Observed")
+            .WithColor(new(180, 60, 0, 255)).WithLineWidth(3);
+
+        Compare("styled", Figure.Single(Panel.Create(simulated, observed)), Gallery.styled());
+    }
+
+    [Fact]
     public void SharedLegend()
     {
         string[] regions = ["West", "East"];

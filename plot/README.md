@@ -18,6 +18,7 @@ receives from the other using the bundled font.
 | `NoCompleteRows` | `empty` | A null and an absent value option give no limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/empty.txt) |
 | `MeasuredLimits` | `measured` | Set titles and limits with F# units in either order | [Text](test/Axiotypic.Plot.Tests/ExpectedText/measured.txt) |
 | `FrameAndTensor` | `frame` | A named frame column and a strided tensor | [Text](test/Axiotypic.Plot.Tests/ExpectedText/frame.txt) |
+| `StyledLines` | `styled` | A thin, translucent simulation and a heavier observed line | [Text](test/Axiotypic.Plot.Tests/ExpectedText/styled.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
 
 The gallery also checks where each language refuses an input. Unequal column lengths fail at construction.

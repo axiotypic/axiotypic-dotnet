@@ -344,10 +344,60 @@ Use `Mark.Bars` for one numeric height per category. Heights need a linear axis 
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
-Layers with the same nonblank title are one series. They share a color, a style and one legend entry. The style sets
-the dashes of lines, the shape of points and the pattern on bars and rectangles, so series differ without their color.
-There are six styles. If two titled series with the same kinds of marks need the same one, the layout succeeds and
-reports `IndistinctSeries` once. Untitled layers count toward the six but are not checked.
+## Style a layer
+
+Use thin, translucent strokes for simulated curves and draw the observations last. Each call returns a new layer with
+the same data. Repeating a call replaces its previous setting.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+
+var day = Column.Copy([1, 2, 3]);
+var simulated = Mark.Line(day, Column.Copy([2, 4, 3])).WithTitle("Simulated")
+    .WithColor(Colors.SteelBlue).WithOpacity(0.5).WithLineWidth(1);
+var observed = Mark.Line(day, Column.Copy([1, 3, 5])).WithTitle("Observed")
+    .WithColor(Colors.Maroon).WithLineWidth(3);
+var figure = Figure.Single(Panel.Create(simulated, observed));
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Plot.FSharp
+
+let day = Column.ofArray [| 1; 2; 3 |]
+
+let simulated =
+    Mark.lineColumns day (Column.ofArray [| 2; 4; 3 |])
+    |> Mark.withTitle "Simulated"
+    |> Mark.withColor Colors.SteelBlue
+    |> Mark.withOpacity 0.5
+    |> Mark.withLineWidth 1.
+
+let observed =
+    Mark.lineColumns day (Column.ofArray [| 1; 3; 5 |])
+    |> Mark.withTitle "Observed"
+    |> Mark.withColor Colors.Maroon
+    |> Mark.withLineWidth 3.
+
+let figure = Panel.create [ simulated; observed ] |> Figure.single
+```
+
+| Setting | Applies to | Values and default |
+| --- | --- | --- |
+| `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
+| `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
+| `WithLineWidth` | Lines, fitted lines and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+
+Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
+fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
+raster output use the same recorded picture.
+
+Layers with the same nonblank title are one series. Layers in a series with the same settings share a legend entry.
+Different settings get separate samples under the same title. Line dashes, point shapes and fill patterns still
+distinguish series without color. There are six such styles. If two titled series with the same kinds of marks need
+the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers count toward the six but are
+not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `PlotSvg.Write` supplies the SVG title and description. Give the
 figure a description with `WithDescription` or let it use `PreparedFigure.Summary`.

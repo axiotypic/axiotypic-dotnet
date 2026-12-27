@@ -11,4 +11,7 @@ public enum ShapMethod
 
     /// <summary>Exact values from fitted slopes and reference means on the fitted feature scale.</summary>
     Linear,
+
+    /// <summary>Sampled orders, each paired with its reverse.</summary>
+    Permutation,
 }

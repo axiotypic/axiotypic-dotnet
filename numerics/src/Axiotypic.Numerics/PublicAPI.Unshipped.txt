@@ -116,6 +116,7 @@
 *REMOVED*static Axiotypic.Numerics.SpanPrimitives.Variance<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
 *REMOVED*static Axiotypic.Numerics.SpanPrimitives.Variance<T>(System.ReadOnlySpan<T> span, T? mean = null) -> T
 *REMOVED*static Axiotypic.Numerics.SpanPrimitives.VarianceAsDouble<T>(System.ReadOnlySpan<T> span, double? mean = null) -> double
+Axiotypic.Numerics.RandomStreamOperation.LearningShapPermutation = 259 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.SeriesDataType.NaDecimal = 39 -> Axiotypic.Numerics.SeriesDataType
 Axiotypic.Numerics.SeriesValue.ToNaDecimal() -> Axiotypic.NaValue<decimal>
 Axiotypic.Numerics.Statistics.BandwidthRule

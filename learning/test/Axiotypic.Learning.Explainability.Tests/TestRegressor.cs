@@ -23,7 +23,11 @@ internal sealed class TestRegressor(int width, Func<double[], double> score) : I
     {
         Assert.Equal(destination.Length, (int)features.Lengths[0]);
         Assert.Equal(width, (int)features.Lengths[1]);
-        Batches.Add(destination.Length);
+        lock (Batches)
+        {
+            Batches.Add(destination.Length);
+        }
+
         var values = new double[width];
         for (var row = 0; row < destination.Length; row++)
         {

@@ -11,6 +11,8 @@ internal sealed class ShapPredictor
     private delegate void Predict(in ReadOnlyTensorSpan<double> features, Span<double> destination);
 
     private readonly Predict _predict;
+    private long _evaluations;
+    private long _batches;
 
     internal ShapPredictor(IRegressionModel model)
     {
@@ -38,12 +40,12 @@ internal sealed class ShapPredictor
     internal bool AcceptsMissing { get; }
     internal ShapOutput Output { get; }
     internal double? PositiveLabel { get; }
-    internal long EvaluationCount { get; private set; }
-    internal long BatchCount { get; private set; }
+    internal long EvaluationCount => _evaluations;
+    internal long BatchCount => _batches;
 
     // A batch contains reference rows, queries, or reference rows mixed with one fixed query.
     internal void Score(in ReadOnlyTensorSpan<double> features, Span<double> destination,
-        int? reference, int? query, int? subset, CancellationToken token)
+        int? reference, int? query, int? subset, CancellationToken token, PermutationStep? step = null)
     {
         try
         {
@@ -52,18 +54,18 @@ internal sealed class ShapPredictor
         catch (OverflowException error)
         {
             // RegressionModel checks its own output buffer. Keep the cause and avoid a second model call.
-            CheckScores(destination, reference, query, subset, error);
+            CheckScores(destination, reference, query, subset, step, error);
             throw;
         }
 
         token.ThrowIfCancellationRequested();
-        CheckScores(destination, reference, query, subset, null);
-        BatchCount++;
-        EvaluationCount += destination.Length;
+        CheckScores(destination, reference, query, subset, step, null);
+        Interlocked.Increment(ref _batches);
+        Interlocked.Add(ref _evaluations, destination.Length);
     }
 
     private static void CheckScores(ReadOnlySpan<double> scores, int? reference, int? query,
-        int? subset, OverflowException? cause)
+        int? subset, PermutationStep? step, OverflowException? cause)
     {
         for (var row = 0; row < scores.Length; row++)
         {
@@ -74,6 +76,8 @@ internal sealed class ShapPredictor
 
             var source = query is null ? $"reference row {reference + row}"
                 : reference is null ? $"query row {query + row}"
+                : step is { } s ? $"query row {query}, reference row {reference + row}, pair {s.Pair}, " +
+                    $"{(s.Reverse ? "reverse" : "forward")} step {s.Step}"
                 : $"query row {query}, reference row {reference + row}, subset {subset}";
             var message = $"Nonfinite prediction for {source}.";
             if (cause is not null)
