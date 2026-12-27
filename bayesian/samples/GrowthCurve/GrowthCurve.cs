@@ -1,3 +1,5 @@
+#!/usr/bin/env -S dotnet --
+#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 

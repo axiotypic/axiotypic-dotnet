@@ -58,11 +58,12 @@ See the [F# version][fsharp-globe] and the [checks against exact results][globe-
 
 The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary. It compares
 [four rates](#which-group-does-the-rate-describe), then saves the draws and loads them again. Read it in
-[C#][quickstart-csharp] or [F#][quickstart-fsharp], and run it from the root of the repository:
+[C#][quickstart-csharp] or [F#][quickstart-fsharp]. Run either version from the root of the repository. Both commands
+use the .NET SDK to build the local libraries as needed.
 
 ```shell
-dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c Release
-dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp -c Release
+dotnet run --file bayesian/samples/QuickStart/QuickStart.cs -c Release --
+dotnet fsi bayesian/samples/QuickStart/QuickStart.fsx
 ```
 
 Start with `RankNormalizedRHat`. Look for a finite value close to 1. The classic split statistic, `RHat`, can miss
@@ -78,7 +79,7 @@ To see how the choice of prior affects predictions before the model sees the dat
 [compare two priors for the spread](#check-the-prior-for-a-new-group).
 
 Two more programs follow children's scores on a test. Both use synthetic data and repeat their predictions from
-saved draws. Run either as above, replacing `QuickStart` with the name of the sample.
+saved draws. Replace `QuickStart` in both the folder and file names to run either sample.
 
 - **GrowthCurve** ([C#][growth-curve-csharp], [F#][growth-curve-fsharp]) fits a straight line plus a smooth
   departure. Compare the log odds, the expected score and one child's score at each age. The file keeps the curve
@@ -2907,21 +2908,21 @@ exact and published posteriors. The [validation page][validation] says what thes
 [fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md
 [fsharp-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GlobeTests.cs
-[quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs
+[quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.cs
 [unequal-spread]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs
-[group-prediction]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/GroupPrediction.cs
+[group-prediction]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/GroupPrediction.cs
 [prior-sensitivity]: https://github.com/axiotypic/axiotypic-dotnet/issues/435
 [held-out-group]: https://github.com/axiotypic/axiotypic-dotnet/issues/437
 [brms-groups]: https://github.com/paul-buerkner/brms/blob/79e84a3b592f01d541d4f735d11228fadf7f002a/man/prepare_predictions.Rd#L44-L63
 [stan-mixed]: https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/stan-users-guide/posterior-predictive-checks.qmd#L425-L469
-[quickstart-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs
-[growth-curve-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve/Program.cs
-[growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
-[updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating/Program.cs
-[updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
-[mediation-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Program.cs
-[mediation-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation.FSharp/Program.fs
-[mediation-scenario]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Scenario.cs
+[quickstart-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx
+[growth-curve-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.cs
+[growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
+[updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.cs
+[updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
+[mediation-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.cs
+[mediation-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
+[mediation-scenario]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Scenario.cs
 [mediation-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/MediationTests.cs
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
 [curve-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs

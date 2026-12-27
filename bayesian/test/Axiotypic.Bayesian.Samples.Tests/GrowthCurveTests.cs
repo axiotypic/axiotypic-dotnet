@@ -8,8 +8,8 @@ namespace Axiotypic.Bayesian.Samples;
 public sealed class GrowthCurveTests
 {
     [Theory]
-    [InlineData("Axiotypic.Bayesian.Samples.GrowthCurve")]
-    [InlineData("Axiotypic.Bayesian.Samples.GrowthCurve.FSharp")]
+    [InlineData("GrowthCurve.cs")]
+    [InlineData("GrowthCurve.fsx")]
     public async Task PredictionsAgreeWithNetMCAndTheScoreDistribution(string sample)
     {
         // The 28-wave model can take more than two minutes on the CI runner without SIMD.

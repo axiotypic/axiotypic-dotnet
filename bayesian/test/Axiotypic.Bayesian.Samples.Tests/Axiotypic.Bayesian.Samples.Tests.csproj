@@ -5,27 +5,31 @@
     <NoWarn>$(NoWarn);CA2007</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The tests start these as programs, so build them but do not reference them. TestProgram can hang on request. -->
-    <StagedProgram Include="../../samples/*/*.*proj" />
-    <StagedProgram Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
-    <ProjectReference Include="@(StagedProgram)" ReferenceOutputAssembly="false" />
+    <!-- Each sample has a .cs app and an .fsx script with the same name. Only the scripts need References.fsx. -->
+    <Sample Include="../../samples/*/*.fsx" />
+    <Content Include="@(Sample)" Link="programs/%(Filename)/%(Filename).fsx" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/Build.fs;../../samples/References.fsx"
+             Link="programs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <FSharpLibrary Include="../../src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
+    <ProjectReference Include="@(FSharpLibrary)" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <Compile Include="../../../commandline/test/Axiotypic.Processes.Tests/TestProgram.cs" Link="TestProgram.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- Puts each program, with everything it needs to run, in programs/<name> below the tests. The tests then find it
-       wherever the build writes its output. The programs come from a Release build even in Debug. The runtime does not
-       optimize a Debug build, and GrowthCurve then takes about five times as long. The last two properties of
-       FromRelease stop a solution build from sending the libraries that the programs use back to Debug. -->
+  <!-- Use Release even for Debug tests. GrowthCurve takes about five times as long with Debug libraries.
+       The last two properties keep a solution build from switching the library dependencies back to Debug. -->
   <Target Name="StagePrograms" AfterTargets="Build">
     <PropertyGroup>
       <FromRelease>Configuration=Release;CurrentSolutionConfigurationContents=;ShouldUnsetParentConfigurationAndPlatform=false</FromRelease>
     </PropertyGroup>
     <!-- The Debug build has already run the analyzers. -->
-    <MSBuild Condition=" '$(Configuration)' != 'Release' " Projects="@(StagedProgram)" BuildInParallel="true"
+    <MSBuild Condition=" '$(Configuration)' != 'Release' " Projects="@(FSharpLibrary)"
              Properties="$(FromRelease);RunAnalyzers=false" />
-    <MSBuild Projects="@(StagedProgram)" Targets="Publish" BuildInParallel="true"
-             Properties="$(FromRelease);NoBuild=true;PublishDir=$(TargetDir)programs/%(StagedProgram.Filename)/" />
+    <MSBuild Projects="@(FSharpLibrary)" Targets="Publish"
+             Properties="$(FromRelease);NoBuild=true;PublishDir=$(TargetDir)programs/bin/" />
+    <!-- The CLI reads file-based apps. Publish for the same runtime as dotnet run. -->
+    <Exec Command='dotnet publish "%(Sample.RelativeDir)%(Sample.Filename).cs" -c Release -p:PublishAot=false -p:RunAnalyzers=$(RunAnalyzers) -o "$(TargetDir)programs/%(Sample.Filename)"' />
   </Target>
 </Project>
