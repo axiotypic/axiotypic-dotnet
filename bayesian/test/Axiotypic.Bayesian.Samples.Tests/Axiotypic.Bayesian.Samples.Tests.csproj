@@ -15,9 +15,17 @@
   </ItemGroup>
 
   <!-- Puts each program, with everything it needs to run, in programs/<name> below the tests. The tests then find it
-       wherever the build writes its output. -->
+       wherever the build writes its output. The programs come from a Release build even in Debug. The runtime does not
+       optimize a Debug build, and GrowthCurve then takes about five times as long. The last two properties of
+       FromRelease stop a solution build from sending the libraries that the programs use back to Debug. -->
   <Target Name="StagePrograms" AfterTargets="Build">
+    <PropertyGroup>
+      <FromRelease>Configuration=Release;CurrentSolutionConfigurationContents=;ShouldUnsetParentConfigurationAndPlatform=false</FromRelease>
+    </PropertyGroup>
+    <!-- The Debug build has already run the analyzers. -->
+    <MSBuild Condition=" '$(Configuration)' != 'Release' " Projects="@(StagedProgram)" BuildInParallel="true"
+             Properties="$(FromRelease);RunAnalyzers=false" />
     <MSBuild Projects="@(StagedProgram)" Targets="Publish" BuildInParallel="true"
-             Properties="NoBuild=true;PublishDir=$(TargetDir)programs/%(StagedProgram.Filename)/" />
+             Properties="$(FromRelease);NoBuild=true;PublishDir=$(TargetDir)programs/%(StagedProgram.Filename)/" />
   </Target>
 </Project>
