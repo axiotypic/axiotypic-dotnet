@@ -1,8 +1,9 @@
 # Implementing statistical models in Axiotypic
 
 The [API proposal](statistical-modelling.md) defines the types, examples and statistical conventions. This plan lists
-what exists, what remains and the checks that each part must pass. [NetMC](https://github.com/frankbuckley/netmc)
-remains the executable reference for Bayesian work until [all migration checks pass](#when-to-switch-development).
+what exists, what remains and the checks that each part must pass. Bayesian work was first done in
+[NetMC](https://github.com/frankbuckley/netmc). It is now done here, because
+[all migration checks pass](#when-to-switch-development).
 
 ## Verify the starting point
 
@@ -90,9 +91,9 @@ against independently set Monte Carlo error bounds.
 
 ## NetMC migration
 
-Treat [NetMC](https://github.com/frankbuckley/netmc) as the reference implementation while Axiotypic gains
-equivalent behavior. Keep correctness fixes and reproducible examples there during the transition. Develop
-new shared APIs in Axiotypic. Avoid maintaining two evolving implementations of the same feature.
+Axiotypic is the main implementation. [NetMC](https://github.com/frankbuckley/netmc) stays available to repeat its
+own runs and to check a result. The [guide](../bayesian/Move-from-NetMC.md) gives the replacement for each of its calls,
+and says what has none. Develop new features here, and not in both.
 
 ### Establish provenance before importing code
 
@@ -144,7 +145,8 @@ accompany the original-scale diagnostics.
    models, custom densities and the Hilbert space Gaussian process approximation. Convert QuickStart and GrowthCurve.
    Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group), a curve reconstructed from
    saved draws and the same examples after reloading a result. Keep each curve's interval and coefficient order with its
-   draws, so that an update or a saved file can rebuild it. Publish the old-to-new API guide with the candidate package.
+   draws, so that an update or a saved file can rebuild it. A saved file cannot do that yet without
+   [help from the program](../bayesian/Move-from-NetMC.md#save-a-curve) that reads it.
 3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
    expressions in Bayesian. As in NetMC, a binomial likelihood accepts [any probability
    expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability). A Poisson likelihood
@@ -194,14 +196,16 @@ accompany the original-scale diagnostics.
 
 ### When to switch development
 
-Make Bayesian the primary implementation once a fresh consumer can restore the packages, build all three sample
+Bayesian becomes the main implementation once a fresh consumer can restore the packages, build all three sample
 conversions, read the baseline files and pass all migration checks. In particular, a Beta(2, 2) prior updated
 by 3/10 then 7/10 must recover Beta(5, 9) then Beta(12, 12). Compare the sequential result to a full refit.
 For 20 future trials verify variance 4 for the expected count and 8.8 for a simulated count. The additional
 4.8 is the mean conditional variance, `20 × (0.25 − 0.01)`.
 
-If a check fails, keep the affected workflow on NetMC and retain the last working release. Record any API
-break and its replacement. Make repository archival a separate decision.
+Version 0.23.0 met [every condition](../bayesian/Move-from-NetMC.md#what-was-checked). The
+[package checks](../bayesian/eng/README.md#the-move-from-netmc) repeat all but the samples for each new version. If one
+fails, fix the cause before the release. Record any API break and its replacement in the guide. Whether to archive the
+NetMC repository is a separate decision.
 [Exact Gaussian processes](../bayesian/src/Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes)
 support latent curves, marginal likelihoods and conditional predictions. The Hilbert space
 approximation, additional distributions and alternative inference methods can follow independently.

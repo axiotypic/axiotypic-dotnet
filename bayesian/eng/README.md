@@ -14,9 +14,10 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | --- | --- | --- |
 | Gaussian.Tests | Axiotypic.Bayesian | The Bayesian half of the [shared Gaussian test][gaussian] in C# |
 | Gaussian.FSharp.Tests | Axiotypic.Bayesian.FSharp | The same test with a model from `bayes` |
+| Migration.Tests | Axiotypic.Bayesian | The conditions for [the move from NetMC](#the-move-from-netmc) in C# |
 | Schools.FSharp.Tests | Axiotypic.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, a fit that is saved and loaded, and a [saved file](#the-saved-file) from an earlier build |
 
-The graph of Gaussian.Tests shows that a C# program restores neither the companion nor FSharp.Core. The F# consumers
+The graphs of the C# consumers show that a C# program restores neither the companion nor FSharp.Core. The F# consumers
 reference only the companion, so they show that the core and FSharp.Core come through it.
 
 ## The shared Gaussian test
@@ -55,6 +56,42 @@ at x = 2 of that draw must average 1, the observation variance, to within 0.063.
 because observations from other draws have the same mean and variance.
 
 If a check fails, look for the cause. Another seed would hide it.
+
+## The move from NetMC
+
+[Migration.Tests](../test/PackageConsumers/Migration.Tests/Program.cs) checks what the [plan][move] asks for before
+NetMC can stop being the main implementation. The [guide](../Move-from-NetMC.md) gives the results.
+
+- **Two updates.** A Beta(2, 2) prior is sampled, then updated with 3 successes in 10 trials and with 7 in 10. The exact
+  answers are Beta(5, 9), then Beta(12, 12). A model with both batches is fitted on its own, and must agree.
+- **Weights.** For every draw, the log weight must follow the log likelihood of the counts to 1e-10.
+- **A restart.** The second update after saving and loading the first gives the same draws and weights, bit for bit.
+- **Prediction.** For 20 future trials, the variance of the expected count is 400 × 0.01 = 4. A simulated count adds
+  20 (0.25 − 0.01) = 4.8 on average, which makes 8.8. The added part is also checked draw by draw.
+- **Files.** The five baseline files of NetMC have the right draws, weights and counts of updates and moves. R-hat warns
+  about the file with too few moves. The next update is the same after conversion, bit for bit.
+- **Curves.** The two functions in the guide give the values of a saved curve to 1e-12.
+
+The bounds follow the [rules above](#the-shared-gaussian-test) and were fixed before the first run. The standard error
+is the exact standard deviation divided by √8000, from 80,000 weighted draws. For the square of a beta value or a count,
+the program calculates that deviation from exact moments. The refit is independent of the updates, so the bound for their
+difference is √2 times as wide.
+
+| Quantity | Expected | Bound |
+| --- | --- | --- |
+| Mean and variance after 3 of 10 | 5/14 and 3/196 | 0.0055 and 0.00091 |
+| Mean and variance after 7 of 10, and in the refit | 1/2 and 1/100 | 0.0045 and 0.00060 |
+| Difference of the two means | 0 | 0.0063 |
+| Mean of the simulated count | 10 | 0.13 |
+| Variance of the expected count | 4 | 0.24 |
+| Variance of the simulated count | 8.8 | 0.52 |
+| Variance of a count around the mean of its draw | 4.8 | 0.30 |
+
+There are eleven comparisons with sampled values, so a correct sampler fails with a nominal chance below 0.001.
+
+The files stay in [ReferenceValues/netmc](../test/Axiotypic.Bayesian.Tests/ReferenceValues/netmc/README.md), beside the
+unit tests that read them, and not in `test/Fixtures`. They never change, so a run with the fixtures of a release would
+repeat the same check.
 
 ## The school model
 
@@ -97,8 +134,9 @@ them again with the files of that release.
 
 ## What the checks leave out
 
-- Files from another program, and saved draws of the kinds `prior`, `updated`, `resampled` and `imported`. The
-  [saved file](#the-saved-file) holds a `posterior`.
+- Files that an earlier release wrote with draws of the kinds `prior`, `updated`, `resampled` and `imported`. The
+  [saved file](#the-saved-file) holds a `posterior`. Migration.Tests saves and loads `updated` and `imported` draws in
+  one run.
 - Trimmed, Native AOT and browser programs. The contract has no `trimmedConsumers` or `browserConsumers`. One build does
   confirm that the [rule in Numerics](../../eng/packages/README.md#programs-for-the-browser) that rejects Mono also
   reaches a program that gets Numerics through Axiotypic.Bayesian.
@@ -107,4 +145,5 @@ To change the contract, follow [maintain a contract](../../eng/packages/README.m
 
 [gaussian]: ../../docs/statistical-modelling-plan.md#shared-gaussian-acceptance-test
 [guide]: ../../docs/bayesian-fsharp-api.md
+[move]: ../../docs/statistical-modelling-plan.md#when-to-switch-development
 [published]: ../../docs/numerical-validation.md#what-the-posterior-check-does
