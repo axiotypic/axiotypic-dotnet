@@ -6,35 +6,6 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics.Regression;
 
-/// <summary>Criterion for estimating the covariance of Gaussian group effects.</summary>
-public enum MixedModelMethod
-{
-    /// <summary>Restricted maximum likelihood for Gaussian data, Laplace for counts.</summary>
-    Automatic,
-    /// <summary>Gaussian maximum likelihood with profiled residual variance.</summary>
-    MaximumLikelihood,
-    /// <summary>Gaussian restricted maximum likelihood (REML).</summary>
-    RestrictedMaximumLikelihood,
-    /// <summary>First-order Laplace approximation to the marginal count likelihood.</summary>
-    Laplace,
-    /// <summary>
-    /// Adaptive Gauss–Hermite quadrature of the marginal count likelihood, for one varying block with one column. It is more
-    /// accurate than Laplace if groups have few observations.
-    /// </summary>
-    AdaptiveQuadrature,
-}
-
-/// <summary>Storage and elimination strategy for the penalized mixed-model systems.</summary>
-public enum MixedModelFactorization
-{
-    /// <summary>Use sparse elimination when group coordinates outnumber population coefficients, otherwise the dense system.</summary>
-    Automatic,
-    /// <summary>Use the full symmetric positive definite system.</summary>
-    Dense,
-    /// <summary>Use minimum-degree elimination and a sparse Cholesky factor.</summary>
-    Sparse,
-}
-
 /// <summary>Fits regression specifications with one or more independent Gaussian varying blocks.</summary>
 public static class GeneralizedLinearMixedModel
 {

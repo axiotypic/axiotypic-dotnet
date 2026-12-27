@@ -115,24 +115,6 @@ public static partial class Mark
     }
 }
 
-public static partial class Plots
-{
-    /// <summary>Copies a series and counts its categories. Missing rows fail preparation.</summary>
-    public static Panel Counts<T>(IReadOnlySeries<T> values)
-        where T : IEquatable<T>
-    {
-        return Panel.Create(Mark.Counts(values));
-    }
-
-    /// <summary>Copies categories and heights and draws a bar from zero for each complete row.</summary>
-    public static Panel Bars<T, THeight>(T[] categories, THeight[] heights)
-        where T : notnull
-        where THeight : notnull
-    {
-        return Panel.Create(Mark.Bars(categories, heights));
-    }
-}
-
 internal sealed record CountData<T>(Column<T> Values, MissingValues Missing) : MarkData
     where T : notnull
 {

@@ -6,14 +6,6 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
-/// <summary>Scores predictions against their corresponding targets.</summary>
-public delegate double RegressionMetric(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions);
-
-/// <summary>Scores predictions against their targets, with rows that count for more or less than others.</summary>
-/// <remarks>The weights are finite and not negative, and at least one is above 0.</remarks>
-public delegate double WeightedRegressionMetric(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions,
-    ReadOnlySpan<double> weights);
-
 /// <summary>Scores for predictions of a number, and for predictions of a yes-or-no outcome.</summary>
 /// <remarks>
 /// <para>Every sample needs at least one row, one prediction for each row, and finite values.</para>

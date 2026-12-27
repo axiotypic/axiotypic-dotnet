@@ -5,75 +5,9 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;
-
-/// <summary>A two-sided test of one linear function of the coefficients, with the method that gave its error.</summary>
-public sealed record RobustTest
-{
-    internal RobustTest(string label, double estimate, double standardError, double target, int? degreesOfFreedom, string method)
-    {
-        Label = label;
-        Estimate = estimate;
-        StandardError = standardError;
-        Statistic = MarginalEstimate.GetStatistic(estimate, target, standardError);
-        DegreesOfFreedom = degreesOfFreedom;
-        PValue = 2 * MarginalEstimate.Reference(degreesOfFreedom).UpperProbability(Math.Abs(Statistic));
-        Method = method;
-    }
-
-    /// <summary>Gets the name of the coefficient or the label of the contrast.</summary>
-    public string Label { get; }
-    /// <summary>Gets the estimate, which does not depend on the method.</summary>
-    public double Estimate { get; }
-    /// <summary>Gets the standard error of the estimate.</summary>
-    public double StandardError { get; }
-    /// <summary>Gets the estimate less the value tested, in standard errors.</summary>
-    public double Statistic { get; }
-    /// <summary>Gets the degrees of freedom of the t distribution, or null for a normal distribution.</summary>
-    public int? DegreesOfFreedom { get; }
-    /// <summary>Gets the chance of a statistic at least this far from zero, if the value tested is the true one.</summary>
-    public double PValue { get; }
-    /// <summary>Gets the name of the method that gave the standard error and the degrees of freedom.</summary>
-    public string Method { get; }
-
-    /// <summary>Gets a two-sided interval around the estimate, on the scale of the coefficients.</summary>
-    /// <param name="level">The confidence level, between 0 and 1.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
-    public (double Lower, double Upper) GetConfidenceInterval(double level = 0.95) =>
-        new MarginalEstimate(Estimate, StandardError, Statistic, DegreesOfFreedom, PValue).GetConfidenceInterval(level);
-}
-
-/// <summary>A joint test of several restrictions, with the method that gave its covariance.</summary>
-public sealed record RobustWaldTest
-{
-    internal RobustWaldTest(double sumOfSquares, int restrictions, int? denominator, double scaling, string method)
-    {
-        NumeratorDegreesOfFreedom = restrictions;
-        DenominatorDegreesOfFreedom = denominator;
-        Scaling = scaling;
-        Method = method;
-        Statistic = denominator is null ? sumOfSquares : scaling * sumOfSquares / restrictions;
-        PValue = denominator is int degrees
-            ? new FDistribution(restrictions, degrees).UpperProbability(Statistic)
-            : new ChiSquaredDistribution(restrictions).UpperProbability(Statistic);
-    }
-
-    /// <summary>Gets the F statistic after <see cref="Scaling"/>, or the chi-squared statistic if there is no denominator.</summary>
-    public double Statistic { get; }
-    /// <summary>Gets the number of restrictions.</summary>
-    public int NumeratorDegreesOfFreedom { get; }
-    /// <summary>Gets the second degrees of freedom of the F distribution, or null for a chi-squared distribution.</summary>
-    public int? DenominatorDegreesOfFreedom { get; }
-    /// <summary>Gets the chance of a statistic at least this large, if every restriction holds.</summary>
-    public double PValue { get; }
-    /// <summary>Gets the correction for several restrictions that the statistic includes, or 1 if the method has none.</summary>
-    public double Scaling { get; }
-    /// <summary>Gets the name of the method that gave the covariance and the degrees of freedom.</summary>
-    public string Method { get; }
-}
 
 /// <summary>The estimates of a fit with standard errors, tests and intervals from another method.</summary>
 /// <remarks>

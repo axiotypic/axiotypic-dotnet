@@ -1,0 +1,111 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.Statistics;
+
+namespace Axiotypic.Numerics.Regression;
+
+public sealed partial class MixedModelFit
+{
+    private readonly Lazy<SmallSampleOutcome<SatterthwaiteSummary>>? _satterthwaite;
+
+    internal SmallSampleOutcome<SatterthwaiteSummary>? Satterthwaite => _satterthwaite?.Value;
+
+    /// <summary>Estimates population contrasts for a nonsingular Gaussian ML or REML fit.</summary>
+    /// <remarks>The observed information is computed on first use and shared across contrasts.</remarks>
+    public MixedContrastEstimate Estimate(Contrast contrast)
+    {
+        ArgumentNullException.ThrowIfNull(contrast);
+        return Estimate(contrast, nameof(contrast));
+    }
+
+    private MixedContrastEstimate Estimate(Contrast contrast, string parameter)
+    {
+        if (contrast.Schema != Schema)
+        {
+            throw new ArgumentException("Use a contrast from the fitted population schema.", parameter);
+        }
+
+        if (_satterthwaite is null)
+        {
+            throw new InvalidOperationException("Satterthwaite inference requires a Gaussian mixed model.");
+        }
+
+        return new(contrast, this, _satterthwaite.Value.GetOrThrow(SatterthwaiteInference.Describe));
+    }
+
+    /// <summary>Tests one Gaussian population coefficient against zero.</summary>
+    public SatterthwaiteTTest GetCoefficientTest(int index) => Estimate(Contrast.ForColumn(Schema.Columns[index]))[0];
+
+    /// <summary>Tests a single Gaussian population contrast against its specified value.</summary>
+    public SatterthwaiteTTest TTest(LinearHypothesis hypothesis)
+    {
+        ArgumentNullException.ThrowIfNull(hypothesis);
+        if (hypothesis.Contrast.RowCount != 1)
+        {
+            throw new ArgumentException("Supply a single restriction.", nameof(hypothesis));
+        }
+
+        return Estimate(hypothesis.Contrast, nameof(hypothesis)).Test(0, hypothesis.Target[0], nameof(hypothesis));
+    }
+
+    /// <summary>Tests independent Gaussian population restrictions using a small-sample F reference.</summary>
+    public SatterthwaiteFTest WaldTest(LinearHypothesis hypothesis)
+    {
+        ArgumentNullException.ThrowIfNull(hypothesis);
+        if (hypothesis.Contrast.RowCount > Schema.ColumnCount)
+        {
+            throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
+        }
+
+        if (hypothesis.Contrast.RowCount == 1)
+        {
+            return Estimate(hypothesis.Contrast, nameof(hypothesis)).Joint(hypothesis.Target, nameof(hypothesis));
+        }
+
+        // Normalize the coefficients before the decomposition of L V Lᵀ. This keeps the eigenspaces
+        // and their denominator degrees of freedom invariant to the units of each row.
+        // Unit coordinate restrictions retain the usual lmerTest decomposition.
+        var (contrast, scales) = NormalizeRestrictions(hypothesis);
+        var targets = hypothesis.Target.ToArray();
+        TensorPrimitives.Divide<double>(targets, scales, targets);
+        return Estimate(contrast, nameof(hypothesis)).Joint(targets, nameof(hypothesis));
+    }
+
+    internal (Contrast Contrast, double[] Scales) NormalizeRestrictions(LinearHypothesis hypothesis)
+    {
+        var contrast = hypothesis.Contrast;
+        if (contrast.Schema != Schema || contrast.RowCount > Schema.ColumnCount)
+        {
+            throw new ArgumentException("Supply independent restrictions on the fitted population schema.", nameof(hypothesis));
+        }
+
+        var rows = new Contrast[contrast.RowCount];
+        var scales = new double[rows.Length];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var weights = contrast.RowSpan(i).ToArray();
+            scales[i] = Math.Abs(TensorPrimitives.MaxMagnitude<double>(weights));
+            if (!(scales[i] > 0))
+            {
+                throw new ArgumentException("Each restriction needs a nonzero coefficient.", nameof(hypothesis));
+            }
+
+            TensorPrimitives.Divide<double>(weights, scales[i], weights);
+            rows[i] = Contrast.Linear(contrast.Schema, weights, contrast.Labels[i]);
+        }
+
+        return (Contrast.Stack(rows), scales);
+    }
+
+    internal static (double Lower, double Upper) ConfidenceInterval(double estimate, double error, double degrees, double level)
+    {
+        StudentTInference.ValidateLevel(level);
+
+        var critical = StudentTInference.GetCentralQuantile(new StudentTDistribution(degrees), level);
+        return StudentTInference.GetCentralInterval(estimate, error, critical);
+    }
+}

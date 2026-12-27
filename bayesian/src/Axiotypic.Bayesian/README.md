@@ -2930,7 +2930,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [log-density]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/ILogDensity.cs
 [trajectory]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
 [warmup]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
-[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSample.cs
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsChain.cs
 [sampler]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
 [posterior]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Posterior.cs
 [chain-diagnostics]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/ChainDiagnostics.cs

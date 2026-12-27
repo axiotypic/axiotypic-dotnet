@@ -12,12 +12,18 @@ line, unless an issue asks for it.
 | Subject | Settings |
 | --- | --- |
 | C# formatting, file headers and code style | [`.editorconfig`](../.editorconfig) |
+| At most one public top-level C# type per file | [AX0001](../eng/src/Axiotypic.Analyzers/OnePublicTypePerFileAnalyzer.cs) |
 | C# analyzer rules, including argument checks, `ConfigureAwait` and string comparison | [`eng/analyzers.globalconfig`](../eng/analyzers.globalconfig) |
 | Changes to the public API | [API baselines](../CONTRIBUTING.md#public-api-baselines) |
 | F# formatting, spelling, Markdown and scripts | [Lint](../CONTRIBUTING.md#check-spelling-and-lint) |
 
 A setting marked `warning` or `error` is a rule, and it fails the build. A setting marked `suggestion` is advice.
 Follow it in new code where it makes the code clearer. Do not rewrite code that works only to follow it.
+
+AX0001 counts public types declared outside any other type. A file can also hold internal helpers and nested types.
+A partial type can span files. A generic type and its non-generic namesake count as two types, as in
+[`CategorySet.cs`](../numerics/src/Axiotypic.Numerics/CategorySet.cs) and
+[`CategorySet.T.cs`](../numerics/src/Axiotypic.Numerics/CategorySet.T.cs). The analyzer skips generated files.
 
 ### Turn off a rule
 

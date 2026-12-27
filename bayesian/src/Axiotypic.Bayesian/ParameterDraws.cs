@@ -1,0 +1,64 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Joint parameter draws accepted as a source for prediction.</summary>
+public closed partial class ParameterDraws : DrawSet
+{
+    // F# ignores closed, so only the constructors keep other assemblies from deriving there.
+    private protected ParameterDraws(ulong seed, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
+        ImportanceWeights? importance = null, ParameterDraws? source = null, RowOrder? selection = null, int moves = 0)
+        : base(variables, importance, selection ?? source?.Order ?? RowOrder.Steps)
+    {
+        Seed = seed;
+        Parameters = parameters;
+        MoveCount = checked((source?.MoveCount ?? 0) + moves);
+        Lineage = source?.Lineage;
+        AppliedUpdates = source?.AppliedUpdates ?? ImmutableStack<object>.Empty;
+        Sampler = source?.Sampler;
+        Import = source?.Import;
+        IsReloaded = source?.IsReloaded == true;
+        KnownParameterCount = source?.KnownParameterCount ?? 0;
+        // A new conditional parameter makes a new joint proposal. An ordinary reweight
+        // or a variable selection keeps the identity of each existing row.
+        RowIds = source?.Parameters.Count == parameters.Count ? source.RowIds : null;
+    }
+
+    // Share only the identities of applied batches, so predictions can check earlier updates
+    // without keeping their draw buffers alive. A saved file cannot identify a live batch.
+    internal ImmutableStack<object> AppliedUpdates { get; private protected init; } = ImmutableStack<object>.Empty;
+
+    // Whether these draws, or those that they were made from, came from a file.
+    internal bool IsReloaded { get; private protected init; }
+
+    // How many parameters the original model has at least, if the draws came from a file. An update can add parameters,
+    // and a file with updated draws does not say which ones, so the number is 0 for such a file.
+    internal int KnownParameterCount { get; private protected init; }
+    internal ParticleLineage? Lineage { get; private protected init; }
+    internal int[]? RowIds { get; private protected init; }
+    internal int RowId(int index) => RowIds?[index] ?? index;
+
+    // Expansion repeats each original particle consecutively within its chain.
+    internal int SourceId(int index)
+    {
+        var particle = index / (Draws / OriginalDraws);
+        return Lineage?.Groups[particle] ?? particle;
+    }
+
+    /// <summary>Gets the settings and transitions of the original NUTS run, or null if there is no record of one.</summary>
+    /// <remarks>
+    /// Draws that began with the prior had no such run. For imported draws, <see cref="Import"/> has what the file says about it.
+    /// </remarks>
+    public SamplerDiagnostics? Sampler { get; private protected init; }
+
+    /// <summary>Gets the cumulative number of MCMC sweeps per particle across updates.</summary>
+    /// <remarks>It includes <see cref="ImportedRun.MoveCount"/>, and no moves that an import does not know about.</remarks>
+    public int MoveCount { get; }
+
+    /// <summary>Gets the user seed for the original draws.</summary>
+    public ulong Seed { get; }
+    internal IReadOnlyList<ModelParameter> Parameters { get; }
+}

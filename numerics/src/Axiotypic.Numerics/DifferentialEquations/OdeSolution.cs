@@ -6,52 +6,6 @@ using Axiotypic.Collections.Generic;
 
 namespace Axiotypic.Numerics.DifferentialEquations;
 
-/// <summary>Reason integration stopped. A failed solve retains its last accepted state.</summary>
-public enum OdeStatus
-{
-    /// <summary>The requested final time was reached.</summary>
-    Converged,
-    /// <summary>A terminal event was reached.</summary>
-    TerminalEvent,
-    /// <summary>The step attempt limit was reached.</summary>
-    StepLimit,
-    /// <summary>Insufficient derivative calls remain for the next step or initialization.</summary>
-    EvaluationLimit,
-    /// <summary>No permitted, representable step can make progress at the requested accuracy.</summary>
-    StepSizeUnderflow,
-    /// <summary>
-    /// A derivative, intermediate state or step result was non-finite. An adaptive method first shortens the step,
-    /// and stops when it can go no shorter or hardly advances.
-    /// </summary>
-    NonFiniteDerivative,
-    /// <summary>An event function or the state interpolated during event location was non-finite.</summary>
-    NonFiniteEvent,
-    /// <summary>A bracketed event could not be located.</summary>
-    EventLocationFailed,
-}
-
-/// <summary>A located event and a snapshot of its state.</summary>
-public sealed class OdeEventOccurrence
-{
-    private readonly double[] _state;
-
-    internal OdeEventOccurrence(int eventIndex, double time, ReadOnlySpan<double> state)
-    {
-        EventIndex = eventIndex;
-        Time = time;
-        _state = state.ToArray();
-    }
-
-    /// <summary>Zero-based index in the supplied events.</summary>
-    public int EventIndex { get; }
-
-    /// <summary>Time at which the event was located.</summary>
-    public double Time { get; }
-
-    /// <summary>Interpolated state at the event.</summary>
-    public ReadOnlySpan<double> State => _state;
-}
-
 /// <summary>Solution of an initial-value problem, with optional continuous interpolation.</summary>
 public sealed class OdeSolution
 {

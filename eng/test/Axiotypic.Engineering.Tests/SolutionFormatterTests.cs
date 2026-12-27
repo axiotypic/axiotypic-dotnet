@@ -9,7 +9,7 @@ namespace Axiotypic.Engineering.Tests;
 public class SolutionFormatterTests
 {
     [Fact]
-    public void BuildsEveryGeneratorInDebugAndFormatsEveryCSharpProject()
+    public void BuildsEveryAnalyzerAndGeneratorInDebugAndFormatsEveryCSharpProject()
     {
         var checkout = TemporaryDirectory.Source;
         var calls = new List<string[]>();
@@ -34,14 +34,14 @@ public class SolutionFormatterTests
         Assert.Equal("format", calls[^1][0]);
         Assert.False(File.Exists(calls[^1][1]));
         // Check the naming convention against the projects themselves.
-        var generators = checkout.Match("*", "src", "*", "*.csproj")
+        var components = checkout.Match("*", "src", "*", "*.csproj")
             .Where(project => XDocument.Load(project).Descendants("IsRoslynComponent").Any(value => (bool)value))
             .ToArray();
-        Assert.NotEmpty(generators);
-        Assert.Equal(generators.Length, calls.Count(call => call[1].EndsWith(".csproj", StringComparison.Ordinal)));
-        foreach (var generator in generators)
+        Assert.NotEmpty(components);
+        Assert.Equal(components.Length, calls.Count(call => call[1].EndsWith(".csproj", StringComparison.Ordinal)));
+        foreach (var component in components)
         {
-            var project = Path.GetRelativePath(checkout.Root, generator).Replace('\\', '/');
+            var project = Path.GetRelativePath(checkout.Root, component).Replace('\\', '/');
             Assert.Contains(calls, call => call is ["build", var path, "--configuration", "Debug", ..] && path == project);
         }
     }

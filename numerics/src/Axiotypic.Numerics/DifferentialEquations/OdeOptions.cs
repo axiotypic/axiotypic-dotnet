@@ -3,47 +3,6 @@
 
 namespace Axiotypic.Numerics.DifferentialEquations;
 
-/// <summary>Writes every component of dy/dt at the supplied time and state.</summary>
-public delegate void OdeFunction(double time, ReadOnlySpan<double> state, Span<double> derivative);
-
-/// <summary>A continuous scalar function whose zeros are events along the solution.</summary>
-public delegate double OdeEventFunction(double time, ReadOnlySpan<double> state);
-
-/// <summary>Explicit methods for non-stiff ordinary differential equations.</summary>
-public enum OdeMethod
-{
-    /// <summary>First-order forward Euler, fixed step.</summary>
-    Euler,
-    /// <summary>Second-order explicit midpoint, fixed step.</summary>
-    Midpoint,
-    /// <summary>Classical fourth-order Runge–Kutta, fixed step.</summary>
-    RK4,
-    /// <summary>Adaptive Bogacki–Shampine pair of orders three and two.</summary>
-    RK23,
-    /// <summary>Adaptive Dormand–Prince pair of orders five and four.</summary>
-    RK45,
-}
-
-/// <summary>Crossing direction in the order the solver visits the endpoints.</summary>
-public enum OdeEventDirection
-{
-    /// <summary>Detect either direction.</summary>
-    Any,
-    /// <summary>Detect a change from negative to positive.</summary>
-    Rising,
-    /// <summary>Detect a change from positive to negative.</summary>
-    Falling,
-}
-
-/// <summary>Detect a zero of a continuous function, optionally stopping integration there.</summary>
-/// <remarks>
-/// Each accepted step brackets at most one root per function. Reduce MaxStep to separate crossings. An undirected event
-/// that is zero at the initial time occurs there. A directed one takes its direction from the sign at the end of the
-/// first accepted step.
-/// </remarks>
-public sealed record OdeEvent(OdeEventFunction Function, OdeEventDirection Direction = OdeEventDirection.Any,
-    bool IsTerminal = false);
-
 /// <summary>Controls step selection, work limits and the information retained by an ODE solve.</summary>
 public sealed record OdeOptions
 {

@@ -1,0 +1,138 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Deviations for a single bound block, evaluated on designated rows.</summary>
+public sealed partial class GroupEffect
+{
+    private readonly Expr[] _scales;
+    private readonly CholeskyExpr? _factor;
+
+    internal GroupEffect(VaryingBlock block, DesignMatrix design, GroupIndex groups, IReadOnlyList<Expr> effects,
+        Expr[] scales, CholeskyExpr? factor)
+    {
+        Block = block;
+        Design = design;
+        Groups = groups;
+        Effects = effects;
+        _scales = scales;
+        _factor = factor;
+        Expr? sum = null;
+        for (var j = 0; j < effects.Count; j++)
+        {
+            var term = Functions.ByRow(groups, effects[j]);
+            if (design.Schema.Terms[j].Kind != TermKind.Intercept)
+            {
+                term *= Functions.DesignColumn(design, design.Schema.Columns[j]);
+            }
+
+            sum = sum is null ? term : sum + term;
+        }
+
+        Contribution = sum!;
+    }
+
+    private bool IsMapped { get; init; }
+
+    /// <summary>Gets the original block including the fitted local schema.</summary>
+    public VaryingBlock Block { get; }
+    /// <summary>Gets the local design for these rows.</summary>
+    public DesignMatrix Design { get; }
+    /// <summary>Gets the group of each row.</summary>
+    public GroupIndex Groups { get; }
+    /// <summary>Gets one vector of group deviations per local column.</summary>
+    public IReadOnlyList<Expr> Effects { get; }
+    /// <summary>Gets the contribution to the linear predictor in row order.</summary>
+    public Expr Contribution { get; }
+
+    /// <summary>Conditions on fitted groups for new rows. Use the local training schema and the fitted key lookup.</summary>
+    public GroupEffect ForRows(DesignMatrix design, GroupIndex groups)
+    {
+        ArgumentNullException.ThrowIfNull(design);
+        ArgumentNullException.ThrowIfNull(groups);
+        if (design.Schema != Block.Design.Schema || groups.RowCount != design.RowCount || !Block.Groups.SharesLevels(groups))
+        {
+            throw new ArgumentException("Use the fitted local schema and one mapped group per prediction row.");
+        }
+
+        groups.ValidateRows(design);
+        // An intercept-only design and its membership can both stay unchanged on new population rows.
+        return new GroupEffect(Block, design, groups, Effects, _scales, _factor) { IsMapped = true };
+    }
+
+    private void CheckSharedColumns(DesignMatrix rows)
+    {
+        foreach (var input in Design.Schema.Inputs)
+        {
+            if (!rows.Schema.Inputs.Any(x => x.Name == input.Name))
+            {
+                continue;
+            }
+
+            var local = Design.Schema.Term(input.Name).ColumnIndices[0];
+            var shared = rows.Schema.Term(input.Name).ColumnIndices[0];
+            for (var i = 0; i < rows.RowCount; i++)
+            {
+                if (Design[i, local] != rows[i, shared])
+                {
+                    throw new ArgumentException($"Inconsistent prediction rows for '{input.Name}' at row {i}.", nameof(rows));
+                }
+            }
+        }
+    }
+
+    internal static Expr Combine(RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        ReadOnlySpan<GroupEffect> varying, bool training)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(coefficients);
+        if (varying.Length == 0 || varying.Length != spec.Varying.Count)
+        {
+            throw new ArgumentException("Supply one contribution per varying block.", nameof(varying));
+        }
+
+        Expr? sum = null;
+        for (var i = 0; i < varying.Length; i++)
+        {
+            var effect = varying[i];
+            var block = spec.Varying[i];
+            if (effect is null || effect.Block != block || effect.Contribution.Owner != coefficients.Values.Owner ||
+                effect.Design.RowCount != rows.RowCount ||
+                (training && (effect.Design != block.Design || effect.Groups != block.Groups)))
+            {
+                throw new ArgumentException($"Mismatched model, block or rows at position {i}.", nameof(varying));
+            }
+
+            if (!training)
+            {
+                if (rows != spec.Design && !effect.IsMapped)
+                {
+                    throw new ArgumentException("Map group effects to the prediction rows with ForRows.", nameof(varying));
+                }
+
+                effect.Groups.ValidateRows(rows);
+                effect.CheckSharedColumns(rows);
+                for (var j = 0; j < i; j++)
+                {
+                    var other = varying[j];
+                    if (effect.Groups.Name == other.Groups.Name && !effect.Groups.Codes.SequenceEqual(other.Groups.Codes))
+                    {
+                        throw new ArgumentException("Supply the same row membership for each use of a grouping.", nameof(varying));
+                    }
+
+                    effect.Groups.ValidateRows(other.Design);
+                    other.Groups.ValidateRows(effect.Design);
+                    effect.CheckSharedColumns(other.Design);
+                }
+            }
+
+            sum = sum is null ? effect.Contribution : sum + effect.Contribution;
+        }
+
+        return sum!;
+    }
+}
