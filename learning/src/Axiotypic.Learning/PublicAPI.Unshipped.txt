@@ -1,1 +1,10 @@
 #nullable enable
+Axiotypic.Learning.FittedClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Learning.FittedClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Learning.LogisticClassificationModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Learning.LogisticClassificationModel.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+static Axiotypic.Learning.LogisticClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.LogisticClassificationModel!
+static Axiotypic.Learning.Pipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedClassificationPipeline<TModel>!
+static Axiotypic.Learning.SparsePipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>!

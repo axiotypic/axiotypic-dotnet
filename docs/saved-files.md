@@ -1,8 +1,8 @@
 # Rules for saved files
 
 Four libraries save a model to a file, or will do so: design schemas in Modeling, fits in Regression, draws in
-Bayesian and pipelines and boosted trees in Learning. This page gives them one set of rules. A saved file outlives the
-program that wrote it, so each rule takes the simple choice that a later version can extend.
+Bayesian, and pipelines, classifiers and boosted trees in Learning. This page gives them one set of rules. A saved file
+outlives the program that wrote it, so each rule takes the simple choice that a later version can extend.
 
 Four tasks write the code:
 
@@ -76,7 +76,8 @@ The top level has exactly two fields:
   embedded in a fit.
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
-`axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline` and `axiotypic.boosted-trees`.
+`axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and
+`axiotypic.boosted-trees`.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -767,6 +768,74 @@ training documents and can include names.
 **Loading.** `TextPipeline.Load<TModel>` reads a file with or without a scaler. The other `Load` methods fail with
 `UnknownFormat`.
 
+## The fields of a classifier
+
+Learning also owns `axiotypic.binary-classifier`, for a
+[classifier for two labels](machine-learning-api.md#classifiers-for-two-labels). Version 1 has the same three fields as
+a pipeline, `features`, `elementType` and `steps`, and a fourth, `labelRule`. All fields are always present, except the
+two optional ones of `standardizer`.
+
+```json
+{
+  "format": "axiotypic.binary-classifier",
+  "version": 1,
+  "features": 2,
+  "elementType": "float64",
+  "labelRule": { "positiveLabel": 1, "negativeLabel": 0, "threshold": 0.5, "tieIsPositive": true },
+  "steps": [
+    { "kind": "standardizer", "means": { "array": "means" }, "scales": { "array": "scales" } },
+    {
+      "kind": "logistic",
+      "penalty": 3,
+      "centerLogOdds": 0.5,
+      "centers": { "array": "centers" },
+      "slopes": { "array": "slopes" },
+      "iterations": 4,
+      "errorBound": 1E-09
+    }
+  ]
+}
+```
+
+**Label rule.** The probabilities are those of `positiveLabel`. A row gets that label if its probability is above
+`threshold`, and `negativeLabel` if it is below. `tieIsPositive` says which label a probability equal to `threshold` gives.
+
+**Steps.** There is one `logistic` step alone, or a transform and then a classifier. The transform is a `standardizer`,
+as in [a pipeline](#the-fields-of-a-pipeline), or a `sparseScaler`, as in
+[a sparse pipeline](#the-fields-of-a-sparse-pipeline). The classifier is one of these:
+
+| Step | Fields |
+| --- | --- |
+| `logistic` | `penalty`, `iterations` and `errorBound`, as the model reports them. The other three give the log odds. |
+| `positiveShare` | `positiveShare`, the probability for every row, and `logOdds`, its log odds |
+
+**Log odds.** A logistic model starts from `centerLogOdds`. For each feature it adds the feature minus its value in
+`centers`, times its value in `slopes`. The centers are the column means of the training rows. The intercept that the
+model reports is the result for a row of zeros, rounded. The model starts from it for sparse features, and keeps what the
+rounding lost. The reader calculates both again with exact sums, so they are not in the file.
+
+**Why one format for both kinds of features.** A fitted logistic model takes dense and sparse features, so a model alone
+belongs to neither pipeline format. In a pipeline, the first step shows which kind it takes: dense features for a
+`standardizer`, and sparse ones for a `sparseScaler`.
+
+**Why a separate format.** The reason is that of a text pipeline. New steps in `axiotypic.sparse-pipeline` would have
+needed a new version, and version 0.23.0 of Learning could then have read no new file of a sparse regression model.
+
+**Checks.** Every number is finite. The labels differ, and the threshold is from 0 to 1. The penalty is positive, and
+`iterations` and `errorBound` are not negative. The intercept cannot be too large for a `float64`. `positiveShare` lies
+between 0 and 1, and `logOdds` must give the same probability apart from rounding. The limit on
+[columns in a design](#limits) does not apply.
+
+**Training data.** The file always says `none`. The means, scales and slopes still come from the training rows. They can
+describe one row, if no other row has a value in that column.
+
+**What cannot be saved.** An application's own model and a pipeline inside a pipeline fail with `UnknownStep` before the
+first byte. A `positiveShare` model has no method to save it alone.
+
+**Loading.** `Pipeline.LoadClassifier<TModel>` reads a file with a standardizer, `SparsePipeline.LoadClassifier<TModel>`
+one with a scaler, and `LogisticClassificationModel.Load` one with a model alone. Each fails with `UnsupportedContent`
+for the other two kinds, and the message names the right method.
+
 ## The fields of boosted trees
 
 Learning also owns `axiotypic.boosted-trees`, for a sequence of regression trees. `Axiotypic.Learning.Trees` writes
@@ -1114,17 +1183,17 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 
 | Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning (L2, L11b) |
 | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline` and `axiotypic.boosted-trees` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves | Steps in order, feature count, element type, single values, words. For trees, their number and the starting value. |
-| In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, exact ridge numbers, nodes of trees |
+| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number and the starting value. |
+| In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | Words of a text pipeline, compared by UTF-16 code. Other features are positions until the schema adapter exists. |
 | NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter |
+| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 
 Every format can follow every rule. Three need care:

@@ -65,6 +65,15 @@ let private sparse (values: Tensor<double>) =
 
 let private bits (values: double[]) = values |> Array.collect (fun value -> BitConverter.GetBytes value)
 
+let private rule = LabelRule(positiveLabel = 3., negativeLabel = -2., threshold = 0.4, tieIsPositive = false)
+
+let private outputs (model: IBinaryClassificationModel) =
+    Array.concat [ model.PredictLogOdds newRows; model.PredictProbabilities newRows; model.PredictLabels newRows ]
+
+let private sparseOutputs (model: ISparseBinaryClassificationModel) =
+    let rows = sparse newRows
+    Array.concat [ model.PredictLogOdds rows; model.PredictProbabilities rows; model.PredictLabels rows ]
+
 let private saveAll folder =
     let save name (pipeline: FittedPipeline<'Model>) =
         // Save first, because a prediction can change the state that the file holds.
@@ -104,6 +113,22 @@ let private saveAll folder =
     using (File.Create(Path.Combine(folder, "text.pipeline"))) text.Save
     File.WriteAllBytes(Path.Combine(folder, "text.bits"), bits (text.Predict newDocuments))
 
+    let saveClassifier name (write: Stream -> unit) predictions =
+        using (File.Create(Path.Combine(folder, name + ".pipeline"))) write
+        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits predictions)
+
+    let labels = targets |> Array.map (fun target -> if target > 0. then rule.PositiveLabel else rule.NegativeLabel)
+    let logistic = Classifiers.Logistic(0.3, rule)
+    let classifier = start.Then(logistic).Fit(uneven, labels)
+    saveClassifier "classifier" classifier.Save (outputs classifier)
+
+    let sparseClassifier =
+        SparsePipeline.Start(Transforms.ScaleSparse()).Then(logistic).Fit(sparse uneven, ReadOnlySpan labels)
+
+    saveClassifier "sparseClassifier" sparseClassifier.Save (sparseOutputs sparseClassifier)
+    let alone = logistic.Fit(sparse uneven, ReadOnlySpan labels)
+    saveClassifier "classifierAlone" alone.Save (Array.append (outputs alone) (sparseOutputs alone))
+
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let pipeline = Pipeline.Load<'Model> file
@@ -123,11 +148,25 @@ let private checkText folder =
     let model = TextPipeline.Load<SparseRidgeRegressionModel> file
     Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, "text.bits")), bits (model.Predict newDocuments))
 
+let private checkClassifiers folder =
+    let check name (load: Stream -> 'Model) (labelRule: 'Model -> LabelRule) predict =
+        use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
+        let model = load file
+        Assert.Equal(rule, labelRule model)
+        Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (predict model))
+
+    check "classifier" Pipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule outputs
+
+    check "sparseClassifier" SparsePipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule sparseOutputs
+
+    check "classifierAlone" LogisticClassificationModel.Load _.LabelRule (fun model ->
+        Array.append (outputs model) (sparseOutputs model))
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(16, Directory.GetFiles(folder).Length))
+        Assert.Equal(22, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -141,7 +180,8 @@ let Load () =
         check<MeanRegressionModel> folder "mean"
         checkSparse folder "sparse" SparsePipeline.Load<SparseRidgeRegressionModel>
         checkSparse folder "smallSparse" SparseRidgeRegressionModel.Load
-        checkText folder)
+        checkText folder
+        checkClassifiers folder)
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =

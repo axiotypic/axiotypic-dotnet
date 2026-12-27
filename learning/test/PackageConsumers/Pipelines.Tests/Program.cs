@@ -76,6 +76,33 @@ using (var file = new MemoryStream())
     }
 }
 
+// A classifier, on dense features, after column scales and alone. The rows mirror each other, so a slope of ln 3 gives the
+// probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
+var rule = new LabelRule(positiveLabel: 7, negativeLabel: 2, threshold: 0.7);
+var logistic = Classifiers.Logistic(0.5 / Math.Log(3), rule, tolerance: 1e-13);
+var ages = Matrix([-1d, 1], 1);
+var classifier = start.Then(logistic).Fit(ages, [2, 7]);
+CheckClassifier("classifier", classifier.PredictProbabilities(ages), classifier.PredictLabels(ages), classifier.Save, file =>
+{
+    var loaded = Pipeline.LoadClassifier<IBinaryClassificationModel>(file);
+    return (loaded.PredictProbabilities(ages), loaded.PredictLabels(ages));
+});
+var sparseAges = SparseMatrix.FromDense<double>(ages);
+var sparseClassifier = SparsePipeline.Start(Transforms.ScaleSparse()).Then(logistic).Fit(sparseAges, [2, 7]);
+CheckClassifier("sparse classifier with scaling", sparseClassifier.PredictProbabilities(sparseAges),
+    sparseClassifier.PredictLabels(sparseAges), sparseClassifier.Save, file =>
+{
+    var loaded = SparsePipeline.LoadClassifier<ISparseBinaryClassificationModel>(file);
+    return (loaded.PredictProbabilities(sparseAges), loaded.PredictLabels(sparseAges));
+});
+var classifierAlone = logistic.Fit(sparseAges, [2, 7]);
+CheckClassifier("sparse classifier", classifierAlone.PredictProbabilities(sparseAges),
+    classifierAlone.PredictLabels(sparseAges), classifierAlone.Save, file =>
+{
+    var loaded = LogisticClassificationModel.Load(file);
+    return (loaded.PredictProbabilities(sparseAges), loaded.PredictLabels(sparseAges));
+});
+
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);
@@ -119,6 +146,22 @@ void CheckSparse(string label, ISparseRegressionModel model, Action<Stream, Save
     if (BitConverter.DoubleToInt64Bits(load(file, null).Predict(sparseQuery)[0]) != BitConverter.DoubleToInt64Bits(prediction))
     {
         throw new InvalidOperationException($"{label}: the loaded model differs from the saved one.");
+    }
+}
+
+static void CheckClassifier(string label, double[] probabilities, double[] labels, Action<Stream, SavedFileLimits?> save,
+    Func<Stream, (double[] Probabilities, double[] Labels)> loadAndPredict)
+{
+    Near(label, 0.75, probabilities[1]);
+    Near(label + ", first row", 0.25, probabilities[0]);
+    using var file = new MemoryStream();
+    save(file, null);
+    file.Position = 0;
+    var loaded = loadAndPredict(file);
+    if (!loaded.Probabilities.AsSpan().SequenceEqual(probabilities) || !loaded.Labels.AsSpan().SequenceEqual(labels) ||
+        !labels.AsSpan().SequenceEqual([2, 7]))
+    {
+        throw new InvalidOperationException($"{label}: the loaded classifier differs from the saved one.");
     }
 }
 

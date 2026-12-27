@@ -135,6 +135,69 @@ let loadedText = TextPipeline.Load<SparseRidgeRegressionModel> textFile
 if not ((loadedText.Predict newDocuments).AsSpan().SequenceEqual(ReadOnlySpan textPredictions)) then
     failwith "documents: the loaded pipeline differs from the saved one."
 
+// A classifier, on dense features, after column scales and alone. The rows mirror each other, so a slope of ln 3 gives the
+// probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
+let rule = LabelRule(positiveLabel = 7., negativeLabel = 2., threshold = 0.7)
+let logistic = Classifiers.Logistic(0.5 / log 3., rule, tolerance = 1e-13)
+let ages = matrix 1 [| -1.; 1. |]
+let sparseAges = toSparse ages
+let passed = [| 2.; 7. |]
+
+let checkClassifier
+    label
+    (save: Stream -> unit)
+    (load: Stream -> 'Model)
+    (probabilities: 'Model -> float array)
+    (labels: 'Model -> float array)
+    (model: 'Model)
+    =
+    use file = new MemoryStream()
+    save file
+    let expected = probabilities model
+    near label 0.75 expected[1]
+    near (label + ", first row") 0.25 expected[0]
+    file.Position <- 0L
+    let loaded = load file
+    let same (left: float array) (right: float array) = left.AsSpan().SequenceEqual(ReadOnlySpan right)
+
+    if
+        not (same (probabilities loaded) expected)
+        || not (same (labels loaded) passed)
+        || not (same (labels model) passed)
+    then
+        failwith (label + ": the loaded classifier differs from the saved one.")
+
+let classifier = start.Then(logistic).Fit(ages, passed)
+
+classifier
+|> checkClassifier
+    "classifier"
+    classifier.Save
+    Pipeline.LoadClassifier<LogisticClassificationModel>
+    _.PredictProbabilities(ages)
+    _.PredictLabels(ages)
+
+let sparseClassifier =
+    SparsePipeline.Start(Transforms.ScaleSparse()).Then(logistic).Fit(sparseAges, ReadOnlySpan passed)
+
+sparseClassifier
+|> checkClassifier
+    "sparse classifier with scaling"
+    sparseClassifier.Save
+    SparsePipeline.LoadClassifier<LogisticClassificationModel>
+    _.PredictProbabilities(sparseAges)
+    _.PredictLabels(sparseAges)
+
+let classifierAlone = logistic.Fit(sparseAges, ReadOnlySpan passed)
+
+classifierAlone
+|> checkClassifier
+    "sparse classifier"
+    classifierAlone.Save
+    LogisticClassificationModel.Load
+    _.PredictProbabilities(sparseAges)
+    _.PredictLabels(sparseAges)
+
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])
 near "float query" 4.5 (numeric.Predict(matrix 1 [| 2.f |])[0])

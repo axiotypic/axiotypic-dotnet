@@ -32,5 +32,9 @@ public sealed class PositiveShareClassifier : BinaryClassifier<PositiveShareClas
         => CreateModel(checked((int)features.Lengths[1]), targets);
 
     private PositiveShareClassificationModel CreateModel(int featureCount, ReadOnlySpan<double> encoded)
-        => new(featureCount, LabelRule, BinaryTargets.CountPositive(encoded), encoded.Length);
+    {
+        var positive = BinaryTargets.CountPositive(encoded);
+        return new PositiveShareClassificationModel(featureCount, LabelRule, (double)positive / encoded.Length,
+            LogOdds.FromCounts(positive, encoded.Length - positive));
+    }
 }

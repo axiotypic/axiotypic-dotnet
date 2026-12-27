@@ -9,28 +9,28 @@ namespace Axiotypic.Learning;
 /// <summary>A constant classifier that gives every row the share of training rows with the positive label.</summary>
 public sealed class PositiveShareClassificationModel : BinaryClassificationModel, ISparseBinaryClassificationModel
 {
-    private readonly double _logOdds;
-
-    internal PositiveShareClassificationModel(int featureCount, LabelRule labelRule, int positiveRows, int rows)
+    internal PositiveShareClassificationModel(int featureCount, LabelRule labelRule, double positiveShare, double logOdds)
         : base(featureCount, labelRule)
     {
-        PositiveShare = (double)positiveRows / rows;
-        _logOdds = LogOdds.FromCounts(positiveRows, rows - positiveRows);
+        PositiveShare = positiveShare;
+        LogOdds = logOdds;
     }
 
     /// <summary>Share of the training rows that have the positive label.</summary>
     public double PositiveShare { get; }
 
+    internal double LogOdds { get; }
+
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a value
     /// is not finite.</exception>
-    public double[] PredictLogOdds(SparseMatrix<double> features) => Repeat(features, _logOdds);
+    public double[] PredictLogOdds(SparseMatrix<double> features) => Repeat(features, LogOdds);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, the
     /// destination has the wrong length, or a value is not finite.</exception>
     public void PredictLogOddsInto(SparseMatrix<double> features, Span<double> destination) =>
-        Fill(features, destination, _logOdds);
+        Fill(features, destination, LogOdds);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a value
@@ -64,7 +64,7 @@ public sealed class PositiveShareClassificationModel : BinaryClassificationModel
 
     /// <inheritdoc/>
     protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
-        => destination.Fill(_logOdds);
+        => destination.Fill(LogOdds);
 
     /// <inheritdoc/>
     protected override void PredictProbabilitiesCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)

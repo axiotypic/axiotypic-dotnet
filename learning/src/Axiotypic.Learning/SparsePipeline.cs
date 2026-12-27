@@ -29,7 +29,8 @@ public sealed class SparsePipeline
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
     /// <remarks>The new pipeline gives exactly the predictions of the original. It cannot continue training. Use
-    /// <see cref="SparseRidgeRegressionModel.Load"/> for a model that was saved without column scales, and
+    /// <see cref="SparseRidgeRegressionModel.Load"/> for a model that was saved without column scales,
+    /// <see cref="LoadClassifier{TModel}"/> for a pipeline that ends in a classifier, and
     /// <see cref="Pipeline.Load{TModel}"/> for a dense pipeline.</remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseRegressionModel"/> to accept any of
     /// them.</typeparam>
@@ -40,4 +41,20 @@ public sealed class SparsePipeline
     public static FittedSparsePipeline<TModel> Load<TModel>(Stream source, SavedFileLimits? limits = null)
         where TModel : ISparseRegressionModel =>
         SparsePipelineFormat.LoadPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one saved pipeline that ends in a classifier, and leaves the stream open.</summary>
+    /// <remarks>
+    /// It reads to the end of the stream. The new pipeline gives exactly the predictions of the original, with the same
+    /// labels and threshold. It cannot continue training. Use <see cref="LogisticClassificationModel.Load"/> for a model
+    /// that was saved without column scales, and <see cref="Pipeline.LoadClassifier{TModel}"/> for a dense pipeline.
+    /// </remarks>
+    /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseBinaryClassificationModel"/> to accept any
+    /// of them.</typeparam>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, holds a
+    /// model of another type, or does not hold column scales and a classifier.</exception>
+    public static FittedSparseClassificationPipeline<TModel> LoadClassifier<TModel>(Stream source,
+        SavedFileLimits? limits = null) where TModel : ISparseBinaryClassificationModel =>
+        BinaryClassifierFormat.LoadSparsePipeline<TModel>(source, limits ?? SavedFileLimits.Default);
 }

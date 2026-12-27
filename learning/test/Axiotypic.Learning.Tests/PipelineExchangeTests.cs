@@ -10,7 +10,8 @@ namespace Axiotypic.Learning;
 /// <summary>The C# half of a check that a pipeline saved in one language gives the same predictions in the other.</summary>
 /// <remarks>
 /// The F# test project starts each test here in a new process, and gives both languages one folder. The files in it are
-/// <c>*.pipeline</c>, and <c>*.bits</c> for the predictions as they were before the pipeline was saved.
+/// <c>*.pipeline</c>, and <c>*.bits</c> for the predictions as they were before the pipeline was saved. For a classifier
+/// those are the log odds, then the probabilities, then the labels.
 /// Run alone, each test uses its own folder and does both halves.
 /// </remarks>
 public sealed class PipelineExchangeTests
@@ -24,13 +25,14 @@ public sealed class PipelineExchangeTests
     private static readonly string[] s_documents =
         ["Red apple", "GREEN apple", "red cafe\u0301", "no fruit", "CAF\u00c9 \u039f\u0394\u039f\u03a3", "", "apple apple", "I\u0307"];
     private static readonly string[] s_newDocuments = ["red red apple", "Caf\u00e9 \u03bf\u03b4\u03bf\u03c2!", "", "\u0130 bird"];
+    private static readonly LabelRule s_rule = new(positiveLabel: 3, negativeLabel: -2, threshold: 0.4, tieIsPositive: false);
     private static readonly double[] s_uneven = [0.1, 7, 0.4, -3, 1.9, 8, 2.2, 6, -1.3, 2, 0.7, 11, 5.1, -4, 0.3, 9];
 
     [Fact]
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(16, Directory.GetFiles(folder).Length);
+        Assert.Equal(22, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -52,6 +54,22 @@ public sealed class PipelineExchangeTests
         {
             var text = TextPipeline.Load<SparseRidgeRegressionModel>(file);
             Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "text.bits")), Bits(text.Predict(s_newDocuments)));
+        }
+
+        CheckClassifier("classifier", Pipeline.LoadClassifier<LogisticClassificationModel>,
+            model => model.LabelRule, model => Outputs(model));
+        CheckClassifier("sparseClassifier", SparsePipeline.LoadClassifier<LogisticClassificationModel>,
+            model => model.LabelRule, model => SparseOutputs(model));
+        CheckClassifier("classifierAlone", LogisticClassificationModel.Load,
+            model => model.LabelRule, model => [.. Outputs(model), .. SparseOutputs(model)]);
+
+        void CheckClassifier<TModel>(string name, Func<Stream, SavedFileLimits?, TModel> load, Func<TModel, LabelRule> rule,
+            Func<TModel, double[]> predict)
+        {
+            using var file = File.OpenRead(Path.Combine(folder, name + ".pipeline"));
+            var model = load(file, null);
+            Assert.Equal(s_rule, rule(model));
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), Bits(predict(model)));
         }
 
         void Check<TModel>(string name) where TModel : IRegressionModel
@@ -99,6 +117,26 @@ public sealed class PipelineExchangeTests
 
         File.WriteAllBytes(Path.Combine(folder, "text.bits"), Bits(text.Predict(s_newDocuments)));
 
+        double[] labels = [.. s_y.Select(y => y > 0 ? s_rule.PositiveLabel : s_rule.NegativeLabel)];
+        var logistic = Classifiers.Logistic(penalty: 0.3, s_rule);
+        var classifier = start.Then(logistic).Fit(Matrix(s_uneven, 2), labels);
+        SaveClassifier("classifier", classifier.Save, Outputs(classifier));
+        var sparseClassifier = SparsePipeline.Start(Transforms.ScaleSparse()).Then(logistic)
+            .Fit(Sparse(Matrix(s_uneven, 2)), labels);
+        SaveClassifier("sparseClassifier", sparseClassifier.Save, SparseOutputs(sparseClassifier));
+        var alone = logistic.Fit(Sparse(Matrix(s_uneven, 2)), labels);
+        SaveClassifier("classifierAlone", alone.Save, [.. Outputs(alone), .. SparseOutputs(alone)]);
+
+        void SaveClassifier(string name, Action<Stream, SavedFileLimits?> save, double[] outputs)
+        {
+            using (var file = File.Create(Path.Combine(folder, name + ".pipeline")))
+            {
+                save(file, null);
+            }
+
+            File.WriteAllBytes(Path.Combine(folder, name + ".bits"), Bits(outputs));
+        }
+
         void SavePipeline<TModel>(string name, FittedPipeline<TModel> pipeline) where TModel : IRegressionModel
         {
             // Save first, because a prediction can change the state that the file holds.
@@ -119,6 +157,15 @@ public sealed class PipelineExchangeTests
 
             File.WriteAllBytes(Path.Combine(folder, name + ".bits"), Bits(model.Predict(Sparse(NewRows()))));
         }
+    }
+
+    private static double[] Outputs(IBinaryClassificationModel model) =>
+        [.. model.PredictLogOdds(NewRows()), .. model.PredictProbabilities(NewRows()), .. model.PredictLabels(NewRows())];
+
+    private static double[] SparseOutputs(ISparseBinaryClassificationModel model)
+    {
+        var rows = Sparse(NewRows());
+        return [.. model.PredictLogOdds(rows), .. model.PredictProbabilities(rows), .. model.PredictLabels(rows)];
     }
 
     private static Tensor<double> NewRows()
