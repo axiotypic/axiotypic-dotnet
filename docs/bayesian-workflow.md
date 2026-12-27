@@ -151,7 +151,7 @@ Keep three safeguards.
 2. Use [`WithExactRefits`][heldout] for corrected scores. A replacement log score cannot correct a predictive percentile
    or an effect estimate. Those require predictions or draws from the refit. Keep the planned refusal of automatic row
    deletion for opaque factors and joint Gaussian process observations.
-3. Use the planned stacking weights for combining predictions from credible alternatives on the same target. Retain
+3. Use `ModelRanking.MixPredictions` to combine predictions from credible alternatives on the same target. Retain
    the simple baselines and failed fits for explanation. Exclude them from averaging by default. Repeatedly choosing
    the largest score can overfit the comparison. For a large search, investigate projection from a well-checked
    reference model separately ([Sections 8.2–8.3](https://arxiv.org/pdf/2011.01808#page=44)). If the data suggested

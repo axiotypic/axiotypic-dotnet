@@ -3,19 +3,20 @@
 **Proposal.** Let a C# or F# program answer the questions that [ArviZ](https://www.arviz.org/) answers for Python: did
 the sampler work, what did the model learn, does it predict data like ours, and which model predicts best? The
 [review](bayesian-exploration-review.md) compares the two function by function, and the
-[plan](bayesian-exploration-plan.md) divides the work into tasks. The types and methods marked **new** below do not
-exist yet.
+[plan](bayesian-exploration-plan.md) divides the work into tasks. The examples combine existing calls with proposed
+APIs marked **new**. For examples that run against this source tree, see the
+[Bayesian guide](../bayesian/src/Axiotypic.Bayesian/README.md).
 
 ArviZ 1.4.0 has 59 functions for statistics and 38 for plots, apart from its classes and helpers. Match its range of
 questions and do not copy its functions one by one. Some answer the same question twice, some serve Python's data
 structures, and a few give results that are easy to misread. The [review](bayesian-exploration-review.md#statistics)
 accounts for every one.
 
-- **Much of the calculation exists.** `Axiotypic.Bayesian` already has convergence checks, leave-one-out scores,
-  calibration values and prior sensitivity. The largest gaps are a readable summary, a single check of the sampler,
-  checks of predictions against data, comparisons of more than two models, and every figure.
+- **Much of the calculation exists.** `Axiotypic.Bayesian` has summary tables, convergence diagnostics, predictive
+  checks, leave-one-out scores, model rankings and prior sensitivity. A single check of the sampler and figures
+  for these results would make them easier to use together.
 - **The statistics need not wait for the figures.** Each picture shows numbers that a caller can also read. Those
-  numbers belong in Numerics and Bayesian, which are published. Figures need Plot, which is not published yet.
+  numbers belong in Numerics and Bayesian. Figures need Plot.
 - **ArviZ stays available.** A program can already [open saved draws in ArviZ](../bayesian/arviz-export/README.md). So
   this work is for people who want no Python step. Start with what they need in every analysis.
 
@@ -30,7 +31,7 @@ accounts for every one.
 | E-BFMI | Compares the change in energy from one draw to the next with the overall spread of energy. A low value warns that the sampler may explore the tails slowly. |
 | Kernel density estimate (KDE) | A smooth curve in place of a histogram. |
 | Predictive check | Simulate data from the model and compare them with the data that you have. |
-| Probability integral transform (PIT) | The share of simulated values that are at or below the observed one. If the model fits, these shares spread evenly between 0 and 1. |
+| Probability integral transform (PIT) | The predictive probability at or below the observation. For counts, randomize within the probability step at the observation. |
 | Leave-one-out score (LOO) | How well the model predicts each observation from the others. An approximation avoids a new fit for each one, and its Pareto k says when not to trust it. |
 | Calibration | Of the cases that the model gave a 30% chance, did about 30% happen? |
 | Stacking | Gives each model a weight, so that the weighted mix predicts left-out data as well as possible. |
@@ -73,9 +74,8 @@ var chosen = fit.Quantities.Where(q => q.Variable.Name is "mu" or "tau" or "thet
 Console.WriteLine(chosen.Summary());
 ```
 
-`CheckSampling` and `Quantities` are **new**, and so is a summary that prints as a table. Today
-`Console.WriteLine(fit.Summary()[0])` prints one line of 397 characters, with up to 16 digits for each number. The same
-numbers should print like this. They come from a run of the model above with 4 chains of 1,000 draws:
+`CheckSampling` is **new**. Use `Quantities` to choose the rows of the summary table. This example shows the
+columns for a run of the model above with 4 chains of 1,000 draws.
 
 ```text
              mean     sd      5%     95%   mcse  ess bulk  ess tail   rhat
@@ -117,12 +117,12 @@ var before = model.CheckPredictions(model.SamplePrior(1000, seed: 2), "y", seed:
 var after = model.CheckPredictions(fit, "y", seed: 4);
 
 var largest = after.Statistic(values => TensorPrimitives.Max(values));
-Console.WriteLine($"Observed {largest.Observed}. Share of simulations at or above it: {largest.UpperTail:P0}.");
+Console.WriteLine($"Observed {largest.Observed}. Share of simulations at or above it: {largest.AtLeastObserved:P0}.");
 
 Save("predictions.svg", BayesPlots.Densities(after));
 ```
 
-`CheckPredictions` is **new**. The model already holds the observed values, so the caller does not supply them again.
+`CheckPredictions` uses the observed values held by the model.
 Draws from the prior give a prior check, and draws from the fit give a posterior one.
 
 ### Compare models
@@ -197,7 +197,7 @@ BayesPlots.Forest chosen
 // Compare predictions with the data.
 let after = model.CheckPredictions(fit, "y", seed = 4UL)
 let largest = after.Statistic(fun values -> TensorPrimitives.Max values)
-printfn $"Observed {largest.Observed}. Share of simulations at or above it: {largest.UpperTail:P0}."
+printfn $"Observed {largest.Observed}. Share of simulations at or above it: {largest.AtLeastObserved:P0}."
 after |> BayesPlots.Densities |> save "predictions.svg"
 
 // Compare models.
@@ -219,23 +219,23 @@ let stan =
 printfn $"{stan.Quantities.Summary()}"
 ```
 
-Both sessions [compile against stand-ins](bayesian-exploration-review.md#what-the-trials-showed) for the new types. That
-checks the calls and not the results.
+The [original trial](bayesian-exploration-review.md#what-the-trials-showed) compiled both sessions against stand-ins
+for the new types. That checked the calls. It could not verify the results.
 
 ## The design
 
 ### Choose quantities with ordinary code
 
 ArviZ passes text such as `var_names=["theta"]`, `filter_vars="like"` and `coords={"school": "A"}` to every function. C#
-has LINQ and F# has `Seq`, so one **new** property is enough:
+has LINQ and F# has `Seq`, so one property is enough:
 
 ```csharp
 IReadOnlyList<ElementDraws> DrawSet.Quantities { get; }
 ```
 
 An `ElementDraws` is one number that varies across the draws, such as `theta[A]`. It has its variable, its position, the
-name of its element and its draws. It also has the statistics that need one quantity: `Density`, `MonteCarloError` and
-`Autocorrelation`. Every table and figure takes a sequence of quantities.
+name of its element and its draws. The proposed methods `Density`, `MonteCarloError` and `Autocorrelation` are
+**new**. Each uses one quantity.
 
 ArviZ also has a `group` argument that says whether to read the prior, the posterior or the predictions. Here the type
 says so. Pass `PriorDraws`, `Posterior` or `Predictions`.
@@ -245,11 +245,11 @@ says so. Pass `PriorDraws`, `Posterior` or `Predictions`.
 Each figure draws the result of a public method, and has no calculation of its own. A caller can test the numbers, put
 them in a report or draw them with another library.
 
-| Where | What | Package published |
-| --- | --- | --- |
-| `Axiotypic.Numerics.Statistics` | Statistics of any sample: density, empirical distribution, quantile dots, automatic bins, monotone calibration curve, survival curve and scores for predictive samples | Yes |
-| `Axiotypic.Bayesian` | Everything that needs chains, a model or a posterior: summaries, sampler checks, predictive checks, rankings and refits | Yes |
-| `Axiotypic.Bayesian.Plot`, **new** | Figures of the above | After Plot |
+| Namespace | Proposed responsibilities |
+| --- | --- |
+| `Axiotypic.Numerics.Statistics` | Density, empirical distribution, quantile dots, automatic bins, monotone calibration curve, survival curve and scores for predictive samples |
+| `Axiotypic.Bayesian` | Summaries, sampler checks, predictive checks, rankings and refits |
+| `Axiotypic.Bayesian.Plot`, **new** | Figures of the above |
 
 Plot must not depend on Bayesian, as the [plotting plan](plotting-plan.md) says. The name follows the proposed
 [`Axiotypic.Causal.Plot`](causal-modeling.md). A program that needs no figures does not load Plot, Drawing or
@@ -264,11 +264,11 @@ Here the model holds the observed values and can calculate the rest. So `CheckPr
 There is a cost. A saved file [does not hold the training data](saved-files.md). To check predictions after a reload,
 declare the model again.
 
-A **new** `PredictiveCheck` holds the observed values beside the simulated ones, and offers:
+A `PredictiveCheck` holds the observed values beside the simulated ones.
 
-- `Statistic`, which applies any function to the observed data and to each simulated data set;
-- `Intervals`, which gives a predictive interval for each observation;
-- `Pit`, which gives the PIT values. For counts, it picks a random point inside each step, so it takes a seed.
+- `Statistic` applies a function to the observed data and to each simulated data set.
+- `Intervals` gives a predictive interval for each observation.
+- `Pit` gives the PIT values. For counts, it picks a random point inside each step, so it takes a seed.
 
 A posterior check uses the same data twice, to fit the model and to test it. That makes a model look better calibrated
 than it is. [`LooPit`](../bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo) reduces the problem. The
@@ -311,8 +311,8 @@ Two kinds of draws need care:
 ArviZ reads defaults from global settings that any code can change. Here each method takes an options object, as
 `NutsOptions` does. Two programs that make the same call get the same answer.
 
-`SummaryOptions` holds the level, the kind of interval (central or shortest) and whether to report the median and the
-median absolute deviation instead of the mean and standard deviation. The default level stays at 90%. ArviZ uses 89%.
+`SummaryOptions` holds the level and the kind of interval (central or shortest). The default level is 90%. ArviZ uses
+89%. A proposed option would replace the mean and standard deviation with the median and median absolute deviation.
 
 ### Design for scripts
 
@@ -337,9 +337,9 @@ The first two were decided on 27 December 2026. The others are recommendations.
    review the default or to give clearer guidance.
 
 2. **May `fit.Summary()` return a new type?** [Decided](https://github.com/axiotypic/axiotypic-dotnet/issues/679). Yes.
-   It returns `IReadOnlyList<ElementSummary>` today. A `SummaryTable` that implements the same interface keeps nearly
-   all source code working, and prints as a table. Compiled callers must be rebuilt, so this is a [breaking
-   change](versioning.md#version-numbers). `VariableDraws.Summaries` changes in the same release. The alternative was a
+   `SummaryTable` implements the previous return type, `IReadOnlyList<ElementSummary>`, so nearly all source code still
+   works and the result prints as a table. Compiled callers must be rebuilt, so this is a [breaking
+   change](versioning.md#version-numbers). The same applies to `VariableDraws.Summaries`. The alternative was a
    second method with a similar name, which would have left the unreadable one as the obvious choice.
 
 3. **Is `Axiotypic.Bayesian.Plot` the right name?** Yes. It matches the name proposed for causal diagrams. It used to

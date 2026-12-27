@@ -2868,7 +2868,8 @@ var loaded = ParameterDraws.Load<Posterior>(saved);
 Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
 `ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
-A newer version reads the files of every earlier stable release. Version 0.23.0 cannot read files from later versions.
+The library writes version 2 of the posterior format and reads versions 1 and 2. Package version 0.23.0 reads only
+version 1. Newer releases can read files from every earlier stable release.
 
 **Predict without the model.** Start from the fitted values. The file holds the design schema and the group keys, so new
 rows get the same columns and each school keeps its own effect:
@@ -3012,7 +3013,7 @@ the values to compare yourself.
 
 `Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
 damaged or unknown file throws `FormatException` with a word for the reason. The [file layout][saved-fields] describes
-every field. It can still change before the first stable release.
+every field.
 
 ### Import a fit from NetMC
 
@@ -3290,6 +3291,7 @@ Console.WriteLine($"Chance of a wait over 10 minutes: {mix["wait"].Probability(w
 This gives 13%. Each draw of the mix comes whole from one model, and `mix.Models` names it. The mix has as many draws as
 the model with the fewest, in random order, so its summaries have no R-hat or effective sample size. Check those for each
 model. Predict the same rows in the same order with every model. The mix keeps the variables that all of them predict.
+It checks that labels agree across all models that supply them. Check the order of unlabeled rows yourself.
 
 ### Score an entire new group
 
@@ -3391,8 +3393,9 @@ each step of the distribution. [ArviZ Stats 1.4.0][arviz-pit] also randomizes ti
 so its result can differ when a prediction equals the observation.
 
 Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too
-narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same importance weights as `Loo` and needs
-the observed values. A refitted log score alone cannot correct a percentile.
+narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same Pareto fit as `Loo`. Draws with equal
+likelihood share their combined weight equally, even if their predictions differ. LOO-PIT needs the observed values.
+A refitted log score alone cannot correct a percentile.
 
 [arviz-pit]: https://github.com/arviz-devs/arviz-stats/blob/v1.4.0/src/arviz_stats/base/diagnostics.py#L508-L553
 
