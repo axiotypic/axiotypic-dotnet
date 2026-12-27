@@ -23,12 +23,16 @@ internal static class SampleProgram
             return result.StandardOutput.Split('\n');
         }), limit ?? s_defaultLimit).Value;
 
+    /// <summary>The directory where the build puts a sample and its data files.</summary>
+    public static string DirectoryFor(string sample) =>
+        Path.Combine(AppContext.BaseDirectory, "programs", "samples", sample);
+
     /// <summary>Run a sample with arguments and let the test check the exit code.</summary>
     public static Task<ProcessTextResult> RunSampleAsync(string name, TimeSpan limit, params string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(name);
         var sample = Path.GetFileNameWithoutExtension(name);
-        var directory = Path.Combine(AppContext.BaseDirectory, "programs", "samples", sample);
+        var directory = DirectoryFor(sample);
         var token = TestContext.Current.CancellationToken;
         if (name.EndsWith(".fsx", StringComparison.Ordinal))
         {
