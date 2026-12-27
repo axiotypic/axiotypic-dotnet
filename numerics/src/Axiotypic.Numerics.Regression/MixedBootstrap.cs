@@ -11,7 +11,7 @@ public sealed partial class ParametricBootstrapTest
 {
     /// <summary>Tests nested population terms by a parametric bootstrap of the mixed-model likelihood ratio.</summary>
     /// <remarks>
-    /// Use ML for Gaussian fits or Laplace for counts. Construct the reduced specification with Without.
+    /// Use ML for Gaussian fits. For counts, use Laplace or adaptive quadrature of the same order for both. Construct the reduced specification with Without.
     /// Each replicate generates fresh random effects from the reduced covariance, then one shared
     /// response for the two refits. If the Gaussian population means or the offsets are so large that rounding could change the
     /// test, it first fits each model again, to the observed response less both. That does not change the ratio.
@@ -49,9 +49,10 @@ public sealed partial class ParametricBootstrapTest
         // Without the rows no comparison is possible, whatever the methods are.
         var small = reduced.Specification;
         var large = full.Specification;
-        if (reduced.Method != full.Method || reduced.Method == MixedModelMethod.RestrictedMaximumLikelihood)
+        if (reduced.Method != full.Method || reduced.QuadratureOrder != full.QuadratureOrder
+            || reduced.Method == MixedModelMethod.RestrictedMaximumLikelihood)
         {
-            throw new ArgumentException("Supply Gaussian ML fits or Laplace fits for both models.");
+            throw new ArgumentException("Supply two Gaussian ML fits, or two count fits with the same method and quadrature order.");
         }
 
         RegressionFit.CheckPopulationColumns(small, large, full.Rank);
@@ -107,7 +108,9 @@ public sealed partial class ParametricBootstrapTest
         BootstrapRefits? capture, int? index)
     {
         var spec = fit.Specification.WithResponse(response, offset);
-        return capture is null ? GeneralizedLinearMixedModel.Fit(spec, fit.Method, factorization: fit.Factorization)
+        return capture is null
+            ? GeneralizedLinearMixedModel.Fit(spec, fit.Method, factorization: fit.Factorization,
+                quadratureOrder: Math.Max(1, fit.QuadratureOrder))
             : capture.FitMixed(spec, index);
     }
 
@@ -117,7 +120,7 @@ public sealed partial class ParametricBootstrapTest
         // Independently optimized nested fits can differ in either direction at a tie.
         // Count models have an inner mode solve as well as the outer optimization.
         var tolerance = 1e-12 * (1 + Math.Abs(reduced.LogLikelihood));
-        if (reduced.Method == MixedModelMethod.Laplace)
+        if (reduced.QuadratureOrder > 0)
         {
             tolerance = Math.Max(tolerance, 1e-8);
         }

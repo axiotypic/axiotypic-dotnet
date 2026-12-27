@@ -44,9 +44,9 @@ maximum. One second requires rounding in decimal minutes. If the protocol permit
 `UnitConverter.ConvertRounded` explicitly and keep the input, policy and source revision in the import log. Use
 `RecordStored` for a value already in its declared representation, including category codes and unitless scores.
 
-`TryRecordQuantity` and `TryRecordStored` return a null observation and a `ValidationIssue`
-on data errors. Inspect the issue's code, path and definition ID. A failed conversion also
-carries the original `ConversionError`. Invalid arguments such as null inputs still throw.
+`TryRecordQuantity` and `TryRecordStored` return false, a null observation and a `ValidationIssue` on data errors.
+Inspect the issue's code, path and definition ID. A failed conversion also carries the original `ConversionError`.
+Null inputs throw. Exceptions from a custom domain's membership test reach the caller.
 
 ## Work with missing responses in F#
 
@@ -84,9 +84,9 @@ for a half-open interval that includes its start and excludes its end. `ResultAt
 available. `RecordedAt` records when it was entered. These times are independent. Comparisons use absolute instants.
 JSON preserves the original offsets and ticks.
 
-Batches snapshot their input and preserve order, duplicates and missing rows. Every row requires the same definition ID
-and a compatible representation. An `ObservationBatchException` identifies the first failing index. Empty batches retain
-their definition. Supply immutable custom values or copy them in an adapter before recording.
+Batches copy the sequence of observation references. They preserve order, duplicates and missing rows. Every row needs
+the same definition ID and a compatible representation. An `ObservationBatchException` gives the zero-based index of the
+first invalid row. Empty batches retain their definition. Supply immutable custom values or copy them before recording.
 
 A source and record key can identify a correction. The importer decides whether to replace,
 retain or reject it. Two attempts can share a case, target, timestamp and result. Aggregating
@@ -130,8 +130,9 @@ This version covers the rows and embedded definitions and can evolve independent
 same revision and representation on both sides before importing a standalone batch.
 
 Version 1 supports boolean, byte, int32, uint64, decimal and string values. Custom domains stay in memory. Readers
-buffer the document up to the byte limit. They reject unsupported types, null results, duplicate or unknown fields,
-unresolved references, out-of-domain values and decimals that require rounding. Streams remain open.
+buffer the document. The byte limit includes an optional leading UTF-8 byte order mark. Allow additional memory for
+parsing and the result. Readers reject unsupported types, null results, duplicate or unknown fields, unresolved
+references, out-of-domain values and decimals that require rounding. Streams remain open.
 
 `ObservationDataset.Create` checks the catalog and the definition of each batch. The writers
 check the context keys for invalid Unicode before writing any bytes. They write large documents

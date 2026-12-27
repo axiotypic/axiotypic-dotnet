@@ -96,11 +96,13 @@ words:
   - bobyqa
   - bogacki
   - brentq
+  - brms
   - broyden
   - bvls
   - byref
   - cdist
   - Chandrupatla
+  - chebyfit
   - chisquare
   - chwirut
   - citeproc
@@ -168,6 +170,7 @@ words:
   - expon
   - exponentials
   - exponentiate
+  - exponentiates
   - exponentiating
   - fantomas
   - fcluster
@@ -214,6 +217,7 @@ words:
   - harfbuzzjs
   - hazen
   - hbopen
+  - hermitenorm
   - Higham
   - Hillstrom
   - hinkley
@@ -268,6 +272,7 @@ words:
   - levenberg
   - Lewandowski
   - lfilter
+  - libjpeg
   - licence
   - liga
   - linalg
@@ -367,18 +372,21 @@ words:
   - opset
   - opsets
   - optout
+  - ordinally
   - Orthodont
   - orthogonalizes
   - overfit
   - parameterization
   - parameterizations
   - parseval
+  - pathspecs
   - pbkrtest
   - pchip
   - pdist
   - pearsonr
   - philox
   - phipson
+  - pinheiro
   - pinv
   - Plackett
   - pointwise

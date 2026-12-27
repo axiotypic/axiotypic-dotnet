@@ -31,9 +31,9 @@ var choices = (CategoryDomain<byte>)item.Domain;
 choices.TryGetRank(10, out var rank); // 1
 ```
 
-Codes identify stored answers. Category keys identify their meanings and labels are for display. Ordinal rank follows
-declaration order, starting at zero. Nominal categories have no ranks. `Variable.Categorical` copies the category array
-and keeps every category, even one nobody selects. Keep missing responses separate from answers.
+Codes identify stored answers. Category keys identify their meanings. Labels are for display and can repeat. Ordinal
+rank follows declaration order, starting at zero. Nominal categories have no ranks. `Variable.Categorical` copies the
+category array and keeps every category, even one nobody selects. Keep missing responses separate from answers.
 
 Use `TryValidate` when importing columns. A failed check returns a `ValidationIssue` with a
 code, path and definition ID. Messages omit submitted values. For untyped inspection, call
@@ -54,8 +54,9 @@ absolute scales respectively. Combining results across cases also needs an aggre
 
 Celsius readings require an interval scale. Absolute quantities use `KnownUnits.One` for counts or `KnownUnits.Fraction`
 for fractions. Specify the permitted range explicitly. A score between zero and one has no implied scale or unit.
-A definition retains references to its custom domain and category codes. Keep them immutable. If a custom domain's
-`Contains` method throws, both `Validate` and `TryValidate` pass the exception to the caller.
+A definition keeps references to its custom domain and category codes. Keep them immutable. Codes must have stable
+equality and hash codes. If a custom domain's `Contains` method throws, both `Validate` and `TryValidate` pass the
+exception to the caller.
 
 ## Use quantities from F#
 
@@ -87,10 +88,13 @@ binding. Handle inexact conversions explicitly with the Values conversion API.
 
 ## Manage revisions
 
-A definition ID pairs an ordinal, case-sensitive key with a positive revision. Resolution requires both and the exact
-stored type. `TryResolve<T>` reports `UnknownDefinition` or `ValueTypeMismatch`. `WithDefinitions` returns a new
-snapshot and retains the original display metadata on equivalent registrations. A conflict rejects the whole addition.
-The exception's `Index` and the category positions in its report refer to the rejected input.
+A definition ID pairs a case-sensitive key with a positive revision. Resolution requires both and the exact stored
+type. `TryResolve<T>` reports `UnknownDefinition` or `ValueTypeMismatch`. For a default ID, `TryResolve<T>` throws
+`ArgumentException` and `TryGetDefinition` returns false.
+
+`WithDefinitions` returns a new snapshot. It keeps the first definition's display metadata when a registration repeats.
+A conflict rejects the whole addition. The exception's `Index` and the category positions in its report refer to the
+rejected input.
 
 `DefinitionCompatibility.Compare` separates identity from representation. It compares type, scale, quantity kind,
 storage unit, bounds, category meanings and codes, ordinal order, property and population. Translation and nominal
@@ -126,8 +130,8 @@ omit redundant fractional zeros. Keep display precision separately if it matters
 The reader accepts one optional leading UTF-8 BOM, counted in the byte limit. Exports omit
 the BOM, use the default JSON escaping and reject unpaired UTF-16 surrogates before writing.
 
-The reader buffers the document up to the byte limit. Set it to a size the application can hold in memory. The
-definition limit counts entries before deduplication. The category limit covers all codebooks together.
+The reader buffers the document. The byte limit covers the encoded input. Allow additional memory for parsing and the
+resulting catalog. The definition limit counts entries before deduplication. The category limit covers all codebooks.
 
 The reader rejects unknown or duplicate fields, nulls, trailing data, unsupported formats,
 unresolved units, decimals that need rounding and observation batches. The writer checks every

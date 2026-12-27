@@ -62,10 +62,12 @@
     <Project Path="learning/src/Axiotypic.Learning.MLNet/Axiotypic.Learning.MLNet.csproj" />
     <Project Path="learning/src/Axiotypic.Learning.GaussianProcesses/Axiotypic.Learning.GaussianProcesses.csproj" />
     <Project Path="learning/src/Axiotypic.Learning.Onnx/Axiotypic.Learning.Onnx.csproj" />
+    <Project Path="learning/src/Axiotypic.Learning.Trees/Axiotypic.Learning.Trees.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.Tests/Axiotypic.Learning.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.MLNet.Tests/Axiotypic.Learning.MLNet.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.GaussianProcesses.Tests/Axiotypic.Learning.GaussianProcesses.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.Onnx.Tests/Axiotypic.Learning.Onnx.Tests.csproj" />
+    <Project Path="learning/test/Axiotypic.Learning.Trees.Tests/Axiotypic.Learning.Trees.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.FSharp.Tests/Axiotypic.Learning.FSharp.Tests.fsproj" />
     <Project Path="learning/benchmarks/Axiotypic.Learning.Benchmarks/Axiotypic.Learning.Benchmarks.csproj" />
   </Folder>

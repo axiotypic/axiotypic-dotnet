@@ -3,7 +3,6 @@
 
 using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace Axiotypic.Processes;
@@ -88,7 +87,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
         {
             using var file = File.OpenHandle(path);
             Span<byte> text = stackalloc byte[MaxLength];
-            return Parse(id, Encoding.UTF8.GetString(text[..RandomAccess.Read(file, text, 0)]));
+            return Parse(id, text[..RandomAccess.Read(file, text, 0)]);
         }
         catch (Exception exception) when (IsOutOfSight(exception))
         {
@@ -96,20 +95,41 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
         }
     }
 
-    /// <summary>Reads the text of a /proc/[id]/stat.</summary>
-    internal static LinuxProcess? Parse(int id, string status)
+    /// <summary>Reads the state, parent, session and thread count from /proc/[id]/stat.</summary>
+    internal static LinuxProcess? Parse(int id, ReadOnlySpan<byte> status)
     {
-        // The name, in parentheses, can hold any character. The state, the parent, the group and the session follow, and
-        // the number of threads is the eighteenth.
-        var fields = status[(status.LastIndexOf(')', StringComparison.Ordinal) + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (fields.Length < 18)
+        // A name may contain spaces and parentheses, and its bytes need not be UTF-8.
+        var end = status.LastIndexOf((byte)')');
+        if (end < 0)
         {
             return null;
         }
 
-        return new LinuxProcess(id, Number(1), Number(3), fields[0][0], Number(17));
+        // The state is the first field after the name and the thread count is the eighteenth.
+        var rest = status[(end + 1)..];
+        Span<Range> fields = stackalloc Range[18];
+        var count = 0;
+        foreach (var range in rest.Split((byte)' '))
+        {
+            if (!rest[range].IsEmpty)
+            {
+                fields[count++] = range;
+                if (count == fields.Length)
+                {
+                    break;
+                }
+            }
+        }
 
-        int Number(int index) => int.Parse(fields[index], CultureInfo.InvariantCulture);
+        if (count < fields.Length || rest[fields[0]].Length != 1 ||
+            !int.TryParse(rest[fields[1]], CultureInfo.InvariantCulture, out var parent) ||
+            !int.TryParse(rest[fields[3]], CultureInfo.InvariantCulture, out var session) ||
+            !int.TryParse(rest[fields[17]], CultureInfo.InvariantCulture, out var threads))
+        {
+            return null;
+        }
+
+        return new LinuxProcess(id, parent, session, (char)rest[fields[0]][0], threads);
     }
 
     /// <summary>

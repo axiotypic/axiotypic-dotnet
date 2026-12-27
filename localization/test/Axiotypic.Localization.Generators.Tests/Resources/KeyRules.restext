@@ -2,6 +2,10 @@
 
 Plain = Hello, {name}!
 NoSpaces=Hello, {name}!
+EscapedBraces=Hello, \u007bname\u007D!
+EscapedName={na\u006De}
+EscapedBackslash=\\u007bname\\u007d
+EscapedThenLiteral=\\\u007bname}
 TwoSpaces  = {name}
 TabBefore	= {name}
   IndentedBySpaces = {name}

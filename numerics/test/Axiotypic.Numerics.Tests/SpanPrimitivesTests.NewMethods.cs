@@ -5,8 +5,6 @@ namespace Axiotypic.Numerics;
 
 public partial class SpanPrimitivesTests
 {
-    // -------- Stats stubs: PopulationVariance / StdDev / PopulationStdDev --------
-
     [Fact]
     public void PopulationVariance_Span_Double()
     {
@@ -41,8 +39,6 @@ public partial class SpanPrimitivesTests
         Assert.Equal(Math.Sqrt(2.0), popstddev, 1e-10);
     }
 
-    // -------- Stats stubs: GeometricMean / HarmonicMean --------
-
     [Fact]
     public void GeometricMean_Span_Double()
     {
@@ -58,8 +54,6 @@ public partial class SpanPrimitivesTests
         ReadOnlySpan<double> x = [1, 2, 4];
         Assert.Equal(12.0 / 7.0, SpanPrimitives.HarmonicMean(x), 1e-10);
     }
-
-    // -------- Stats stubs: Median / Mode --------
 
     [Fact]
     public void Median_Span_Odd_ReturnsMiddleValue()
@@ -113,8 +107,6 @@ public partial class SpanPrimitivesTests
         Assert.Equal(2, SpanPrimitives.Mode(x));
     }
 
-    // -------- Stats stubs: Quantiles --------
-
     [Fact]
     public void Quantiles_Span_Double_Quartiles()
     {
@@ -123,7 +115,6 @@ public partial class SpanPrimitivesTests
         ReadOnlySpan<double> x = [1, 2, 3, 4, 5];
         var q = new double[3];
         SpanPrimitives.Quantiles(x, q, QuantileMethod.Weibull);
-        Assert.Equal(3, q.Length);
         Assert.Equal(1.5, q[0], 1e-10);
         Assert.Equal(3.0, q[1], 1e-10);
         Assert.Equal(4.5, q[2], 1e-10);

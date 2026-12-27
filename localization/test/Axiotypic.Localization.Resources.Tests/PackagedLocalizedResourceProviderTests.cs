@@ -17,7 +17,8 @@ public class PackagedLocalizedResourceProviderTests
             {
                 ["Greeting"] = "Hello",
                 ["Greeted"] = "Hello, {0}!",
-                ["Totals"] = "{0} items for {1:C}",
+                ["Totals"] = "{0} items for {1:F1}",
+                ["BadFormat"] = "{name}",
             },
             ["en-US"] = new Dictionary<string, string>
             {
@@ -27,6 +28,7 @@ public class PackagedLocalizedResourceProviderTests
             {
                 ["Greeting"] = "Bonjour",
                 ["Greeted"] = "Bonjour, {0} !",
+                ["Totals"] = "{0} articles pour {1:F1}",
             },
         };
 
@@ -134,25 +136,51 @@ public class PackagedLocalizedResourceProviderTests
     }
 
     [Fact]
+    public void GetFormattedString_CanFormatACultureAsTheFirstArgument()
+    {
+        var provider = CreateProvider();
+        provider.SetLookupCulture(CultureInfo.InvariantCulture);
+
+        Assert.Equal("Hello, fr-FR!", provider.GetFormattedString("Greeted", args: [s_frFr]));
+    }
+
+    [Fact]
     public void GetFormattedString_ExplicitCulture_UsedForLookupAndFormat()
     {
         var provider = CreateProvider();
 
-        // fr-FR has "Bonjour, {0} !"
-        Assert.Equal("Bonjour, Alice !", provider.GetFormattedString("Greeted", s_frFr, "Alice"));
+        provider.SetLookupCulture(CultureInfo.InvariantCulture);
+        provider.SetPresentationCulture(CultureInfo.InvariantCulture);
+        var french = new CultureInfo("fr-FR", useUserOverride: false);
+        french.NumberFormat.NumberDecimalSeparator = "~";
+
+        Assert.Equal("2 articles pour 9~5", provider.GetFormattedString("Totals", french, 2, 9.5m));
     }
 
     [Fact]
     public void GetFormattedString_UsesPresentationCulture_ForFormatting_WhenCultureNull()
     {
         var provider = CreateProvider();
-        provider.SetLookupCulture(CultureInfo.InvariantCulture);
-        provider.SetPresentationCulture(s_enUs);
+        provider.SetLookupCulture(s_frFr);
+        provider.SetPresentationCulture(CultureInfo.InvariantCulture);
 
-        // fr-FR currency (€) would differ; en-US uses $ with thousands separator.
-        var result = provider.GetFormattedString("Totals", 1234, 99.95m);
-        Assert.Contains("1234", result, StringComparison.Ordinal);
-        Assert.Contains("$", result, StringComparison.Ordinal);
+        Assert.Equal("2 articles pour 9.5", provider.GetFormattedString("Totals", 2, 9.5m));
+    }
+
+    [Fact]
+    public void GetFormattedString_RejectsNamedPlaceholdersAndMissingArguments()
+    {
+        var provider = CreateProvider();
+        _ = Assert.Throws<FormatException>(() => provider.GetFormattedString("BadFormat", "Alice"));
+        _ = Assert.Throws<FormatException>(() => provider.GetFormattedString("Greeted"));
+    }
+
+    [Fact]
+    public void GetFormattedString_ChecksKeyBeforeReadingPresentationCulture()
+    {
+        var provider = new ThrowingCultureProvider();
+        _ = Assert.Throws<ArgumentNullException>("name", () => provider.GetFormattedString(null!));
+        _ = Assert.Throws<ResourceNotFoundException>(() => provider.GetFormattedString("Missing"));
     }
 
     [Fact]
@@ -164,11 +192,7 @@ public class PackagedLocalizedResourceProviderTests
 
     // ---------- GetStream ----------
 
-    // Argument validation happens before the ResourceManager is touched, so it
-    // can be exercised without a stub supplying a real UnmanagedMemoryStream.
-    // The happy path for GetStream is covered indirectly by
-    // Axiotypic.Localization.Functional.Tests, which wires a real
-    // resource-backed ResourceManager.
+    // StreamResourceTests covers lookups with a real embedded stream.
     [Fact]
     public void GetStream_NullName_Throws()
     {
@@ -183,5 +207,13 @@ public class PackagedLocalizedResourceProviderTests
     {
         var provider = CreateProvider();
         _ = Assert.Throws<ArgumentException>(() => provider.GetStream(name));
+    }
+
+    private sealed class ThrowingCultureProvider : PackagedLocalizedResourceProvider
+    {
+        protected override System.Resources.ResourceManager ResourceManager { get; } =
+            new StubResourceManager(new Dictionary<string, IReadOnlyDictionary<string, string>>());
+
+        public override CultureInfo PresentationCulture => throw new InvalidOperationException();
     }
 }

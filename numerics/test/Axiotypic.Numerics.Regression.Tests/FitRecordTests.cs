@@ -88,6 +88,7 @@ public sealed class FitRecordTests
         Assert.Equal(options, record.Mixed);
         Assert.Equal(0.2, record.EffectiveTolerance);
         Assert.Equal(MixedModelMethod.RestrictedMaximumLikelihood, record.Method);
+        Assert.Equal(0, record.EffectiveQuadratureOrder);
         Assert.Equal(MixedModelFactorization.Sparse, record.Factorization);
         Assert.Equal(fit.IsSingular, record.IsSingular);
         Assert.Equal(FitStatus.Success, record.Preliminary!.Status);
@@ -100,6 +101,7 @@ public sealed class FitRecordTests
         });
         var rejected = RoundTrip(failed.Record);
         Assert.Equal(MixedModelMethod.Laplace, rejected.Method);
+        Assert.Equal(1, rejected.EffectiveQuadratureOrder);
         Assert.Null(rejected.Factorization);
         Assert.Equal(FitStatus.NotConverged, rejected.Status);
         Assert.Equal(0, rejected.Iterations);

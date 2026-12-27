@@ -9,8 +9,60 @@ namespace Axiotypic.Bayesian;
 /// <summary>Differentiable operations over symbolic values.</summary>
 public static class Functions
 {
+    /// <summary>Returns the larger of each pair of values. A single value pairs with every element.</summary>
+    /// <remarks>At a tie the gradient gives half the weight to each operand.</remarks>
+    /// <exception cref="ArgumentException">The lengths differ and neither is 1, or the models or groups differ.</exception>
+    public static Expr Max(Expr left, Expr right) => Expr.Binary(Operation.Max, left, right);
+
+    /// <summary>Returns the smaller of each pair of values. A single value pairs with every element.</summary>
+    /// <remarks>At a tie the gradient gives half the weight to each operand.</remarks>
+    /// <exception cref="ArgumentException">The lengths differ and neither is 1, or the models or groups differ.</exception>
+    public static Expr Min(Expr left, Expr right) => Expr.Binary(Operation.Min, left, right);
+
+    /// <summary>Limits each value to a range. Any of the three arguments can be a single value.</summary>
+    /// <remarks>
+    /// Computes <c>Min(Max(value, lower), upper)</c>. If the limits cross, the upper limit wins. Each comparison
+    /// splits the gradient equally at a tie. If all three are equal, the value and lower limit each get a quarter
+    /// and the upper limit gets half. Outside the limits the derivative with respect to the value is zero, so the
+    /// No-U-Turn Sampler (NUTS) can get stuck there.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The vector lengths, models or groups differ.</exception>
+    public static Expr Clip(Expr value, Expr lower, Expr upper)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(lower);
+        ArgumentNullException.ThrowIfNull(upper);
+        return Min(Max(value, lower), upper);
+    }
+
+    /// <summary>Returns the nonnegative square root of each element.</summary>
+    /// <remarks>
+    /// A negative input rejects the position. At zero the right slope is infinite. The gradient uses zero there
+    /// so that a zero variance or a clipped value can have a finite gradient.
+    /// </remarks>
+    public static Expr Sqrt(Expr value) => Expr.Unary(Operation.Sqrt, value);
+
     /// <summary>Applies the natural exponential.</summary>
     public static Expr Exp(Expr value) => Expr.Unary(Operation.Exp, value);
+
+    /// <summary>Computes exp(x) − 1 for each element, keeping small differences from one.</summary>
+    /// <remarks>The derivative is exp(x), even where the value rounds to −1. An overflow rejects the position.</remarks>
+    public static Expr Expm1(Expr value) => Expr.Unary(Operation.Expm1, value);
+
+    /// <summary>Computes ln(1 + exp(x)) for each element without overflow for large positive x.</summary>
+    /// <remarks>The derivative is the inverse logit of x.</remarks>
+    public static Expr Softplus(Expr value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return LogAddExp(value, 0);
+    }
+
+    /// <summary>Computes ln(1 − exp(x)) for each element, including x close to zero.</summary>
+    /// <remarks>
+    /// A positive input rejects the position. Zero gives minus infinity, the logarithm of zero. See
+    /// <see cref="LogAddExp"/> for where a fit allows this value.
+    /// </remarks>
+    public static Expr Log1mExp(Expr value) => Expr.Unary(Operation.Log1mExp, value);
 
     /// <summary>Applies the natural logarithm on the positive real line.</summary>
     /// <remarks>
@@ -80,6 +132,43 @@ public static class Functions
     /// <summary>Sums all elements into a single value.</summary>
     public static Expr Sum(Expr value) => Expr.Unary(Operation.Sum, value);
 
+    /// <summary>Returns the running totals, each from the first element through the current one.</summary>
+    /// <remarks>Each input contributes to its own total and every later one.</remarks>
+    public static Expr CumulativeSum(Expr value) => Expr.Unary(Operation.CumulativeSum, value);
+
+    /// <summary>Joins scalars and vectors in the given order, without repeating single values.</summary>
+    /// <remarks>
+    /// The result does not keep the array. One expression returns that expression. Joining several drops their
+    /// element names and group dimensions.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The array or an expression is null.</exception>
+    /// <exception cref="ArgumentException">The array is empty or the expressions belong to different models.</exception>
+    /// <exception cref="OverflowException">The combined length exceeds <see cref="int.MaxValue"/>.</exception>
+    public static Expr Concat(params Expr[] values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (values.Length == 0)
+        {
+            throw new ArgumentException("Supply at least one expression.", nameof(values));
+        }
+
+        return Join(values);
+
+        // A balanced tree avoids copying every earlier element for each new vector.
+        static Expr Join(ReadOnlySpan<Expr> parts)
+        {
+            if (parts.Length == 1)
+            {
+                return parts[0] ?? throw new ArgumentNullException(nameof(values));
+            }
+
+            var split = parts.Length / 2;
+            var left = Join(parts[..split]);
+            var right = Join(parts[split..]);
+            return new Expr(Operation.Concat, checked(left.Length + right.Length), left, right);
+        }
+    }
+
     /// <summary>Adds up numbers that are stored as natural logarithms, and returns the logarithm of the total.</summary>
     /// <remarks>
     /// This is ln(exp(x₁) + exp(x₂) + …), without the exponentials that round to zero below about −745 or overflow above
@@ -104,9 +193,10 @@ public static class Functions
     /// and then add the next one to the result.
     /// <para>
     /// A fit normally rejects a position where any value is infinite. It allows minus infinity in the operands of this
-    /// function and of <see cref="LogSumExp"/> if it comes from <see cref="Log"/> of zero or from the likelihood of a count.
-    /// It can pass through <see cref="Sum"/>, <see cref="Gather"/>, an addition, or a subtraction of a finite value on
-    /// the way. A sum of finite values that overflows is not a probability of zero, and rejects the position.
+    /// function and of <see cref="LogSumExp"/> if it comes from <see cref="Log"/> or <see cref="Log1mExp"/> of zero
+    /// or from the likelihood of a count. It can pass through <see cref="Sum"/>, <see cref="Gather"/>,
+    /// <see cref="Concat"/>, an addition, or a subtraction of a finite value on the way. If a sum of finite values
+    /// overflows, the fit rejects the position.
     /// Any other use of the same expression in the density rejects the position, and so do plus infinity and
     /// NaN. An output from <see cref="Model.Deterministic"/> does not reject a position, but it cannot store minus
     /// infinity. Sampling then throws <see cref="ArithmeticException"/>. Record the <see cref="Exp"/> of the expression

@@ -57,8 +57,7 @@ public sealed class ExponentialDistribution : ContinuousDistribution
 
         if (events < 1.0)
         {
-            // This is 1 - exp(-λx), without the subtraction that loses digits near zero.
-            var lower = 2.0 * Math.Sinh(0.5 * events) * Math.Exp(-0.5 * events) * whole;
+            var lower = GammaFunctions.OneMinusExpNegative(events) * whole;
             return (lower, whole - lower);
         }
 

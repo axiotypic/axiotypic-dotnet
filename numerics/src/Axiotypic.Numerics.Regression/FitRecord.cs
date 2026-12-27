@@ -56,6 +56,9 @@ public sealed record MixedFitOptions
     /// <summary>Gets the requested elimination strategy.</summary>
     [JsonRequired]
     public MixedModelFactorization Factorization { get; init; }
+    /// <summary>Gets the requested number of nodes per group for adaptive quadrature, from 1 through 256.</summary>
+    [JsonRequired]
+    public int QuadratureOrder { get; init; } = 25;
     /// <summary>Gets the preliminary count controls. Null requests defaults. Gaussian fits use least squares.</summary>
     [JsonRequired]
     public CountFitOptions? Preliminary { get; init; }
@@ -64,7 +67,7 @@ public sealed record MixedFitOptions
 /// <summary>How a bootstrap chooses optimizer controls for each observed model.</summary>
 public enum RefitPolicy
 {
-    /// <summary>Use library defaults, retaining the likelihood and factorization for mixed models.</summary>
+    /// <summary>Use library defaults, retaining the likelihood, quadrature order and factorization for mixed models.</summary>
     LibraryDefaults,
     /// <summary>Reuse each observed fit's controls. Requires a recorded fit.</summary>
     InheritObserved,
@@ -144,6 +147,10 @@ public sealed class FitRecord
     /// <summary>Gets the resolved likelihood for a mixed fit.</summary>
     [JsonInclude, JsonRequired]
     public MixedModelMethod? Method { get; internal set; }
+    /// <summary>Gets the node count for a mixed fit, one for Laplace and zero for Gaussian models.</summary>
+    [JsonIgnore]
+    public int? EffectiveQuadratureOrder => Method is { } method && Mixed is not null
+        ? GeneralizedLinearMixedModel.ResolveOrder(method, Mixed.QuadratureOrder) : null;
     /// <summary>Gets the actual elimination strategy, or null if the mixed solver never started.</summary>
     [JsonInclude, JsonRequired]
     public MixedModelFactorization? Factorization { get; internal set; }
@@ -267,7 +274,8 @@ public sealed class FitRecord
         }
 
         var population = Link == Link.Identity ? null : Mixed.Preliminary ?? new CountFitOptions();
-        return Count is null && (Link != Link.Identity || Mixed.Preliminary is null) && Enum.IsDefined(Mixed.Method) && Enum.IsDefined(Mixed.Factorization)
+        return Count is null && (Link != Link.Identity || Mixed.Preliminary is null) && Enum.IsDefined(Mixed.Method)
+            && Enum.IsDefined(Mixed.Factorization) && Mixed.QuadratureOrder is >= 1 and <= 256
             && Mixed.MaxIterations > 0 && Iterations <= Mixed.MaxIterations && Mixed.Tolerance > 0
             && double.IsFinite(Mixed.Tolerance) && EffectiveTolerance == Math.Min(Mixed.Tolerance, MixedModelSolver.MaxTolerance)
             && Method == GeneralizedLinearMixedModel.ResolveMethod(Link == Link.Identity, Mixed.Method)

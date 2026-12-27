@@ -62,6 +62,11 @@ public sealed class ReadOnlyWordFeatureValueCollection
     /// </summary>
     public static ReadOnlyWordFeatureValueCollection Create(ReadOnlySpan<WordFeature> items)
     {
+        if (items.IsEmpty)
+        {
+            return new();
+        }
+
         var list = new List<WordFeature>(items.Length);
 
         list.AddRange(items);
@@ -99,7 +104,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
         }
 
         return ThrowHelper.ThrowFormatException<ReadOnlyWordFeatureValueCollection>(
-            $"Cannot parse '{s}' as {nameof(ReadOnlyWordFeatureValueCollection)}.");
+            $"Invalid {nameof(ReadOnlyWordFeatureValueCollection)} value.");
     }
 
     /// <inheritdoc/>

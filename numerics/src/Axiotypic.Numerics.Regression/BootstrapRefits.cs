@@ -55,10 +55,17 @@ public sealed class BootstrapRefits
     internal static BootstrapRefits Resolve(MixedModelFit fit, RefitPolicy policy, MixedFitOptions? options, int replicates)
     {
         ArgumentNullException.ThrowIfNull(fit);
-        var defaults = new MixedFitOptions { Method = fit.Method, Factorization = fit.Factorization };
+        var defaults = new MixedFitOptions
+        {
+            Method = fit.Method,
+            Factorization = fit.Factorization,
+            QuadratureOrder = Math.Max(1, fit.QuadratureOrder),
+        };
         var mixed = Resolve(policy, options, fit.Record?.Mixed, defaults);
         var gaussian = fit.Specification.Response is GaussianResponse;
         if (GeneralizedLinearMixedModel.ResolveMethod(gaussian, mixed.Method) != fit.Method
+            || mixed.QuadratureOrder is < 1 or > 256
+            || GeneralizedLinearMixedModel.ResolveOrder(fit.Method, mixed.QuadratureOrder) != fit.QuadratureOrder
             || (gaussian && mixed.Preliminary is not null) || !Enum.IsDefined(mixed.Factorization)
             || mixed.MaxIterations <= 0 || !double.IsFinite(mixed.Tolerance) || mixed.Tolerance <= 0)
         {

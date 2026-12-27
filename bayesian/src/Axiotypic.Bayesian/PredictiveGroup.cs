@@ -167,7 +167,7 @@ public sealed partial class Model
 
     /// <summary>Declares a future outcome with a prediction mapping for each varying block.</summary>
     /// <remarks>
-    /// Call PredictExpectedWithNewGroups for conditional means or Simulate for replicated observations.
+    /// Call PredictExpectedResponseWithNewGroups for conditional means or Simulate for replicated observations.
     /// One new deviation vector is shared by matching keys within each fitted effect and joint draw.
     /// </remarks>
     public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
@@ -199,9 +199,9 @@ public sealed partial class Model
 
     /// <summary>Draws deviations for new groups and returns conditional means without observation noise.</summary>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
-    public Predictions PredictExpectedWithNewGroups(ParameterDraws source, ulong seed,
+    public Predictions PredictExpectedResponseWithNewGroups(ParameterDraws source, ulong seed,
         CancellationToken cancellationToken = default)
-        => Compile().PredictExpectedWithNewGroups(source, seed, cancellationToken);
+        => Compile().PredictExpectedResponseWithNewGroups(source, seed, cancellationToken);
 }

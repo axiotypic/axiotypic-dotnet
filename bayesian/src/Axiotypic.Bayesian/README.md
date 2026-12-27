@@ -31,7 +31,7 @@ var prior = model.SamplePrior(20_000, 1);
 var before = model.Simulate(prior, 2)["water"].Draws();
 var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000, TargetAcceptance = 0.9 });
 var summary = fit["p"].Summary();
-var expected = model.PredictExpected(fit)["water"].Draws();
+var expected = model.PredictExpectedResponse(fit)["water"].Draws();
 var after = model.Simulate(fit, 4)["water"].Draws();
 Console.WriteLine($"Divergences {fit.Divergences}, R-hat {summary.RankNormalizedRHat}, mean p {summary.Mean}");
 Console.WriteLine($"Mean hits before observing the data {before.Average():F2}");
@@ -44,7 +44,7 @@ Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicate
 - `Sample` uses the evidence to produce a `Posterior` containing joint draws. Check divergences, R-hat and effective
   sample sizes [before interpreting the draws](#check-convergence-and-sampling-precision). Six hits and three misses
   give a Beta(7, 4) posterior with mean 7/11.
-- At each draw, `PredictExpected` returns the expected count 9p. `Simulate` replicates the row with fresh binomial
+- At each draw, `PredictExpectedResponse` gives the expected count 9p. `Simulate` replicates the row with fresh binomial
   noise. The replicated count has a beta-binomial distribution. Both arrays have theoretical mean 63/11. Their
   variances are 189/121 and 420/121 respectively. The second includes the variation in nine actual tosses.
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
@@ -54,9 +54,9 @@ See the [F# version][fsharp-globe] and the [checks against exact results][globe-
 
 ## Start with a complete program
 
-The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary. It predicts
-the rate of a new group, then saves the draws and loads them again. Read it in [C#][quickstart-csharp] or
-[F#][quickstart-fsharp], and run it from the root of the repository:
+The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary. It compares
+[four rates](#which-group-does-the-rate-describe), then saves the draws and loads them again. Read it in
+[C#][quickstart-csharp] or [F#][quickstart-fsharp], and run it from the root of the repository:
 
 ```shell
 dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c Release
@@ -202,7 +202,7 @@ propagates through the triangular solve and Cholesky factorization to the mean, 
 scale, variance and noise variance. `LogLikelihood` treats the entire response vector as
 one deletion unit. Deleting a single row would require a different conditional calculation.
 
-`PredictExpected` returns the marginal response mean at the training inputs. `Simulate` draws
+`PredictExpectedResponse` returns the marginal response mean at the training inputs. `Simulate` draws
 a fresh joint response for each parameter draw, including the training diagonal
 adjustment and observation noise. Use `model.Simulate(model.SamplePrior(100, 41), 42)`
 for a prior predictive check. Neither operation conditions the curve on the observed values.
@@ -214,6 +214,16 @@ vector mean, pass `queryMean` evaluated on the new rows. The result contains con
 additional independent noise. Use the simulated values to summarize predictive uncertainty. The spread of conditional
 means alone omits the conditional variance. Seeded predictions leave NaN for draws with zero normalized weight,
 including underflow. Unseeded predictions retain recoverable draws with finite log weights.
+
+For new locations, pass `query` and, if needed, `queryMean` to the original `Model`. Adding an `Outcome` or a
+`Deterministic` calculation also leaves the fitted density unchanged. Adding evidence changes it.
+`PredictGaussianProcess` rejects a fit from a different density with `ArgumentException` for `source`. This now
+includes reweighted, updated and resampled draws that still refer to that fit in memory. `Keep` preserves the check.
+
+To use new weights or selected rows, keep the original `Model` with its training data. Call `BeginUpdate` on the
+draws, retain all the model parameters, add the extra evidence to the batch and call `Update`. Adding that evidence
+to the base model as well requires a refit. A compiled snapshot alone cannot make Gaussian process queries.
+Prior draws have no fitted density. [Reloaded draws](#save-and-reload-draws) use the checks described below.
 
 ### Sample a latent curve
 
@@ -326,8 +336,8 @@ let fit = model.Sample(NutsOptions(17UL))
 - **The mean.** The curve varies around zero. Add a level or a regression to it, as above.
 - **What the draws keep.** `trend.z` holds independent standard normals. `trend.coefficients` holds the multiplier of
   each wave, lowest frequency first. The `Dimension` of both holds the `Basis` and the `Kernel`, and stays with them
-  through `Keep`, `Reweight`, `Resample` and updates. The draws do not hold the values at the inputs. To keep them,
-  pass `trend.Values` to `Deterministic`.
+  through `Keep`, `Reweight`, `ReweightLogRatios`, `Resample` and updates. The draws do not hold the values at the
+  inputs. To keep them, pass `trend.Values` to `Deterministic`.
 
 ### Choose the interval and the number of functions
 
@@ -463,9 +473,10 @@ coefficient uses `GaussianGroupPrior.Diagonal(new HalfNormal(1))`. For independe
 `Varying(line, school, Covariance.Diagonal)` and `GaussianGroupPrior.Diagonal(new HalfNormal(1), new HalfNormal(0.5))`.
 Give each crossed or nested block its own name and pass all effects to `Observe` in declaration order. Gaussian
 observations also need `standardDeviation:`. The linear predictor includes the offset and all deviations once, before
-the inverse link. A grouped binomial mean from `PredictMean` is a probability per trial. `PredictExpected` returns
-expected success counts. If `Observe` takes deviations of your own as `additionalPredictor`, pass them to `PredictMean`
-too, because adding them to its result gives another value.
+the inverse link. To record the log odds of success, use `spec.LinearPredictor(beta, varying: [u])`.
+`PredictMean` gives the probability per trial. `PredictExpectedResponse` gives the expected number of successes.
+If `Observe` takes deviations of your own as `additionalPredictor`, pass them to `LinearPredictor` or `PredictMean`
+too, because adding them after the inverse link gives another value.
 
 For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have independent
 standard normal priors. The graph gathers the relevant deviations by key and multiplies by the local columns.
@@ -490,7 +501,7 @@ var local = u.Block.Design.Schema.Transform(frame);
 var keys = (GroupIndex<string>)u.Block.Groups;
 var future = u.ForRows(local, keys.Map(["C", "A", "C"]));
 model.Outcome("next", spec, rows, beta, varying: [future], trials: [10, 12, 10]);
-var means = model.PredictExpected(fit)["next"];
+var means = model.PredictExpectedResponse(fit)["next"];
 var simulated = model.Simulate(fit, seed: 456)["next"];
 ```
 
@@ -511,7 +522,7 @@ transformed `rows` and `local` designs above. School A is fitted and school D is
 ```csharp
 var schools = u.ForPrediction<string>(local, ["D", "A", "D"]);
 model.OutcomeWithNewGroups("future", spec, rows, beta, [schools], trials: [10, 12, 10]);
-var expected = model.PredictExpectedWithNewGroups(fit, seed: 456)["future"];
+var expected = model.PredictExpectedResponseWithNewGroups(fit, seed: 456)["future"];
 var counts = model.Simulate(fit, seed: 456)["future"];
 ```
 
@@ -520,15 +531,53 @@ slope using that draw's scales and correlation factor. The first and third rows 
 differ. Other outcomes registered with the same `GroupEffect` reuse the pair for D. Separate blocks draw independently,
 including crossed groupings. Supply one mapping per block in formula order.
 
-`PredictExpectedWithNewGroups` returns conditional means given the simulated deviations. Here they are expected success
-counts. `Simulate` with the same seed reuses the deviations and adds independent observation noise. Average over draws
+`PredictExpectedResponseWithNewGroups` gives expected success counts conditional on the simulated deviations.
+`Simulate` with the same seed reuses the deviations and adds independent observation noise. Average over draws
 with their weights to estimate the mean across possible new groups. If any outcome needs a new deviation, seedless
-`PredictExpected` rejects the request. A declared but unused level already has a fitted coordinate. Missing keys remain
-invalid and the fitted comparer determines which keys are equivalent.
+`PredictExpectedResponse` rejects the request. A declared but unused level already has a fitted coordinate.
+Missing keys remain invalid and the fitted comparer determines which keys are equivalent.
 
 Prediction adds no parameters or evidence. To learn from observed counts at D, use
 [an update model](#update-a-posterior-with-new-evidence) or refit. The [F# test][fsharp-tests] registers the same kind
 of outcome in a named scope using `Step.ofFunc`.
+
+### Which group does the rate describe?
+
+In QuickStart, each draw gives a pair of population parameters, the average log odds `m` and the spread `s`. A group
+with deviation `z` has success probability `p = logistic(m + s z)`. Compare these rows in the [C#][quickstart-csharp]
+and [F#][quickstart-fsharp] output. The intervals describe rates before any observation noise.
+
+| Row | What happens to z in each draw? | What does the 90% interval describe? |
+| --- | --- | --- |
+| `rate[0]` | Use the first group's fitted deviation, informed by 3 successes in 12 trials. | The rate in that same group. |
+| `zeroRate` | Set z to zero. | The rate at the average log odds. |
+| `newRate` | Draw one fresh standard normal z. | The rate in one new group, including variation between groups. |
+| `populationRate` | Average p over the standard normal distribution of z. | The population mean rate, giving each group equal weight. |
+
+Even if we knew that `m = 1` and `s = 1`, the central 90% of new group rates would range from about 0.344 to 0.934.
+The population mean would be known exactly, about 0.697. The rate at zero deviation would be higher, about 0.731,
+because the inverse link is nonlinear. At `s = 0` all groups have the same rate.
+
+The [C# calculation][group-prediction] and its F# counterpart average over a grid from −8 to 8 in steps of 0.1.
+Within each draw, keep `m` and `s` together and weight each probability by the standard normal density at its grid
+point. Divide by the sum of the densities. This gives one population mean per draw. Check the grid again if you
+change the model, especially if the spread can be much larger.
+
+Across draws, `Summary()` uses the draw weights, equal here. Averaging `newRate` this way also estimates the overall
+mean for a new group, with extra sampling error. Its quantiles still describe single groups. To get an interval for
+the population mean, take the quantiles of `populationRate` instead. With these data the posterior means are about
+0.442 at zero deviation and 0.448 averaged over groups.
+
+How likely are zero or ten successes in ten trials in **one** new group? All ten trials share the same p. Average
+`p^10 + (1-p)^10` over z first, then over the model draws. Using the population mean in the powers would give each
+trial a fresh group. With `Normal(0, 1.5)` for m and `HalfNormal(1)` for s, the probability falls from about 0.188
+under the prior to 0.035 after fitting. See [prior sensitivity][prior-sensitivity] and
+[prediction for a held-out group][held-out-group] for related checks.
+
+In [brms][brms-groups], `re_formula = NA` omits group effects. Allowing new levels and choosing
+`sample_new_levels = "gaussian"` draws fresh effects from the fitted population. [Stan's mixed predictive
+replication][stan-mixed] also keeps each draw's population parameters, draws new group effects and simulates
+observations, as `Simulate` does for school D above.
 
 ## Compose a varying intercept
 
@@ -595,9 +644,9 @@ let priors =
     }
 ```
 
-`Binomial`, `BetaBinomial` and `Poisson` describe counts, so they cannot be a prior. That mistake does not compile. To
-give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one,
-such as `LogNormal`, makes every coefficient positive, and this includes the intercept.
+`Binomial`, `BetaBinomial`, `DirichletMultinomial` and `Poisson` describe counts, so they cannot be a prior. To give a
+coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one, such
+as `LogNormal`, makes every coefficient positive, and this includes the intercept.
 
 ### Pair the inputs of a distribution
 
@@ -775,10 +824,10 @@ change. The message gives the index of a finite value.
   can therefore [compare](#compare-predictive-accuracy) different distributions of the same values, such as a `Normal`
   and a `LogNormal`.
 - Each input has one value for all rows or one per row. If an expression gives a scale or a shape that is not positive,
-  a fit rejects the position. An update, `PredictExpected` and `Simulate` throw `ArithmeticException`, even if only one
-  draw has such a value. An input of `1 - p` [can round to 0](#use-log-normal-and-beta-priors) for a beta value p.
-- `PredictExpected` returns the mean of each row. The mean of a log-normal value is exp(μ + σ²/2), which overflows for a
-  large μ or σ, such as a σ above 37.7 with a μ of 0. One such draw stops the whole call with `ArithmeticException`. A wide
+  a fit rejects the position. An update, `PredictExpectedResponse` and `Simulate` throw `ArithmeticException` even if
+  only one draw has such a value. For a beta value p, `1 - p` [can round to 0](#use-log-normal-and-beta-priors).
+- `PredictExpectedResponse` returns the mean of each row. The log-normal mean exp(μ + σ²/2) can overflow for large
+  μ or σ, such as a σ above 37.7 with a μ of 0. One such draw stops the whole call with `ArithmeticException`. A wide
   prior on σ, such as `LogNormal(0, 1)`, often gives one among a few thousand prior draws. Use a narrower prior, or
   `Simulate`, which fails only if a simulated value overflows.
 - A simulated beta value can round to exactly 0 or 1, and a simulated log-normal value to 0. `Observe` refuses these.
@@ -829,8 +878,8 @@ let screening =
   accurate near both limits. A `double` near 1 has a spacing of about 1e-16, so 1 − p loses digits as p approaches 1, and
   p rounds to 1 where the log odds are above about 36.7. Log odds of 40 still give the log probability of a failure.
 - `Binomial` calculates with the log odds if the expression is a beta value `p`, `Functions.Logistic(x)`,
-  `spec.PredictMean(beta)` of a logistic regression, `1 - p` of any of these, or a lookup of their rows. `PredictExpected`
-  and `Simulate` then use them too.
+  `spec.PredictMean(beta)` of a logistic regression, `1 - p` of any of these, or a lookup of their rows.
+  `PredictExpectedResponse` and `Simulate` then use them too.
 - This works only if nothing else happens to the probability. `new Binomial(0.9 * Functions.Logistic(x))` calculates with
   the rounded probability.
 - If the expression is `Functions.Exp(x)` or a lookup of its rows, `Binomial` uses x as the log probability of a
@@ -841,7 +890,7 @@ let screening =
   weight of zero.
 - If the expression gives a value below 0 or above 1, there is no such probability. A fit rejects the position, so the
   posterior is limited to the parameters that give a probability. The rejected steps count as divergences. An update,
-  `PredictExpected` and `Simulate` throw `ArithmeticException`. A constant outside the range throws
+  `PredictExpectedResponse` and `Simulate` throw `ArithmeticException`. A constant outside the range throws
   `ArgumentOutOfRangeException` before the name is reserved.
 - A sum that should be exactly 1 can round to a slightly larger value, which is also rejected. Use the log odds, or
   rewrite the expression, if your data favor probabilities that close to 1.
@@ -877,13 +926,53 @@ row the two models are the same, so the data cannot tell you α + β.
   where a difference of `Functions.LogGamma` values would not.
 - `Observe` takes a `BinomialResponse` from Modeling, so a binomial regression can use the same counts. A missing count
   is an error.
-- `PredictExpected` returns nα/(α + β). `Simulate` draws a probability for each row and then a count.
+- `PredictExpectedResponse` returns nα/(α + β). `Simulate` draws a probability for each row and then a count.
 - To use a design matrix, pass its probabilities: `spec.PredictMean(beta) * size` and
   `(1 - spec.PredictMean(beta)) * size`. A probability that rounds to 0 or 1 gives a shape of 0, which the density
   rejects.
 - If the rate can be very close to 1, replace `1 - rate` with `Functions.Exp(Functions.Log(1 - rate))`, as
   [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
+
+## Divide a total among categories
+
+Suppose each child knows some words in sign alone, some in speech alone and some in both. Count each word once. A
+Dirichlet-multinomial model lets the proportions vary from child to child. Each row below gives one child's counts in
+that order. The row total is the number of words the child knows.
+
+```csharp
+var words = new Model();
+var counts = Response.Multinomial([[3, 4, 3], [7, 0, 0], [0, 0, 0], [1, 7, 2]]);
+var size = words.Parameter("size", new LogNormal(1, 0.5));
+var law = new DirichletMultinomial(0.3 * size, 0.4 * size, 0.3 * size);
+words.Observe("words", law, counts);
+words.Outcome("next", law, trials: [20]);
+```
+
+```fsharp
+let rows = [| [| 3; 4; 3 |]; [| 7; 0; 0 |]; [| 0; 0; 0 |]; [| 1; 7; 2 |] |]
+let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+let words =
+    bayes {
+        let! size = parameter "size" (LogNormal(1., 0.5))
+        let law = dirichletMultinomial [| 0.3 * size; 0.4 * size; 0.3 * size |]
+        do! observeCategories "words" law counts
+        do! outcomeCategories "next" law [| 20 |]
+    }
+    |> build
+```
+
+Give each category a positive shape. The shapes sum to the concentration, here `size`. To set the mean proportions,
+choose positive values that sum to one and multiply each by the concentration. With 20 words the expected counts are
+6, 8 and 6. A smaller concentration lets the proportions vary more. Each shape can be common to all rows or have one
+value per row. The sum must be finite. With two categories, the first count follows a `BetaBinomial` with those shapes.
+
+- `LogLikelihood` gives one log probability per row. [Leave-one-out scoring](#compare-predictive-accuracy) holds out
+  all the counts of one child together. A row with no trials has log probability and score 0. It still needs valid shapes.
+- `PredictExpectedResponse` and `Simulate` return the cells in row order. For example,
+  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. After each
+  simulated category, the next one uses the trials left by that draw. The counts always add up to the row total, even
+  if all the observed words fell in one category.
 
 ## Fit counts with any rate
 
@@ -945,18 +1034,63 @@ let detector =
   Otherwise it is minus infinity. A fit rejects such a position, and an update gives the draw a weight of zero.
 - If the expression gives a value below 0, there is no such rate. A fit rejects the position, so the posterior is limited
   to the parameters that give a rate. The rejected steps count as divergences. To avoid them, give each part of a sum a
-  prior on positive values, as the background and the gain have here. An update, `PredictExpected` and `Simulate` throw
-  `ArithmeticException`. A negative constant throws `ArgumentOutOfRangeException` before the name is reserved.
+  prior on positive values, as the background and the gain have here. An update, `PredictExpectedResponse` and
+  `Simulate` throw `ArithmeticException`. A negative constant throws `ArgumentOutOfRangeException` before the name
+  is reserved.
 - The rate or its logarithm has one value for all rows or one per row. A missing count is an error.
 - The variance of a count is its rate. Real counts often vary more, so compare
   [simulated counts](#predict-means-and-simulate-outcomes) with yours.
-- `PredictExpected` returns the rate. `Simulate` throws `OverflowException` for a rate above 2,147,483,647.
+- `PredictExpectedResponse` returns the rate. `Simulate` throws `OverflowException` for a rate above 2,147,483,647.
 - The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the Poisson
   regression with the same logarithm.
 
 `Poisson` is a `CountDistribution`, and its data are a `PoissonResponse`. `Binomial` and `BetaBinomial` are a
 `SuccessDistribution`. Their data are a `BinomialResponse`, which holds the number of trials of each row. A distribution
 with the other kind of data does not compile.
+
+## Calculate with model expressions
+
+The first seven functions below work element by element. Each argument can be a single value or a vector. A single
+value pairs with every element of a vector. Vectors must have the same length.
+
+| Function | Result |
+| --- | --- |
+| `Functions.Max(x, y)` | The larger value |
+| `Functions.Min(x, y)` | The smaller value |
+| `Functions.Clip(x, lower, upper)` | The nearer limit if x is outside the range, otherwise x |
+| `Functions.Sqrt(x)` | The nonnegative square root. A negative value rejects the position |
+| `Functions.Softplus(x)` | ln(1 + exp(x)), even when exp(x) would overflow |
+| `Functions.Log1mExp(x)` | ln(1 − exp(x)) for x ≤ 0. A positive value rejects the position |
+| `Functions.Expm1(x)` | exp(x) − 1, even when exp(x) would round to 1 |
+| `Functions.Concat(x, y, …)` | One vector with all the elements in order. The lengths can differ |
+| `Functions.CumulativeSum(x)` | One total per element, from the first through that element |
+
+For example, start a trend at zero and add one change per year. If the changes in a draw are 2, −1 and 3,
+the four levels are 0, 2, 1 and 4.
+
+```csharp
+var trend = new Model();
+var changes = trend.Parameter("changes", new Normal(0, 1), new Dimension("year", 3));
+var levels = Functions.CumulativeSum(Functions.Concat(0, changes));
+trend.Deterministic("levels", levels);
+```
+
+```fsharp
+let trend = Model()
+let changes = trend.Parameter("changes", Normal(0., 1.), Dimension("year", 3))
+let levels = Functions.CumulativeSum(Functions.Concat(Expr.FromDouble 0., changes))
+trend.Deterministic("levels", levels) |> ignore
+```
+
+`Max` and `Min` split the gradient equally at a tie. `Clip` computes `Min(Max(x, lower), upper)`, so the upper limit
+wins if the limits cross. At a single limit the value and that limit get half each. If all three are equal, x and
+the lower limit each get a quarter and the upper limit gets half. **Outside the limits the slope with respect to x
+is zero.** The No-U-Turn Sampler (NUTS) can get stuck there. At zero the slope of the square root from the right is
+infinite. The model uses zero for the gradient there.
+
+If x is the logarithm of a probability, `-Functions.Expm1(x)` gives the probability of the opposite outcome.
+`Functions.Log1mExp(x)` gives its logarithm. For example, at x = −40 the probability of the opposite outcome
+rounds to 1, but its logarithm is about −4.25 × 10⁻¹⁸. At x = 0 the logarithm is minus infinity.
 
 ## Add up probabilities stored as logarithms
 
@@ -998,10 +1132,10 @@ instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
   have equal shares.
 - **Impossible terms.** Minus infinity is the logarithm of zero. A fit normally rejects a position with an infinite
   value anywhere. It accepts minus infinity in a term of these two functions, and gives that term a share of zero. The
-  term must come from `Functions.Log` of zero or from a binomial likelihood. It can pass through `Functions.Sum`,
-  `Functions.Gather`, an addition, or a subtraction of a finite value. If every term is impossible, the fit rejects the
-  position. `PredictExpected` and `Simulate` follow the same rules, and throw an `ArithmeticException` where a fit would
-  reject.
+  term must come from `Functions.Log` or `Functions.Log1mExp` of zero or from a count likelihood. It can pass through
+  `Functions.Sum`, `Functions.Gather`, `Functions.Concat`, an addition, or a subtraction of a finite value.
+  If every term is impossible, the fit rejects the position. `PredictExpectedResponse` and `Simulate` follow the same
+  rules and throw an `ArithmeticException` where a fit would reject.
 - **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of zero,
   so the fit rejects the position.
 - **Derivatives at zero.** The derivative through an impossible term is zero. If a probability is exactly zero but still
@@ -1399,7 +1533,7 @@ following operations. Use the compiled snapshot for repeated calls on a fixed gr
 var prior = target.SamplePrior(draws: 1000, seed: 91);
 var before = target.Simulate(prior, seed: 92);
 var fit = target.Sample(new NutsOptions(93));
-var means = target.PredictExpected(fit);
+var means = target.PredictExpectedResponse(fit);
 var after = target.Simulate(fit, seed: 94);
 double predictedMean = means["y"].ChainValues(0)[20, 2];
 double replicatedValue = after["y"].ChainValues(0)[20, 2];
@@ -1409,7 +1543,7 @@ double replicatedValue = after["y"].ChainValues(0)[20, 2];
   then evaluates the named calculations. A conditional prior sees the preceding draws, including
   shared scales and group effects. It ignores observations. A free parameter or custom log factor
   prevents direct prior sampling because the sampler cannot infer a generative law from a density.
-- `PredictExpected` returns deterministic calculations and the conditional mean of each response on its
+- `PredictExpectedResponse` returns deterministic calculations and the conditional mean of each response on its
   observed scale. For binomial and beta-binomial data this is trials times mean probability. Use `spec.PredictMean(beta)`
   in a named deterministic calculation for the probability per trial. A half-normal, log-normal or beta response has the
   mean of [its distribution](#fit-continuous-data).
@@ -1430,9 +1564,10 @@ declare again in the same way. A prediction cannot be supplied as new parameter 
 ### Predict with an earlier fit
 
 Adding `Deterministic`, `Outcome` or `OutcomeWithNewGroups` leaves the fitted density unchanged. Adding data with
-`Observe` or a factor with `AddLogDensity` changes it. After such a change, `PredictExpected`,
-`PredictExpectedWithNewGroups` and `Simulate` reject the earlier in-memory `Posterior` with `ArgumentException`.
-`Keep` preserves this check. To predict from the original fit, keep the compiled model that you fitted.
+`Observe` or a factor with `AddLogDensity` changes it. After such a change, `PredictExpectedResponse`,
+`PredictExpectedResponseWithNewGroups` and `Simulate` reject the earlier in-memory `Posterior` with
+`ArgumentException` for `source`. The same check rejects a newer fit on an older snapshot. `Keep` preserves this
+check. To predict from the original fit, keep the compiled model that you fitted.
 
 For example, with a standard normal prior on the mean and unit observation variance, observing 0 gives a posterior
 mean of 0 and variance of 1/2. Observing 9 as well gives a posterior mean of 3 and variance of 1/3. Prediction alone
@@ -1446,8 +1581,9 @@ experiment.Observe("first", response, [0d]);
 var original = experiment.Compile();
 var earlier = original.Sample(new NutsOptions(12));
 experiment.Observe("second", response, [9d]);
-var firstOnly = original.PredictExpected(earlier);
+var firstOnly = original.PredictExpectedResponse(earlier);
 var both = experiment.Sample(new NutsOptions(13));
+var current = experiment.PredictExpectedResponse(both);
 ```
 
 ```fsharp
@@ -1458,13 +1594,21 @@ experiment.Observe("first", response, System.ReadOnlySpan<float>([| 0. |]))
 let original = experiment.Compile()
 let earlier = original.Sample(NutsOptions(12UL))
 experiment.Observe("second", response, System.ReadOnlySpan<float>([| 9. |]))
-let firstOnly = original.PredictExpected(earlier)
+let firstOnly = original.PredictExpectedResponse(earlier)
 let both = experiment.Sample(NutsOptions(13UL))
+let current = experiment.PredictExpectedResponse(both)
 ```
 
-Prior draws ignore observations. For [updated draws](#update-a-posterior-with-new-evidence) and resampled draws,
-prediction uses the supplied rows and weights. Check which evidence the update included. A saved file cannot establish
-that you used the same training data. [After reloading](#save-and-reload-draws), check the data and priors yourself.
+The same check now applies to [updated draws](#update-a-posterior-with-new-evidence) and resampled draws whenever
+`OriginalFit` identifies a live fit. Predict on the original snapshot with the new weights or selected rows. Use the
+update graph for outcomes declared there. Even adding the same observation separately to the base model and the update
+changes the base density. The library cannot tell whether the two batches agree.
+
+For [Gaussian process queries](#integrate-out-a-gaussian-curve), keep the original `Model` with its fitted density.
+
+Prior draws and updates that started from the prior have no fitted density to check. A
+[saved file](#save-and-reload-draws) loses the density identity. After a reload the parameter and schema checks still
+apply, including to later updates. Check the priors, formulas and training data yourself.
 
 ### Predict at new rows
 
@@ -1477,7 +1621,7 @@ var frame = new Axiotypic.Numerics.DataFrame();
 frame.Add(Axiotypic.Numerics.Series.Create([2d], name: "x"));
 var rows = design.Schema.Transform(frame);
 logistic.Outcome("future", counts, rows, effects, trials: [20]);
-var futureMeans = logistic.PredictExpected(fitted)["future"];
+var futureMeans = logistic.PredictExpectedResponse(fitted)["future"];
 var simulatedCounts = logistic.Simulate(fitted, seed: 124)["future"];
 ```
 
@@ -1525,6 +1669,52 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   original graph, retain all its parameters. `OriginalFit` holds the original NUTS fit when available, and `Sampler` its
   settings and transitions. Pointwise LOO and WAIC still require the original NUTS fit.
 
+### Predict before and after an update
+
+On an `UpdateModel`, `PredictExpectedResponse` and `Simulate` use the rows and weights you supply. They never apply
+evidence themselves. After each `Observe` or `AddLogLikelihood`, even a zero increment, call `Update()` on that
+batch. It applies all the batch's evidence once, starting from the draws you passed to `BeginUpdate`.
+
+Previously, predictions could silently use the parent draws, a result from another batch or a result from before
+you added evidence. These calls now throw `ArgumentException` for `source`, even if two batches have identical data
+or give the same weights. To predict before applying the evidence, declare an `Outcome` in a separate batch.
+Here `fit` holds draws of a mean named `mu`.
+
+```csharp
+var scenario = fit.BeginUpdate();
+scenario.Outcome("future", new Normal(scenario.Fitted("mu"), 1), 1);
+var before = scenario.PredictExpectedResponse(fit);
+
+var batch = fit.BeginUpdate();
+var law = new Normal(batch.Retain("mu"), 1);
+batch.Observe("reading", law, [1d]);
+batch.Outcome("future", law, 1);
+var updated = batch.Update();
+var after = batch.PredictExpectedResponse(updated);
+```
+
+```fsharp
+let scenario = fit.BeginUpdate()
+scenario.Outcome("future", Normal(scenario.Fitted("mu"), Expr.FromDouble 1.), 1)
+let before = scenario.PredictExpectedResponse(fit)
+
+let batch = fit.BeginUpdate()
+let law = Normal(batch.Retain("mu"), Expr.FromDouble 1.)
+batch.Observe("reading", law, [| 1. |])
+batch.Outcome("future", law, 1)
+let updated = batch.Update()
+let after = batch.PredictExpectedResponse(updated)
+```
+
+You can use any run of the unchanged batch. Adding an `Outcome` or a `Deterministic` calculation leaves those draws
+usable if you kept the inputs it needs. A batch without evidence can use any compatible draws. If it declares a
+new parameter, call `Update()` to draw that parameter first.
+
+`Keep`, `Reweight`, `Resample`, `ResampleAndMove` and later updates preserve the history of applied batches in memory.
+For example, after updating A and then B, both batches can predict from B's result. Adding evidence to A invalidates
+that result for A alone. A later `Reweight` can even cancel A's contribution. The check establishes that A ran,
+and you remain responsible for what the new weights represent.
+
 ### Add a new group
 
 For a fitted population mean and scale, draw a new group effect conditionally on each paired
@@ -1543,7 +1733,7 @@ group.Observe("visits", new Normal(effect, 1), [0.6, 0.8]);
 group.Outcome("nextVisit", new Normal(effect, 1), count: 1);
 var expanded = group.Update(drawsEach: 8, seed: 129);
 
-var expected = group.PredictExpected(expanded)["nextVisit"].Summary();
+var expected = group.PredictExpectedResponse(expanded)["nextVisit"].Summary();
 var future = group.Simulate(expanded, seed: 130)["nextVisit"].Summary();
 ```
 
@@ -1553,10 +1743,10 @@ within its chain. Without new parameters each parent appears once. The update st
 by default), cumulative update number and chain. More proposals improve coverage of new parameters only. They cannot
 recover regions of the original posterior absent from the source draws.
 
-Use the graph that declared the outcome. `group.PredictExpected` evaluates the new batch's named calculations and
-conditional means. `group.Simulate` draws fresh observations for both `visits` and `nextVisit`, including observation
+Use the graph that declared the outcome. `group.PredictExpectedResponse` evaluates the batch's named calculations
+and conditional means. `group.Simulate` draws fresh observations for both `visits` and `nextVisit`, including observation
 noise. Both preserve joint row order and weights. `Simulate` leaves NaN in rows with zero normalized weight, including
-weights that underflowed. `PredictExpected` still evaluates finite-log-weight rows. Neither operation changes the raw
+weights that underflowed. `PredictExpectedResponse` still evaluates rows with finite log weights. Both keep the raw
 log weights, so a later update can restore mass to these rows. `Outcome` adds no evidence and can also be called after
 the update. Retain each fitted input needed in a prediction. A parent used only to generate a new effect can be omitted
 when the effect alone determines the outcome. Use `population.Simulate` for the original model.
@@ -1598,8 +1788,8 @@ for scale in tuning.Scales do
 To fix the step size, pass it: `group.ResampleAndMove(expanded, moves: 10, stepSize: 0.1)`. Every new
 parameter then moves on the same scale, and `Tuning` is null.
 
-For selection alone call `expanded.Resample(seed: 131)`. This also works with direct `Reweight` results and batches
-without new parameters. Both paths use a [systematic resample](https://arxiv.org/abs/cs/0507025) of the **raw**
+For selection alone call `expanded.Resample(seed: 131)`. This also works after `Reweight`, `ReweightLogRatios` or a
+batch without new parameters. Both paths use a [systematic resample](https://arxiv.org/abs/cs/0507025) of the **raw**
 cumulative weights. `Resample` makes one for all chains, and `ResampleAndMove` makes one for each chain. Each output
 row starts from a complete joint draw. `Ancestors` gives the pre-move indices in the weighted sample, flattened in
 chain-major order. The result has the original number of draws per chain, even after proposal expansion. All particles
@@ -1727,8 +1917,12 @@ var alternative = fit.Reweight(draw =>
 ```
 
 This gives the same normalized weights as the extra Gaussian observation above, up to rounding. A constant shared by all
-log ratios cancels. `Reweight` also accepts a read-only tensor of **incremental log ratios** in `[chain, draw]` order,
-including strided views. Negative infinity permanently excludes a draw. Later batches skip its callback, tensor entry
+log ratios cancels.
+
+If you already have the **incremental log ratios**, call `fit.ReweightLogRatios(logRatios)`. Supply a read-only tensor
+in `[chain, draw]` order. Strided views work too.
+
+Negative infinity permanently excludes a draw. Later batches skip its callback, tensor entry
 and graph. Retained values keep their original indices. New parameters, outputs and predictions for these skipped rows
 contain NaN with weight zero. Weighted summaries and event predicates skip zero-weight rows. An all-zero update or a NaN
 or positive infinity on a live draw raises an exception.
@@ -1793,7 +1987,7 @@ var eta = Functions.Dot(design, next.FittedCoefficients("beta"))
     + Functions.ByRow(schools, next.Fitted("school.intercept.effect"))
     + Functions.ByRow(schools, next.Fitted("school.slope.effect")) * Functions.DesignColumn(varying, slope.EffectColumn!);
 next.Deterministic("eta", eta);
-var predictions = next.PredictExpected(loaded);
+var predictions = next.PredictExpectedResponse(loaded);
 ```
 
 `EffectSchema` is the design of the varying block, and `EffectColumn` is the column that the effect multiplies. They
@@ -1814,8 +2008,8 @@ If you call `Keep` before you save, keep every parameter, every group effect suc
 latent curve. Draws in memory need only the parameters. After a reload the model also needs the effects and curves, to
 check that it matches the file.
 
-`PredictExpected`, `Simulate`, `PredictExpectedWithNewGroups` and `PredictGaussianProcess` compare the model with the
-file. They throw `ArgumentException` if one of these differs:
+`PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
+the model with the file. A mismatch in any of the following causes an `ArgumentException`.
 
 - the order, names, lengths, transforms or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
@@ -1855,8 +2049,11 @@ Keep the code that declares the model with the file.
   LOO or WAIC after a reload, [save the log likelihoods](#save-log-likelihoods-for-loo-and-waic).
 - **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
   transitions of the original run.
-- **An open update.** `ResampleAndMove` needs the `UpdateModel` that made the draws. Finish that step before you save,
-  or repeat the update from reloaded draws.
+- **The identities of applied batches.** After loading or importing draws,
+  [begin a new batch](#predict-before-and-after-an-update) to predict from them. Add only new evidence. The same
+  checks apply to updates made after loading.
+- **An open update.** `ResampleAndMove` needs the direct result of the `UpdateModel` that made the draws. Finish that
+  step before you save, or repeat the update from its original input draws.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
 anonymous, because group keys and element names can be names of people. The `Values` of a curve count, under any name.
@@ -1962,7 +2159,7 @@ draws and the same update of the converted file give the same bits.
 **What the file does not say.** The library does not guess:
 
 - **The role of a variable.** Each one has `IsImported`, and no dimension, design or group keys. The file does not say
-  which ones are parameters, so `Model.PredictExpected` and similar methods throw. Read the variables by name in
+  which ones are parameters, so `Model.PredictExpectedResponse` and similar methods throw. Read the variables by name in
   `BeginUpdate`.
 - **The settings, energies and warm-up of the sampler.** `Sampler` is null.
 - **Earlier updates.** The file describes only the last one. If there were more, `Import.HasUnknownUpdates` is true. An
@@ -2117,6 +2314,11 @@ exact and published posteriors. The [validation page][validation] says what thes
 [fsharp-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GlobeTests.cs
 [quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs
+[group-prediction]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/GroupPrediction.cs
+[prior-sensitivity]: https://github.com/axiotypic/axiotypic-dotnet/issues/435
+[held-out-group]: https://github.com/axiotypic/axiotypic-dotnet/issues/437
+[brms-groups]: https://github.com/paul-buerkner/brms/blob/79e84a3b592f01d541d4f735d11228fadf7f002a/man/prepare_predictions.Rd#L44-L63
+[stan-mixed]: https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/stan-users-guide/posterior-predictive-checks.qmd#L425-L469
 [quickstart-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs
 [growth-curve-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve/Program.cs
 [growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs

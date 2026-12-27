@@ -117,6 +117,47 @@ internal static class VectorKernels
         }
     }
 
+    /// <summary>Writes the larger or smaller value of each pair, including the sign of a zero.</summary>
+    public static void Extremum(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination, bool maximum)
+    {
+        var (sx, sy) = (Stride(x), Stride(y));
+        for (var i = 0; i < destination.Length; i++)
+        {
+            var left = x[i * sx];
+            var right = y[i * sy];
+            destination[i] = maximum ? Math.Max(left, right) : Math.Min(left, right);
+        }
+    }
+
+    /// <summary>Adds each weight to the selected operand, or half to each at a tie.</summary>
+    public static void AccumulateExtremumDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> x,
+        ReadOnlySpan<double> y, ReadOnlySpan<double> output, Span<double> dx, Span<double> dy)
+    {
+        // Both operands can be the same node. Splitting a tiny weight and adding the halves back can lose it.
+        if (dx == dy)
+        {
+            Accumulate(dx, upstream);
+            return;
+        }
+
+        var (sx, sy) = (Stride(x), Stride(y));
+        for (var i = 0; i < upstream.Length; i++)
+        {
+            var left = x[i * sx];
+            var right = y[i * sy];
+            var weight = left == right ? 0.5 * upstream[i] : upstream[i];
+            if (!dx.IsEmpty && left == output[i])
+            {
+                dx[i * sx] += weight;
+            }
+
+            if (!dy.IsEmpty && right == output[i])
+            {
+                dy[i * sy] += weight;
+            }
+        }
+    }
+
     /// <summary>Writes −x.</summary>
     public static void Negate(ReadOnlySpan<double> x, Span<double> destination)
     {
