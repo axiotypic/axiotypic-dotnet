@@ -1,5 +1,5 @@
 {
-  "baseline": "v0.23.0",
+  "baseline": "v0.24.0",
   "releaseOrder": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text"],
   "packages": {
     "Axiotypic.Drawing": [],

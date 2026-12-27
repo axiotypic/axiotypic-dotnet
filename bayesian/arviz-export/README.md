@@ -236,8 +236,7 @@ uv run --locked pytest
 with the hashes, names, summaries and LOO scores that .NET has for the same draws in memory.
 
 `bounded.axiotypic` and `curve.axiotypic` have version 2 of the format. The others have version 1, and show that the
-script still reads it. If you add a file, or change version 2 before a release writes it, write only the files that need
-it:
+script still reads it. If you add a file, write only the files that need it:
 
 ```shell
 dotnet run --file tests/WriteTestFiles.cs -- tests/files bounded curve

@@ -507,9 +507,9 @@ same "an earlier file, leapfrog steps" 15 transition.LeapfrogSteps
 passed "a file from an earlier build"
 
 // Version 2 of the format added bounds, and a block whose columns have different transforms. The same reader took these
-// values. The unit tests fail if this checkout has no such file.
+// values.
 match Assembly.GetExecutingAssembly().GetManifestResourceStream "posterior-v2.axiotypic" with
-| null -> Console.WriteLine "skipped: a file of version 2, because these fixtures have none"
+| null -> failwith "The program does not hold the file of version 2."
 | resource ->
     use file = resource
     let bounded = Methods.Load file
@@ -534,7 +534,7 @@ match Assembly.GetExecutingAssembly().GetManifestResourceStream "posterior-v2.ax
 // The same reader took these values from a file with an approximate curve. It also calculated the curve from the
 // coefficients and the interval in the file, and its largest difference from the values in "grid" was 2e-15.
 match Assembly.GetExecutingAssembly().GetManifestResourceStream "posterior-v2-curve.axiotypic" with
-| null -> Console.WriteLine "skipped: a curve in a file of version 2, because these fixtures have none"
+| null -> failwith "The program does not hold the file with a curve."
 | resource ->
     use file = resource
     let saved = Methods.Load file

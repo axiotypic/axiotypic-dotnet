@@ -130,15 +130,14 @@ Two files have version 2. [posterior-v2.axiotypic](../test/Fixtures/posterior-v2
 and with a block whose columns have different transforms. The same consumer checks its columns and the values of one
 draw. [posterior-v2-curve.axiotypic](../test/Fixtures/posterior-v2-curve.axiotypic) has an approximate curve. The
 consumer checks its interval and the values of one draw, and calculates the curve from its coefficients for every draw.
-The two files can change until a stable release has written version 2. If the format gets another version, add another
+Release 0.24.0 has these two files, so never write them again either. If the format gets another version, add another
 file.
 
 The files are copies of `hierarchical.axiotypic`, `bounded.axiotypic` and `curve.axiotypic` from the
 [ArviZ export](../arviz-export/README.md). That directory cannot serve here, because its script overwrites the files.
 
-The checks run the consumers with the files of this checkout, and again with those of the baseline. While the baseline
-is 0.23.0, the second run has no file of version 2 and says so. The unit tests load all three files too, and check that
-saving them again changes only the version.
+The checks run the consumers with the files of this checkout, and again with those of the baseline. Both runs need all
+three files. The unit tests load them too, and check that saving them again changes only the version.
 
 ## What the checks leave out
 
