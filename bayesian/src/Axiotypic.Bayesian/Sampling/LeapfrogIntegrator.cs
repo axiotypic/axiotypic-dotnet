@@ -134,6 +134,8 @@ public sealed class LeapfrogIntegrator
         }
 
         // p = p + (h / 2) g and q = q + h W p, then the second half of the momentum after the new gradient.
+        // proofs/Axiotypic/Bayesian/Leapfrog.lean proves that this is reversible and preserves volume, apart from
+        // rounding. Change its model with this code.
         var q = state.TrialPosition;
         var p = state.TrialMomentum;
         state.Momentum.CopyTo(p);

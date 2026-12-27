@@ -194,6 +194,50 @@ public sealed class RandomSourceTests
         Assert.Equal(long.MaxValue - 1, extremes.NextInt64(long.MinValue, long.MaxValue));
     }
 
+    // Each row has a word to reject, if the bound has one, then two words to keep and their results. The rejected word and
+    // the first kept one lie on either side of the boundary. An example in proofs/Axiotypic/Numerics/BoundedRandom.lean
+    // checks the model in the proof against the same rows. Change both together.
+    [Theory]
+    [InlineData(0x00000002u, null, 0x00000000u, 0x00000000u, 0x80000000u, 0x00000001u)]
+    [InlineData(0x00000003u, 0x00000000u, 0xaaaaaaabu, 0x00000002u, 0x55555556u, 0x00000001u)]
+    [InlineData(0x00000007u, 0x24924925u, 0xdb6db6dcu, 0x00000006u, 0x92492493u, 0x00000004u)]
+    [InlineData(0x00000008u, null, 0x1fffffffu, 0x00000000u, 0x20000000u, 0x00000001u)]
+    [InlineData(0x00000009u, 0xaaaaaaabu, 0xe38e38e4u, 0x00000008u, 0x1c71c71du, 0x00000001u)]
+    [InlineData(0x0000000au, 0x1999999au, 0x66666667u, 0x00000004u, 0xb3333334u, 0x00000007u)]
+    [InlineData(0x7fffffffu, 0x7fffffffu, 0xfffffffeu, 0x7ffffffeu, 0x7ffffffdu, 0x3ffffffeu)]
+    [InlineData(0x80000000u, null, 0x00000000u, 0x00000000u, 0xffffffffu, 0x7fffffffu)]
+    [InlineData(0x80000001u, 0x7ffffffeu, 0xffffffffu, 0x80000000u, 0x80000000u, 0x40000000u)]
+    [InlineData(0xffffffffu, 0x00000000u, 0xffffffffu, 0xfffffffeu, 0xfffffffeu, 0xfffffffdu)]
+    public void BoundedUInt32_KeepsTheWordsThatTheProofKeeps(
+        uint bound, uint? rejected, uint first, uint firstResult, uint second, uint secondResult)
+    {
+        const uint next = 0x12345678;
+        Check(firstResult, Pair(first, next));
+        Check(secondResult, Pair(second, next));
+        if (rejected is { } word)
+        {
+            Check(firstResult, Pair(word, first), next);
+        }
+
+        // Reading the next word shows that the draw took no more words than it needed.
+        void Check(uint expected, params ulong[] words)
+        {
+            var rng = new Words(words);
+            Assert.Equal(expected, rng.NextUInt32(bound));
+            Assert.Equal(next, rng.NextUInt32());
+        }
+
+        static ulong Pair(uint low, uint high) => ((ulong)high << 32) | low;
+    }
+
+    [Fact]
+    public void BoundedUInt32_DrawsAgainAfterEachRejectedWord()
+    {
+        var rng = new Words(0x1999999a_00000000, 0x12345678_66666667);
+        Assert.Equal(4u, rng.NextUInt32(10));
+        Assert.Equal(0x12345678u, rng.NextUInt32());
+    }
+
     [Fact]
     public void BoundedUInt64_UsesTheSmallestWordAndPreservesTheSavedHalf()
     {
@@ -216,6 +260,7 @@ public sealed class RandomSourceTests
         rng.Fill(Span<double>.Empty);
         rng.Shuffle(Span<int>.Empty);
         rng.Shuffle<int>([1]);
+        Assert.Equal(0u, rng.NextUInt32(1));
         Assert.Equal(0, rng.NextInt32(1));
         Assert.Equal(100L, rng.NextInt64(100, 101));
         Assert.Empty(NormalDistribution.Standard.Sample(0, rng));

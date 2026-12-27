@@ -79,6 +79,7 @@ public sealed class TestSelectionTests : IDisposable
     [InlineData("third/test/PackageConsumers/Third.Tests/Program.cs")]
     [InlineData("third/eng/PackageContract.jsonc")]
     [InlineData("docs/design-graph.fsx")]
+    [InlineData("proofs/lakefile.toml")]
     [InlineData("site/Build.cs")]
     public void SelectsOnlyTheEngineeringTestsForAFileThatNoOtherTestReads(string path)
     {

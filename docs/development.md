@@ -49,6 +49,8 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
   `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint and the site build still run.
   Lint also compiles the examples on the plotting pages.
+- **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
+  [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
 - **Names of the required checks.** A GitHub ruleset lists the checks that `main` requires by name, and a build's name
   includes its runner. If a change renames a check, an administrator must update the ruleset before it can merge.
 
@@ -62,7 +64,7 @@ A test project runs if the change touches one of these:
 
 The tests of the engineering commands always run, because they read files of every family. Every test runs if the change
 touches `eng/`, or a file that no project names, such as `Directory.Packages.props` or a workflow. Files that other
-checks cover do not count. These are `docs/`, `notes/`, `site/`, and a family's `eng/`, `arviz-export/` and
+checks cover do not count. These are `docs/`, `notes/`, `proofs/`, `site/`, and a family's `eng/`, `arviz-export/` and
 `test/PackageConsumers/`.
 
 [TestSelection.cs](../eng/src/Axiotypic.Engineering/TestSelection.cs) reads this from the project files. So a project

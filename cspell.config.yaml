@@ -292,11 +292,13 @@ words:
   - kron
   - kronrod
   - Kurowicka
+  - lakefile
   - lanczos
   - lapack
   - lastexitcode
   - lbfgs
   - lbfgsb
+  - leanprover
   - leggauss
   - levenberg
   - Lewandowski
@@ -328,6 +330,7 @@ words:
   - Margossian
   - marquardt
   - Marsaglia
+  - Mathlib
   - mathml
   - matérn
   - mavro

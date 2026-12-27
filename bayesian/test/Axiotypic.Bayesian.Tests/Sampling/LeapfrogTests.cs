@@ -8,6 +8,8 @@ namespace Axiotypic.Bayesian.Sampling;
 
 public sealed class LeapfrogTests
 {
+    // An example in proofs/Axiotypic/Bayesian/Leapfrog.lean checks the model in the proof against the first step here.
+    // Change both together.
     [Fact]
     public void OneStepUsesTwoHalfMomentumUpdatesAndOneNewTargetEvaluation()
     {
