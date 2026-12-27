@@ -1,7 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+using Axiotypic.Globalization.OpenApi;
+using Axiotypic.Notifications.OpenApi;
+using Axiotypic.Values.OpenApi;
 using Microsoft.AspNetCore.OpenApi;
+
+// Keep applications compiled against the original package working after the options moved to the shared assembly.
+[assembly: TypeForwardedTo(typeof(Axiotypic.OpenApi.ValueTypeSchemaOptions))]
 
 namespace Axiotypic.OpenApi;
 
@@ -24,22 +31,6 @@ public static class OpenApiOptionsExtensions
         this OpenApiOptions options,
         Action<ValueTypeSchemaOptions>? configure = null)
     {
-        ArgumentNullException.ThrowIfNull(options);
-
-        var schemas = new ValueTypeSchemaOptions();
-        configure?.Invoke(schemas);
-
-        var transformer = new ValueTypeSchemaTransformer(schemas);
-        _ = options.AddSchemaTransformer(transformer);
-
-        // The framework writes an ordinary array in place, but gives a collection that has its own converter a
-        // component. Write that in place too. A null delegate already writes every schema in place.
-        if (options.CreateSchemaReferenceId is { } createSchemaReferenceId)
-        {
-            options.CreateSchemaReferenceId = typeInfo =>
-                transformer.IsConvertedCollection(typeInfo) ? null : createSchemaReferenceId(typeInfo);
-        }
-
-        return options;
+        return options.AddValuesSchemas().AddGlobalizationSchemas().AddNotificationSchemas(configure);
     }
 }

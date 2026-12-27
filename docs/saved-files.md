@@ -73,7 +73,7 @@ The top level has exactly two fields:
   embedded in a fit.
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
-`axiotypic.pipeline` and `axiotypic.sparse-pipeline`.
+`axiotypic.pipeline`, `axiotypic.sparse-pipeline` and `axiotypic.text-pipeline`.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -179,16 +179,15 @@ a whole number that starts at 1. An embedded schema keeps its own, so it can cha
 it.
 
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway, and
-  the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its version
-  1 can change in place, because no stable release has written one. Version 2 of `axiotypic.regression-fit` also changed
-  in place twice, before any release had written it. From its first release, it follows the rule.
+  the version gives a clearer error. A version that no stable release has written yet can still change in place. Version
+  2 of `axiotypic.regression-fit` changed twice in this way.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed.
-- **A newer library must read every version that a stable release has written.** Previews carry no promise.
-- **`axiotypic.posterior` can change before its first stable release.** Version 1 can change in place until then. A
-  file from an earlier build may not load, and the error may name a field and not the version.
+- **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
+  promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
+  version.
 
 | Option for older versions | Result |
 | --- | --- |
@@ -700,9 +699,74 @@ pipeline fail with `UnknownStep` before the first byte.
 **Loading.** `SparsePipeline.Load<TModel>` reads a file with a scaler, and `SparseRidgeRegressionModel.Load` reads one
 without. Each fails with `UnsupportedContent` for the other kind.
 
+## The fields of a text pipeline
+
+Learning also owns `axiotypic.text-pipeline`, for models that take documents. Version 1 has the same three fields as a
+sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
+[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present.
+
+```json
+{
+  "format": "axiotypic.text-pipeline",
+  "version": 1,
+  "features": 2,
+  "elementType": "float64",
+  "steps": [
+    { "kind": "wordCounter", "unicodeVersion": "18.0.0", "words": ["café", "the"] },
+    { "kind": "sparseScaler", "scales": { "array": "scales" } },
+    {
+      "kind": "sparseRidge",
+      "penalty": 3,
+      "intercept": 2.5,
+      "interceptExponent": 0,
+      "slopes": { "array": "slopes" },
+      "slopeExponent": 0,
+      "iterations": 4,
+      "errorBound": 1E-09
+    }
+  ]
+}
+```
+
+**Words.** `words` lists the words in column order. The model counts them in each document. A word is a run of letters,
+the marks that follow them, and decimal digits. It is in lower case, and each accent is combined with its letter where
+one character exists for both (Unicode normalization form C). Everything else in a document ends a word.
+
+**Checks.** There is one word for each feature. Each word is in the form above, and comes after the previous one in the
+order of UTF-16 codes, so none is there twice. The error for a wrong word gives its place and not the word. The words count
+toward the [limit on the manifest](#limits). In 16 MiB there is room for about 1.5 million words of eight letters.
+
+**Unicode versions.** Learning gets its character rules from the package `Meziantou.Framework.Unicode`, so they do not
+depend on the machine. A later version of the package can use a later version of Unicode, which adds characters and can
+change the class of an old one. `unicodeVersion` is the version whose rules gave the words, always with three numbers. If
+a loaded model is saved again, the field stays the same. Two things can happen to a file from another version:
+
+- **A saved word is no longer valid.** It is not one word any more, or has another lower case. The load fails, and the
+  error names both versions.
+- **Every saved word is still valid.** The load succeeds. A new document that contains such a character can then split in
+  another place, so its counts and its prediction can change without an error. For example, U+1AE0 is an accent in newer
+  versions of Unicode and belongs to the word around it. In older versions it has no class, so it ends a word.
+
+A document without such a character keeps its words. That is why another version alone does not stop a load. A program can
+compare `FittedWordCounter.UnicodeVersion`, which comes from the file, with `WordCounter.CurrentUnicodeVersion`.
+
+**Why a separate format.** Version 0.23.0 of Learning reads version 1 of `axiotypic.sparse-pipeline`. A new step there
+would have needed a new version, and version 0.23.0 could then have read no new sparse file.
+
+**Training data.** The file always says `none`, because it holds no document. It does hold the words, which come from the
+training documents and can include names.
+
+**What cannot be saved.** The rules are those of a sparse pipeline.
+
+**Loading.** `TextPipeline.Load<TModel>` reads a file with or without a scaler. The other `Load` methods fail with
+`UnknownFormat`.
+
 ## The fields of a posterior
 
-Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 1 has these fields:
+Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
+with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve. It
+changes nothing else. The library writes version 2 and reads both. Version 0.23.0 reads only version 1. The format has
+these fields:
 
 | Field | Content |
 | --- | --- |
@@ -722,7 +786,7 @@ This small fit has one positive parameter:
 ```json
 {
   "format": "axiotypic.posterior",
-  "version": 1,
+  "version": 2,
   "kind": "posterior",
   "chains": 4,
   "draws": 1000,
@@ -759,7 +823,7 @@ a dimension and a schema, its labels are the columns of the schema.
 
 | Item | Fields |
 | --- | --- |
-| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows neither of the others; `elementNames`, a different name for each element, in order; and `trainingRows`, which is `true` if there is one value for each training row. |
+| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
 | Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit`, `scaledLogit` or an array for mixed coefficients. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
@@ -904,28 +968,45 @@ parameter has no value there. Any other draw must be finite. The reader does not
 **Training data.** A file says `derived` if it holds the value of a latent curve at each training point or
 `logLikelihoods`, and `none` otherwise. It also says `derived` if it holds an imported variable, because the original
 file does not say what the variable is. A reader who knows the model can often work out a response from its log
-likelihoods. The library cannot tell what an application's own calculation holds. If a calculation has one value for each
-training row, leave it out with `Keep` before saving. Draws from the prior have no `Keep`, so leave the calculation out
-of the model that makes them.
+likelihoods. The coefficients of an approximate curve do not count, because they do not give the training points. Its
+interval can still show roughly where they are, if the caller chose it from the data. The library cannot tell what an
+application's own calculation holds. If a calculation has one value for each training row, leave it out with `Keep`
+before saving. Draws from the prior have no `Keep`, so leave the calculation out of the model that makes them.
 
-**Curves later.** A curve built from basis functions needs its interval, number of functions, kernel and order of
-coefficients. That change adds fields. Until the first stable release, it can change version 1 in place.
+### The settings of a curve
+
+An approximate curve is a sum of sine waves on an interval, each times a coefficient. The same coefficients on another
+interval give another curve. The dimension of the coefficients therefore has a `curve` with these fields, all required:
+
+| Field | Content |
+| --- | --- |
+| `center`, `halfWidth` | The interval, which reaches from `center` − `halfWidth` to `center` + `halfWidth`. Both ends must be finite and differ from the center. |
+| `kernel` | `squaredExponential`, the only kernel in this version |
+| `holdsCoefficients` | `true` if the values are the coefficients. `false` for the standard normal values that the model multiplies by a weight for each function, and for any other values that share their functions. |
+
+The length of the dimension is the number of functions. Element j, counted from 1, belongs to the function
+φⱼ(x) = sin(πj (x − `center` + `halfWidth`) / (2 `halfWidth`)) / √`halfWidth`, so the slowest wave comes first. The curve
+at x is the sum of the coefficients times φⱼ(x). It needs neither the length scale nor the variance.
+
+A model that is declared again must have the same interval and number of functions. It also calculates the coefficients
+again and compares them with the file, because a changed formula for the length scale or the variance gives other
+coefficients. The largest difference in a draw can be one millionth of its largest coefficient.
 
 ## The rules in each format
 
 | Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning pipeline (L2) |
 | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline` and `axiotypic.sparse-pipeline` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.sparse-pipeline` and `axiotypic.text-pipeline` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, intervals of imported curves | Steps in order, feature count, element type, single values |
+| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves | Steps in order, feature count, element type, single values, words |
 | In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, exact ridge numbers |
 | Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model |
-| Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. |
+| Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | Words of a text pipeline, compared by UTF-16 code. Other features are positions until the schema adapter exists. |
 | NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed |
 | Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
-| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge |
+| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 
 Every format can follow every rule. Three need care:
@@ -936,9 +1017,9 @@ Every format can follow every rule. Three need care:
   details.
 - **Posteriors.** A posterior is tied in memory to the model that produced it. A file cannot save that tie. Summaries,
   updates and predictions from fitted values need no model. For other predictions the caller declares the model again,
-  and Bayesian checks names, lengths, transforms, dimensions, the element names of parameters, schemas, group keys and
-  the values of latent curves. A Gaussian process also predicts from its training data, so Bayesian compares the total
-  log density of the model with the saved `logDensity` of every original draw. Other predictions cannot show that the
-  priors, data or formulas are the same.
+  and Bayesian checks names, lengths, transforms, dimensions, the element names of parameters, schemas, group keys, the
+  values of latent curves, and the settings and coefficients of approximate ones. A Gaussian process also predicts from
+  its training data, so Bayesian compares the total log density of the model with the saved `logDensity` of every
+  original draw. Other predictions cannot show that the priors, data or formulas are the same.
 - **Gaussian processes in Learning.** They keep training rows. They are not in the first version of the pipeline
   format. When they are added, their files say `rows`.

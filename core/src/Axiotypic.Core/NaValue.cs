@@ -133,11 +133,13 @@ public readonly struct NaValue<T> :
         return NaValue.Equals(this, value);
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Returns <see langword="true"/> only for an equal <see cref="NaValue{T}"/>.
+    /// Use <see cref="Equals(T)"/> to compare with an unwrapped value.
+    /// </summary>
     public override bool Equals(object? obj)
     {
-        return (obj is NaValue<T> other && Equals(other))
-            || (obj is T n && Equals(n));
+        return obj is NaValue<T> other && Equals(other);
     }
 
     /// <summary>
@@ -260,6 +262,19 @@ public readonly struct NaValue<T> :
             return true;
         }
 
+        return TryParsePresent(s, provider, out result);
+    }
+
+    /// <summary>
+    /// Parses a present field as <typeparamref name="T"/> and wraps the value. No text, including
+    /// <c>"NA"</c>, is reserved for missing data. Check the column's missing tokens before calling.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> if the underlying parser accepts the field. Otherwise returns
+    /// <see langword="false"/> and sets <paramref name="result"/> to <see cref="Na"/>.
+    /// </returns>
+    public static bool TryParsePresent(ReadOnlySpan<char> s, IFormatProvider? provider, out NaValue<T> result)
+    {
         if (T.TryParse(s, provider, out var value))
         {
             result = new(value);
@@ -289,5 +304,24 @@ public readonly struct NaValue<T> :
         }
 
         return TryParse(s.AsSpan(), provider, out result);
+    }
+
+    /// <summary>
+    /// Parses a present field as <typeparamref name="T"/> and wraps the value. No text, including
+    /// <c>"NA"</c>, is reserved for missing data. Check the column's missing tokens before calling.
+    /// </summary>
+    /// <returns>
+    /// <see langword="false"/> for a null string or a field the underlying parser rejects, with
+    /// <paramref name="result"/> set to <see cref="Na"/>. Otherwise returns <see langword="true"/>.
+    /// </returns>
+    public static bool TryParsePresent([NotNullWhen(true)] string? s, IFormatProvider? provider, out NaValue<T> result)
+    {
+        if (s is null)
+        {
+            result = default;
+            return false;
+        }
+
+        return TryParsePresent(s.AsSpan(), provider, out result);
     }
 }

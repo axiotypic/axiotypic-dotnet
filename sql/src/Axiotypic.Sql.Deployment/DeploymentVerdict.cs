@@ -89,7 +89,10 @@ public sealed record DeploymentVerdict
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ReportSection? Report { get; init; }
 
-    /// <summary>How far a publish got, and what it recorded.</summary>
+    /// <summary>
+    /// How far a publish got, and what it recorded. <see langword="null"/> for another command, and for a publish that
+    /// stopped early, such as while it checked the release. Such a publish has not changed the database.
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PublishSection? Publish { get; init; }
 

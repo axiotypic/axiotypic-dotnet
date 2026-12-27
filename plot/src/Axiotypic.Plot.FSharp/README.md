@@ -1,10 +1,10 @@
 # Axiotypic.Plot.FSharp
 
 This library composes figures from F# with pipelines over [Axiotypic.Plot](../Axiotypic.Plot/README.md).
-The project is in development and has packaging disabled. It can draw points, lines and axes, but no text yet. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add the rest, in order.
+The project is in development and has packaging disabled. See the [paired gallery](../../README.md) for working
+examples of figures, statistics and SVG export in both languages.
 
-The modules are `Column`, `Source`, `Mark`, `Axis`, `Panel`, `Plot`, `MeasuredPlot` and `Figure`. They
+The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plot`, `MeasuredPlot` and `Figure`. They
 return the C# types, so a C# program can use the result. The Plot README shows [the same figure in both languages](../Axiotypic.Plot/README.md#compose-a-figure).
 
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by

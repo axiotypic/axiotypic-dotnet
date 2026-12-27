@@ -117,6 +117,22 @@ public sealed class CommandLineRunner
     /// <returns>The exit code.</returns>
     public Task<int> RunAsync(IReadOnlyList<string> args) => RunAsync(args, Console.Out, Console.Error);
 
+    /// <summary>Runs a command line that the caller can cancel, and writes to the console.</summary>
+    /// <remarks>
+    /// <see cref="CancellationExitCode"/> says how the tool itself ended. It says nothing of another program that the command
+    /// was running. If the command runs it with the package Axiotypic.Processes and passes its token on, the command gets a
+    /// <c>ProcessCanceledException</c> once that program had to be stopped. The exception has the token and the output so far.
+    /// The command can catch it to read them. If it does not, this method treats it as any other cancellation.
+    /// </remarks>
+    /// <param name="args">The arguments, as <c>Main</c> gets them.</param>
+    /// <param name="cancellationToken">
+    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command,
+    /// and the command then does not start.
+    /// </param>
+    /// <returns>The exit code.</returns>
+    public Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken) =>
+        RunAsync(args, Console.Out, Console.Error, cancellationToken);
+
     /// <summary>Runs a command line, and writes to the writers that it is given.</summary>
     /// <param name="args">The arguments, as <c>Main</c> gets them.</param>
     /// <param name="output">Gets what the command writes as its output.</param>

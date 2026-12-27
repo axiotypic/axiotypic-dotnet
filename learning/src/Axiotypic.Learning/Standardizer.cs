@@ -16,6 +16,12 @@ public static class Transforms
     /// <summary>Divides each column of a sparse matrix by its training population standard deviation, without centering
     /// it.</summary>
     public static SparseScaler ScaleSparse() => new();
+
+    /// <summary>Gives each word of the training documents a column, and counts the words of each document.</summary>
+    /// <param name="minDocuments">Smallest number of training documents that must contain a word to keep it. The default
+    /// keeps every word.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The number is not positive.</exception>
+    public static WordCounter CountWords(int minDocuments = 1) => new(minDocuments);
 }
 
 /// <summary>Fits a separate location and scale for every feature.</summary>

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography;
+
 namespace Axiotypic.Plot;
 
 /// <summary>One problem with a figure. Each location is null where it does not apply.</summary>
@@ -29,10 +31,17 @@ public sealed class PlotDiagnostic
     /// <summary>Gets the key of the layer. It is null for a problem with an axis or with the page.</summary>
     public string? Layer { get; }
 
-    /// <summary>Gets the channel, which is <c>x</c> for horizontal positions and <c>y</c> for vertical ones.</summary>
+    /// <summary>Gets the channel, which is <c>x</c> for horizontal positions, <c>y</c> for vertical ones and <c>legend</c> for a
+    /// legend entry.</summary>
     /// <remarks>It is null for a problem with the title of the figure.</remarks>
     public string? Channel { get; }
 
     /// <summary>Gets the row in the source, counted from zero.</summary>
     public int? Row { get; }
+
+    /// <summary>Gets the original label when the problem is with text.</summary>
+    public string? Label { get; internal init; }
+
+    /// <summary>Gets the reason and range reported by Typography for this label.</summary>
+    public TextDiagnostic? Text { get; internal init; }
 }

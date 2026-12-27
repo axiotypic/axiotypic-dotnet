@@ -101,6 +101,16 @@ regressor or classifier. It has its own name, because F# 11 cannot choose betwee
 a function passes on a parameter without a type. A sparse regressor can also opt in through `AcceptsMissingFeatures`. A
 stored NaN means a missing value. An unstored entry is zero. `ScaleSparse` requires finite values.
 
+Documents are a list of strings. `Transforms.CountWords()` learns a list of words and returns a `SparseMatrix<double>` of
+counts. `TextPipeline` joins it to an optional `ScaleSparse()` and a sparse regressor, so the fitted model takes
+documents. It is a third class, for the same reason as `SparsePipeline`: an overload of `SparsePipeline.Start` would break
+F# 11 code that passes on a parameter without a type. A plan for documents has no interface yet, because there is only
+one. `Validation.CrossValidate` accepts the plan and learns the words inside each fold.
+
+* **Fixed rule.** The caller cannot supply a function that splits text, because a saved file cannot hold one.
+* **Same words on every machine.** .NET takes its rules for case and equal characters from the operating system, and has
+  few of them with invariant globalization. The counter uses `Meziantou.Framework.Unicode`, which has its own data.
+
 Row weights are a capability that a plan declares through `IWeightedRegressor<TModel>`. This is a second interface,
 because applications already implement `IRegressor<TModel>`.
 
@@ -415,7 +425,7 @@ Each one introduces an implementation requirement that ridge alone would miss.
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
 | PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
-| Sparse text | Fit a training-only vocabulary or deterministic hashing recipe. Compute document frequency inside each fold, then scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
+| Sparse text | [Word counts](../learning/src/Axiotypic.Learning/README.md#turn-documents-into-word-counts) learn their words from the training documents of each fold. Next, add a deterministic hashing recipe, or factors from the document frequency in each fold. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
 

@@ -2,14 +2,11 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using Axiotypic.Values;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -231,13 +228,13 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
 
         // A type that formats itself as text, with a converter that is not known, is probably written as a string.
         // Without a converter it is written as an object, which the framework already describes.
-        if (schema is null && isConverted && IsSpanSerializable(valueType))
+        if (schema is null && isConverted)
         {
-            schema = ValueTypeSchemas.CreateText(valueType);
+            schema = schemas.CreateFallbackSchema?.Invoke(valueType);
         }
 
         // A list of every value makes the pattern and length limits redundant.
-        if (schema is { Enum: null } && CreateEnum(valueType, converterType, options) is { } values)
+        if (schema is { Enum: null } && schemas.CreateEnum?.Invoke(valueType, converterType, options) is { } values)
         {
             schema.Enum = values;
             schema.Pattern = null;
@@ -332,35 +329,6 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         }
 
         return null;
-    }
-
-    [UnconditionalSuppressMessage("Trimming", "IL2070:UnrecognizedReflectionPattern", Justification = ValueTypeSchemas.TrimmingJustification)]
-    private static bool IsSpanSerializable(Type type)
-    {
-        return Array.Exists(type.GetInterfaces(), static implemented =>
-            implemented.IsGenericType
-            && (implemented.GetGenericTypeDefinition() == typeof(ISpanSerializable<>)
-                || implemented.GetGenericTypeDefinition() == typeof(IUtf8SpanSerializable<>)));
-    }
-
-    // Serializes each value with the application's options, so that the list is exactly what the API writes. The options
-    // can have no converter for the items of a collection, or another one than the collection uses.
-    [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = ValueTypeSchemas.TrimmingJustification)]
-    [UnconditionalSuppressMessage("Trimming", "IL2070:UnrecognizedReflectionPattern", Justification = ValueTypeSchemas.TrimmingJustification)]
-    [UnconditionalSuppressMessage("AOT", "IL3050:RequiresDynamicCode", Justification = "The application serializes the type with the same options.")]
-    private static List<JsonNode>? CreateEnum(Type type, Type converterType, JsonSerializerOptions options)
-    {
-        if (!Array.Exists(type.GetInterfaces(), static implemented =>
-                implemented.IsGenericType && implemented.GetGenericTypeDefinition() == typeof(IEnumeratedValue<>))
-            || type.GetProperty(nameof(IEnumeratedValue<>.All), BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
-                is not IEnumerable values
-            || !options.TryGetTypeInfo(type, out var typeInfo)
-            || typeInfo.Converter.GetType() != converterType)
-        {
-            return null;
-        }
-
-        return [.. values.Cast<object>().Select(value => JsonSerializer.SerializeToNode(value, type, options)).OfType<JsonNode>()];
     }
 
     private static OpenApiSchema CreateItems(OpenApiSchema known, bool isNullable)

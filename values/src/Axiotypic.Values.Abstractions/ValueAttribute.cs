@@ -18,6 +18,10 @@ public abstract class ValueAttribute : Attribute
     /// <summary>
     /// Defines whether to emit a method for implicit conversion to the inner value type. Defaults to <see langword="true"/>.
     /// </summary>
+    /// <remarks>
+    /// Set this to <see langword="false"/> to require a cast. With <see cref="RejectDefault"/> enabled, either
+    /// conversion throws for an uninitialized value. Use <c>TryGetValue(out var value)</c> to test before reading.
+    /// </remarks>
     public bool ImplicitDowncast { get; set; } = true;
 
     /// <summary>
@@ -38,9 +42,10 @@ public abstract class ValueAttribute : Attribute
     /// formatting, <c>AsAsciiString()</c> and arithmetic then throw <see cref="InvalidOperationException"/>
     /// for an instance that holds the default underlying value when <c>IsValidValue</c> rejects it. A type
     /// that wraps a reference type throws whenever its field is <see langword="null"/>, without calling
-    /// <c>IsValidValue</c>. Equality, hashing and comparison still work, so <c>value == default</c> tests
-    /// for it. Members you write yourself are not guarded. A type that wraps a value type whose default is
-    /// valid, such as a count of zero, never throws.
+    /// <c>IsValidValue</c>. The generated <c>TryGetValue</c> method returns <see langword="false"/> and
+    /// sets its output to <see langword="default"/> in these cases. A valid default such as a count of zero
+    /// returns <see langword="true"/>. Equality, hashing and comparison still work. Members you write yourself
+    /// are not guarded.
     /// </remarks>
     public bool RejectDefault { get; set; }
 

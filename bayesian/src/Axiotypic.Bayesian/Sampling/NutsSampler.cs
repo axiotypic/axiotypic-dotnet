@@ -39,17 +39,19 @@ public static class NutsSampler
     {
         ArgumentNullException.ThrowIfNull(options);
         var capture = new SamplingCapture();
+        NutsSample sample;
         try
         {
-            var sample = SampleCore(target, options, initialPositions, capture, cancellationToken);
-            sample.Record = capture.Finish(options, succeeded: true);
-            return new(sample.Record, sample, null);
+            sample = SampleCore(target, options, initialPositions, capture, cancellationToken);
         }
         catch (Exception error) when (capture.Started && error is ArgumentException or AggregateException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return new(capture.Finish(options, succeeded: false), null, error);
         }
+
+        sample.Record = capture.Finish(options, succeeded: true);
+        return new(sample.Record, sample, null);
     }
 
     private static NutsSample SampleCore(ILogDensity target, NutsOptions options,

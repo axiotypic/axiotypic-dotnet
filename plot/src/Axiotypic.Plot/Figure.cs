@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Xml;
 
 namespace Axiotypic.Plot;
 
@@ -13,16 +14,22 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class Figure
 {
-    private Figure(ImmutableArray<Panel> panels, string? title)
+    private Figure(ImmutableArray<Panel> panels, string? title, string? description = null, PlotTheme theme = PlotTheme.Light)
     {
         Panels = panels;
         Title = title;
+        Description = description;
+        Theme = theme;
     }
 
     /// <summary>Gets the panels. There is one, until grids and facets arrive.</summary>
     public ImmutableArray<Panel> Panels { get; }
 
     internal string? Title { get; }
+
+    internal string? Description { get; }
+
+    internal PlotTheme Theme { get; }
 
     /// <summary>Makes a figure with one panel.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="panel"/> is null.</exception>
@@ -37,7 +44,33 @@ public sealed class Figure
     public Figure WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Panels, title);
+        return new(Panels, title, Description, Theme);
+    }
+
+    /// <summary>Returns a figure with a description for a screen reader. By default it uses the summary of the data.</summary>
+    /// <exception cref="ArgumentException">The description is blank or contains characters XML cannot represent.</exception>
+    public Figure WithDescription(string description)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        try
+        {
+            XmlConvert.VerifyXmlChars(description);
+        }
+        catch (XmlException error)
+        {
+            throw new ArgumentException("Use only characters that XML can represent.", nameof(description), error);
+        }
+
+        return new(Panels, Title, description, Theme);
+    }
+
+    /// <summary>Returns the same figure in the light or dark theme.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The theme is unknown.</exception>
+    public Figure WithTheme(PlotTheme theme)
+    {
+        return Enum.IsDefined(theme)
+            ? new(Panels, Title, Description, theme)
+            : throw new ArgumentOutOfRangeException(nameof(theme));
     }
 
     /// <summary>Returns a figure with another layer in the place of the one that has a key.</summary>
@@ -46,7 +79,7 @@ public sealed class Figure
     public Figure ReplaceLayer(string key, Layer layer)
     {
         // Keys are unique only within a panel. A figure with several panels will have to report a key that two of them use.
-        return new([Panels.Single().ReplaceLayer(key, layer)], Title);
+        return new([Panels.Single().ReplaceLayer(key, layer)], Title, Description, Theme);
     }
 
     /// <summary>Checks the figure and works out its limits and tables. It chooses no size and draws nothing.</summary>
@@ -83,7 +116,8 @@ public sealed class Figure
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
-            || (obj is Figure other && Title == other.Title && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
+            || (obj is Figure other && Title == other.Title && Description == other.Description
+                && Theme == other.Theme && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
     }
 
     /// <inheritdoc/>
@@ -91,6 +125,8 @@ public sealed class Figure
     {
         var hash = new HashCode();
         hash.Add(Title);
+        hash.Add(Description);
+        hash.Add(Theme);
         foreach (var panel in Panels)
         {
             hash.Add(panel);

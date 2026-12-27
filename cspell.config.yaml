@@ -395,6 +395,7 @@ words:
   - nrank
   - nstr
   - nullability
+  - nullness
   - Nychka
   - Olsson
   - opset
@@ -406,6 +407,7 @@ words:
   - overfit
   - parameterization
   - parameterizations
+  - parameterless
   - parseval
   - pathspecs
   - pbkrtest
@@ -560,6 +562,7 @@ words:
   - underflows
   - unestimable
   - unhinted
+  - unidata
   - unimodal
   - unitless
   - unlist
@@ -573,6 +576,7 @@ words:
   - uplo
   - vander
   - vanzee
+  - vectorizer
   - vehtari
   - Veselić
   - volterra

@@ -189,8 +189,99 @@ public sealed class ChangeFeedItemProvenanceTests
         Assert.Null(provenance.Timestamp);
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("\"order-1\"")]
+    [InlineData("""{ "partition": "p" }""")]
+    [InlineData("""{ "id": null, "partition": "p" }""")]
+    [InlineData("""{ "id": 17, "partition": "p" }""")]
+    [InlineData("""{ "id": "", "partition": "p" }""")]
+    public void ReturnsFalseWithoutAUsableId(string json)
+    {
+        var found = ChangeFeedItemProvenance.TryRead(
+            JsonElement.Parse(json), "shop", "orders", "/partition", "0", out var provenance);
+
+        Assert.False(found);
+        Assert.Null(provenance);
+        Assert.Null(Read(json));
+    }
+
+    [Fact]
+    public void ReturnsTrueWithEveryDetailOfACompleteDocument()
+    {
+        const string Json =
+            """{ "id": "order-1", "partition": "p", "_etag": "e", "_ts": 1700000000, "_t": "order", "v": 2 }""";
+
+        // The build fails here if the compiler cannot tell that the provenance is present when the method returns true.
+        if (!ChangeFeedItemProvenance.TryRead(
+            JsonElement.Parse(Json), "shop", "orders", "/partition", "0", out var provenance))
+        {
+            Assert.Fail("The document has an id.");
+            return;
+        }
+
+        Assert.Equal("order-1", provenance.Id);
+        Assert.Equal("shop", provenance.DatabaseName);
+        Assert.Equal("orders", provenance.ContainerName);
+        Assert.Equal("p", provenance.Partition);
+        Assert.Equal("e", provenance.ETag);
+        Assert.Equal(new DateTimeOffset(2023, 11, 14, 22, 13, 20, TimeSpan.Zero), provenance.Timestamp);
+        Assert.Equal("order", provenance.DocumentType);
+        Assert.Equal(2, provenance.DocumentVersion);
+        Assert.Equal("0", provenance.LeaseToken);
+        Assert.Equal(provenance, Read(Json));
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "order-1", "_etag": 1, "_ts": "1700000000", "_t": {}, "v": "2" }""")]
+    [InlineData("""{ "id": "order-1", "partition": 42, "_etag": "", "_ts": 1.5, "_t": "", "v": 1.5 }""")]
+    [InlineData("""{ "id": "order-1", "partition": {}, "_etag": null, "_ts": null, "_t": null, "v": 2147483648 }""")]
+    public void ReturnsTrueWhenOnlyTheIdCanBeRead(string json)
+    {
+        var found = ChangeFeedItemProvenance.TryRead(
+            JsonElement.Parse(json), "shop", "orders", "/partition", leaseToken: null, out var provenance);
+
+        Assert.True(found);
+        Assert.Equal(
+            new ChangeFeedItemProvenance
+            {
+                DatabaseName = "shop",
+                ContainerName = "orders",
+                Partition = ChangeFeedItemProvenance.UnknownPartition,
+                Id = "order-1",
+            },
+            provenance);
+        Assert.NotNull(Read(json));
+    }
+
+    // The document has no id either, so the arguments must be checked first.
+    [Theory]
+    [InlineData(null, "orders", "/partition", "databaseName")]
+    [InlineData("shop", null, "/partition", "containerName")]
+    [InlineData("shop", "orders", null, "partitionKeyPath")]
+    public void ThrowsForAMissingArgument(string? database, string? container, string? path, string expectedParameter)
+    {
+        var document = JsonElement.Parse("[]");
+
+        Assert.Throws<ArgumentNullException>(
+            expectedParameter,
+            () => ChangeFeedItemProvenance.TryRead(document, database!, container!, path!, "0"));
+        Assert.Throws<ArgumentNullException>(
+            expectedParameter,
+            () => ChangeFeedItemProvenance.TryRead(document, database!, container!, path!, "0", out _));
+    }
+
     private static ChangeFeedItemProvenance? Read(string json, string partitionKeyPath = "/partition")
     {
-        return ChangeFeedItemProvenance.TryRead(JsonElement.Parse(json), "shop", "orders", partitionKeyPath, "0");
+        var document = JsonElement.Parse(json);
+        var returned = ChangeFeedItemProvenance.TryRead(document, "shop", "orders", partitionKeyPath, "0");
+        var found = ChangeFeedItemProvenance.TryRead(document, "shop", "orders", partitionKeyPath, "0", out var provenance);
+
+        // Every test in this class that reads a document also checks that the two overloads agree.
+        Assert.Equal(returned is not null, found);
+        Assert.Equal(returned, provenance);
+
+        return returned;
     }
 }

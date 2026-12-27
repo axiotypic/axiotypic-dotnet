@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Bayesian;
 using Axiotypic.Drawing;
 using Axiotypic.Modeling;
@@ -90,7 +91,7 @@ internal sealed record TutoringExample(
             .WithX(Axis.Linear().WithTitle("Tutoring"))
             .WithY(Axis.Linear(new Range<double>(0, 1)).WithTitle("Standardized probability of passing")));
         var prepared = figure.Prepare();
-        var layout = prepared.Layout(new SizeD(640, 480), new TextStyle(DejaVuSans.Regular, 12));
+        var layout = prepared.Layout(new SizeD(640, 480), new TextStyle(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
         using var svg = new MemoryStream();
         SvgWriter.Write(layout.Picture, svg);
 

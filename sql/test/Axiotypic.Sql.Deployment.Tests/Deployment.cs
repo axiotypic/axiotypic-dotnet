@@ -95,7 +95,8 @@ internal sealed class Deployment : IAsyncDisposable
     });
 
     /// <summary>Publishes with the last report as the reviewed one.</summary>
-    public Task<DeploymentVerdict> PublishAsync(ReleaseRequest release, bool allowDataLoss = false, string environment = "test", string? reviewed = null)
+    public Task<DeploymentVerdict> PublishAsync(
+        ReleaseRequest release, bool allowDataLoss = false, string environment = "test", string? reviewed = null, CancellationToken? cancellationToken = null)
     {
         reviewed ??= Output;
         return Deployer().PublishAsync(
@@ -110,7 +111,7 @@ internal sealed class Deployment : IAsyncDisposable
                 RunUrl = RunUrl,
                 OutputDirectory = NextOutput(),
             },
-            TestContext.Current.CancellationToken);
+            cancellationToken ?? TestContext.Current.CancellationToken);
     }
 
     public async Task<DeploymentVerdict> ReportAndPublishAsync(ReleaseRequest release)

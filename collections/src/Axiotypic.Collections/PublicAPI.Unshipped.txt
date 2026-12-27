@@ -1,1 +1,7 @@
 #nullable enable
+Axiotypic.Collections.Generic.JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>
+Axiotypic.Collections.Generic.JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>.JsonKeyedValueCollectionConverter() -> void
+Axiotypic.Collections.Generic.ListCollection<T>.CreateSnapshot() -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.CreateSnapshot() -> Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!
+override Axiotypic.Collections.Generic.JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TCollection?
+override Axiotypic.Collections.Generic.JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TCollection! value, System.Text.Json.JsonSerializerOptions! options) -> void

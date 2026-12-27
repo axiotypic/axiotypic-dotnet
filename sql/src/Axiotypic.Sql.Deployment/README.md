@@ -34,7 +34,7 @@ DeploymentVerdict report = await deployer.ReportAsync(new ReportRequest
 });
 
 // Someone reads review/publish-script.sql and review/verdict.json. Then:
-DeploymentVerdict publish = await deployer.PublishAsync(new PublishRequest
+DeploymentVerdict verdict = await deployer.PublishAsync(new PublishRequest
 {
     Database = "shop",
     Environment = "production",
@@ -43,12 +43,21 @@ DeploymentVerdict publish = await deployer.PublishAsync(new PublishRequest
     ReviewedDirectory = "review",
     OutputDirectory = "publish",
 });
+
+Console.WriteLine($"Outcome: {verdict.Outcome}. Phase: {verdict.Publish?.Phase.ToString() ?? "none"}.");
+if (verdict.Outcome is not DeploymentOutcome.Permitted)
+{
+    Console.WriteLine(verdict.Publish?.Phase is null or PublishPhase.Checking
+        ? "The publish did not change the database."
+        : "Inspect the database before you publish again.");
+}
 ```
 
 A verdict's `Outcome` is `Permitted`, `Refused` or `Failed`. Use a separate output directory for each run you want
 to keep. A run replaces its earlier files there, including `verdict.json`. A canceled report or upgrade check can
-throw. A canceled publish returns a failed verdict with recovery instructions. Even if it cannot save the verdict,
-`PublishAsync` still returns it.
+throw. A publish that is canceled while it checks or runs returns a failed verdict, and `Publish?.Phase` says
+[how far it got](#after-a-publish-that-was-canceled-or-failed). Even if it cannot save the verdict, `PublishAsync` still
+returns it.
 
 `ReportAsync` only reads the database. Give it a `DacpacPath` instead of a `Release` to see what an unreleased DACPAC
 would do. Such a report cannot be published.
@@ -56,6 +65,27 @@ would do. Such a report cannot be published.
 A publish repeats the report under the same profile it will use to publish. The scripts must match apart from
 CRLF versus LF and the order of consecutive module refreshes. After publishing, the library checks for remaining
 operations and missing step records before writing the release row.
+
+## After a publish that was canceled or failed
+
+Canceling a publish does not undo the changes that it has already made. Read `Publish?.Phase` before you try again.
+When the outcome is `Failed`, `Failure` gives the cause and the next step. When it is `Refused`, the messages in
+`Gates` give the reason.
+
+| Phase | The database | What to do |
+| --- | --- | --- |
+| None, because `Publish` is null | Not changed. The publish stopped early, such as while it checked the release. | Correct the cause and publish again. |
+| `Checking` | Not changed. | Correct the cause and publish again. If a gate refused, take a new report first. |
+| `Publishing` | Can hold part of the change, or all of it. | If `Failure` says that sqlpackage may still be running, check that it has ended. Read `publish.log` and inspect the database. Then take a new report of the same release and publish it again. |
+| `Recording` | sqlpackage finished, but `journal-row.sql` could not be written. | Take a report. If it has no operations, add the release's row to the journal. |
+| `Confirming` | sqlpackage finished, but nothing has confirmed the result. | Take a report. If it has no operations, run `journal-row.sql`. |
+| `Mismatched` | Differs from the DACPAC, or lacks the record of a step. | Read `confirm-report.xml` and `publish.log` before you record anything. |
+| `Journaling` | Matches the DACPAC, but the release's row was not confirmed. | Check that the row is not there, then run `journal-row.sql`. |
+| `Recorded` | Matches the DACPAC and has the release's row. | Nothing. The outcome is `Permitted`. |
+
+Once sqlpackage has finished, `PublishAsync` confirms and records the publish even if you cancel it. So the outcome
+can be `Permitted` after a cancellation. A phase after `Publishing` with a `Failed` outcome means that a later step
+failed, not that it was canceled.
 
 ## What is refused
 
