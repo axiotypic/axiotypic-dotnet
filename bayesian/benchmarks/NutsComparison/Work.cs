@@ -34,7 +34,7 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
     // The driver records every start, the completed warm-ups and every retained step. It does not timestamp the
     // boundary. Replay the same warm-ups separately, with the stream immediately after each chain's random starts.
     internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
-        CancellationToken token)
+        CancellationToken token, StepTrial? trial = null)
     {
         var options = record.Options;
         var counter = new Counter(target);
@@ -68,12 +68,10 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
 
             var start = integrator.CreateState(attempts[^1].Position.AsSpan(), zero);
             var before = counter.Calls;
+            List<WarmupStep>? path = trial is null ? null : new(options.Warmup);
             var clock = Stopwatch.GetTimestamp();
-            var warm = options.AdaptMass
-                ? NutsWarmup.RunAdaptive(start, rng, options.Warmup, options.TargetAcceptance,
-                    options.InitialStepSize, options.MaxDepth, options.MaxEnergyIncrease, token)
-                : NutsWarmup.Run(start, rng, options.Warmup, options.TargetAcceptance,
-                    options.InitialStepSize, options.MaxDepth, options.MaxEnergyIncrease, token);
+            var warm = NutsWarmup.RunChain(start, rng, options, trial?.Optimizer, token,
+                path is null ? null : path.Add);
             elapsed += Stopwatch.GetElapsedTime(clock);
             warmCalls += counter.Calls - before;
             if (history.Warmup is not { } saved || warm.InitialStepSize != saved.InitialStepSize
@@ -83,6 +81,11 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
                 || !warm.Trajectory.Integrator.InverseMass.SequenceEqual(chain.InverseMass))
             {
                 throw new InvalidOperationException("The warm-up replay changed the tuning or step count.");
+            }
+
+            if (path is not null)
+            {
+                trial!.Record(chain, [.. path]);
             }
 
             updates += warm.MassUpdates;
