@@ -32,8 +32,28 @@ internal static class SpanViews
     internal static bool Overlaps<T, TResult>(ReadOnlySpan<T> input, ReadOnlySpan<TResult> destination)
     {
         return !input.IsEmpty && !destination.IsEmpty
-            && !MatrixOutput.Before(in input[^1], in destination[0])
-            && !MatrixOutput.Before(in destination[^1], in input[0]);
+            && CompareStorage(in input[0], in destination[0], input.Length, destination.Length) == 0;
+    }
+
+    // For two nonempty ranges, return zero if they overlap, otherwise their order in the same buffer.
+    // A collection can reorder separate arrays between two address comparisons. Use one byte offset
+    // for both bounds, as Span.Overlaps does. The order of disjoint buffers is immaterial.
+    internal static int CompareStorage<T, U>(in T left, in U right, int leftCount = 1, int rightCount = 1)
+    {
+        // SAFETY: The byte references are used only to compute the offset, never to access the data.
+        unsafe
+        {
+            ref var first = ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in left));
+            ref var second = ref Unsafe.As<U, byte>(ref Unsafe.AsRef(in right));
+            var offset = Unsafe.ByteOffset(in first, in second);
+            if (unchecked((nuint)offset) < (nuint)leftCount * (nuint)Unsafe.SizeOf<T>()
+                || unchecked((nuint)(-offset)) < (nuint)rightCount * (nuint)Unsafe.SizeOf<U>())
+            {
+                return 0;
+            }
+
+            return offset > 0 ? -1 : 1;
+        }
     }
 
     /// <summary>Views a span for reading.</summary>

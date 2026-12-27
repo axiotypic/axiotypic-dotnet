@@ -10,6 +10,25 @@ namespace Axiotypic.Numerics;
 public sealed class PartialOverlapTests
 {
     [Fact]
+    public void OverlapUsesTheFullByteRangeOfEachElement()
+    {
+        Span<int> data = stackalloc int[3];
+        // SAFETY: The byte span covers exactly the same storage as the three integers.
+        unsafe
+        {
+            var bytes = MemoryMarshal.AsBytes(data);
+            var middle = data.Slice(1, 1);
+            for (var start = 0; start <= bytes.Length - 2; start++)
+            {
+                var pair = bytes.Slice(start, 2);
+                var expected = start is >= 3 and <= 7;
+                Assert.Equal(expected, SpanViews.Overlaps<int, byte>(middle, pair));
+                Assert.Equal(expected, SpanViews.Overlaps<byte, int>(pair, middle));
+            }
+        }
+    }
+
+    [Fact]
     public void EqualityMasksCannotOverwriteUnreadInput()
     {
         byte[] input = [1, 0, 1, 0];
