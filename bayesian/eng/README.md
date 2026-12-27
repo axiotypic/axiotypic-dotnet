@@ -28,8 +28,10 @@ Both Gaussian consumers check the exact posterior first. The log density of a no
 gradient at three points gives the posterior means, variances and covariance without any sampling. These values, the log
 density at one point and the prediction there may differ from the expected value by at most 1e-12.
 
-Then they check the draws, the predicted means and the simulated observations at x = 2. These rules were fixed before the
-first run, and follow the [check against published posteriors][published]:
+Then they check the draws, the predicted means and the simulated observations at x = 2. The C# model declares the new
+row with `Outcome`. The F# model declares `future.y` with `scope` and `outcomeValues` inside `bayes`. Both use
+`PredictExpectedResponse` and `Simulate` on the original model. These rules were fixed before the first run and follow the
+[check against published posteriors][published].
 
 - **Chains.** Four chains of 20,000 draws after a warm-up of 1,000, with fixed seeds that each program prints.
 - **Mixing.** No divergences and no trajectory at the depth limit. Each quantity needs an R-hat of at most 1.01 and at

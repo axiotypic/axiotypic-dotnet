@@ -9,7 +9,7 @@ namespace Axiotypic.Bayesian;
 /// <remarks>
 /// <c>LinearPredictor</c> adds the offset, group effects and any additional predictor to Xβ. <c>PredictMean</c>
 /// applies <see cref="InverseLink"/> to the result. It gives a Gaussian mean, an expected Poisson count including
-/// exposure, or a binomial probability per trial. For a binomial response, <see cref="Model.PredictExpected"/>
+/// exposure, or a binomial probability per trial. For a binomial response, <see cref="Model.PredictExpectedResponse"/>
 /// gives the expected number of successes at each draw and <see cref="Model.Simulate"/> draws a count.
 /// </remarks>
 public static class RegressionExpressions

@@ -8,6 +8,28 @@ namespace Axiotypic.Values;
 public class ValueCollectionExtensionsTests
 {
     [Fact]
+    public void AveragePrimitives_PreservesNegativeZeroForEverySource()
+    {
+        Percentage[] values = [(Percentage)(-0f), (Percentage)(-0f)];
+
+        Assert.True(float.IsNegative(ValueCollectionExtensions.AveragePrimitives<Percentage, float>(values)));
+        Assert.True(float.IsNegative(values.AveragePrimitives<Percentage, float, double>()));
+        Assert.True(float.IsNegative(values.ToList().AveragePrimitives<Percentage, float, double>()));
+        Assert.True(float.IsNegative(values.Where(_ => true).AveragePrimitives<Percentage, float, double>()));
+    }
+
+    [Fact]
+    public void AveragePrimitives_UsesCheckedArithmeticAndTruncatesTowardZero()
+    {
+        AddableInt32Value[] values = [(AddableInt32Value)int.MinValue, (AddableInt32Value)(-1)];
+
+        Assert.Throws<OverflowException>(() => ValueCollectionExtensions.AveragePrimitives<AddableInt32Value, int>(values));
+        Assert.Throws<OverflowException>(() => values.Where(_ => true).AveragePrimitives<AddableInt32Value, int, int>());
+        Assert.Equal(-1_073_741_824, values.AveragePrimitives<AddableInt32Value, int, long>());
+        Assert.Equal(-1_073_741_824, values.Where(_ => true).AveragePrimitives<AddableInt32Value, int, long>());
+    }
+
+    [Fact]
     public void AveragePrimitives_WithEmptySpan_ShouldThrowInvalidOperationException()
     {
         static void Average()

@@ -110,7 +110,7 @@ public sealed class DirichletMultinomialTests
         update.Observe("counts", distribution, Response.Multinomial([[2, 0, 1], [0, 1, 3]]));
         update.Outcome("next", distribution, [0, 10]);
         var fit = update.Update(cancellationToken: token);
-        var expected = update.PredictExpected(fit, token);
+        var expected = update.PredictExpectedResponse(fit, token);
         for (var d = 0; d < fit.Draws; d++)
         {
             var draw = expected.GetDraw(0, d);
@@ -174,7 +174,7 @@ public sealed class DirichletMultinomialTests
         model.Parameter("x", new Normal(0, 1));
         model.Outcome("counts", new DirichletMultinomial(1e-20, 5e307, 5e307), [1_000_000_000]);
         var draws = model.SamplePrior(1, 15, token);
-        var expected = model.PredictExpected(draws, token)["counts"];
+        var expected = model.PredictExpectedResponse(draws, token)["counts"];
         Assert.Equal(1e-319, expected.Draws(0)[0]);
         Assert.Equal(5e8, expected.Draws(1)[0]);
     }
@@ -211,6 +211,6 @@ public sealed class DirichletMultinomialTests
         CheckTotals(other.Simulate(draws, 21, token)["tiny"], [0], 3);
         other.Outcome("bad", new DirichletMultinomial(1, -a, 2), [0]);
         Assert.Throws<ArithmeticException>(() => other.Simulate(draws, 21, token));
-        Assert.Throws<ArithmeticException>(() => other.PredictExpected(draws, token));
+        Assert.Throws<ArithmeticException>(() => other.PredictExpectedResponse(draws, token));
     }
 }

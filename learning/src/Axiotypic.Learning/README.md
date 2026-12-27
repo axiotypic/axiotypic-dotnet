@@ -1,8 +1,8 @@
 # Axiotypic.Learning
 
 Fit and score regression models on the CPU with .NET 11. The package uses `System.Numerics.Tensors` and Axiotypic
-Numerics. Each feature matrix has shape `[observations, features]` and each observation has one target. Pass finite
-values and leave the intercept to the regressor. Most models take dense tensors.
+Numerics. Each feature matrix has shape `[observations, features]` and each observation has one target. The built-in
+regressors require finite values. Leave the intercept to the regressor. Most models take dense tensors.
 [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
 
 It works in trimmed programs and with Native AOT.
@@ -211,9 +211,9 @@ let score = fitted.Predict(matrix [| 2.f |])[0] // 4.5
 
 `FitNumeric` always copies its features and targets into new arrays of doubles, so use `Fit` if they are doubles
 already. Predictions copy only features of another type. Each value is converted once. The conversion can round, for
-example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, a value that is missing, not finite or out
-of range for a `double` raises `ArgumentException` for `features`. A destination that overlaps the features raises it
-for `destination`. `PredictInto` then leaves the destination unchanged.
+example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, an infinity, a value outside the range of a
+`double` or a missing value that the model cannot handle raises `ArgumentException` for `features`. A destination that
+overlaps the features raises it for `destination`. `PredictInto` then leaves the destination unchanged.
 
 These predictions are extension methods of `IRegressionModel`, so they also work with a model of your own.
 
@@ -246,6 +246,38 @@ signs produce `NaN`. `PooledScore` scores all held-out predictions together. A f
 exception, or that of the first such fold if several fail. A failure takes precedence over a cancellation: if the run
 is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped. Other
 metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
+
+### Keep each fold's model
+
+Use `CrossValidateWithModels` with the same arguments to keep the models that made the predictions. For example, find
+the model that predicted the last row and read its ridge slope. The other two rows have standardized features −1 and 1
+and targets 1 and 4. With a penalty of 3, the slope is (4 − 1) / (2 + 3) = 0.6.
+
+```csharp
+var kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options);
+var foldModel = kept.FoldModels[kept.FoldAssignments[2]];
+double slope = foldModel.Model.Slopes[0]; // 0.6
+```
+
+```fsharp
+let kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options)
+let foldModel = kept.FoldModels[kept.FoldAssignments[2]]
+let slope = foldModel.Model.Slopes[0] // 0.6
+```
+
+`FoldModels` follows the order of `FoldScores`. Each entry holds the whole fitted plan, including any transforms. A
+holdout has one model. Check for an assignment of -1 before indexing the list if a split can leave rows for training
+only. Keeping many large models can use a lot of memory. The usual `CrossValidate` result keeps none of them.
+
+### Accept missing features in your own regressor
+
+If your regressor handles missing features, override `AcceptsMissingFeatures` to return `true` on both
+`Regressor<TModel>` and `RegressionModel`. If you implement the interfaces directly, provide the same property.
+Validation then passes NaN through to fitting and prediction. A sparse regressor can also accept stored NaN values.
+An unstored entry still means zero.
+
+Every step in a pipeline must accept missing features. Both `Standardize` and `ScaleSparse` require finite values.
+Validation always rejects infinite features and requires a finite target for every row.
 
 ### Choose the rows to hold out
 

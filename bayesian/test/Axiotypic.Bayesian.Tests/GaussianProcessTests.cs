@@ -372,7 +372,7 @@ public sealed class GaussianProcessTests
             intercept + Expr.Constant([0, 2]), jitter: 0.25);
         model.Observe("z", new Normal(intercept, 1), [3]);
         var prior = model.SamplePrior(12, 123, token);
-        var means = model.PredictExpected(prior, token);
+        var means = model.PredictExpectedResponse(prior, token);
         var replicas = model.Simulate(prior, 81, token);
 
         // Reconstruct the lower factor of [[1.5, 0.5], [0.5, 1.5]] and replay the chain stream.

@@ -109,13 +109,14 @@ let result = Integrate.GaussKronrod(density, 0.0, infinity)
 if not result.Converged then failwithf "Integration stopped with %A" result.Status
 ```
 
-Each subinterval uses a seven-point Gauss rule embedded in a 15-point Kronrod rule. Both use the same
-15 function evaluations. The local error estimate uses the rule difference, the integral of the absolute
-deviation from the mean and a roundoff floor based on the integral of the absolute value. See the
-[QUADPACK 7/15 rule](https://www.netlib.org/quadpack/dqk15.f) for the error heuristic. The solver bisects the
-subinterval with the largest estimated error and replaces its contribution with those of its two children.
-A split costs 30 calls. Before it returns, it adds up the remaining subintervals again, so no rounding error
-from a replaced one is left.
+Each subinterval uses a seven-point Gauss rule embedded in a 15-point Kronrod rule. Both use the same 15 function
+evaluations. The local error estimate uses the rule difference, the integral of the absolute deviation from the mean and
+a roundoff floor based on the integral of the absolute value. See the [QUADPACK 7/15
+rule](https://www.netlib.org/quadpack/dqk15.f) for the error heuristic. Beside a point where the integrand grows [almost
+as fast as 1/x](#endpoint-singularities), this estimate is too small, so the solver raises it. The solver bisects the
+subinterval with the largest estimated error and replaces its contribution with those of its two children. A split costs
+30 calls. Before it returns, it adds up the remaining subintervals again, so no rounding error from a replaced one is
+left.
 
 The first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Both rules are then near
 zero, and so is their difference. If they differ by at least a 200th of the absolute deviation, the solver tries a split
@@ -216,6 +217,18 @@ not calculate x − 1 from x, because that brings the rounding back.
 ```csharp
 // 1/√(x − 1 + 10⁻¹⁵) on [1, 2], with u = x − 1.
 var shifted = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u + 1e-15), 0, 1); // 2 − 6.3e-8
+```
+
+**Integrands that grow almost as fast as 1/x.** Most of the integral of x⁻⁰·⁹⁹ on [0, 1] lies closer to zero than the
+nearest node, so the two rules can both be wrong by far more than they differ. The solver therefore also looks at how
+fast the changes shrink from one split to the next. If those still to come are likely to add up to more than the
+estimated error, it raises the estimate. Each split removes only a small part of the error, so these integrals take many
+calls. At the default tolerances, the solver converges for xᵖ on [0, 1] with p down to about −0.96. Closer to −1, it
+stops with `IntervalLimit` before it can extrapolate. The substitution x = tⁿ removes the singularity.
+
+```csharp
+// x^-0.99 cos(x) on [0, 1], with x = t^100 and dx = 100 t^99 dt.
+var strong = Integrate.GaussKronrod(t => 100 * Math.Cos(Math.Pow(t, 100)), 0, 1); // 99.7616
 ```
 
 With or without extrapolation, the solver can miss a very small term that makes the integral infinite. For 1/√x + 10⁻¹⁴/x
