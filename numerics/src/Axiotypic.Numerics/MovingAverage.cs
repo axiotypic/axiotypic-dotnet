@@ -105,7 +105,7 @@ public static class MovingAverage
             // correction as a quantile between these two values, including when the difference overflows.
             if (double.IsNegative(value) != double.IsNegative(mean) || !double.IsFinite(difference))
             {
-                mean = SpanPrimitives.WeightedMean(mean, value, alpha);
+                mean = Stats.WeightedMean(mean, value, alpha);
             }
             else
             {

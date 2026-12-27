@@ -48,14 +48,13 @@ let ``reductions preserve kernel errors and missing results`` () =
         Assert.NotNull(expected)
         Assert.NotNull(actual)
         Assert.Equal((nonNull expected).GetType(), (nonNull actual).GetType())
-    sameError (fun () -> SpanPrimitives.Mean<float>(ReadOnlySpan<float>.Empty) |> ignore) (fun () ->
+    sameError (fun () -> Stats.Mean<float>(ReadOnlySpan<float>.Empty) |> ignore) (fun () ->
         Measured.mean [||] |> ignore)
-    sameError (fun () -> SpanPrimitives.Variance<float>(ReadOnlySpan<float>([| 1.0 |])) |> ignore) (fun () ->
+    sameError (fun () -> Stats.Variance<float>(ReadOnlySpan<float>([| 1.0 |])) |> ignore) (fun () ->
         Measured.variance [| 1.0<s> |] |> ignore)
     let large = LanguagePrimitives.DecimalWithMeasure<s> Decimal.MaxValue
-    sameError
-        (fun () -> SpanPrimitives.Mean<decimal>(ReadOnlySpan<decimal>([| Decimal.MaxValue; 1M |])) |> ignore)
-        (fun () -> Measured.meanDecimal [| large; 1M<s> |] |> ignore)
+    sameError (fun () -> Stats.Mean<decimal>(ReadOnlySpan<decimal>([| Decimal.MaxValue; 1M |])) |> ignore) (fun () ->
+        Measured.meanDecimal [| large; 1M<s> |] |> ignore)
     let missing = LanguagePrimitives.FloatWithMeasure<s> Double.NaN
     Assert.True(Double.IsNaN(float (Measured.mean [| 1.0<s>; missing |])))
 

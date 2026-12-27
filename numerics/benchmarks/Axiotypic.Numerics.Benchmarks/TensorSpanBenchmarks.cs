@@ -52,40 +52,40 @@ public class TensorSpanBenchmarks
     private ReadOnlyTensorSpan<double> Strided => _interleaved.AsReadOnlyTensorSpan([Count], [2]);
 
     [Benchmark(Baseline = true), BenchmarkCategory("Mean")]
-    public double SpanMean() => SpanPrimitives.Mean(_values.AsSpan());
+    public double SpanMean() => Stats.Mean(_values.AsSpan());
 
     [Benchmark, BenchmarkCategory("Mean")]
-    public double ContiguousMean() => SpanPrimitives.Mean(Contiguous);
+    public double ContiguousMean() => Stats.Mean(Contiguous);
 
     [Benchmark, BenchmarkCategory("Mean")]
-    public double StridedMean() => SpanPrimitives.Mean(Strided);
+    public double StridedMean() => Stats.Mean(Strided);
 
     [Benchmark(Baseline = true), BenchmarkCategory("SumChecked")]
-    public double SpanSumChecked() => SpanPrimitives.SumChecked(_values.AsSpan());
+    public double SpanSumChecked() => Stats.SumChecked(_values.AsSpan());
 
     [Benchmark, BenchmarkCategory("SumChecked")]
-    public double ContiguousSumChecked() => SpanPrimitives.SumChecked(Contiguous);
+    public double ContiguousSumChecked() => Stats.SumChecked(Contiguous);
 
     [Benchmark, BenchmarkCategory("SumChecked")]
-    public double StridedSumChecked() => SpanPrimitives.SumChecked(Strided);
+    public double StridedSumChecked() => Stats.SumChecked(Strided);
 
     [Benchmark(Baseline = true), BenchmarkCategory("Variance")]
-    public double SpanVariance() => SpanPrimitives.Variance(_values.AsSpan());
+    public double SpanVariance() => Stats.Variance(_values.AsSpan());
 
     [Benchmark, BenchmarkCategory("Variance")]
-    public double ContiguousVariance() => SpanPrimitives.Variance(Contiguous);
+    public double ContiguousVariance() => Stats.Variance(Contiguous);
 
     [Benchmark, BenchmarkCategory("Variance")]
-    public double StridedVariance() => SpanPrimitives.Variance(Strided);
+    public double StridedVariance() => Stats.Variance(Strided);
 
     [Benchmark(Baseline = true), BenchmarkCategory("Quantile")]
-    public double SpanQuantile() => SpanPrimitives.Quantile(_values.AsSpan(), 0.75);
+    public double SpanQuantile() => Stats.Quantile(_values.AsSpan(), 0.75);
 
     [Benchmark, BenchmarkCategory("Quantile")]
-    public double ContiguousQuantile() => SpanPrimitives.Quantile(Contiguous, 0.75);
+    public double ContiguousQuantile() => Stats.Quantile(Contiguous, 0.75);
 
     [Benchmark, BenchmarkCategory("Quantile")]
-    public double StridedQuantile() => SpanPrimitives.Quantile(Strided, 0.75);
+    public double StridedQuantile() => Stats.Quantile(Strided, 0.75);
 
     [Benchmark(Baseline = true), BenchmarkCategory("Fill")]
     public void SpanFill() => _rng.Fill(_values.AsSpan());

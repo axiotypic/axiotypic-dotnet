@@ -29,7 +29,7 @@ public sealed class StatisticsRelationshipTests
         {
             foreach (var method in Enum.GetValues<QuantileMethod>())
             {
-                SpanPrimitives.Quantiles<double>(values, probabilities, quantiles, method);
+                Stats.Quantiles<double>(values, probabilities, quantiles, method);
 
                 Assert.True(quantiles[0] >= values.Min(), $"{name}, {method}: below the sample.");
                 Assert.True(quantiles[^1] <= values.Max(), $"{name}, {method}: above the sample.");
@@ -51,8 +51,8 @@ public sealed class StatisticsRelationshipTests
         ForEachSample(kind, (values, name) =>
         {
             var negated = Array.ConvertAll(values, v => -v);
-            var summary = SpanPrimitives.Describe<double>(values);
-            var mirrored = SpanPrimitives.Describe<double>(negated);
+            var summary = Stats.Describe<double>(values);
+            var mirrored = Stats.Describe<double>(negated);
 
             // Rounding to nearest treats both signs alike, so these are exact.
             AssertSame(-summary.Mean, mirrored.Mean, name);
@@ -80,19 +80,19 @@ public sealed class StatisticsRelationshipTests
                 // A power of two does not round, so neither the shape nor the correlation may change at all.
                 var scaled = Array.ConvertAll(values, v => double.ScaleB(v, power));
 
-                AssertSame(SpanPrimitives.Skewness<double>(values), SpanPrimitives.Skewness<double>(scaled), name);
-                AssertSame(SpanPrimitives.Kurtosis<double>(values), SpanPrimitives.Kurtosis<double>(scaled), name);
+                AssertSame(Stats.Skewness<double>(values), Stats.Skewness<double>(scaled), name);
+                AssertSame(Stats.Kurtosis<double>(values), Stats.Kurtosis<double>(scaled), name);
                 AssertSame(
-                    SpanPrimitives.PearsonCorrelation<double>(values, [.. values.Order()]),
-                    SpanPrimitives.PearsonCorrelation<double>(scaled, [.. values.Order()]),
+                    Stats.PearsonCorrelation<double>(values, [.. values.Order()]),
+                    Stats.PearsonCorrelation<double>(scaled, [.. values.Order()]),
                     name);
                 AssertSame(
-                    SpanPrimitives.DistanceCorrelation<double>(values, [.. values.Order()]),
-                    SpanPrimitives.DistanceCorrelation<double>(scaled, [.. values.Order()]),
+                    Stats.DistanceCorrelation<double>(values, [.. values.Order()]),
+                    Stats.DistanceCorrelation<double>(scaled, [.. values.Order()]),
                     name);
                 AssertSame(
-                    SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(values, [.. values.Order()]),
-                    SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(scaled, [.. values.Order()]),
+                    Stats.BiasCorrectedSquaredDistanceCorrelation<double>(values, [.. values.Order()]),
+                    Stats.BiasCorrectedSquaredDistanceCorrelation<double>(scaled, [.. values.Order()]),
                     name);
             }
         });
@@ -112,7 +112,7 @@ public sealed class StatisticsRelationshipTests
                     Series.Create(values).Quantiles(5, method), Series.Create(reversed).Quantiles(5, method));
             }
 
-            AssertSame(SpanPrimitives.Median<double>(values), SpanPrimitives.Median<double>(reversed), name);
+            AssertSame(Stats.Median<double>(values), Stats.Median<double>(reversed), name);
         });
     }
 
@@ -130,30 +130,30 @@ public sealed class StatisticsRelationshipTests
             // Cubing would overflow, and this keeps the order of any values.
             double[] ranks = Array.ConvertAll(values, v => (double)values.Count(w => w < v));
 
-            var pearson = SpanPrimitives.PearsonCorrelation<double>(values, other);
-            var spearman = SpanPrimitives.SpearmanCorrelation<double>(values, other);
+            var pearson = Stats.PearsonCorrelation<double>(values, other);
+            var spearman = Stats.SpearmanCorrelation<double>(values, other);
 
-            AssertSame(pearson, SpanPrimitives.PearsonCorrelation<double>(other, values), name);
-            AssertSame(spearman, SpanPrimitives.SpearmanCorrelation<double>(other, values), name);
-            AssertSame(-pearson, SpanPrimitives.PearsonCorrelation<double>(negated, other), name);
-            AssertSame(-spearman, SpanPrimitives.SpearmanCorrelation<double>(negated, other), name);
-            AssertSame(spearman, SpanPrimitives.SpearmanCorrelation<double>(ranks, other), name);
+            AssertSame(pearson, Stats.PearsonCorrelation<double>(other, values), name);
+            AssertSame(spearman, Stats.SpearmanCorrelation<double>(other, values), name);
+            AssertSame(-pearson, Stats.PearsonCorrelation<double>(negated, other), name);
+            AssertSame(-spearman, Stats.SpearmanCorrelation<double>(negated, other), name);
+            AssertSame(spearman, Stats.SpearmanCorrelation<double>(ranks, other), name);
 
-            var kendall = SpanPrimitives.KendallCorrelation<double>(values, other);
+            var kendall = Stats.KendallCorrelation<double>(values, other);
 
-            AssertSame(kendall, SpanPrimitives.KendallCorrelation<double>(other, values), name);
-            AssertSame(-kendall, SpanPrimitives.KendallCorrelation<double>(negated, other), name);
-            AssertSame(kendall, SpanPrimitives.KendallCorrelation<double>(ranks, other), name);
+            AssertSame(kendall, Stats.KendallCorrelation<double>(other, values), name);
+            AssertSame(-kendall, Stats.KendallCorrelation<double>(negated, other), name);
+            AssertSame(kendall, Stats.KendallCorrelation<double>(ranks, other), name);
 
             if (values.Distinct().Count() > 1)
             {
                 Assert.InRange(pearson, -1.0, 1.0);
                 Assert.InRange(spearman, -1.0, 1.0);
-                AssertSame(1.0, SpanPrimitives.PearsonCorrelation<double>(values, values), name);
-                AssertSame(-1.0, SpanPrimitives.SpearmanCorrelation<double>(values, negated), name);
+                AssertSame(1.0, Stats.PearsonCorrelation<double>(values, values), name);
+                AssertSame(-1.0, Stats.SpearmanCorrelation<double>(values, negated), name);
                 Assert.InRange(kendall, -1.0, 1.0);
-                AssertSame(1.0, SpanPrimitives.KendallCorrelation<double>(values, values), name);
-                AssertSame(-1.0, SpanPrimitives.KendallCorrelation<double>(values, negated), name);
+                AssertSame(1.0, Stats.KendallCorrelation<double>(values, values), name);
+                AssertSame(-1.0, Stats.KendallCorrelation<double>(values, negated), name);
             }
         });
 
@@ -172,8 +172,8 @@ public sealed class StatisticsRelationshipTests
             if (values.Distinct().Count() > 1)
             {
                 // Pearson's inequality. Samples of two distinct values reach the limit.
-                var skewness = SpanPrimitives.PopulationSkewness<double>(values);
-                var kurtosis = SpanPrimitives.PopulationKurtosis<double>(values);
+                var skewness = Stats.PopulationSkewness<double>(values);
+                var kurtosis = Stats.PopulationKurtosis<double>(values);
                 var least = (skewness * skewness) - 2.0;
 
                 var tolerance = (Math.Abs(least) + 1.0) * 1e-13;
@@ -191,20 +191,20 @@ public sealed class StatisticsRelationshipTests
         {
             var series = Series.Create(values);
             var streamed = values.Select(v => v);
-            var summary = SpanPrimitives.Describe<double>(values);
+            var summary = Stats.Describe<double>(values);
 
             Assert.Equal(summary, series.Describe());
 
-            AssertSame(summary.Mean, SpanPrimitives.Mean<double>(values), name);
+            AssertSame(summary.Mean, Stats.Mean<double>(values), name);
             AssertSame(summary.Mean, series.Mean(), name);
             AssertSame(summary.Mean, Sequence.Mean(streamed), name);
-            AssertSame(summary.StandardDeviation, SpanPrimitives.StandardDeviation<double>(values), name);
+            AssertSame(summary.StandardDeviation, Stats.StandardDeviation<double>(values), name);
             AssertSame(summary.StandardDeviation, series.StandardDeviation(), name);
             AssertSame(summary.StandardDeviation, Sequence.StandardDeviation(streamed), name);
-            AssertSame(summary.Median, SpanPrimitives.Median<double>(values), name);
-            AssertSame(summary.LowerQuartile, SpanPrimitives.Quantile<double>(values, 0.25), name);
+            AssertSame(summary.Median, Stats.Median<double>(values), name);
+            AssertSame(summary.LowerQuartile, Stats.Quantile<double>(values, 0.25), name);
             AssertSame(summary.UpperQuartile, series.Quantile(0.75), name);
-            AssertSame(summary.Skewness, SpanPrimitives.Skewness<double>(values), name);
+            AssertSame(summary.Skewness, Stats.Skewness<double>(values), name);
             AssertSame(summary.Kurtosis, series.Kurtosis(), name);
         });
     }
@@ -222,13 +222,13 @@ public sealed class StatisticsRelationshipTests
             var y = other.AsSpan(0, x.Length).ToArray();
             var negated = Array.ConvertAll(x, v => -v);
 
-            var plain = SpanPrimitives.DistanceCorrelation<double>(x, y);
-            var corrected = SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(x, y);
+            var plain = Stats.DistanceCorrelation<double>(x, y);
+            var corrected = Stats.BiasCorrectedSquaredDistanceCorrelation<double>(x, y);
 
-            AssertSame(plain, SpanPrimitives.DistanceCorrelation<double>(y, x), name);
-            AssertSame(plain, SpanPrimitives.DistanceCorrelation<double>(negated, y), name);
-            AssertSame(corrected, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(y, x), name);
-            AssertSame(corrected, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(negated, y), name);
+            AssertSame(plain, Stats.DistanceCorrelation<double>(y, x), name);
+            AssertSame(plain, Stats.DistanceCorrelation<double>(negated, y), name);
+            AssertSame(corrected, Stats.BiasCorrectedSquaredDistanceCorrelation<double>(y, x), name);
+            AssertSame(corrected, Stats.BiasCorrectedSquaredDistanceCorrelation<double>(negated, y), name);
 
             // The corrected form ignores how far away the smallest and the largest value are.
             double[] inner = [.. x.Order().Skip(1).SkipLast(1)];
@@ -237,8 +237,8 @@ public sealed class StatisticsRelationshipTests
             {
                 Assert.InRange(plain, 0.0, 1.0);
                 Assert.InRange(corrected, -1.0, 1.0);
-                AssertSame(1.0, SpanPrimitives.DistanceCorrelation<double>(x, negated), name);
-                AssertSame(1.0, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(x, negated), name);
+                AssertSame(1.0, Stats.DistanceCorrelation<double>(x, negated), name);
+                AssertSame(1.0, Stats.BiasCorrectedSquaredDistanceCorrelation<double>(x, negated), name);
             }
         });
     }
@@ -253,22 +253,22 @@ public sealed class StatisticsRelationshipTests
         {
             double[] other = [.. values];
             values[seed++ % values.Length] = double.NaN;
-            var summary = SpanPrimitives.Describe<double>(values);
+            var summary = Stats.Describe<double>(values);
             double[] results =
             [
                 summary.Mean, summary.StandardDeviation, summary.Minimum, summary.LowerQuartile, summary.Median,
                 summary.UpperQuartile, summary.Maximum, summary.Skewness, summary.Kurtosis,
-                SpanPrimitives.Mean<double>(values),
-                SpanPrimitives.Median<double>(values),
-                SpanPrimitives.PopulationVariance<double>(values),
-                SpanPrimitives.PopulationStandardDeviation<double>(values),
-                SpanPrimitives.PearsonCorrelation<double>(values, other),
-                SpanPrimitives.SpearmanCorrelation<double>(other, values),
-                SpanPrimitives.KendallCorrelation<double>(other, values),
-                SpanPrimitives.DistanceCorrelation<double>(values, other),
-                SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(other, values),
-                SpanPrimitives.CorrelationRatio<double, double>(values, other),
-                SpanPrimitives.CorrelationRatio<double, double>(other, values),
+                Stats.Mean<double>(values),
+                Stats.Median<double>(values),
+                Stats.PopulationVariance<double>(values),
+                Stats.PopulationStandardDeviation<double>(values),
+                Stats.PearsonCorrelation<double>(values, other),
+                Stats.SpearmanCorrelation<double>(other, values),
+                Stats.KendallCorrelation<double>(other, values),
+                Stats.DistanceCorrelation<double>(values, other),
+                Stats.BiasCorrectedSquaredDistanceCorrelation<double>(other, values),
+                Stats.CorrelationRatio<double, double>(values, other),
+                Stats.CorrelationRatio<double, double>(other, values),
             ];
 
             Assert.Equal(values.Length, summary.Count);

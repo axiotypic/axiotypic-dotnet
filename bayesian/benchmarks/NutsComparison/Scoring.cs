@@ -14,8 +14,8 @@ internal sealed record Moment(double Estimate, double Expected, double CombinedE
     internal static Moment Measure(IReadOnlyList<double[]> chains, double expected, double referenceError)
     {
         double[] all = [.. chains.SelectMany(c => c)];
-        var error = SpanPrimitives.StandardDeviation<double>(all) / Math.Sqrt(ChainDiagnostics.EffectiveSampleSize(chains));
-        return new(SpanPrimitives.Mean<double>(all), expected, double.Hypot(error, referenceError));
+        var error = Stats.StandardDeviation<double>(all) / Math.Sqrt(ChainDiagnostics.EffectiveSampleSize(chains));
+        return new(Stats.Mean<double>(all), expected, double.Hypot(error, referenceError));
     }
 }
 

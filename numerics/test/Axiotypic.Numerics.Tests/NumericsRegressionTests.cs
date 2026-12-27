@@ -11,27 +11,27 @@ public sealed class NumericsRegressionTests
     [Fact]
     public void Median_PropagatesNaNAndNa_AvoidsOverflow_AndValidatesArguments()
     {
-        Assert.True(double.IsNaN(SpanPrimitives.Median<double>([double.NaN, 1.0, 2.0])));
-        Assert.True(SpanPrimitives.Median<NaInt<int>>([NaInt<int>.Na, 1, 2]).IsNa);
-        Assert.True(SpanPrimitives.Median<NaFloat<double>>([1.0, NaFloat<double>.Na, 2.0]).IsNa);
+        Assert.True(double.IsNaN(Stats.Median<double>([double.NaN, 1.0, 2.0])));
+        Assert.True(Stats.Median<NaInt<int>>([NaInt<int>.Na, 1, 2]).IsNa);
+        Assert.True(Stats.Median<NaFloat<double>>([1.0, NaFloat<double>.Na, 2.0]).IsNa);
 
-        Assert.Equal((byte)200, SpanPrimitives.Median<byte>([200, 200]));
-        Assert.Equal(2_000_000_000, SpanPrimitives.Median<int>([2_000_000_000, 2_000_000_000]));
-        Assert.Equal(double.MaxValue, SpanPrimitives.Median<double>([double.MaxValue, double.MaxValue]));
-        Assert.Equal(decimal.MaxValue - 1, SpanPrimitives.Median<decimal>([decimal.MaxValue - 2, decimal.MaxValue]));
-        Assert.Equal(decimal.MinValue + 1, SpanPrimitives.Median<decimal>([decimal.MinValue, decimal.MinValue + 2]));
-        Assert.Equal(decimal.MaxValue, SpanPrimitives.Median<decimal>([decimal.MaxValue, decimal.MaxValue]));
-        Assert.Equal(decimal.MinValue, SpanPrimitives.Median<decimal>([decimal.MinValue, decimal.MinValue]));
+        Assert.Equal((byte)200, Stats.Median<byte>([200, 200]));
+        Assert.Equal(2_000_000_000, Stats.Median<int>([2_000_000_000, 2_000_000_000]));
+        Assert.Equal(double.MaxValue, Stats.Median<double>([double.MaxValue, double.MaxValue]));
+        Assert.Equal(decimal.MaxValue - 1, Stats.Median<decimal>([decimal.MaxValue - 2, decimal.MaxValue]));
+        Assert.Equal(decimal.MinValue + 1, Stats.Median<decimal>([decimal.MinValue, decimal.MinValue + 2]));
+        Assert.Equal(decimal.MaxValue, Stats.Median<decimal>([decimal.MaxValue, decimal.MaxValue]));
+        Assert.Equal(decimal.MinValue, Stats.Median<decimal>([decimal.MinValue, decimal.MinValue]));
         const decimal SmallestPositiveDecimal = 0.0000000000000000000000000001m;
-        Assert.Equal(SmallestPositiveDecimal, SpanPrimitives.Median<decimal>([SmallestPositiveDecimal, SmallestPositiveDecimal]));
-        Assert.Equal(0, SpanPrimitives.Median<int>([-1, 2]));
-        Assert.Equal(-2, SpanPrimitives.Median<int>([-3, -1]));
+        Assert.Equal(SmallestPositiveDecimal, Stats.Median<decimal>([SmallestPositiveDecimal, SmallestPositiveDecimal]));
+        Assert.Equal(0, Stats.Median<int>([-1, 2]));
+        Assert.Equal(-2, Stats.Median<int>([-3, -1]));
 
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.Median<int>([1, 2], (MedianMethod)99));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Stats.Median<int>([1, 2], (MedianMethod)99));
         _ = Assert.Throws<ArgumentNullException>(() =>
         {
             int[] arr = [1, 2];
-            _ = SpanPrimitives.Median<int, int, IComparer<int>>(arr, null!);
+            _ = Stats.Median<int, int, IComparer<int>>(arr, null!);
         });
     }
 

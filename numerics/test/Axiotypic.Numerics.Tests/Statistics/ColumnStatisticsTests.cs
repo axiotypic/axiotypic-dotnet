@@ -69,20 +69,20 @@ public sealed class ColumnStatisticsTests
 
         for (var i = 0; i < columns.Length; i++)
         {
-            var variance = SpanPrimitives.Variance<double>(columns[i]);
+            var variance = Stats.Variance<double>(columns[i]);
             Assert.Equal(1.0, covariance[i, i] / variance, Tolerance);
 
             for (var j = 0; j < columns.Length; j++)
             {
-                var expected = SpanPrimitives.PearsonCorrelation<double>(columns[i], columns[j]);
+                var expected = Stats.PearsonCorrelation<double>(columns[i], columns[j]);
                 Assert.Equal(expected, pearson[i, j], Tolerance);
                 Assert.Equal(
                     expected,
-                    covariance[i, j] / SpanPrimitives.StandardDeviation<double>(columns[i])
-                        / SpanPrimitives.StandardDeviation<double>(columns[j]),
+                    covariance[i, j] / Stats.StandardDeviation<double>(columns[i])
+                        / Stats.StandardDeviation<double>(columns[j]),
                     Tolerance);
                 Assert.Equal(
-                    SpanPrimitives.SpearmanCorrelation<double>(columns[i], columns[j]), spearman[i, j], Tolerance);
+                    Stats.SpearmanCorrelation<double>(columns[i], columns[j]), spearman[i, j], Tolerance);
             }
         }
     }
@@ -519,11 +519,11 @@ public sealed class ColumnStatisticsTests
     {
         const double NaN = double.NaN;
         var table = CreateTable([0.1, 0.1, 0.1], [1, 2, 4], [4, 4, 1]);
-        var expected = SpanPrimitives.SpearmanCorrelation<double>([1, 2, 4], [4, 4, 1]);
+        var expected = Stats.SpearmanCorrelation<double>([1, 2, 4], [4, 4, 1]);
 
         if (method == CorrelationMethod.Pearson)
         {
-            expected = SpanPrimitives.PearsonCorrelation<double>([1, 2, 4], [4, 4, 1]);
+            expected = Stats.PearsonCorrelation<double>([1, 2, 4], [4, 4, 1]);
         }
 
         double[] correlations = [NaN, NaN, NaN, NaN, 1, expected, NaN, expected, 1];

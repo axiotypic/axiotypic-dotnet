@@ -4,9 +4,16 @@ One group has four successes in five trials. Another has 62 in 110 trials. The m
 how much their rates differ. Compare `rate[7]` with 4/5 and `rate[3]` with 62/110. The smaller group borrows more
 information from the others.
 
-The last three rows answer different questions. `zeroRate` describes a group with an average effect on the log odds.
+The next three rows answer different questions. `zeroRate` describes a group with an average effect on the log odds.
 `newRate` predicts the rate for one new group. `populationRate` averages over many possible groups. See
 [GroupPrediction.cs](GroupPrediction.cs) for the C# calculation.
+
+The last three rows average the rates over a population of trials that we choose. `studyRate` is the probability of
+success per trial for the mix of groups in the data. `planRate` is the probability per trial for a plan of 200 trials,
+half of them in new groups. `planCount` is the expected number of successes in that plan. The two rates differ because
+the mix of groups differs. The calculation is in [ReferencePopulation.cs](ReferencePopulation.cs) and
+[ReferencePopulation.fs](ReferencePopulation.fs). The
+[guide](../../src/Axiotypic.Bayesian/README.md#average-over-a-reference-population) works through a small example.
 
 ## Run the sample
 

@@ -942,7 +942,7 @@ public sealed class LostDigitsTests
             if (slope <= 1e12)
             {
                 var estimates = actual.Replicates.Select(replicate => replicate.Estimates[3] - slope).ToArray();
-                Assert.Equal(1, SpanPrimitives.StandardDeviation(estimates) / actual.Intervals[3].StandardError, 0.001);
+                Assert.Equal(1, Stats.StandardDeviation(estimates) / actual.Intervals[3].StandardError, 0.001);
             }
         }
 

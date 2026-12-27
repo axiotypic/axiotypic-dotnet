@@ -10,7 +10,7 @@ public static partial class SeriesPrimitives
     /// <summary>
     /// Gets the Pearson correlation of two series of the same length, with at least two pairs.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.PearsonCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.PearsonCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static T PearsonCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -21,7 +21,7 @@ public static partial class SeriesPrimitives
     /// Gets the Pearson correlation of two series of the same length, with at least two pairs, as a
     /// <typeparamref name="TResult"/>.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.PearsonCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.PearsonCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static TResult PearsonCorrelation<TX, TY, TResult>(this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
@@ -29,13 +29,13 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return SpanPrimitives.PearsonCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
+        return Stats.PearsonCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
     }
 
     /// <summary>
     /// Gets the Spearman rank correlation of two series of the same length, with at least two pairs.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.SpearmanCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.SpearmanCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static T SpearmanCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -46,7 +46,7 @@ public static partial class SeriesPrimitives
     /// Gets the Spearman rank correlation of two series of the same length, with at least two pairs, as a
     /// <typeparamref name="TResult"/>.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.SpearmanCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.SpearmanCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static TResult SpearmanCorrelation<TX, TY, TResult>(this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
@@ -54,13 +54,13 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return SpanPrimitives.SpearmanCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
+        return Stats.SpearmanCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
     }
 
     /// <summary>
     /// Gets Kendall's rank correlation, tau-b, of two series of the same length, with at least two pairs.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.KendallCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.KendallCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static T KendallCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -71,7 +71,7 @@ public static partial class SeriesPrimitives
     /// Gets Kendall's rank correlation, tau-b, of two series of the same length, with at least two pairs, as a
     /// <typeparamref name="TResult"/>.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.KendallCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.KendallCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static TResult KendallCorrelation<TX, TY, TResult>(this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
@@ -79,13 +79,13 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return SpanPrimitives.KendallCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
+        return Stats.KendallCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
     }
 
     /// <summary>
     /// Gets the distance correlation of two series of the same length, with at least two pairs.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static T DistanceCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -96,7 +96,7 @@ public static partial class SeriesPrimitives
     /// Gets the distance correlation of two series of the same length, with at least two pairs, as a
     /// <typeparamref name="TResult"/>.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static TResult DistanceCorrelation<TX, TY, TResult>(this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
@@ -104,14 +104,14 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return SpanPrimitives.DistanceCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
+        return Stats.DistanceCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
     }
 
     /// <summary>
     /// Gets the bias-corrected square of the distance correlation of two series of the same length, with at least
     /// four pairs.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static T BiasCorrectedSquaredDistanceCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -122,7 +122,7 @@ public static partial class SeriesPrimitives
     /// Gets the bias-corrected square of the distance correlation of two series of the same length, with at least
     /// four pairs, as a <typeparamref name="TResult"/>.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static TResult BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(
         this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
         where TX : struct, INumber<TX>
@@ -131,14 +131,14 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(
+        return Stats.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(
             x.AsReadOnlySpan(), y.AsReadOnlySpan());
     }
 
     /// <summary>
     /// Gets Lin's concordance correlation of two series of the same length, with at least two pairs.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.ConcordanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.ConcordanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static T ConcordanceCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -149,7 +149,7 @@ public static partial class SeriesPrimitives
     /// Gets Lin's concordance correlation of two series of the same length, with at least two pairs, as a
     /// <typeparamref name="TResult"/>.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.ConcordanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <inheritdoc cref="Stats.ConcordanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     public static TResult ConcordanceCorrelation<TX, TY, TResult>(this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
@@ -157,7 +157,7 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
+        return Stats.ConcordanceCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
     }
 
     /// <summary>
@@ -182,7 +182,7 @@ public static partial class SeriesPrimitives
     /// <param name="values">The number for each observation.</param>
     /// <exception cref="NumericsArgumentException">The series differ in length or have fewer than two observations, or a
     /// label of a series with categories is neither a category nor missing.</exception>
-    /// <inheritdoc cref="SpanPrimitives.CorrelationRatio{TGroup, T, TResult}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})" path="/remarks"/>
+    /// <inheritdoc cref="Stats.CorrelationRatio{TGroup, T, TResult}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})" path="/remarks"/>
     public static TResult CorrelationRatio<TGroup, T, TResult>(
         this IReadOnlySeries<TGroup> groups, IReadOnlySeries<T> values)
         where TGroup : IEquatable<TGroup>
@@ -197,16 +197,16 @@ public static partial class SeriesPrimitives
 
         if (!groups.IsCategorical)
         {
-            return SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(labels, numbers);
+            return Stats.CorrelationRatio<TGroup, T, TResult>(labels, numbers);
         }
 
-        SpanPrimitives.ValidatePairs(labels.Length, numbers.Length);
+        Stats.ValidatePairs(labels.Length, numbers.Length);
         var categories = GetCategories(groups);
         using var positions = new PooledBuffer<int>(labels.Length);
 
         return TryGetPositions(labels, categories, positions.Values)
             ? TResult.CreateChecked(
-                SpanPrimitives.GetCorrelationRatio(positions.Values, categories.Count, numbers))
+                Stats.GetCorrelationRatio(positions.Values, categories.Count, numbers))
             : TResult.NaN;
     }
 }

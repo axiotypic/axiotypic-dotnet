@@ -443,8 +443,10 @@ words:
   - polyval
   - posteriordb
   - posteriori
+  - poststratification
   - Potra
   - precomposed
+  - predeclare
   - PreliZ
   - prespecified
   - prespecify
@@ -590,6 +592,7 @@ words:
   - unidata
   - unimodal
   - unitless
+  - unkeyed
   - unlist
   - unlisting
   - unpenalized

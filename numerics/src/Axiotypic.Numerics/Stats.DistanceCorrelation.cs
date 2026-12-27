@@ -8,7 +8,7 @@ using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     // Below this, the distance correlation takes longer with vectors than without.
     private const int MinimumVectorizedPairs = 32;
@@ -17,7 +17,7 @@ public static partial class SpanPrimitives
     /// Gets the distance correlation of two sequences of the same length, with at least two pairs.
     /// </summary>
     /// <inheritdoc cref="DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
-    public static T DistanceCorrelation<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+    public static T DistanceCorrelation<T>(this ReadOnlySpan<T> x, ReadOnlySpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return DistanceCorrelation<T, T, T>(x, y);
@@ -58,7 +58,7 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// pairs.</exception>
-    public static TResult DistanceCorrelation<TX, TY, TResult>(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+    public static TResult DistanceCorrelation<TX, TY, TResult>(this ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -75,7 +75,7 @@ public static partial class SpanPrimitives
     /// four pairs.
     /// </summary>
     /// <inheritdoc cref="BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
-    public static T BiasCorrectedSquaredDistanceCorrelation<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+    public static T BiasCorrectedSquaredDistanceCorrelation<T>(this ReadOnlySpan<T> x, ReadOnlySpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return BiasCorrectedSquaredDistanceCorrelation<T, T, T>(x, y);
@@ -104,7 +104,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than four
     /// pairs.</exception>
     public static TResult BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(
-        ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+        this ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>

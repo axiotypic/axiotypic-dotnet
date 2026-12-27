@@ -698,7 +698,7 @@ public sealed class HypothesisTestTests
 
         // The spread comes from the larger sample alone.
         var result = TTest.TwoSample(single, s_sample, equalVariances: true);
-        var error = SpanPrimitives.StandardDeviation<double>(s_sample) * Math.Sqrt(1.2);
+        var error = Stats.StandardDeviation<double>(s_sample) * Math.Sqrt(1.2);
 
         Assert.Equal(4.0, result.DegreesOfFreedom);
         Assert.Equal(error, result.StandardError, 1e-14);
@@ -755,7 +755,7 @@ public sealed class HypothesisTestTests
         Action[] intervals =
         [
             () => result.GetConfidenceInterval(level),
-            () => Bootstrap.ConfidenceInterval(s_sample, SpanPrimitives.Mean, 2, new Philox(1), level),
+            () => Bootstrap.ConfidenceInterval(s_sample, Stats.Mean, 2, new Philox(1), level),
             () => Bootstrap.ConfidenceIntervalFromReplicates(1.0, s_sample, level),
         ];
 

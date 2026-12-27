@@ -37,7 +37,7 @@ public sealed partial class PointwiseLogLikelihood
             var lppd = largest + Math.Log(TensorPrimitives.Sum(likelihood) / size);
             if (logMeans is null)
             {
-                var penalty = SpanPrimitives.Variance<double>(column);
+                var penalty = Stats.Variance<double>(column);
                 scores[i] = new(Units[i], lppd - penalty, penalty, null, penalty > 0.4);
             }
             else

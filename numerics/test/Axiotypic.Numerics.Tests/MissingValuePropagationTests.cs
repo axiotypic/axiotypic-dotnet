@@ -82,11 +82,11 @@ public sealed class MissingValuePropagationTests
         NaInt<int>[] integers = [1, 2, 2, 1];
         NaFloat<double>[] floats = [new(1.0), new(2.0), new(2.0), new(1.0)];
 
-        Assert.Equal(new NaInt<int>(2), SpanPrimitives.Mode<NaInt<int>>(integers));
+        Assert.Equal(new NaInt<int>(2), Stats.Mode<NaInt<int>>(integers));
         Assert.Equal(new NaInt<int>(2), Sequence.Mode(Lazy(integers)));
         Assert.Equal(new NaInt<int>(2), Series.Create(integers).Mode());
-        Assert.Equal(2, SpanPrimitives.Mode<NaInt<int>, int>(integers));
-        Assert.Equal(new NaFloat<double>(2.0), SpanPrimitives.Mode<NaFloat<double>>(floats));
+        Assert.Equal(2, Stats.Mode<NaInt<int>, int>(integers));
+        Assert.Equal(new NaFloat<double>(2.0), Stats.Mode<NaFloat<double>>(floats));
         Assert.Equal(new NaFloat<double>(2.0), Sequence.Mode(Lazy(floats)));
         Assert.Equal(new NaFloat<double>(2.0), Series.Create(floats).Mode());
         Assert.Equal(2, Sequence.Mode<NaFloat<double>, int>(Lazy(floats)));
@@ -97,15 +97,15 @@ public sealed class MissingValuePropagationTests
     {
         double[] values = [1.0, double.PositiveInfinity, double.PositiveInfinity];
 
-        Assert.Equal(double.PositiveInfinity, SpanPrimitives.Mode<double>(values));
+        Assert.Equal(double.PositiveInfinity, Stats.Mode<double>(values));
         Assert.Equal(double.PositiveInfinity, Sequence.Mode(Lazy(values)));
     }
 
     [Fact]
     public void Mode_OfAnEmptyNaInput_Throws()
     {
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Mode<NaInt<int>>([]));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Mode<NaInt<int>, int>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Mode<NaInt<int>>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Mode<NaInt<int>, int>([]));
         _ = Assert.Throws<EmptySequenceException>(() => Sequence.Mode(Lazy<NaFloat<double>>()));
     }
 
@@ -149,7 +149,7 @@ public sealed class MissingValuePropagationTests
     {
         double[] values = [1.0, double.NaN];
 
-        AssertReportsMissing(() => SpanPrimitives.HarmonicMean<double, decimal>(values), "Decimal");
+        AssertReportsMissing(() => Stats.HarmonicMean<double, decimal>(values), "Decimal");
         AssertReportsMissing(() => Sequence.HarmonicMean<double, decimal>(Lazy(values)), "Decimal");
         AssertReportsMissing(() => Series.Create(values).HarmonicMean<double, decimal>(), "Decimal");
     }
@@ -157,8 +157,8 @@ public sealed class MissingValuePropagationTests
     [Fact]
     public void Variance_WithAMissingSuppliedMean_SaysAValueWasMissing()
     {
-        AssertReportsMissing(() => SpanPrimitives.Variance<double, int>([1.0, 2.0], double.NaN), "Int32");
-        AssertReportsMissing(() => SpanPrimitives.PopulationVariance<double, int>([1.0, 2.0], double.NaN), "Int32");
+        AssertReportsMissing(() => Stats.Variance<double, int>([1.0, 2.0], double.NaN), "Int32");
+        AssertReportsMissing(() => Stats.PopulationVariance<double, int>([1.0, 2.0], double.NaN), "Int32");
     }
 
     [Fact]
@@ -166,13 +166,13 @@ public sealed class MissingValuePropagationTests
     {
         NaInt<int>[] values = [1, 2, NaInt<int>.Na, 2];
 
-        Assert.True(double.IsNaN(SpanPrimitives.Mean<NaInt<int>, double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.Median<NaInt<int>, double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.Variance<NaInt<int>, double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<NaInt<int>, double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.HarmonicMean<NaInt<int>, double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.GeometricMean<NaInt<int>, double>(values)));
-        Assert.True(SpanPrimitives.SumChecked<NaInt<int>, NaInt<long>>(values).IsNa);
+        Assert.True(double.IsNaN(Stats.Mean<NaInt<int>, double>(values)));
+        Assert.True(double.IsNaN(Stats.Median<NaInt<int>, double>(values)));
+        Assert.True(double.IsNaN(Stats.Variance<NaInt<int>, double>(values)));
+        Assert.True(double.IsNaN(Stats.PopulationVariance<NaInt<int>, double>(values)));
+        Assert.True(double.IsNaN(Stats.HarmonicMean<NaInt<int>, double>(values)));
+        Assert.True(double.IsNaN(Stats.GeometricMean<NaInt<int>, double>(values)));
+        Assert.True(Stats.SumChecked<NaInt<int>, NaInt<long>>(values).IsNa);
     }
 
     [Fact]
@@ -181,15 +181,15 @@ public sealed class MissingValuePropagationTests
         NaInt<int>[] values = [300, 300, 300];
         var expected = Assert.Throws<OverflowException>(() => byte.CreateChecked(300)).Message;
 
-        AssertOverflow(() => SpanPrimitives.Mode<NaInt<int>, byte>(values));
+        AssertOverflow(() => Stats.Mode<NaInt<int>, byte>(values));
         AssertOverflow(() => Sequence.Mode<NaInt<int>, byte>(Lazy(values)));
-        AssertOverflow(() => SpanPrimitives.Mean<NaInt<int>, byte>(values));
-        AssertOverflow(() => SpanPrimitives.Median<NaInt<int>, byte>(values));
-        AssertOverflow(() => SpanPrimitives.Variance<NaInt<int>, byte>(values));
-        AssertOverflow(() => SpanPrimitives.PopulationVariance<NaInt<int>, byte>(values));
-        AssertOverflow(() => SpanPrimitives.SumChecked<NaInt<int>, byte>(values));
+        AssertOverflow(() => Stats.Mean<NaInt<int>, byte>(values));
+        AssertOverflow(() => Stats.Median<NaInt<int>, byte>(values));
+        AssertOverflow(() => Stats.Variance<NaInt<int>, byte>(values));
+        AssertOverflow(() => Stats.PopulationVariance<NaInt<int>, byte>(values));
+        AssertOverflow(() => Stats.SumChecked<NaInt<int>, byte>(values));
         AssertOverflow(() => Sequence.SumChecked<NaInt<int>, byte>(Lazy(values)));
-        AssertOverflow(() => SpanPrimitives.Mode<double, int>([double.PositiveInfinity]));
+        AssertOverflow(() => Stats.Mode<double, int>([double.PositiveInfinity]));
 
         void AssertOverflow<TResult>(Func<TResult> statistic)
         {
@@ -202,12 +202,12 @@ public sealed class MissingValuePropagationTests
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
-        Assert.True(T.IsNaN(SpanPrimitives.Mode<T>(values)));
+        Assert.True(T.IsNaN(Stats.Mode<T>(values)));
         Assert.True(T.IsNaN(Sequence.Mode(Lazy(values))));
         Assert.True(T.IsNaN(Series.Create(values).Mode()));
         Assert.True(T.IsNaN(Series.Create(values).AsReadOnly().Mode()));
 
-        Assert.True(TResult.IsNaN(SpanPrimitives.Mode<T, TResult>(values)));
+        Assert.True(TResult.IsNaN(Stats.Mode<T, TResult>(values)));
         Assert.True(TResult.IsNaN(Sequence.Mode<T, TResult>(Lazy(values))));
         Assert.True(TResult.IsNaN(Series.Create(values).Mode<T, TResult>()));
     }
@@ -219,20 +219,20 @@ public sealed class MissingValuePropagationTests
         var series = Series.Create(values);
         Func<TResult>[] statistics =
         [
-            () => SpanPrimitives.Mode<T, TResult>(values),
+            () => Stats.Mode<T, TResult>(values),
             () => Sequence.Mode<T, TResult>(Lazy(values)),
             () => series.Mode<T, TResult>(),
-            () => SpanPrimitives.Mean<T, TResult>(values),
+            () => Stats.Mean<T, TResult>(values),
             () => Sequence.Mean<T, TResult>(Lazy(values)),
             () => series.Mean<T, TResult>(),
-            () => SpanPrimitives.Median<T, TResult>(values),
-            () => SpanPrimitives.Median<T, TResult, Comparer<T>>([.. values], Comparer<T>.Default),
+            () => Stats.Median<T, TResult>(values),
+            () => Stats.Median<T, TResult, Comparer<T>>([.. values], Comparer<T>.Default),
             () => series.Median<T, TResult>(),
-            () => SpanPrimitives.Variance<T, TResult>(values),
+            () => Stats.Variance<T, TResult>(values),
             () => Sequence.Variance<T, TResult>(Lazy(values)),
-            () => SpanPrimitives.PopulationVariance<T, TResult>(values),
+            () => Stats.PopulationVariance<T, TResult>(values),
             () => Sequence.PopulationVariance<T, TResult>(Lazy(values)),
-            () => SpanPrimitives.SumChecked<T, TResult>(values),
+            () => Stats.SumChecked<T, TResult>(values),
             () => Sequence.SumChecked<T, TResult>(Lazy(values)),
         ];
 

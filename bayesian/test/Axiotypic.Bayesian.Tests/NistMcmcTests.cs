@@ -97,7 +97,7 @@ public sealed class NistMcmcTests
 
         // The default starts near zero are too far away.
         double[] start =
-            [SpanPrimitives.Mean<double>(y), Math.Log(SpanPrimitives.StandardDeviation<double>(y))];
+            [Stats.Mean<double>(y), Math.Log(Stats.StandardDeviation<double>(y))];
         var options = new NutsOptions(Seed + (ulong)Array.IndexOf(s_datasets, name) + 1)
         {
             Chains = 4,
