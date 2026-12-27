@@ -2402,6 +2402,8 @@ or positive infinity on a live draw raises an exception.
 updates add their contribution to these values even when a normalized weight underflowed to zero.
 `Weights()` and `CopyWeightsTo` export normalized weights for estimation across all chains. By default
 [Pareto smoothing](https://jmlr.org/papers/v25/19-556.html) stabilizes the largest ratios when the tail can be fitted.
+As in [leave-one-out scoring](#compare-predictive-accuracy), the fit rounds the tail length down. With fewer than
+25 distinct sources, the tail cannot supply the five ratios needed for smoothing.
 Use `smooth: false` for ordinary self-normalized importance sampling. The tail diagnostic is still computed.
 
 Inspect `UpdateDiagnostics.WeightCheck` after each batch. `OriginalDraws` counts the original draws per chain, even
@@ -2669,12 +2671,9 @@ weight check can look better than it should.
 file does not hold either one if it was a constant in the model.
 
 **Compare the summaries.** Without weights, the mean, standard deviation, interval, R-hat and effective sample size are
-the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, two rules differ:
-
-- **Standard deviation.** NetMC divides the weighted variance by 1 − Σw², where w are the normalized weights. This
-  corrects the bias of a small sample. Axiotypic does not divide, so its value is lower.
-- **Smoothing.** Both fit a Pareto tail to the largest weights, up to a fifth of them. NetMC rounds the number of weights
-  down and Axiotypic rounds it up. The smoothed weights and Pareto k can therefore differ.
+the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, both libraries
+round the Pareto tail length down. NetMC divides the weighted variance by 1 − Σw², where w are the normalized
+weights. This corrects the bias of a small sample. Axiotypic omits that correction, so its standard deviation is lower.
 
 **What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
 fixed words as for [other saved files][saved-errors]. The largest file is 256 MiB unless you pass
@@ -2719,6 +2718,11 @@ likelihoods within each draw before scoring. Group keys follow first appearance.
   A warning means k is at least min(0.7, 1 − 1/log10(S)) for S retained draws across chains. An unestimable tail gives
   positive infinity and an unsmoothed estimate. A constant likelihood gives negative infinity. Check sampler diagnostics
   and refit without influential units when estimates are unreliable.
+  For S draws and relative efficiency R, the fit rounds the smaller of S/5 and 3√(S/R) down, as in
+  [Appendix H](https://jmlr.org/papers/volume25/19-556/19-556.pdf#page=52). The
+  [R package loo 2.10.1](https://github.com/stan-dev/loo/blob/v2.10.1/R/psis.R#L294) rounds up. A different cutoff
+  can change the score, Pareto k and the warning. At least five ratios must exceed the cutoff, so fewer than
+  25 draws always give a warning for a varying likelihood.
 - [WAIC](https://mc-stan.org/loo/reference/waic.html) uses the log posterior mean likelihood minus the sample variance
   of the log likelihood for each unit. Call `observed.Waic()` on each model. Variances above 0.4 trigger a warning.
 - Larger expected log predictive density (`Elpd`) is better. `InformationCriterion` is −2 × ELPD.
@@ -2832,14 +2836,14 @@ For continuous data the value is the weighted fraction of predictions at or belo
 one independent uniform draw per row as the second argument. The result is the weighted fraction strictly below the
 observation plus that draw times the fraction tied. For a reported count range, the tied fraction includes both
 endpoints and every count between them. This [randomization](https://doi.org/10.1080/10618600.1996.10474708) fills
-each step of the distribution. [ArviZ 0.23.4][arviz-pit] smooths integer data instead. For continuous data its
-calculation agrees given the same weights. Its default relative efficiency can differ from the one used here.
+each step of the distribution. [ArviZ Stats 1.4.0][arviz-pit] also randomizes ties for continuous predictions,
+so its result can differ when a prediction equals the observation.
 
 Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too
 narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same importance weights as `Loo` and needs
 the observed values. A refitted log score alone cannot correct a percentile.
 
-[arviz-pit]: https://python.arviz.org/en/v0.23.4/_modules/arviz/stats/stats.html#loo_pit
+[arviz-pit]: https://github.com/arviz-devs/arviz-stats/blob/v1.4.0/src/arviz_stats/base/diagnostics.py#L508-L553
 
 ## Random streams
 

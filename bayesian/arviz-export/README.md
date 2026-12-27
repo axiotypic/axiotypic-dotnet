@@ -209,8 +209,8 @@ for rows and for group totals. In the regression fit, two rows have a tie betwee
 of eight. ArviZ 1.4.0 skips the Pareto fit when the first quartile equals the minimum, reports `NaN` for k and uses the
 unsmoothed weights. .NET fits the tail. The test checks the unsmoothed result separately.
 
-Tail sizes can also differ. .NET estimates relative efficiency from each unit's likelihood and rounds the tail size up.
-ArviZ 1.4.0 uses a common efficiency from the posterior variables and rounds down.
+Both libraries round the tail size down. The sizes can still differ because .NET estimates relative efficiency from
+each unit's likelihood and ArviZ 1.4.0 uses a common efficiency from the posterior variables.
 
 ## What it checks
 

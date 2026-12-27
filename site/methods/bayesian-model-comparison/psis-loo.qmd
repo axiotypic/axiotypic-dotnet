@@ -36,8 +36,9 @@ $$ r_s = \frac{1}{p(y_i \mid \theta_s)} . $$ {#eq-loo-ratio}
 
 A few draws that fit unit $i$ badly can then have most of the weight.
 
-**Tail.** The code takes the $M$ largest ratios, where $M$ is the smaller of $S / 5$ and $3 \sqrt{S / R}$. $R$ is the
-relative efficiency, which is the effective number of draws divided by $S$ [@vehtari2024, Appendix H].
+**Tail.** The code takes the $M$ largest ratios. It rounds the smaller of $S / 5$ and $3 \sqrt{S / R}$ down to
+an integer. $R$ is the relative efficiency, which is the effective number of draws divided by $S$
+[@vehtari2024, Appendix H].
 
 **Fit.** It fits a generalized Pareto distribution to the amounts by which those ratios exceed the next largest one.
 The fit is the quadrature method of Zhang and Stephens [-@zhang2009], which @vehtari2024 [Appendix F] summarizes. It
@@ -74,7 +75,6 @@ section 4. The [tests](#validation) compare the fitted shape with other software
 
 | Difference | Reason |
 | --- | --- |
-| $M$ is rounded up. The paper rounds it down. | ArviZ rounds up, and the tests compare the results with ArviZ. |
 | $R$ is the relative efficiency of the likelihood $p(y_i \mid \theta_s)$. Appendix H of the paper uses that of the ratio $r_s$. | The [loo package](https://mc-stan.org/loo/reference/relative_eff.html) for R also uses the likelihood. |
 | Ratios that equal the cutoff are not in the tail. | Not recorded in the source code. |
 | If the tail has fewer than five draws, if all its ratios are equal, or if the fit fails, the code uses the raw ratios and gives $k = +\infty$. The fit fails when the shape, the scale or a new weight is not a usable number. | There is too little information to fit a distribution, or the ratios span too wide a range. The infinite value makes the unit count as a warning. |
@@ -87,7 +87,7 @@ section 4. The [tests](#validation) compare the fitted shape with other software
 - **Check $k$ first.** The code flags a unit when $k \ge \min(0.7,\ 1 - 1 / \log_{10} S)$, which is the limit in
   Algorithm 1 of @vehtari2024. Above it, the estimate can be unstable or biased. Fit the model again without that unit
   to get its score directly.
-- **Short runs.** With 20 draws or fewer, the tail has fewer than five draws. Every unit whose likelihood varies is then
+- **Short runs.** With fewer than 25 draws, the tail has fewer than five draws. Every unit whose likelihood varies is then
   flagged.
 - **Dependent units.** If rows belong together, such as the visits of one person, score them as a group with `ByGroup`.
   A Gaussian process response counts as one unit.
@@ -101,7 +101,7 @@ section 4. The [tests](#validation) compare the fitted shape with other software
 
 | Problems | Reference | Agreement required |
 | --- | --- | --- |
-| Seven sets of 213 to 1,037 log likelihoods, with relative efficiencies from 0.3 to 1 | $k$ and $\mathrm{elpd}_i$ from `psislw` in ArviZ 0.22.0 | 10 decimal places |
+| Eight sets of 125 to 1,037 log likelihoods, with relative efficiencies from 0.3 to 1 | $k$ and $\mathrm{elpd}_i$ computed with `psislw` in ArviZ Stats 1.4.0 | Absolute error at most $5 \times 10^{-11}$ |
 | Six binomial counts with a beta prior, from 16,000 draws | The exact result, by algebra, of leaving out each count | 0.02 for each count and 0.08 for the total |
 
 : Comparisons with other software and exact results {tbl-colwidths="[45,35,20]"}

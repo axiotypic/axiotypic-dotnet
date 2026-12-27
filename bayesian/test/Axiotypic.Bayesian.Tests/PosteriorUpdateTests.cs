@@ -361,6 +361,22 @@ public sealed class PosteriorUpdateTests
     }
 
     [Fact]
+    public void ATiedMaximumNeedsAtLeastFiveTailPlacesToAvoidARefit()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        // Six equal maxima cover the five tail draws and the cutoff at 29 draws. At 24 the tail is too short.
+        var shortRun = model.SamplePrior(24, 1, token).Reweight(d => d.Draw < 6 ? 0 : -1, cancellationToken: token);
+        var longerRun = model.SamplePrior(29, 1, token).Reweight(d => d.Draw < 6 ? 0 : -1, cancellationToken: token);
+
+        Assert.False(shortRun.UpdateDiagnostics.WeightCheck.HasTiedMaximum);
+        Assert.True(shortRun.UpdateDiagnostics.RefitRecommended);
+        Assert.True(longerRun.UpdateDiagnostics.WeightCheck.HasTiedMaximum);
+        Assert.False(longerRun.UpdateDiagnostics.RefitRecommended);
+    }
+
+    [Fact]
     public void WeightedQuantilesIncludeTheMassAtAnExactBoundary()
     {
         var token = TestContext.Current.CancellationToken;

@@ -23,6 +23,44 @@ public sealed class ParetoLeaveOneOutTests
         Assert.Equal(8, ArviZCases.Count);
     }
 
+    [Theory]
+    [InlineData(20)]
+    [InlineData(21)]
+    [InlineData(22)]
+    [InlineData(23)]
+    [InlineData(24)]
+    public void FewerThanTwentyFiveDrawsLeaveTheRatiosUnsmoothed(int draws)
+    {
+        // Likelihoods 1, 1/2, ..., 1/draws give raw ratios 1, 2, ..., draws.
+        var terms = Enumerable.Range(1, draws).Select(i => -Math.Log(i)).ToArray();
+        var (elpd, shape) = ParetoLeaveOneOut.Estimate(terms, 1);
+
+        Assert.Equal(double.PositiveInfinity, shape);
+        Assert.Equal(Math.Log(2.0 / (draws + 1)), elpd, 1e-13);
+    }
+
+    [Fact]
+    public void FiveDistinctRatiosAboveTheCutoffSufficeForAFit()
+    {
+        var sorted = Enumerable.Range(1, 25).Select(i => Math.Log(i)).ToArray();
+        var (shape, tail) = ParetoLeaveOneOut.FitTail(sorted, 1);
+
+        Assert.True(double.IsFinite(shape));
+        Assert.Equal(5, tail.Length);
+    }
+
+    [Fact]
+    public void ADrawTiedWithTheCutoffCannotSupplyTheFifthExcess()
+    {
+        // With 29 draws the tail has five places. The fifth and sixth ratios are equal.
+        var sorted = Enumerable.Range(1, 29).Select(i => Math.Log(i)).ToArray();
+        sorted[5] = sorted[4];
+        var (shape, tail) = ParetoLeaveOneOut.FitTail(sorted, 1);
+
+        Assert.Equal(double.PositiveInfinity, shape);
+        Assert.Empty(tail);
+    }
+
     [Fact]
     public void ConstantAndUnresolvedTailsAreDistinctEvenWhenExponentialsUnderflow()
     {
