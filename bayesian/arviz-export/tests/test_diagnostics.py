@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from conftest import EXPECTED, FILES
 from saved_draws import read_draws
-from scipy import stats
+from scipy import special, stats
 
 pytestmark = pytest.mark.filterwarnings("ignore:The variable 'cost/benefit':UserWarning")
 
@@ -20,10 +20,47 @@ pytestmark = pytest.mark.filterwarnings("ignore:The variable 'cost/benefit':User
 R_HAT = 1e-10
 SIZE = 1e-9
 SPREAD = 1e-9
+# Both implementations fit a Pareto tail and sum on the log scale. Allow for rounding in the fit and the sums.
+LOO = 1e-10
 
 # The divergent chain never moves, and it has a test of its own.
 FILES_WITH_CHAINS = ["prior", "hierarchical", "dimensions", "scored"]
 SEVERAL_CHAINS = FILES_WITH_CHAINS[1:]
+
+
+@pytest.mark.parametrize("response", ["y", "visits"])
+def test_loo_agrees_with_dotnet_for_each_held_out_unit(response):
+    tree = read_draws(FILES / "pooled.axiotypic")
+    expected = EXPECTED["pooled"]["logLikelihoods"][response]
+    loo = az.loo(tree, var_name=response, pointwise=True)
+    assert loo.elpd == pytest.approx(expected["elpd"], abs=LOO)
+    assert loo.elpd_i.values == pytest.approx(expected["pointwise"], abs=LOO)
+    assert loo.pareto_k.values == pytest.approx(expected["paretoK"], abs=LOO)
+
+
+def test_arviz_leaves_the_weights_unsmoothed_when_the_tail_quartile_equals_the_minimum():
+    tree = read_draws(FILES / "scored.axiotypic")
+    expected = EXPECTED["scored"]["logLikelihoods"]["y"]
+    values = tree["log_likelihood/y"].values.reshape(40, 3)
+    # The eight largest importance ratios correspond to the eight smallest log likelihoods.
+    # In the first two tails the two smallest ratios are equal. ArviZ declines the fit and .NET accepts it.
+    tail = np.sort(values, axis=0)[:8]
+    assert (tail[-1] == tail[-2]).tolist() == [True, True, False]
+    loo = az.loo(tree, pointwise=True)
+    assert np.isnan(loo.pareto_k.values[:2]).all()
+    assert np.isfinite(expected["paretoK"]).all()
+    unsmoothed = np.log(len(values)) - special.logsumexp(-values[:, :2], axis=0)
+    assert loo.elpd_i.values[:2] == pytest.approx(unsmoothed, abs=LOO)
+    assert loo.elpd_i.values[2] == pytest.approx(expected["pointwise"][2], abs=LOO)
+    assert loo.pareto_k.values[2] == pytest.approx(expected["paretoK"][2], abs=LOO)
+
+
+def test_compare_uses_the_same_response_from_two_fits():
+    fits = {name: read_draws(FILES / f"{name}.axiotypic") for name in ("pooled", "scored")}
+    comparison = az.compare(fits, var_name="y", round_to="none")
+    for name in fits:
+        expected = az.loo(fits[name], var_name="y").elpd
+        assert comparison.loc[name, "elpd"] == pytest.approx(expected, abs=LOO)
 
 
 def quantities(name):
