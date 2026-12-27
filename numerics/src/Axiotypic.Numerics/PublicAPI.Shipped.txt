@@ -383,6 +383,9 @@ Axiotypic.Numerics.IHighLowDataPoint<T>.High.get -> T
 Axiotypic.Numerics.IHighLowDataPoint<T>.Low.get -> T
 Axiotypic.Numerics.INaNumber<TSelf, T>
 Axiotypic.Numerics.INaNumber<TSelf, T>.FromValue(T value) -> TSelf
+Axiotypic.Numerics.Integration.GaussHermiteRule
+Axiotypic.Numerics.Integration.GaussHermiteRule.Nodes.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Integration.GaussHermiteRule.Weights.get -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.Integration.GaussLegendreRule
 Axiotypic.Numerics.Integration.GaussLegendreRule.Nodes.get -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.Integration.GaussLegendreRule.Weights.get -> System.ReadOnlySpan<double>
@@ -1665,6 +1668,7 @@ static Axiotypic.Numerics.HierarchicalClustering.Fit<T>(in System.Numerics.Tenso
 static Axiotypic.Numerics.HierarchicalClustering.FromDistances(System.ReadOnlySpan<double> distances, Axiotypic.Numerics.LinkageMethod method = Axiotypic.Numerics.LinkageMethod.Single) -> Axiotypic.Numerics.Dendrogram!
 static Axiotypic.Numerics.HighLowDataPoint<T>.operator !=(Axiotypic.Numerics.HighLowDataPoint<T> left, Axiotypic.Numerics.HighLowDataPoint<T> right) -> bool
 static Axiotypic.Numerics.HighLowDataPoint<T>.operator ==(Axiotypic.Numerics.HighLowDataPoint<T> left, Axiotypic.Numerics.HighLowDataPoint<T> right) -> bool
+static Axiotypic.Numerics.Integration.GaussHermiteRule.Create(int order) -> Axiotypic.Numerics.Integration.GaussHermiteRule!
 static Axiotypic.Numerics.Integration.GaussLegendreRule.Create(int order) -> Axiotypic.Numerics.Integration.GaussLegendreRule!
 static Axiotypic.Numerics.Integration.Integrate.CumulativeSimpson(System.ReadOnlySpan<double> y, double dx = 1) -> double[]!
 static Axiotypic.Numerics.Integration.Integrate.CumulativeSimpson(System.ReadOnlySpan<double> y, double dx, System.Span<double> destination) -> void
@@ -1674,7 +1678,9 @@ static Axiotypic.Numerics.Integration.Integrate.CumulativeTrapezoid(System.ReadO
 static Axiotypic.Numerics.Integration.Integrate.CumulativeTrapezoid(System.ReadOnlySpan<double> y, double dx, System.Span<double> destination) -> void
 static Axiotypic.Numerics.Integration.Integrate.CumulativeTrapezoid(System.ReadOnlySpan<double> y, System.ReadOnlySpan<double> x) -> double[]!
 static Axiotypic.Numerics.Integration.Integrate.CumulativeTrapezoid(System.ReadOnlySpan<double> y, System.ReadOnlySpan<double> x, System.Span<double> destination) -> void
+static Axiotypic.Numerics.Integration.Integrate.EstimateGaussHermite(System.Func<double, double>! function, double mean = 0, double standardDeviation = 1, int order = 16) -> Axiotypic.Numerics.Integration.QuadratureEstimate
 static Axiotypic.Numerics.Integration.Integrate.EstimateGaussLegendre(System.Func<double, double>! function, double lowerBound, double upperBound, int order = 16) -> Axiotypic.Numerics.Integration.QuadratureEstimate
+static Axiotypic.Numerics.Integration.Integrate.GaussHermite(System.Func<double, double>! function, double mean = 0, double standardDeviation = 1, int order = 16) -> double
 static Axiotypic.Numerics.Integration.Integrate.GaussKronrod(System.Func<double, double>! function, double lowerBound, double upperBound, Axiotypic.Numerics.Integration.IntegrationOptions? options = null) -> Axiotypic.Numerics.Integration.IntegrationResult
 static Axiotypic.Numerics.Integration.Integrate.GaussLegendre(System.Func<double, double>! function, double lowerBound, double upperBound, int order = 16) -> double
 static Axiotypic.Numerics.Integration.Integrate.Simpson(System.Func<double, double>! function, double lowerBound, double upperBound, int intervals = 64) -> Axiotypic.Numerics.Integration.QuadratureEstimate

@@ -203,6 +203,7 @@ Axiotypic.Numerics.Regression.MixedModelFit.ObservationCount.get -> int
 Axiotypic.Numerics.Regression.MixedModelFit.PredictMean(Axiotypic.Modeling.DesignMatrix! rows, System.ReadOnlySpan<Axiotypic.Numerics.Regression.GroupPredictionRows!> varying, Axiotypic.Modeling.Offset? offset = null) -> double[]!
 Axiotypic.Numerics.Regression.MixedModelFit.PredictPopulationMean(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.Offset? offset = null) -> double[]!
 Axiotypic.Numerics.Regression.MixedModelFit.ProjectedGradientNorm.get -> double
+Axiotypic.Numerics.Regression.MixedModelFit.QuadratureOrder.get -> int
 Axiotypic.Numerics.Regression.MixedModelFit.Rank.get -> int
 Axiotypic.Numerics.Regression.MixedModelFit.Residuals.get -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.Regression.MixedModelFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null, bool includeKenwardRoger = false) -> void
@@ -213,6 +214,7 @@ Axiotypic.Numerics.Regression.MixedModelFit.TTest(Axiotypic.Modeling.LinearHypot
 Axiotypic.Numerics.Regression.MixedModelFit.Varying.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.Regression.FittedGroupEffects!>!
 Axiotypic.Numerics.Regression.MixedModelFit.WaldTest(Axiotypic.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Numerics.Regression.SatterthwaiteFTest
 Axiotypic.Numerics.Regression.MixedModelMethod
+Axiotypic.Numerics.Regression.MixedModelMethod.AdaptiveQuadrature = 4 -> Axiotypic.Numerics.Regression.MixedModelMethod
 Axiotypic.Numerics.Regression.MixedModelMethod.Automatic = 0 -> Axiotypic.Numerics.Regression.MixedModelMethod
 Axiotypic.Numerics.Regression.MixedModelMethod.Laplace = 3 -> Axiotypic.Numerics.Regression.MixedModelMethod
 Axiotypic.Numerics.Regression.MixedModelMethod.MaximumLikelihood = 1 -> Axiotypic.Numerics.Regression.MixedModelMethod
@@ -440,7 +442,7 @@ static Axiotypic.Numerics.Regression.FittedInterval.operator !=(Axiotypic.Numeri
 static Axiotypic.Numerics.Regression.FittedInterval.operator ==(Axiotypic.Numerics.Regression.FittedInterval left, Axiotypic.Numerics.Regression.FittedInterval right) -> bool
 static Axiotypic.Numerics.Regression.FTestResult.operator !=(Axiotypic.Numerics.Regression.FTestResult left, Axiotypic.Numerics.Regression.FTestResult right) -> bool
 static Axiotypic.Numerics.Regression.FTestResult.operator ==(Axiotypic.Numerics.Regression.FTestResult left, Axiotypic.Numerics.Regression.FTestResult right) -> bool
-static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.MixedModelMethod method = Axiotypic.Numerics.Regression.MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1E-06, Axiotypic.Numerics.Regression.MixedModelFactorization factorization = Axiotypic.Numerics.Regression.MixedModelFactorization.Automatic) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.MixedModelFit!>
+static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.MixedModelMethod method = Axiotypic.Numerics.Regression.MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1E-06, Axiotypic.Numerics.Regression.MixedModelFactorization factorization = Axiotypic.Numerics.Regression.MixedModelFactorization.Automatic, int quadratureOrder = 25) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.MixedModelFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Numerics.Regression.MixedModelFit!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Fit(Axiotypic.Modeling.RegressionSpec! spec) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.RegressionFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitBinomial(Axiotypic.Modeling.RegressionSpec! spec, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.BinomialFit!>
