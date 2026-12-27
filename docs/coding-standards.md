@@ -25,6 +25,9 @@ A partial type can span files. A generic type and its non-generic namesake count
 [`CategorySet.cs`](../numerics/src/Axiotypic.Numerics/CategorySet.cs) and
 [`CategorySet.T.cs`](../numerics/src/Axiotypic.Numerics/CategorySet.T.cs). The analyzer skips generated files.
 
+Check this rule by hand in standalone scripts and in the two projects that build without AX0001.
+`Axiotypic.Analyzers` cannot load itself. The publishing tool, `Axiotypic.Engineering`, must restore no packages.
+
 ### Turn off a rule
 
 Fix the code first. If the rule is wrong for this code, turn it off for as few lines as you can and give the reason.
