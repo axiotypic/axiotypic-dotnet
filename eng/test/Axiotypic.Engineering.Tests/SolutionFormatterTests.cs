@@ -90,6 +90,84 @@ public class SolutionFormatterTests
     public void RemovesAnUnusedImportButKeepsTheOneForTheFSharpLibrary()
     {
         using var directory = new TemporaryDirectory();
+        var file = WriteMixedSolution(directory);
+
+        Assert.Equal(0, SolutionFormatter.Run(directory.Path, ["--diagnostics", "IDE0005"]));
+        AssertImports(file);
+    }
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void DirectFormatterAnalyzesTheCallerAfterADebugBuild()
+    {
+        using var directory = new TemporaryDirectory();
+        var file = WriteMixedSolution(directory);
+        Command.RunDotNet(directory.Path, "build", "Axiotypic.slnx", "-p:RunAnalyzers=false");
+
+        Command.RunDotNet(directory.Path, "format", "Axiotypic.slnx", "--diagnostics", "IDE0005");
+
+        AssertImports(file);
+    }
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void DirectFormatterSkipsAnalysisWhenTheFSharpBuildIsMissingOrStale()
+    {
+        using var directory = new TemporaryDirectory();
+        var file = WriteMixedSolution(directory);
+        Command.RunDotNet(directory.Path, "restore", "Axiotypic.slnx");
+        CheckSkipped();
+
+        Command.RunDotNet(directory.Path, "build", "Axiotypic.slnx", "--no-restore", "-p:RunAnalyzers=false");
+        var source = Path.Combine(directory.Path, "src", "Library.fs");
+        File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddMinutes(1));
+        CheckSkipped();
+
+        void CheckSkipped()
+        {
+            var result = Command.Capture(
+                directory.Path, "dotnet", "format", "Axiotypic.slnx", "--no-restore", "--diagnostics", "IDE0005");
+            Assert.Equal(0, result.ExitStatus.ExitCode);
+            var source = File.ReadAllText(file);
+            Assert.Contains("using System.Buffers.Binary;", source, StringComparison.Ordinal);
+            Assert.Contains("using Measures;", source, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void NormalAndDesignTimeBuildsKeepTheFSharpProjectAndReferencePath()
+    {
+        using var directory = new TemporaryDirectory();
+        _ = WriteMixedSolution(directory);
+        Command.RunDotNet(directory.Path, "build", "Axiotypic.slnx", "-p:RunAnalyzers=false");
+        foreach (var designTime in new[] { "false", "true" })
+        {
+            string AfterCompile(string project, string query)
+            {
+                var result = Command.Capture(directory.Path, "dotnet", "msbuild", project, "-t:Compile", query,
+                    $"-p:DesignTimeBuild={designTime}", "-p:ProvideCommandLineArgs=true", "-p:SkipCompilerExecution=true",
+                    "-p:BuildProjectReferences=false");
+                Assert.Equal(0, result.ExitStatus.ExitCode);
+                return result.StandardOutput.Trim();
+            }
+
+            Assert.Contains("Library.fsproj", AfterCompile("caller/Example.Generators.csproj", "-getItem:ProjectReference"),
+                StringComparison.Ordinal);
+            var path = AfterCompile("src/Library.fsproj", "-getProperty:TargetRefPath");
+            Assert.True(File.Exists(path), path);
+        }
+    }
+
+    private static void AssertImports(string file)
+    {
+        var formatted = File.ReadAllText(file);
+        Assert.DoesNotContain("using System.Buffers.Binary;", formatted, StringComparison.Ordinal);
+        Assert.Contains("using Measures;", formatted, StringComparison.Ordinal);
+    }
+
+    private static string WriteMixedSolution(TemporaryDirectory directory)
+    {
         directory.Write("Axiotypic.slnx", """
             <Solution>
               <Project Path="src/Library.fsproj" />
@@ -109,7 +187,7 @@ public class SolutionFormatterTests
               <ItemGroup><ProjectReference Include="../src/Library.fsproj" /></ItemGroup>
             </Project>
             """);
-        var file = directory.Write("caller/Example.cs", """
+        return directory.Write("caller/Example.cs", """
             using System.Buffers.Binary;
             using Measures;
 
@@ -118,11 +196,6 @@ public class SolutionFormatterTests
                 public static int Count => Units.count;
             }
             """);
-
-        Assert.Equal(0, SolutionFormatter.Run(directory.Path, ["--diagnostics", "IDE0005"]));
-        var formatted = File.ReadAllText(file);
-        Assert.DoesNotContain("using System.Buffers.Binary;", formatted, StringComparison.Ordinal);
-        Assert.Contains("using Measures;", formatted, StringComparison.Ordinal);
     }
 
     [Fact]
