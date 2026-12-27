@@ -2,6 +2,7 @@
 *REMOVED*Axiotypic.Numerics.Regression.GaussianFit.GetCoefficientTest(int index) -> Axiotypic.Numerics.TTestResult
 *REMOVED*Axiotypic.Numerics.Regression.GaussianFit.TTest(Axiotypic.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Numerics.TTestResult
 *REMOVED*Axiotypic.Numerics.Regression.PairsBootstrap.Intervals.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.BootstrapResult>!
+*REMOVED*static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.MixedModelMethod method = Axiotypic.Numerics.Regression.MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1E-06, Axiotypic.Numerics.Regression.MixedModelFactorization factorization = Axiotypic.Numerics.Regression.MixedModelFactorization.Automatic) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.MixedModelFit!>
 *REMOVED*static Axiotypic.Numerics.Regression.PairsBootstrap.ConfidenceIntervals(Axiotypic.Numerics.Regression.RegressionFit! fit, int replicates, ulong seed, Axiotypic.Modeling.Contrast? contrast = null, double level = 0.95, Axiotypic.Numerics.BootstrapIntervalMethod method = Axiotypic.Numerics.BootstrapIntervalMethod.Percentile, Axiotypic.Numerics.AlternativeHypothesis alternative = Axiotypic.Numerics.AlternativeHypothesis.TwoSided, int maxDegreeOfParallelism = -1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Regression.PairsBootstrap!
 Axiotypic.Numerics.Regression.DesignRank
 Axiotypic.Numerics.Regression.DesignRank.AliasedColumns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.DesignColumn!>!
@@ -29,8 +30,10 @@ Axiotypic.Numerics.Regression.LeverageCorrection.HC0 = 0 -> Axiotypic.Numerics.R
 Axiotypic.Numerics.Regression.LeverageCorrection.HC1 = 1 -> Axiotypic.Numerics.Regression.LeverageCorrection
 Axiotypic.Numerics.Regression.LeverageCorrection.HC2 = 2 -> Axiotypic.Numerics.Regression.LeverageCorrection
 Axiotypic.Numerics.Regression.LeverageCorrection.HC3 = 3 -> Axiotypic.Numerics.Regression.LeverageCorrection
+Axiotypic.Numerics.Regression.MixedModelFit.QuadratureOrder.get -> int
 Axiotypic.Numerics.Regression.MixedModelFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null, bool includeKenwardRoger = false) -> void
 Axiotypic.Numerics.Regression.MixedModelFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Numerics.Regression.MixedModelMethod.AdaptiveQuadrature = 4 -> Axiotypic.Numerics.Regression.MixedModelMethod
 Axiotypic.Numerics.Regression.PairsBootstrap.Intervals.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.Statistics.BootstrapResult>!
 Axiotypic.Numerics.Regression.RegressionFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Numerics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
@@ -77,6 +80,7 @@ static Axiotypic.Numerics.Regression.DesignRank.Find(Axiotypic.Modeling.DesignMa
 static Axiotypic.Numerics.Regression.ErrorMethod.Groups(Axiotypic.Modeling.GroupIndex! groups) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.ErrorMethod.Groups<T>(Axiotypic.Numerics.IReadOnlySeries<T>! groups) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.ErrorMethod.UnequalVariance(Axiotypic.Numerics.Regression.LeverageCorrection correction = Axiotypic.Numerics.Regression.LeverageCorrection.HC3) -> Axiotypic.Numerics.Regression.ErrorMethod!
+static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.MixedModelMethod method = Axiotypic.Numerics.Regression.MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1E-06, Axiotypic.Numerics.Regression.MixedModelFactorization factorization = Axiotypic.Numerics.Regression.MixedModelFactorization.Automatic, int quadratureOrder = 25) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.MixedModelFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Numerics.Regression.MixedModelFit!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitEstimable(Axiotypic.Modeling.RegressionSpec! spec, double rankTolerance = 1E-13) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.EstimableFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Load<TFit>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TFit!
