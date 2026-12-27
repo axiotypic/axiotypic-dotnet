@@ -168,7 +168,7 @@ internal static class NetMCFormat
             return numbers;
         });
 
-        var block = new ParameterBlock(name, 0, length, null, ParameterTransform.Identity, null);
+        var block = new ModelParameter(name, 0, length, null, ParameterTransform.Identity, null);
         return new VariableDraws(draws, block, derived: false, values, coordinates: null)
         {
             IsImported = true,

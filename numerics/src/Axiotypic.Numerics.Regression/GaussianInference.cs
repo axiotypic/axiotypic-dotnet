@@ -141,20 +141,14 @@ public sealed partial class GaussianFit
             return null;
         }
 
-        var inverse = new double[checked(p * p)];
-        for (var j = 0; j < p; j++)
-        {
-            inverse[j * p + j] = 1;
-        }
-
-        factor.SolveMany(new ReadOnlyTensorSpan<double>(inverse, [p, p]), new TensorSpan<double>(inverse, [p, p]));
+        var inverse = factor.GetInverse();
         var lengths = new Scaled[p];
         for (var j = 0; j < p; j++)
         {
             var norm = new ScaledNorm();
             for (var i = 0; i < p; i++)
             {
-                norm.Add(new Scaled(inverse[i * p + j], 0).Normalize());
+                norm.Add(new Scaled(inverse[i, j], 0).Normalize());
             }
 
             lengths[j] = norm.Length;
@@ -268,77 +262,35 @@ public sealed partial class GaussianFit
         return fit.State.Slopes!.Predictor;
     }
 
-    // Without predictors, an estimate is a multiple of the mean of the responses less their offsets. This adds those up again,
-    // because one number for the mean does not have room for all the digits. Samples with the same sum have the same difference.
+    // Without predictors the estimate is a multiple of the mean of the responses less their offsets.
+    // A large offset can hide the spread even in a compensated sum. Keep the total exact through the
+    // contrast and the subtraction of the origin, then round only the quotient.
     private double[] EstimateMeanDifferences(Contrast? contrast, ReadOnlySpan<double> origins, Span<double> errors)
     {
         var values = ((GaussianResponse)Specification.Response).Values;
-        var offsets = Specification.Offset is { } offset ? offset.Values : default;
-        var n = values.Length;
-        var total = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        var size = 0.0;
-        foreach (var value in values)
+        var total = ExactDotProduct.Sum(values, default);
+        if (Specification.Offset is { } offset)
         {
-            total.Add(value);
-            size += Math.Abs(value) / n;
+            var offsets = ExactDotProduct.Sum(offset.Values, default);
+            offsets.Multiply(-1);
+            total.Add(offsets);
         }
 
-        foreach (var value in offsets)
-        {
-            total.Add(-value);
-            size += Math.Abs(value) / n;
-        }
-
-        // The total as two numbers. What they leave out is second order in the unit roundoff (Ogita, Rump and Oishi, 2005).
-        var sum = total.GetSum();
-        total.Add(-sum);
-        var rest = total.GetSum();
-        var roundoff = 2 * (n + offsets.Length) * UnitRoundoff;
         var differences = new double[origins.Length];
         for (var i = 0; i < differences.Length; i++)
         {
-            var weight = contrast is null ? 1 : contrast.RowSpan(i)[0];
-            var products = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-            if (TryAddProduct(ref products, weight, sum) && TryAddProduct(ref products, -origins[i], n) &&
-                TryAddProduct(ref products, weight, rest))
+            var difference = total;
+            if (contrast is not null)
             {
-                differences[i] = products.GetSum() / n;
-            }
-            else
-            {
-                var exact = new ExactProductSum();
-                foreach (var value in values)
-                {
-                    exact.AddProduct(weight, value);
-                }
-
-                foreach (var value in offsets)
-                {
-                    exact.AddProduct(-weight, value);
-                }
-
-                exact.AddProduct(-origins[i], n);
-                differences[i] = exact.GetSum(n);
+                difference.Multiply(contrast.RowSpan(i)[0]);
             }
 
-            errors[i] = 2 * UnitRoundoff * Math.Abs(differences[i]) + Math.Abs(weight) * (roundoff * (roundoff * size));
+            difference.AddProduct(-origins[i], values.Length);
+            differences[i] = difference.GetSum(values.Length);
+            errors[i] = UnitRoundoff * Math.Abs(differences[i]);
         }
 
         return differences;
-    }
-
-    // Adds a product and its rounding error, unless that needs a number outside the normal range.
-    private static bool TryAddProduct(ref FloatingPointSummation<double> sum, double a, double b)
-    {
-        var product = a * b;
-        if (!double.IsNormal(product))
-        {
-            return a == 0 || b == 0;
-        }
-
-        sum.Add(product);
-        sum.Add(Math.FusedMultiplyAdd(a, b, -product));
-        return true;
     }
 
     /// <summary>Gets the most that rounding of the weights could change an estimate, in its standard errors.</summary>
@@ -590,14 +542,7 @@ public sealed partial class GaussianFit
         var p = Rank;
         var products = new double[checked(p * p)];
         Matrix.Gram<double>(new ReadOnlyTensorSpan<double>(rows, [scores.Length, p]), new TensorSpan<double>(products, [p, p]));
-        var inverse = new double[products.Length];
-        for (var j = 0; j < p; j++)
-        {
-            inverse[j * p + j] = 1;
-        }
-
-        CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(products, [p, p]))
-            .SolveMany(new ReadOnlyTensorSpan<double>(inverse, [p, p]), new TensorSpan<double>(inverse, [p, p]));
+        var inverse = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(products, [p, p])).CopyInverse();
         var remaining = new double[p];
         var corrected = new double[p];
         for (var i = 0; i < scores.Length; i++)

@@ -137,8 +137,8 @@ public sealed partial class UpdateModel
         Expr? additionalPredictor = null)
         => _graph.RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor);
 
-    /// <summary>Evaluates this batch's derived quantities and conditional response means.</summary>
-    public Predictions PredictExpected(ParameterDraws source, CancellationToken cancellationToken = default)
+    /// <summary>Returns this batch's named calculations and expected responses for each joint draw.</summary>
+    public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
     /// <summary>Simulates observations and future outcomes declared in this batch in joint draw order.</summary>
@@ -179,7 +179,7 @@ public sealed partial class UpdateModel
 }
 
 internal sealed record UpdatePlan(int CoordinateCount, (VariableDraws Variable, int Offset)[] Inputs,
-    VariableDraws[] Retained, ParameterBlock[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
+    VariableDraws[] Retained, ModelParameter[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
     ObservedFactor[] Continuous, OutcomeSpec[] Outcomes, Expr? Target, object DensityId);
 
 public sealed partial class Model

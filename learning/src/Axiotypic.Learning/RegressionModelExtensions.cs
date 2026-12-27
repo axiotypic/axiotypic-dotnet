@@ -22,7 +22,8 @@ public static class RegressionModelExtensions
 
     /// <summary>Returns predictions in input row order for features of any number type.</summary>
     /// <exception cref="ArgumentException">
-    /// The features have the wrong shape, or a value is missing, not finite or out of range for a double.
+    /// The features have the wrong shape, a value is infinite or out of range for a double, or a feature is missing
+    /// and the model does not accept missing features.
     /// </exception>
     public static double[] Predict<T>(this IRegressionModel model, Tensor<T> features) where T : struct, INumberBase<T>
     {
@@ -36,15 +37,15 @@ public static class RegressionModelExtensions
 
         var view = features.AsReadOnlyTensorSpan();
         var (rows, columns) = Shape(model, view);
-        return model.Predict(Tensor.Create(Convert(view, rows, columns), [rows, columns]));
+        return model.Predict(Tensor.Create(Convert(view, rows, columns, model.AcceptsMissingFeatures), [rows, columns]));
     }
 
     /// <summary>
     /// Writes one prediction per row to a destination of exactly that length, for features of any number type.
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// The features or the destination have the wrong shape, they overlap, or a value is missing, not finite or out of
-    /// range for a double. The destination is then unchanged.
+    /// The features or the destination have the wrong shape, they overlap, a value is infinite or out of range for a
+    /// double, or a feature is missing and the model does not accept it. The destination is then unchanged.
     /// </exception>
     public static void PredictInto<T>(this IRegressionModel model, in ReadOnlyTensorSpan<T> features,
         Span<double> destination) where T : struct, INumberBase<T>
@@ -74,7 +75,8 @@ public static class RegressionModelExtensions
             throw new ArgumentException("The destination overlaps the input features.", nameof(destination));
         }
 
-        model.PredictInto(Convert(features, rows, columns).AsReadOnlyTensorSpan([rows, columns]), destination);
+        var values = Convert(features, rows, columns, model.AcceptsMissingFeatures);
+        model.PredictInto(values.AsReadOnlyTensorSpan([rows, columns]), destination);
     }
 
     // Check the shape first, so that a wrong shape costs no conversion.
@@ -88,7 +90,7 @@ public static class RegressionModelExtensions
         return (checked((int)features.Lengths[0]), checked((int)features.Lengths[1]));
     }
 
-    private static double[] Convert<T>(in ReadOnlyTensorSpan<T> features, int rows, int columns)
+    private static double[] Convert<T>(in ReadOnlyTensorSpan<T> features, int rows, int columns, bool acceptsMissingFeatures)
         where T : struct, INumberBase<T>
     {
         var result = new double[checked(rows * columns)];
@@ -101,19 +103,22 @@ public static class RegressionModelExtensions
         {
             for (var column = 0; column < columns; column++)
             {
-                result[(row * columns) + column] = ToDouble(features[row, column], row, column, nameof(features));
+                result[(row * columns) + column] = ToDouble(features[row, column], row, column, acceptsMissingFeatures,
+                    nameof(features));
             }
         }
 
         return result;
     }
 
-    private static double ToDouble<T>(T value, int row, int column, string parameter) where T : struct, INumberBase<T>
+    private static double ToDouble<T>(T value, int row, int column, bool acceptsMissingFeatures, string parameter)
+        where T : struct, INumberBase<T>
     {
         // Check the source first. The conversion can hide a missing value or an infinity of another type.
         if (CategorySet.IsMissing(value))
         {
-            throw new ArgumentException($"Missing feature at row {row}, column {column}.", parameter);
+            return acceptsMissingFeatures ? double.NaN
+                : throw new ArgumentException($"Missing feature at row {row}, column {column}.", parameter);
         }
 
         if (!T.IsFinite(value))

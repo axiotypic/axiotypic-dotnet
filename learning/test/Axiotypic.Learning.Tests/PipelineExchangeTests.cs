@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Learning;
 
@@ -25,7 +27,7 @@ public sealed class PipelineExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(10, Directory.GetFiles(folder).Length);
+        Assert.Equal(14, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -41,6 +43,8 @@ public sealed class PipelineExchangeTests
         Check<RidgeRegressionModel>("uneven");
         Check<OrdinaryLeastSquaresRegressionModel>("leastSquares");
         Check<MeanRegressionModel>("mean");
+        CheckSparse("sparse", SparsePipeline.Load<SparseRidgeRegressionModel>);
+        CheckSparse("smallSparse", SparseRidgeRegressionModel.Load);
 
         void Check<TModel>(string name) where TModel : IRegressionModel
         {
@@ -48,6 +52,14 @@ public sealed class PipelineExchangeTests
             var pipeline = Pipeline.Load<TModel>(file);
             Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), Bits(pipeline.Predict(NewRows())));
             Assert.Throws<ArgumentException>(() => pipeline.Predict(Matrix([1, 2, 3], 3)));
+        }
+
+        void CheckSparse(string name, Func<Stream, SavedFileLimits?, ISparseRegressionModel> load)
+        {
+            using var file = File.OpenRead(Path.Combine(folder, name + ".pipeline"));
+            var model = load(file, null);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), Bits(model.Predict(Sparse(NewRows()))));
+            Assert.Throws<ArgumentException>(() => model.Predict(Sparse(Matrix([1, 2, 3], 3))));
         }
     });
 
@@ -62,6 +74,14 @@ public sealed class PipelineExchangeTests
         SavePipeline("leastSquares", start.Then(Regressors.OrdinaryLeastSquares()).Fit(Matrix(s_uneven, 2), s_y));
         SavePipeline("mean", start.Then(Regressors.Mean()).Fit(Matrix(s_uneven, 2), s_y));
 
+        // The coefficients of the second one are too small for a double to hold all their digits.
+        var sparse = SparsePipeline.Start(Transforms.ScaleSparse()).Then(Regressors.SparseRidge(penalty: 0.3))
+            .Fit(Sparse(Matrix(s_uneven, 2)), s_y);
+        SaveSparse("sparse", sparse, sparse.Save);
+        double[] small = [.. s_y.Select(y => Math.ScaleB(y, -1060))];
+        var smallSparse = Regressors.SparseRidge(penalty: 0.3).Fit(Sparse(Matrix(s_uneven, 2)), small);
+        SaveSparse("smallSparse", smallSparse, smallSparse.Save);
+
         void SavePipeline<TModel>(string name, FittedPipeline<TModel> pipeline) where TModel : IRegressionModel
         {
             // Save first, because a prediction can change the state that the file holds.
@@ -71,6 +91,16 @@ public sealed class PipelineExchangeTests
             }
 
             File.WriteAllBytes(Path.Combine(folder, name + ".bits"), Bits(pipeline.Predict(NewRows())));
+        }
+
+        void SaveSparse(string name, ISparseRegressionModel model, Action<Stream, SavedFileLimits?> save)
+        {
+            using (var file = File.Create(Path.Combine(folder, name + ".pipeline")))
+            {
+                save(file, null);
+            }
+
+            File.WriteAllBytes(Path.Combine(folder, name + ".bits"), Bits(model.Predict(Sparse(NewRows()))));
         }
     }
 
@@ -82,6 +112,8 @@ public sealed class PipelineExchangeTests
 
     private static Tensor<double> Matrix(double[] values, int columns) =>
         Tensor.Create(values, [values.Length / columns, columns]);
+
+    private static SparseMatrix<double> Sparse(Tensor<double> values) => SparseMatrix.FromDense<double>(values);
 
     private static byte[] Bits(double[] values) => [.. values.SelectMany(BitConverter.GetBytes)];
 

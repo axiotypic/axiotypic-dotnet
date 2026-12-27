@@ -1,9 +1,9 @@
 <!-- Other pages include this file, so it starts with a note and not a heading. -->
 <!-- markdownlint-disable-file first-line-heading -->
 
-::: {.callout-warning}
+::: {.callout-note}
 
-## No package yet
+## Which versions have this library
 
-Axiotypic.Bayesian is in development and has no package. Its API can change.
+Version 0.22.0 and earlier do not include Axiotypic.Bayesian.
 :::

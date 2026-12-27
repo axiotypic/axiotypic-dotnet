@@ -264,8 +264,8 @@ let predictor = training.Snapshot()
 
 ## Persistence
 
-Pipelines use the format in [Rules for saved files](saved-files.md). It stores data only, and `Load` creates only the
-types that it knows. Training checkpoints and posterior archives are proposals.
+Dense and sparse pipelines each use a format in [Rules for saved files](saved-files.md). Both store data only, and `Load`
+creates only the types that it knows. Training checkpoints and posterior archives are proposals.
 
 Separate scoring snapshots, resumable training checkpoints and posterior archives. Checkpoints add
 optimizer moments, scheduler and step state, RNG state, data ordering and batch position. Score-only

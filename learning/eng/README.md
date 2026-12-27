@@ -14,7 +14,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
-| Pipelines.Tests | Train, save, load and predict with ridge, least squares and the mean in C# |
+| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares and the mean in C# |
 | Pipelines.FSharp.Tests | The same models and expected values in F# |
 | GaussianProcesses.Tests | Fit an exact Gaussian process, predict and read the variances in C# |
 | GaussianProcesses.FSharp.Tests | The same models and expected values in F# |

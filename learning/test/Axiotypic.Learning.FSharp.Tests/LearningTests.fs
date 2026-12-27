@@ -35,6 +35,17 @@ let ``cross validation accepts the plan and a seed`` () =
     Assert.Equal(3, report.Predictions.Count)
     Assert.True(Double.IsFinite(report.PooledScore))
 
+[<Fact>]
+let ``a fold keeps both the fitted standardizer and the ridge model`` () =
+    let x = column [| 0.; 2.; 1000. |]
+    let y = [| 0.; 2.; 50000. |]
+    let report = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3, shuffle = false))
+    let last = report.FoldModels[2]
+    // Only 0 and 2 contribute to the mean and slope. The standardized slope is 2 / (2 + 3).
+    Assert.Equal(1., last.Standardizer.Means[0])
+    Assert.Equal(0.4, last.Model.Slopes[0], 1e-12)
+    Assert.Equal(report.Predictions[2], last.Predict(column [| 1000. |])[0])
+
 // Nothing here says that the features are dense. The overloads for a sparse matrix must not make the calls ambiguous.
 let private validate plan features targets split = Validation.CrossValidate(plan, features, targets, split)
 

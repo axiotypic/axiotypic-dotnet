@@ -81,13 +81,14 @@ public static partial class Triangular
         => SubstituteByEquations(lower, x, Triangle.Lower, transpose: false, unitDiagonal: false,
             useDot: false, out underflowed);
 
-    // Both triangles of the Cholesky factor are stored for contiguous row access.
-    internal static int[]? SubstituteScaled(ReadOnlyTensorSpan<double> factor, Span<double> x)
+    // Cholesky stores both triangles of its factor. LU stores L with an implicit unit diagonal and U.
+    internal static int[]? SubstituteScaled(ReadOnlyTensorSpan<double> factor, Span<double> x,
+        bool unitLower = false, bool useDot = true)
     {
-        var exponents = SubstituteByEquations(factor, x, Triangle.Lower, transpose: false, unitDiagonal: false,
-            useDot: true, out _, preserveScale: true);
+        var exponents = SubstituteByEquations(factor, x, Triangle.Lower, transpose: false, unitDiagonal: unitLower,
+            useDot, out _, preserveScale: true);
         return SubstituteByEquations(factor, x, Triangle.Upper, transpose: false, unitDiagonal: false,
-            useDot: true, out _, preserveScale: true, exponents);
+            useDot, out _, preserveScale: true, exponents);
     }
 
     private static int[]? SubstituteByEquations<T>(in ReadOnlyTensorSpan<T> matrix, Span<double> x, Triangle triangle,

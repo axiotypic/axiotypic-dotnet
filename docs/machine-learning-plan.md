@@ -59,7 +59,7 @@ Check the modeling APIs again before adding project references.
 | In this tree | [L-BFGS, L-BFGS-B and Levenberg–Marquardt](../numerics/Optimization.md), [interpolation and smoothing](../numerics/Interpolation.md) and [resampling](../numerics/Statistical-resampling.md) | Use the optimizers for penalized logistic regression and GP parameters. Coordinate row selection with resampling. Use separate validation rules for splits and bootstrap replicates. |
 | Development assemblies in this tree | [Modeling](../numerics/src/Axiotypic.Modeling/README.md) builds immutable designs, training schemas, coding, offsets and contrasts. [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) owns schema-bound fits and term tests. [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) has a differentiable scalar log density, NUTS and named posterior draws. | Fit designs inside folds. Keep the Bayesian density API and compare derivatives before sharing internals. The first dense fit requires none of these assemblies. |
 | In this tree | [Matrix products, symmetric updates, batched solves and log determinants](../numerics/Linear-algebra.md#matrix-products) | Reuse the same Cholesky factor for log likelihood and batched GP predictions. |
-| In this tree | [Sparse matrices](../numerics/Sparse-matrices.md) with products, row selection and column scaling | [Sparse ridge](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero), scaling and cross-validation accept them. Next, accept them in saved files and a classifier. Do not center the columns. |
+| In this tree | [Sparse matrices](../numerics/Sparse-matrices.md) with products, row selection and column scaling | [Sparse ridge](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero), scaling, cross-validation and [saved files](saved-files.md#the-fields-of-a-sparse-pipeline) accept them. Next, accept them in a classifier. Do not center the columns. |
 | In this tree | [SGD and Adam](../numerics/Optimization.md#stochastic-gradient-updates) | Accumulate one gradient per parameter, then apply one update per mini-batch. |
 | In this tree | [Half-squared error and binary and multiclass cross-entropy](../numerics/Optimization.md#batch-losses) | Propagate the score gradients through the design or layer. Use the actual batch size for the mean. |
 | Development assembly | [Reverse-mode differentiation](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Compile fixed-shape matrix operations and feed the resulting parameter derivatives to SGD or Adam. |
@@ -179,7 +179,7 @@ All Learning projects, including adapters, take the [shared version](versioning.
 each package once its prerequisites have shipped and its acceptance checks pass. Each release republishes every package
 at the new version, so an adapter fix also advances core.
 
-A package can ship only when the Axiotypic packages it needs are packable too. The bridge therefore waits for Bayesian.
+A package can ship only when the Axiotypic packages it needs are packable too. The bridge needs Bayesian, which is.
 Include unfinished projects in build and test checks, but keep them out of the dependency graph of packable projects.
 Inspect the package IDs and versions and restore clean consumers before tagging.
 

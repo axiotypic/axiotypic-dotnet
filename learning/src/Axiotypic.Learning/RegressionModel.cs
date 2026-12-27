@@ -8,6 +8,9 @@ namespace Axiotypic.Learning;
 /// <summary>A fitted predictor for one real-valued response per row.</summary>
 public interface IRegressionModel
 {
+    /// <summary>Whether this model accepts NaN for a missing feature. The default is false. Infinities are invalid.</summary>
+    bool AcceptsMissingFeatures => false;
+
     /// <summary>Number of input features, excluding any intercept supplied by the model.</summary>
     int FeatureCount { get; }
 
@@ -18,7 +21,7 @@ public interface IRegressionModel
     void PredictInto(in ReadOnlyTensorSpan<double> features, Span<double> destination);
 }
 
-/// <summary>Base for fitted regression models that accept finite rank-two inputs.</summary>
+/// <summary>Base for fitted regression models that check the shape and values of a feature matrix.</summary>
 public abstract class RegressionModel : IRegressionModel
 {
     /// <summary>Records the positive width of the training inputs.</summary>
@@ -30,6 +33,9 @@ public abstract class RegressionModel : IRegressionModel
 
     /// <inheritdoc/>
     public int FeatureCount { get; }
+
+    /// <inheritdoc/>
+    public virtual bool AcceptsMissingFeatures => false;
 
     /// <inheritdoc/>
     public double[] Predict(Tensor<double> features)
@@ -49,15 +55,15 @@ public abstract class RegressionModel : IRegressionModel
             throw new ArgumentException("Supply one destination element per row.", nameof(destination));
         }
 
-        DenseData.CheckFeatures(features, destination);
+        DenseData.CheckFeatures(features, destination, AcceptsMissingFeatures);
         PredictChecked(features, destination);
     }
 
-    /// <summary>Checks the prediction shape and finite inputs and returns the observation count.</summary>
+    /// <summary>Checks the prediction shape and input values and returns the observation count.</summary>
     protected int ValidateFeatures(in ReadOnlyTensorSpan<double> features)
     {
         var rows = DenseData.CheckWidth(features, FeatureCount);
-        DenseData.CheckFeatures(features);
+        DenseData.CheckFeatures(features, acceptsMissingFeatures: AcceptsMissingFeatures);
         return rows;
     }
 

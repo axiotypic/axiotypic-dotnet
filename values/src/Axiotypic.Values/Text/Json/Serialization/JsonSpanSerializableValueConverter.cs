@@ -4,16 +4,13 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Axiotypic.Runtime.Helpers;
-using CommunityToolkit.HighPerformance.Buffers;
+using Axiotypic.Text.Json.Serialization;
 
 namespace Axiotypic.Values.Text.Json.Serialization;
 
 /// <summary>
-/// A <see cref="JsonConverter{T}"/> that reads and writes <typeparamref name="TValue"/> as a JSON string,
-/// using <see cref="ISpanParsable{TSelf}"/> and <see cref="ISpanFormattable"/> on the value to parse and
-/// format characters within stack- or pool-allocated buffers. The decoded value is limited by
-/// <see cref="ISpanSerializable{TSelf}.MaxSerializedCharLength"/>. Also supports use as a JSON property name.
+/// Reads and writes <typeparamref name="TValue"/> as a JSON string or property name using the invariant culture.
+/// Text must be well-formed UTF-16 and fit within <see cref="ISpanSerializable{TSelf}.MaxSerializedCharLength"/>.
 /// </summary>
 public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverter<TValue>
     where T : IEquatable<T>, ISpanParsable<T>, ISpanFormattable
@@ -24,84 +21,48 @@ public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverte
     /// </summary>
     public static readonly JsonSpanSerializableValueConverter<TValue, T> Default = new();
 
+    private static readonly ValueConverter s_converter = new();
+
     /// <inheritdoc/>
     public override TValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName))
-        {
-            throw new JsonException($"Could not convert {typeof(TValue).Name} value.");
-        }
-
-        var maxLength = TValue.MaxSerializedCharLength;
-
-        var length = JsonEscapedValue.GetBufferLength<TValue>(ref reader, maxLength, utf8: false);
-        var rented = SpanOwner<char>.Empty;
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(length)
-            ? stackalloc char[length]
-            : (rented = SpanOwner<char>.Allocate(length)).Span;
-
-        using (rented)
-        {
-            var chars = reader.CopyString(buffer);
-
-            if (chars > maxLength)
-            {
-                JsonEscapedValue.ThrowValueTooLong<TValue>();
-            }
-
-            return TValue.TryParse(buffer[..chars], CultureInfo.InvariantCulture, out var value)
-                ? value
-                : throw new JsonException($"Could not convert {typeof(TValue).Name} value.");
-        }
+        return s_converter.Read(ref reader, typeToConvert, options);
     }
 
     /// <inheritdoc/>
     public override TValue ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        return Read(ref reader, typeToConvert, options);
+        return s_converter.ReadAsPropertyName(ref reader, typeToConvert, options);
     }
 
     /// <inheritdoc/>
     public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
-        Write(writer, value, asPropertyName: false);
+        s_converter.Write(writer, value, options);
     }
 
     /// <inheritdoc/>
     public override void WriteAsPropertyName(Utf8JsonWriter writer, [DisallowNull] TValue value, JsonSerializerOptions options)
     {
-        Write(writer, value, asPropertyName: true);
+        s_converter.WriteAsPropertyName(writer, value, options);
     }
 
-    private static void Write(Utf8JsonWriter writer, TValue value, bool asPropertyName)
+    // Share the core converter's decoding, size checks and key handling without changing the public base class.
+    private sealed class ValueConverter : SpanParsableCharWritingJsonConverter<TValue>
     {
-        ArgumentNullException.ThrowIfNull(writer);
+        protected override int MaxCharCountToRead => TValue.MaxSerializedCharLength;
 
-        var rented = SpanOwner<char>.Empty;
-
-        var length = TValue.MaxSerializedCharLength;
-
-        Span<char> buffer = MemoryThresholds.CanStackalloc<char>(length)
-            ? stackalloc char[length]
-            : (rented = SpanOwner<char>.Allocate(length)).Span;
-
-        using (rented)
+        protected override int GetMaxCharCountToWrite(TValue value)
         {
-            if (value.TryFormat(buffer, out var charsWritten, default, CultureInfo.InvariantCulture))
-            {
-                if (asPropertyName)
-                {
-                    writer.WritePropertyName(buffer[..charsWritten]);
-                }
-                else
-                {
-                    writer.WriteStringValue(buffer[..charsWritten]);
-                }
-            }
-            else
+            var length = TValue.MaxSerializedCharLength;
+            // The base class writes an empty string without calling the formatter for a zero-sized buffer.
+            // A wrapper still needs to validate the value, for example if it rejects its default.
+            if (length < 0 || (length == 0 && !value.TryFormat([], out _, default, CultureInfo.InvariantCulture)))
             {
                 throw new FormatException($"Could not convert {typeof(TValue).Name} value.");
             }
+
+            return length;
         }
     }
 }

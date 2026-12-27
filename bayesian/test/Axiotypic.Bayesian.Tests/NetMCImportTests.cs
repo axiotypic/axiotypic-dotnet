@@ -139,8 +139,8 @@ public sealed class NetMCImportTests
         // A calculation from the draws has the same problem as the draws.
         var batch = few.BeginUpdate();
         batch.Deterministic("shifted", batch.Fitted("level") + 1);
-        Assert.True(batch.PredictExpected(few, Token)["shifted"].Summary().RHat > 1.1);
-        Assert.Equal(double.NaN, batch.PredictExpected(few, Token)["shifted"].Summary().EffectiveSampleSize);
+        Assert.True(batch.PredictExpectedResponse(few, Token)["shifted"].Summary().RHat > 1.1);
+        Assert.Equal(double.NaN, batch.PredictExpectedResponse(few, Token)["shifted"].Summary().EffectiveSampleSize);
     }
 
     [Fact]
@@ -425,13 +425,13 @@ public sealed class NetMCImportTests
         var p = model.Parameter("p", new Beta(2, 2));
         model.Deterministic("twice", 2 * p);
         var draws = Import("original");
-        var error = Assert.Throws<ArgumentException>(() => model.PredictExpected(draws, Token));
+        var error = Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(draws, Token));
         Assert.Contains("BeginUpdate", error.Message, StringComparison.Ordinal);
-        Assert.Throws<ArgumentException>(() => model.PredictExpected(Reload(draws), Token));
+        Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(Reload(draws), Token));
 
         var batch = draws.BeginUpdate();
         batch.Deterministic("again", 2 * batch.Fitted("p"));
-        Assert.Equal(draws["twice"].Draws(), batch.PredictExpected(draws, Token)["again"].Draws());
+        Assert.Equal(draws["twice"].Draws(), batch.PredictExpectedResponse(draws, Token)["again"].Draws());
     }
 
     [Fact]

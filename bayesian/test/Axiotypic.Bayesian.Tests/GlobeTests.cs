@@ -21,7 +21,7 @@ public sealed class GlobeTests
         var options = new NutsOptions(3) { Chains = 4, Draws = 2000, TargetAcceptance = 0.9 };
         var fit = model.Sample(options, cancellationToken: token);
         var summary = fit["p"].Summary();
-        var expected = model.PredictExpected(fit, token)["water"].Draws();
+        var expected = model.PredictExpectedResponse(fit, token)["water"].Draws();
         var after = model.Simulate(fit, 4, token)["water"].Draws();
 
         // Beta(1, 1) and nine trials give equal probability to the ten possible counts.

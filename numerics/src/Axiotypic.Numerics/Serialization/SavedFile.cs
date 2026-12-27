@@ -53,7 +53,8 @@ internal sealed class SavedFile
         try
         {
             // Read both parts back with the reader's own checks, so that a file that saves also loads.
-            var parsed = SavedFileHeader.Parse(header.Span, format, limits);
+            var parsed = SavedFileHeader.Parse(header.Span, limits);
+            parsed.CheckTypes(format);
             Limit(SavedFileHeader.Alignment + (long)header.Length + parsed.DataLength <= limits.MaxFileBytes,
                 "The file is too long.");
             _ = SavedManifest.Parse(manifest.Span, format, ordered.Select(array => array.Name), limits);
@@ -95,7 +96,7 @@ internal sealed class SavedFile
 
         // 1. The header, and the version of the layout before anything else in it.
         var headerLength = ReadHeaderLength(input, limits);
-        var header = SavedFileHeader.Parse(input.ReadValues<byte>(headerLength, "header"), format, limits);
+        var header = SavedFileHeader.Parse(input.ReadValues<byte>(headerLength, "header"), limits);
 
         // 2 and 3. Parse has checked every array. Compare the exact length with the limit and the stream.
         var length = SavedFileHeader.Alignment + headerLength + header.DataLength;
@@ -106,9 +107,11 @@ internal sealed class SavedFile
 
         input.CheckLength(length, complete: true);
 
-        // 4. The manifest, including every reference to an array.
+        // 4. The manifest, including the format, its version and every reference to an array. Then the types of the
+        //    arrays, because another format or version can use other types.
         var manifest = SavedManifest.Parse(input.ReadValues<byte>(header.ManifestLength, SavedFileHeader.ManifestName),
             format, header.Arrays.Select(array => array.Name), limits);
+        header.CheckTypes(format);
 
         // 5. The arrays.
         var arrays = new Dictionary<string, SavedArray>(StringComparer.Ordinal);

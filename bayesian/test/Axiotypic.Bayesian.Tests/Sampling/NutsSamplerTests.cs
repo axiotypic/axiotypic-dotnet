@@ -121,6 +121,31 @@ public sealed class NutsSamplerTests
     }
 
     [Fact]
+    public void ReplicationStartsMatchTheRecordedFirstBlockOrTheSuppliedCoordinates()
+    {
+        var options = new NutsOptions(4101) { Chains = 4, Warmup = 10, Draws = 5 };
+        double[][] expected =
+        [
+            [1.6645052118298063, 1.0040281608910138, -0.7188766915034144, -1.3557803643852226],
+            [0.21614384780063034, 1.8680845647727673, 0.06941054457314433, 0.286290684665675],
+            [0.005761832506982145, 1.2289767845897783, 0.14395321793124927, 1.5385712887413265],
+            [0.9067558238747422, 1.0948263049877203, 1.8075986003023963, -1.0292642614751526],
+        ];
+        var model = new Model();
+        _ = model.Parameter("coordinates", new Normal(0, 1), new Dimension("axis", 4));
+        var target = model.Compile();
+        var token = TestContext.Current.CancellationToken;
+        var random = new RecordingTarget(target, options.Chains);
+        _ = NutsSampler.Sample(random, options, cancellationToken: token);
+        Assert.Equal(expected, random.Positions);
+
+        var supplied = new RecordingTarget(target, options.Chains);
+        var starts = expected.Reverse().ToArray();
+        _ = NutsSampler.Sample(supplied, options, starts, token);
+        Assert.Equal(starts, supplied.Positions);
+    }
+
+    [Fact]
     public void GivenStartsAreUsedExactlyAndLeaveTheStreamUntouched()
     {
         var token = TestContext.Current.CancellationToken;

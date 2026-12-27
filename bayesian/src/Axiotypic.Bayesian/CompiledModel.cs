@@ -18,7 +18,7 @@ namespace Axiotypic.Bayesian;
 public sealed partial class CompiledModel : IDiagnosedLogDensity
 {
     private readonly Step[] _steps;
-    private readonly List<ParameterBlock>? _freeVectors;
+    private readonly List<ModelParameter>? _freeVectors;
     private readonly int _firstLate;
     private readonly int _size;
 
@@ -32,9 +32,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             plan.Outcomes, [], plan.DensityId)
     { }
 
-    internal CompiledModel(Expr root, int coordinateCount, ParameterBlock[] parameters, NamedOutput[] outputs,
+    internal CompiledModel(Expr root, int coordinateCount, ModelParameter[] parameters, NamedOutput[] outputs,
         ParameterPrior[]? priors, OutcomeSpec[] outcomes, ObservedFactor[] observations, object densityId,
-        List<ParameterBlock>? freeVectors = null)
+        List<ModelParameter>? freeVectors = null)
     {
         _freeVectors = freeVectors;
         _observations = observations;
@@ -108,28 +108,42 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             return;
         }
 
-        var used = _freeVectors.ToDictionary(block => block.Offset, block => new bool[block.Length]);
-        foreach (var node in Order([_steps[^1].Node]))
+        // Any other use might read the whole vector. Exclude those vectors before allocating per-element flags,
+        // even when a gather comes first in the density.
+        var order = Order([_steps[^1].Node]);
+        var used = _freeVectors.ToDictionary(block => block.Offset, _ => Array.Empty<bool>());
+        foreach (var node in order)
         {
-            if (node.Left is { Operation: Operation.Parameter } left && used.TryGetValue(left.Offset, out var seen))
+            if (node.Operation != Operation.Gather && node.Left is { Operation: Operation.Parameter } left)
             {
-                if (node.Operation == Operation.Gather)
-                {
-                    foreach (var index in node.Indices!)
-                    {
-                        seen[index] = true;
-                    }
-                }
-                else
-                {
-                    // Any other use might read the whole vector.
-                    used.Remove(left.Offset);
-                }
+                used.Remove(left.Offset);
             }
 
             if (node.Right is { Operation: Operation.Parameter } right)
             {
                 used.Remove(right.Offset);
+            }
+
+            if (used.Count == 0)
+            {
+                return;
+            }
+        }
+
+        foreach (var node in order)
+        {
+            if (node is { Operation: Operation.Gather, Left: { Operation: Operation.Parameter } source }
+                && used.TryGetValue(source.Offset, out var seen))
+            {
+                if (seen.Length == 0)
+                {
+                    used[source.Offset] = seen = new bool[source.Length];
+                }
+
+                foreach (var index in node.Indices!)
+                {
+                    seen[index] = true;
+                }
             }
         }
 
@@ -290,8 +304,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     /// <inheritdoc/>
     public int CoordinateCount { get; }
 
-    /// <summary>Gets the blocks in unconstrained position order.</summary>
-    public IReadOnlyList<ParameterBlock> Parameters { get; }
+    /// <summary>Gets the parameters in the order of their coordinates in an unconstrained position.</summary>
+    public IReadOnlyList<ModelParameter> Parameters { get; }
 
     /// <summary>Gets the number of doubles needed for the values and their derivatives.</summary>
     public int WorkspaceLength { get; }

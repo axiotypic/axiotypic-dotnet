@@ -509,7 +509,7 @@ internal static partial class PosteriorFormat
                 : throw list.Invalid("a different name for each element");
         }
 
-        private ParameterBlock[] ReadParameters(ModelSchema[] schemas, Dimension[] dimensions)
+        private ModelParameter[] ReadParameters(ModelSchema[] schemas, Dimension[] dimensions)
         {
             var offset = 0L;
             var field = _content.Required("parameters");
@@ -541,13 +541,13 @@ internal static partial class PosteriorFormat
             return blocks.Length != 0 ? blocks : throw field.Invalid("at least one parameter");
         }
 
-        private VariableDraws[] ReadVariables(ParameterBlock[] parameters, ModelSchema[] schemas, Dimension[] dimensions)
+        private VariableDraws[] ReadVariables(ModelParameter[] parameters, ModelSchema[] schemas, Dimension[] dimensions)
         {
             var field = _content.Required("variables");
             var others = 0;
             var variables = ReadItems(field, item =>
             {
-                ParameterBlock block;
+                ModelParameter block;
                 DesignColumn? column = null;
                 HilbertSpaceBasis? basis = null;
                 var mark = item.Optional("imported");
@@ -653,7 +653,7 @@ internal static partial class PosteriorFormat
         }
 
         // A group effect names the column of its varying block that it multiplies.
-        private DesignColumn? ReadEffectColumn(SavedField field, ParameterBlock block, ModelSchema[] schemas)
+        private DesignColumn? ReadEffectColumn(SavedField field, ModelParameter block, ModelSchema[] schemas)
         {
             if (field.Optional("schema") is not { } reference)
             {
@@ -707,7 +707,7 @@ internal static partial class PosteriorFormat
             return (int)Whole(field, known, update?.Update > (import?.UpdateCount ?? 0) + 1 ? int.MaxValue : known);
         }
 
-        private MoveDiagnostics ReadMoves(SavedField field, ParameterBlock[] parameters)
+        private MoveDiagnostics ReadMoves(SavedField field, ModelParameter[] parameters)
         {
             field.CheckObject("movesPerParticle", "stepSize", "maxDepth", "transitions", "divergences", "maximumDepthHits",
                 "meanAcceptance", "parentAcceptanceRate", "distinctParents", "rejectedStarts", "rejectedMass", "tuning");
@@ -730,7 +730,7 @@ internal static partial class PosteriorFormat
             };
         }
 
-        private MoveTuning ReadTuning(SavedField field, ParameterBlock[] parameters)
+        private MoveTuning ReadTuning(SavedField field, ModelParameter[] parameters)
         {
             field.CheckObject("succeeded", "transitions", "divergences", "meanAcceptance", "distinctStarts", "newParameters",
                 "scales");
@@ -871,13 +871,13 @@ internal static partial class PosteriorFormat
             return new ResampledPosterior(saved, update, resampling, moves, ancestors);
         }
 
-        private ParameterBlock ReadShape(SavedField field, Dimension[] dimensions, ParameterTransform transform)
+        private ModelParameter ReadShape(SavedField field, Dimension[] dimensions, ParameterTransform transform)
         {
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
             var dimension = field.Optional("dimension") is { } reference ? Position(reference, dimensions) : null;
             return dimension is null || dimension.Length == length
-                ? new ParameterBlock(name, 0, length, dimension, transform, null)
+                ? new ModelParameter(name, 0, length, dimension, transform, null)
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The dimension does not match the length at {field.Path}.");
         }
 

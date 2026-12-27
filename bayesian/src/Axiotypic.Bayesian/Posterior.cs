@@ -10,7 +10,7 @@ namespace Axiotypic.Bayesian;
 /// <summary>Joint NUTS draws on the declared scales, including named deterministic outputs.</summary>
 public sealed partial class Posterior : ParameterDraws
 {
-    private Posterior(SamplerDiagnostics sampler, VariableDraws[] variables, IReadOnlyList<ParameterBlock> parameters,
+    private Posterior(SamplerDiagnostics sampler, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
         object? densityId) : base(sampler.Options.Seed, variables, parameters)
     {
         DensityId = densityId;

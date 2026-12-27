@@ -286,8 +286,8 @@ Plot has no version or tag of its own.
   all packable. Make them packable in that order, which follows the dependencies, or together.
 * **Public API.** Add the two [API baseline files](../CONTRIBUTING.md#public-api-baselines) to each C# library
   before it ships, and record its API. An F# library declares its API in signature files.
-* **Dependencies without a package.** Modeling and Regression are packages. Bayesian is not published yet, and
-  a Plot package cannot depend on it until it is.
+* **Dependencies without a package.** A Plot package can depend only on projects that are packable too. Modeling,
+  Regression and Bayesian are.
 
 The [publish workflow](../.github/workflows/publish.yml) packs every packable project in the solution.
 Keep the WinUI demonstration in a Windows application outside the published projects

@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Numerics.Tensors;
 using Axiotypic.Learning;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
 // Trains each model, saves it, loads it and predicts. The package checks also publish this program trimmed, with Native
@@ -50,6 +51,14 @@ for (var row = 0; row < Rows; row++)
 Check("nine features", start.Then(Regressors.OrdinaryLeastSquares()).Fit(Matrix(wide, Width), sums),
     Matrix([.. Enumerable.Repeat(1d, Width)], Width), 46, SavedTrainingData.None);
 
+// The first example again, from a sparse matrix, then without scaling. There the slope is 3 / (2 + 1).
+var sparse = SparseMatrix.FromDense<double>(x);
+var sparseQuery = SparseMatrix.FromDense<double>(query);
+var scaled = SparsePipeline.Start(Transforms.ScaleSparse()).Then(Regressors.SparseRidge(penalty: 3)).Fit(sparse, y);
+CheckSparse("sparse ridge with scaling", scaled, scaled.Save, SparsePipeline.Load<ISparseRegressionModel>, 4.5);
+var unscaled = Regressors.SparseRidge(penalty: 1).Fit(sparse, y);
+CheckSparse("sparse ridge", unscaled, unscaled.Save, SparseRidgeRegressionModel.Load, 5);
+
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);
@@ -80,6 +89,20 @@ using (var damaged = new MemoryStream())
     }
 
     throw new InvalidOperationException("damaged file: loaded.");
+}
+
+void CheckSparse(string label, ISparseRegressionModel model, Action<Stream, SavedFileLimits?> save,
+    Func<Stream, SavedFileLimits?, ISparseRegressionModel> load, double expected)
+{
+    using var file = new MemoryStream();
+    save(file, null);
+    var prediction = model.Predict(sparseQuery)[0];
+    Near(label, expected, prediction);
+    file.Position = 0;
+    if (BitConverter.DoubleToInt64Bits(load(file, null).Predict(sparseQuery)[0]) != BitConverter.DoubleToInt64Bits(prediction))
+    {
+        throw new InvalidOperationException($"{label}: the loaded model differs from the saved one.");
+    }
 }
 
 static void Check<TModel>(string label, FittedPipeline<TModel> model, Tensor<double> rows, double expected,

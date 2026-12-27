@@ -30,7 +30,7 @@ public sealed partial class CompiledModel
     // would make the covariance so close to singular that any density passes.
     private const double MostDensityRounding = 0.02;
 
-    private static void CheckSavedBlock(ParameterBlock block, ParameterBlock? saved)
+    private static void CheckSavedBlock(ModelParameter block, ModelParameter? saved)
     {
         if (saved is null)
         {

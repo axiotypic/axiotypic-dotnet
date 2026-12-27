@@ -203,18 +203,15 @@ public sealed partial class KenwardRogerInference
             return null;
         }
 
-        var factor = CholeskyFactorization.Create(matrix);
-        var inverse = new double[information.Length];
+        var inverse = CholeskyFactorization.Create(matrix).CopyInverse();
         for (var i = 0; i < n; i++)
         {
-            var row = inverse.AsSpan(i * n, n);
-            row[i] = 1;
-            factor.Solve(row, row);
-            TensorPrimitives.Divide<double>(row, scales[i], row);
-            TensorPrimitives.Divide<double>(row, scales, row);
+            for (var j = 0; j <= i; j++)
+            {
+                inverse[i * n + j] = inverse[j * n + i] = inverse[i * n + j] / scales[i] / scales[j];
+            }
         }
 
-        Symmetrize(inverse, n);
         return inverse;
     }
 }

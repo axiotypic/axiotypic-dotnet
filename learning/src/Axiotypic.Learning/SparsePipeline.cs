@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Learning;
 
@@ -27,6 +28,20 @@ public sealed class SparsePipeline
         ArgumentNullException.ThrowIfNull(regressor);
         return new SparseRegressionPipeline<TModel>(_scaler, regressor);
     }
+
+    /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>The new pipeline gives exactly the predictions of the original. It cannot continue training. Use
+    /// <see cref="SparseRidgeRegressionModel.Load"/> for a model that was saved without column scales, and
+    /// <see cref="Pipeline.Load{TModel}"/> for a dense pipeline.</remarks>
+    /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseRegressionModel"/> to accept any of
+    /// them.</typeparam>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, holds a
+    /// model of another type, or holds a model without column scales.</exception>
+    public static FittedSparsePipeline<TModel> Load<TModel>(Stream source, SavedFileLimits? limits = null)
+        where TModel : ISparseRegressionModel =>
+        SparsePipelineFormat.LoadPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
 }
 
 /// <summary>Fits column scales and a regressor together on the same sparse training rows.</summary>
@@ -78,6 +93,20 @@ public sealed class FittedSparsePipeline<TModel> : ISparseRegressionModel where 
 
     /// <inheritdoc/>
     public int FeatureCount => Scaler.FeatureCount;
+
+    /// <summary>Gets what a saved file of this pipeline keeps from the training rows.</summary>
+    /// <remarks>It is <see cref="SavedTrainingData.None"/> for every model that can be saved. That does not make a file
+    /// anonymous, because the scales and coefficients come from the rows.</remarks>
+    /// <exception cref="NotSupportedException">The final model has no saved form.</exception>
+    public SavedTrainingData TrainingData => SparsePipelineFormat.TrainingDataOf(Model);
+
+    /// <summary>Writes this pipeline to a stream as one complete file for prediction, and leaves the stream open.</summary>
+    /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the
+    /// steps have different numbers of features, or the file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        SparsePipelineFormat.Save(destination, Scaler, Model, limits ?? SavedFileLimits.Default);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a

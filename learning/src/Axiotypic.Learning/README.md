@@ -1,8 +1,8 @@
 # Axiotypic.Learning
 
 Fit and score regression models on the CPU with .NET 11. The package uses `System.Numerics.Tensors` and Axiotypic
-Numerics. Each feature matrix has shape `[observations, features]` and each observation has one target. Pass finite
-values and leave the intercept to the regressor. Most models take dense tensors.
+Numerics. Each feature matrix has shape `[observations, features]` and each observation has one target. The built-in
+regressors require finite values. Leave the intercept to the regressor. Most models take dense tensors.
 [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
 
 It works in trimmed programs and with Native AOT.
@@ -135,10 +135,11 @@ predictions are. With a tiny penalty, very different slopes can give almost the 
 or columns on very different scales, can need many more iterations. Rounding can also keep the bound above the
 tolerance. The fit then uses every iteration before it fails, so try a larger tolerance or penalty.
 
-**Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept, and it cannot be
-saved yet. It works with `SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its
-spread, rounding costs the intercept some digits. Use `Ridge` for such data. To choose the penalty,
-[compare several](#validate-a-plan-on-sparse-features) on rows that the fit did not see.
+**Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept. It works with
+`SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its spread, rounding costs the
+intercept some digits. Use `Ridge` for such data. To choose the penalty,
+[compare several](#validate-a-plan-on-sparse-features) on rows that the fit did not see. To use the model in another
+program, [save it](#save-a-sparse-model).
 
 ### Scale sparse columns
 
@@ -210,9 +211,9 @@ let score = fitted.Predict(matrix [| 2.f |])[0] // 4.5
 
 `FitNumeric` always copies its features and targets into new arrays of doubles, so use `Fit` if they are doubles
 already. Predictions copy only features of another type. Each value is converted once. The conversion can round, for
-example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, a value that is missing, not finite or out
-of range for a `double` raises `ArgumentException` for `features`. A destination that overlaps the features raises it
-for `destination`. `PredictInto` then leaves the destination unchanged.
+example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, an infinity, a value outside the range of a
+`double` or a missing value that the model cannot handle raises `ArgumentException` for `features`. A destination that
+overlaps the features raises it for `destination`. `PredictInto` then leaves the destination unchanged.
 
 These predictions are extension methods of `IRegressionModel`, so they also work with a model of your own.
 
@@ -245,6 +246,38 @@ signs produce `NaN`. `PooledScore` scores all held-out predictions together. A f
 exception, or that of the first such fold if several fail. A failure takes precedence over a cancellation: if the run
 is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped. Other
 metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
+
+### Keep each fold's model
+
+Use `CrossValidateWithModels` with the same arguments to keep the models that made the predictions. For example, find
+the model that predicted the last row and read its ridge slope. The other two rows have standardized features −1 and 1
+and targets 1 and 4. With a penalty of 3, the slope is (4 − 1) / (2 + 3) = 0.6.
+
+```csharp
+var kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options);
+var foldModel = kept.FoldModels[kept.FoldAssignments[2]];
+double slope = foldModel.Model.Slopes[0]; // 0.6
+```
+
+```fsharp
+let kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options)
+let foldModel = kept.FoldModels[kept.FoldAssignments[2]]
+let slope = foldModel.Model.Slopes[0] // 0.6
+```
+
+`FoldModels` follows the order of `FoldScores`. Each entry holds the whole fitted plan, including any transforms. A
+holdout has one model. Check for an assignment of -1 before indexing the list if a split can leave rows for training
+only. Keeping many large models can use a lot of memory. The usual `CrossValidate` result keeps none of them.
+
+### Accept missing features in your own regressor
+
+If your regressor handles missing features, override `AcceptsMissingFeatures` to return `true` on both
+`Regressor<TModel>` and `RegressionModel`. If you implement the interfaces directly, provide the same property.
+Validation then passes NaN through to fitting and prediction. A sparse regressor can also accept stored NaN values.
+An unstored entry still means zero.
+
+Every step in a pipeline must accept missing features. Both `Standardize` and `ScaleSparse` require finite values.
+Validation always rejects infinite features and requires a finite target for every row.
 
 ### Choose the rows to hold out
 
@@ -399,6 +432,46 @@ and time than the size of the file suggests. The checksum finds accidental damag
 
 [Rules for saved files][saved-files] describes the layout. The [saved pipeline tests][saved-tests] show the exact text of
 version 1.
+
+### Save a sparse model
+
+A fitted sparse pipeline has the same `Save` method, and `SparsePipeline.Load` reads the file. This continues the
+[scaling example](#scale-sparse-columns).
+
+```csharp
+using (var file = File.Create("words.pipeline"))
+{
+    scaledModel.Save(file);
+}
+
+using var savedWords = File.OpenRead("words.pipeline");
+var loadedWords = SparsePipeline.Load<SparseRidgeRegressionModel>(savedWords);
+double[] laterScores = loadedWords.Predict(counts); // The same bits as scaledModel.Predict(counts)
+```
+
+```fsharp
+let saveWords (model: FittedSparsePipeline<SparseRidgeRegressionModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadWords path =
+    use file = File.OpenRead path
+    SparsePipeline.Load<SparseRidgeRegressionModel> file
+```
+
+**Without scaling.** You can also save a model that you fitted without a pipeline, such as `sparse` in the
+[first example](#fit-features-that-are-mostly-zero). Call `sparse.Save(file)`, then
+`SparseRidgeRegressionModel.Load(file)`. Each `Load` refuses the other kind of file, and its message names the method to
+use. A file from a sparse pipeline has its own format, so `Pipeline.Load` cannot read it.
+
+**Save the words too.** The file keeps columns by position. A new document must put each word in the same column as the
+training rows did, so save your list of words in that order.
+
+**Privacy.** `TrainingData` is `None`, because the file holds only the scales, the coefficients, the penalty, the number
+of iterations and the error bound. That does not make it anonymous. If only one training row has a value in a column, the
+slope and the scale of that column describe that row.
+
+The rest is the same as for a dense pipeline. The errors, limits and advice on files from other people apply here too.
 
 [sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md

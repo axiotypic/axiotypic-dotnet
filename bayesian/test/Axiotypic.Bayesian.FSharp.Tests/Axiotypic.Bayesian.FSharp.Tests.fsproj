@@ -9,11 +9,15 @@
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="CurveTests.fs" />
     <Compile Include="GlobeTests.fs" />
+    <Compile Include="ReplicationTests.fs" />
+    <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/replication.csv"
+             Link="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="PosteriorExchangeTests.fs" />
     <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/netmc/weighted.json" Link="ReferenceValues/netmc/weighted.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
     <!-- A test here starts the C# tests in another process, so build them but do not reference them. -->
     <ProjectReference Include="../Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj" ReferenceOutputAssembly="false" />

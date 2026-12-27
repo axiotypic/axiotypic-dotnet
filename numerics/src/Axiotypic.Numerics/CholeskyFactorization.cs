@@ -106,7 +106,7 @@ public sealed partial class CholeskyFactorization
 
     /// <summary>
     /// Factors a nonempty square matrix in double precision. Both triangles are read and must agree
-    /// exactly after conversion. All entries must be finite and the matrix must be positive definite.
+    /// exactly after conversion. All entries must be real and finite, and the matrix must be positive definite.
     /// </summary>
     /// <remarks>
     /// If rounding can make the triangles differ, choose one with
@@ -131,8 +131,8 @@ public sealed partial class CholeskyFactorization
     /// <param name="matrix">The matrix that holds the triangle.</param>
     /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
     /// <exception cref="NumericsArgumentException">
-    /// The matrix is empty or not square, an entry of the triangle is not finite, or the symmetric matrix is not positive
-    /// definite.
+    /// The matrix is empty or not square, an entry of the triangle is not real and finite, or the symmetric matrix is
+    /// not positive definite.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
     public static CholeskyFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix, Triangle triangle)
@@ -156,7 +156,7 @@ public sealed partial class CholeskyFactorization
     /// <param name="factorization">The factorization, or null if the matrix is not positive definite.</param>
     /// <returns>Whether the matrix is positive definite. Rounding can decide this for a nearly singular matrix.</returns>
     /// <exception cref="NumericsArgumentException">
-    /// The matrix is empty, not square or not symmetric, or has an entry that is not finite.
+    /// The matrix is empty, not square or not symmetric, or has an entry that is not real and finite.
     /// </exception>
     public static bool TryCreate<T>(in ReadOnlyTensorSpan<T> matrix,
         [NotNullWhen(true)] out CholeskyFactorization? factorization) where T : struct, INumberBase<T>
@@ -180,7 +180,7 @@ public sealed partial class CholeskyFactorization
     /// Whether the symmetric matrix is positive definite. Rounding can decide this for a nearly singular matrix.
     /// </returns>
     /// <exception cref="NumericsArgumentException">
-    /// The matrix is empty or not square, or an entry of the triangle is not finite.
+    /// The matrix is empty or not square, or an entry of the triangle is not real and finite.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
     public static bool TryCreate<T>(in ReadOnlyTensorSpan<T> matrix, Triangle triangle,
@@ -251,7 +251,9 @@ public sealed partial class CholeskyFactorization
     /// p is the returned zero-based permutation. All solves take and return vectors in this order.
     /// The caller owns the permutation. Changing it does not change the factor.
     /// </remarks>
-    /// <param name="matrix">A nonempty finite square matrix whose triangles agree exactly after conversion.</param>
+    /// <param name="matrix">
+    /// A nonempty, real, finite square matrix whose triangles agree exactly after conversion.
+    /// </param>
     /// <param name="relativeTolerance">A finite threshold in [0, 1). Each selected ratio must exceed it.</param>
     /// <exception cref="NumericsArgumentException">The matrix is invalid or fails the pivot test.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is not in [0, 1).</exception>

@@ -16,6 +16,9 @@ public sealed class IntegrationReferenceTests
     public static TheoryData<string> BreakpointIntegrals =>
         ReferenceFile.Names(s_data.GetProperty("breakpointIntegrals"));
 
+    public static TheoryData<string> SingularIntegrals =>
+        ReferenceFile.Names(s_data.GetProperty("singularIntegrals"));
+
     public static TheoryData<int> Orders =>
         [.. s_data.GetProperty("legendre").EnumerateArray().Select(e => e.GetProperty("order").GetInt32())];
 
@@ -144,6 +147,27 @@ public sealed class IntegrationReferenceTests
         Assert.Equal(15 * (2 * fit.Subintervals - (points.Length + 1)), fit.Evaluations);
     }
 
+    [Theory]
+    [MemberData(nameof(SingularIntegrals))]
+    public void SingularIntegralMatchesAnalyticalSolutionAndSciPyInBothDirections(string name)
+    {
+        var row = ReferenceFile.Find(s_data.GetProperty("singularIntegrals"), name);
+        var a = row.GetProperty("lower").GetDouble();
+        var upper = row.GetProperty("upper");
+        var b = upper.ValueKind == JsonValueKind.Null ? double.PositiveInfinity : upper.GetDouble();
+        var expected = row.GetProperty("expected").GetDouble();
+        var function = Integrand(name);
+        var fit = Integrate.GaussKronrod(function, a, b);
+
+        Assert.True(fit.Converged, fit.ToString());
+        Assert.Equal(fit with { Value = -fit.Value }, Integrate.GaussKronrod(function, b, a));
+        var tolerance = 1e-10 * Math.Max(1, expected);
+        Assert.InRange(fit.EstimatedAbsoluteError, 0, tolerance);
+        Assert.Equal(expected, fit.Value, tolerance);
+        Assert.Equal(row.GetProperty("scipy").GetDouble(), fit.Value,
+            tolerance + row.GetProperty("scipyError").GetDouble());
+    }
+
     private static Func<double, double> Integrand(string name) => name switch
     {
         "exponential" or "negative" => Math.Exp,
@@ -170,6 +194,11 @@ public sealed class IntegrationReferenceTests
         "interior-root" => x => 1 / Math.Sqrt(Math.Abs(x)),
         "far-peak" => x => Math.Exp(-(x - 1000) * (x - 1000)),
         "two-peaks" => x => Math.Exp(-(x - 1000) * (x - 1000)) + Math.Exp(-(x - 2200) * (x - 2200)),
+        "shifted-root" => x => 1 / Math.Sqrt(x - 1),
+        "arcsine" => x => 1 / Math.Sqrt(x * (1 - x)),
+        "shifted-beta" => x => Math.Pow(x - 5, -0.4) * Math.Pow(6 - x, -0.6),
+        "shifted-gamma" => x => Math.Exp(2 - x) * Math.Pow(x - 2, -0.4),
+        "shifted-tail" => x => 1 / (Math.Pow(x - 2, 0.6) * (x - 1)),
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 }

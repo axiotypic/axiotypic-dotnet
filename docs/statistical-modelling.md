@@ -1,7 +1,7 @@
 # A common API for statistical models
 
-**Implementation status.** Four projects are available from source. Modeling and
-Regression are packages. Bayesian and its F# companion have no package yet.
+**Implementation status.** Four projects are packages. Version 0.22.0 and earlier do not include Bayesian or its F#
+companion.
 
 - [Modeling](../numerics/src/Axiotypic.Modeling/README.md) provides the design builder, formulas over series
   and frames, Gaussian, binomial and Poisson responses, offsets and contrasts.
@@ -362,8 +362,8 @@ All of these projects are available from source.
 | `bayesian/src/Axiotypic.Bayesian.FSharp` | Bayesian, Modeling | F# computation expression and functions |
 
 Keep Regression and Bayesian independent. The common project has no reference to a fitted result, an expression
-graph or a sampler. The Bayesian project supplies the expression overloads of `Evaluate` and `PredictMean` as
-extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
+graph or a sampler. Bayesian supplies expression overloads of `Evaluate`, `LinearPredictor`, `InverseLink` and
+`PredictMean` as extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
 [least-squares and multiple regression APIs](../numerics/Least-squares.md). Regression uses those
 results for Gaussian models and adds term metadata, contrast tests and schema-based predictions.
 
@@ -690,10 +690,10 @@ var counts = new RegressionSpec(design, Response.Poisson(events), Link.Log,
 ```
 
 A schema binds a finite `ReadOnlySpan<double>` of exactly `ColumnCount` values to an owned `CoefficientVector`.
-For numeric coefficients, `contrast.Evaluate(beta)` returns one `double` per contrast row and
-`spec.PredictMean(rows, beta, offset)` returns one per prediction row. Both return arrays even for a single
-row. Validate the schema before multiplying. A fit delegates prediction to the same operation with its
-estimated vector. The Bayesian extension builds the corresponding expressions for a symbolic vector.
+`contrast.Evaluate(beta)` returns one `double` per contrast row. For predictions, `spec.LinearPredictor(rows, beta, offset)`
+returns one η per row and `spec.PredictMean(rows, beta, offset)` applies the inverse link. Both return arrays even
+for a single row. To transform one value, call `spec.InverseLink(eta[i])`. The Bayesian extensions build the
+corresponding expressions for symbolic coefficients.
 
 For prediction, supply new offsets or exposures exactly when the original specification used them. Never recycle training
 offsets by position. For grouped binomial data, multiply the predicted probability by the new trial count for
@@ -774,35 +774,37 @@ public Bayesian graph owns the group dimension, gather and observation operation
 can construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable
 components a name prefix within that graph. The C# example compares direct methods, delegates and query syntax.
 
-Use
-[SamplePrior, PredictExpected and Simulate](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
-on the model or compiled graph. `PredictExpected` returns conditional means of outcomes and named calculations.
-`Simulate` generates replicated outcomes at the same chain and draw indices. Declare `Outcome`
-for new rows without adding evidence. This makes the distinction between
+Use the [prediction methods](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
+on the model or compiled graph. `PredictExpectedResponse` returns conditional means of outcomes and named calculations.
+`Simulate` generates replicated outcomes at the same chain and draw indices. Declare `Outcome` for new rows without
+adding evidence. This makes the distinction between
 [predicting and simulating](https://mc-stan.org/docs/stan-users-guide/posterior-prediction.html)
-visible. `PredictMean` applies the inverse link. For grouped binomial data `PredictExpected` multiplies that
-probability by trials. An update conditions on new evidence. To use saved draws with new predictor data, restore
-the schema and check its compatibility first.
-Keep raw observations out of the saved schema. Record the link, family and offset convention in the model
-description. A saved coefficient vector alone cannot reconstruct the design.
+visible. `PredictMean` applies the inverse link. For grouped binomial data `PredictExpectedResponse` multiplies that
+probability by trials. An update conditions on new evidence.
+
+To use saved draws with new predictor data, restore the schema and check its compatibility first. Keep raw observations
+out of the saved schema. Record the link, family and offset convention in the model description. A saved coefficient
+vector alone cannot reconstruct the design.
 
 ### Which prediction do you need?
 
-The numeric and symbolic `PredictMean` methods both apply the inverse link. They share the same units, so you can check
-an expression against known coefficients before fitting. To inspect the linear predictor, record it directly with
-`Deterministic`. This also works for a model built without a regression formula.
+With numeric coefficients, `spec.LinearPredictor(beta)` returns an array of values. With symbolic coefficients it
+returns an expression, and `spec.InverseLink(eta)` transforms the entire expression. Use `spec.PredictMean(beta)` to
+do both in one call with either kind of coefficient. In a binomial regression, η is the log odds and the inverse
+link gives the probability of success per trial.
 
 Suppose the probability of success at zero dose is known to be 0.3. Fix the baseline log odds at log(3/7) and estimate
 the change in log odds per unit of dose. The first two rows both have dose zero. They differ in their numbers of trials.
 
 | Quantity | Where to find it | 20 trials | 5 trials |
 | --- | --- | ---: | ---: |
-| Linear predictor η | `draws["eta"]` | −0.847298 | −0.847298 |
+| Linear predictor η | `draws["eta"]` | −0.8472978604 | −0.8472978604 |
 | Probability per trial p | `draws["p"]` | 0.3 | 0.3 |
 | Expected number of successes np | `expected` | 6 | 1.5 |
 | Replicated number of successes | `counts` | Integer from 0 to 20 | Integer from 0 to 5 |
 
 ```csharp
+using System;
 using Axiotypic.Bayesian;
 using Axiotypic.Modeling;
 
@@ -813,13 +815,13 @@ var offset = Offset.Fixed([baseline, baseline, baseline]);
 var spec = new RegressionSpec(design, response, Link.Logit, offset);
 var model = new Model();
 var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-model.Deterministic("eta", Functions.Dot(design, beta) + baseline);
-var p = model.Deterministic("p", spec.PredictMean(beta));
+var eta = model.Deterministic("eta", spec.LinearPredictor(beta));
+var p = model.Deterministic("p", spec.InverseLink(eta));
 model.Deterministic("change", Functions.Gather(p, [2]) - Functions.Gather(p, [0]));
 model.Observe("y", spec, beta);
 
 var draws = model.SamplePrior(16, 42);
-var expected = model.PredictExpected(draws)["y"];
+var expected = model.PredictExpectedResponse(draws)["y"];
 var counts = model.Simulate(draws, 43)["y"];
 ```
 
@@ -837,34 +839,40 @@ let spec = RegressionSpec(design, response, Link.Logit, offset)
 let program =
     bayes {
         let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
-        let! _ = deterministic "eta" (Functions.Dot(design, beta) + baseline)
-        let! p = deterministic "p" (spec.PredictMean(beta))
+        let! eta = deterministic "eta" (spec.LinearPredictor(beta))
+        let! p = deterministic "p" (spec.InverseLink(eta))
         let at row = Functions.Gather(p, ReadOnlySpan<int>([| row |]))
         let! _ = deterministic "change" (at 2 - at 0)
         do! observe "y" spec beta
     }
 let model = build program
 let draws = model.SamplePrior(16, 42UL)
-let expected = model.PredictExpected(draws)["y"]
+let expected = model.PredictExpectedResponse(draws)["y"]
 let counts = model.Simulate(draws, 43UL)["y"]
 ```
 
 Each expected count is conditional on one joint draw. Here `expected.Summary(2).Mean` averages over **prior** draws
 at dose one. To average over the **posterior**, fit the model and use
-`model.PredictExpected(fit)["y"].Summary(2).Mean` in C# or `model.PredictExpected(fit).["y"].Summary(2).Mean` in F#.
+`model.PredictExpectedResponse(fit)["y"].Summary(2).Mean` in C# or
+`model.PredictExpectedResponse(fit).["y"].Summary(2).Mean` in F#.
 The summary uses the draw weights. Pass the fit to `Simulate` to replicate counts from the posterior predictive
 distribution. To compare probabilities, apply the inverse link to each predictor before subtracting, as in `change`.
 
-`Functions.Dot` gives only Xβ. When recording η, add each group contribution, the `additionalPredictor` and the offset
-once. `PredictMean` includes these terms when supplied. For Gaussian data with the identity link, η is the mean. For
-Poisson data, exponentiating η includes the exposure when the offset is its logarithm. More generally, the distribution
-determines the response mean. For `LogNormal(μ, σ)` it is `exp(μ + σ²/2)`.
+Use `.Draws(0)` on each result for the first row. Recording η directly preserves finite log odds even when the probability
+rounds to zero or one.
+
+`LinearPredictor` and `PredictMean` take the same offsets, group effects and `additionalPredictor`. Each contribution
+enters η once. For new rows, supply fresh offsets and map fitted effects with `ForRows`. `InverseLink` only transforms
+the supplied expression. For Gaussian data with the identity link, η is the mean. For Poisson data, exp(η) includes
+the exposure when the offset is its logarithm. More generally, the distribution determines the response mean.
+For `LogNormal(μ, σ)` it is `exp(μ + σ²/2)`.
 
 ## Sequential updates
 
 Start a new batch with `posterior.BeginUpdate()`. Use `FittedCoefficients` with the training schema,
-retain the variables needed later, and add only the new likelihood. Alternatively use `Reweight` on
-paired draws or a tensor of log increments. The [update API](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence)
+retain the variables needed later, and add only the new likelihood. Alternatively, call `Reweight` with a function
+of each joint draw or `ReweightLogRatios` with a tensor of log increments in `[chain, draw]` order.
+The [update API](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence)
 keeps raw log ratios for subsequent updates and normalized weights for summaries and predictions.
 New conditional parameters may expand each source draw. Sampler trajectories belong to the original fit.
 
@@ -884,7 +892,8 @@ interpreting the comparison. See the [worked example and diagnostics](../bayesia
 The [implementation plan](statistical-modelling-plan.md) covers the remaining
 work and the migration of NetMC. Both inference packages are checked on the
 [same Gaussian model](statistical-modelling-plan.md#shared-gaussian-acceptance-test). Use the examples below for
-generalized models. Splines, sparse matrices and a formula parser need separate designs.
+generalized models. Splines, sparse matrices and a formula parser need separate designs. The design for
+[smoothing splines](smoothing-splines.md) covers one curve on its own, not a curve inside a model.
 
 ### Acceptance examples
 

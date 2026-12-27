@@ -75,6 +75,26 @@ public static partial class Validation
         double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options,
         CancellationToken cancellationToken)
         where TModel : IRegressionModel
+        => Validate(plan, features, targets, split, metric, options, keepModels: false, cancellationToken);
+
+    /// <summary>Scores a plan with the specified metric and keeps each fold's fitted model.</summary>
+    /// <remarks>
+    /// The split, fitting, scoring and cancellation rules are the same as for <c>CrossValidate</c>. Each model stays
+    /// in memory as long as the result does. Use <c>CrossValidate</c> if you only need the predictions and scores.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target
+    /// is not finite, a feature is infinite, or a feature is missing and the plan does not accept it.</exception>
+    public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
+        Tensor<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
+        FitOptions? options, CancellationToken cancellationToken)
+        where TModel : IRegressionModel
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, metric, options,
+            keepModels: true, cancellationToken);
+
+    private static CrossValidationResult Validate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options, bool keepModels,
+        CancellationToken cancellationToken)
+        where TModel : IRegressionModel
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(features);
@@ -84,16 +104,16 @@ public static partial class Validation
         cancellationToken.ThrowIfCancellationRequested();
 
         var run = FitOptions.Resolve(options);
-        var (rows, columns) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets);
-        return Run(rows, targets, split, metric, run, FitAndPredict, cancellationToken);
+        var (rows, columns) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
+        return Run<TModel>(rows, targets, split, metric, run, FitAndPredict, keepModels, cancellationToken);
 
-        double[] FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
+        (TModel, double[]) FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
         {
             var model = plan.Fit(SelectRows(trainRows), trainTargets, fitOptions, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var estimates = new double[testRows.Length];
             model.PredictInto(SelectRows(testRows).AsReadOnlyTensorSpan(), estimates);
-            return estimates;
+            return (model, estimates);
         }
 
         Tensor<double> SelectRows(int[] selected)
@@ -111,11 +131,12 @@ public static partial class Validation
     }
 
     // Fits to the training rows and returns one prediction for each test row. Both sets of rows are in source order.
-    private delegate double[] FoldFit(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions);
+    private delegate (TModel, double[]) FoldFit<TModel>(int[] trainRows, double[] trainTargets, int[] testRows,
+        FitOptions fitOptions);
 
     // Runs the folds on data that are already checked. Every kind of features follows the same rules here.
-    private static CrossValidationResult Run(int rows, double[] targets, ValidationSplit split, RegressionMetric metric,
-        FitOptions run, FoldFit fitAndPredict, CancellationToken cancellationToken)
+    private static CrossValidationResult Run<TModel>(int rows, double[] targets, ValidationSplit split, RegressionMetric metric,
+        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, CancellationToken cancellationToken)
     {
         if (split.RowCount is { } expected && expected != rows)
         {
@@ -134,6 +155,7 @@ public static partial class Validation
         var predictions = new double[rows];
         Array.Fill(predictions, double.NaN);
         var scores = new double[split.Folds];
+        var models = keepModels ? new TModel[split.Folds] : null;
         var fitOptions = run with { MaxDegreeOfParallelism = 1 };
         if (run.MaxDegreeOfParallelism == 1)
         {
@@ -180,7 +202,9 @@ public static partial class Validation
         var pooled = heldOutCounts.Sum() == rows
             ? metric(targets, predictions) : metric(SelectHeldOut(targets), SelectHeldOut(predictions));
         cancellationToken.ThrowIfCancellationRequested();
-        return new(seed, assignments, predictions, scores, pooled);
+        return models is null
+            ? new CrossValidationResult(seed, assignments, predictions, scores, pooled)
+            : new CrossValidationResult<TModel>(seed, assignments, predictions, scores, pooled, models);
 
         double[] SelectHeldOut(double[] values) =>
             [.. values.Where((_, row) => assignments[row] != FoldAssignment.NotHeldOut)];
@@ -209,8 +233,13 @@ public static partial class Validation
                 }
             }
 
-            var estimates = fitAndPredict(trainRows, trainTargets, testRows, fitOptions);
+            var (model, estimates) = fitAndPredict(trainRows, trainTargets, testRows, fitOptions);
             cancellationToken.ThrowIfCancellationRequested();
+            if (models is not null)
+            {
+                models[fold] = model;
+            }
+
             scores[fold] = metric(testTargets, estimates);
             for (var i = 0; i < testCount; i++)
             {

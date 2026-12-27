@@ -46,7 +46,7 @@ public sealed class SymmetricEigenDecomposition
     /// <param name="matrix">The matrix that holds the triangle.</param>
     /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
     /// <exception cref="NumericsArgumentException">
-    /// The matrix is empty or not square, or an entry of the triangle is not finite.
+    /// The matrix is empty or not square, or an entry of the triangle is not real and finite.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
@@ -82,7 +82,7 @@ public sealed class SymmetricEigenDecomposition
     /// <param name="matrix">The nonempty matrix that holds the triangle.</param>
     /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
     /// <exception cref="NumericsArgumentException">
-    /// The matrix is empty or not square, or an entry of the triangle is not finite.
+    /// The matrix is empty or not square, or an entry of the triangle is not real and finite.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>

@@ -261,9 +261,23 @@ A row can have 0 successes in 0 trials, but a common denominator must be positiv
 which adds nothing to its likelihood. `GeneralizedLinearModel` and `GeneralizedLinearMixedModel` refuse it, because it has
 no proportion of successes. Leave out such rows first, for example with `SelectRows`.
 
-Offsets add to log odds. `PredictMean` returns probabilities per trial. Multiply by the new trial
-counts for expected successes. A linear contrast compares log odds. For a probability difference
-subtract the two predictions after applying the inverse link.
+For a binomial model, `LinearPredictor` returns log odds, including any offset. `InverseLink` converts one
+log odds value to a probability per trial. With coefficients bound to the design schema, use either language
+to inspect the two quantities.
+
+```csharp
+var eta = spec.LinearPredictor(beta);
+var probabilities = Array.ConvertAll(eta, spec.InverseLink);
+```
+
+```fsharp
+let eta = spec.LinearPredictor(beta)
+let probabilities = Array.map spec.InverseLink eta
+```
+
+Use `spec.PredictMean(beta)` to get all the probabilities in one call. For new rows, both `LinearPredictor`
+and `PredictMean` take the rows, coefficients and any fresh offsets. Multiply each probability by the new trial
+count for expected successes. For a probability difference, apply the inverse link before subtracting.
 
 ## Model event counts and exposure
 
@@ -281,6 +295,9 @@ The builder equivalent uses `Response.Poisson(events)`, `Link.Log` and the same 
 integers in the Int32 range. A missing count retains its row. Exposure must be finite and strictly positive, including
 at prediction time. The model logs it once. Use fresh `Offset.LogExposure` for new rows of an exposure model and unit
 exposure to predict the rate. Use `Offset.Fixed` for contributions already on the log scale.
+
+`LinearPredictor` includes the log exposure once. `InverseLink` exponentiates its argument and can return
+positive infinity on overflow. `PredictMean` checks the result and throws `OverflowException` with the row number.
 
 ## Contrasts and reduced specifications
 

@@ -1,7 +1,7 @@
 # Reference values
 
-The Bayesian tests compare their results with the JSON files in this directory. Python and R scripts write them. The .NET
-build and tests only read the files, so they do not need Python, R or the network.
+The Bayesian tests compare their results with the JSON and CSV files in this directory. Python and R scripts write
+them. The .NET build and tests only read the files, so they do not need Python, R or the network.
 The [NetMC files](netmc/README.md) have their own page.
 
 | Script | Writes | Contents |
@@ -10,6 +10,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | Pareto smoothed importance sampling from [ArviZ](https://python.arviz.org/): tail shapes, held-out log densities and, for one case, the weights and their effective sample size. The file also holds the log likelihoods that went in and the package versions. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
+| `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 
 ## Update the values
@@ -218,3 +219,73 @@ Rscript chain_diagnostics.R --check
 
 The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
 others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
+
+## Grouped binomial replication
+
+The [two synthetic studies](../../../../docs/statistical-replication.md#2-the-worked-study) have independent rows and
+fixed trial counts. The coefficient priors are six independent standard normals. The target is the log odds for B
+minus A at age 12, with age in years centered at 10. Change always means replication minus original.
+
+### Recompute the reference
+
+Run in this directory with base R and its stats package (target version 4.6.2 for both, as in
+[renv.lock](renv.lock)). No other packages are needed. Retain the printed session information with a regeneration.
+The first command compares all 48 numbers to absolute tolerance 1e-10. The second replaces the CSV at 17 significant
+digits. These commands are independent of the .NET tests.
+
+```shell
+Rscript --vanilla replication.R --check
+Rscript --vanilla replication.R
+```
+
+The initial CSV uses double-precision Newton iteration and radix-2 FFT integration, independently calculated from
+the study counts. The generator uses R `glm` with treatment coding and recomputes the Fisher information at the final
+iterate. It checks the result against two separate Newton fits centered at 12. The three Wald rows give estimate,
+standard error and 95% limits. Add the two variances for the change. The .NET fits allow 1e-7 absolute error for
+iteration and interval arithmetic.
+
+The remaining rows give mean, probability above zero and the two 95% limits. Follow the
+[numerical procedure](../../../../docs/statistical-replication.md#numerical-reference-procedure).
+The main, coarse and wide grids use (N, H) of (1024, 12), (512, 12) and (1024, 15). Index zero comes first in FFT
+order, then the positive indices and finally −N/2 through −1. With h = 4H/N use coordinates (ih, jh/2) and
+accumulate the mass at i + j without wrapping. Correlate the B likelihood with the integrated A and C factors.
+Convolve the replication weights with the reversed original weights for the change.
+
+At each index add half the current weight and (previous − next)/24 to the mass strictly below it. Invert that CDF
+by bisecting a monotone four-node cubic for 50 steps. The main results must round to the published nine digits.
+Use the larger absolute shift from the two other grids for each target. Require shifts below 1e-10 for means,
+0.0000071 for probabilities and 0.000054 for endpoints. These sensitivities are empirical.
+
+### Check sampling separately
+
+The ordinary C# and F# tests read the CSV offline. Seeds 4101 and 9203 are replay checks. Their absolute smoke-test
+limits are 0.10 for means, 0.03 for probabilities and 0.20 for endpoints. An unknown or reused parent stream
+prevents sampling. The Wald result must agree exactly. The allocation test reports median managed bytes for one
+original Wald fit and one serial NUTS fit with 10 warm-up steps and 16 draws. Compare the same Release build, runtime
+and architecture before and after changing metadata.
+
+Run the full acceptance test explicitly from the repository root.
+
+```shell
+dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj -c Release --explicit on \
+  --filter-method Axiotypic.Bayesian.ReplicationSimulationTests.FixedCohortsAgainstContinuousReferences
+```
+
+Keep the `replication-release.json` file in the test output directory with the release records. It includes all
+32 pairs, their seeds, diagnostics, failures, the 12 scalar series and the aggregate decision. For pair r starting
+at zero use 10000 + 2r and 10001 + 2r. Each fit starts four fresh chains with 1000 warm-up steps and 2000 retained
+draws each. Use all 8000 × 8000 differences. Keep ties in the denominator and count only strictly positive values.
+Interpolate adjacent order statistics at (N − 1)p. The continuous CDF correction does not apply to empirical draws.
+
+Freeze these checks before sampling.
+
+- Require distinct streams, finite estimates, no divergences or depth hits, energy BFMI of at least 0.3 per chain,
+  rank-normalized R-hat at most 1.02 and bulk and tail effective sizes of at least 400 for all seven quantities.
+  Require at least five draws on each side of the event in each fit. A failure leaves the comparison unresolved.
+- Compute sample spread s over all 32 pairs and use s/√32 for the error of the mean. Require a positive error at
+  most 0.012 for means, 0.006 for probabilities and 0.035 for endpoints. Retain failed runs in the report.
+- Use a 5% family budget. Investigate an absolute discrepancy above the grid sensitivity plus a finite-draw allowance
+  (0.01 for endpoints, zero otherwise) plus the 1 − 0.05/24 Student quantile with 31 degrees of freedom times the
+  error of the mean. The independent calibration uses seeds 80000 through 80031, normal cohorts with (mean, SD)
+  of (0.9, 0.8) and (1.02, 0.375), their analytic difference and a shifted lognormal tail check. These checks
+  exercise a rare event and skewed quantiles. They cannot establish absence of bias in the fitted sampler.

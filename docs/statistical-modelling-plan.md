@@ -25,15 +25,15 @@ builder, contrasts, the compiled density, NUTS, a named posterior, prediction an
 
 ## What exists and what remains
 
-Everything in the middle column runs from source. Modeling and Regression are packages.
-Bayesian and its F# companion have no package yet.
+Everything in the middle column runs from source. All four projects are packages. Version 0.22.0 and earlier do not
+include Bayesian or its F# companion.
 
 | Project | Available | Remaining |
 | --- | --- | --- |
 | [Modeling](../numerics/src/Axiotypic.Modeling/README.md) | Builder, formulas, training schemas, [saved schemas](../numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema), coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modeling/README.md#vary-intercepts-and-slopes-by-group) | None |
 | [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, pairs bootstrap intervals, [estimable contrasts of aliased designs](../numerics/src/Axiotypic.Numerics.Regression/README.md#estimate-contrasts-of-an-aliased-design) and [saved fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#save-and-load-a-fit) | None |
 | [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal, half-normal, [log-normal and beta priors](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors), the same distributions for [continuous data](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data), a [beta-binomial likelihood](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial), Poisson counts with [any rate](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate), [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO, WAIC and [saved draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) | Further priors and likelihoods, approximate curves and the [NetMC migration](#netmc-migration) |
-| [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C# and a test project | Compile the examples and call a model from C# against the packed assemblies |
+| [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C#, a test project and [checks against the packed assemblies](../bayesian/eng/README.md) | None |
 
 - An ordinary fit of an aliased design fails as a whole, unless rounding hides the combination from its check.
   `GeneralizedLinearModel.FitEstimable` reports its rank and estimates the contrasts that have one value. It does not
@@ -243,7 +243,7 @@ The general LKJ transform is independent of the NetMC migration.
 ### Bayesian family layout
 
 The family takes the [shared version](versioning.md). The [companion assembly](statistical-modelling.md#f-assembly) and
-core build together. Both remain unpublished. Keep the F# companion in its own package when publishing begins.
+core build together. Each has its own package.
 
 ```text
 bayesian/

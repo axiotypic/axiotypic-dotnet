@@ -16,7 +16,7 @@ public sealed partial class UpdateModel
     /// rounds adapt the step size alone, then growing windows estimate a diagonal inverse mass, and the last rounds
     /// adapt the step size to the final mass.
     /// </remarks>
-    private sealed class MoveTuner(ConditionalTarget target, ParameterBlock[] parameters, int maxDepth, Philox rng,
+    private sealed class MoveTuner(ConditionalTarget target, ModelParameter[] parameters, int maxDepth, Philox rng,
         CancellationToken token)
     {
         private const int Rounds = 100;

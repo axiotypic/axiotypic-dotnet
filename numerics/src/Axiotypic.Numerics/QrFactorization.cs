@@ -53,7 +53,7 @@ public sealed class QrFactorization
     public ReadOnlySpan<int> ColumnPermutation => _permutation;
 
     /// <summary>
-    /// Factors a nonempty, finite matrix in double precision. With pivoting, each step selects
+    /// Factors a nonempty, real, finite matrix in double precision. With pivoting, each step selects
     /// the remaining column with the largest residual norm, keeping the first on ties.
     /// </summary>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>

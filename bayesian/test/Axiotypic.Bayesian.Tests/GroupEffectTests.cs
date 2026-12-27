@@ -32,7 +32,7 @@ public sealed class GroupEffectTests
         next.Outcome("next", new Normal(selected, 1), 3);
         next.Observe("extra", new Normal(selected, 1), [0d, 0, 0]);
         var draws = next.Update(1, 14, cancellationToken: token);
-        var predicted = next.PredictExpected(draws, token);
+        var predicted = next.PredictExpectedResponse(draws, token);
         Assert.Equal(prior["effect"].Draws(2), predicted["next"].Draws(0));
         Assert.Equal(prior["effect"].Draws(0), predicted["next"].Draws(1));
         Assert.Equal(prior["effect"].Draws(2), predicted["next"].Draws(2));
@@ -61,7 +61,7 @@ public sealed class GroupEffectTests
 
         var target = model.Compile();
         var fit = target.Sample(new NutsOptions(175) { Warmup = 150, Draws = 80, Chains = 2 }, cancellationToken: token);
-        var predicted = target.PredictExpected(fit, token);
+        var predicted = target.PredictExpectedResponse(fit, token);
         var simulated = target.Simulate(fit, 532, token);
         var terms = target.LogLikelihood(fit, "score", token).AsTensorSpan();
         Assert.Equal(predicted["future"].Draws(0), predicted["future"].Draws(2));
@@ -105,7 +105,7 @@ public sealed class GroupEffectTests
         model.Observe("y", spec, beta, varying: [a, b]);
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(50, 392, token);
-        var predictions = model.PredictExpected(draws, token);
+        var predictions = model.PredictExpectedResponse(draws, token);
         for (var d = 0; d < draws.Draws; d++)
         {
             var sample = draws.GetDraw(0, d);
@@ -138,7 +138,7 @@ public sealed class GroupEffectTests
         model.Outcome("future", spec, rows, beta, varying: [mapped], standardDeviation: 1);
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(10, 491, token);
-        var expected = model.PredictExpected(draws, token);
+        var expected = model.PredictExpectedResponse(draws, token);
         Assert.Equal(draws["mean"].Draws(0), expected["future"].Draws(0));
         Assert.Equal(expected["y"].Draws(2), expected["future"].Draws(0));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [u]));
@@ -169,7 +169,7 @@ public sealed class GroupEffectTests
         }
 
         var token = TestContext.Current.CancellationToken;
-        var means = together.PredictExpected(together.SamplePrior(10, 3, token), token);
+        var means = together.PredictExpectedResponse(together.SamplePrior(10, 3, token), token);
         for (var i = 0; i < 3; i++)
         {
             Assert.Equal(means["y"].Draws(i), means["next"].Draws(i));
@@ -239,6 +239,9 @@ public sealed class GroupEffectTests
             var next = u.ForRows(rows, groups.Map(["C", "A"]));
             model.Observe("y", spec, beta, sd, shift, [u]);
             model.Outcome("next", spec, rows, beta, newOffset, trials, sd, common, [next]);
+            model.Deterministic("baseEta", spec.LinearPredictor(beta, [u]));
+            model.Deterministic("eta", spec.LinearPredictor(beta, shift, [u]));
+            model.Deterministic("nextEta", spec.LinearPredictor(rows, beta, newOffset, common, [next]));
             model.Deterministic("yMean", spec.PredictMean(beta, shift, [u]));
             model.Deterministic("nextMean", spec.PredictMean(rows, beta, newOffset, common, [next]));
         }
@@ -246,13 +249,16 @@ public sealed class GroupEffectTests
         {
             model.Observe("y", spec, beta, sd, shift);
             model.Outcome("next", spec, rows, beta, newOffset, trials, sd, common);
+            model.Deterministic("baseEta", spec.LinearPredictor(beta));
+            model.Deterministic("eta", spec.LinearPredictor(beta, shift));
+            model.Deterministic("nextEta", spec.LinearPredictor(rows, beta, newOffset, common));
             model.Deterministic("yMean", spec.PredictMean(beta, additionalPredictor: shift));
             model.Deterministic("nextMean", spec.PredictMean(rows, beta, newOffset, additionalPredictor: common));
         }
 
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(20, 7, token);
-        var responses = model.PredictExpected(draws, token);
+        var responses = model.PredictExpectedResponse(draws, token);
         for (var d = 0; d < draws.Draws; d++)
         {
             var recorded = draws.GetDraw(0, d);
@@ -267,6 +273,7 @@ public sealed class GroupEffectTests
             }
 
             eta += recorded["common"];
+            Assert.Equal(eta + (newOffset is null ? 0 : newOffset.Values[0]), recorded["nextEta", 0], 1e-12);
             var first = response switch
             {
                 "binomial" => 1 / (1 + Math.Exp(-(eta + 0.1))),
@@ -277,6 +284,8 @@ public sealed class GroupEffectTests
 
             for (var i = 0; i < 3; i++)
             {
+                var shifted = recorded["baseEta", i] + recorded["common"] + recorded["byRow", i];
+                Assert.Equal(shifted, recorded["eta", i], 1e-12);
                 Close(expected["y", i], recorded["yMean", i] * (response == "binomial" ? 5 : 1));
             }
 
@@ -316,6 +325,9 @@ public sealed class GroupEffectTests
             () => model.Observe("y", spec, beta, sd, foreign, [u]),
             () => model.Outcome("y", population, design, beta, null, trials, sd, foreign),
             () => model.Outcome("y", spec, design, beta, null, trials, sd, foreign, [u]),
+            () => population.LinearPredictor(beta, foreign),
+            () => spec.LinearPredictor(beta, foreign, [u]),
+            () => spec.LinearPredictor(design, beta, null, foreign, [u]),
             () => population.PredictMean(beta, foreign),
             () => spec.PredictMean(beta, foreign, [u]),
             () => spec.PredictMean(design, beta, null, foreign, [u]),
@@ -352,6 +364,9 @@ public sealed class GroupEffectTests
         Assert.Throws<InvalidOperationException>(() => model.Observe("y", spec, beta, 1, varying: []));
         Assert.Throws<InvalidOperationException>(() => model.Outcome("y", spec, design, beta, standardDeviation: 1));
         Assert.Throws<InvalidOperationException>(() => spec.PredictMean(design, beta));
+        Assert.Throws<InvalidOperationException>(() => spec.LinearPredictor(beta));
+        Assert.Throws<ArgumentException>("varying", () => spec.LinearPredictor(beta, [u, u]));
+        Assert.Throws<ArgumentException>("additionalPredictor", () => spec.LinearPredictor(beta, tooLong, [u]));
         Assert.Throws<ArgumentException>("varying", () => model.Observe("y", population, beta, 1, varying: [u]));
         Assert.Throws<ArgumentException>("varying", () => model.Root.Observe("y", spec, beta, 1, varying: [u, u]));
         Assert.Throws<ArgumentException>("varying", () => model.Observe("y", spec, beta, 1, varying: [null!]));
@@ -377,6 +392,7 @@ public sealed class GroupEffectTests
         var rows = population.Schema.Transform(frame);
         var original = u.ForRows(local, groups);
         Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [original]));
+        Assert.Throws<ArgumentException>(() => spec.LinearPredictor(rows, beta, varying: [original]));
         var mapped = u.ForRows(local, groups.Map(["C", "A", "C"]));
         Assert.Equal(3, spec.PredictMean(rows, beta, varying: [mapped]).Length);
     }

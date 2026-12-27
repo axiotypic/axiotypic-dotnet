@@ -13,6 +13,7 @@ open System.Globalization
 open System.IO
 open System.Numerics.Tensors
 open Axiotypic.Learning
+open Axiotypic.Numerics
 open Axiotypic.Numerics.Serialization
 
 let tolerance = 1e-12
@@ -79,6 +80,38 @@ let sums =
 
 start.Then(Regressors.OrdinaryLeastSquares()).Fit(matrix width (Array.concat wide), sums)
 |> check "nine features" 46. SavedTrainingData.None (matrix width (Array.create width 1.))
+
+// The first example again, from a sparse matrix, then without scaling. There the slope is 3 / (2 + 1).
+let toSparse (values: Tensor<float>) =
+    let dense = values.AsReadOnlyTensorSpan()
+    SparseMatrix.FromDense &dense
+
+let checkSparse
+    label
+    expected
+    (save: Stream -> unit)
+    (load: Stream -> #ISparseRegressionModel)
+    (model: ISparseRegressionModel)
+    =
+    use file = new MemoryStream()
+    save file
+    let prediction = model.Predict(toSparse query)[0]
+    near label expected prediction
+    file.Position <- 0L
+    let bits = BitConverter.DoubleToInt64Bits((load file).Predict(toSparse query)[0])
+
+    if bits <> BitConverter.DoubleToInt64Bits prediction then
+        failwith (label + ": the loaded model differs from the saved one.")
+
+let scaled =
+    SparsePipeline
+        .Start(Transforms.ScaleSparse())
+        .Then(Regressors.SparseRidge(penalty = 3.))
+        .Fit(toSparse x, ReadOnlySpan y)
+
+checkSparse "sparse ridge with scaling" 4.5 scaled.Save SparsePipeline.Load<ISparseRegressionModel> scaled
+let unscaled = Regressors.SparseRidge(penalty = 1.).Fit(toSparse x, ReadOnlySpan y)
+checkSparse "sparse ridge" 5. unscaled.Save SparseRidgeRegressionModel.Load unscaled
 
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])

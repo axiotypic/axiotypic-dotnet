@@ -31,7 +31,8 @@ internal sealed class SavedFileHeader
     /// <summary>Gets the number of bytes after the header.</summary>
     public long DataLength { get; }
 
-    public static SavedFileHeader Parse(ReadOnlySpan<byte> json, SavedFormat format, SavedFileLimits limits)
+    /// <summary>Checks everything in a header that does not depend on the format of the content.</summary>
+    public static SavedFileHeader Parse(ReadOnlySpan<byte> json, SavedFileLimits limits)
     {
         // Root, one array and its shape: nothing in a header is nested more deeply.
         const int depth = 3;
@@ -60,7 +61,7 @@ internal sealed class SavedFileHeader
                 throw SavedFileError.Load(SavedFileError.RepeatedField, $"The header repeats the name '{name}'.");
             }
 
-            arrays[index++] = ReadEntry(name, field, format, ref position);
+            arrays[index++] = ReadEntry(name, field, ref position);
         }
 
         CheckOrder(arrays);
@@ -70,6 +71,20 @@ internal sealed class SavedFileHeader
         }
 
         return new SavedFileHeader(arrays[0].Count, arrays[1..^1], position);
+    }
+
+    /// <summary>Checks that a format uses the type of every array.</summary>
+    /// <remarks>A reader checks the name and version of the format first. A file of another format, or of a later
+    /// version, can have other types, and its reader should say so.</remarks>
+    public void CheckTypes(SavedFormat format)
+    {
+        foreach (var array in Arrays)
+        {
+            if (!format.Uses(array.Type))
+            {
+                throw UnknownType(array.Name);
+            }
+        }
     }
 
     /// <summary>Writes the padded header for a manifest and for arrays that are already in file order.</summary>
@@ -142,14 +157,14 @@ internal sealed class SavedFileHeader
         metadata.CheckObject(LayoutField);
     }
 
-    private static Entry ReadEntry(string name, SavedField field, SavedFormat format, ref long position)
+    private static Entry ReadEntry(string name, SavedField field, ref long position)
     {
         field.CheckObject("dtype", "shape", "data_offsets");
         var reserved = name is ManifestName or ChecksumName;
         var type = SavedElementType.Find(field.Required("dtype").Text());
-        if (type is null || (reserved ? type != SavedElementType.UInt8 : !format.Uses(type)))
+        if (type is null || (reserved && type != SavedElementType.UInt8))
         {
-            throw SavedFileError.Load(SavedFileError.UnknownType, $"The array '{name}' has a type that this format does not use.");
+            throw UnknownType(name);
         }
 
         var dimensions = field.Required("shape");
@@ -231,6 +246,9 @@ internal sealed class SavedFileHeader
             }
         }
     }
+
+    private static FormatException UnknownType(string name) =>
+        SavedFileError.Load(SavedFileError.UnknownType, $"The array '{name}' has a type that this format does not use.");
 
     private static FormatException TooManyValues(string name) =>
         SavedFileError.Load(SavedFileError.LimitExceeded, $"The array '{name}' has more values than a .NET array can hold.");

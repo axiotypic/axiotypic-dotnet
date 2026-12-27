@@ -140,8 +140,11 @@ public enum ParameterTransform
     Logit,
 }
 
-/// <summary>A block in declaration order. Coefficient blocks retain their design schema and column labels.</summary>
-public sealed record ParameterBlock(string Name, int Offset, int Length, Dimension? Dimension,
+/// <summary>
+/// A parameter of a compiled model and the place of its unconstrained coordinates. Coefficients retain their design
+/// schema and column labels.
+/// </summary>
+public sealed record ModelParameter(string Name, int Offset, int Length, Dimension? Dimension,
     ParameterTransform Transform, DesignSchema? Schema);
 
 /// <summary>Symbolic coefficients tied to one design schema.</summary>
@@ -205,7 +208,7 @@ public sealed partial class Model
 {
     private readonly object _owner = new();
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
-    private readonly List<ParameterBlock> _parameters = [];
+    private readonly List<ModelParameter> _parameters = [];
     private readonly List<NamedOutput> _outputs = [];
     private readonly List<ParameterPrior> _priors = [];
     private readonly List<OutcomeSpec> _outcomes = [];
@@ -224,9 +227,10 @@ public sealed partial class Model
     /// draw from a model that has such a parameter. Use
     /// <see cref="Parameter(string, RealDistribution, Dimension?)"/> to declare a parameter with a prior.
     /// <para>
-    /// If the density reads this vector only through direct calls to <see cref="Functions.Gather"/>, NUTS refuses to
-    /// sample when the indices omit an element. A saved output does not count as a use in the density. Compilation
-    /// and evaluation still allow a partially used vector. This check cannot prove that the posterior is proper.
+    /// NUTS checks the compiled log density graph after expression simplification. If only <see cref="Functions.Gather"/>
+    /// operations read this vector directly, their combined indices must cover every element. Saved outputs and
+    /// predictions alone do not count. Compilation and evaluation still allow a partially used vector. This check
+    /// cannot prove that the posterior is proper.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The name is blank or in use.</exception>
@@ -403,14 +407,14 @@ public sealed partial class Model
 
         Functions.CheckMissing(spec.Missing, nameof(spec));
 
-        var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
+        var mean = spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
         if (spec.Response is PoissonResponse events)
         {
-            AddCounts(name, new Poisson(Functions.Exp(eta)), events);
+            AddCounts(name, new Poisson(mean), events);
             return;
         }
 
-        AddSuccesses(name, new Binomial(Functions.Logistic(eta)), (BinomialResponse)spec.Response);
+        AddSuccesses(name, new Binomial(mean), (BinomialResponse)spec.Response);
     }
 
     /// <summary>Adds the likelihood of a regression, with every constant.</summary>
@@ -559,7 +563,7 @@ public sealed partial class Model
         }
 
         // A custom factor prevents prior simulation, but we still know which vectors have no declared prior.
-        List<ParameterBlock>? freeVectors = null;
+        List<ModelParameter>? freeVectors = null;
         for (var i = 0; i < _parameters.Count; i++)
         {
             if (_priors[i] == default && _parameters[i].Length > 1)
@@ -581,7 +585,7 @@ public sealed partial class Model
         dimension = Dimension.ForOtherValues(dimension);
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
         _priors.Add(prior);
-        _parameters.Add(new ParameterBlock(name, _count, length, dimension, transform, schema));
+        _parameters.Add(new ModelParameter(name, _count, length, dimension, transform, schema));
         _count = next;
         return node;
     }

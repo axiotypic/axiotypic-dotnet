@@ -3081,5 +3081,47 @@
       "scipy": 3.5449077018109816,
       "scipyError": 1.2448310691289352e-12
     }
+  ],
+  "singularIntegrals": [
+    {
+      "name": "shifted-root",
+      "lower": 1,
+      "upper": 2,
+      "expected": 2,
+      "scipy": 2.000000000000071,
+      "scipyError": 3.2529534621517087e-13
+    },
+    {
+      "name": "arcsine",
+      "lower": 0,
+      "upper": 1,
+      "expected": 3.141592653589793,
+      "scipy": 3.141592653589537,
+      "scipyError": 9.285727742280869e-11
+    },
+    {
+      "name": "shifted-beta",
+      "lower": 5,
+      "upper": 6,
+      "expected": 3.3032659991941244,
+      "scipy": 3.3032659989991022,
+      "scipyError": 7.835598836436475e-11
+    },
+    {
+      "name": "shifted-gamma",
+      "lower": 2,
+      "upper": null,
+      "expected": 1.4891922488128173,
+      "scipy": 1.4891922488126204,
+      "scipyError": 2.574918056552633e-11
+    },
+    {
+      "name": "shifted-tail",
+      "lower": 2,
+      "upper": null,
+      "expected": 3.3032659991941244,
+      "scipy": 3.3032659991503324,
+      "scipyError": 2.4646507057468625e-10
+    }
   ]
 }
