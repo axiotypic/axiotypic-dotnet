@@ -18,12 +18,30 @@ Axiotypic.Bayesian.CredibleInterval.Lower.get -> double
 Axiotypic.Bayesian.CredibleInterval.Lower.init -> void
 Axiotypic.Bayesian.CredibleInterval.Upper.get -> double
 Axiotypic.Bayesian.CredibleInterval.Upper.init -> void
+Axiotypic.Bayesian.LooPitValue
+Axiotypic.Bayesian.LooPitValue.Deconstruct(out int Unit, out double Value, out double ParetoK, out bool HasWarning) -> void
+Axiotypic.Bayesian.LooPitValue.Equals(Axiotypic.Bayesian.LooPitValue other) -> bool
+Axiotypic.Bayesian.LooPitValue.HasWarning.get -> bool
+Axiotypic.Bayesian.LooPitValue.HasWarning.init -> void
+Axiotypic.Bayesian.LooPitValue.LooPitValue() -> void
+Axiotypic.Bayesian.LooPitValue.LooPitValue(int Unit, double Value, double ParetoK, bool HasWarning) -> void
+Axiotypic.Bayesian.LooPitValue.ParetoK.get -> double
+Axiotypic.Bayesian.LooPitValue.ParetoK.init -> void
+Axiotypic.Bayesian.LooPitValue.Unit.get -> int
+Axiotypic.Bayesian.LooPitValue.Unit.init -> void
+Axiotypic.Bayesian.LooPitValue.Value.get -> double
+Axiotypic.Bayesian.LooPitValue.Value.init -> void
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.ModelComparison.HasExactRefits.get -> bool
 Axiotypic.Bayesian.ModelParameter.LowerBound.get -> double?
 Axiotypic.Bayesian.ModelParameter.UpperBound.get -> double?
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.ParameterTransform.ScaledLogit = 3 -> Axiotypic.Bayesian.ParameterTransform
+Axiotypic.Bayesian.PointwiseLogLikelihood.LooPit(System.Numerics.Tensors.ReadOnlyTensorSpan<double> predictions, System.ReadOnlySpan<double> uniforms = default(System.ReadOnlySpan<double>), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>!
+Axiotypic.Bayesian.PointwiseScore.IsExactRefit.get -> bool
 Axiotypic.Bayesian.Posterior.Record.get -> Axiotypic.Bayesian.Sampling.SamplingRecord?
+Axiotypic.Bayesian.PredictiveScore.ExactRefitCount.get -> int
+Axiotypic.Bayesian.PredictiveScore.WithExactRefits(System.Collections.Generic.IReadOnlyDictionary<int, double>! elpdByUnit) -> Axiotypic.Bayesian.PredictiveScore!
 Axiotypic.Bayesian.Sampling.NutsSample.Record.get -> Axiotypic.Bayesian.Sampling.SamplingRecord?
 Axiotypic.Bayesian.Sampling.SamplingChainRecord
 Axiotypic.Bayesian.Sampling.SamplingChainRecord.<Clone>$() -> Axiotypic.Bayesian.Sampling.SamplingChainRecord!
@@ -87,6 +105,7 @@ Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDis
 Axiotypic.Bayesian.VariableDraws.ShortestInterval(double level = 0.9, int element = 0) -> Axiotypic.Bayesian.CredibleInterval
 override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
 override Axiotypic.Bayesian.CredibleInterval.GetHashCode() -> int
+override Axiotypic.Bayesian.LooPitValue.GetHashCode() -> int
 override Axiotypic.Bayesian.Sampling.SamplingChainRecord.Equals(object? obj) -> bool
 override Axiotypic.Bayesian.Sampling.SamplingChainRecord.GetHashCode() -> int
 override Axiotypic.Bayesian.Sampling.SamplingChainRecord.ToString() -> string!
@@ -109,6 +128,9 @@ static Axiotypic.Bayesian.Functions.Max(Axiotypic.Bayesian.Expr! left, Axiotypic
 static Axiotypic.Bayesian.Functions.Min(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Softplus(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Sqrt(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.LooPitValue.operator !=(Axiotypic.Bayesian.LooPitValue left, Axiotypic.Bayesian.LooPitValue right) -> bool
+static Axiotypic.Bayesian.LooPitValue.operator ==(Axiotypic.Bayesian.LooPitValue left, Axiotypic.Bayesian.LooPitValue right) -> bool
+static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, string! name, Axiotypic.Bayesian.LikelihoodKind kind, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), System.ReadOnlySpan<int> groups = default(System.ReadOnlySpan<int>)) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 static Axiotypic.Bayesian.Sampling.NutsSampler.SampleRecorded(Axiotypic.Bayesian.Sampling.ILogDensity! target, Axiotypic.Bayesian.NutsOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.SamplingRun!
 static Axiotypic.Bayesian.Sampling.SamplingChainRecord.operator !=(Axiotypic.Bayesian.Sampling.SamplingChainRecord? left, Axiotypic.Bayesian.Sampling.SamplingChainRecord? right) -> bool
 static Axiotypic.Bayesian.Sampling.SamplingChainRecord.operator ==(Axiotypic.Bayesian.Sampling.SamplingChainRecord? left, Axiotypic.Bayesian.Sampling.SamplingChainRecord? right) -> bool
@@ -121,3 +143,5 @@ static Axiotypic.Bayesian.Sampling.WarmupRecord.operator ==(Axiotypic.Bayesian.S
 ~override Axiotypic.Bayesian.CountRange.ToString() -> string
 ~override Axiotypic.Bayesian.CredibleInterval.Equals(object obj) -> bool
 ~override Axiotypic.Bayesian.CredibleInterval.ToString() -> string
+~override Axiotypic.Bayesian.LooPitValue.Equals(object obj) -> bool
+~override Axiotypic.Bayesian.LooPitValue.ToString() -> string
