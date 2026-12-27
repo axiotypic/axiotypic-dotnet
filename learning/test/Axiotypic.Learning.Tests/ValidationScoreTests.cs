@@ -240,6 +240,39 @@ public sealed class ValidationScoreTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void AnOuterTrainingScoreFailureNamesTheFoldAndChosenPlan(int workers)
+    {
+        // Only the outer training score sees all nine rows. The inner holdout scores fewer rows even when pooled.
+        var extra = new ValidationScore("check", (targets, _) => targets.Length == 9
+            ? throw new ArithmeticException("Training score failed.") : 0, BestScore.Smallest);
+        var scores = new ValidationScores(ValidationScore.MeanAbsoluteError, extra) { IncludeTrainingScores = true };
+        var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = workers };
+        var error = Assert.Throws<InvalidOperationException>(() => Validation.EvaluateSelection(scores,
+            [Regressors.Mean()], Dense, s_y, s_split, _ => Splits.Holdout(0.5), options, Token));
+
+        Assert.Contains("training", error.Message, StringComparison.Ordinal);
+        Assert.Contains("outer fold 0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("plan at index 0", error.Message, StringComparison.Ordinal);
+        Assert.IsType<ArithmeticException>(error.InnerException);
+    }
+
+    [Fact]
+    public void AnUndefinedPrimaryTrainingScoreDoesNotDisqualifyAPlan()
+    {
+        var primary = new ValidationScore("error", (targets, predictions) => targets.Length == 9
+            ? double.NaN : Metrics.MeanAbsoluteError(targets, predictions), BestScore.Smallest);
+        var scores = new ValidationScores(primary) { IncludeTrainingScores = true };
+        var result = Validation.SelectBest(scores, [Regressors.Mean()], Dense, s_y, s_split, cancellationToken: Token);
+
+        var metric = Assert.Single(Assert.Single(result.Scores).Metrics);
+        Assert.True(double.IsFinite(metric.ComparedValue));
+        Assert.Equal(4, metric.TrainingScores.Count);
+        Assert.All(metric.TrainingScores, score => Assert.NotNull(score.UndefinedReason));
+    }
+
     [Fact]
     public void SparseClassifiersKeepTheEventAndThePrimaryScoreInNestedEvaluation()
     {

@@ -187,7 +187,7 @@ public static partial class Validation
         FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, int? planIndex, CancellationToken cancellationToken,
         FoldSelection[]? selections = null)
     {
-        var details = scoring.Scores is { } measures ? new ScoreRun(measures, folds) : null;
+        var details = scoring.Scores is { } measures ? new ScoreRun(measures, folds, planIndex.HasValue) : null;
         var rows = assignments.Length;
         var heldOutCounts = FoldAssignment.CountHeldOut(assignments, folds);
         var predictions = new double[rows];
@@ -248,18 +248,20 @@ public static partial class Validation
             : new CrossValidationResult<TModel>(run.Seed!.Value, assignments, predictions, scores, pooled, models ?? [],
                 details?.Results(), details?.Timings);
 
-        double Measure(double[] actual, double[] estimates, int[] indices, int? fold)
+        double Measure(double[] actual, double[] estimates, int[] indices, int? fold, bool training = false)
         {
             try
             {
-                return scoring.Measure(actual, estimates, indices, fold, planIndex.HasValue, details, cancellationToken);
+                return scoring.Single is { } metric ? metric(actual, estimates, indices)
+                    : details!.Measure(actual, estimates, fold, training, cancellationToken);
             }
             catch (Exception error) when (selections is not null
                 && (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
             {
                 var place = fold is { } i ? $"outer fold {i} for the plan at index {selections[i].BestIndex}"
                     : "the pooled outer predictions";
-                throw new InvalidOperationException($"Scoring {place} failed: {error.Message}", error);
+                var rowsScored = training ? $"the training rows of {place}" : place;
+                throw new InvalidOperationException($"Scoring {rowsScored} failed: {error.Message}", error);
             }
         }
 
@@ -306,7 +308,7 @@ public static partial class Validation
             var result = Measure(testTargets, estimates, testRows, fold);
             if (measurements?.TrainingPredictions is { } training)
             {
-                details!.MeasureTraining(fold, trainTargets, training, cancellationToken);
+                Measure(trainTargets, training, trainRows, fold, training: true);
             }
 
             return result;

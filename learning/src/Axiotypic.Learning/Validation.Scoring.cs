@@ -10,9 +10,7 @@ public static partial class Validation
     // Single-metric calls use the original delegate and need no per-measure storage.
     private readonly struct Scoring
     {
-        private readonly RowMetric? _single;
-
-        internal Scoring(RowMetric metric) => _single = metric;
+        internal Scoring(RowMetric metric) => Single = metric;
 
         internal Scoring(RegressionMetric metric, BestScore best, ComparedScore compared)
         {
@@ -27,7 +25,7 @@ public static partial class Validation
                 throw new ArgumentOutOfRangeException(nameof(compared), compared, "The choice of the score to compare is unknown.");
             }
 
-            _single = (actual, predicted, _) => metric(actual, predicted);
+            Single = (actual, predicted, _) => metric(actual, predicted);
             Best = best;
             Compared = compared;
         }
@@ -49,18 +47,15 @@ public static partial class Validation
 
         internal ComparedScore Compared { get; }
 
+        internal RowMetric? Single { get; }
+
         internal ValidationScores? Scores { get; }
 
         internal bool KeepModels => Scores?.KeepModels == true;
-
-        internal double Measure(double[] actual, double[] predicted, int[] rows, int? fold, bool comparing,
-            ScoreRun? details, CancellationToken cancellationToken) =>
-            _single is not null ? _single(actual, predicted, rows)
-                : details!.Measure(actual, predicted, fold, comparing, cancellationToken);
     }
 
     // Each fold writes to its own slot. Only the final pooled score sees predictions from different folds.
-    private sealed class ScoreRun(ValidationScores scores, int folds)
+    private sealed class ScoreRun(ValidationScores scores, int folds, bool comparing)
     {
         private readonly ScoreValue[][] _heldOut = new ScoreValue[folds][];
         private readonly ScoreValue[][]? _training = scores.IncludeTrainingScores ? new ScoreValue[folds][] : null;
@@ -71,13 +66,26 @@ public static partial class Validation
         internal FoldMeasurements? StartFold(int fold) =>
             Timings is null && _training is null ? null : new FoldMeasurements(this, fold, _training is not null);
 
-        internal double Measure(double[] targets, double[] predictions, int? fold, bool comparing,
+        internal double Measure(double[] targets, double[] predictions, int? fold, bool training,
             CancellationToken cancellationToken)
         {
-            var values = MeasureAll(targets, predictions, comparing, cancellationToken);
+            ScoreRanking? ranking = null;
+            var values = new ScoreValue[scores.All.Count];
+            for (var i = 0; i < values.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var score = scores.All[i];
+                values[i] = score.Measure(targets, predictions, ref ranking);
+                if (i == 0 && comparing && !training && values[i].UndefinedReason is { } reason)
+                {
+                    throw new InvalidOperationException($"The primary score '{score.Name}' is undefined. {reason}");
+                }
+            }
+
             if (fold is { } index)
             {
-                _heldOut[index] = values;
+                var results = training ? _training! : _heldOut;
+                results[index] = values;
             }
             else
             {
@@ -86,9 +94,6 @@ public static partial class Validation
 
             return values[0].Value;
         }
-
-        internal void MeasureTraining(int fold, double[] targets, double[] predictions, CancellationToken cancellationToken)
-            => _training![fold] = MeasureAll(targets, predictions, comparing: false, cancellationToken);
 
         internal MetricScores[] Results()
         {
@@ -100,25 +105,6 @@ public static partial class Validation
             }
 
             return results;
-        }
-
-        private ScoreValue[] MeasureAll(double[] targets, double[] predictions, bool comparing,
-            CancellationToken cancellationToken)
-        {
-            ScoreRanking? ranking = null;
-            var values = new ScoreValue[scores.All.Count];
-            for (var i = 0; i < values.Length; i++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var score = scores.All[i];
-                values[i] = score.Measure(targets, predictions, ref ranking);
-                if (i == 0 && comparing && values[i].UndefinedReason is { } reason)
-                {
-                    throw new InvalidOperationException($"The primary score '{score.Name}' is undefined. {reason}");
-                }
-            }
-
-            return values;
         }
     }
 

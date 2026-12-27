@@ -622,7 +622,7 @@ Every split is a `ValidationSplit`, so use that type for a split in your own met
 `KFoldSplit`, which holds out every row once.
 
 Pass `report.FoldAssignments` to `Splits.FromAssignments` to give another plan the same folds. Rows that no fold holds
-out have the assignment -1 and the prediction `NaN`, and no score includes them.
+out have the assignment -1 and the prediction `NaN`. Only optional training scores include them.
 
 ### Validate a plan on sparse features
 
@@ -771,11 +771,11 @@ If you go back and change the plans to improve that score, it is no longer fair.
 can be the larger one by chance. If several rows belong to one person, keep all of them on the same side.
 `SparseMatrix<double>.SelectRows` picks the rows of a sparse matrix.
 
-**Say which score is best.** An error is best when it is smallest, and R² when it is largest. A metric does not say which
-applies, so pass `BestScore.Smallest` or `BestScore.Largest`. `SelectBest` compares the pooled scores. To compare the
-means of the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different plans.
-[The area under the ROC curve](#score-yes-or-no-predictions) needs the mean. If two scores are equal, the plan that is
-earlier in the list wins, so put the simplest one first.
+**Say which score is best.** An error is best when it is smallest, and R² when it is largest. With a `RegressionMetric`,
+pass `BestScore.Smallest` or `BestScore.Largest`. By default this call compares pooled scores. To compare the means of
+the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different plans. For
+[area under the ROC curve](#score-yes-or-no-predictions), the mean avoids comparing predictions from different models.
+If two scores are equal, the plan earlier in the list wins, so put the simplest one first.
 
 **Which plans fit in one list.** The list takes dense or sparse regressors, classifiers and pipelines, and they can
 differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
@@ -789,8 +789,8 @@ has the scores of every plan. `Predictions` holds the held-out predictions of th
 repeats the folds, also if you did not set one.
 
 **One failure stops the run.** If a fit fails, `SelectBest` throws `InvalidOperationException`. The message names the
-position of the plan and the fold, and `InnerException` holds the error of the plan. A score of `NaN` stops the run too,
-even if it is a fold score and you compare pooled scores. R² is `NaN` for a fold with one row, for example.
+position of the plan and the fold, and `InnerException` holds the error of the plan. A primary test score of `NaN` stops
+the run too, even if it is a fold score and you compare pooled scores. R² is `NaN` for a fold with one row, for example.
 
 ### Test the selection procedure
 
@@ -920,8 +920,9 @@ because different folds use different models. They share one [ranking](#score-ye
 
 **Check undefined scores.** A fold with just one class has no positive and negative pair to compare. Its ROC area is
 `NaN`, and `m.FoldScores[i].UndefinedReason` explains why. The mean stays undefined, even when the pooled area exists.
-A search stops if any primary test score is undefined. A secondary `NaN` leaves the choice alone. A fit or metric
-that throws stops the whole run.
+A search stops if any primary test score is undefined. An undefined secondary or training score leaves the choice
+alone. A fit or metric that throws stops the whole run. If a metric throws on the training or test rows of an outer
+fold, the error names that fold and the chosen plan.
 
 **Choose what to keep.** Set these properties on `ValidationScores` when you construct it. All default to false.
 
