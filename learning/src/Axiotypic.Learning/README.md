@@ -548,6 +548,16 @@ such a probability slightly, so that the loss of that row is about 36.
 `CrossValidate`, with labels as the targets. Use `Splits.StratifiedKFold`, so that every fold has rows of both kinds.
 The last two refuse a prediction below 0 or above 1, which a regression model can make.
 
+**Use `MeanFoldScore` for the area, not `PooledScore`.** The area compares rows with each other, and `PooledScore` compares
+rows that different models scored. A fold with more positive rows leaves fewer to train on, so its model tends to give
+lower predictions. The pooled area can then be too low. In a test with 60 rows, 12 of them positive, and 5 stratified
+folds, a model that gave every row in a fold the same prediction had a pooled area of 0.44. The area in each fold was 0.5.
+`LogLoss` and `BrierScore` score each row alone, so this does not affect them.
+
+`PooledScore` has the same problem with the average precision, but its `MeanFoldScore` is high by chance if a fold has
+few positive rows. In the same test, a model with one meaningless feature had a mean of 0.35, although only 0.2 of the
+rows were positive. Use it to compare models on the same folds, and use folds with many positive rows.
+
 ## Save and load a pipeline
 
 Save a fitted pipeline to predict in another program or on another day.
