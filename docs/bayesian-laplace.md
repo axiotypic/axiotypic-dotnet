@@ -1,9 +1,8 @@
 # A Laplace approximation for Bayesian models
 
-**Recommendation for [#591](https://github.com/axiotypic/axiotypic-dotnet/issues/591): narrow the proposal.** The
-[trial](bayesian-laplace/trial.md) supports fast approximate means and 90% intervals for one new row at a time in a
-logistic regression, with a warning when posterior skew shifts them. It does not support tail probabilities, joint draws
-or grouped models. Keep NUTS as the default. Add no public API until users confirm that they want single-row answers.
+**Recommendation for [#591](https://github.com/axiotypic/axiotypic-dotnet/issues/591): stop.** Add no Laplace method to
+the library and keep NUTS. The [trial](bayesian-laplace/trial.md) supports only fast approximate means and 90% intervals
+for one new row at a time in a logistic regression. The maintainer has decided that users do not need those.
 
 The trial fitted 165 models and compared 348 sets of regression predictions with long NUTS runs. The approximation met
 both accuracy limits on 136 sets, and on 89 of the 90 sets without a warning. Every set missed the limits for tail
@@ -134,8 +133,8 @@ The number of starts reaching each one does not estimate its posterior mass.
 
 ## Keeping approximate draws distinct
 
-These are possible contracts for a future API that returns joint draws. The narrower proposal above needs none of them
-except the label. The trial works with arrays of unconstrained coordinates.
+These contracts were possible designs for an API that returns joint draws. None is planned. The trial works with arrays of
+unconstrained coordinates.
 
 - **Prediction.** Add `LaplaceDraws` as a kind of [`ParameterDraws`](../bayesian/src/Axiotypic.Bayesian/DrawSet.cs).
   Reserve `Posterior` for NUTS. Preserve the kind through `Keep`. For `PredictExpected` and `Simulate`, expose it

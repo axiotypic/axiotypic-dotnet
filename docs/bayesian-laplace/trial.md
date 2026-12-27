@@ -1,8 +1,9 @@
 # Trial of opt-in Laplace predictions
 
-**Recommendation for [#591](https://github.com/axiotypic/axiotypic-dotnet/issues/591): narrow it.** Continue with mean
-probabilities and 90% intervals for one new row at a time, from a logistic regression, without draws. Require the skew
-check. Do not offer tail probabilities, joint draws or grouped models from this approximation. Keep NUTS as the default.
+**Recommendation for [#591](https://github.com/axiotypic/axiotypic-dotnet/issues/591): stop.** The approximation was
+fast. When its checks were quiet, it was accurate enough for one use, mean probabilities and 90% intervals for one new
+row at a time in a logistic regression. The maintainer has decided that users do not need that. It did not give accurate
+tail probabilities or handle a grouped model, and joint draws do not repair it. Keep using NUTS.
 
 - **Speed.** The target was three times as fast as NUTS through the mean probabilities. With the checks included, the
   median speedup was 9.7 to 79.5 across nine cases. No single pair of runs was below 4.2.
@@ -188,7 +189,7 @@ original case, on two at intercept −1 and on none in the other five.
 
 ## Do users need joint draws?
 
-It depends on the question. This trial cannot say which questions users ask.
+It depends on the question.
 
 - **One row at a time.** No draws are needed. On the log odds scale each row has a normal distribution under the fit.
   The interval ends follow directly, and a sum over 65 or more points gives the mean. This was faster than drawing and
@@ -202,20 +203,18 @@ It depends on the question. This trial cannot say which questions users ask.
 Joint draws do not repair the approximation. With 27 events the interval for the average was 4.0–7.3% from Laplace and
 3.7–6.7% from NUTS. The [answers](trial-joint.csv) cover four cases.
 
-Most of the cost, new types and file format in the [earlier
-proposal](../bayesian-laplace.md#keeping-approximate-draws-distinct) come from joint draws. Leave them out unless users
-ask for them.
+## Why stop
 
-## What to do next
+The trial left one question open, whether users want fast answers for single rows. They do not, so its one supported use
+has no demand. The other uses fail on accuracy or cost more.
 
-1. Ask whether users want fast means and intervals for single rows. If not, stop here.
-2. If they do, propose one function for logistic regressions that returns means, 90% intervals and both checks. Return
-   no draws. Always show a warning next to the answers it affects. The skew check matters most here. Any wider set of
-   models needs the paired check too, because skew cannot see a symmetric error.
-3. Before that, test the 0.2-point rule on real data. All the data here are simulated, with predictors on similar
-   scales.
-4. To say anything about tails, find a better check. One idea is to divide the skew shift by the standard deviation of
-   each prediction. This trial did not test it. It would need new data, because these data suggested it.
+- **Joint draws.** They need new types and a new file format, set out in the [earlier
+  proposal](../bayesian-laplace.md#keeping-approximate-draws-distinct). They also carry the errors of the approximation.
+- **Tail probabilities.** No set of predictions met both limits, and quiet checks did not mean accurate tails.
+- **Grouped models.** The one tested here failed every limit.
+
+If a need for fast single-row answers appears later, first test the 0.2-point rule on real data. All the data here are
+simulated, with predictors on similar scales. A warning about tails would need a better check and new data.
 
 ## Reproduction
 
