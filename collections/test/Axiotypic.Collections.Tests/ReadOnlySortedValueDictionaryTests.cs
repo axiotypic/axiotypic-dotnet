@@ -35,6 +35,75 @@ public class ReadOnlySortedValueDictionaryTests
         }
     }
 
+    [Theory]
+    [InlineData("Add")]
+    [InlineData("Pair")]
+    [InlineData("Indexer")]
+    [InlineData("Sequence")]
+    public void Copy_RechecksTheOrderAfterWritesInDifferentCultures(string write)
+    {
+        Assert.SkipUnless(CultureInfo.GetCultures(CultureTypes.SpecificCultures).Length > 1, "Needs culture data.");
+        var original = CultureInfo.CurrentCulture;
+        var english = new CultureInfo("en-US");
+        var swedish = new CultureInfo("sv-SE");
+        try
+        {
+            CultureInfo.CurrentCulture = english;
+            IDictionary<string, int> source = new ReadOnlySortedValueDictionary<string, int>([new("\u00f6", 1)]);
+            CultureInfo.CurrentCulture = swedish;
+            switch (write)
+            {
+                case "Add":
+                    source.Add("z", 2);
+                    break;
+                case "Pair":
+                    source.Add(new KeyValuePair<string, int>("z", 2));
+                    break;
+                case "Indexer":
+                    source["z"] = 2;
+                    break;
+                case "Sequence":
+                    CultureInfo.CurrentCulture = english;
+                    source = new ReadOnlySortedValueDictionary<string, int>(Entries());
+                    break;
+            }
+
+            // The first and last writes agree, but the middle one placed z before the accented o.
+            CultureInfo.CurrentCulture = english;
+            source.Add("a", 3);
+            var copy = new ReadOnlySortedValueDictionary<string, int>(source);
+            Assert.Equal(["a", "\u00f6", "z"], copy.Keys);
+            Assert.Equal(2, copy["z"]);
+            Assert.Equal(1, copy["\u00f6"]);
+
+            CultureInfo.CurrentCulture = swedish;
+            var next = new ReadOnlySortedValueDictionary<string, int>(copy);
+            Assert.Equal(["a", "z", "\u00f6"], next.Keys);
+            Assert.Equal(2, next["z"]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+
+        IEnumerable<KeyValuePair<string, int>> Entries()
+        {
+            yield return new("\u00f6", 1);
+            CultureInfo.CurrentCulture = swedish;
+            yield return new("z", 2);
+            CultureInfo.CurrentCulture = english;
+        }
+    }
+
+    [Fact]
+    public void AddingAPairRejectsANullKeyLikeAddingAKeyAndValue()
+    {
+        IDictionary<string, int> dictionary = new ReadOnlySortedValueDictionary<string, int>();
+        _ = Assert.Throws<ArgumentNullException>("key", () => dictionary.Add(null!, 1));
+        _ = Assert.Throws<ArgumentNullException>("key", () => dictionary.Add(new KeyValuePair<string, int>(null!, 1)));
+        Assert.Empty(dictionary);
+    }
+
     [Fact]
     public void Copy_KeepsTheEntriesOfAnOrderedTree()
     {

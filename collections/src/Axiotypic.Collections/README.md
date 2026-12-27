@@ -98,8 +98,10 @@ For dictionaries and mutable types, `[]` and `new()` both create a new instance.
 ## Sorted dictionaries
 
 The default string order follows the current culture. If the culture changes, lookups can miss existing keys.
-Copying a `ReadOnlySortedValueDictionary<TKey, TValue>` keeps its comparer and checks the order of string keys
-that use the default comparer. Pass `StringComparer.Ordinal` for the same order and lookups across cultures.
+Copying a `ReadOnlySortedValueDictionary<TKey, TValue>` keeps its comparer. For the default string comparer, the
+copy skips checking the keys when the source recorded the same sort order. A plain `SortedDictionary<string, TValue>`
+does not record which culture it used, so the copy checks the order before reusing the tree.
+Pass `StringComparer.Ordinal` for the same order and lookups across cultures.
 
 ## Display
 
