@@ -1,0 +1,19 @@
+figure "Estimates by stage"
+panel panel-1
+  x: linear from 1 to 7
+  y: ordinal [40, 10, 70], "stage"
+  layer limits: horizontal error bars
+    source: the caller's rows
+    rows 0 to 2
+    y (Int32): 1, 2, 0
+    x (Int32): 1, 2, 4
+    x (Int32): 3, 2, 7
+    table
+      position (Int32, named "stage"): 10, 70, 40
+      lower (Int32): 1, 2, 4
+      upper (Int32): 3, 2, 7
+  layer layer-2: points
+    source: the caller's rows
+    rows 0 to 2
+    x (Int32): 2, 2, 5
+    y (Int32): 1, 2, 0

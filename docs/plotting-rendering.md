@@ -212,6 +212,11 @@ Reject an empty `Range<T>`. Expand a constant auto-domain by a documented type-a
 Keep axis reversal separate. A categorical band returns a key on inverse lookup. Continuous inversion gives a coordinate
 estimate. Nearest-point queries then resolve the actual observation.
 
+**Ranges.** Compare bounds in the source type before reversing axes. Omit incomplete rows from both domains.
+Clip each segment to the endpoint axis. Skip positions outside the other axis. Keep the true ends visible even
+when a dash ends early. Draw solid eight-unit caps at visible endpoints of error bars, never at a cut. Equal bounds
+give one cap or, for a plain range, a round dot.
+
 **Guides.** Separate tick location, label formatting and drawing. Start with decimal steps of 1, 2, 2.5, 5 or 10 times
 a power of ten. Compute ticks from integer indices to avoid accumulated drift. Escalate precision or add an explicit
 offset if adjacent labels coincide. Calendar ticks advance calendar units in the display zone. Test repeated local

@@ -125,7 +125,7 @@ internal static class PanelPainter
             }
         }
 
-        if (layers.Any(layer => layer.Kind is MarkKind.Line or MarkKind.RuleX or MarkKind.RuleY))
+        if (layers.Any(layer => layer.UsesStroke))
         {
             builder.DrawLine(new(left, y), new(left + width, y), Stroke(first, color));
         }
@@ -276,6 +276,10 @@ internal static class PanelPainter
                 // Round ends show a row that has a gap on each side as a dot. A pen with square ends would leave it out.
                 builder.DrawPath(MakeLine(layer, x, y), Stroke(layer, color));
                 break;
+            case MarkKind.RangeX:
+            case MarkKind.RangeY:
+                PaintRanges(builder, layer, x, y, Stroke(layer, color));
+                break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
                 var boxes = FindRectangles(layer, x, y);
@@ -358,6 +362,83 @@ internal static class PanelPainter
         }
 
         return points.AsSpan(0, count);
+    }
+
+    // Each row stands alone. Cut the stem at the limits, keeping caps only at the original endpoints.
+    private static void PaintRanges(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Pen stroke)
+    {
+        const double HalfCap = 4;
+        var horizontal = layer.Kind == MarkKind.RangeX;
+        var (positions, endpoints) = horizontal ? (y, x) : (x, y);
+        var path = new PathBuilder();
+        // A dash gap can split a short crossbar. Use a separate solid stroke only when the stem is dashed.
+        var caps = layer.Caps && !stroke.Dashes.IsEmpty ? new PathBuilder() : path;
+        foreach (var run in layer.Runs)
+        {
+            for (var row = run.Start; row < run.Start + run.Length; row++)
+            {
+                if (positions.Place(layer.Channels[0], row, out var at) != 0)
+                {
+                    continue;
+                }
+
+                var lowSide = endpoints.Place(layer.Channels[1], row, out var low);
+                var highSide = endpoints.Place(layer.Channels[2], row, out var high);
+                if (lowSide != 0 && lowSide == highSide)
+                {
+                    continue;
+                }
+
+                if (lowSide != 0)
+                {
+                    low = endpoints.Clamped(layer.Channels[1].ReadExact(row));
+                }
+
+                if (highSide != 0)
+                {
+                    high = endpoints.Clamped(layer.Channels[2].ReadExact(row));
+                }
+
+                // A zero-width range has one cap, or a dot from the round end of a zero-length stroke.
+                if (low != high || !layer.Caps)
+                {
+                    path.MoveTo(Point(low, at));
+                    path.LineTo(Point(high, at));
+                }
+
+                // A dash starts at the lower end but can leave the upper end in a gap. Finish a plain
+                // range with a round dot in the same stroke so overlapping ink keeps the same opacity.
+                if (!layer.Caps && !stroke.Dashes.IsEmpty && highSide == 0 && low != high)
+                {
+                    path.MoveTo(Point(high, at));
+                    path.LineTo(Point(high, at));
+                }
+
+                if (layer.Caps && lowSide == 0)
+                {
+                    Cap(low, at);
+                }
+
+                if (layer.Caps && highSide == 0 && (lowSide != 0 || low != high))
+                {
+                    Cap(high, at);
+                }
+            }
+        }
+
+        builder.DrawPath(path.Build(), stroke);
+        if (caps != path)
+        {
+            builder.DrawPath(caps.Build(), new(stroke.Color, stroke.Width) { Cap = stroke.Cap });
+        }
+
+        PointD Point(double value, double at) => horizontal ? new(value, at) : new(at, value);
+
+        void Cap(double value, double at)
+        {
+            caps.MoveTo(Point(value, at - HalfCap));
+            caps.LineTo(Point(value, at + HalfCap));
+        }
     }
 
     /// <summary>Makes one contour for each part of the line that has no gap and stays inside the limits.</summary>
