@@ -89,12 +89,10 @@ passes its own style everywhere can trim the embedded font away.
 
 ### SVG, PNG and in-memory bitmaps
 
-Prepare the figure once and choose an output when rendering. The SVG lines belong to the first release. The
-raster lines arrive with the next increment. They are shown now so that the layout contract is reviewed against
-both writers. These examples assume separate caller-owned streams `svg` and `png`, a text style and the optional
-managed `Axiotypic.Drawing.Raster` package. Layout returns a picture and plot-specific coordinate queries.
-Both languages use the same .NET types for streams, spans and pixel storage. The API requires no UI framework,
-graphics context or native handle.
+Prepare and lay out the figure once. Write the same picture to SVG with Drawing or add
+[Axiotypic.Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) for PNG and in-memory pixels.
+The examples use a text style and two caller-owned streams, `svg` and `png`. Both writers leave the streams open.
+Neither requires a UI framework, graphics context or native handle.
 
 ```csharp
 using Axiotypic.Drawing;
@@ -130,11 +128,9 @@ pixel in RGBA order, with straight alpha, top row first. The stride is the byte 
 preview it must be at least 4800 bytes. Validate the required length with checked arithmetic before writing any row.
 Dispose the rendered bitmap after copying. PNG export handles its own temporary storage.
 
-Also offer `Rasterizer.RenderInto` for synchronous drawing into a caller-owned `Span<byte>`.
-An application that reuses the same frame buffer can avoid a bitmap allocation and copy. Use
-`Memory<byte>` for buffers that must survive an asynchronous operation and specify when the
-caller can reuse them. A typed `ReadOnlySpan<Rgba32>` row on the owned bitmap can support inspection
-without copying. Its lifetime ends with the bitmap. Avoid exposing a mutable backing array.
+Use `Rasterizer.RenderInto` to draw directly into a caller-owned `Span<byte>` and avoid allocating and copying a
+bitmap. To inspect a bitmap without copying, call `bitmap.GetRowSpan(row)`. Its `ReadOnlySpan<byte>` holds one
+row of RGBA bytes and is valid until the bitmap is disposed.
 
 Keep `SvgWriter.Write` fully vector by default. A later [mixed export](plotting-rendering.md#bitmap-and-vector-export)
 can select layers by key, for example the observations in a scatter plot, and retain vector axes, text and the fitted
