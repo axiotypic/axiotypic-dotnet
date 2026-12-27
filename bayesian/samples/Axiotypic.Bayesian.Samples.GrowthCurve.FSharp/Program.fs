@@ -80,7 +80,7 @@ let highest = summaries |> Seq.map _.RHat |> Seq.max
 let lowest = summaries |> Seq.map _.EffectiveSampleSize |> Seq.min
 printfn "%d divergences, highest R-hat %.3f, lowest ESS %.0f" fit.Divergences highest lowest
 
-// The file format cannot store the basis. Keep joint draws at the seven ages needed for prediction.
+// Keep only what the predictions need: joint draws of the curve at the seven ages, and of the concentration.
 let saved = fit.Keep("curve", "concentration")
 let expected, simulated = predict saved
 printfn "quantity          mean        sd        5%%       95%%"

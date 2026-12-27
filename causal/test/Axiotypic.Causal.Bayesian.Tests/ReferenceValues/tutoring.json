@@ -1,0 +1,15 @@
+{
+  "versions": {"R": "4.6.2"},
+  "cases": [
+    {
+      "name": "tutoring",
+      "source": "Synthetic counts from docs/causal-modeling.md",
+      "data": {"prior": [0, 0, 1, 1], "tutoring": [0, 1, 0, 1], "passed": [4, 32, 56, 16], "total": [20, 80, 80, 20]},
+      "coefficients": ["(Intercept)", "tutoring", "prior", "tutoring:prior"],
+      "prior": {"distribution": "normal", "mean": 0, "standardDeviation": 2},
+      "difference": {"mean": 0.12773845577862591, "meanBound": 1e-12, "standardDeviation": 0.07171126754768473},
+      "differenceSquared": {"mean": 0.021459618978003588, "meanBound": 1e-12, "standardDeviation": 0.01860452997364671},
+      "comparison": {"falseAlarmRate": 0.001, "comparisons": 2, "multiple": 3.480756404346213}
+    }
+  ]
+}

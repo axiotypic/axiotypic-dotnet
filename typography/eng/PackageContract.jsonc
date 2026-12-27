@@ -1,0 +1,28 @@
+{
+  "baseline": "v0.23.0",
+  "releaseOrder": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans"],
+  "packages": {
+    "Axiotypic.Typography": ["Meziantou.Framework.Unicode"],
+    "Axiotypic.Typography.Fonts.DejaVuSans": ["Axiotypic.Typography", "Meziantou.Framework.Unicode"]
+  },
+  "files": {
+    "Axiotypic.Typography": ["THIRD-PARTY-NOTICES.txt"],
+    "Axiotypic.Typography.Fonts.DejaVuSans": ["LICENSE.txt"]
+  },
+  "commonGraph": ["Axiotypic.Typography", "Meziantou.Framework.Unicode"],
+  "consumers": {
+    "Label.Tests": ["Axiotypic.Typography.Fonts.DejaVuSans"],
+    "Coexistence.Tests": [
+      "SharpAstro.Codecs.Abstractions",
+      "SharpAstro.Color.Icc",
+      "SharpAstro.Fonts",
+      "SharpAstro.Fonts.Shaping",
+      "SharpAstro.Png",
+      "SharpAstro.Raster",
+      "SharpAstro.Svg",
+      "SharpAstro.Vector"
+    ]
+  },
+  "trimmedConsumers": ["Label.Tests"],
+  "browserConsumers": ["Label.Tests"]
+}

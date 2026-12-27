@@ -7,6 +7,20 @@ namespace Axiotypic.Numerics;
 
 public static partial class SeriesPrimitives
 {
+    /// <summary>Returns the population variance as a <see cref="double"/>, dividing by <c>n</c>.</summary>
+    /// <param name="series">The numbers.</param>
+    /// <param name="mean">The center for the squared deviations. Omit it to compute the mean in
+    /// <see cref="double"/>. A supplied fraction is kept even for integer inputs.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
+    /// <exception cref="EmptySequenceException">The input is empty.</exception>
+    /// <exception cref="OverflowException">An input overflows during conversion.</exception>
+    public static double PopulationVarianceAsDouble<T>(this IReadOnlySeries<T> series, double? mean = null)
+        where T : struct, INumberBase<T>
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        return SpanPrimitives.PopulationVarianceAsDouble(series.AsReadOnlySpan(), mean);
+    }
+
     /// <summary>
     /// Gets the population variance (divided by <c>n</c>) of a series of at least one number.
     /// </summary>

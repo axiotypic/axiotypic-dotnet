@@ -10,17 +10,20 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 public class NestedCollectionTests
 {
-    private static readonly Dictionary<string, Func<object>> s_kinds = new()
+    private static readonly Dictionary<string, Func<Link[], object>> s_kinds = new()
     {
-        ["ValueCollection"] = () => new ValueCollection<Link>(),
-        ["ReadOnlyValueCollection"] = () => new ReadOnlyValueCollection<Link>(),
-        ["ValueSet"] = () => new ValueSet<Link>(),
-        ["ReadOnlyValueSet"] = () => new ReadOnlyValueSet<Link>(),
-        ["ValueDictionary"] = () => new ValueDictionary<string, Link>(),
-        ["ReadOnlyValueDictionary"] = () => new ReadOnlyValueDictionary<string, Link>(),
-        ["ReadOnlySortedValueDictionary"] = () => new ReadOnlySortedValueDictionary<string, Link>(),
-        ["ReadOnlyKeyedValueCollection"] = () => new KeyedLinks(),
+        ["ValueCollection"] = items => new ValueCollection<Link>(items),
+        ["ReadOnlyValueCollection"] = items => new ReadOnlyValueCollection<Link>(items),
+        ["ValueSet"] = items => new ValueSet<Link>(items),
+        ["ReadOnlyValueSet"] = items => new ReadOnlyValueSet<Link>(items),
+        ["ValueDictionary"] = items => new ValueDictionary<string, Link>(Entries(items)),
+        ["ReadOnlyValueDictionary"] = items => new ReadOnlyValueDictionary<string, Link>(Entries(items)),
+        ["ReadOnlySortedValueDictionary"] = items => new ReadOnlySortedValueDictionary<string, Link>(Entries(items)),
+        ["ReadOnlyKeyedValueCollection"] = items => new KeyedLinks(items),
     };
+
+    private static IEnumerable<KeyValuePair<string, Link>> Entries(Link[] items) =>
+        items.Select(item => KeyValuePair.Create("self", item));
 
     public static TheoryData<string> Kinds => [.. s_kinds.Keys];
 
@@ -47,8 +50,8 @@ public class NestedCollectionTests
     [MemberData(nameof(Kinds))]
     public void Answers_that_use_no_item_do_not_need_the_stack(string kind)
     {
-        var empty = s_kinds[kind]();
-        var otherEmpty = s_kinds[kind]();
+        var empty = s_kinds[kind]([]);
+        var otherEmpty = s_kinds[kind]([]);
         var filled = SelfContaining(kind, deepHash: false);
 
         var expected = Answers();
@@ -86,17 +89,9 @@ public class NestedCollectionTests
     /// </summary>
     private static object SelfContaining(string kind, bool deepHash)
     {
-        var collection = s_kinds[kind]();
-        var link = new Link(collection, deepHash);
-        if (collection is IDictionary<string, Link> dictionary)
-        {
-            dictionary.Add("self", link);
-        }
-        else
-        {
-            ((ICollection<Link>)collection).Add(link);
-        }
-
+        var link = new Link(deepHash);
+        var collection = s_kinds[kind]([link]);
+        link.Target = collection;
         return collection;
     }
 
@@ -109,16 +104,16 @@ public class NestedCollectionTests
     /// An item that compares its target. A set compares hash codes before it compares items, so a test of equality
     /// needs hash codes that do not go to the target as well.
     /// </summary>
-    private sealed class Link(object target, bool deepHash)
+    private sealed class Link(bool deepHash)
     {
-        private readonly object _target = target;
+        public object Target { get; set; } = new();
 
-        public override bool Equals(object? obj) => obj is Link other && _target.Equals(other._target);
+        public override bool Equals(object? obj) => obj is Link other && Target.Equals(other.Target);
 
-        public override int GetHashCode() => deepHash ? _target.GetHashCode() : 0;
+        public override int GetHashCode() => deepHash ? Target.GetHashCode() : 0;
     }
 
-    private sealed class KeyedLinks : ReadOnlyKeyedValueCollection<string, Link>
+    private sealed class KeyedLinks(Link[] items) : ReadOnlyKeyedValueCollection<string, Link>(items)
     {
         protected override string GetKeyForItem(Link item) => "self";
     }

@@ -21,26 +21,24 @@ public class ReadOnlyAttributeValueCollectionTests
     }
 
     [Fact]
-    public void NewCollections_CanBeFilled()
+    public void NewCollections_RejectWrites()
     {
-        CheckCanBeFilled([]);
-        CheckCanBeFilled(new());
-        CheckCanBeFilled(new(ReadOnlyAttributeValueCollection.Empty));
-        CheckCanBeFilled(JsonSerializer.Deserialize<ReadOnlyAttributeValueCollection>("[]")!);
+        Check([]);
+        Check(new());
+        Check(new(ReadOnlyAttributeValueCollection.Empty));
+        Check(JsonSerializer.Deserialize<ReadOnlyAttributeValueCollection>("[]")!);
+        Check(JsonSerializer.Deserialize<ReadOnlyAttributeValueCollection>("""["SpaceAfter=No"]""")!);
+        Check(ReadOnlyAttributeValueCollection.ParseInvariant("SpaceAfter=No"));
 
-        static void CheckCanBeFilled(ReadOnlyAttributeValueCollection collection)
+        static void Check(ReadOnlyAttributeValueCollection collection)
         {
             ICollection<AttributeValue> items = collection;
+            var before = collection.ToString();
 
-            Assert.False(items.IsReadOnly);
-            items.Add(AttributeValue.ParseInvariant("SpaceAfter=No"));
-            Assert.Equal("SpaceAfter=No", collection.ToString());
-
-            // Check before Clear, which would hide storage that a copy shares with Empty.
-            Assert.Empty(ReadOnlyAttributeValueCollection.Empty);
-
-            items.Clear();
-            Assert.Empty(collection);
+            Assert.True(items.IsReadOnly);
+            _ = Assert.Throws<NotSupportedException>(() => items.Add(AttributeValue.ParseInvariant("SpaceAfter=No")));
+            _ = Assert.Throws<NotSupportedException>(items.Clear);
+            Assert.Equal(before, collection.ToString());
         }
     }
 

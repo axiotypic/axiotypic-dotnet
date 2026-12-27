@@ -6,10 +6,14 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The rules for characters, which then do not depend on the machine. Only WordReader uses it. -->
+    <PackageReference Include="Meziantou.Framework.Unicode" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Tests" />
     <!-- The exporter reads the unrounded state of the standardizer, and its tests make that state. -->
     <InternalsVisibleTo Include="Axiotypic.Learning.Onnx" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Onnx.Tests" />
+    <!-- Boosting divides the rows, checks weights and writes files by the same rules. -->
+    <InternalsVisibleTo Include="Axiotypic.Learning.Trees" />
   </ItemGroup>
 </Project>

@@ -28,6 +28,49 @@ public sealed class NotificationCollectionExtensionsTests
             notifications);
     }
 
+    // The first two examples in the package README.
+    [Theory]
+    [InlineData("PAY200001", "PAY200001", "The payment service refused the order.")]
+    [InlineData("not a code", "SHOP100003", "The payment service sent an invalid code.")]
+    [InlineData("", "SHOP100003", "The payment service sent an invalid code.")]
+    [InlineData(null, "SHOP100003", "The payment service sent an invalid code.")]
+    public void Constants_and_text_from_outside_become_notifications(
+        string? text, string expectedCode, string expectedMessage)
+    {
+        var voucherExpired = DiagnosticCode.FromString("SHOP100001");
+        var quantityMissing = DiagnosticCode.FromString("SHOP100002");
+        var invalidReply = DiagnosticCode.FromString("SHOP100003");
+
+        List<Notification> notifications = [];
+        notifications.AddWarning(voucherExpired, "The voucher has expired.");
+        notifications.Add(Notification.Error(quantityMissing, "Enter a quantity.") with { Field = "quantity" });
+
+        if (DiagnosticCode.TryParse(text, out var code))
+        {
+            notifications.AddError(code, "The payment service refused the order.");
+        }
+        else
+        {
+            notifications.AddError(invalidReply, "The payment service sent an invalid code.");
+        }
+
+        Assert.Equal(["SHOP100001", "SHOP100002", expectedCode], notifications.Select(n => n.Code.ToString()));
+        Assert.Equal(expectedMessage, notifications[^1].Message);
+    }
+
+    [Theory]
+    [InlineData("not a code", typeof(ArgumentOutOfRangeException))]
+    [InlineData(null, typeof(ArgumentNullException))]
+    public void A_string_argument_that_is_not_a_code_throws_and_adds_nothing(string? text, Type refusal)
+    {
+        List<Notification> notifications = [];
+
+        Assert.Throws(refusal, () => notifications.AddWarning(text!, "Message"));
+        Assert.Throws(refusal, () => notifications.Add(Notification.Warning(text!, "Message")));
+        Assert.Throws(refusal, () => (object)notifications.HasNotificationWithCode(text!));
+        Assert.Empty(notifications);
+    }
+
     [Theory]
     [InlineData(NotificationLevel.Trace, false, false, false)]
     [InlineData(NotificationLevel.Debug, false, false, false)]

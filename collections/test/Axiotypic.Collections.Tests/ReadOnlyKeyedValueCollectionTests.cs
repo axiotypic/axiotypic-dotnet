@@ -2,17 +2,18 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Axiotypic.Collections.Generic;
 
 public class ReadOnlyKeyedValueCollectionTests
 {
     [Fact]
-    public void Keys_RemainLiveWithoutExposingTheBackingDictionary()
+    public void Keys_DoNotExposeTheBackingDictionary()
     {
-        var collection = new TestReadOnlyKeyedValueCollection([1]);
+        var collection = new TestReadOnlyKeyedValueCollection([1, 2]);
         var keys = collection.Keys;
-        ((ICollection<int>)collection).Add(2);
+        _ = Assert.Throws<NotSupportedException>(() => ((ICollection<string>)keys).Add("3"));
 
         Assert.Equal(["1", "2"], keys);
         Assert.Contains("2", keys);
@@ -25,54 +26,21 @@ public class ReadOnlyKeyedValueCollectionTests
     }
 
     [Fact]
-    public void ReadOnlyInstance_RejectsChanges()
-    {
-        var collection = new TestReadOnlyKeyedValueCollection(isReadOnly: true);
-        ICollection<int> items = collection;
-
-        Assert.True(items.IsReadOnly);
-        _ = Assert.Throws<NotSupportedException>(() => items.Add(1));
-        _ = Assert.Throws<NotSupportedException>(items.Clear);
-        _ = Assert.Throws<NotSupportedException>(() => items.Remove(1));
-        Assert.Empty(collection);
-    }
-
-    [Fact]
-    public void OtherInstances_CanBeFilled()
-    {
-        CheckCanBeFilled(new());
-        CheckCanBeFilled(new(isReadOnly: false));
-        CheckCanBeFilled(new(new TestReadOnlyKeyedValueCollection(isReadOnly: true)));
-
-        static void CheckCanBeFilled(TestReadOnlyKeyedValueCollection collection)
-        {
-            ICollection<int> items = collection;
-
-            Assert.False(items.IsReadOnly);
-            items.Add(1);
-            Assert.Equal(1, collection["1"]);
-            items.Clear();
-            Assert.Empty(collection);
-        }
-    }
-
-    [Fact]
     public void Copy_OfSameType_PreservesKeysBeforeSelectorIsInitialized()
     {
-        var original = new ConfiguredCollection(value => value.ToString("X", CultureInfo.InvariantCulture));
-        ((ICollection<int>)original).Add(12);
+        var original = JsonSerializer.Deserialize<ConfiguredCollection>("[12]")!;
         var copy = new ConfiguredCollection(original);
-        ((ICollection<int>)original).Clear();
 
         Assert.Equal(12, copy["C"]);
         Assert.Contains(12, copy);
     }
 
+    [JsonConverter(typeof(JsonKeyedValueCollectionConverter<ConfiguredCollection, string, int>))]
     private sealed class ConfiguredCollection : ReadOnlyKeyedValueCollection<string, int>
     {
         private readonly Func<int, string> _selector;
 
-        public ConfiguredCollection(Func<int, string> selector) => _selector = selector;
+        public ConfiguredCollection() => _selector = value => value.ToString("X", CultureInfo.InvariantCulture);
 
         public ConfiguredCollection(ConfiguredCollection source) : base(source) => _selector = source._selector;
 
@@ -139,11 +107,7 @@ public class ReadOnlyKeyedValueCollectionTests
     public void Equality_ComparesValuesInTheOrderTheyWereAdded()
     {
         var first = new TestReadOnlyKeyedValueCollection([3, 1, 2]);
-        var same = new TestReadOnlyKeyedValueCollection();
-        foreach (var item in new[] { 3, 1, 2 })
-        {
-            ((ICollection<int>)same).Add(item);
-        }
+        var same = new TestReadOnlyKeyedValueCollection(first);
 
         Assert.Equal([3, 1, 2], first.ToArray());
         Assert.True(first.Equals(same));
@@ -164,6 +128,7 @@ public class ReadOnlyKeyedValueCollectionTests
 
 }
 
+[JsonConverter(typeof(JsonKeyedValueCollectionConverter<TestReadOnlyKeyedValueCollection, string, int>))]
 internal sealed class TestReadOnlyKeyedValueCollection : ReadOnlyKeyedValueCollection<string, int>
 {
     public TestReadOnlyKeyedValueCollection()

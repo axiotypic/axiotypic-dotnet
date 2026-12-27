@@ -17,7 +17,7 @@ public sealed class ReadOnlyAttributeValueCollectionToStringConverter : ValueCon
     public static readonly ReadOnlyAttributeValueCollectionToStringConverter Default = new();
 
     /// <summary>
-    /// Pass this comparer with <see cref="Default"/> to <c>HasConversion</c> to track in-place edits.
+    /// Pass this comparer with <see cref="Default"/> to <c>HasConversion</c> to track changes by value.
     /// </summary>
     public static ValueComparer<ReadOnlyAttributeValueCollection> Comparer { get; } = new(
         (left, right) => object.Equals(left, right),

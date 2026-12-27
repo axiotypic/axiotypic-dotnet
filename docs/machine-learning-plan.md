@@ -1,12 +1,12 @@
 # A plan for machine learning in Axiotypic
 
-The [Learning family](../learning/src/Axiotypic.Learning/README.md) provides managed .NET
-training and prediction on CPUs. The first implementation covers standardization, mean,
-ordinary least squares, ridge regression on dense or sparse features, K-fold validation and fixed-parameter exact
-Gaussian process (GP) regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
-[F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs. A fitted pipeline
-can be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline). `Axiotypic.Learning`
-is a package. GP regression is in a [second package](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md).
+The [Learning family](../learning/src/Axiotypic.Learning/README.md) provides managed .NET training and prediction on
+CPUs. The first implementation covers standardization, mean, ordinary least squares, ridge regression on dense or sparse
+features, word counts from text, K-fold validation and fixed-parameter exact Gaussian process (GP) regression. The
+[C#](../learning/test/Axiotypic.Learning.Tests) and
+[F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs. A fitted pipeline can
+be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline). `Axiotypic.Learning` is a
+package. GP regression is in a [second package](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md).
 Adapters and trainable GP parameters are future work.
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
@@ -59,7 +59,7 @@ Check the modeling APIs again before adding project references.
 | In this tree | [L-BFGS, L-BFGS-B and Levenberg–Marquardt](../numerics/Optimization.md), [interpolation and smoothing](../numerics/Interpolation.md) and [resampling](../numerics/Statistical-resampling.md) | Use the optimizers for penalized logistic regression and GP parameters. Coordinate row selection with resampling. Use separate validation rules for splits and bootstrap replicates. |
 | Development assemblies in this tree | [Modeling](../numerics/src/Axiotypic.Modeling/README.md) builds immutable designs, training schemas, coding, offsets and contrasts. [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) owns schema-bound fits and term tests. [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) has a differentiable scalar log density, NUTS and named posterior draws. | Fit designs inside folds. Keep the Bayesian density API and compare derivatives before sharing internals. The first dense fit requires none of these assemblies. |
 | In this tree | [Matrix products, symmetric updates, batched solves and log determinants](../numerics/Linear-algebra.md#matrix-products) | Reuse the same Cholesky factor for log likelihood and batched GP predictions. |
-| In this tree | [Sparse matrices](../numerics/Sparse-matrices.md) with products, row selection and column scaling | [Sparse ridge](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero), scaling, cross-validation and [saved files](saved-files.md#the-fields-of-a-sparse-pipeline) accept them. Next, accept them in a classifier. Do not center the columns. |
+| In this tree | [Sparse matrices](../numerics/Sparse-matrices.md) with products, row selection and column scaling | [Sparse ridge](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero), scaling, cross-validation and [saved files](saved-files.md#the-fields-of-a-sparse-pipeline) accept them. [Word counts](../learning/src/Axiotypic.Learning/README.md#turn-documents-into-word-counts) make them from documents. Next, accept them in a classifier. Do not center the columns. |
 | In this tree | [SGD and Adam](../numerics/Optimization.md#stochastic-gradient-updates) | Accumulate one gradient per parameter, then apply one update per mini-batch. |
 | In this tree | [Half-squared error and binary and multiclass cross-entropy](../numerics/Optimization.md#batch-losses) | Propagate the score gradients through the design or layer. Use the actual batch size for the mean. |
 | Development assembly | [Reverse-mode differentiation](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Compile fixed-shape matrix operations and feed the resulting parameter derivatives to SGD or Adam. |
@@ -94,7 +94,7 @@ as a backlog. Read each row from left to right. The last column needs separate d
 
 | Area | First useful capability | Next additions | Longer term or integrate first |
 | --- | --- | --- | --- |
-| Data and preprocessing | Dense batches, feature selection by column, finite checks, standardization, explicit mean imputation | Learned categorical encoding, column composition, min/max and robust scaling, sparse rows, polynomial and interaction terms | Text tokenization, hashing, TF-IDF, image transforms, large streaming datasets |
+| Data and preprocessing | Dense batches, feature selection by column, finite checks, standardization, explicit mean imputation | Learned categorical encoding, column composition, min/max and robust scaling, sparse rows, [word counts](../learning/src/Axiotypic.Learning/README.md#turn-documents-into-word-counts), polynomial and interaction terms | Text hashing, TF-IDF, image transforms, large streaming datasets |
 | Supervised | Constant baseline, ridge and ordinary least squares adapter | Binary then multinomial logistic, elastic net, nearest neighbors, naive Bayes, kernel ridge and linear SVM | Nonlinear SVM, discriminant analysis, multilabel and multioutput models |
 | Trees and ensembles | [One regression tree](machine-learning-api.md#regression-trees) that handles missing values | [Histogram boosting](#boosted-trees), standalone classification trees, bootstrap forests and out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
 | Unsupervised | Existing hierarchy and cuts, k-means++ using blocked distances | PCA, random projection, density clustering and Gaussian mixtures | Manifold methods, novelty detection, semi-supervised models |
@@ -117,9 +117,19 @@ Boosting fits many trees in sequence, so the cost of fitting one tree matters. B
 hardware, tree limits and synthetic data with 2.4 million rows and 48 columns. Measure training time and peak memory for
 both. If the managed tree takes more than 1.5 times as long to train as LightGBM, pause and review the design.
 
-For regression, offer squared error, absolute error and Huber loss. Keep the number of trees that gives the best score
-on held-out rows. Extend boosting to binary classification, then to splits on categories and training on tens of
-millions of rows.
+For regression, offer three losses. Squared error and Huber loss start from the mean of the training targets, and
+absolute error starts from their median. The caller supplies the Huber threshold, in the units of the targets. A
+helper suggests 1.345 × 1.4826 × the median distance from the median. If that distance is 0, it uses 1.345 × the mean
+distance from the median and reports that.
+
+For early stopping, the caller chooses the rows to hold out, by group if rows belong together. Score them after each
+tree and keep the number of trees with the best score. The first metric decides and the others are recorded. The
+held-out rows must never affect a tree that is already fitted, or the bins. Report every score. The [package
+guide](../learning/src/Axiotypic.Learning.Trees/README.md#boost-many-trees) shows the calls.
+
+Compare boosting with LightGBM on made-up data with 54 groups of four rows and some extreme targets. Our mean held-out
+error over 30 seeds can be at most 2% above that of LightGBM. Extend boosting to binary classification, then to splits
+on categories and training on tens of millions of rows.
 
 ## Parallel workstreams
 

@@ -111,7 +111,7 @@ public sealed class DesignMatrixBuilder
         return Lookup<T>(name, levels, categories, null);
     }
 
-    private static CategoryLookup<T> Lookup<T>(string name, ReadOnlySpan<T> levels, IReadOnlyCategorySet<T>? categories,
+    internal static CategoryLookup<T> Lookup<T>(string name, ReadOnlySpan<T> levels, IReadOnlyCategorySet<T>? categories,
         IEqualityComparer<T>? comparer) where T : notnull, IEquatable<T>
     {
         try

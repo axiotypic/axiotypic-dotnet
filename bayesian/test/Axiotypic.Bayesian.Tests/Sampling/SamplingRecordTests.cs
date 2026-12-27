@@ -7,6 +7,30 @@ namespace Axiotypic.Bayesian.Sampling;
 
 public sealed class SamplingRecordTests
 {
+    [Fact]
+    public void ARunRequiresExactlyOneOutcomeThatMatchesItsRecord()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        model.AddLogDensity(Functions.Log(x) - 0.5 * x * x);
+        var target = model.Compile();
+        var options = new NutsOptions(66) { Chains = 1, Warmup = 12, Draws = 5, InitialStepSize = 0.1 };
+        var accepted = NutsSampler.SampleRecorded(target, options, [[1]], token);
+        var rejected = NutsSampler.SampleRecorded(target, options, [[0]], token);
+        var sample = Assert.IsType<NutsSample>(accepted.Sample);
+        var error = Assert.IsType<ArgumentException>(rejected.Failure);
+
+        foreach (var record in new[] { accepted.Record, rejected.Record })
+        {
+            Assert.Throws<ArgumentException>(() => new SamplingRun(record, null, null));
+            Assert.Throws<ArgumentException>(() => new SamplingRun(record, sample, error));
+        }
+
+        Assert.Throws<ArgumentException>(() => new SamplingRun(accepted.Record, null, error));
+        Assert.Throws<ArgumentException>(() => new SamplingRun(rejected.Record, sample, null));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -28,8 +52,7 @@ public sealed class SamplingRecordTests
         double[][]? positions = supplied ? [[0.75], [-1.25]] : null;
         var baseline = NutsSampler.Sample(target, options, positions, token);
         var run = NutsSampler.SampleRecorded(target, options, positions, token);
-        Assert.Null(run.Failure);
-        var sample = Assert.IsType<NutsSample>(run.Sample);
+        var sample = SuccessfulSample(run);
         var posterior = sample.ToPosterior(token);
         Assert.Same(run.Record, posterior.Record);
         Assert.Same(run.Record, posterior.Keep("x").Record);
@@ -40,11 +63,11 @@ public sealed class SamplingRecordTests
         }
 
         var saved = RoundTrip(run.Record);
+        Assert.True(saved.Succeeded);
         Assert.Equal(options, saved.Options);
         Assert.Equal(1, saved.WorkerBudget);
         Assert.Equal(supplied ? "supplied-v1" : "uniform-minus2-plus2-v1", saved.Initialization);
-        var replay = saved.Replay(target, 4, token);
-        Assert.True(replay.Record.Succeeded);
+        var replay = SuccessfulSample(saved.Replay(target, 4, token));
         for (var i = 0; i < options.Chains; i++)
         {
             var first = baseline.Chains[i];
@@ -60,8 +83,8 @@ public sealed class SamplingRecordTests
             Assert.Equal(first.WarmupDivergences, warm.Divergences);
             Assert.Equal(first.WarmupMaximumDepthHits, warm.MaximumDepthHits);
             Assert.Equal(first.WarmupMeanAcceptance, warm.MeanAcceptance);
-            Assert.Equal(first.Diagnostics.ToArray(), replay.Sample!.Chains[i].Diagnostics.ToArray());
-            Assert.Equal(first.Values.ToArray(), replay.Sample.Chains[i].Values.ToArray());
+            Assert.Equal(first.Diagnostics.ToArray(), replay.Chains[i].Diagnostics.ToArray());
+            Assert.Equal(first.Values.ToArray(), replay.Chains[i].Values.ToArray());
         }
 
         using var before = new MemoryStream();
@@ -89,8 +112,9 @@ public sealed class SamplingRecordTests
         var target = model.Compile();
         var options = new NutsOptions(66) { Chains = 8, Warmup = 12, Draws = 5, InitialStepSize = 0.1 };
         var run = NutsSampler.SampleRecorded(target, options, cancellationToken: token);
+        var sample = SuccessfulSample(run);
         var saved = RoundTrip(run.Record);
-        var replay = saved.Replay(target, cancellationToken: token);
+        var replay = SuccessfulSample(saved.Replay(target, cancellationToken: token));
         Assert.Contains(saved.Chains, c => c.Attempts.Length > 1);
         for (var i = 0; i < options.Chains; i++)
         {
@@ -99,13 +123,20 @@ public sealed class SamplingRecordTests
             Assert.Equal(StartStatus.Accepted, attempts[^1].Status);
             Assert.Equal(options.InitialStepSize, saved.Chains[i].Warmup!.InitialStepSize);
             Assert.Equal(0, saved.Chains[i].Warmup!.MassUpdates);
-            Assert.Equal(run.Sample!.Chains[i].Values.ToArray(), replay.Sample!.Chains[i].Values.ToArray());
+            Assert.Equal(sample.Chains[i].Values.ToArray(), replay.Chains[i].Values.ToArray());
         }
 
         var bad = NutsSampler.SampleRecorded(target, options with { Chains = 1 }, [[0]], token);
-        Assert.Null(bad.Sample);
-        Assert.IsType<ArgumentException>(bad.Failure);
-        Assert.Equal(StartStatus.NonfiniteDensity, Assert.Single(RoundTrip(bad.Record).Chains[0].Attempts).Status);
+        var rejected = RoundTrip(bad.Record);
+        Assert.False(rejected.Succeeded);
+        foreach (var failed in new[] { bad, rejected.Replay(target, cancellationToken: token) })
+        {
+            Assert.False(failed.Succeeded);
+            Assert.False(failed.Record.Succeeded);
+            Assert.Null(failed.Sample);
+            Assert.IsType<ArgumentException>(failed.Failure);
+            Assert.Equal(StartStatus.NonfiniteDensity, Assert.Single(failed.Record.Chains[0].Attempts).Status);
+        }
     }
 
     [Fact]
@@ -123,6 +154,18 @@ public sealed class SamplingRecordTests
         Assert.All(saved.Chains[0].Attempts, a => Assert.Equal(StartStatus.NonfiniteGradient, a.Status));
         Assert.Empty(saved.Chains[1].Attempts);
         Assert.All(saved.Chains, c => Assert.Null(c.Warmup));
+    }
+
+    private static NutsSample SuccessfulSample(SamplingRun run)
+    {
+        if (!run.Succeeded)
+        {
+            Assert.Fail(run.Failure.Message);
+        }
+
+        Assert.True(run.Record.Succeeded);
+        Assert.Null(run.Failure);
+        return run.Sample;
     }
 
     private static SamplingRecord RoundTrip(SamplingRecord record)

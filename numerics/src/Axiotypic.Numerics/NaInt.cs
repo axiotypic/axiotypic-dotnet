@@ -21,8 +21,9 @@ namespace Axiotypic.Numerics;
 /// is reserved as the NA sentinel and is therefore not representable as a non-Na value;
 /// <see cref="MaxValue"/> is exposed as <c>T.MaxValue - 1</c>.</typeparam>
 /// <remarks>
-/// The constructor, the conversion from <typeparamref name="T"/> and <c>Parse</c> throw
-/// <see cref="ArgumentOutOfRangeException"/> for the reserved value, and <c>TryParse</c> returns <see langword="false"/>.
+/// The constructor, both implicit conversions (from <c>T</c> and <c>T?</c>) and <c>Parse</c> throw
+/// <see cref="ArgumentOutOfRangeException"/> for the reserved value. <see cref="TryFromValue"/> and <c>TryParse</c>
+/// return <see langword="false"/> for it. A nullable input without a value converts to <see cref="Na"/>.
 /// Arithmetic or a checked conversion whose result is the reserved value throws <see cref="OverflowException"/>, even in
 /// an unchecked context.
 /// </remarks>
@@ -86,6 +87,23 @@ public readonly struct NaInt<T>
         return new(value);
     }
 
+    /// <summary>
+    /// Returns <see langword="true"/> and wraps <paramref name="value"/> in <paramref name="result"/> unless it
+    /// equals <see cref="Sentinel"/>. In that case returns <see langword="false"/> and sets
+    /// <paramref name="result"/> to its default (zero).
+    /// </summary>
+    public static bool TryFromValue(T value, out NaInt<T> result)
+    {
+        if (value == Sentinel)
+        {
+            result = default;
+            return false;
+        }
+
+        result = new(value, skipCheck: true);
+        return true;
+    }
+
     /// <summary>Implicitly wraps a non-NA <paramref name="value"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> equals <see cref="Sentinel"/>.</exception>
     public static implicit operator NaInt<T>(T value)
@@ -93,7 +111,8 @@ public readonly struct NaInt<T>
         return FromValue(value);
     }
 
-    /// <summary>Implicitly converts from <see cref="Nullable{T}"/>: <see langword="null"/> becomes <see cref="Na"/>.</summary>
+    /// <summary>Implicitly wraps a present value or converts <see langword="null"/> to <see cref="Na"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The present value equals <see cref="Sentinel"/>.</exception>
     public static implicit operator NaInt<T>(T? value)
     {
         if (value is null)
@@ -817,10 +836,9 @@ public readonly struct NaInt<T>
             return true;
         }
 
-        if (T.TryParse(s, style, provider, out var value) && value != Sentinel)
+        if (T.TryParse(s, style, provider, out var value))
         {
-            result = new(value, true);
-            return true;
+            return TryFromValue(value, out result);
         }
 
         result = default;
@@ -889,10 +907,9 @@ public readonly struct NaInt<T>
             return true;
         }
 
-        if (T.TryParse(s, provider, out var value) && value != Sentinel)
+        if (T.TryParse(s, provider, out var value))
         {
-            result = new(value, true);
-            return true;
+            return TryFromValue(value, out result);
         }
 
         result = default;

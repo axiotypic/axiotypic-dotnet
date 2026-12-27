@@ -93,6 +93,12 @@ internal static class GposApplier
         var format = ReadU16(subtable, 0);
 
         var second = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, i);
+        // On an unbroken line a hidden soft hyphen or selector must not split a kerning pair.
+        while (second >= 0 && buffer.Inputs[second].Control is not (0 or 0x200C))
+        {
+            second = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, second);
+        }
+
         if (second < 0)
         {
             return false;

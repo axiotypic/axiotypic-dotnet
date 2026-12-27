@@ -435,16 +435,26 @@ public readonly struct DiagnosticCode
     /// <summary>
     /// Implicitly converts the specified string to a <see cref="DiagnosticCode"/>.
     /// </summary>
+    /// <remarks>
+    /// This does the same as <see cref="FromString(string)"/>, but nothing at the call shows that it can throw. The
+    /// compiler also uses it when a method takes a code and gets a string, and when <c>&lt;</c> compares a code with a
+    /// string. Use <see cref="TryParse(string?, out DiagnosticCode)"/> for text that you do not control.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     public static implicit operator DiagnosticCode(string code)
     {
+        // Without this conversion, comparisons such as code == default and nullableCode == null become ambiguous.
         return FromString(code);
     }
 
     /// <summary>
     /// Creates a <see cref="DiagnosticCode"/> from the specified string.
     /// </summary>
+    /// <remarks>
+    /// Use this for a constant that you wrote. For text that you do not control, use
+    /// <see cref="TryParse(string?, out DiagnosticCode)"/>.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
     public static DiagnosticCode FromString(string code)

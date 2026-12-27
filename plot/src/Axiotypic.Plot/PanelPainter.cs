@@ -24,7 +24,7 @@ internal static class PanelPainter
 
     private static readonly Path2D _disc = MakeDisc();
 
-    public static Picture Paint(
+    public static PictureBuilder Paint(
         PreparedPanel panel,
         SizeD size,
         RectD area,
@@ -32,22 +32,103 @@ internal static class PanelPainter
         PlotScale? y,
         ImmutableArray<Tick> xTicks,
         ImmutableArray<Tick> yTicks,
-        double tickLength)
+        double tickLength,
+        PlotTheme theme)
     {
         var builder = new PictureBuilder(size);
-        builder.FillRectangle(new(0, 0, size.Width, size.Height), Colors.White);
-        builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Colors.Black, AxisWidth));
+        builder.FillRectangle(new(0, 0, size.Width, size.Height), Background(theme));
+        builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(theme == PlotTheme.Light ? Colors.Black : Colors.White, AxisWidth));
 
-        // An axis has no scale only when no layer has a row to draw.
-        if (x is not null && y is not null)
+        foreach (var layer in panel.Layers)
         {
-            for (var i = 0; i < panel.Layers.Length; i++)
+            var color = Color(layer.Series, theme);
+            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
             {
-                Paint(builder, panel.Layers[i], x, y, _colors[i % _colors.Length]);
+                var vertical = layer.Kind == MarkKind.RuleX;
+                var scale = vertical ? x : y;
+                if (scale is not null && scale.Place(layer.Channels[0], 0, out var position) == 0)
+                {
+                    var from = vertical ? new PointD(position, area.Y) : new PointD(area.X, position);
+                    var to = vertical ? new PointD(position, area.Bottom) : new PointD(area.Right, position);
+                    builder.DrawLine(from, to, Stroke(layer.Series, color));
+                }
+            }
+            else if (x is not null && y is not null)
+            {
+                Paint(builder, layer, x, y, color, theme);
             }
         }
 
-        return builder.Build();
+        return builder;
+    }
+
+    private static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
+
+    private static Rgba32 Color(int series, PlotTheme theme)
+    {
+        var color = _colors[series % _colors.Length];
+        return theme == PlotTheme.Light ? color : new(Lighten(color.R), Lighten(color.G), Lighten(color.B), 255);
+
+        static byte Lighten(byte component) => (byte)(100 + (component * 155 / 255));
+    }
+
+    public static void Sample(
+        PictureBuilder builder, IGrouping<int, PreparedLayer> layers, PlotTheme theme, double left, double y, double width)
+    {
+        var color = Color(layers.Key, theme);
+        if (layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles))
+        {
+            builder.FillRectangle(new(left, y - 3, width, 6), color);
+        }
+
+        if (layers.Any(layer => layer.Kind is MarkKind.Line or MarkKind.RuleX or MarkKind.RuleY))
+        {
+            builder.DrawLine(new(left, y), new(left + width, y), Stroke(layers.Key, color));
+        }
+
+        if (layers.Any(layer => layer.Kind == MarkKind.Points))
+        {
+            builder.DrawSymbols(Symbol(layers.Key), new PointD[] { new(left + (width / 2), y) }, color, new(Background(theme), 1.5));
+        }
+    }
+
+    private static Pen Stroke(int series, Rgba32 color)
+    {
+        return new(color, LineWidth)
+        {
+            Cap = LineCap.Round,
+            Join = LineJoin.Round,
+            Dashes = (series % 3) switch
+            {
+                1 => [6, 4],
+                2 => [1, 4],
+                _ => [],
+            },
+        };
+    }
+
+    private static Path2D Symbol(int series)
+    {
+        if (series % 3 == 0)
+        {
+            return _disc;
+        }
+
+        var path = new PathBuilder();
+        if (series % 3 == 1)
+        {
+            path.MoveTo(new(-3, -3));
+            path.LineTo(new(3, -3));
+        }
+        else
+        {
+            path.MoveTo(new(0, -4));
+        }
+
+        path.LineTo(new(3, 3));
+        path.LineTo(new(-3, 3));
+        path.Close();
+        return path.Build();
     }
 
     private static Path2D MakeAxes(
@@ -74,20 +155,69 @@ internal static class PanelPainter
         return path.Build();
     }
 
-    private static void Paint(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color)
+    private static void Paint(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme)
     {
         switch (layer.Kind)
         {
             case MarkKind.Points:
-                builder.DrawSymbols(_disc, FindPoints(layer, x, y), color);
+                var symbol = Symbol(layer.Series);
+                var points = FindPoints(layer, x, y);
+                if (string.IsNullOrWhiteSpace(layer.Title))
+                {
+                    builder.DrawSymbols(symbol, points, color);
+                }
+                else
+                {
+                    // A series can use a point over a bar or line of its own color.
+                    builder.DrawSymbols(symbol, points, color, new(Background(theme), 1.5));
+                }
+
                 break;
             case MarkKind.Line:
                 // Round ends show a row that has a gap on each side as a dot. A pen with square ends would leave it out.
-                builder.DrawPath(MakeLine(layer, x, y), new(color, LineWidth) { Cap = LineCap.Round, Join = LineJoin.Round });
+                builder.DrawPath(MakeLine(layer, x, y), Stroke(layer.Series, color));
+                break;
+            case MarkKind.Bars:
+            case MarkKind.Rectangles:
+                builder.FillPath(Rectangles(layer, x, y), color);
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
         }
+    }
+
+    // All contours have the same winding. One fill avoids seams between adjacent bins.
+    private static Path2D Rectangles(PreparedLayer layer, PlotScale x, PlotScale y)
+    {
+        var path = new PathBuilder();
+        var halfWidth = ExactNumber.FromDecimal(0.4m);
+        var channels = layer.Channels;
+        foreach (var run in layer.Runs)
+        {
+            for (var row = run.Start; row < run.Start + run.Length; row++)
+            {
+                var first = channels[0].ReadExact(row);
+                var bars = layer.Kind == MarkKind.Bars;
+                var a = x.Clamped(bars ? first - halfWidth : first);
+                var b = x.Clamped(bars ? first + halfWidth : channels[1].ReadExact(row));
+                var c = y.Clamped(bars ? ExactNumber.FromInteger(0) : channels[2].ReadExact(row));
+                var d = y.Clamped(channels[bars ? 1 : 3].ReadExact(row));
+                if (a == b || c == d)
+                {
+                    continue;
+                }
+
+                var (left, right) = (Math.Min(a, b), Math.Max(a, b));
+                var (top, bottom) = (Math.Min(c, d), Math.Max(c, d));
+                path.MoveTo(new(left, bottom));
+                path.LineTo(new(left, top));
+                path.LineTo(new(right, top));
+                path.LineTo(new(right, bottom));
+                path.Close();
+            }
+        }
+
+        return path.Build();
     }
 
     // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.

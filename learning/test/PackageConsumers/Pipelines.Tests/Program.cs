@@ -59,6 +59,23 @@ CheckSparse("sparse ridge with scaling", scaled, scaled.Save, SparsePipeline.Loa
 var unscaled = Regressors.SparseRidge(penalty: 1).Fit(sparse, y);
 CheckSparse("sparse ridge", unscaled, unscaled.Save, SparseRidgeRegressionModel.Load, 5);
 
+// Counts of one word, in documents that write it in three ways. The slope is 1 / (1/2 + 1/2) and the intercept 5/2.
+string[] documents = ["Caf\u00e9", ""];
+string[] newDocuments = ["CAFE\u0301 caf\u00e9!", "tea"];
+var text = TextPipeline.Start(Transforms.CountWords()).Then(Regressors.SparseRidge(penalty: 0.5)).Fit(documents, [3, 1]);
+var textPredictions = text.Predict(newDocuments);
+Near("two known words", 3.5, textPredictions[0]);
+Near("no known word", 1.5, textPredictions[1]);
+using (var file = new MemoryStream())
+{
+    text.Save(file);
+    file.Position = 0;
+    if (!TextPipeline.Load<SparseRidgeRegressionModel>(file).Predict(newDocuments).AsSpan().SequenceEqual(textPredictions))
+    {
+        throw new InvalidOperationException("documents: the loaded pipeline differs from the saved one.");
+    }
+}
+
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);

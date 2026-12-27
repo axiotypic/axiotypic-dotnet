@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -30,6 +31,16 @@ public class RepeatedKeyTests
     }
 
     [Fact]
+    public void Json_can_reject_repeated_keys_in_both_kinds_of_dictionary()
+    {
+        const string Json = """{"a":1,"a":2}""";
+        var options = new JsonSerializerOptions { AllowDuplicateProperties = false };
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, int>>(Json, options));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>(Json, options));
+    }
+
+    [Fact]
     public void Json_keeps_the_last_value_in_a_dictionary_and_is_rejected_by_a_keyed_collection()
     {
         const string Json = """{"a":1,"a":2}""";
@@ -40,6 +51,7 @@ public class RepeatedKeyTests
         _ = Assert.Throws<ArgumentException>(() => JsonSerializer.Deserialize<KeyedByFirstLetter>("""["apple","avocado"]"""));
     }
 
+    [JsonConverter(typeof(JsonKeyedValueCollectionConverter<KeyedByFirstLetter, char, string>))]
     private sealed class KeyedByFirstLetter : ReadOnlyKeyedValueCollection<char, string>
     {
         public KeyedByFirstLetter()

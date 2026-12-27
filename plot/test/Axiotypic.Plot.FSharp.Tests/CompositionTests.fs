@@ -19,7 +19,7 @@ let private points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
 let private line = Mark.fittedLine fit domain |> Mark.withKey "fit"
 
 let private responsePlot () =
-    Plot.points x y
+    Plots.points x y
     |> Panel.add line
     |> Panel.withX (Axis.linearBetween domain |> Axis.withTitle "Dose")
     |> Panel.withY (Axis.linear |> Axis.withTitle "Response")
@@ -52,23 +52,23 @@ let ``Every short call equals its explicit composition`` () =
     let points = Mark.pointsColumns columnX columnY |> Panel.single
     let line = Mark.lineColumns columnX columnY |> Panel.single
 
-    Assert.Equal(points, Plot.points x y)
-    Assert.Equal(points, Plot.pointsColumns columnX columnY)
-    Assert.Equal(points, Plot.pointsSeries seriesX seriesY)
-    Assert.Equal(points, Array.map2 (fun x y -> DataPoint<float>(x, y)) x y |> Plot.ofPoints)
-    Assert.Equal(points, Seq.zip x y |> Plot.pointsBy fst snd)
-    Assert.Equal(line, Plot.line x y)
-    Assert.Equal(line, Plot.lineColumns columnX columnY)
-    Assert.Equal(line, Plot.lineSeries seriesX seriesY)
+    Assert.Equal(points, Plots.points x y)
+    Assert.Equal(points, Plots.pointsColumns columnX columnY)
+    Assert.Equal(points, Plots.pointsSeries seriesX seriesY)
+    Assert.Equal(points, Array.map2 (fun x y -> DataPoint<float>(x, y)) x y |> Plots.ofPoints)
+    Assert.Equal(points, Seq.zip x y |> Plots.pointsBy fst snd)
+    Assert.Equal(line, Plots.line x y)
+    Assert.Equal(line, Plots.lineColumns columnX columnY)
+    Assert.Equal(line, Plots.lineSeries seriesX seriesY)
     Assert.NotEqual(line, points)
 
     // F# also finds each C# method from the types of the arguments.
-    Assert.Equal(points, Plot.Points(x, y))
-    Assert.Equal(points, Plot.Points(columnX, columnY))
-    Assert.Equal(points, Plot.Points(seriesX, seriesY))
-    Assert.Equal(line, Plot.Line(x, y))
-    Assert.Equal(line, Plot.Line(columnX, columnY))
-    Assert.Equal(line, Plot.Line(seriesX, seriesY))
+    Assert.Equal(points, Plots.Points(x, y))
+    Assert.Equal(points, Plots.Points(columnX, columnY))
+    Assert.Equal(points, Plots.Points(seriesX, seriesY))
+    Assert.Equal(line, Plots.Line(x, y))
+    Assert.Equal(line, Plots.Line(columnX, columnY))
+    Assert.Equal(line, Plots.Line(seriesX, seriesY))
 
 [<Fact>]
 let ``The functions that make a span work with any number of layers`` () =
@@ -82,7 +82,7 @@ let ``The functions give the same figure as the C# methods`` () =
     let figure =
         Figure
             .Single(
-                Plot
+                Plots
                     .Points(x, y)
                     .Add(Mark.FittedLine(fit, domain).WithKey "fit")
                     .WithX(Axis.Linear(domain).WithTitle "Dose")
@@ -107,7 +107,7 @@ let ``Replacing a layer leaves the first figure unchanged`` () =
     Assert.Same(first.Panels[0].Layers[0], second.Panels[0].Layers[0])
 
     // A layer's own key replaces the earlier one.
-    let named = Plot.points x y |> Panel.replaceLayer "layer-1" (points |> Mark.withKey "observations")
+    let named = Plots.points x y |> Panel.replaceLayer "layer-1" (points |> Mark.withKey "observations")
     Assert.Equal<string list>([ "observations" ], keys named)
 
 [<Fact>]
@@ -125,12 +125,12 @@ let ``Different lengths are rejected`` () =
     let check (call: unit -> Panel) =
         Assert.StartsWith(message, Assert.Throws<ArgumentException>("y", (fun () -> call () |> ignore)).Message)
 
-    check (fun () -> Plot.points x [| 1 |])
-    check (fun () -> Plot.line x [| 1 |])
-    check (fun () -> Plot.lineSeries (Series<int>(x)) (Series<int>([| 1 |])))
-    check (fun () -> Plot.pointsColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
-    check (fun () -> Plot.pointsSeries (Series<int>(x)) (Series<int>([| 1 |])))
-    check (fun () -> Plot.lineColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
+    check (fun () -> Plots.points x [| 1 |])
+    check (fun () -> Plots.line x [| 1 |])
+    check (fun () -> Plots.lineSeries (Series<int>(x)) (Series<int>([| 1 |])))
+    check (fun () -> Plots.pointsColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
+    check (fun () -> Plots.pointsSeries (Series<int>(x)) (Series<int>([| 1 |])))
+    check (fun () -> Plots.lineColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
 
 [<Fact>]
 let ``A missing argument is rejected`` () =
@@ -140,7 +140,7 @@ let ``A missing argument is rejected`` () =
     check "layers" (fun () -> Panel.create Unchecked.defaultof<Layer list>)
     check "layer" (fun () -> Panel.single Unchecked.defaultof<Layer>)
     check "layer" (fun () -> Panel.single points |> Panel.add Unchecked.defaultof<Layer>)
-    check "x" (fun () -> Plot.points Unchecked.defaultof<int array> y)
+    check "x" (fun () -> Plots.points Unchecked.defaultof<int array> y)
     check "panel" (fun () -> Figure.single Unchecked.defaultof<Panel>)
 
     Assert.Throws<ArgumentException>("layers", (fun () -> Panel.create [ Unchecked.defaultof<Layer> ] |> ignore))

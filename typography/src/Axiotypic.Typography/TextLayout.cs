@@ -23,7 +23,18 @@ public static class TextLayout
     /// </exception>
     public static TextLine SingleLine(string text, TextStyle style)
     {
-        return TrySingleLine(text, style, out var line, out var diagnostics) ? line : throw new TypographyException(diagnostics);
+        return SingleLine(text, style, CancellationToken.None);
+    }
+
+    /// <summary>Sets one line, checking cancellation before work and between runs and clusters.</summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="TypographyException">The library cannot set the text in this style.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the work.</exception>
+    public static TextLine SingleLine(string text, TextStyle style, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(style);
+        return new LineBuilder(text, style, cancellationToken).Build();
     }
 
     /// <summary>Sets a text on one line, or says why it cannot.</summary>
@@ -52,7 +63,7 @@ public static class TextLayout
         ArgumentNullException.ThrowIfNull(style);
         try
         {
-            line = new LineBuilder(text, style).Build();
+            line = SingleLine(text, style);
             diagnostics = line.Diagnostics;
             return true;
         }

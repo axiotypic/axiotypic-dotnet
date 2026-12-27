@@ -8,17 +8,16 @@ public sealed class ReadOnlyDictionaryMutationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Views_StayLiveWithoutExposingTheBackingStore(bool sorted)
+    public void Views_DoNotExposeTheBackingStore(bool sorted)
     {
         var dictionary = Create(sorted);
         var keys = dictionary.Keys;
         var values = dictionary.Values;
-        dictionary.Add("b", 2);
 
         Assert.Same(keys, ((IReadOnlyDictionary<string, int>)dictionary).Keys);
         Assert.Same(values, ((IReadOnlyDictionary<string, int>)dictionary).Values);
-        CheckView(keys, "b");
-        CheckView(values, 2);
+        CheckView(keys, "a");
+        CheckView(values, 1);
 
         static void CheckView<T>(ICollection<T> view, T item)
         {
@@ -31,7 +30,7 @@ public sealed class ReadOnlyDictionaryMutationTests
             Assert.IsNotAssignableFrom<ICollection<KeyValuePair<string, int>>>(collection.SyncRoot);
             var copy = new T[3];
             collection.CopyTo(copy, 1);
-            Assert.Equal(item, copy[2]);
+            Assert.Equal(item, copy[1]);
         }
     }
 
@@ -63,19 +62,6 @@ public sealed class ReadOnlyDictionaryMutationTests
         _ = Assert.Throws<NotSupportedException>(() => dictionary.Remove(new KeyValuePair<string, int>("a", 1)));
 
         Assert.Equal(1, Assert.Single(dictionary).Value);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Deserializers_CanAddAndReplaceEntries(bool sorted)
-    {
-        var dictionary = Create(sorted);
-
-        dictionary.Add("b", 2);
-        dictionary["a"] = 3;
-
-        Assert.Equal(["a:3", "b:2"], dictionary.Select(entry => $"{entry.Key}:{entry.Value}"));
     }
 
     private static IDictionary<string, int> Create(bool sorted)

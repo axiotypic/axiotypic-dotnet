@@ -21,11 +21,11 @@ public class PanelTests
     public void ALayerWithNoKeyGetsTheNumberOfItsPlace()
     {
         AssertKeys(["layer-1", "fit", "layer-3"], Panel.Create(_points, _line.WithKey("fit"), _points));
-        AssertKeys(["layer-1"], Plot.Points([1], [2]));
+        AssertKeys(["layer-1"], Plots.Points([1], [2]));
         Assert.Null(_points.Key);
 
         // One call or several give the same keys.
-        Assert.Equal(Panel.Create(_points, _line, _points), Plot.Points([1, 2], [3.0, 4]).Add(_line).Add(_points));
+        Assert.Equal(Panel.Create(_points, _line, _points), Plots.Points([1, 2], [3.0, 4]).Add(_line).Add(_points));
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class PanelTests
     [Fact]
     public void LayersWithADefaultKeyDifferFromLayersWithTheSameKeyOfTheirOwn()
     {
-        var panel = Plot.Points([1], [2]);
+        var panel = Plots.Points([1], [2]);
         var chosenByPanel = panel.Layers[0];
         var chosenByCaller = chosenByPanel.WithKey("layer-1");
 
@@ -117,7 +117,7 @@ public class PanelTests
     [Fact]
     public void ReplacingALayerCanNameIt()
     {
-        var panel = Plot.Points([1, 2], [3.0, 4]);
+        var panel = Plots.Points([1, 2], [3.0, 4]);
 
         var named = panel.ReplaceLayer("layer-1", panel.Layers[0].WithKey("observations"));
 

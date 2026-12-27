@@ -7,6 +7,19 @@ namespace Axiotypic.Numerics;
 
 public static partial class SpanPrimitives
 {
+    /// <summary>Returns the sample variance as a <see cref="double"/>, dividing by <c>n - 1</c>.</summary>
+    /// <param name="span">The numbers.</param>
+    /// <param name="mean">The center for the squared deviations. Omit it to compute the mean in
+    /// <see cref="double"/>. A supplied fraction is kept even for integer inputs.</param>
+    /// <exception cref="NumericsArgumentException">There are fewer than two values.</exception>
+    /// <exception cref="OverflowException">An input overflows during conversion.</exception>
+    public static double VarianceAsDouble<T>(ReadOnlySpan<T> span, double? mean = null)
+        where T : struct, INumberBase<T>
+    {
+        ValidateSampleLength(span.Length);
+        return SampleVariance.CreateWithDoubleMean(span, span.Length - 1, mean).GetVariance();
+    }
+
     /// <summary>
     /// Gets the sample variance of a sequence of at least two numbers.
     /// </summary>
@@ -45,12 +58,16 @@ public static partial class SpanPrimitives
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
-        if (span.Length < 2)
+        ValidateSampleLength(span.Length);
+        return GetVariance<T, TResult>(span, mean, span.Length - 1);
+    }
+
+    private static void ValidateSampleLength(int length)
+    {
+        if (length < 2)
         {
             NumericsArgumentException.Throw("A sample variance needs at least two values.");
         }
-
-        return GetVariance<T, TResult>(span, mean, span.Length - 1);
     }
 
     private static TResult GetVariance<T, TResult>(ReadOnlySpan<T> span, T? mean, int divisor)

@@ -1,0 +1,12 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)../../../Directory.Packages.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../../../eng/Version.props" />
+  <PropertyGroup>
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Axiotypic.Drawing" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Drawing.Text" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Typography.Fonts.DejaVuSans" Version="$(AxiotypicVersion)" />
+  </ItemGroup>
+</Project>

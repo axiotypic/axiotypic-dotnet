@@ -79,6 +79,94 @@ public class ObservationProjectionTests
         Assert.Equal(10, frame.Data.Rows[1][1].ToInt32());
         Assert.Equal(10m / 12m, x.Values.SumChecked<int, decimal>() / n.Values.SumChecked<int, decimal>());
         Assert.Equal(0.7m, x.Values.Zip(n.Values, (s, t) => (decimal)s / t).Average());
+
+        var complete = MeasuredFrame.CreateCompleteCases(first, second);
+        Assert.Equal<int>([0, 3], complete.Columns[0].SourceIndices);
+        Assert.Equal(complete.Columns[0].SourceIndices, complete.Columns[1].SourceIndices);
+        Assert.Equal<int>(x.Values, Assert.IsType<ReadOnlySeries<int>>(complete.Data[0]));
+        Assert.Equal<int>(n.Values, Assert.IsType<ReadOnlySeries<int>>(complete.Data[1]));
+    }
+
+    [Fact]
+    public void OneSelectionCoversPreservedOmittedAndPreviouslyUnselectedRows()
+    {
+        // After the initial selection the missing answer at source row 3 is at output position 2.
+        var counts = Answers("count", 0, 1, 2, null, 4, 5);
+        var x = MeasuredColumn.Project(counts, "x", MissingPolicy.Preserve, [true, false, true, true, true, true]);
+        var y = MeasuredColumn.ProjectDouble(
+            Variable.Numeric(new DefinitionId("y", 1), MeasurementScale.Interval, new NumericDomain<decimal>(0, 10)),
+            [1m, 2m, 3m, 4m, 5m, 6m], [true, true, false, true, true, true], "y", MissingPolicy.Omit);
+        var group = Variable.Categorical(new DefinitionId("group", 1), MeasurementScale.Ordinal,
+            new Category<int>("first", 5, "First"), new Category<int>("last", 0, "Last"));
+        var z = MeasuredColumn.Project(group, [5, 5, 5, 5, 5, 0], [true, true, true, true, false, true],
+            "z", MissingPolicy.Preserve);
+
+        var frame = MeasuredFrame.CreateCompleteCases(columns: [x, y, z]);
+        Assert.Equal(3, frame.Data.Count);
+        Assert.All(frame.Columns, column =>
+        {
+            Assert.Equal(6, column.SourceCount);
+            Assert.Equal<int>([0, 5], column.SourceIndices);
+            Assert.Null(column.Present);
+            Assert.Equal(0, column.MissingCount);
+            Assert.Equal(MissingPolicy.Reject, column.MissingPolicy);
+            Assert.All(column.Exclusions, exclusion => Assert.Equal(ExclusionReason.NotSelected, exclusion.Reason));
+        });
+        Assert.Equal<int>([0, 5], Assert.IsType<ReadOnlySeries<int>>(frame.Data[0]));
+        Assert.Equal<double>([1, 6], Assert.IsType<ReadOnlySeries<double>>(frame.Data[1]));
+        Assert.Same(y.SourceDefinition, frame.Columns[1].SourceDefinition);
+        Assert.Equal(ProjectionPrecision.Approximate, frame.Columns[1].Precision);
+        var categories = Assert.IsType<ReadOnlySeries<int>>(frame.Data[2]);
+        Assert.Equal<int>([5, 0], categories);
+        Assert.Equal(5, categories.CategoryMedian());
+        Assert.Equal("Last", categories.ValueLabels[0]);
+        Assert.Equal<int>([0, 2, 3, 4, 5], x.SourceIndices);
+        Assert.False(x.Present![2]);
+        Assert.Equal<int>([0, 2, 4, 5], x.PresentValues());
+    }
+
+    [Fact]
+    public void CompleteCasesCanBeEmptyAndRequireEqualSourceLengths()
+    {
+        var x = MeasuredColumn.Project(Answers("x", null, 1), "x", MissingPolicy.Preserve);
+        var y = MeasuredColumn.Project(Answers("y", 2, null), "y", MissingPolicy.Omit);
+        var frame = MeasuredFrame.CreateCompleteCases(x, y);
+        Assert.All(frame.Columns, column =>
+        {
+            Assert.Empty(column.SourceIndices);
+            Assert.Equal(2, column.SourceCount);
+            Assert.Equal(0, column.Output.Length);
+        });
+        var shorter = MeasuredColumn.Bind(Count("other"), [1], "other");
+        Assert.Throws<ArgumentException>("columns", () => MeasuredFrame.CreateCompleteCases(shorter, y));
+        Assert.Throws<ArgumentException>("columns", () => MeasuredFrame.CreateCompleteCases(x, x));
+        Assert.Throws<ArgumentException>("columns", () => MeasuredFrame.CreateCompleteCases(x, null!));
+        Assert.Throws<ArgumentNullException>("columns", () => MeasuredFrame.CreateCompleteCases(null!));
+        Assert.Empty(MeasuredFrame.CreateCompleteCases().Columns);
+    }
+
+    [Fact]
+    public void CaseAndAttemptKeysDetectMismatchesThatPositionsCannot()
+    {
+        var definition = Count("answer");
+        Observation<int> Row(string subject, string attempt, int value) =>
+            Observation.RecordStored(definition, new ObservationContext(subject, attempt), value);
+        var a1 = Row("a", "first", 1);
+        var a2 = Row("a", "second", 2);
+        var b1 = Row("b", "first", 3);
+        var source = ObservationBatch.Create(definition, a1, a2, b1);
+        var x = MeasuredColumn.Project(source, "x", MissingPolicy.Reject);
+
+        var swappedCases = ObservationBatch.Create(definition, b1, a2, a1);
+        var swappedAttempts = ObservationBatch.Create(definition, a2, a1, b1);
+        foreach (var other in new[] { swappedCases, swappedAttempts })
+        {
+            var y = MeasuredColumn.Project(other, "y", MissingPolicy.Reject);
+            Assert.Equal(x.SourceIndices, y.SourceIndices);
+            Assert.False(source.Select(Key).SequenceEqual(other.Select(Key)));
+        }
+
+        static (string, string?) Key(Observation<int> row) => (row.Context.CaseKey, row.Context.RecordKey);
     }
 
     [Fact]
