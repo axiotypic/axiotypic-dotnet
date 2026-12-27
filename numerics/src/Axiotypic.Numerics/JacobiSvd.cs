@@ -6,6 +6,7 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Numerics;
 
 /// <summary>One-sided Jacobi iteration on a tall matrix in column-major order.</summary>
+/// <remarks>See Demmel and Veselić (1992), Algorithm 4.1, https://doi.org/10.1137/0613074.</remarks>
 internal static partial class JacobiSvd
 {
     // Each column is stored times a separate power of two. A common matrix

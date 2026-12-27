@@ -4,7 +4,7 @@
 
 The [core implementation](../learning/src/Axiotypic.Learning/README.md) supports the dense regression and validation
 examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic independently. Named
-data, search and the later extensions remain proposals. Keep the public vocabulary small. Configure an estimator,
+data and the later extensions remain proposals. Keep the public vocabulary small. Configure an estimator,
 fit it, inspect the result and predict. A fitted transform can change the features. A fitted predictor answers a
 task-specific question. Training a neural network step by step and sampling a posterior need their own stateful APIs.
 
@@ -191,6 +191,9 @@ public interface IBinaryClassificationModel
 * **Overloads.** `CrossValidate` has optional parameters for a classifier but not for a regressor. If an F# 11 function
   passes on a plan without a type, the compiler prefers an overload that leaves no parameter out, so most such functions
   still get the one for a regressor.
+* **Pipelines.** `Then` for a classifier is an extension method. A second ordinary overload on `Pipeline` would stop an
+  F# 11 function from compiling if it passes on a regressor without a type. The compiler prefers an ordinary method to an
+  extension, so such a function still gets the one for a regressor.
 
 ### Numerical choices that change the answer
 
@@ -245,6 +248,16 @@ directly with the full design, including any intercept column. Check memory for 
 wide problems. `Regressors.SparseRidge` solves the same problem by iteration and leaves the intercept without a penalty.
 A later dual solver must agree with both on the loss and the intercept. Keep inferential tests for unpenalized models
 out of the ridge result.
+
+**Logistic regression.** With targets of 0 and 1 and log odds `ηᵢ = b + zᵢ·w`, minimize
+`Σ[log(1 + exp(ηᵢ)) − yᵢ ηᵢ] + (λ/2)||w||²`. The intercept has no penalty. The half follows scikit-learn. It also makes
+`λ` mean the same as in ridge for errors with a variance of one, because half the ridge loss is then the negative log
+likelihood plus the same penalty. The fit is iterative, and it reports a bound on its error instead of the size of the
+last step. Let `g` be the gradient for the slopes at the best intercept for them. The root mean square difference
+between the `n` training probabilities and those of the exact fit is at most `||g|| / (4√(λn))`. The comments in
+[LogisticSolver](../learning/src/Axiotypic.Learning/LogisticSolver.cs) prove it. The bound stays the same if a feature
+changes its unit and its penalty changes to match. It relies on the penalty alone, so it is of no use for a feature
+whose penalty is very weak on its own scale. Such a fit throws an exception.
 
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.
@@ -304,13 +317,30 @@ Keep the whole fitted pipeline so the model uses the same training means and sca
    For ordinary K-fold, each row is held out once. A row that no fold holds out has the assignment −1 and the prediction
    NaN, and no score includes it. For repeated or rolling splits include the split ID. Report pooled RMSE from squared
    errors separately from the average fold RMSE. Specify undefined cases such as R² for constant targets.
-4. Search over typed candidate plans with explicit optimization direction, tie-breaking and budgets.
-   Refit the selected plan on all development rows. Use an untouched test set or nested validation
-   for a performance estimate. Never score a silently reduced set of successful folds.
+4. Search over typed candidate plans with an explicit optimization direction and rule for ties. Refit the selected
+   plan on all development rows. Use an untouched test set or nested validation for a performance estimate. Never score
+   a silently reduced set of successful folds. [`SelectBest`](#compare-plans) does this for a list of plans. Random
+   search, budgets and nested search remain proposals.
 
 A decisive leakage test holds out `1000` from `[0, 2, 1000]`. The training scaler must have mean 1
 and scale 1. Changing the held-out value must leave both and the fitted coefficients unchanged.
 Repeat with a held-out-only category, duplicate column names, a missing target and a permuted row map.
+
+### Compare plans
+
+`SelectBest` takes a list of plans, and returns the best one fitted to all rows.
+[The README](../learning/src/Axiotypic.Learning/README.md#compare-plans-and-keep-the-best) shows it in both languages.
+
+| Choice | Rule | Reason |
+| --- | --- | --- |
+| Candidates | The caller lists the plans. The list holds an interface, such as `IRegressor<TModel>`. | Penalties need no special support, and the model keeps its type. F# has no conversion from a list of one type to a list of its interface, so F# callers give the list a type. |
+| Folds | Draw them once, from the run seed. | Two plans with different folds differ by chance as well. |
+| Direction | The caller says whether a small or a large score is best. | `RegressionMetric` is a published delegate, so it cannot say. |
+| Compared score | The pooled score, or the mean of the fold scores if the caller asks. | Some metrics, such as the area under the ROC curve, compare rows with each other, and pooling mixes rows from different models. |
+| Equal scores | The first plan in the list wins. | The caller can put the simplest plan first. |
+| Failures | Stop at the first plan that fails or has a score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
+| Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
+| Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
 
 ### Divide the rows
 
@@ -358,7 +388,7 @@ Each one introduces an implementation requirement that ridge alone would miss.
 
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
-| Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction minimize stable log loss plus an explicit penalty using L-BFGS. Return logits, probabilities and labels separately. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
+| Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
 | Multiclass classification | Use a declared class axis and softmax loss, then add one-vs-rest composition for compatible estimators. Preserve columns for declared classes. | A training fold missing a class must follow a documented policy and never shift label IDs |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |

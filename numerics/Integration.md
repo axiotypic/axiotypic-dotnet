@@ -369,7 +369,9 @@ var underflow = Integrate.GaussKronrod(p => Math.Exp(log(p)), 0, 1); // 0, Conve
 
 var peak = 600.0 / 2000;
 var largest = log(peak);
-var relative = new IntegrationOptions { AbsoluteTolerance = 0, Breakpoints = new[] { peak } };
+var width = Math.Sqrt(peak * (1 - peak) / 2000);
+var around = new[] { peak - 30 * width, peak, peak + 30 * width };
+var relative = new IntegrationOptions { AbsoluteTolerance = 0, Breakpoints = around };
 var scaled = Integrate.GaussKronrod(p => Math.Exp(log(p) - largest), 0, 1, relative);
 var logIntegral = largest + Math.Log(scaled.Value); // -1225.390783809509
 ```
@@ -378,11 +380,19 @@ var logIntegral = largest + Math.Log(scaled.Value); // -1225.390783809509
 let log' p = 600.0 * log p + 1400.0 * log (1.0 - p)
 let peak = 600.0 / 2000.0
 let largest = log' peak
-let relative = IntegrationOptions(AbsoluteTolerance = 0.0, Breakpoints = ReadOnlyMemory [| peak |])
+let width = sqrt (peak * (1.0 - peak) / 2000.0)
+let around = ReadOnlyMemory [| peak - 30.0 * width; peak; peak + 30.0 * width |]
+let relative = IntegrationOptions(AbsoluteTolerance = 0.0, Breakpoints = around)
 let scaled = Integrate.GaussKronrod((fun p -> exp (log' p - largest)), 0.0, 1.0, relative)
 let logIntegral = largest + log scaled.Value // -1225.390783809509
 ```
 
+- **Enclose the peak.** The more observations there are, the narrower the peak, and the solver can miss
+  [a side of it](#breakpoints) without a warning. For 6 million successes in 20 million trials, a breakpoint at the peak
+  alone gives half the integral, with the status `Converged`. Put a point on each side too, 30 widths away. The width is
+  1/√(−c), where c is the second derivative of the logarithm at the peak. If there are several peaks, do this for each.
+- **Skewed peaks.** Ten widths is enough for a normal density, but not for every likelihood. For 3 successes in 2 million
+  trials, it leaves out about 2 millionths of the integral.
 - **The shift does not have to be exact.** Here, a value of m up to 700 above or below the largest logarithm gives the
   same result. If you cannot work out where the peak is, minimize the negative logarithm with a
   [scalar search](Optimization.md#scalar-searches). Give it bounds where the logarithm is finite, so not 0 and 1 here.
@@ -390,6 +400,44 @@ let logIntegral = largest + log scaled.Value // -1225.390783809509
   error in the integral is an absolute error of about the same size in its logarithm.
 - **Sign.** The integrand must not be negative, because a negative number has no real logarithm. Where the integrand is
   0, return negative infinity for the logarithm.
+
+### Several integrals that share a function
+
+The total, mean and variance of a distribution need three integrals of the same density. If that density is slow to
+calculate, keep each value, so that the later integrals can use it again. This example continues the one above.
+
+```csharp
+var known = new Dictionary<double, double>();
+double Density(double p) => known.TryGetValue(p, out var value) ? value : known[p] = Math.Exp(log(p) - largest);
+
+var total = Integrate.GaussKronrod(Density, 0, 1, relative).Value;
+var mean = Integrate.GaussKronrod(p => p * Density(p), 0, 1, relative).Value / total; // 0.3001998002
+var variance = Integrate.GaussKronrod(p => (p - mean) * (p - mean) * Density(p), 0, 1, relative).Value / total;
+var standardDeviation = Math.Sqrt(variance); // 0.0102412214
+```
+
+```fsharp
+let known = Dictionary<float, float>()
+let density p =
+    match known.TryGetValue p with
+    | true, value -> value
+    | _ ->
+        let value = exp (log' p - largest)
+        known[p] <- value
+        value
+let integral (f: float -> float) = Integrate.GaussKronrod(f, 0.0, 1.0, relative).Value
+let total = integral density
+let mean = integral (fun p -> p * density p) / total
+let standardDeviation = sqrt (integral (fun p -> (p - mean) ** 2.0 * density p) / total)
+```
+
+The three searches evaluate their functions 1,125 times in total, but calculate the density only 375 times.
+
+- **Use the same limits and breakpoints for every integral.** Each search then starts from the same points and halves
+  the same intervals. The integrals share fewer points if they need detail in different places.
+- **Use this for slow functions only.** For a few arithmetic operations, looking up a value can take longer than
+  calculating it.
+- **Do not share the dictionary between threads.** `Dictionary` does not support changes from several threads at once.
 
 ## Validation
 
