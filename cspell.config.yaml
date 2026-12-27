@@ -132,6 +132,7 @@ words:
   - datatree
   - davison
   - ddof
+  - Demmel
   - dendrogram
   - dendrograms
   - densification
@@ -325,6 +326,7 @@ words:
   - misalign
   - misra
   - missingness
+  - mnorm
   - Modrák
   - momiq
   - monic
@@ -548,6 +550,7 @@ words:
   - uplo
   - vander
   - vehtari
+  - Veselić
   - volterra
   - Wahba
   - wampler

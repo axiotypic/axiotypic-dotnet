@@ -334,12 +334,30 @@ conversion. If rounding can make them differ, [choose one triangle](#symmetric-i
 and zero eigenvalues. For A = Q diag(λ) Qᵀ, `Eigenvalues` contains λ in ascending order. `GetEigenvectors()` returns Q,
 with one unit eigenvector per column. `SymmetricEigenDecomposition.ComputeEigenvalues(matrix)` skips accumulating Q.
 
-Two-sided Jacobi rotations annihilate symmetric pairs of off-diagonal entries. Independent blocks with tiny
-entries are scaled separately during the rotations so a larger block cannot force premature rounding of their
-eigenvalues. Each sweep takes O(n³) time and the working matrix uses O(n²) storage. Both Jacobi methods throw
-`InvalidOperationException` if they fail to converge within 100 sweeps and `OverflowException` for a value outside the
-finite double range. Individual vectors can change sign. Repeated eigenvalues or singular values can yield different
-orthonormal bases for the same space.
+The solver chooses between two methods. Both take time in proportion to n³ and use O(n²) storage.
+
+- **Reduction to tridiagonal form** is the faster one. Reflections first clear every entry except those on the diagonal
+  and next to it. QL sweeps then find the eigenvalues. The solver tries this first if the order is 16 or more.
+- **Jacobi rotations** clear one pair of entries at a time. Each rotation partly refills others, so the solver repeats
+  them until every entry off the diagonal is negligible. They are often more accurate for small eigenvalues, but they
+  [take much longer](benchmarks/Spectral-performance.md#symmetric-matrices-of-a-higher-order) for a large matrix.
+
+The choice matters if the variables have very different scales, as in a covariance matrix in mixed units. The error of
+an ordinary reduction is small next to the largest eigenvalue, but it can be larger than the smallest one. Jacobi
+rotations can keep each eigenvalue accurate relative to itself ([Demmel and
+Veselić](https://doi.org/10.1137/0613074)). The solver therefore reduces the variables in order of their scales, and
+measures how far that can enlarge an error. If it is too far, the solver starts again with Jacobi rotations. This
+happens, for example, if half of the variables are a million times as large as the others.
+
+Tests on random covariance matrices of order 16 to 128 compared the two methods. If the variables had equal variances,
+the eigenvalues agreed to a relative 1e-13. If the standard deviations spread over up to 20 powers of ten, they agreed
+to 1e-9. These are not limits. Variables that are nearly dependent lose more digits with both methods.
+
+Independent blocks with tiny entries are scaled separately during the rotations so a larger block cannot force
+premature rounding of their eigenvalues. `InvalidOperationException` means that the Jacobi rotations did not converge
+within 100 sweeps, for this solver or for the singular value decomposition. `OverflowException` means that a value is
+outside the finite double range. Individual vectors can change sign. Repeated eigenvalues or singular values can yield
+different orthonormal bases for the same space.
 
 ## Symmetric input
 
@@ -527,6 +545,11 @@ Run `uv run --locked tall_svd.py` to regenerate `tall_svd.json`. mpmath calculat
 solutions of matrices that are large enough to rotate in blocks, with at least 60 digits. They include columns in very
 different units, rows of very different sizes, and dependent and nearly dependent columns. The tests compare each
 singular value relative to itself. Other tests compare rotation in blocks with sweeps alone.
+
+Run `uv run --locked scaled_eigen.py` to regenerate `scaled_eigen.json`. mpmath calculates the eigenvalues of symmetric
+matrices whose variables have different scales, with at least 60 digits more than the scales span. The tests compare
+each eigenvalue relative to itself, and check which method the solver chooses. Other tests compare the reduction with
+Jacobi rotations and with matrices whose eigenvalues have a formula.
 
 The [linear algebra benchmarks](benchmarks/Linear-algebra-performance.md) cover factorization, reuse and allocation
 costs. The [spectral benchmarks](benchmarks/Spectral-performance.md) measure values, factors, fits and reuse.
