@@ -1436,6 +1436,39 @@ retain their declared dimension. Sampling diagnostics in `Statistics(chain)`, `D
 Keep the element axis even for scalars. The NUTS posterior has uniform weights summing to one.
 `Weights()` exports an independent flat array in the same order as `Draws()`.
 
+### Choose a credible interval
+
+`Summary()` gives a central 90% interval. Its `Lower` and `Upper` are the 5th and 95th percentiles. At other levels the
+two tails still get equal shares of the remaining probability. Ordinary draws use linear interpolation between sorted
+values. Reweighted draws use the weighted empirical distribution without interpolation.
+
+For a skewed distribution, the shortest interval can put more of the remaining probability in one tail. Compare the
+two intervals for the probability of water in the globe example, or ask for an interval for a future count.
+
+```csharp
+var central = fit["p"].Summary(level: 0.5);
+var shortest = fit["p"].ShortestInterval(level: 0.5);
+var hits = model.Simulate(fit, 4)["water"].ShortestInterval();
+```
+
+```fsharp
+let central = fit["p"].Summary(level = 0.5)
+let shortest = fit["p"].ShortestInterval(level = 0.5)
+let hits = model.Simulate(fit, 4UL).["water"].ShortestInterval()
+```
+
+`ShortestInterval` also defaults to 90%. It pools the chains and finds the narrowest closed interval containing at
+least the requested fraction of draws. For 50% of nine draws it needs at least five. After reweighting, it counts
+normalized weight instead and skips zero weights. Both endpoints are observed values, with no interpolation. Among
+equally short intervals it takes the one with the lowest `Lower`.
+
+`CoveredMass` includes every draw tied at either endpoint. For example, if six of ten equally weighted predictions
+are four hits, the shortest 50% interval is [4, 4] and covers 60%. A single interval can span a gap between modes.
+A highest-density set can have separate parts.
+
+Choose the scale before computing the interval. A nonlinear transformation such as a logarithm compresses large
+values more than small ones, so a different group of draws can give the shortest interval on the new scale.
+
 ### Name the elements in a summary
 
 A summary shows one line for each element of a parameter or a calculation. Give a `Dimension` a name for each element
