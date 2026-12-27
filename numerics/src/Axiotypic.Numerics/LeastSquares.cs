@@ -11,9 +11,16 @@ namespace Axiotypic.Numerics;
 
 /// <summary>Full-column-rank least squares using pivoted QR and minimum-norm least squares using SVD.</summary>
 /// <remarks>
+/// <para>
 /// Supply the design exactly as it should be fitted, including any constant column.
 /// Use <see cref="MultipleLinearRegression"/> for automatic intercepts and inference.
 /// A factored design owns its storage and can be reused with different responses.
+/// </para>
+/// <para>
+/// The solution from the factors gets one correction. See
+/// <see href="https://doi.org/10.1007/BF01436084">Businger and Golub (1965)</see> for the factors and section 7 of
+/// <see href="https://doi.org/10.1007/BF02166032">Golub and Wilkinson (1966)</see> for the correction.
+/// </para>
 /// </remarks>
 public sealed class LeastSquares
 {
@@ -126,7 +133,8 @@ public sealed class LeastSquares
         => CreateCore(design, includeIntercept: false, [], nameof(design));
 
     // Only an unpenalized intercept permits an origin shift. The penalty rows
-    // have zero response and one diagonal entry per penalized column.
+    // have zero response and one diagonal entry per penalized column. See Golub
+    // (1965), section 5, https://doi.org/10.1007/BF01436075.
     internal static LeastSquares CreateRidge(in ReadOnlyTensorSpan<double> design,
         bool includeIntercept, ReadOnlySpan<double> penaltyRoots)
         => CreateCore(design, includeIntercept, penaltyRoots, nameof(design));
@@ -251,6 +259,7 @@ public sealed class LeastSquares
     /// Computes a minimum-norm solution by SVD, including for wide or rank-deficient designs.
     /// The rank cutoff follows <see cref="SvdFactorization.GetRank"/>.
     /// </summary>
+    /// <remarks>See <see href="https://doi.org/10.1007/BF02163027">Golub and Reinsch (1970)</see>.</remarks>
     /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
     /// is not real and finite, or the response has the wrong length or such a value.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The tolerance is negative or not finite.</exception>
@@ -801,7 +810,8 @@ public sealed class LeastSquares
                 LeastSquaresLanes.AddGradient(row, high, residual.GetSum(), sums, corrections, entries);
             }
 
-            // A P = Q R. Apply R⁻ᵀ then R⁻¹ in pivot order without forming Aᵀ A.
+            // A P = Q R. Apply R⁻ᵀ then R⁻¹ in pivot order without forming Aᵀ A. See Golub and
+            // Wilkinson (1966), equation 54, https://doi.org/10.1007/BF02166032.
             for (var j = 0; j < ColumnCount; j++)
             {
                 correction[j] = sums[permutation[j]] + corrections[permutation[j]];

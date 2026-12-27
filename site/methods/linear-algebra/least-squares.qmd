@@ -1,0 +1,149 @@
+---
+title: Least squares
+description: Fit a linear model to more observations than coefficients, or find the shortest of many exact fits.
+apis:
+  - Axiotypic.Numerics.LeastSquares
+  - Axiotypic.Numerics.LeastSquaresResult
+---
+
+## Definition
+
+An $m \times n$ matrix $A$, the *design*, has a row for each observation and a column for each coefficient. The vector
+$b$ holds the responses. The problem is to find the vector $x$ of coefficients that makes the length of the *residual*
+$r = b - A x$ smallest:
+
+$$ \min_x \; \lVert b - A x \rVert_2 . $$ {#eq-ls-problem}
+
+If no column is a linear combination of the others, there is one solution. If one is, many vectors $x$ give the same
+residual, and one of them is the shortest [@golub1965, equations 1.1 and 1.2]. `Solve` needs the first case.
+`SolveMinimumNorm` finds the shortest solution in either case.
+
+At a solution, the residual is at right angles to every column of $A$, so $A^\top r = 0$. This gives the *normal
+equations* $A^\top A x = A^\top b$ [@golub1965, equation 1.3]. The code does not form $A^\top A$, because its condition
+number is the square of that of $A$ [@golub1966, equation 33]. The *condition number* $\kappa$ of a matrix is the ratio
+of its largest singular value to its smallest, and a large one means that rounding can do more harm.
+
+## Algorithm
+
+### First solution
+
+The code divides each column of $A$ by a power of two near its largest entry. It then factors the scaled matrix with a
+choice of columns, $A P = Q R$, and solves for $x$, as on [the page on QR](qr.qmd). @golub1965 [section 2] describes
+this way to solve the problem. The code throws if a column nearly depends on the others, by the rule on that page.
+
+### Correction
+
+Rounding in the factors leaves a small error in $x$. The code calculates the residual $r = b - A x$ from the original
+columns, and solves
+
+$$ R^\top R\, \delta = P^\top A^\top r $$ {#eq-ls-correction}
+
+in two steps, first with $R^\top$ and then with $R$. It adds $P \delta$ to $x$. This is equation 54 of @golub1966
+[section 7], who credit the idea to Kahan.
+
+If $x$ were exact, $A^\top r$ would be zero, so any rounding error in $r$ matters. The code therefore keeps the part of
+each residual that does not fit in a `double`, in a second `double`, and multiplies both by $A^\top$. @golub1966
+[equations 55 to 58] show what this gains. If the working precision has $t$ binary digits, a residual rounded to that
+precision can leave an error of about
+
+$$ 2^{-t} \kappa^2 \lVert r \rVert_2 , $$ {#eq-ls-limit}
+
+if the largest singular value of $A$ is 1. With twice as many digits in the residual, $2^{-t}$ becomes $2^{-2t}$.
+
+The code makes one correction. `MultipleLinearRegression` uses the same solver. If rounding the coefficients could
+change its tests, it repeats the correction and keeps a second `double` for each coefficient. It stops when the steps
+are short enough, and gives up if a step is more than half as long as the one before. @golub1965 [section 3] stops by a
+similar rule.
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md#numerical-behavior-of-qr-and-regression)
+gives the limits.
+
+### Penalty
+
+`RidgeRegressor` in
+[Axiotypic.Learning](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.Learning/README.md)
+uses this solver with a penalty on the size of the coefficients. It finds the $x$ that makes
+
+$$ \lVert b - A x \rVert_2^2 + \sum_j \lambda_j x_j^2 $$ {#eq-ls-penalty}
+
+smallest. The caller gives one penalty $\lambda > 0$. The $\lambda_j$ can differ, because `RidgeRegressor` first
+replaces columns that are multiples of each other with one column. An intercept has $\lambda_j = 0$, unless the caller
+asks for a penalty on it.
+
+This is the least-squares problem with more rows. Below $A$, the code adds a row for each $\lambda_j$ that is not zero,
+with $\sqrt{\lambda_j}$ in column $j$ and zeros elsewhere. Below $b$, it adds zeros. @golub1965 [section 5] uses such
+rows with one value of $\lambda$, but not to keep the coefficients small. Golub repeats the step with the residual in
+place of $b$, until the rows no longer matter. This finds the shortest solution if the columns depend on each other.
+
+The solution can still lose digits if the columns nearly depend on each other. The code therefore estimates the
+condition number of $R$. Here this is
+
+$$ \kappa_1 = \lVert R \rVert_1 \lVert R^{-1} \rVert_1 , $$ {#eq-ls-condition}
+
+in which the norm $\lVert \cdot \rVert_1$ is the largest sum of absolute values in a column. The code solves
+$R^\top y = d$ from the first row down. Each $d_i$ is 1 or $-1$, whichever makes $\lvert y_i \rvert$ larger. The largest
+$\lvert y_i \rvert$ is the estimate of $\lVert R^{-1} \rVert_1$. LINPACK has a method of this kind. @higham1987
+[section 3] describes it, and also the shorter version that our code uses. Higham names @cline1979 as the source. We did
+not read that paper. If the estimate of $\kappa_1$ is at least $2^{26}$, `RidgeRegressor` goes on with a more precise
+method.
+
+### Shortest solution
+
+`SolveMinimumNorm` uses the factors on [the page on singular values](svd.qmd) and returns
+$x = V \Sigma^+ U^\top b$ [@golub1970, section 2.3]. That page gives the rule for which singular values count as zero.
+The method works on the original columns. Dividing a column by a constant would change which solution is the shortest.
+
+### Fitted values and residuals
+
+The code calculates these from the original design and the rounded coefficients. Each sum carries its rounding error
+along. The residuals can then have correct digits when they are much smaller than the responses. The source code names
+no source for this.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code scales the columns first. The papers do not. | The rule for dependent columns then does not depend on the units of the columns. |
+| The code makes one correction. @golub1966 [equation 54] repeat it. | Not recorded in the source code. |
+| @golub1965 [section 3] and @businger1965 [section 1] find the correction by solving the least-squares problem again with $r$ in place of $b$. The code uses @eq-ls-correction. | A large residual is nearly at right angles to the columns. The rounding error of its product with $Q^\top$ can then be larger than the correction. |
+| If the largest response is over about $2^{900}$ times the smallest one that is not zero, the code solves for the large and the small responses apart, and adds the results. | One scale for all of them could turn the small ones into zeros. |
+| Each coefficient can have its own penalty, and the code solves the problem once. @golub1965 [section 5] has one value for all, and repeats the step. | `RidgeRegressor` puts one column in place of several that are multiples of each other. |
+| The estimate of $\kappa_1$ takes each $d_i$ from row $i$ alone. @higham1987 [Algorithm 3.2] also looks at the effect on later rows. | Not recorded in the source code. It takes one pass over $R$. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The solution can be sensitive.** If $A$ and $b$ are scaled to size 1, a small change $\epsilon$ in each can change
+  $x$ by up to about $\epsilon \kappa (\lVert x \rVert_2 + 1) + \epsilon \kappa^2 \lVert r \rVert_2$
+  [@golub1966, equation 43]. This is a property of the problem, and no method removes it. If the model fits well, the
+  last term is small.
+- **The correction needs a good start.** @rozloznik2014 [section 3] report a result of @bjorck1987 for a similar method,
+  which also uses $R^\top R$ for the first solution. One correction is enough if $2^{-53} \kappa^2$ is below about 1,
+  but not in general for a larger $\kappa$. We did not read Björck. We read the other paper as
+  [preprint 2013-023](https://www.cs.cas.cz/krylov/download/pubs/2011RoSmKo.pdf).
+- **`Solve` can reject a design.** It throws if there are fewer rows than columns, or if a column nearly depends on the
+  others. A column of zeros also fails.
+- **The shortest solution depends on units.** If a column is in other units, a different solution is the shortest. It
+  can also change which singular values count as zero.
+- **The estimate of $\kappa_1$ can be too small**, but not too large, except by rounding [@higham1987, section 3].
+
+## Validation
+
+The tests compare the results with the certified values of NIST, the US National Institute of Standards and Technology,
+and with SciPy 1.18.1 and NumPy 2.5.5.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 10 [NIST datasets](https://www.itl.nist.gov/div898/strd/lls/lls.shtml) of up to 40 rows | The certified values | $2 \times 10^{-12}$, relative, or $10^{-12}$ for a residual that is certified as zero |
+| Filip, a NIST dataset with powers of one predictor up to the tenth | The certified values | $2 \times 10^{-7}$, relative |
+| 15 designs of 4 to 127 rows and up to 9 columns | NumPy's `lstsq`, and SciPy's with pivoted QR | $2 \times 10^{-10}$, relative |
+| The residuals of the same designs | $A^\top r = 0$ | $10^{-11}$ of the sum of the absolute values |
+| 27 shortest solutions | SciPy's `lstsq` with singular values | $2 \times 10^{-12}$ of the largest entry, or $2 \times 10^{-8}$ for one design with a condition number of $10^7$ |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/LeastSquaresReferenceTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/least_squares.py).
+[The page on singular values](svd.qmd) links the tests of the shortest solution.
+
+## References {.unnumbered}
