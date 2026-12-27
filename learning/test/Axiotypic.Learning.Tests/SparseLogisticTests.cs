@@ -129,12 +129,13 @@ public sealed class SparseLogisticTests
     // A wrong factor or gradient could cost a fit iterations and still lead to the right model, so this compares the scaled
     // columns and the products themselves.
     [Theory]
+    [InlineData(40, 6)]
     [InlineData(40, 9)]
     [InlineData(12, 45)]
     public void ScaledSparseColumnsEqualTheDenseOnes(int rows, int columns)
     {
         // Column 0 is empty, column 1 is constant and column 2 is far from zero. Each of the others has a zero in at least
-        // one row, and some have one in most rows.
+        // one row, and some have one in most rows. The solver fills in the one zero of column 5.
         var random = new Pcg64Dxsm(1927);
         double[] data = [.. Enumerable.Range(0, rows * columns).Select(i => (i % columns) switch
         {
@@ -145,23 +146,60 @@ public sealed class SparseLogisticTests
         })];
         var dense = new DenseLogisticDesign(new ReadOnlyTensorSpan<double>(data, [rows, columns]), 0.7, 2.5, Token);
         var sparse = new SparseLogisticDesign(Sparse(data, columns), 0.7, 2.5, Token);
-        AssertClose(dense.Centers, sparse.Centers);
-        AssertClose(dense.Factors, sparse.Factors);
-        AssertClose(dense.Penalties, sparse.Penalties);
-        AssertClose(dense.BoundFactors, sparse.BoundFactors);
-        Assert.Equal([0, 0], sparse.Factors[..2]);
+        double[] slopes = [.. Enumerable.Range(0, columns).Select(_ => random.NextDouble() - 0.3)];
 
         // The residuals do not add up to zero.
-        double[] slopes = [.. Enumerable.Range(0, columns).Select(_ => random.NextDouble() - 0.3)];
         double[] residuals = [.. Enumerable.Range(0, rows).Select(_ => random.NextDouble() - 0.3)];
-        double[] expected = new double[rows], actual = new double[rows];
-        dense.Multiply(slopes, expected);
-        sparse.Multiply(slopes, actual);
-        AssertClose(expected, actual);
-        (expected, actual) = (new double[columns], new double[columns]);
-        dense.MultiplyTransposed(residuals, expected);
-        sparse.MultiplyTransposed(residuals, actual);
-        AssertClose(expected, actual);
+        var product = AssertEqualDesigns();
+
+        // Some columns share a factor if there are more than n / 2. Giving each its own changes the scaled slopes and
+        // columns, but not their product.
+        double[] factors = [.. dense.Factors], original = [.. slopes.Zip(factors, (slope, factor) => slope * factor)];
+        double[] other = [.. slopes];
+        Assert.Equal(columns > rows / 2, dense.SeparateFactors(slopes));
+        Assert.Equal(columns > rows / 2, sparse.SeparateFactors(other));
+        AssertClose(slopes, other);
+        AssertClose(original, [.. slopes.Zip(dense.Factors, (slope, factor) => slope * factor)]);
+        AssertClose(product, AssertEqualDesigns());
+        Assert.Equal(columns > rows / 2, factors.Zip(dense.Factors).Any(pair => pair.Second > 1.01 * pair.First));
+
+        // The factor is 1 / √(κ² s² + λ), for the standard deviation s, and the penalty on the scaled slope is λ times its
+        // square. A constant column has a factor of zero.
+        for (var j = 0; j < columns; j++)
+        {
+            double[] column = [.. Enumerable.Range(0, rows).Select(row => data[row * columns + j])];
+            if (column.Min() == column.Max())
+            {
+                Assert.Equal(0, dense.Factors[j]);
+                continue;
+            }
+
+            var mean = column.Average();
+            var factor = 1 / Math.Sqrt(2.5 * 2.5 * column.Average(x => (x - mean) * (x - mean)) + 0.7 * 0.7);
+            Assert.Equal(factor, dense.Factors[j], 1e-9 * factor);
+            Assert.Equal(0.7 * factor * (0.7 * factor), dense.Penalties[j], 1e-9);
+            Assert.Equal(1 / (0.7 * factor), dense.BoundFactors[j], 1e-9 / (0.7 * factor));
+        }
+
+        Assert.False(dense.SeparateFactors(slopes));
+        Assert.False(sparse.SeparateFactors(slopes));
+
+        double[] AssertEqualDesigns()
+        {
+            AssertClose(dense.Centers, sparse.Centers);
+            AssertClose(dense.Factors, sparse.Factors);
+            AssertClose(dense.Penalties, sparse.Penalties);
+            AssertClose(dense.BoundFactors, sparse.BoundFactors);
+            double[] expected = new double[rows], actual = new double[rows];
+            dense.Multiply(slopes, expected);
+            sparse.Multiply(slopes, actual);
+            AssertClose(expected, actual);
+            double[] gradient = new double[columns], other = new double[columns];
+            dense.MultiplyTransposed(residuals, gradient);
+            sparse.MultiplyTransposed(residuals, other);
+            AssertClose(gradient, other);
+            return expected;
+        }
 
         static void AssertClose(double[] expected, double[] actual)
         {
@@ -256,6 +294,80 @@ public sealed class SparseLogisticTests
         Assert.True(sparse.ErrorBound <= 1e-8 && dense.ErrorBound <= 1e-8);
     }
 
+    [Theory]
+    [InlineData(1e20)]
+    [InlineData(1e30)]
+    public void ManyLargeConstantColumnsChangeNothing(double size)
+    {
+        // The mean of a constant column rounds, so its deviations are not quite zero. They must not decide the factor that
+        // the other columns share.
+        const int Rows = 20, Constants = 40;
+        var random = new Pcg64Dxsm(63);
+        double[] constants = [.. Enumerable.Range(0, Constants).Select(_ => size * (1 + random.NextDouble()))];
+        double[] others = [.. Enumerable.Range(0, 2 * Rows).Select(_ => 4 * random.NextDouble() - 1)];
+        double[] data = [.. Enumerable.Range(0, Rows).SelectMany(
+            row => constants.Append(others[2 * row]).Append(others[2 * row + 1]))];
+        double[] targets = [.. Enumerable.Range(0, Rows).Select(row => row % 2)];
+        var plan = Classifiers.Logistic(0.01);
+        var alone = plan.Fit(Sparse(others, 2), targets, cancellationToken: Token);
+        var sparse = plan.Fit(Sparse(data, Constants + 2), targets, cancellationToken: Token);
+        var dense = plan.Fit(Tensor.Create(data, [Rows, Constants + 2]), targets, cancellationToken: Token);
+        foreach (var model in new[] { sparse, dense })
+        {
+            Assert.InRange(model.Iterations, 1, alone.Iterations + 2);
+            Assert.All(model.Slopes[..Constants].ToArray(), slope => Assert.Equal(0, slope));
+            Assert.Equal(alone.Slopes[0], model.Slopes[^2], 1e-6);
+            Assert.Equal(alone.Slopes[1], model.Slopes[^1], 1e-6);
+        }
+    }
+
+    [Fact]
+    public void AColumnFarFromZeroWithOneZeroKeepsItsDigits()
+    {
+        // Three columns are about 10⁵ except in one row, where they are zero. Without a mean of zero, rounding would hide
+        // how the other rows differ, and some of these fits would stop early.
+        const int Rows = 300, Columns = 6;
+        for (ulong seed = 0; seed < 20; seed++)
+        {
+            var random = new Pcg64Dxsm(seed);
+            double[] data = [.. Enumerable.Range(0, Rows * Columns).Select(i => (i / Columns, i % Columns) switch
+            {
+                (_, >= 3) => 4 * random.NextDouble() - 1,
+                var (row, column) => row == column + 2 ? 0 : 1e5 + random.NextDouble(),
+            })];
+            double[] targets = [.. Enumerable.Range(0, Rows).Select(row => row < 2 ? row : Math.Round(random.NextDouble()))];
+            var features = Sparse(data, Columns);
+            var model = Classifiers.Logistic(1).Fit(features, targets, cancellationToken: Token);
+            Assert.InRange(model.ErrorBound, 0, 1e-8);
+            var dense = Tensor.Create(data, [Rows, Columns]);
+            var expected = Classifiers.Logistic(1).Fit(dense, targets, cancellationToken: Token);
+            Assert.InRange(RootMeanSquare(expected.PredictProbabilities(dense), model.PredictProbabilities(features)), 0,
+                model.ErrorBound + expected.ErrorBound + 1e-9);
+        }
+    }
+
+    [Fact]
+    public void AFitThatASharedFactorStopsGoesOnWithoutIt()
+    {
+        // The first 12 columns are zero in one row and about 10⁵ in the others, so they are nearly the same. They take the
+        // place of the n / 2 columns that get their own factor. The one that is left is far too small for the last three.
+        const int Rows = 20, Columns = 15;
+        for (ulong seed = 0; seed < 20; seed++)
+        {
+            var random = new Pcg64Dxsm(seed);
+            double[] data = [.. Enumerable.Range(0, Rows * Columns).Select(
+                i => i % Columns >= 12 ? 4 * random.NextDouble() - 1 : i < Columns ? 0 : 1e5 + random.NextDouble())];
+            double[] targets = [.. Enumerable.Range(0, Rows).Select(row => row < 2 ? row : Math.Round(random.NextDouble()))];
+            var (sparse, dense) = (Sparse(data, Columns), Tensor.Create(data, [Rows, Columns]));
+            var plan = Classifiers.Logistic(10);
+            var fromSparse = plan.Fit(sparse, targets, cancellationToken: Token);
+            var fromDense = plan.Fit(dense, targets, cancellationToken: Token);
+            Assert.True(fromSparse.ErrorBound <= 1e-8 && fromDense.ErrorBound <= 1e-8);
+            Assert.InRange(RootMeanSquare(fromDense.PredictProbabilities(dense), fromSparse.PredictProbabilities(sparse)),
+                0, 3e-8);
+        }
+    }
+
     [Fact]
     public void TheErrorBoundLeavesOutNoColumn()
     {
@@ -268,13 +380,33 @@ public sealed class SparseLogisticTests
             -Largest, -Largest, Largest, -1e-10, -Largest, -Largest, Largest, 1e-10,
         ];
         var plan = Classifiers.Logistic(1e-30);
-        Assert.Throws<InvalidOperationException>(() => plan.Fit(Sparse(data, 4), [0, 1, 0, 1], cancellationToken: Token));
-        Assert.Throws<InvalidOperationException>(
-            () => plan.Fit(Tensor.Create(data, [4, 4]), [0, 1, 0, 1], cancellationToken: Token));
+        var sparse = plan.Fit(Sparse(data, 4), [0, 1, 0, 1], cancellationToken: Token);
+        var dense = plan.Fit(Tensor.Create(data, [4, 4]), [0, 1, 0, 1], cancellationToken: Token);
+        foreach (var probabilities in new[] { sparse.PredictProbabilities(Sparse(data, 4)),
+            dense.PredictProbabilities(Tensor.Create(data, [4, 4])) })
+        {
+            Assert.All(probabilities.Zip([0.0, 1, 0, 1]), pair => Assert.Equal(pair.Second, pair.First, 1e-6));
+        }
 
-        // On its own, the small column is enough.
-        var alone = plan.Fit(Sparse([-1e-10, 1e-10, -1e-10, 1e-10], 1), [0, 1, 0, 1], cancellationToken: Token);
-        Assert.True(alone.Slopes[0] > 1e10);
+        // Here the small column differs only in its last bit. Its scaled values and its penalty must not round to zero.
+        for (var row = 0; row < 4; row++)
+        {
+            data[4 * row + 3] = row % 2 == 0 ? 1 : Math.BitIncrement(1);
+        }
+
+        LogisticDesign[] designs =
+        [
+            new DenseLogisticDesign(new ReadOnlyTensorSpan<double>(data, [4, 4]), 1e-20, 1, Token),
+            new SparseLogisticDesign(Sparse(data, 4), 1e-20, 1, Token),
+        ];
+        foreach (var design in designs)
+        {
+            var gradient = new double[4];
+            design.MultiplyTransposed([-0.5, 0.5, -0.5, 0.5], gradient);
+            Assert.InRange(gradient[3], 1e-300, 1);
+            Assert.InRange(design.Penalties[3], 1e-300, 1);
+            Assert.InRange(design.BoundFactors[3], 1, double.MaxValue);
+        }
     }
 
     [Fact]

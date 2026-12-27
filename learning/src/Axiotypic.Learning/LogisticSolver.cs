@@ -103,8 +103,7 @@ internal sealed class LogisticSolver
         var point = new double[_columns + 1];
         point[^1] = LogOdds.FromCounts(_positiveRows, _rows - _positiveRows) / _interceptFactor;
 
-        // L-BFGS stops when no element of the gradient is larger than this. The bound is then within the tolerance.
-        var gradientTolerance = 4 * settings.Tolerance * Math.Sqrt(_rows) / TensorPrimitives.Norm<double>(_design.BoundFactors);
+        var gradientTolerance = GradientTolerance(settings.Tolerance);
         var iterations = 0;
         var bound = SolveIntercept(point);
         while (!(bound <= settings.Tolerance))
@@ -136,6 +135,14 @@ internal sealed class LogisticSolver
             // long as the bound keeps falling.
             if (!converged && !(bound < previous / 2 && iterations < settings.MaxIterations))
             {
+                // A factor that many columns share can be far too small for some of them. Go on from here without sharing.
+                if (iterations < settings.MaxIterations && _design.SeparateFactors(point.AsSpan(0, _columns)))
+                {
+                    gradientTolerance = GradientTolerance(settings.Tolerance);
+                    bound = SolveIntercept(point);
+                    continue;
+                }
+
                 throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
                     $"The logistic fit did not reach its tolerance of {settings.Tolerance:G3}. The error bound was {bound:G3} at iteration {iterations}. Put the features on one scale, or try a larger penalty, tolerance or iteration limit."));
             }
@@ -148,6 +155,10 @@ internal sealed class LogisticSolver
         return new LogisticClassificationModel(point[^1] * _interceptFactor, _design.Centers, slopes, settings.LabelRule,
             settings.Penalty, iterations, bound);
     }
+
+    // L-BFGS stops when no element of the gradient is larger than this. The bound is then within the tolerance.
+    private double GradientTolerance(double tolerance) =>
+        4 * tolerance * Math.Sqrt(_rows) / TensorPrimitives.Norm<double>(_design.BoundFactors);
 
     // How much the loss is above that of the base point, and its gradient there. Once the steps are small, the difference
     // of two losses would only be rounding error, and the line search would fail. This keeps the digits of a small one.

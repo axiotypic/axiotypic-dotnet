@@ -270,12 +270,14 @@ The solver centers and scales each column, because L-BFGS takes far fewer steps 
 of the exact fit. Two rules keep that fast and sparse:
 
 * **Centers.** Subtracting a mean from a sparse column would fill in its zeros. The solver multiplies by the stored
-  values and then subtracts the part that belongs to the means. A column with a value in every row has no zeros, so the
-  solver subtracts its mean from the values. That keeps the digits of a column such as a year.
+  values and then subtracts the part that belongs to the means. That costs digits if the values are far from zero and
+  close together, as in a column of years. So the solver subtracts the mean first if it is more than two standard
+  deviations from zero. More than 4/5 of the rows then have a value, and the matrix grows by less than a quarter.
 * **Scales.** Only the `n / 2` columns that vary most get a scale of their own. The others share one. The rows determine
   at most `n` slopes, and the penalty alone determines the rest. Scales that differ would make L-BFGS find those one by
   one. In a [test](../learning/test/Axiotypic.Learning.Tests/SparseLogisticTests.cs) with 60 rows and 300 columns,
-  sharing takes 133 iterations instead of 2,797.
+  sharing takes 133 iterations instead of 2,797. If rounding stops such a fit too early, the solver goes on with a scale
+  for each column.
 
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.
