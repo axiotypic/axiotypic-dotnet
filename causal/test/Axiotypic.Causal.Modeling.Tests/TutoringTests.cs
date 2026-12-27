@@ -1,0 +1,64 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Causal.Modeling;
+
+public sealed class TutoringTests
+{
+    [Fact]
+    public void TheFiveRegressionsDistinguishAdjustmentFromDirectCauses()
+    {
+        var builder = new DagBuilder();
+        var prior = builder.Observed("prior");
+        var tutoring = builder.Observed("tutoring");
+        var practice = builder.Observed("practice");
+        var passed = builder.Observed("passed");
+        var reply = builder.Observed("reply");
+        var graph = builder.Arrow(prior, tutoring).Arrow(prior, passed)
+            .Arrow(tutoring, practice).Arrow(practice, passed).Arrow(tutoring, passed)
+            .Arrow(tutoring, reply).Arrow(passed, reply).Build();
+        var question = graph.TotalEffect(tutoring, passed);
+        DataFrame students = [
+            Series.Create([0, 1, 0, 1], name: "tutoring"),
+            Series.Create([0, 0, 1, 1], name: "prior"),
+            Series.Create([0, 1, 1, 0], name: "practice"),
+            Series.Create([0, 1, 1, 1], name: "passed"),
+            Series.Create([1, 0, 0, 1], name: "reply")
+        ];
+        var t = Formula.Continuous<int>("tutoring");
+        var s = Formula.Continuous<int>("prior");
+        var m = Formula.Continuous<int>("practice");
+        var r = Formula.Continuous<int>("reply");
+        Check(Formula.Intercept + t, [ModelCode.OpenBackDoor], [prior, practice]);
+        Check(Formula.Intercept + t + s, [], [practice]);
+        Check(Formula.Intercept + t + s + m, [ModelCode.BlockedCausalPath], []);
+        Check(Formula.Intercept + t + s + r, [ModelCode.OutcomeDescendant, ModelCode.OpenedCollider], [practice], reply);
+        Check(Formula.Intercept + s + m, [ModelCode.TreatmentAbsent], [tutoring]);
+
+        var spec = Formula.Bernoulli("passed").On(Formula.Intercept + t + s + r).Bind(students);
+        var check = question.AdjustFor(prior).CheckOutcome(spec);
+        Assert.Equal([reply], Assert.Single(check.Diagnostics, d => d.Code == ModelCode.SetMismatch).Variables);
+        var collider = Assert.Single(check.Diagnostics, d => d.Code == ModelCode.OpenedCollider);
+        Assert.Equal([tutoring, reply, passed], collider.Adjustment!.Path);
+        Assert.Null(check.Formula);
+        Assert.False(graph.CheckMechanism(passed, spec, mode: MechanismMode.Review).Passed);
+
+        void Check(TermSet terms, ModelCode[] failures, Variable[] omissions, Variable? unexpected = null)
+        {
+            var spec = Formula.Bernoulli("passed").On(terms).Bind(students);
+            var effect = question.CheckOutcome(spec);
+            var local = graph.CheckMechanism(passed, spec);
+            Assert.Equal(failures, effect.Diagnostics.Where(d => d.Severity == ModelSeverity.Failure).Select(d => d.Code));
+            Assert.Equal(failures.Length == 0, effect.Passed);
+            Assert.Equal(effect.Passed, effect.Formula is not null);
+            Assert.Equal(omissions, local.Diagnostics.Where(d => d.Code == ModelCode.OmittedParent)
+                .Select(d => Assert.Single(d.Variables)));
+            Assert.Equal(unexpected, local.Diagnostics.SingleOrDefault(d => d.Code == ModelCode.UnexpectedInput)
+                ?.Variables.Single());
+            Assert.Equal(omissions.Length == 0 && unexpected is null, local.Passed);
+        }
+    }
+}
