@@ -119,7 +119,7 @@ public static class NutsWarmup
             adaptation.Update(transition.MeanAcceptance);
             observe?.Invoke(new(sampler.StepSize, transition.MeanAcceptance, adaptation.SmoothedStepSize));
             var next = i == iterations - 1 ? adaptation.SmoothedStepSize : adaptation.StepSize;
-            if (!double.IsFinite(next) || 0.5 * next == 0)
+            if (!NutsTrajectory.IsValidStepSize(next))
             {
                 throw new InvalidOperationException("Step-size adaptation left the representable range. Check the target and mass.");
             }
@@ -163,7 +163,7 @@ public static class NutsWarmup
             }
 
             step = increasing.Value ? step * 2 : step / 2;
-            if (!double.IsFinite(step) || 0.5 * step == 0)
+            if (!NutsTrajectory.IsValidStepSize(step))
             {
                 return null;
             }

@@ -103,6 +103,33 @@ public sealed class SamplingRecordTests
     }
 
     [Fact]
+    public void LoadingRejectsImpossibleTrajectorySettingsAndWork()
+    {
+        var options = new NutsOptions(10) { Chains = 1, Draws = 4, Warmup = 2, MaxDepth = 2 };
+        var warm = new WarmupRecord(1, 1, [1, 1], 0, 0.9, 0, 1, 4);
+        var chain = new SamplingChainRecord([new([0, 0], StartStatus.Accepted)], warm);
+        var data = new SamplingData(options, 1, 2, InferenceStreams.Scheme, InferenceOperation.Fit,
+            0, 0, 1, SamplingData.Supplied, [[0, 0]], [chain], true);
+        Assert.Equal(options, RoundTrip(new SamplingRecord(data)).Options);
+
+        // Halving the smallest positive step gives zero, which no trajectory accepts.
+        Reject(options with { InitialStepSize = double.Epsilon }, warm with { InitialStepSize = double.Epsilon });
+        Reject(options, warm with { InitialStepSize = double.Epsilon });
+        Reject(options, warm with { StepSize = double.Epsilon });
+        Reject(options with { Draws = int.MaxValue }, warm);
+
+        // At depth two, one depth hit uses three steps and the other transition uses one to three.
+        Reject(options, warm with { LeapfrogSteps = 3 });
+        Reject(options, warm with { LeapfrogSteps = 7 });
+
+        void Reject(NutsOptions settings, WarmupRecord history)
+        {
+            var record = new SamplingRecord(data with { Options = settings, Chains = [chain with { Warmup = history }] });
+            Assert.Throws<FormatException>(() => RoundTrip(record));
+        }
+    }
+
+    [Fact]
     public void RejectedRandomStartsAreReplayedBeforeWarmup()
     {
         var token = TestContext.Current.CancellationToken;
