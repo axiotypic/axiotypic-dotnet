@@ -1,0 +1,183 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Drawing.Raster;
+
+/// <summary>Nonhorizontal edges, sorted once so copies of a symbol can share them.</summary>
+internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
+{
+    // Less than a tenth of the distance between coverage samples.
+    internal const double Tolerance = 0.01;
+
+    internal FillRule Rule => rule;
+
+    internal List<Edge> Edges { get; } = [];
+
+    internal double Bottom { get; private set; } = double.NegativeInfinity;
+
+    internal bool ConstantAcrossRow { get; private set; } = true;
+
+    internal static Shape Create(Path2D path, Affine2D transform, Pen? pen, WorkLimit limit)
+    {
+        var shape = new Shape(transform, pen is null ? path.FillRule : FillRule.NonZero, limit);
+        var stroke = pen is null ? null : new Stroke(shape, pen, transform, limit);
+        var points = path.Points;
+        var start = default(PointD);
+        var last = start;
+        var open = false;
+        foreach (var command in path.Commands)
+        {
+            limit.Step();
+            switch (command)
+            {
+                case PathCommand.Move:
+                    if (open)
+                    {
+                        Finish(false);
+                    }
+
+                    start = last = points[0];
+                    stroke?.Start(start);
+                    points = points[1..];
+                    open = true;
+                    break;
+                case PathCommand.Line:
+                    Line(points[0], true);
+                    points = points[1..];
+                    break;
+                case PathCommand.Quadratic:
+                    // Elevating the degree keeps the same curve and its endpoint directions.
+                    Curve(last, last + ((points[0] - last) * (2.0 / 3)),
+                        points[1] + ((points[0] - points[1]) * (2.0 / 3)), points[1]);
+                    points = points[2..];
+                    break;
+                case PathCommand.Cubic:
+                    Curve(last, points[0], points[1], points[2]);
+                    points = points[3..];
+                    break;
+                case PathCommand.Close:
+                    Finish(true);
+                    open = false;
+                    break;
+                default:
+                    throw new InvalidOperationException("Unknown path command.");
+            }
+        }
+
+        if (open)
+        {
+            Finish(false);
+        }
+
+        shape.Edges.Sort(static (a, b) => a.Top.CompareTo(b.Top));
+        return shape;
+
+        void Finish(bool closed)
+        {
+            if (stroke is null)
+            {
+                shape.Add(last, start);
+            }
+            else
+            {
+                stroke.Finish(closed);
+            }
+        }
+
+        void Line(PointD end, bool corner)
+        {
+            if (stroke is null)
+            {
+                shape.Add(last, end);
+            }
+            else
+            {
+                stroke.Line(end, corner);
+            }
+
+            last = end;
+        }
+
+        void Curve(PointD a, PointD b, PointD c, PointD d)
+        {
+            var first = stroke?.Count ?? 0;
+            Flatten(a, b, c, d, 0, true);
+            stroke?.Tangents(first, a, b, c, d);
+        }
+
+        void Flatten(PointD a, PointD b, PointD c, PointD d, int depth, bool corner)
+        {
+            // Linear interpolation errs by at most max |f''| / 8. A cubic's second derivative
+            // interpolates between six times the two second differences of its control points.
+            var ab = b - a;
+            var bc = c - b;
+            var cd = d - c;
+            if (Math.Max(transform.Transform(bc - ab).Length, transform.Transform(cd - bc).Length) * 0.75 <= Tolerance)
+            {
+                Line(d, corner);
+                return;
+            }
+
+            if (depth == 16)
+            {
+                throw new InvalidOperationException("A curve needs more than 16 levels of subdivision.");
+            }
+
+            var p = a + (ab * 0.5);
+            var q = b + (bc * 0.5);
+            var r = c + (cd * 0.5);
+            var s = p + ((q - p) * 0.5);
+            var t = q + ((r - q) * 0.5);
+            var middle = s + ((t - s) * 0.5);
+            Flatten(a, p, s, middle, depth + 1, false);
+            Flatten(middle, t, r, d, depth + 1, corner);
+        }
+    }
+
+    // Every part of a stroke winds the same way. Nonzero winding then paints an overlap only once.
+    internal void Polygon(ReadOnlySpan<PointD> points)
+    {
+        var last = points[^1];
+        foreach (var point in points)
+        {
+            Add(last, point);
+            last = point;
+        }
+    }
+
+    internal void Add(PointD a, PointD b)
+    {
+        limit.Step();
+        var from = transform.Transform(a);
+        var to = transform.Transform(b);
+        if (from.Y != to.Y)
+        {
+            limit.Edge();
+            var down = from.Y < to.Y;
+            var (p, q) = down ? (from, to) : (to, from);
+            ConstantAcrossRow &= p.X == q.X && double.IsInteger(p.Y) && double.IsInteger(q.Y);
+            Edges.Add(new(p.X, p.Y, q.X, q.Y, down ? 1 : -1));
+            Bottom = Math.Max(Bottom, q.Y);
+        }
+    }
+
+    internal readonly record struct Edge(double X, double Top, double EndX, double Bottom, int Direction)
+    {
+        internal double At(double y)
+        {
+            if (X == EndX)
+            {
+                return X;
+            }
+
+            // Interpolate the displacement. Weighting both endpoints can round a diagonal
+            // away from an exact sample center and change which side owns that sample.
+            var height = Bottom - Top;
+            var t = double.IsFinite(height)
+                ? (y - Top) / height
+                : ((y / 2) - (Top / 2)) / ((Bottom / 2) - (Top / 2));
+            var width = EndX - X;
+            return double.IsFinite(width) ? X + (t * width) : double.Lerp(X, EndX, t);
+        }
+    }
+}

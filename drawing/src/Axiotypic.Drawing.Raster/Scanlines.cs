@@ -1,0 +1,180 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace Axiotypic.Drawing.Raster;
+
+/// <summary>Fills one band using eight equally spaced scanlines and eight samples across each pixel.</summary>
+internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken cancellationToken)
+{
+    private const int Samples = 8;
+    private readonly List<Shape.Edge> _active = [];
+    private readonly List<Crossing> _crossings = [];
+    private readonly int[] _delta = new int[width + 2];
+    private int _left;
+    private int _right;
+
+    internal void Paint(Span<Vector4> pixels, int top, Shape shape, PointD offset, Clip? clip, Vector4 source)
+    {
+        var edges = shape.Edges;
+        var bottom = top + (pixels.Length / width);
+        if (edges.Count == 0 || shape.Bottom + offset.Y <= top || edges[0].Top + offset.Y >= bottom)
+        {
+            return;
+        }
+
+        _active.Clear();
+        limit.Scan(edges.Count);
+        var next = 0;
+        var start = (int)Math.Max(top, Math.Floor(edges[0].Top + offset.Y));
+        var stop = (int)Math.Min(bottom, Math.Ceiling(shape.Bottom + offset.Y));
+        // Vertical edges starting and ending on row boundaries give identical spans on every subrow.
+        var repeats = shape.ConstantAcrossRow && double.IsInteger(offset.Y) && clip is null ? Samples : 1;
+        for (var row = start; row < stop; row++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _left = width;
+            _right = 0;
+            for (var sample = 0; sample < Samples; sample += repeats)
+            {
+                var y = row + ((sample + 0.5) / Samples);
+                var local = y - offset.Y;
+                while (next < edges.Count && edges[next].Top <= local)
+                {
+                    var edge = edges[next++];
+                    if (edge.Bottom > local)
+                    {
+                        _active.Add(edge);
+                    }
+                }
+
+                var left = 0;
+                var right = width * Samples;
+                for (var current = clip; current is not null && left < right; current = current.Parent)
+                {
+                    limit.Scan(1);
+                    var inverse = current.Inverse;
+                    var area = current.Area;
+                    Intersect(inverse.M11, (inverse.M21 * y) + inverse.OffsetX, area.X, area.Right, ref left, ref right);
+                    Intersect(inverse.M12, (inverse.M22 * y) + inverse.OffsetY, area.Y, area.Bottom, ref left, ref right);
+                }
+
+                if (left < right)
+                {
+                    Accumulate(local, offset.X, left, right, shape.Rule);
+                }
+            }
+
+            Blend(pixels.Slice((row - top) * width, width), source, repeats);
+        }
+    }
+
+    internal static Vector4 Color(Rgba32 color)
+    {
+        var opacity = color.A / 255f;
+        return new(color.R / 255f * opacity, color.G / 255f * opacity, color.B / 255f * opacity, opacity);
+    }
+
+    private static int Index(double x, int left, int right, bool exclusive = false)
+    {
+        // Clamp in floating point before converting a distant intersection to an integer.
+        var scaled = (x * Samples) - 0.5;
+        var index = exclusive ? Math.Floor(scaled) + 1 : Math.Ceiling(scaled);
+        return (int)Math.Clamp(index, left, right);
+    }
+
+    private static void Intersect(double slope, double intercept, double min, double max, ref int left, ref int right)
+    {
+        // Solve min <= slope * x + intercept < max for the centers of samples along this row.
+        if (slope > 0)
+        {
+            left = Index((min - intercept) / slope, left, right);
+            right = Index((max - intercept) / slope, left, right);
+        }
+        else if (slope < 0)
+        {
+            left = Index((max - intercept) / slope, left, right, true);
+            right = Index((min - intercept) / slope, left, right, true);
+        }
+        else if (intercept < min || intercept >= max)
+        {
+            right = left;
+        }
+    }
+
+    private void Accumulate(double y, double offset, int left, int right, FillRule rule)
+    {
+        _crossings.Clear();
+        limit.Scan(_active.Count + 1);
+        for (var i = _active.Count - 1; i >= 0; i--)
+        {
+            var edge = _active[i];
+            if (edge.Bottom <= y)
+            {
+                _active[i] = _active[^1];
+                _active.RemoveAt(_active.Count - 1);
+                continue;
+            }
+
+            _crossings.Add(new(Index(edge.At(y) + offset, left, right), edge.Direction));
+        }
+
+        var crossings = CollectionsMarshal.AsSpan(_crossings);
+        crossings.Sort(static (a, b) => a.X.CompareTo(b.X));
+        var winding = 0;
+        var start = 0;
+        foreach (var crossing in crossings)
+        {
+            var inside = winding != 0;
+            winding = rule == FillRule.NonZero ? winding + crossing.Direction : winding ^ 1;
+            if (!inside)
+            {
+                start = crossing.X;
+            }
+            else if (winding == 0 && crossing.X > start)
+            {
+                Change(start, 1);
+                Change(crossing.X, -1);
+                _left = Math.Min(_left, start / Samples);
+                _right = Math.Max(_right, (crossing.X + Samples - 1) / Samples);
+            }
+        }
+    }
+
+    private void Change(int x, int sign)
+    {
+        // A span adds eight samples to each whole pixel. Split the change at each end over two pixels.
+        var pixel = x / Samples;
+        var part = x % Samples;
+        _delta[pixel] += sign * (Samples - part);
+        _delta[pixel + 1] += sign * part;
+    }
+
+    private void Blend(Span<Vector4> row, Vector4 source, int repeats)
+    {
+        if (_left >= _right)
+        {
+            return;
+        }
+
+        limit.Scan(_right - _left);
+        var covered = 0;
+        for (var x = _left; x < _right; x++)
+        {
+            covered += _delta[x];
+            if (covered > 0)
+            {
+                var paint = source * (covered * repeats * (1f / (Samples * Samples)));
+                row[x] = paint + (row[x] * (1 - paint.W));
+            }
+        }
+
+        _delta.AsSpan(_left, _right - _left + 2).Clear();
+    }
+
+    private readonly record struct Crossing(int X, int Direction);
+}
+
+internal sealed record Clip(RectD Area, Affine2D Inverse, Clip? Parent);
