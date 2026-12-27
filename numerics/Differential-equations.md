@@ -145,8 +145,9 @@ The solve can then need far more steps than the shape of the solution suggests, 
 
 A long or rapidly changing problem can reach the same limits without being stiff. To tell them apart, solve a shorter
 range twice, the second time with both tolerances 100 times smaller. If accuracy decides the step size, RK45 needs about
-2.5 times as many steps. If the number of steps hardly changes, and `MaxStep` is not holding it, the problem is stiff.
-Robertson's chemical reactions are a standard example.
+2.5 times as many steps. If the number of steps hardly changes, and `MaxStep` is not holding it, the problem is stiff. A
+mildly stiff problem can give either answer, because stiffness decides the step size at loose tolerances and accuracy
+decides it at tight ones. Robertson's chemical reactions are a standard example of a very stiff problem.
 
 ```csharp
 using Axiotypic.Numerics.DifferentialEquations;
