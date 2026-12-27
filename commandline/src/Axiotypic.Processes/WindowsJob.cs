@@ -33,7 +33,7 @@ internal sealed partial class WindowsJob : IDisposable
     private List<int>? _members;
 
     // Those that had not ended when the job was last looked at, once nothing in it was running.
-    private List<int>? _ending;
+    private HashSet<int>? _ending;
 
     private WindowsJob(SafeJobHandle handle)
     {
@@ -63,6 +63,12 @@ internal sealed partial class WindowsJob : IDisposable
     /// <returns>Whether anything has not ended yet, or may not have. Until it has, Windows can keep its files open.</returns>
     public bool Kill()
     {
+        // Once the job was empty and its last process finished, nothing can join it.
+        if (_ending is { Count: 0 })
+        {
+            return false;
+        }
+
         // Before the kill, because Windows leaves out what has been killed.
         _members ??= ReadMembers();
         _ = TerminateJobObject(_handle, KilledExitCode);
@@ -85,7 +91,7 @@ internal sealed partial class WindowsJob : IDisposable
             return true;
         }
 
-        _ending = all.FindAll(id => _ending?.Contains(id) is not false && IsEnding(id));
+        _ending = [.. all.Where(id => _ending?.Contains(id) is not false && IsEnding(id))];
         return _ending.Count > 0;
     }
 

@@ -22,6 +22,9 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
     private const int OpenProcess = 434;
     private const int SignalProcess = 424;
 
+    // ENOSYS, returned by kernels without pidfd_open.
+    public const int NotImplemented = 38;
+
     /// <summary>
     /// Whether it has not ended yet. Linux also lists a process that has ended until its parent collects it, and in a
     /// container nothing may. One whose first thread has ended while others go on looks the same, but for their number.
@@ -36,19 +39,33 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
 
     /// <summary>The process with a number, or <see langword="null"/> if there is none that this program can see.</summary>
     /// <exception cref="IOException">This program has too many files open.</exception>
-    public static LinuxProcess? Find(int id) => Read(id, $"/proc/{id}/stat");
+    public static LinuxProcess? Find(int id)
+    {
+        try
+        {
+            return Read(id, $"/proc/{id}/stat");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A system-wide scan can include processes that belong to other users.
+            return null;
+        }
+    }
 
     /// <summary>
     /// How far a process has come since it got the signal to stop. One that gets it while it starts another process finishes
     /// that first.
     /// </summary>
     /// <exception cref="IOException">This program has too many files open.</exception>
-    public static StopProgress GetStopProgress(int id)
+    /// <exception cref="UnauthorizedAccessException">The system denied access to the threads of this process.</exception>
+    public static StopProgress GetStopProgress(int id) => GetStopProgress(id, $"/proc/{id}/task");
+
+    internal static StopProgress GetStopProgress(int id, string taskDirectory)
     {
         var progress = StopProgress.AtRest;
         try
         {
-            foreach (var thread in Directory.EnumerateDirectories($"/proc/{id}/task"))
+            foreach (var thread in Directory.EnumerateDirectories(taskDirectory))
             {
                 if (Read(id, $"{thread}/stat") is not { State: var state } || state is 'T' or 't' || HasEnded(state))
                 {
@@ -64,7 +81,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
                 progress = StopProgress.Blocked;
             }
         }
-        catch (Exception exception) when (IsOutOfSight(exception))
+        catch (Exception exception) when (HasDisappeared(exception))
         {
             return StopProgress.AtRest;
         }
@@ -74,12 +91,9 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
 
     private static bool HasEnded(char state) => state is 'Z' or 'X' or 'x';
 
-    /// <summary>
-    /// Whether a process has ended since, or is not for this program to see. The last case is the system's own number, which
-    /// .NET passes on when the process ends between the opening and the reading.
-    /// </summary>
-    private static bool IsOutOfSight(Exception exception) =>
-        exception is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException || exception.HResult is UnixSignal.NoSuchProcess;
+    // .NET passes on the system's error number if the process ends between opening and reading the file.
+    private static bool HasDisappeared(Exception exception) =>
+        exception is FileNotFoundException or DirectoryNotFoundException || exception.HResult is UnixSignal.NoSuchProcess;
 
     private static LinuxProcess? Read(int id, string path)
     {
@@ -89,7 +103,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
             Span<byte> text = stackalloc byte[MaxLength];
             return Parse(id, text[..RandomAccess.Read(file, text, 0)]);
         }
-        catch (Exception exception) when (IsOutOfSight(exception))
+        catch (Exception exception) when (HasDisappeared(exception))
         {
             return null;
         }
@@ -134,9 +148,14 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
 
     /// <summary>
     /// A handle that stays with the process that has the number now, even if that one ends and the number goes to another. It
-    /// is invalid if there is no such process, and always on Linux before 5.3.
+    /// is invalid on failure, in which case <paramref name="error"/> gives the system's error number.
     /// </summary>
-    public static SafeFileHandle Open(int id) => new(SystemCall(OpenProcess, id, 0, 0, 0), ownsHandle: true);
+    public static SafeFileHandle Open(int id, out int error)
+    {
+        var descriptor = SystemCall(OpenProcess, id, 0, 0, 0);
+        error = Marshal.GetLastPInvokeError();
+        return new SafeFileHandle(descriptor, ownsHandle: true);
+    }
 
     /// <summary>
     /// Sends a signal to the process that a handle is of, and says whether that worked. If not,

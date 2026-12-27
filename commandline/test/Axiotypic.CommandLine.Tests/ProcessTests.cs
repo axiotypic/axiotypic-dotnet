@@ -79,6 +79,10 @@ public sealed class ProcessTests
         Assert.Equal((75, "", "Canceled."), await RunAsync(argument));
 
     [Fact]
+    public async Task A_cycle_elsewhere_in_the_commands_does_not_prevent_a_run() =>
+        Assert.Equal((3, "", ""), await RunAsync("cycle"));
+
+    [Fact]
     public async Task A_reader_that_leaves_early_does_not_change_the_code()
     {
         using var tool = Start("lines");
@@ -141,9 +145,15 @@ public sealed class ProcessTests
     private static async Task<byte[]> ListInAnOldEncodingAsync(params string[] args)
     {
         using var tool = Start(new Dictionary<string, string?> { ["LC_ALL"] = "en_US.ISO-8859-1" }, ["list", .. args]);
-        using var bytes = new MemoryStream();
-        await tool.StandardOutput.BaseStream.CopyToAsync(bytes, TestContext.Current.CancellationToken);
+        var output = ReadBytesAsync(tool.StandardOutput.BaseStream);
         Assert.Equal((0, ""), await EndAsync(tool));
+        return await output;
+    }
+
+    private static async Task<byte[]> ReadBytesAsync(Stream stream)
+    {
+        using var bytes = new MemoryStream();
+        await stream.CopyToAsync(bytes, TestContext.Current.CancellationToken);
         return bytes.ToArray();
     }
 

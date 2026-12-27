@@ -1,8 +1,8 @@
 # Count the lines in a file
 
-The `count` command prints the number of lines and returns exit code 0 for a nonempty file. An empty file prints
-`0` and returns 1. A missing argument returns 2. If the file does not exist, the command prints an error and
-returns 3. Add `--trace` to see a stack trace for an unexpected error.
+Both versions of `count` read one line at a time and print a 64-bit count. The exit code is 0 for a nonempty file,
+1 for an empty file, 2 for a missing argument and 3 if the file does not exist. Add `--trace` to see a stack trace
+for an unexpected error.
 
 ## Run the sample
 
