@@ -764,6 +764,17 @@ internal static partial class PosteriorFormat
 
         private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ModelParameter? block = null)
         {
+            // Unconstrained coordinates and identity blocks have no column-specific bounds.
+            if (_excluded is null && (block is null || block.Transform == ParameterTransform.Identity))
+            {
+                if (!VectorKernels.AllFinite(values))
+                {
+                    throw field.Invalid("finite numbers");
+                }
+
+                return;
+            }
+
             var length = values.Length / _chains / _draws;
             for (var i = 0; i < values.Length; i++)
             {
