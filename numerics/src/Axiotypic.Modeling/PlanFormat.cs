@@ -41,7 +41,7 @@ internal static class PlanFormat
     public static void Save(Stream destination, AnalysisPlan plan, SavedFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        var text = WriteText(plan);
+        var text = WriteText(plan, s_options);
         try
         {
             // Read it back with the reader's own checks, so that a file that saves also loads.
@@ -56,14 +56,13 @@ internal static class PlanFormat
         destination.Write(text.WrittenSpan);
     }
 
-    /// <summary>Whether two plans say the same, which is so if their files do.</summary>
-    public static bool AreEqual(AnalysisPlan first, AnalysisPlan second) =>
-        ReferenceEquals(first, second) || WriteText(first).WrittenSpan.SequenceEqual(WriteText(second).WrittenSpan);
+    /// <summary>Gets the content of the plan's file with no space between its parts, for a comparison.</summary>
+    public static JsonDocument Parse(AnalysisPlan plan) => JsonDocument.Parse(WriteText(plan, SavedJson.Options).WrittenMemory);
 
-    private static ArrayBufferWriter<byte> WriteText(AnalysisPlan plan)
+    private static ArrayBufferWriter<byte> WriteText(AnalysisPlan plan, JsonWriterOptions options)
     {
         var text = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(text, s_options))
+        using (var writer = new Utf8JsonWriter(text, options))
         {
             Write(writer, plan);
         }

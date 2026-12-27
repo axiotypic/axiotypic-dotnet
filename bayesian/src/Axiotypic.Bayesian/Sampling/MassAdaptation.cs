@@ -3,6 +3,28 @@
 
 namespace Axiotypic.Bayesian.Sampling;
 
+internal enum MassAdaptationMode
+{
+    Position,
+    WindowedFisher,
+    DiscountedFisher,
+    SmoothFisher,
+}
+
+// The comparison chooses exp(-2/t) to give roughly 200 effective observations after 375 updates.
+// See bayesian/benchmarks/NutsComparison/Schedule.md. The two sums are shared by every coordinate.
+internal readonly record struct MomentWeights(double Decay, double Total, double SumSquares)
+{
+    internal double EffectiveCount => Total * Total / SumSquares;
+    internal double VarianceDivisor => Total - SumSquares / Total;
+
+    internal MomentWeights Discount(int observation)
+    {
+        var decay = Math.Exp(-2.0 / observation);
+        return new(decay, decay * Total + 1, decay * decay * SumSquares + 1);
+    }
+}
+
 // Stan's expanding warm-up windows and diagonal regularization. From 151 to 199 iterations Stan ends a window
 // after 25 transitions and leaves the rest, sometimes a single one, to a second. Here one window covers them all.
 // https://mc-stan.org/docs/reference-manual/mcmc.html
@@ -14,20 +36,27 @@ internal sealed class MassAdaptation
     private readonly double[] _mean;
     private readonly double[] _sumSquares;
     private readonly FisherMoments[]? _fisher;
+    private readonly bool _discount;
+    private readonly bool _smooth;
+    private MomentWeights _weights;
     private int _end;
     private int _count;
 
-    internal MassAdaptation(int coordinateCount, int iterations, bool useFisher = false)
+    internal MassAdaptation(int coordinateCount, int iterations, MassAdaptationMode mode = MassAdaptationMode.Position)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 20);
         _initial = iterations < 150 ? 3 * iterations / 20 : 75;
         _last = iterations - (iterations < 150 ? iterations / 10 : 50);
         _end = iterations < 150 ? _last : WindowEnd(_initial, 25);
+        _discount = mode is MassAdaptationMode.DiscountedFisher or MassAdaptationMode.SmoothFisher;
+        _smooth = mode == MassAdaptationMode.SmoothFisher;
+        var useFisher = mode != MassAdaptationMode.Position;
         _mean = useFisher ? [] : new double[coordinateCount];
         _sumSquares = useFisher ? [] : new double[coordinateCount];
         _fisher = useFisher ? new FisherMoments[coordinateCount] : null;
     }
 
+    internal bool RestartStep { get; private set; }
     internal int Updates { get; private set; }
 
     // Absorb the remainder if it cannot accommodate the next doubled window.
@@ -39,6 +68,7 @@ internal sealed class MassAdaptation
 
     internal double[]? Observe(int iteration, ReadOnlySpan<double> position, ReadOnlySpan<double> gradient = default)
     {
+        RestartStep = false;
         if (iteration <= _initial || iteration > _last)
         {
             return null;
@@ -47,9 +77,10 @@ internal sealed class MassAdaptation
         _count++;
         if (_fisher is not null)
         {
+            _weights = _discount ? _weights.Discount(iteration - _initial) : new(1, _count, _count);
             for (var j = 0; j < _fisher.Length; j++)
             {
-                _fisher[j].Add(position[j], gradient[j], _count);
+                _fisher[j].Add(position[j], gradient[j], _weights);
             }
         }
         else
@@ -63,18 +94,21 @@ internal sealed class MassAdaptation
             }
         }
 
-        if (iteration != _end)
+        RestartStep = iteration == _end;
+        if (!RestartStep && (!_smooth || Updates == 0))
         {
             return null;
         }
 
         var inverseMass = new double[_fisher?.Length ?? _mean.Length];
-        var weight = _count / (_count + 5.0);
+        var count = _discount ? _weights.EffectiveCount : _count;
+        var weight = count / (count + 5.0);
         for (var j = 0; j < inverseMass.Length; j++)
         {
             // With kinetic energy pᵀ W p / 2, W has units of position variance.
-            var estimate = _fisher is null ? _sumSquares[j] / (_count - 1) : _fisher[j].Estimate(_count);
-            inverseMass[j] = weight * estimate + 0.005 / (_count + 5.0);
+            var estimate = _fisher is null ? _sumSquares[j] / (_count - 1)
+                : _fisher[j].EstimateWithDivisor(_weights.VarianceDivisor);
+            inverseMass[j] = weight * estimate + 0.005 / (count + 5.0);
             if (!double.IsFinite(inverseMass[j]) || inverseMass[j] <= 0)
             {
                 throw new InvalidOperationException($"Invalid adapted inverse mass at coordinate {j}.");
@@ -82,11 +116,16 @@ internal sealed class MassAdaptation
         }
 
         Updates++;
+        if (!RestartStep)
+        {
+            return inverseMass;
+        }
+
         _end = WindowEnd(iteration, 2L * _count);
         _count = 0;
         Array.Clear(_mean);
         Array.Clear(_sumSquares);
-        if (_fisher is not null)
+        if (_fisher is not null && !_discount)
         {
             Array.Clear(_fisher);
         }
