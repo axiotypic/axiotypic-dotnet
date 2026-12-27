@@ -53,6 +53,20 @@ public sealed class ProgramPathTests
     }
 
     [Fact]
+    public void A_stray_quote_does_not_hide_the_next_directory_on_Windows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows quotes directories in PATH.");
+        using var first = new TestDirectory();
+        using var next = new TestDirectory();
+        first.AddProgram(ToolFile);
+        var expected = next.AddProgram(ToolFile);
+
+        Assert.Equal(expected, ProgramPath.Find(Tool, Join($"{first.FullName}\"", next.FullName)));
+        Assert.Equal(expected, ProgramPath.Find(Tool, Join($"{first.FullName}\"more", $"\"{next.FullName}\"")));
+        Assert.Null(ProgramPath.Find(Tool, Join($"\"{first.FullName}", next.FullName)));
+    }
+
+    [Fact]
     public void A_space_is_part_of_a_directory_in_PATH_on_Unix()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no directory whose name ends in a space.");

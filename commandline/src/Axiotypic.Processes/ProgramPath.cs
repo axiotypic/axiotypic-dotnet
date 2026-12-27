@@ -61,23 +61,30 @@ internal static partial class ProgramPath
 
     private static IEnumerable<string> Directories(string path)
     {
-        // Only Windows uses quotes to protect a separator. On Unix, quotes and spaces are part of the name.
-        var quoted = false;
         var start = 0;
-        for (var i = 0; i <= path.Length; i++)
+        while (start < path.Length)
         {
-            if (i < path.Length && OperatingSystem.IsWindows() && path[i] is '"')
+            // Only an opening quote at the start of a Windows entry protects separators.
+            var searchFrom = start;
+            if (OperatingSystem.IsWindows() && path.AsSpan(start).TrimStart() is ['"', .. var quoted])
             {
-                quoted = !quoted;
+                var end = quoted.IndexOf('"');
+                if (end < 0)
+                {
+                    yield break;
+                }
+
+                searchFrom = path.Length - quoted.Length + end + 1;
             }
 
-            if (quoted || (i < path.Length && path[i] != Path.PathSeparator))
+            var separator = path.IndexOf(Path.PathSeparator, searchFrom, StringComparison.Ordinal);
+            if (separator < 0)
             {
-                continue;
+                separator = path.Length;
             }
 
-            var directory = path.AsSpan(start, i - start);
-            start = i + 1;
+            var directory = path.AsSpan(start, separator - start);
+            start = separator + 1;
             if (OperatingSystem.IsWindows())
             {
                 directory = directory.Trim();
