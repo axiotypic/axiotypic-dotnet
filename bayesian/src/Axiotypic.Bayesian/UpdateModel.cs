@@ -43,7 +43,7 @@ public sealed partial class UpdateModel
         {
             var variable = _source[name];
             var node = _graph.UpdateInput(variable.Length, variable.Dimension);
-            // A beta value can round to 0 or 1. Start from its log odds, so that both logarithms stay finite.
+            // A unit interval value can round to 0 or 1. Start from its log odds, so both logarithms stay finite.
             input = (variable.KeepsLogOdds ? Functions.Logistic(node) : node, node.Offset);
             _inputs.Add(name, input);
         }
@@ -113,6 +113,11 @@ public sealed partial class UpdateModel
     /// <summary>Adds new counts with no known upper limit.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
+        _graph.Observe(name, distribution, counts);
+
+    /// <inheritdoc cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts) =>
         _graph.Observe(name, distribution, counts);
 
     /// <summary>Adds a batch of regression rows, with optional deviations on the linear predictor.</summary>

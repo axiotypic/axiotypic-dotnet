@@ -72,6 +72,8 @@ saved draws. Run either as above, replacing `QuickStart` with the name of the sa
 - **Updating** ([C#][updating-csharp], [F#][updating-fsharp]) predicts for a new child before any tests and again
   after each of three tests. Compare the last prediction with a fit that includes all the children.
 
+The [Mediation example](#simulate-a-mediator-and-an-outcome) follows a change in one input through two responses.
+
 ## Compile Gaussian regression
 
 ```csharp
@@ -101,7 +103,7 @@ operations. A prediction matrix requires its own offsets when training used them
 
 The model checks the schema identity, row count and finite inputs at construction. The gradient is in
 declaration order. Inspect `target.Parameters` for each block's offset, length, optional dimension
-and transform (`Identity`, `Log` or `Logit`). A compiled model captures the graph as it stands.
+and transform (`Identity`, `Log`, `Logit` or `ScaledLogit`). A compiled model captures the graph as it stands.
 Adding another factor later leaves earlier compilations unchanged.
 
 ## Pass other number types
@@ -626,6 +628,7 @@ coordinate from the values that the distribution allows. It adds the change of v
 | `HalfNormal` | Positive | Logarithm |
 | `LogNormal` | Positive | Logarithm |
 | `Beta` | Between 0 and 1 | Log odds |
+| `Uniform(a, b)` | Between fixed bounds a and b | Log odds of (x − a)/(b − a) |
 
 ```csharp
 var priors = new Model();
@@ -647,6 +650,38 @@ let priors =
 `Binomial`, `BetaBinomial`, `DirichletMultinomial` and `Poisson` describe counts, so they cannot be a prior. To give a
 coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one, such
 as `LogNormal`, makes every coefficient positive, and this includes the intercept.
+
+### Use a uniform prior
+
+For a height model with a known mean of 160 cm, suppose the standard deviation is between 0 and 50 cm. Give the
+scale its own name and bounds.
+
+```csharp
+var heights = new Model();
+var sigma = heights.Parameter("sigma", new Uniform(0, 50));
+heights.Observe("height", new Normal(160, sigma), [151, 165]);
+```
+
+```fsharp
+let heights =
+    bayes {
+        let! sigma = parameter "sigma" (Uniform(0., 50.))
+        do! observeValues "height" (Normal(160., sigma)) [| 151.; 165. |]
+    }
+    |> build
+```
+
+`Uniform(lower, upper)` takes two finite numbers a < b shared by all elements. The mean is (a + b)/2 and the variance
+is (b − a)²/12. A group scale can start at zero. Its lower bound cannot be negative.
+
+This gives the same prior as `a + (b - a) * u` with `u` drawn from `Beta(1, 1)`. The model stores the draws of
+`sigma` directly. As in [Stan’s bounded transform](https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/reference-manual/transforms.qmd#L216-L291),
+the sampler uses a coordinate z with u = logistic(z). The Jacobian (b − a)u(1 − u) cancels the width in the density
+1/(b − a), leaving log u + log(1 − u). At z = 0 the value is the midpoint and the prior contributes −log(4).
+
+The value can round to either endpoint. The model keeps z, so the prior stays finite in both tails. For bounds 0 and 1
+the transform is `Logit`, as for a beta prior. Otherwise it is `ScaledLogit`, and the parameter’s `LowerBound` and
+`UpperBound` give the interval.
 
 ### Pair the inputs of a distribution
 
@@ -815,6 +850,7 @@ change. The message gives the index of a finite value.
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
 | `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
+| `Uniform(a, b)` | From a to b, inclusive | Each observation contributes −log(b − a), including either endpoint |
 
 - **Shares of exactly 0 or 1.** These are often counts, such as 0 clicks from 40 views. Fit the counts with
   [a binomial](#fit-counts-with-any-probability) or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial). A
@@ -1044,9 +1080,53 @@ let detector =
 - The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the Poisson
   regression with the same logarithm.
 
-`Poisson` is a `CountDistribution`, and its data are a `PoissonResponse`. `Binomial` and `BetaBinomial` are a
-`SuccessDistribution`. Their data are a `BinomialResponse`, which holds the number of trials of each row. A distribution
-with the other kind of data does not compile.
+`Poisson` is a `CountDistribution`. It accepts a `PoissonResponse` or
+[counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` are a `SuccessDistribution`.
+Their data are a `BinomialResponse`, which holds the number of trials of each row. A distribution with the other kind of
+data does not compile.
+
+## Fit counts reported as ranges
+
+Suppose a table gives the number of cases in each of three districts with the same population. It reports zero in the
+first district and 12 in the third. To protect privacy, the publisher replaces any count from 1 through 9 with the same
+label. The second district has that label. The model adds the probabilities of all nine possible counts and takes the
+logarithm of the sum.
+
+```csharp
+var hidden = new CountRange(1, 9);
+var districts = new Model();
+var rate = districts.Parameter("rate", new LogNormal(1, 1));
+districts.Observe("cases", new Poisson(rate), [new CountRange(0), hidden, new CountRange(12)]);
+
+var prior = districts.SamplePrior(500, 41);
+var simulated = districts.Simulate(prior, 42)["cases"].Draws(1);
+var wouldHide = simulated.Count(hidden.Contains);
+```
+
+```fsharp
+let hidden = CountRange(1, 9)
+let districts =
+    bayes {
+        let! rate = parameter "rate" (LogNormal(1., 1.))
+        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+    }
+    |> build
+
+let prior = districts.SamplePrior(500, 41UL)
+let simulated = districts.Simulate(prior, 42UL).["cases"].Draws(1)
+let wouldHide = simulated |> Seq.filter hidden.Contains |> Seq.length
+```
+
+Both limits are inclusive. `CountRange(12, 12)` means the same as `CountRange(12)`. Every range needs a finite upper
+limit. The model treats the rows as independent given the rate. It does not enforce a published total across districts.
+
+`Simulate` draws a new count for each district, which can fall outside the published range. The examples count how
+often the publisher would hide the second district's simulated count. Apply the same rule to any row, even if the
+table gave its exact count. To check the fitted model, pass posterior draws to `Simulate` in place of the prior draws.
+
+For [leave-one-out scoring](#compare-predictive-accuracy), each district contributes one log likelihood.
+`ModelComparison.Compare` checks both limits. An exact count of 5 and a report of 1 through 9 describe different
+observations, even if the underlying count was 5.
 
 ## Calculate with model expressions
 
@@ -1356,6 +1436,39 @@ retain their declared dimension. Sampling diagnostics in `Statistics(chain)`, `D
 Keep the element axis even for scalars. The NUTS posterior has uniform weights summing to one.
 `Weights()` exports an independent flat array in the same order as `Draws()`.
 
+### Choose a credible interval
+
+`Summary()` gives a central 90% interval. Its `Lower` and `Upper` are the 5th and 95th percentiles. At other levels the
+two tails still get equal shares of the remaining probability. Ordinary draws use linear interpolation between sorted
+values. Reweighted draws use the weighted empirical distribution without interpolation.
+
+For a skewed distribution, the shortest interval can put more of the remaining probability in one tail. Compare the
+two intervals for the probability of water in the globe example, or ask for an interval for a future count.
+
+```csharp
+var central = fit["p"].Summary(level: 0.5);
+var shortest = fit["p"].ShortestInterval(level: 0.5);
+var hits = model.Simulate(fit, 4)["water"].ShortestInterval();
+```
+
+```fsharp
+let central = fit["p"].Summary(level = 0.5)
+let shortest = fit["p"].ShortestInterval(level = 0.5)
+let hits = model.Simulate(fit, 4UL).["water"].ShortestInterval()
+```
+
+`ShortestInterval` also defaults to 90%. It pools the chains and finds the narrowest closed interval containing at
+least the requested fraction of draws. For 50% of nine draws it needs at least five. After reweighting, it counts
+normalized weight instead and skips zero weights. Both endpoints are observed values, with no interpolation. Among
+equally short intervals it takes the one with the lowest `Lower`.
+
+`CoveredMass` includes every draw tied at either endpoint. For example, if six of ten equally weighted predictions
+are four hits, the shortest 50% interval is [4, 4] and covers 60%. A single interval can span a gap between modes.
+A highest-density set can have separate parts.
+
+Choose the scale before computing the interval. A nonlinear transformation such as a logarithm compresses large
+values more than small ones, so a different group of draws can give the shortest interval on the new scale.
+
 ### Name the elements in a summary
 
 A summary shows one line for each element of a parameter or a calculation. Give a `Dimension` a name for each element
@@ -1534,6 +1647,52 @@ outputs keep its weights and joint indices. Use `ChainValues` for [draw, observa
 draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memory work only with the model that made
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
+
+### Simulate a mediator and an outcome
+
+If we increase A by one unit, how much does D change? A can affect D directly and through a mediator M. The
+Mediation sample ([C#][mediation-csharp], [F#][mediation-fsharp]) fits two equations to synthetic data, with
+independent, zero-mean Gaussian errors of known standard deviations 1 and 0.5.
+
+```text
+M = a + b A       + εM
+D = c + d A + e M + εD
+```
+
+During fitting, the second equation uses the observed M in each row. Calling `Simulate` on that model would keep
+those observations in the predictor for D. Registering M first does not pass its simulated value to D.
+Instead, [read the coefficients together][mediation-scenario] with `GetDraw(chain, draw)`. For each draw, choose A,
+compute M once and use that very value in D. To hold M fixed, substitute the caller's value for the first equation.
+
+```csharp
+var low = Scenario.Simulate(fit, 0, seed: 2);
+var high = Scenario.Simulate(fit, 1, seed: 2);
+var heldLow = Scenario.Simulate(fit, 0, seed: 2, fixedM: 1);
+var heldHigh = Scenario.Simulate(fit, 1, seed: 2, fixedM: 1);
+var total = Scenario.MeanD(high) - Scenario.MeanD(low);
+var direct = Scenario.MeanD(heldHigh) - Scenario.MeanD(heldLow);
+```
+
+Each result keeps the original joint draw and its normalized weight. `MeanD` sums `Weight * D` over positive weights.
+The two errors have separate random streams. Repeating the seed pairs the noise across scenarios, even for D when
+we skip M. Use different seeds for independent noise. No scenario adds evidence or changes the fit.
+
+- **Let M respond.** At fixed coefficients, increasing A by one changes M by b on average. The expected change in D is
+  `d + e b`. In the sample the path through M more than offsets a negative direct effect.
+- **Set M to 1 at both inputs.** The expected change is just `d`. With paired noise these differences hold in each
+  draw. Average the differences with their weights, keeping each draw's b and e together.
+
+At fixed A and coefficients, `Var(D) = e² σM² + σD²` and `Cov(M,D) = e σM²` when M responds. Drawing M again for D
+would preserve the variance but lose the covariance. The [numerical checks][mediation-tests] cover both.
+
+**When is the comparison causal?** Assume A precedes M and both precede D, with no unmeasured common causes of A and
+either response or of M and D. The equations must describe how the responses are generated, and setting one variable
+must leave the other mechanisms unchanged. Assume well-defined settings, no effects between units and data that
+support the values compared. Otherwise the comparison depends on extrapolation or other unverified assumptions.
+
+Observing M selects cases where M took that value and can inform the parameters through its likelihood. Setting M
+replaces its equation and gives no such evidence. With these independent errors and known coefficients, the two can
+give the same distribution of D at a given A and M. That agreement need not hold with a shared unobserved cause.
 
 ### Predict with an earlier fit
 
@@ -1985,7 +2144,7 @@ check that it matches the file.
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
 
-- the order, names, lengths, transforms or dimensions of the parameters
+- the order, names, lengths, transforms, bounds or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
 - the element names of a parameter, or their order, if both the model and the file have names
@@ -2047,11 +2206,14 @@ A Python script opens a saved file in [ArviZ](https://python.arviz.org/), to plo
 uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
 ```
 
-The tree has the group keys, column names and element names as labels. The script refuses weighted draws, because ArviZ
-would ignore the weights. Call `Resample()` first and save the result. The script does not read draws that began with an
-import from NetMC, even after `Resample()`. The
-[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to use the
-tree in Python, and explains why some diagnostics differ from those of .NET.
+The tree has the group keys, column names and element names as labels. If you
+[save log likelihoods](#save-log-likelihoods-for-loo-and-waic), the script includes them for `az.loo` and `az.compare`.
+They can reveal the responses. Use `--no-log-likelihood` to leave them out. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to supply
+predictions and observed values in Python for a posterior predictive check and explains differences from .NET.
+
+The script refuses weighted draws, because ArviZ would ignore the weights. Call `Resample()` first and save the result.
+The script does not read draws that began with an import from NetMC, even after `Resample()`.
 
 ### Save log likelihoods for LOO and WAIC
 
@@ -2204,9 +2366,10 @@ conditioning data when one unit of this response is held out. Check that they do
 `AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order.
 `CopyTo(destination)` accepts a writable view of that shape, including strided storage.
 The tensor needs eight bytes per value. The posterior's equal weights remain separate in
-`Source`. One continuous value, one Poisson count or one entire binomial or beta-binomial count is one observation.
-To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`.
-This sums the log likelihoods within each draw before scoring. Group keys follow first appearance.
+`Source`. Each continuous value, Poisson count or range, or binomial or beta-binomial count is one observation.
+
+To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`. This sums the log
+likelihoods within each draw before scoring. Group keys follow first appearance.
 
 - [PSIS-LOO](https://jmlr.org/papers/v25/19-556.html) estimates predictive density with one unit held out. It
   uses the [relative efficiency](https://mc-stan.org/loo/reference/psis.html) of each unit's likelihood and a
@@ -2231,6 +2394,111 @@ may differ if they group the same rows together. For example, `[0, 0, 1, 1]` and
 Each model retains its own keys for display. Keep both data sets in identical unit order. The comparison checks values,
 so it cannot detect swapped units with identical responses and denominators.
 
+### Score an entire new group
+
+Leaving out one visit predicts another visit for a participant whose other visits are known. Leaving out the whole
+participant predicts a new participant. `ByGroup` sums the row terms at each draw, so it still uses the effect fitted
+to that participant. If the visits say a lot about the effect, the importance weights can be unreliable.
+
+Instead, integrate over the effect of a new participant at each population draw. Here each participant has two visits,
+a shared normal effect with standard deviation 0.6 and independent noise with standard deviation 1. For each new effect,
+multiply the two likelihoods, then average those products. Averaging each visit separately would give the visits
+independent effects. Work on the log scale and subtract the largest term before exponentiating.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Bayesian;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
+
+double[] y = [-0.8, -0.4, 0.1, 0.5, -0.6, 0.2, 0.9, 0.3, -0.1, 0.3, 0.5, -0.3];
+int[] ids = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
+const int groups = 6;
+const double tau = 0.6;
+var visits = new Model();
+var mu = visits.Parameter("mu", new Normal(0, 1));
+var z = visits.Parameter("z", new Normal(0, 1), new Dimension("group", groups));
+visits.Observe("y", new Normal(mu + tau * Functions.Gather(z, ids), 1), y);
+var fit = visits.Sample(new NutsOptions(3513));
+var means = fit["mu"].Draws();
+var terms = new double[means.Length * groups];
+var rng = new Philox(107);
+var joint = new double[512];
+for (var d = 0; d < means.Length; d++)
+{
+    for (var g = 0; g < groups; g++)
+    {
+        for (var j = 0; j < joint.Length; j++)
+        {
+            var center = means[d] + tau * NormalDistribution.Standard.Sample(rng);
+            var a = y[2 * g] - center;
+            var b = y[2 * g + 1] - center;
+            joint[j] = -Math.Log(2 * Math.PI) - (a * a + b * b) / 2;
+        }
+        var largest = joint.Max();
+        terms[d * groups + g] = largest + Math.Log(joint.Average(x => Math.Exp(x - largest)));
+    }
+}
+var integrated = PointwiseLogLikelihood.FromValues(fit, "y", LikelihoodKind.Density,
+    new ReadOnlyTensorSpan<double>(terms, [fit.Chains, fit.Draws, groups]), y, groups: ids);
+var loo = integrated.Loo();
+var waic = integrated.Waic();
+```
+
+`FromValues` copies finite log likelihoods in **[chain, draw, unit]** order, including all constants. Supply the
+original responses in row order and, for binomial data, the original `trials`. Use `LikelihoodKind.Probability` for
+log probabilities. Omit `groups` for one term per row. Otherwise supply one key per row and one term per distinct key
+in first-appearance order. The same comparison checks apply even if every group has just one row.
+
+Check the Pareto diagnostics again and repeat with more draws of the new effects to check integration error. If a
+unit still has a warning, fit without it. Supply the log of the mean held-out likelihood under that fit. For example,
+we can refit without participant 0 analytically. Each remaining pair has mean with variance `tau² + 1/2` about the
+population mean. Updating its standard normal prior gives the following predictive score for the omitted pair.
+
+```csharp
+var variance = tau * tau + 0.5;
+var posteriorVariance = 1 / (1 + (groups - 1) / variance);
+var centerWithoutFirst = posteriorVariance * y.Skip(2).Sum() / (2 * variance);
+var sum = y[0] + y[1] - 2 * centerWithoutFirst;
+var difference = y[0] - y[1];
+var v = 1 + 2 * (tau * tau + posteriorVariance);
+var exact = -Math.Log(2 * Math.PI) - 0.5 * Math.Log(v) - (difference * difference + sum * sum / v) / 4;
+var revised = loo.WithExactRefits(new Dictionary<int, double> { [0] = exact });
+```
+
+Use the reported `Unit` as the key. `WithExactRefits` returns a new score, recalculates totals and standard errors,
+and marks each replaced unit with `IsExactRefit`. It clears that unit's warning and Pareto k. Check `ExactRefitCount`
+on the score and `HasExactRefits` on a comparison.
+
+### Check calibration with LOO
+
+For each observation, simulate a response at every posterior draw. Use the row likelihoods and keep the predictions in
+the same order. The leave-one-out probability integral transform (LOO-PIT) estimates where the observed value falls
+among predictions made without that observation.
+
+```csharp
+var rows = visits.LogLikelihood(fit, "y");
+var predictions = new TensorSpan<double>(new double[fit.Chains * fit.Draws * y.Length],
+    [fit.Chains, fit.Draws, y.Length]);
+visits.Simulate(fit, seed: 37)["y"].CopyDrawsTo(predictions);
+var pit = rows.LooPit(predictions);
+foreach (var row in pit)
+    Console.WriteLine($"Row {row.Unit}, PIT {row.Value:F3}, Pareto k {row.ParetoK:F3}, warning {row.HasWarning}");
+```
+
+For continuous data the value is the weighted fraction of predictions at or below the observation. For counts, pass
+one independent uniform draw per row as the second argument. The result is the weighted fraction strictly below the
+observation plus that draw times the fraction tied. For a reported count range, the tied fraction includes both
+endpoints and every count between them. This [randomization](https://doi.org/10.1080/10618600.1996.10474708) fills
+each step of the distribution. [ArviZ 0.22.0][arviz-pit] smooths integer data instead. For continuous data its
+calculation agrees given the same weights. Its default relative efficiency can differ from the one used here.
+
+Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too
+narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same importance weights as `Loo` and needs
+the observed values. A refitted log score alone cannot correct a percentile.
+
+[arviz-pit]: https://python.arviz.org/en/v0.22.0/_modules/arviz/stats/stats.html#loo_pit
+
 ## Random streams
 
 [InferenceStreams][streams] constructs a fresh Numerics Philox generator for each logical
@@ -2251,13 +2519,15 @@ Record the library version, or the commit if you build from source, with the sch
 identify the rule for starting points, and a change to that rule changes the draws.
 
 Prior draws and the new parameters of an update take their words in declaration order, then element order. A normal,
-half-normal or log-normal element takes one normal value. A beta element takes one gamma value for α and then one for β.
-Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
-value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
-is drawn again. A correlation prior draws one logit per partial correlation, in element order. Each logit takes two
-uniform values for every try, and one more for its sign after the accepted try. A row of a continuous outcome takes the
-same values as an element of that prior. A beta-binomial outcome takes a beta draw and then a binomial count for each
-row.
+half-normal or log-normal element takes one normal value. A `Uniform` element takes one uniform value, redrawing zero.
+
+A beta element takes one gamma value for α and then one for β. Each uses
+[Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal value and then a uniform
+one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0 is drawn again.
+
+A correlation prior draws one logit per partial correlation in element order. Each logit takes two uniform values per
+try and one more for its sign after the accepted try. A continuous outcome uses the same draws per row as its prior.
+A beta-binomial outcome takes a beta draw and then a binomial count for each row.
 
 `ResampleAndMove` gives the recorded sweeps of chain c the child index c of operation 3. Tuning uses the next index,
 which is the number of chains. It takes one value to pick its starts, then the values of its transitions.
@@ -2298,6 +2568,10 @@ exact and published posteriors. The [validation page][validation] says what thes
 [growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
 [updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating/Program.cs
 [updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
+[mediation-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Program.cs
+[mediation-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation.FSharp/Program.fs
+[mediation-scenario]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Scenario.cs
+[mediation-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/MediationTests.cs
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
 [curve-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs
 [basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs

@@ -183,7 +183,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Log1mExp
                     or Operation.Binomial or Operation.BinomialOfLog
                     // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
-                    || node is { Operation: Operation.Poisson, Right: null }))
+                    || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null }))
             {
                 allowed.Add(node);
             }
@@ -659,6 +659,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Logistic:
                     VectorFunctions.Logistic(x, output);
                     return;
+                case Operation.ScaledLogistic:
+                    var interval = new Interval(node.Data![0], node.Data[1]);
+                    for (var i = 0; i < output.Length; i++)
+                    {
+                        output[i] = interval.FromCoordinate(x[i]);
+                    }
+
+                    return;
                 case Operation.LogLogistic:
                     VectorFunctions.LogLogistic(x, output);
                     return;
@@ -687,6 +695,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.BinomialOfLogit:
                     BinomialKernels.LogitTerms(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), output);
+                    return;
+                case Operation.PoissonRange:
+                    PoissonRangeKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), x, y, output);
                     return;
                 case Operation.Poisson when node.Right is not null:
                     PoissonKernels.LogProbabilityOfLog(Rows(node, 0, first, output.Length),
@@ -864,6 +876,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     BetaKernels.AccumulateProbabilityDerivatives(upstream, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), x, y, dx, dy);
                     return;
+                case Operation.PoissonRange:
+                    PoissonRangeKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 2, first, upstream.Length), x, output, node.Right is not null, node.Right is null ? dx : dy);
+                    return;
                 case Operation.Poisson when node.Right is not null:
                     // The rate is the exponential of the right operand, so both depend on the same parameters.
                     VectorKernels.AccumulateNegated(dx, upstream);
@@ -958,6 +974,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Logistic:
                     // Preserve small derivatives even when the positive-tail probability rounds to one.
                     VectorFunctions.AccumulateLogisticDerivative(dx, upstream, x);
+                    return;
+                case Operation.ScaledLogistic:
+                    var interval = new Interval(node.Data![0], node.Data[1]);
+                    for (var i = 0; i < dx.Length; i++)
+                    {
+                        dx[i] += upstream[i] * interval.Derivative(x[i]);
+                    }
+
                     return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");

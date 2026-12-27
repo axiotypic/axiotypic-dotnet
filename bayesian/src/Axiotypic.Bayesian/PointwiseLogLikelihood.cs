@@ -19,7 +19,7 @@ public enum LikelihoodKind
 }
 
 internal sealed record ObservedFactor(string Name, string Distribution, LikelihoodKind Kind, Expr Terms, double[] Data,
-    int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null);
+    int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null, int[]? UpperCounts = null);
 
 public sealed partial class Model
 {
@@ -100,29 +100,99 @@ public sealed partial class PointwiseLogLikelihood
         _values = values;
         // A marginalized Gaussian process is one correlated observation block.
         var groups = observed.Terms.Process is null ? null : new int[observed.Data.Length];
-        _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups);
+        _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups, observed.UpperCounts);
         IsGrouped = groups is not null;
         Units = Array.AsReadOnly(Enumerable.Range(0, observed.Terms.Length).ToArray());
     }
 
-    private PointwiseLogLikelihood(PointwiseLogLikelihood rows, double[] values, int[] groups, int[] keys)
+    private PointwiseLogLikelihood(Posterior source, string distribution, double[] values, ScoringTarget target, int[] keys)
     {
-        Source = rows.Source;
-        Distribution = rows.Distribution;
+        Source = source;
+        Distribution = distribution;
         _values = values;
-        _target = rows._target with { Groups = groups };
-        IsGrouped = true;
+        _target = target;
+        IsGrouped = target.Groups is not null;
         Units = Array.AsReadOnly(keys);
+    }
+
+    /// <summary>Copies log likelihoods computed by the caller for the draws in <paramref name="source"/>.</summary>
+    /// <param name="source">The posterior whose chains and draws index the tensor. The result retains it.</param>
+    /// <param name="name">The name of the response.</param>
+    /// <param name="kind">Whether the terms are log probabilities or log densities.</param>
+    /// <param name="values">Finite [chain, draw, unit] terms, including normalizing constants.</param>
+    /// <param name="observations">The original responses in row order, even when a unit is a group.</param>
+    /// <param name="trials">For successes out of a known number of trials, the trial count of each row.</param>
+    /// <param name="groups">For joint scores, one key per row. Supply one term per distinct key in first-appearance order.</param>
+    /// <returns>A likelihood that owns a copy of the terms, responses, trial counts and grouping.</returns>
+    /// <remarks>
+    /// The observations, trial counts and grouping identify the data for comparison. When supplying integrated group
+    /// likelihoods, average the joint likelihood of all rows over the same new group effect before taking its logarithm.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The name, kind, shape, values or response data are invalid.</exception>
+    public static PointwiseLogLikelihood FromValues(Posterior source, string name, LikelihoodKind kind,
+        ReadOnlyTensorSpan<double> values, ReadOnlySpan<double> observations, ReadOnlySpan<int> trials = default,
+        ReadOnlySpan<int> groups = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (kind is not (LikelihoodKind.Probability or LikelihoodKind.Density))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+
+        if (observations.IsEmpty || !VectorKernels.AllFinite(observations))
+        {
+            throw new ArgumentException("Supply finite responses in row order.", nameof(observations));
+        }
+
+        if (!trials.IsEmpty)
+        {
+            if (kind != LikelihoodKind.Probability || trials.Length != observations.Length)
+            {
+                throw new ArgumentException("Supply one trial count per observed success count.", nameof(trials));
+            }
+
+            for (var i = 0; i < trials.Length; i++)
+            {
+                if (!double.IsInteger(observations[i]) || observations[i] < 0 || observations[i] > trials[i])
+                {
+                    throw new ArgumentException($"Invalid successes or trials at row {i}.", nameof(trials));
+                }
+            }
+        }
+
+        if (!groups.IsEmpty && groups.Length != observations.Length)
+        {
+            throw new ArgumentException("Supply one group per original observation.", nameof(groups));
+        }
+
+        var (map, keys) = groups.IsEmpty ? (null, null) : Partition(groups);
+        var units = keys?.Length ?? observations.Length;
+        if (!values.Lengths.SequenceEqual([source.Chains, source.Draws, units]))
+        {
+            throw new ArgumentException("Supply one log likelihood per [chain, draw, unit].", nameof(values));
+        }
+
+        var terms = new double[checked(source.Chains * source.Draws * units)];
+        values.FlattenTo(terms);
+        if (!VectorKernels.AllFinite(terms) || (kind == LikelihoodKind.Probability && TensorPrimitives.Max(terms) > 0))
+        {
+            throw new ArgumentException("Supply finite terms. Log probabilities cannot be positive.", nameof(values));
+        }
+
+        var target = new ScoringTarget(name, kind, observations.ToArray(), trials.IsEmpty ? null : trials.ToArray(), map);
+        return new PointwiseLogLikelihood(source, "Custom", terms, target, keys ?? Enumerable.Range(0, units).ToArray());
     }
 
     /// <summary>Gets the posterior, including its separate draw weights.</summary>
     public Posterior Source { get; }
-    /// <summary>Gets the name supplied to Observe.</summary>
+    /// <summary>Gets the name of the response.</summary>
     public string Name => _target.Name;
     /// <summary>Gets the name of the distribution of the response, for display.</summary>
     /// <remarks>
-    /// Built-in likelihoods give Normal, HalfNormal, LogNormal, Beta, Binomial, BetaBinomial, DirichletMultinomial, Poisson or
-    /// GaussianProcess. Do not use the name to decide whether two models can be compared.
+    /// Built-in likelihoods give Normal, HalfNormal, LogNormal, Beta, Uniform, Binomial, BetaBinomial,
+    /// DirichletMultinomial, Poisson or GaussianProcess. <see cref="FromValues"/> gives Custom.
+    /// Do not use the name to decide whether two models can be compared.
     /// </remarks>
     public string Distribution { get; }
     /// <summary>Gets whether each term is the logarithm of a probability or of a density.</summary>
@@ -139,14 +209,8 @@ public sealed partial class PointwiseLogLikelihood
         AsTensorSpan().CopyTo(destination);
     }
 
-    /// <summary>Sums rows within each group for joint deletion, for example all visits of a participant.</summary>
-    public PointwiseLogLikelihood ByGroup(ReadOnlySpan<int> groups)
+    private static (int[] Map, int[] Keys) Partition(ReadOnlySpan<int> groups)
     {
-        if (IsGrouped || groups.Length != Units.Count)
-        {
-            throw new ArgumentException("Supply one group per original observation.", nameof(groups));
-        }
-
         var lookup = new Dictionary<int, int>(SeededEqualityComparer<int>.Instance);
         var keys = new List<int>();
         var map = new int[groups.Length];
@@ -162,46 +226,59 @@ public sealed partial class PointwiseLogLikelihood
             map[i] = index;
         }
 
-        // With one row per group only the labels change. The values are immutable.
-        if (keys.Count == map.Length)
+        return (map, keys.ToArray());
+    }
+
+    /// <summary>Sums rows within each group for joint deletion, for example all visits of a participant.</summary>
+    public PointwiseLogLikelihood ByGroup(ReadOnlySpan<int> groups)
+    {
+        if (IsGrouped || groups.Length != Units.Count)
         {
-            return new PointwiseLogLikelihood(this, _values, map, keys.ToArray());
+            throw new ArgumentException("Supply one group per original observation.", nameof(groups));
+        }
+
+        var (map, keys) = Partition(groups);
+        var target = _target with { Groups = map };
+        // With one row per group only the labels change. The values are immutable.
+        if (keys.Length == map.Length)
+        {
+            return new PointwiseLogLikelihood(Source, Distribution, _values, target, keys);
         }
 
         var draws = Source.Chains * Source.Draws;
-        var result = new double[draws * keys.Count];
+        var result = new double[draws * keys.Length];
 
         var processed = 0;
-        if (keys.Count >= map.Length - keys.Count && TrySumPairs(map, keys.Count, draws, result))
+        if (keys.Length >= map.Length - keys.Length && TrySumPairs(map, keys.Length, draws, result))
         {
             processed = draws;
         }
-        else if (map.Length <= 1024 - keys.Count)
+        else if (map.Length <= 1024 - keys.Length)
         {
             // Keep up to 4 KiB of links on the stack. For larger inputs, scanning the
             // observations in order avoids chasing indices across distant cache lines.
-            SumLinked(map, keys.Count, draws, result);
+            SumLinked(map, keys.Length, draws, result);
             processed = draws;
         }
         else if (Vector128.IsHardwareAccelerated)
         {
-            processed = SumInOrder(map, keys.Count, draws, result);
+            processed = SumInOrder(map, keys.Length, draws, result);
         }
 
         // TwoSum can overflow when reconstructing a large addend even if the sum is finite.
         // Retry with the magnitude-ordered scalar formula before reporting an overflow.
-        if (!VectorKernels.AllFinite(result.AsSpan(0, processed * keys.Count)))
+        if (!VectorKernels.AllFinite(result.AsSpan(0, processed * keys.Length)))
         {
             processed = 0;
         }
 
         if (processed < draws)
         {
-            SumInOrderScalar(map, keys.Count, processed, draws, result);
+            SumInOrderScalar(map, keys.Length, processed, draws, result);
         }
 
         // Compare the partition in first-appearance order and retain the original keys for display.
-        return new PointwiseLogLikelihood(this, result, map, keys.ToArray());
+        return new PointwiseLogLikelihood(Source, Distribution, result, target, keys);
     }
 
     private bool TrySumPairs(int[] map, int groups, int draws, double[] result)

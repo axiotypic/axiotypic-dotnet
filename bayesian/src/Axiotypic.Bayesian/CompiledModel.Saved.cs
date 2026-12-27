@@ -53,6 +53,11 @@ public sealed partial class CompiledModel
             throw Mismatch($"'{block.Name}' has the transform {block.Transform} in the model and {saved.Transform} in the file.");
         }
 
+        if (saved.Bounds != block.Bounds)
+        {
+            throw Mismatch($"'{block.Name}' has different bounds in the model and the file.");
+        }
+
         if (!SameSchema(block.Schema, saved.Schema))
         {
             throw Mismatch($"The design of '{block.Name}' has other columns, centers or scales in the file. " +

@@ -52,6 +52,23 @@ prior and posterior chances of zero or ten successes in ten trials in the same n
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
 score after each visit and compares the last update with a joint refit.
 
+## Simulate a mediator and an outcome
+
+In [Mediation][mediation], raising A can change D directly and through M. The fit uses the measured M. For a new
+scenario, take all five coefficients from one `JointDraw`, simulate M once and use it in D. Pass `Some 1.` to set
+M to 1 instead. These calls use the sample's `simulate` function and reuse the same outcome noise.
+
+```fsharp
+let low = simulate fit 0. 2 None
+let high = simulate fit 1. 2 None
+let heldLow = simulate fit 0. 2 (Some 1.)
+let heldHigh = simulate fit 1. 2 (Some 1.)
+let total = meanD high - meanD low
+let direct = meanD heldHigh - meanD heldLow
+```
+
+See the [equations and causal assumptions][core-mediation] for the difference between setting M and observing it.
+
 ## Compose model fragments
 
 ```fsharp
@@ -109,8 +126,10 @@ let counts =
 ## Priors
 
 `parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
-`LogNormal` and `Beta`. `parameterOn` declares one value per element of a named dimension, and `parameterBy` one per
-fitted group. Each input of a distribution is a float or an expression, so a model can estimate it.
+`LogNormal`, `Beta` and `Uniform`. `parameterOn` declares one value per element of a named dimension, and `parameterBy`
+one per fitted group. Inputs can be floats or expressions, except that `Uniform` takes two fixed finite floats in
+increasing order. For example, use `parameter "sigma" (Uniform(0., 50.))` for a scale between 0 and 50. With
+`observeValues`, both endpoints are allowed.
 
 ```fsharp
 let spreads =
@@ -201,6 +220,20 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
+When a table hides counts from 1 through 9, use `observeCountRanges`. A single argument to `CountRange` gives an exact
+count. Each row contributes one log likelihood.
+
+```fsharp
+let hidden = CountRange(1, 9)
+let districts =
+    bayes {
+        let! rate = parameter "rate" (LogNormal(1., 1.))
+        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+    }
+    |> build
+```
+
+`Simulate` draws the count itself. Use `hidden.Contains` to check whether the table would hide a simulated count.
 The core README explains [rates of 0 and below][core-rate].
 
 ## Smooth curves
@@ -287,6 +320,44 @@ The normalizing constant cancels. If you already have a tensor of log ratios in 
 `ReweightLogRatios`. Both methods accept `smooth = false` and a `cancellationToken`. See the [weight checks][core-weights]
 before using the result.
 
+## Supply log likelihoods and check calibration
+
+Use `PointwiseLogLikelihood.FromValues` with finite log likelihoods in chain, draw and unit order. For
+[integrated scores][core-groups], pass one joint term per group in first-appearance order and the original data and
+group keys in row order. The C# example shows how to average over one new effect shared by all rows of a group.
+
+```fsharp
+open System
+open System.Numerics.Tensors
+
+let scoreGroups (fit: Posterior) (y: float[]) (keys: int[]) (terms: float[]) (refits: (int * float) list) =
+    let groups = Array.distinct keys |> Array.length
+    let shape = ReadOnlySpan [| nativeint fit.Chains; nativeint fit.Draws; nativeint groups |]
+    let joint = ReadOnlyTensorSpan<float>(terms, shape)
+    let likelihood =
+        PointwiseLogLikelihood.FromValues(
+            fit, "y", LikelihoodKind.Density, joint, ReadOnlySpan y, groups = ReadOnlySpan keys)
+    likelihood.Loo().WithExactRefits(readOnlyDict refits), likelihood.Waic()
+
+let compare (reference: PredictiveScore) (candidate: PredictiveScore) =
+    let result = ModelComparison.Compare(reference, candidate)
+    result.ElpdDifference, result.HasExactRefits
+```
+
+Each refit pairs a group key with its log predictive density under a fit without that group. Check `IsExactRefit`
+on each pointwise score. For [LOO-PIT][core-pit], use individual observations and simulated responses in the same
+order as the likelihoods. For counts, randomize ties with an independent uniform draw per row.
+
+```fsharp
+let calibration (rows: PointwiseLogLikelihood) (simulated: float[]) (uniforms: float[]) =
+    let shape = ReadOnlySpan [| nativeint rows.Source.Chains; nativeint rows.Source.Draws; nativeint rows.Units.Count |]
+    let predictions = ReadOnlyTensorSpan<float>(simulated, shape)
+    let pit = rows.LooPit(predictions, ReadOnlySpan uniforms)
+    pit |> Seq.map (fun row -> row.Unit, row.Value, row.HasWarning)
+```
+
+Pass an empty array for `uniforms` with continuous data. Check warnings before interpreting the percentiles.
+
 ## Save and reload draws
 
 F# saves and loads draws with the same members as C#, and each language can read the files of the other:
@@ -332,6 +403,8 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
+[mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation.FSharp/Program.fs
+[core-mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#simulate-a-mediator-and-an-outcome
 [core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
 [core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types
 [core-names]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary
@@ -349,4 +422,6 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs
 [core-scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic
 [core-weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
+[core-groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
+[core-pit]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo
 [core-saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws
