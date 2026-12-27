@@ -129,6 +129,7 @@ public sealed partial class CompiledModel
         }
 
         var laws = new Law[_outcomes.Length];
+        var observedIndex = 0;
         var size = seed.HasValue ? 0 : OutputWorkspaceLength;
         var length = 0;
         for (var i = 0; i < laws.Length; i++)
@@ -137,8 +138,22 @@ public sealed partial class CompiledModel
             laws[i] = new Law(outcome, seed.HasValue);
             size = Math.Max(size, laws[i].Size);
             length = Math.Max(length, outcome.Length);
+            // Observations are the subsequence of outcomes that contribute to the likelihood.
+            var observed = observedIndex < _observations.Length && _observations[observedIndex].Name == outcome.Name;
+            if (observed)
+            {
+                observedIndex++;
+            }
+
+            var kind = outcome.Successes is null && outcome.Counts is null && outcome.Categories is null
+                ? LikelihoodKind.Density : LikelihoodKind.Probability;
             variables[outputCount + i] = new VariableDraws(source.Chains, source.Draws, outcome.Name,
-                outcome.Length, outcome.Dimension, null, !seed.HasValue);
+                outcome.Length, outcome.Dimension, null, !seed.HasValue)
+            {
+                Simulation = seed.HasValue
+                    ? new SimulationRows(outcome.Trials, outcome.Offset, laws[i].GroupSlots != 0, observed, kind)
+                    : null,
+            };
         }
 
         var groupCount = laws.Length == 0 ? 0 : laws.Max(law => law.GroupSlots);

@@ -22,6 +22,49 @@ let private evaluate (model: Model) (q: float array) =
 let private prior = Normal(0., 1.)
 
 [<Fact>]
+let ``A grouped predictive gap keeps ties weights and both joint draw indices`` () =
+    let counts = Response.Binomial(ReadOnlySpan<int>([| 1; 1; 0 |]), 2)
+    let model =
+        bayes {
+            let! p = parameter "p" (Beta(2., 2.))
+            do! observeSuccesses "hits" (Axiotypic.Bayesian.Binomial p) counts
+        }
+        |> build
+    let keys = [| "a"; "b"; "c" |]
+    let labels = [| "B"; "A"; "B" |]
+    model.IdentifyObservations(ObservationTarget("hits", ReadOnlySpan keys, "successes", "fixed trials"))
+    let groups = PredictionGroups(ReadOnlySpan keys, ReadOnlySpan labels)
+    labels[0] <- "changed"
+    keys[0] <- "changed"
+    let fit = model.Sample(NutsOptions(153UL, Chains = 2, Warmup = 60, Draws = 60))
+    let weighted =
+        fit.Reweight((fun row -> if row.Draw = 0 then Double.NegativeInfinity else -row["p"]), smooth = false)
+    let difference (row: JointDraw) = row["hits", 0] + row["hits", 2] - row["hits", 1]
+    for source in [ fit :> ParameterDraws; weighted :> ParameterDraws ] do
+        let draws = model.Simulate(source, 51UL)
+        let check = model.CheckPredictions(source, "hits", 51UL, groups)
+        let direct = check.Statistic(fun x -> x[0] + x[2] - x[1])
+        let sums =
+            check.ByGroup(fun values ->
+                let mutable total = 0.
+                for value in values do
+                    total <- total + value
+                total)
+        Assert.Equal<string>([| "B"; "A" |], sums.Names)
+        let gap = sums.Contrast("B", "A", fun b a -> b - a)
+        Assert.Equal(0., gap.Observed)
+        Assert.Same(source, gap.Check.Simulations.Source)
+        Assert.Equal<float>(source.Weights(), gap.Check.Simulations.Weights())
+        Assert.Equal<float>(direct.Replicated.Draws(), gap.Replicated.Draws())
+        Assert.Equal(draws.Probability(fun d -> difference d >= 0.), gap.AtLeastObserved)
+        Assert.Equal(draws.Probability(fun d -> difference d <= 0.), gap.AtMostObserved)
+        Assert.Equal(draws.Probability(fun d -> difference d > 0.), gap.AboveObserved)
+        Assert.Equal(draws.Probability(fun d -> difference d < 0.), gap.BelowObserved)
+        Assert.True(gap.AtLeastObserved + gap.AtMostObserved > 1.)
+    let swapped = PredictionGroups(ReadOnlySpan [| "b"; "a"; "c" |], ReadOnlySpan [| "A"; "B"; "B" |])
+    Assert.Throws<ArgumentException>(fun () -> model.CheckPredictions(fit, "hits", 51UL, swapped) |> ignore) |> ignore
+
+[<Fact>]
 let ``Paired scores keep the unit keys on each side and the original comparison error`` () =
     let model =
         bayes {

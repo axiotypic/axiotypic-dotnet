@@ -119,6 +119,14 @@ public readonly struct SeriesValue
         return new(0, value, SeriesDataType.Decimal);
     }
 
+    /// <summary>Wraps a decimal or NA. Only a present decimal needs a box.</summary>
+    public static SeriesValue FromNaDecimal(NaValue<decimal> value)
+    {
+        return value.IsNa
+            ? new(0, s_naSentinel, SeriesDataType.NaDecimal)
+            : new(0, value.Value, SeriesDataType.NaDecimal);
+    }
+
     /// <summary>
     /// Creates a <see cref="SeriesValue"/> wrapping an <see cref="UInt128"/>. The value is boxed, because
     /// it does not fit in the 64 bits that a <see cref="SeriesValue"/> holds inline.
@@ -564,6 +572,11 @@ public readonly struct SeriesValue
             return FromDecimal((decimal)(object)value!);
         }
 
+        if (typeof(T) == typeof(NaValue<decimal>))
+        {
+            return FromNaDecimal((NaValue<decimal>)(object)value!);
+        }
+
         if (typeof(T) == typeof(NaInt<Int128>))
         {
             return FromNaInt128((NaInt<Int128>)(object)value!);
@@ -639,6 +652,14 @@ public readonly struct SeriesValue
     {
         ThrowIfNot(SeriesDataType.Decimal);
         return (decimal)_ref!;
+    }
+
+    /// <summary>Returns the decimal with its original scale, or NA if it was missing.</summary>
+    /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaDecimal"/>.</exception>
+    public NaValue<decimal> ToNaDecimal()
+    {
+        ThrowIfNot(SeriesDataType.NaDecimal);
+        return IsNaSentinel ? NaValue<decimal>.Na : (decimal)_ref!;
     }
 
     /// <summary>Returns the underlying <see cref="UInt128"/> value.</summary>
@@ -922,6 +943,9 @@ public readonly struct SeriesValue
             SeriesDataType.Int64 => ToInt64().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.Int128 => ToInt128().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.Decimal => ToDecimal().ToString(CultureInfo.InvariantCulture),
+            SeriesDataType.NaDecimal => IsNaSentinel
+                ? NaValue.NaValueLabel
+                : ToNaDecimal().Value.ToString(CultureInfo.InvariantCulture),
             SeriesDataType.UInt128 => ToUInt128().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.Int8 => ToInt8().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.String => _ref?.ToString() ?? NullLabel,
@@ -1039,6 +1063,12 @@ public readonly struct SeriesValue
     public static implicit operator SeriesValue(decimal value)
     {
         return FromDecimal(value);
+    }
+
+    /// <summary>Implicitly wraps a decimal or NA via <see cref="FromNaDecimal"/>.</summary>
+    public static implicit operator SeriesValue(NaValue<decimal> value)
+    {
+        return FromNaDecimal(value);
     }
 
     /// <summary>Implicitly wraps an <see cref="UInt128"/> via <see cref="FromUInt128(UInt128)"/>.</summary>

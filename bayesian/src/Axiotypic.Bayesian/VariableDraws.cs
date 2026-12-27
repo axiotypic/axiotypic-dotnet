@@ -404,15 +404,26 @@ public sealed partial class VariableDraws
         return mass.Probability;
     }
 
+    /// <summary>Gets summaries in element order, with central 90% intervals.</summary>
+    public SummaryTable Summaries() => Summaries(new SummaryOptions());
+
     /// <summary>Gets summaries in element order, with a central interval of the specified probability.</summary>
-    public IReadOnlyList<ElementSummary> Summaries(double level = 0.9) =>
-        Summaries(level, CreateRankCache()).ToArray();
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
+    public SummaryTable Summaries(double level) => Summaries(new SummaryOptions(level));
+
+    /// <summary>Summarizes the variable in element order with the requested intervals.</summary>
+    /// <exception cref="ArgumentNullException">The options are null.</exception>
+    public SummaryTable Summaries(SummaryOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new SummaryTable(Summaries(options, CreateRankCache()), options);
+    }
 
     internal double[]? CreateRankCache() => _weights is null && _order == RowOrder.Steps && DrawsPerChain >= 4
         ? new double[checked(Chains * DrawsPerChain)] : null;
 
-    internal IEnumerable<ElementSummary> Summaries(double level, double[]? knownScores) =>
-        Enumerable.Range(0, Length).Select(i => Summary(i, level, knownScores));
+    internal IEnumerable<ElementSummary> Summaries(SummaryOptions options, double[]? knownScores) =>
+        Enumerable.Range(0, Length).Select(i => Summary(i, options.Level, knownScores, options.Interval));
 
     /// <summary>Summarizes one element with a central interval, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
@@ -423,7 +434,8 @@ public sealed partial class VariableDraws
     /// <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists only if
     /// there are several chains and each one selected from its own draws.
     /// </remarks>
-    public ElementSummary Summary(int element = 0, double level = 0.9) => Summary(element, level, null);
+    public ElementSummary Summary(int element = 0, double level = 0.9) =>
+        Summary(element, level, null, SummaryInterval.Central);
 
     internal string? ElementLabel(int element) => Schema is not null ? Schema.Columns[element].DisplayName
         : Length == 1 && Dimension is null ? null
@@ -431,7 +443,7 @@ public sealed partial class VariableDraws
 
     internal string ElementName(int element) => ElementLabel(element) is { } label ? $"{Name}[{label}]" : Name;
 
-    private ElementSummary Summary(int element, double level, double[]? knownScores)
+    internal ElementSummary Summary(int element, double level, double[]? knownScores, SummaryInterval interval)
     {
         if (level is not (> 0 and < 1))
         {
@@ -449,8 +461,7 @@ public sealed partial class VariableDraws
             var size = _order != RowOrder.Steps ? double.NaN
                 : ChainDiagnostics.WeightedSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths), scratch);
             var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
-            _weights.CopyTo(scratch, 0);
-            var (lower, upper) = ImportanceWeights.Quantiles(values, scratch, tail, 1 - tail);
+            var (lower, upper) = Limits(scratch);
             return new ElementSummary(Name, mean, deviation, lower, upper, size, double.NaN) { Element = label };
         }
 
@@ -466,8 +477,8 @@ public sealed partial class VariableDraws
         };
         var spread = values.Length == 1 ? double.NaN : Stats.StandardDeviation<double>(values);
         var average = CorrectedMean(values, spread);
-        return new ElementSummary(Name, average, spread,
-            Stats.Quantile<double>(values, tail), Stats.Quantile<double>(values, 1 - tail),
+        var limits = Limits(null);
+        return new ElementSummary(Name, average, spread, limits.Lower, limits.Upper,
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {
             Element = label,
@@ -475,6 +486,24 @@ public sealed partial class VariableDraws
             BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,
         };
+
+        // The interval may reorder the draws, so compute it after the chain diagnostics.
+        (double Lower, double Upper) Limits(double[]? scratch)
+        {
+            if (interval == SummaryInterval.Shortest)
+            {
+                var shortest = FindShortestInterval(values, level, scratch);
+                return (shortest.Lower, shortest.Upper);
+            }
+
+            if (_weights is not null && scratch is not null)
+            {
+                _weights.CopyTo(scratch, 0);
+                return ImportanceWeights.Quantiles(values, scratch, tail, 1 - tail);
+            }
+
+            return (Stats.Quantile<double>(values, tail), Stats.Quantile<double>(values, 1 - tail));
+        }
     }
 
     private static double CorrectedMean(ReadOnlySpan<double> values, double standardDeviation)

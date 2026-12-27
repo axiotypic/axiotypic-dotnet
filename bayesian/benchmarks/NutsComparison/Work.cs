@@ -80,7 +80,7 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
             List<WarmupStep>? path = trial is null ? null : new(options.Warmup);
             var clock = Stopwatch.GetTimestamp();
             var warm = NutsWarmup.RunChain(start, rng, options, mode, out var chainRestarts, token,
-                trial?.Optimizer, path is null ? null : path.Add, report);
+                trial?.Optimizer, path is null ? null : path.Add, report: report);
             elapsed += Stopwatch.GetElapsedTime(clock);
             warmCalls += counter.Calls - before;
             if (history.Warmup is not { } saved || warm.InitialStepSize != saved.InitialStepSize

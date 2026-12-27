@@ -88,7 +88,7 @@ public sealed partial class ModelRanking
         var text = new StringBuilder();
         text.Append(provider, $"Models ranked by {(Criterion == PredictiveCriterion.Waic ? "WAIC" : "PSIS-LOO")} on ")
             .Append(provider, $"{units} unit{(units == 1 ? "" : "s")}, best first.\n\n");
-        AppendTable(text, [["", "ELPD", "Difference", "Paired SE", "Weight", "Warnings"], .. Models.Select(model => (string[])
+        TableText.Append(text, [["", "ELPD", "Difference", "Paired SE", "Weight", "Warnings"], .. Models.Select(model => (string[])
             [
                 PlanText.Escape(model.Name),
                 Number(model.Score.Elpd),
@@ -139,21 +139,6 @@ public sealed partial class ModelRanking
         {
             text.Append("\nThe best of several models tends to look better than it is, because luck helps to decide which " +
                 "one comes first.");
-        }
-    }
-
-    private static void AppendTable(StringBuilder text, string[][] lines)
-    {
-        var widths = lines[0].Select((_, column) => lines.Max(line => line[column].Length)).ToArray();
-        foreach (var line in lines)
-        {
-            text.Append(line[0].PadRight(widths[0]));
-            for (var column = 1; column < line.Length; column++)
-            {
-                text.Append("  ").Append(line[column].PadLeft(widths[column]));
-            }
-
-            text.Append('\n');
         }
     }
 
