@@ -282,7 +282,7 @@ or chain, the value and the limit that it crossed. The result also lists any che
 that every check ran and found nothing. It does not prove that the sampler reached every region, and the guide should
 say so.
 
-| Check | Proposed limit | Where it comes from |
+| Check | Default limit | Where it comes from |
 | --- | --- | --- |
 | Divergences | None allowed | ArviZ reports any |
 | Trajectories that hit the depth limit | None allowed | ArviZ reports any |
@@ -295,8 +295,8 @@ A warning often means only that the run was too short. In a
 with a true ESS of 1,000, the R-hat of about 1 quantity in 100 passed the limit. So each finding says what to do next,
 and for a high R-hat that starts with a longer run.
 
-The Bayesian guide says today that E-BFMI has no limit and gives no warning. A limit there is a change of policy, so it
-is one of the [decisions](#decisions) below.
+The Bayesian guide says today that E-BFMI has no limit and gives no warning. The default limit changes that policy, as
+[decided](#decisions) below, so the guide must change with it.
 
 ### Respect weights and the order of the draws
 
@@ -323,19 +323,21 @@ for C# apps in one file. That is why the summary must print well as text, and wh
 
 ## Decisions
 
-Each one has a recommendation. The first two hold up work.
+The first two were decided on 27 December 2026. The others are recommendations.
 
-1. **Should `CheckSampling` have default limits?** Yes, with the values above, visible in `SamplingCheckOptions`. People
-   who need this method most are the least likely to know what limits to choose. There are two risks. A pass can look
-   like proof, so the result says which checks ran. And a model with many quantities will often give a warning when
-   nothing is wrong, so each finding gives the value and what to do next. A looser limit has a cost too. In the [funnel
+1. **Should `CheckSampling` have default limits?** [Decided](https://github.com/axiotypic/axiotypic-dotnet/issues/678).
+   Yes, with the values above, visible in `SamplingCheckOptions`. People who need this method most are the least likely
+   to know what limits to choose. There are two risks. A pass can look like proof, so the result says which checks ran.
+   And a model with many quantities will often give a warning when nothing is wrong, so each finding gives the value and
+   what to do next. A looser limit has a cost too. In the [funnel
    trial](https://github.com/axiotypic/axiotypic-dotnet/issues/666), all 20 fits that rarely or never reached one tail
    had an R-hat above 1.01, and 5 of them were at or below 1.05.
 
-2. **May `fit.Summary()` return a new type?** It returns `IReadOnlyList<ElementSummary>` today. A `SummaryTable` that
-   implements the same interface keeps nearly all source code working, and prints as a table. Compiled callers must be
-   rebuilt, so this is a [breaking change](versioning.md#version-numbers). The alternative is a second method with a
-   similar name, which would leave the unreadable one as the obvious choice.
+2. **May `fit.Summary()` return a new type?** [Decided](https://github.com/axiotypic/axiotypic-dotnet/issues/679). Yes.
+   It returns `IReadOnlyList<ElementSummary>` today. A `SummaryTable` that implements the same interface keeps nearly
+   all source code working, and prints as a table. Compiled callers must be rebuilt, so this is a [breaking
+   change](versioning.md#version-numbers). `VariableDraws.Summaries` changes in the same release. The alternative was a
+   second method with a similar name, which would have left the unreadable one as the obvious choice.
 
 3. **Is `Axiotypic.Bayesian.Plot` the right name?** Yes. It matches the name proposed for causal diagrams. It used to
    clash with a class named `Plot`, which is now [`Plots`](https://github.com/axiotypic/axiotypic-dotnet/issues/602).
