@@ -18,7 +18,7 @@ Gauss–Legendre uses orders 16 and 8. The adaptive rule uses absolute and relat
 | Gauss–Kronrod, sine | 15 | 2.22e-14 | 262.2 ns | 2.57 ns | 0 B |
 | Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 6,126.1 ns | 137.88 ns | 3,160 B |
 | Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 8,345.0 ns | 146.43 ns | 3,160 B |
-| Gauss–Kronrod, singular limit | 1,365 | 1.68e-13 | 25,212.1 ns | 285.99 ns | 17,760 B |
+| Gauss–Kronrod, singular limit | 1,365 | 1.68e-13 | 25,212.1 ns | 285.99 ns | 17,960 B |
 | Gauss–Hermite, logistic | 16 | — | 140.9 ns | 1.16 ns | 0 B |
 
 Evaluation counts and estimates come from separate calls to the same benchmark methods. The actual absolute errors

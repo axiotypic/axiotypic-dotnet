@@ -52,6 +52,42 @@ prior and posterior chances of zero or ten successes in ten trials in the same n
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
 score after each visit and compares the last update with a joint refit.
 
+## How much does the prior matter?
+
+Fit the same zero measurement with two levels of uncertainty. The prior and the measurement agree about the mean.
+Changing their relative strength changes the spread of the posterior.
+
+```fsharp
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+
+for sd in [ 10.; 0.1 ] do
+    let model =
+        bayes {
+            let! mu = parameter "mu" (Normal(0., 1.))
+            do! observeValues "y" (Normal(mu, sd)) [| 0. |]
+        }
+        |> build
+
+    let fit = model.Sample(NutsOptions(435UL, Chains = 2, Warmup = 250, Draws = 200))
+    let result = model.Sensitivity(fit, priorNames = [| "mu" |])
+    for changed in [ result.WeakerPrior; result.StrongerPrior; result.WeakerLikelihood; result.StrongerLikelihood ] do
+        let check = changed.UpdateDiagnostics.WeightCheck
+        printfn "Pareto k = %.2f, passed = %b" check.ParetoK check.Passed
+
+    for row in result.Quantities do
+        printfn "%s  prior %.3f  likelihood %.3f" row.Name row.Prior row.Likelihood
+```
+
+Check all four weights before interpreting the scores. With a standard deviation of 10 the prior score should
+exceed 0.05 and the likelihood score should be below 0.01. With 0.1 the scores switch places. If both are high,
+check whether the prior and the data disagree. See the
+[C# example and interpretation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#how-much-does-the-prior-matter).
+
+Use `let logs = model.LogPrior(fit)` to get the log densities on the declared scale. For the first draw of the first
+chain, set `let index = System.ReadOnlySpan<nativeint>([| 0n; 0n |])` and read `logs.Total[index]` or `logs["mu"][index]`.
+Omit `priorNames` to scale all priors or select a subset from `logs.Names` to leave group effects unchanged.
+
 ## Fit several measurements together
 
 Give each person one row and each measurement one column. The model below estimates the means, standard deviations

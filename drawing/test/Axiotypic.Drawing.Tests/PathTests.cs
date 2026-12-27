@@ -33,6 +33,22 @@ public class PathTests
     }
 
     [Fact]
+    public void MixedSegmentsStartAtThePreviousEnd()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(default);
+        builder.LineTo(new(4, 2));
+        builder.QuadraticTo(new(8, 18), new(12, 2));
+        builder.CubicTo(new(12, -10), new(20, -10), new(20, 2));
+        builder.Close();
+        builder.MoveTo(new(-2, 1));
+        builder.LineTo(new(-1, 1));
+
+        // Both turns are halfway along. The quadratic reaches y = 10 and the cubic reaches y = -7.
+        Assert.Equal(new RectD(-2, -7, 22, 17), builder.Build().Bounds);
+    }
+
+    [Fact]
     public void AnEmptyPathHasNoBounds()
     {
         Assert.Null(new PathBuilder().Build().Bounds);
@@ -270,6 +286,22 @@ public class PathTests
             Assert.InRange(quadratic.X, 0, scale);
             Assert.InRange(quadratic.Right, scale, 2 * scale);
         });
+    }
+
+    [Fact]
+    public void AZeroControlDoesNotHideALargeCoordinate()
+    {
+        // Enlarging a whole axis because the first control is zero would overflow.
+        var unit = Math.ScaleB(1, 1018);
+        var high = 9 * unit;
+        var quadratic = Quadratic(new(0, high), new(1, 0), new(2, high));
+        var cubic = Cubic(default, new(1, 0), new(2, high), new(3, 0));
+        var reversed = Cubic(new(3, 0), new(2, high), new(1, 0), default);
+
+        // The quadratic halves the height. The cubic reaches four ninths of it at t = 2/3.
+        Assert.Equal(high / 2, quadratic.Bounds!.Value.Y);
+        Assert.Equal(4, cubic.Bounds!.Value.Bottom / unit, 1e-14);
+        Assert.Equal(cubic.Bounds, reversed.Bounds);
     }
 
     [Fact]

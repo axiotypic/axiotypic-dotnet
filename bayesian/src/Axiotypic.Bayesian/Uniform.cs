@@ -42,8 +42,11 @@ public sealed class Uniform : RealDistribution
     internal override string InputName => "bounds";
 
     // For p = logistic(z), dx/dz = (b − a) p (1 − p). The width cancels the density 1/(b − a).
-    internal override Expr LogDensity(Expr coordinates, Expr values) =>
-        Functions.Sum(Functions.LogLogistic(coordinates) + Functions.Log1mLogistic(coordinates));
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
+    {
+        var target = Functions.Sum(Functions.LogLogistic(coordinates) + Functions.Log1mLogistic(coordinates));
+        return (target, -values.Length * _interval.LogWidth);
+    }
 
     internal override bool Contains(double value) => value >= _interval.Lower && value <= _interval.Upper;
 
