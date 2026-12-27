@@ -12,6 +12,8 @@ internal sealed class AdjustmentSearch
     private readonly Variable _outcome;
     private readonly bool[] _ancestors;
     private readonly bool[] _eligible;
+    private readonly bool[] _joined;
+    private readonly Queue<Variable> _queue = new();
 
     public AdjustmentSearch(Dag backDoor, Variable treatment, Variable outcome, Func<Variable, bool> forbidden)
     {
@@ -20,17 +22,34 @@ internal sealed class AdjustmentSearch
         _outcome = outcome;
         _ancestors = new bool[backDoor.Variables.Count];
         _eligible = new bool[backDoor.Variables.Count];
-        foreach (var variable in backDoor.Ancestors(treatment).Concat(backDoor.Ancestors(outcome)))
-        {
-            _ancestors[variable.Index] = true;
-            _eligible[variable.Index] = !variable.IsLatent && !forbidden(variable);
-        }
+        _joined = new bool[backDoor.Variables.Count];
 
+        // Work back from both endpoints in one pass, even when they have many ancestors in common.
         _ancestors[treatment.Index] = _ancestors[outcome.Index] = true;
-        _eligible[treatment.Index] = _eligible[outcome.Index] = false;
+        for (var i = backDoor.TopologicalOrder.Count - 1; i >= 0; i--)
+        {
+            var variable = backDoor.TopologicalOrder[i];
+            if (!_ancestors[variable.Index])
+            {
+                continue;
+            }
+
+            _eligible[variable.Index] = variable != treatment && variable != outcome
+                && !variable.IsLatent && !forbidden(variable);
+            var parents = backDoor.Parents(variable);
+            for (var j = 0; j < parents.Count; j++)
+            {
+                _ancestors[parents[j].Index] = true;
+            }
+        }
     }
 
-    public bool Exists() => _graph.IsDSeparated(_treatment, _outcome, _graph.Variables.Where(v => _eligible[v.Index]));
+    public bool Exists()
+    {
+        var reached = new bool[_eligible.Length];
+        Reach(_treatment, _eligible, reached);
+        return !reached[_outcome.Index];
+    }
 
     public IEnumerable<IReadOnlyList<Variable>> Enumerate()
     {
@@ -40,11 +59,12 @@ internal sealed class AdjustmentSearch
         // no longer reach Y without passing that component's boundary, so no minimal completion uses it.
         var allowed = (bool[])_eligible.Clone();
         var required = new bool[allowed.Length];
+        var cut = new bool[allowed.Length];
+        var fromOutcome = new bool[allowed.Length];
         Stack<Variable> decisions = new();
         while (true)
         {
-            var cut = ClosestCut(allowed);
-            if (cut is not null && !_graph.Variables.Any(v => required[v.Index] && !cut[v.Index]))
+            if (ClosestCut(allowed, cut, fromOutcome) && !_graph.Variables.Any(v => required[v.Index] && !cut[v.Index]))
             {
                 IReadOnlyList<Variable> members = [.. _graph.Variables.Where(v => cut[v.Index])];
                 yield return members;
@@ -77,12 +97,12 @@ internal sealed class AdjustmentSearch
     // Two searches find one inclusion-minimal separator. The first stops at every eligible variable,
     // the second keeps only boundary members reachable from Y without crossing another member.
     // See https://proceedings.mlr.press/v115/van-der-zander20a.html.
-    private bool[]? ClosestCut(bool[] allowed)
+    private bool ClosestCut(bool[] allowed, bool[] boundary, bool[] fromOutcome)
     {
-        var boundary = Reach(_treatment, allowed);
+        Reach(_treatment, allowed, boundary);
         if (boundary[_outcome.Index])
         {
-            return null;
+            return false;
         }
 
         for (var i = 0; i < boundary.Length; i++)
@@ -90,43 +110,43 @@ internal sealed class AdjustmentSearch
             boundary[i] &= allowed[i];
         }
 
-        var fromOutcome = Reach(_outcome, boundary);
+        Reach(_outcome, boundary, fromOutcome);
         for (var i = 0; i < boundary.Length; i++)
         {
             boundary[i] &= fromOutcome[i];
         }
 
-        return boundary;
+        return true;
     }
 
-    private bool[] Reach(Variable start, bool[] stop)
+    // Each query owns its search. Reuse the queue and marks across the two searches and every branch.
+    private void Reach(Variable start, bool[] stop, bool[] reached)
     {
-        var reached = new bool[stop.Length];
-        var joined = new bool[stop.Length];
-        Queue<Variable> queue = new();
+        Array.Clear(reached);
+        Array.Clear(_joined);
         Visit(start);
-        while (queue.TryDequeue(out var variable))
+        while (_queue.TryDequeue(out var variable))
         {
             JoinFamily(variable);
-            foreach (var child in _graph.Children(variable))
+            var children = _graph.Children(variable);
+            for (var i = 0; i < children.Count; i++)
             {
-                JoinFamily(child);
+                JoinFamily(children[i]);
             }
         }
-
-        return reached;
 
         // In the moral graph a child and all its parents are pairwise adjacent, even when the
         // child is conditioned on. Visit each family once instead of materializing a dense clique.
         void JoinFamily(Variable child)
         {
-            if (_ancestors[child.Index] && !joined[child.Index])
+            if (_ancestors[child.Index] && !_joined[child.Index])
             {
-                joined[child.Index] = true;
+                _joined[child.Index] = true;
                 Visit(child);
-                foreach (var parent in _graph.Parents(child))
+                var parents = _graph.Parents(child);
+                for (var i = 0; i < parents.Count; i++)
                 {
-                    Visit(parent);
+                    Visit(parents[i]);
                 }
             }
         }
@@ -138,7 +158,7 @@ internal sealed class AdjustmentSearch
                 reached[variable.Index] = true;
                 if (!stop[variable.Index])
                 {
-                    queue.Enqueue(variable);
+                    _queue.Enqueue(variable);
                 }
             }
         }

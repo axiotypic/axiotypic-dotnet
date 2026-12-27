@@ -9,7 +9,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 // Run from the repository root with dotnet run --file docs/causal-modeling-reference.cs -c Release --
-// The adjustment decision is by hand. See causal-modeling.md for the proposed graph checks.
+// The adjustment decision is by hand. See causal-modeling.md for the same check with a graph.
 using Axiotypic.Bayesian;
 using Axiotypic.Engineering;
 

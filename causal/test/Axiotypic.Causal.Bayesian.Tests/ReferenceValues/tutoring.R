@@ -3,7 +3,7 @@
 source("../../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/reference_file.R")
 use_locked_packages()
 
-# These were set before the first run. The bound covers rounding as well as the error of the integral.
+# The estimated bound allows for rounding and integration error. Compare the three grids below.
 bound <- 1e-12
 draws <- 4000
 false_alarm_rate <- 0.001

@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
-using System.Text;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Text;
 using Axiotypic.Typography;
@@ -59,42 +58,5 @@ internal static class DiagramDrawing
         }
 
         return page.Build();
-    }
-
-    internal static string Describe(Dag graph, ImmutableArray<DiagramNode> nodes, ImmutableArray<DiagramArrow> arrows, OpenTrail? trail)
-    {
-        var text = new StringBuilder("Variables\n");
-        foreach (var node in nodes)
-        {
-            text.Append(node.Variable.Id);
-            if (node.Label != node.Variable.Id)
-            {
-                text.Append(" (").Append(node.Label).Append(')');
-            }
-
-            text.Append(node.Variable.IsLatent ? " [latent]\n" : " [observed]\n");
-        }
-
-        text.Append("Arrows\n");
-        foreach (var arrow in arrows)
-        {
-            text.Append(arrow.From.Id).Append(" -> ").Append(arrow.To.Id).Append('\n');
-        }
-
-        if (trail is not null)
-        {
-            text.Append("Highlighted trail\n").Append(trail.Variables[0].Id);
-            for (int i = 1; i < trail.Variables.Count; i++)
-            {
-                var previous = trail.Variables[i - 1];
-                var next = trail.Variables[i];
-                bool forward = graph.Children(previous).Contains(next);
-                text.Append(forward ? " -> " : " <- ").Append(next.Id);
-            }
-
-            text.Append('\n');
-        }
-
-        return text.ToString();
     }
 }

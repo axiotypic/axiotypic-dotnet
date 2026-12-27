@@ -43,6 +43,23 @@ public sealed class DagBuilderTests
     }
 
     [Fact]
+    public void RepeatedFaultsKeepTheirDetailsWithoutGrowingTheExceptionMessage()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a\nb");
+        var b = builder.Latent("b");
+        var single = Assert.Throws<DagBuildException>(builder.Arrow(a, a).Build);
+        var repeated = Assert.Throws<DagBuildException>(builder.Arrow(b, b).Build);
+
+        Assert.Contains(nameof(DagFaultCode.SelfLoop), single.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(a.Id, single.Message, StringComparison.Ordinal);
+        Assert.Equal(single.Message, repeated.Message);
+        Assert.Collection(repeated.Faults,
+            fault => Assert.Equal([a, a], fault.Variables),
+            fault => Assert.Equal([b, b], fault.Variables));
+    }
+
+    [Fact]
     public void AReportedCycleUsesOnlyDeclaredArrowsAndClosesAtItsStart()
     {
         var builder = new DagBuilder();

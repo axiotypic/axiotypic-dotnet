@@ -4,8 +4,8 @@
 namespace Axiotypic.Causal;
 
 /// <summary>
-/// Answers questions about a graph by applying each definition to every path between two variables. The number of paths
-/// grows exponentially, so use it for graphs of up to eight variables.
+/// Applies each definition to every simple path between two variables. In a complete graph the internal variables can
+/// occur in any order, so use graphs of at most eight variables.
 /// </summary>
 internal sealed class PathOracle
 {
@@ -17,6 +17,7 @@ internal sealed class PathOracle
     public PathOracle(GraphRecord graph)
     {
         _count = graph.Variables.Count;
+        Assert.InRange(_count, 0, 8);
         _arrows = [.. Enumerable.Range(0, _count).Select(_ => new bool[_count])];
 
         foreach (var arrow in graph.Arrows)

@@ -18,7 +18,7 @@ public sealed class DagLayout
     internal Dag Graph { get; }
     internal ImmutableDictionary<Variable, PointD> Pins { get; }
 
-    /// <summary>Starts a layout with causes above effects and variables in declaration order within a layer.</summary>
+    /// <summary>Starts a layout with causes above effects and unpinned variables in declaration order within a layer.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="graph"/> is null.</exception>
     public static DagLayout Layered(Dag graph)
     {
