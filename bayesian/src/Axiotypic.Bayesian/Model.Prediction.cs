@@ -22,14 +22,14 @@ public sealed partial class Model
 
     /// <summary>Returns named calculations and expected responses, including expected successes, per joint draw.</summary>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
     public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Compile().PredictExpectedResponse(source, cancellationToken);
 
     /// <summary>Replicates observations and future outcomes once per joint parameter draw.</summary>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Compile().Simulate(source, seed, cancellationToken);

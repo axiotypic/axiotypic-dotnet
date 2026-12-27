@@ -55,22 +55,24 @@ internal static partial class OnceOnlySteps
     /// <summary>
     /// The steps a DACPAC carries, read from each wrapper's <c>@step_id</c> declaration, pre-deployment ones first.
     /// Each declaration must be a <c>varchar(128)</c> set to one literal that is a valid id. A shorter variable would
-    /// cut an id short, and the step would then take another's journal row.
+    /// cut an id short, and the step would then take another's journal row. No two steps may share an id.
     /// </summary>
     /// <exception cref="SqlDeploymentException">A declaration breaks those rules, or a script does not parse.</exception>
     public static IReadOnlyList<(string Id, StepSide Side)> InDacpac(Dacpac dacpac)
     {
         var steps = new List<(string Id, StepSide Side)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (side, script, entry) in ((StepSide, string, string)[])[(StepSide.Pre, dacpac.PreDeployment, "predeploy.sql"), (StepSide.Post, dacpac.PostDeployment, "postdeploy.sql")])
         {
-            var visitor = new StepIdVisitor(entry);
-            foreach (var (startLine, fragment) in SqlCmdScript.Parse(script, $"{dacpac.FileName}'s {entry}"))
+            foreach (var id in DeclaredIds(script, $"{dacpac.FileName}'s {entry}").Order(StringComparer.Ordinal))
             {
-                visitor.StartLine = startLine;
-                fragment.Accept(visitor);
-            }
+                if (!seen.Add(id))
+                {
+                    throw DuplicateId(dacpac.FileName, id);
+                }
 
-            steps.AddRange(visitor.Ids.Order(StringComparer.Ordinal).Where(id => !steps.Any(step => step.Id == id)).Select(id => (id, side)));
+                steps.Add((id, side));
+            }
         }
 
         return steps;
@@ -143,8 +145,8 @@ internal static partial class OnceOnlySteps
         ];
     }
 
-    /// <summary>The ids a step file declares, under the same rules as <see cref="InDacpac"/>.</summary>
-    /// <exception cref="SqlDeploymentException">A declaration breaks the rules, or the file does not parse.</exception>
+    /// <summary>The ids a script declares, under the same rules as <see cref="InDacpac"/>.</summary>
+    /// <exception cref="SqlDeploymentException">A declaration breaks the rules, or the script does not parse.</exception>
     public static IReadOnlySet<string> DeclaredIds(string script, string description)
     {
         var visitor = new StepIdVisitor(description);
@@ -158,22 +160,12 @@ internal static partial class OnceOnlySteps
     }
 
     /// <summary>
-    /// The SHA-256, in lower-case hex, of the text between a step's body markers, with LF line endings. Its journal
-    /// row records it.
+    /// The SHA-256, in lower-case hex, of a step's indented body with LF line endings.
     /// </summary>
-    public static string BodyHash(string stepText, string description)
-    {
-        var text = stepText.Replace("\r\n", "\n", StringComparison.Ordinal);
-        var begin = text.IndexOf(BodyBegin, StringComparison.Ordinal);
-        var end = text.IndexOf(BodyEnd, StringComparison.Ordinal);
-        if (begin < 0 || end < 0 || end <= begin)
-        {
-            throw new SqlDeploymentException($"{description} has no '{BodyBegin}' … '{BodyEnd}' markers to hash between.");
-        }
+    public static string BodyHash(string body) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body)));
 
-        var bodyStart = begin + text.AsSpan(begin).IndexOf('\n') + 1;
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text[bodyStart..end])));
-    }
+    private static SqlDeploymentException DuplicateId(string entry, string id) =>
+        new($"{entry} declares the step id '{id}' more than once. The first step would take the journal row and prevent the other from running.");
 
     /// <summary>The steps in a step directory.</summary>
     public static IReadOnlyList<ProjectStep> Read(string stepDirectory)
@@ -275,7 +267,10 @@ internal static partial class OnceOnlySteps
                     $"Line {line} of {entry} declares the step id '{literal.Value}', which is not {IdRule}.");
             }
 
-            _ = Ids.Add(literal.Value);
+            if (!Ids.Add(literal.Value))
+            {
+                throw DuplicateId(entry, literal.Value);
+            }
         }
     }
 }

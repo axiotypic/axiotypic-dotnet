@@ -196,12 +196,84 @@ let ``A fitted snapshot still predicts after another observation changes the mod
     let response = (Step.toFunc program).Invoke(model.Root)
     let original = model.Compile()
     let fit = original.Sample(NutsOptions(12UL, Chains = 2, Warmup = 100, Draws = 50))
+    let weighted = fit.Reweight(fun _ -> 0.)
+    let selected = weighted.Resample()
     model.Outcome("future", response, 1)
     Assert.Equal<float>(fit["mu"].Draws(), model.PredictExpectedResponse(fit).["future"].Draws())
 
     model.Observe("second", response, ReadOnlySpan<float>([| 9. |]))
     Assert.Throws<ArgumentException>("source", (fun () -> model.PredictExpectedResponse(fit) |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("source", (fun () -> model.Simulate(weighted, 42UL) |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("source", (fun () -> model.PredictExpectedResponse(selected) |> ignore)) |> ignore
     Assert.Equal<float>(fit["mu"].Draws(), original.PredictExpectedResponse(fit).["first"].Draws())
+    Assert.Equal<float>(selected["mu"].Draws(), original.PredictExpectedResponse(selected).["first"].Draws())
+
+[<Fact>]
+let ``Gaussian process queries check the original fit after reweighting and resampling`` () =
+    let model = Model()
+    let mu = model.Parameter("mu", prior)
+    let one = Expr.FromDouble 1.
+    model.ObserveGaussianProcess("y", [| 0. |], [| 0. |], one, one, one, mu)
+    let fit = model.Sample(NutsOptions(12UL, Chains = 2, Warmup = 100, Draws = 50))
+    let weighted = fit.Reweight(fun row -> -abs row["mu"])
+    let selected = weighted.Resample(42UL).Keep("mu")
+    let predict (source: ParameterDraws) =
+        model.PredictGaussianProcess("y", source, ReadOnlySpan [| 0; 1 |], seed = Nullable 42UL)
+    model.Outcome("future", Normal(mu, one), 1)
+    Assert.Equal<float>(weighted.Weights(), (predict weighted).Weights())
+    Assert.Same(selected, (predict selected).Source)
+
+    model.AddLogDensity(Expr.FromDouble 0.)
+    for source in [ fit :> ParameterDraws; weighted; selected ] do
+        Assert.Throws<ArgumentException>("source", (fun () -> predict source |> ignore)) |> ignore
+
+[<Fact>]
+let ``Update predictions follow applied evidence through reweighting and later batches`` () =
+    let model = Model()
+    model.Parameter("mu", prior) |> ignore
+    let draws = model.SamplePrior(128, 465UL)
+    let observe (source: ParameterDraws) =
+        let batch = source.BeginUpdate()
+        batch.Observe("y", Normal(batch.Retain "mu", Expr.FromDouble 1.), [| 1. |])
+        batch
+    let first = observe draws
+    let reject (source: ParameterDraws) =
+        Assert.Throws<ArgumentException>("source", (fun () -> first.PredictExpectedResponse(source) |> ignore))
+        |> ignore
+        Assert.Throws<ArgumentException>("source", (fun () -> first.Simulate(source, 42UL) |> ignore)) |> ignore
+    reject draws
+    reject ((observe draws).Update())
+    let weighted = first.Update().Reweight(fun row -> -row["mu"])
+    let second = observe weighted
+    let later = second.Update().Resample(43UL).Keep("mu")
+    first.Outcome("future", Normal(first.Fitted "mu", Expr.FromDouble 1.), 1)
+    Assert.Equal<float>(weighted.Weights(), first.Simulate(weighted, 42UL).Weights())
+    Assert.Equal<float>(later["mu"].Draws(), first.PredictExpectedResponse(later).["future"].Draws())
+    first.AddLogLikelihood(Expr.FromDouble 0.)
+    reject weighted
+    reject later
+    Assert.Same(later, second.Simulate(later, 42UL).Source)
+    Assert.Same(later, second.PredictExpectedResponse(later).Source)
+
+[<Fact>]
+let ``A new projection can use reloaded draws before applying more evidence`` () =
+    let model = Model()
+    model.Parameter("mu", prior) |> ignore
+    let batch = model.SamplePrior(64, 465UL).BeginUpdate()
+    batch.Observe("y", Normal(batch.Retain "mu", Expr.FromDouble 1.), [| 1. |])
+    use stream = new MemoryStream()
+    batch.Update().Save stream
+    stream.Position <- 0L
+    let loaded = ParameterDraws.Load<UpdatedPosterior> stream
+    Assert.Throws<ArgumentException>("source", (fun () -> batch.PredictExpectedResponse(loaded) |> ignore)) |> ignore
+    let next = loaded.BeginUpdate()
+    let law = Normal(next.Retain "mu", Expr.FromDouble 1.)
+    next.Outcome("future", law, 1)
+    Assert.Equal<float>(loaded["mu"].Draws(), next.PredictExpectedResponse(loaded).["future"].Draws())
+    next.Observe("reading", law, [| -2. |])
+    Assert.Throws<ArgumentException>("source", (fun () -> next.Simulate(loaded, 42UL) |> ignore)) |> ignore
+    let updated = next.Update()
+    Assert.Same(updated, next.Simulate(updated, 42UL).Source)
 
 let private age = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age")
 let private school =
@@ -922,6 +994,19 @@ let ``sums of logarithms take terms whose exponentials round to zero`` () =
     let expected = -2400. + 2. * log (1. + exp -1.) + log 2.
     Assert.Equal(expected, value, 11)
     Assert.Equal(3., gradient[0], 12)
+
+[<Fact>]
+let ``Running totals combine bounded values and log probabilities`` () =
+    let model = Model()
+    let x = model.FreeParameter "x"
+    let tied = Functions.Max(x, 0.) + Functions.Min(x, 0.)
+    let root = Functions.Sqrt(1. + Functions.Clip(x, -1., 1.))
+    let terms = Functions.Concat(tied, root, Functions.Expm1 x, Functions.Softplus x, Functions.Log1mExp(x - log 2.))
+    model.AddLogDensity(Functions.Sum(Functions.CumulativeSum terms))
+    let value, gradient = evaluate model [| 0. |]
+    // Each term appears in every total from its own position to the end.
+    Assert.Equal(4. + log 2., value, 12)
+    Assert.Equal(5. + 4. * 0.5 + 3. + 2. * 0.5 - 1., gradient[0], 12)
 
 [<Fact>]
 let ``Numbers and expressions mix without a conversion`` () =
