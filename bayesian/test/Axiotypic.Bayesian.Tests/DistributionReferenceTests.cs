@@ -24,6 +24,8 @@ public sealed class DistributionReferenceTests
     public static TheoryData<string> PoissonRate => ReferenceFile.Names(s_data.GetProperty("poissonRate"));
     public static TheoryData<string> PoissonLog => ReferenceFile.Names(s_data.GetProperty("poissonLog"));
     public static TheoryData<string> PoissonRanges => ReferenceFile.Names(s_data.GetProperty("poissonRanges"));
+    public static TheoryData<string> NegativeBinomialRanges =>
+        ReferenceFile.Names(s_data.GetProperty("negativeBinomialRanges"));
     public static TheoryData<string> LogNormal => ReferenceFile.Names(s_data.GetProperty("logNormal"));
 
     public static TheoryData<string> HalfNormalData => ReferenceFile.Names(s_data.GetProperty("halfNormalData"));
@@ -175,6 +177,20 @@ public sealed class DistributionReferenceTests
         var x = model.FreeParameter("x");
         var rate = test.GetProperty("isLog").GetBoolean() ? Functions.Exp(x) : x;
         model.Observe("events", new Poisson(rate), [new CountRange((int)inputs[0], (int)inputs[1])]);
+        Check(test, model, inputs[2..]);
+    }
+
+    [Theory]
+    [MemberData(nameof(NegativeBinomialRanges))]
+    public void TheProbabilityOfANegativeBinomialRangeAndBothDerivativesMatch(string name)
+    {
+        var test = Find("negativeBinomialRanges", name);
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        var mean = test.GetProperty("isLog").GetBoolean() ? Functions.Exp(x) : x;
+        var law = new NegativeBinomial(mean, model.FreeParameter("precision"));
+        model.Observe("events", law, [new CountRange((int)inputs[0], (int)inputs[1])]);
         Check(test, model, inputs[2..]);
     }
 

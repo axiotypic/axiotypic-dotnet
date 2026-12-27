@@ -21,6 +21,7 @@ string[] projects =
 [
     "numerics/src/Axiotypic.Numerics",
     "numerics/src/Axiotypic.Numerics.FSharp",
+    "numerics/src/Axiotypic.Numerics.Regression",
     "bayesian/src/Axiotypic.Bayesian",
 ];
 string[] fsharpLibraries = ["Axiotypic.Numerics.FSharp"];

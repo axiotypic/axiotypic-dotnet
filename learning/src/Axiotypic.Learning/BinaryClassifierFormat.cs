@@ -221,15 +221,21 @@ internal static class BinaryClassifierFormat
         step.CheckObject("kind", "positiveShare", "logOdds");
         var shareField = step.Required("positiveShare");
         var share = shareField.FiniteNumber();
-        if (share is not (> 0 and < 1))
+        if (share is < 0 or > 1)
         {
-            throw shareField.Invalid("a number between 0 and 1");
+            throw shareField.Invalid("a number from 0 to 1");
         }
 
         // The methods for the log odds and for the probability must not contradict each other.
         var logOdds = step.Required("logOdds");
         Span<double> probability = [logOdds.FiniteNumber()];
         LogOdds.ToProbabilities(probability);
+        // Both labels can have weight even when their ratio makes the share round to an endpoint.
+        if (share is 0 or 1 && probability[0] != share)
+        {
+            throw shareField.Invalid("the probability given by the log odds");
+        }
+
         return Math.Abs(probability[0] - share) <= ShareTolerance * share
             ? new PositiveShareClassificationModel(features, labelRule, share, logOdds.FiniteNumber())
             : throw logOdds.Invalid("the log odds of the share");

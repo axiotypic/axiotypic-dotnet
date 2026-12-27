@@ -70,6 +70,31 @@ let ``a classifier predicts on the same integer features it fitted`` () =
     Assert.Equal<float>(model.PredictProbabilities converted, output)
 
 [<Fact>]
+let ``a weighted classifier fits and scores the positive label`` () =
+    let x = column [| 1.; 2.; 3.; 4. |]
+    let y = [| 2.; 7.; 2.; 7. |]
+    let weights = [| 3.; 1.; 1.; 4. |]
+    let rule = LabelRule(2., 7.)
+    let plan = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(1., rule))
+    let fit (classifier: IWeightedBinaryClassifier<_>) = classifier.FitWeighted(x, y, weights)
+    let model = fit plan
+    Assert.True(plan.AcceptsWeights)
+    Assert.Equal(24. / 9., model.Standardizer.Means[0], 1e-14)
+    Assert.True(model.Model.Slopes[0] < 0.)
+
+    let split = Splits.KFold(2, shuffle = false)
+    let baseline = Classifiers.PositiveShare rule
+
+    let brier =
+        WeightedRegressionMetric(fun labels probabilities weights -> Metrics.BrierScore(labels, probabilities, weights))
+
+    let report = Validation.CrossValidateWeighted(baseline, x, y, weights, split, brier)
+    Assert.Equal<float seq>([ 0.2; 0.2; 0.75; 0.75 ], report.Predictions)
+
+    let scored = Validation.CrossValidateWeighted(baseline, x, y, weights, split, weightUse = WeightUse.ScoreOnly)
+    Assert.Equal(0.5, scored.PooledScore)
+
+[<Fact>]
 let ``weights of one allow a cut within a row`` () =
     let labels = [| 1.; 0.; 0. |]
     let scores = [| 3.; 2.; 1. |]

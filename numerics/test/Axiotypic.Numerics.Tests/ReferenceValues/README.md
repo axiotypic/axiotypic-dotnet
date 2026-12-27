@@ -12,6 +12,8 @@ Install [uv](https://docs.astral.sh/uv/), edit a script, and run it from this di
 uv run --locked statistical_resampling.py
 ```
 
+`uniformity.py` also needs ArviZ Stats, so add `--group arviz` after `--locked`.
+
 To move to newer Python packages, edit `pyproject.toml`, run `uv lock`, and then run every script in the table.
 uv installs the Python version and the packages that the project names. With nothing changed, a script should leave
 its files as they were, apart from the last digits, and the signs of singular vectors and eigenvectors, on another
@@ -28,6 +30,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `association.py` | `association.json` | Kendall's correlation from SciPy, distance correlations that NumPy works out from their definitions, and correlation ratios from SciPy, checked against NumPy. |
 | `columns.py` | `columns.json` | Covariance and correlation matrices from pandas, and partial correlations from the correlation of regression residuals with SciPy. |
 | `agreement.py` | `agreement.json` | Lin's concordance correlation from NumPy's covariances, and intraclass correlations from the mean squares of NumPy least-squares fits, checked against SciPy's analysis of variance and Cronbach's alpha. |
+| `uniformity.py` | `uniformity.json` | The [POT-C test](https://arxiv.org/abs/2603.02928) of an even spread, which mpmath calculates from the definitions in the paper, and the p-values and contributions of ArviZ Stats 1.4.0. It stops if SciPy disagrees, or if the contributions of a short sample differ from their definition. |
 | `contingency_tables.py` | `contingency_tables.json` | Cramér's V from SciPy, and mutual information, polychoric correlations and probabilities of two correlated normal variables from mpmath with 90 digits. It stops if two integrals for a probability disagree. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values and log densities that mpmath calculates to at least 50 digits, and the gamma and beta parameters that suit a range with a known probability. It stops if SciPy disagrees. |

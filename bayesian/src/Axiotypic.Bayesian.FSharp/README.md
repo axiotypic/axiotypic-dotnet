@@ -297,7 +297,7 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
-For exact counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
+For counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
 counts. Its variance is `mean + mean² / precision`.
 
 ```fsharp
@@ -309,15 +309,15 @@ let visits (events: PoissonResponse) =
     }
 ```
 
-When a table hides counts from 1 through 9, use `observeCountRanges` with `Poisson`. A single argument to `CountRange`
-gives an exact count. Each row contributes one log likelihood.
+When a table hides counts from 1 through 9, use `observeCountRanges` with `Poisson` or `NegativeBinomial`. A single
+argument to `CountRange` gives an exact count. Each row contributes one log likelihood.
 
 ```fsharp
 let hidden = CountRange(1, 9)
 let districts =
     bayes {
         let! rate = parameter "rate" (LogNormal(1., 1.))
-        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+        do! observeCountRanges "cases" (NegativeBinomial(rate, 2.)) [| CountRange 0; hidden; CountRange 12 |]
     }
     |> build
 ```
@@ -447,6 +447,15 @@ let calibration (rows: PointwiseLogLikelihood) (simulated: float[]) (uniforms: f
 
 Pass an empty array for `uniforms` with continuous data. Check warnings before interpreting the percentiles.
 
+To compare any number of models, [rank them][core-ranking] and mix their predictions by the weights of the ranking:
+
+```fsharp
+let rank (scores: (string * PredictiveScore) list) (predictions: (string * Predictions) list) =
+    let ranking = ModelRanking.Create(dict scores)
+    printfn $"{ranking}"
+    ranking.MixPredictions(dict predictions, 3UL)
+```
+
 ## Save and reload draws
 
 F# saves and loads draws with the same members as C#, and each language can read the files of the other:
@@ -514,5 +523,6 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic
 [core-weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
 [core-groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
+[core-ranking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#rank-several-models
 [core-pit]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo
 [core-saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws

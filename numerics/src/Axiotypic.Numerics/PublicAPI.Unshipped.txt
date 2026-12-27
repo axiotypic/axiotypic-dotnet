@@ -120,7 +120,25 @@ Axiotypic.Numerics.Statistics.EmpiricalDistribution
 Axiotypic.Numerics.Statistics.EmpiricalDistribution.CumulativeProbability(double x) -> double
 Axiotypic.Numerics.Statistics.EmpiricalDistribution.Points.get -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.Statistics.EmpiricalDistribution.Probabilities.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Statistics.RankBand
+Axiotypic.Numerics.Statistics.RankBand.Compare(System.ReadOnlySpan<double> values, Axiotypic.Numerics.IRandomSource! rng) -> Axiotypic.Numerics.Statistics.RankCurves!
+Axiotypic.Numerics.Statistics.RankBand.Level.get -> double
+Axiotypic.Numerics.Statistics.RankBand.Lower.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Statistics.RankBand.Points.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Statistics.RankBand.SampleCount.get -> int
+Axiotypic.Numerics.Statistics.RankBand.SampleSize.get -> int
+Axiotypic.Numerics.Statistics.RankBand.Upper.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Statistics.RankCurves
+Axiotypic.Numerics.Statistics.RankCurves.AreInside.get -> bool
+Axiotypic.Numerics.Statistics.RankCurves.Band.get -> Axiotypic.Numerics.Statistics.RankBand!
+Axiotypic.Numerics.Statistics.RankCurves.GetCurve(int sample) -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Statistics.RankCurves.IsInside(int sample) -> bool
 Axiotypic.Numerics.Statistics.SampleShape
+Axiotypic.Numerics.Statistics.UniformityTest
+Axiotypic.Numerics.Statistics.UniformityTestResult
+Axiotypic.Numerics.Statistics.UniformityTestResult.Contributions.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Statistics.UniformityTestResult.PValue.get -> double
+Axiotypic.Numerics.Statistics.UniformityTestResult.Statistic.get -> double
 Axiotypic.Numerics.Stats
 static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
 static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.IReadOnlySeries<double>! weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
@@ -128,6 +146,7 @@ static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.Nume
 static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, System.Numerics.Tensors.ReadOnlyTensorSpan<double> weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
 static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.ReadOnlySpan<T> sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
 static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.ReadOnlySpan<T> sample, System.ReadOnlySpan<double> weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.RankBand.Create(int sampleCount, int sampleSize, Axiotypic.Numerics.IRandomSource! rng, double level = 0.95, int? pointCount = null, int iterations = 10000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Statistics.RankBand!
 static Axiotypic.Numerics.Statistics.SampleShape.BinEdges<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample) -> double[]!
 static Axiotypic.Numerics.Statistics.SampleShape.BinEdges<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample) -> double[]!
 static Axiotypic.Numerics.Statistics.SampleShape.BinEdges<T>(System.ReadOnlySpan<T> sample) -> double[]!
@@ -140,6 +159,9 @@ static Axiotypic.Numerics.Statistics.SampleShape.MedianAbsoluteDeviation<T>(Syst
 static Axiotypic.Numerics.Statistics.SampleShape.QuantileDots<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, int count, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double[]!
 static Axiotypic.Numerics.Statistics.SampleShape.QuantileDots<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, int count, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double[]!
 static Axiotypic.Numerics.Statistics.SampleShape.QuantileDots<T>(System.ReadOnlySpan<T> sample, int count, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double[]!
+static Axiotypic.Numerics.Statistics.UniformityTest.PitValues(Axiotypic.Numerics.IReadOnlySeries<double>! values) -> Axiotypic.Numerics.Statistics.UniformityTestResult!
+static Axiotypic.Numerics.Statistics.UniformityTest.PitValues(System.Numerics.Tensors.ReadOnlyTensorSpan<double> values) -> Axiotypic.Numerics.Statistics.UniformityTestResult!
+static Axiotypic.Numerics.Statistics.UniformityTest.PitValues(System.ReadOnlySpan<double> values) -> Axiotypic.Numerics.Statistics.UniformityTestResult!
 static Axiotypic.Numerics.Stats.BiasCorrectedSquaredDistanceCorrelation<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
 static Axiotypic.Numerics.Stats.BiasCorrectedSquaredDistanceCorrelation<T>(this System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
 static Axiotypic.Numerics.Stats.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
