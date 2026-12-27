@@ -133,8 +133,8 @@ The number of starts reaching each one does not estimate its posterior mass.
 
 ## Keeping approximate draws distinct
 
-These contracts were possible designs for an API that returns joint draws. None is planned. The trial works with arrays of
-unconstrained coordinates.
+These contracts were possible designs for an API that returns joint draws. None is planned. The trial works with arrays
+of unconstrained coordinates.
 
 - **Prediction.** Add `LaplaceDraws` as a kind of [`ParameterDraws`](../bayesian/src/Axiotypic.Bayesian/DrawSet.cs).
   Reserve `Posterior` for NUTS. Preserve the kind through `Keep`. For `PredictExpected` and `Simulate`, expose it
