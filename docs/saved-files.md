@@ -1,8 +1,8 @@
 # Rules for saved files
 
-Four libraries save a model to a file, or will do so: design schemas in Modeling, fits in Regression, draws in Bayesian
-and pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so
-each rule takes the simple choice that a later version can extend.
+Four libraries save a model to a file, or will do so: design schemas in Modeling, fits in Regression, draws in
+Bayesian and pipelines and boosted trees in Learning. This page gives them one set of rules. A saved file outlives the
+program that wrote it, so each rule takes the simple choice that a later version can extend.
 
 Four tasks write the code:
 
@@ -76,7 +76,7 @@ The top level has exactly two fields:
   embedded in a fit.
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
-`axiotypic.pipeline`, `axiotypic.sparse-pipeline` and `axiotypic.text-pipeline`.
+`axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline` and `axiotypic.boosted-trees`.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -764,6 +764,55 @@ training documents and can include names.
 **Loading.** `TextPipeline.Load<TModel>` reads a file with or without a scaler. The other `Load` methods fail with
 `UnknownFormat`.
 
+## The fields of boosted trees
+
+Learning also owns `axiotypic.boosted-trees`, for a sequence of regression trees. `Axiotypic.Learning.Trees` writes
+it. A prediction starts at `start` and adds the value of the leaf that a row reaches in each tree, in order. This
+model has two trees and six nodes:
+
+```json
+{
+  "format": "axiotypic.boosted-trees",
+  "version": 1,
+  "features": 2,
+  "nodes": 6,
+  "trees": 2,
+  "start": 5,
+  "gains": { "array": "gains" },
+  "roots": { "array": "roots" },
+  "numbers": { "array": "numbers" },
+  "children": { "array": "children" },
+  "columns": { "array": "columns" },
+  "missingLeft": { "array": "missingLeft" }
+}
+```
+
+`gains` has one value per feature and `roots` has one per tree. The other arrays have one value per node.
+
+| Array | Type | Meaning |
+| --- | --- | --- |
+| `gains` | `float64` | The total gain of the splits on each feature. It can be infinite if a `float64` cannot hold it. |
+| `roots` | `int32` | The position of the first node of each tree |
+| `numbers` | `float64` | For a split, the largest value that goes left. For a leaf, what it adds to a prediction, with the learning rate included. |
+| `children` | `int32` | For a split, the position of its left child. The right child is the next node. For a leaf, 0. |
+| `columns` | `int32` | For a split, the position of its feature. For a leaf, 0. |
+| `missingLeft` | `bool` | For a split, whether a missing value goes left. For a leaf, false. |
+
+A model without trees has `nodes` and `trees` of 0. It leaves out the last five arrays, because an array cannot be
+empty.
+
+**Checks.** `start` and `numbers` are finite, and no gain is negative or NaN. The first tree starts at node 0, and
+each later one starts after the one before. A child comes after its parent and in the same tree, so every prediction
+ends. Each node has exactly one parent, except the first of each tree.
+
+**Training data.** The file says `derived`, or `none` for a model without trees. The numbers of the splits are the
+edges of bins, and come from the training rows: each is halfway between two neighboring values of a feature, or equals
+one. If the split only separates missing values from the others, the number is the largest finite `float64`. A leaf
+with one row can reveal its target. `start` is the mean or the median of the training targets.
+
+**What is left out.** The file does not hold the settings of the fit, the row counts of the leaves, or the scores and
+rows of early stopping. A loaded model can predict but not continue training.
+
 ## The fields of a posterior
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
@@ -1057,18 +1106,18 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 
 ## The rules in each format
 
-| Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning pipeline (L2) |
+| Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning (L2, L11b) |
 | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.sparse-pipeline` and `axiotypic.text-pipeline` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves | Steps in order, feature count, element type, single values, words |
-| In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, exact ridge numbers |
-| Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. |
-| Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. |
+| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves | Steps in order, feature count, element type, single values, words. For trees, their number and the starting value. |
+| In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, exact ridge numbers, nodes of trees |
+| Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
+| Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | Words of a text pipeline, compared by UTF-16 code. Other features are positions until the schema adapter exists. |
-| NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed |
-| Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
+| NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
+| Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
 | Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 
