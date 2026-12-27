@@ -20,7 +20,7 @@ public static partial class SeriesPrimitives
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return SpanPrimitives.Mode(series.AsReadOnlySpan());
+        return Stats.Mode(series.AsReadOnlySpan());
     }
 
     /// <summary>
@@ -39,6 +39,6 @@ public static partial class SeriesPrimitives
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return SpanPrimitives.Mode<T, TResult>(series.AsReadOnlySpan());
+        return Stats.Mode<T, TResult>(series.AsReadOnlySpan());
     }
 }

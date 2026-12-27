@@ -64,10 +64,10 @@ public sealed class TensorReductionTests
         var input = padded.AsReadOnlyTensorSpan([1, sample.Length, 2]);
         var output = new double[2];
         TensorStatistics.SumChecked(input, 1, output);
-        Assert.Equal(SpanPrimitives.SumChecked<double, double>(sample), output[0]);
+        Assert.Equal(Stats.SumChecked<double, double>(sample), output[0]);
         Assert.True(double.IsNaN(output[1]));
         TensorStatistics.Mean(input, 1, output);
-        Assert.Equal(SpanPrimitives.Mean(sample), output[0]);
+        Assert.Equal(Stats.Mean(sample), output[0]);
         Assert.True(double.IsNaN(output[1]));
     }
 
@@ -248,15 +248,15 @@ public sealed class TensorReductionTests
             output[^1] = -1;
 
             TensorStatistics.Mean(input, dimension, output);
-            AssertVectors(SpanPrimitives.Mean<double, double>);
+            AssertVectors(Stats.Mean<double, double>);
             TensorStatistics.Variance(input, dimension, output);
-            AssertVectors(static vector => SpanPrimitives.Variance<double, double>(vector));
+            AssertVectors(static vector => Stats.Variance<double, double>(vector));
             TensorStatistics.PopulationVariance(input, dimension, output);
-            AssertVectors(static vector => SpanPrimitives.PopulationVariance<double, double>(vector));
+            AssertVectors(static vector => Stats.PopulationVariance<double, double>(vector));
             TensorStatistics.StandardDeviation(input, dimension, output);
-            AssertVectors(SpanPrimitives.StandardDeviation<double, double>);
+            AssertVectors(Stats.StandardDeviation<double, double>);
             TensorStatistics.PopulationStandardDeviation(input, dimension, output);
-            AssertVectors(SpanPrimitives.PopulationStandardDeviation<double, double>);
+            AssertVectors(Stats.PopulationStandardDeviation<double, double>);
             Assert.Equal(-1, output[^1]);
 
             ref double At(int batch, int row, int column) =>

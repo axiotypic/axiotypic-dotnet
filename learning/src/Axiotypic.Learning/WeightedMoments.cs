@@ -58,7 +58,7 @@ internal static class WeightedMoments
             remaining.AddProduct(order[++place], -2);
         }
 
-        return remaining.Sign < 0 ? sorted[place] : SpanPrimitives.Median<double>([sorted[place], sorted[place + 1]]);
+        return remaining.Sign < 0 ? sorted[place] : Stats.Median<double>([sorted[place], sorted[place + 1]]);
     }
 
     /// <summary>Returns the standard deviation as a value times a power of two. It is 0 only for equal values.</summary>

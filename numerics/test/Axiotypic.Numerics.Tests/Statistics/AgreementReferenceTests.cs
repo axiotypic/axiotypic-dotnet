@@ -30,7 +30,7 @@ public sealed class AgreementReferenceTests
         var y = ReferenceFile.Doubles(entry.GetProperty("y"));
 
         Assert.Equal(
-            entry.GetProperty("concordance").GetDouble(), SpanPrimitives.ConcordanceCorrelation(x, y), Tolerance);
+            entry.GetProperty("concordance").GetDouble(), Stats.ConcordanceCorrelation(x, y), Tolerance);
     }
 
     [Theory]

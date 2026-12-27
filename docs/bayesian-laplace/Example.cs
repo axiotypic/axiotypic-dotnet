@@ -82,8 +82,8 @@ for (var i = 0; i < people.Count; i++)
     double[] values = [.. Enumerable.Range(0, coefficients[0].Length)
         .Select(k => LogisticPredictions.Sigmoid(row.Select((x, j) => x * coefficients[j][k]).Sum()))];
     Console.WriteLine($"person {i}  {approximate.Means[i]:P2} ({approximate.Lower[i]:P2} to {approximate.Upper[i]:P2})" +
-        $"   {values.Average():P2} ({SpanPrimitives.Quantile<double>(values, 0.05):P2} to " +
-        $"{SpanPrimitives.Quantile<double>(values, 0.95):P2})");
+        $"   {values.Average():P2} ({Stats.Quantile<double>(values, 0.05):P2} to " +
+        $"{Stats.Quantile<double>(values, 0.95):P2})");
 }
 
 Console.WriteLine();

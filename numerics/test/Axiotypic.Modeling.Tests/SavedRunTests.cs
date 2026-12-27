@@ -26,7 +26,34 @@ public sealed class SavedRunTests
         {"method":"nuts","status":"blocked","reason":"StreamOverlap","effects":[],"details":[]}]}
         """;
 
+    // A copy of the first study that says it replicates it, with the same seed. The messages are those of the check.
+    private const string VersionOneReplication = """
+        {"format":"axiotypic.run-record","version":1,"plan":{"array":"plan"},
+        "study":{"id":"study","revision":"v1","rows":9,
+        "rowFingerprint":"COPY",
+        "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b"},
+        "request":{"seed":"4101","grid":{"groups":["A","B","C"],"values":[8,10,12],"trialsPerCell":10},
+        "parent":{"study":"original","revision":"v1","seed":"4101",
+        "rowFingerprint":"rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
+        "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b",
+        "randomizedMethods":["nuts"],"evidence":"Other schools and other pupils"}},
+        "notes":[{"code":"streamOverlap","message":"OVERLAP","method":"nuts"},
+        {"code":"suspectedReuse","message":"REUSE"}],
+        "outcomes":[{"method":"wald","status":"canceled","effects":[],"details":[]},
+        {"method":"nuts","status":"blocked","reason":"StreamOverlap","effects":[],"details":[]}]}
+        """;
+
     private static readonly string s_versionOne = VersionOne.ReplaceLineEndings("");
+
+    private static readonly string s_replication = VersionOneReplication.ReplaceLineEndings("")
+        .Replace("COPY", CopyRows, StringComparison.Ordinal)
+        .Replace("OVERLAP", "The method \u0027nuts\u0027 would draw some of the same random numbers as \u0027nuts\u0027 did for " +
+            "\u0027original\u0027, because both have the seed 4101. Use another seed.", StringComparison.Ordinal)
+        .Replace("REUSE", "The study has the same counts as \u0027original\u0027, which it replicates. It can be a copy, or the counts can be " +
+            "equal by chance. Find out which before you compare the two as independent studies.", StringComparison.Ordinal);
+
+    // Python's hashlib gives this for the first study in reverse, with the keys x0 to x8.
+    private const string CopyRows = "rows-v1:8e1047f683ae22009bf10efa5d7cc0f4830f37f6b841db71b3714c469cc62f8d";
 
     [Fact]
     public void AFileHasTheDocumentedContent()
@@ -38,6 +65,66 @@ public sealed class SavedRunTests
         Assert.Equal(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "original.v1.run")), bytes);
         Assert.Equal(SavedTrainingData.Derived, Open(bytes).TrainingData);
     }
+
+    [Fact]
+    public void AReplicationHasTheDocumentedContent()
+    {
+        var bytes = Bytes(Copy());
+        Assert.Equal(s_replication, Content(bytes));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "replication.v1.run")), bytes);
+    }
+
+    [Fact]
+    public void ALoadedReplicationKnowsTheEarlierRun()
+    {
+        var record = Load(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "replication.v1.run")));
+        var parent = record.Request.Parent!;
+        Assert.Equal(("original", "v1", 4101UL, "Other schools and other pupils"), (parent.StudyId, parent.Revision, parent.Seed, parent.Evidence));
+        Assert.Equal((OriginalRows, OriginalCells), (parent.RowFingerprint, parent.ObservedCellFingerprint));
+        Assert.Equal([new PhiloxStreamRange(4101, RandomStreamOperation.BayesianFit, 4)], parent.Streams);
+        Assert.Equal([(RunIssueCode.StreamOverlap, IssueScope.Method, true, Nuts), (RunIssueCode.SuspectedReuse, IssueScope.Comparison, true, null)],
+            record.Notes.Select(note => (note.Code, note.Scope, note.IsBlocking, note.MethodId)));
+
+        // The saved request makes the same check again.
+        var again = record.Plan.Check(Data(CopyCells), record.Request);
+        Assert.Equal(record.Notes.Select(note => note.ToString()), again.Issues.Select(note => note.ToString()));
+    }
+
+    [Theory]
+    [InlineData("MissingField", ",\"evidence\":\"Other schools and other pupils\"", "")]
+    [InlineData("InvalidValue", "\"evidence\":\"Other schools and other pupils\"", "\"evidence\":\" \"")]
+    [InlineData("UnknownField", "\"evidence\"", "\"estimate\":1,\"evidence\"")]
+    [InlineData("InvalidValue", "\"study\":\"original\"", "\"study\":\"study\"")]
+    [InlineData("InvalidValue", "\"revision\":\"v1\",\"seed\":\"4101\"", "\"revision\":\"v1\",\"seed\":\"x\"")]
+    [InlineData("InvalidValue", "\"revision\":\"v1\",\"seed\":\"4101\"", "\"revision\":\"v1\",\"seed\":\"4102\"")]
+    [InlineData("InvalidValue", "\"randomizedMethods\":[\"nuts\"]", "\"randomizedMethods\":[]")]
+    [InlineData("InvalidValue", "\"randomizedMethods\":[\"nuts\"]", "\"randomizedMethods\":[\"nuts\",\"nuts\"]")]
+    [InlineData("InvalidValue", "\"randomizedMethods\":[\"nuts\"]", "\"randomizedMethods\":[\"wald\"]")]
+    [InlineData("InvalidValue", "\"randomizedMethods\":[\"nuts\"]", "\"randomizedMethods\":[\"other\"]")]
+    [InlineData("InvalidValue", OriginalRows + "\",\"observed", CopyRows + "\",\"observed", OriginalCells + "\",\"random", ReplicationCells + "\",\"random")]
+    [InlineData("InvalidValue", OriginalCells + "\",\"random", ReplicationCells + "\",\"random")]
+    [InlineData("InvalidValue", ",\"observedCellFingerprint\":\"" + OriginalCells + "\",\"random", ",\"random")]
+    [InlineData("InvalidValue", "\"method\":\"nuts\"}", "\"method\":\"wald\"}")]
+    [InlineData("InvalidValue", ",\"method\":\"nuts\"}", "}")]
+    [InlineData("InvalidValue", "\"code\":\"suspectedReuse\"", "\"code\":\"reuseNotChecked\"")]
+    [InlineData("InvalidValue", "\"code\":\"suspectedReuse\"", "\"code\":\"planChanged\"")]
+    [InlineData("InvalidValue", "{\"code\":\"suspectedReuse\"", "{\"code\":\"suspectedReuse\",\"message\":\"m\"},{\"code\":\"suspectedReuse\"")]
+    [InlineData("InvalidValue", "{\"code\":\"suspectedReuse\"", "{\"code\":\"suspectedReuse\",\"column\":\"age\"")]
+    [InlineData("InvalidValue", "\"status\":\"blocked\",\"reason\":\"StreamOverlap\"", "\"status\":\"failed\",\"reason\":\"r\"")]
+    public void AnEarlierRunThatDoesNotFitIsRefused(string word, string old, string replacement, string? secondOld = null, string secondReplacement = "")
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        Assert.Contains(old, s_replication, StringComparison.Ordinal);
+        var content = s_replication.Replace(old, replacement, StringComparison.Ordinal);
+        AssertInvalid(word, Build(secondOld is null ? content : content.Replace(secondOld, secondReplacement, StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("{\"code\":\"streamOverlap\",\"message\":\"m\",\"method\":\"nuts\"}")]
+    [InlineData("{\"code\":\"suspectedReuse\",\"message\":\"m\"}")]
+    [InlineData("{\"code\":\"reuseNotChecked\",\"message\":\"m\"}")]
+    public void AFirstAnalysisHasNoNoteAboutAnEarlierRun(string note) =>
+        AssertInvalid("InvalidValue", Build(s_versionOne.Replace("\"notes\":[]", $"\"notes\":[{note}]", StringComparison.Ordinal)));
 
     [Fact]
     public void ThePlanHasTheTextOfItsOwnFile()
@@ -84,6 +171,15 @@ public sealed class SavedRunTests
         },
         ["notes"] = () => Finish(Plan(Center.Mean, Estimand.LogOddsRatio(Effect, At(16, "B"), At(12, "A")).AllowExtrapolation())
             .Bind(Data(Original), OriginalRequest)),
+        ["replication"] = () => Finish(Plan().Bind(Data(Replication), ReplicateTests.Replicate(ReplicateTests.OriginalRun(), 9203))),
+        ["copy"] = Copy,
+        ["replication with no grid"] = () =>
+        {
+            var plan = AnalysisPlan.Create("p", Formula(Center.At(10))).WithUnit("age", "year").WithSample(SampleRule.RequireComplete("cell"))
+                .WithEstimand(Plan().Estimands[0]).WithMethod(MethodSpec.Create(Wald, "k", 1, Effect));
+            var original = Finish(plan.Bind(Data(Original, "original"), RunRequest.Original(1)));
+            return Finish(plan.Bind(Data(Replication), RunRequest.Replicate(original, 1, "a\n\ud83d\ude00")));
+        },
         ["no grid"] = () => Finish(AnalysisPlan.Create("p", Formula(Center.At(10))).WithUnit("age", "year").WithSample(SampleRule.RequireComplete("cell"))
             .WithEstimand(Plan().Estimands[0]).WithMethod(MethodSpec.Create(Wald, "k", 1, Effect)).Bind(Data(Original), RunRequest.Original(ulong.MaxValue))),
         ["unusual text and numbers"] = () =>
@@ -120,8 +216,8 @@ public sealed class SavedRunTests
         Assert.Equal(record.Outcomes.Select(outcome => (outcome.MethodId, outcome.Status, outcome.Reason, outcome.Streams, outcome.Details.ToString())),
             loaded.Outcomes.Select(outcome => (outcome.MethodId, outcome.Status, outcome.Reason, outcome.Streams, outcome.Details.ToString())));
 
-        static (RunIssueCode, string, bool, string?, string?, int?) Describe(RunIssue note) =>
-            (note.Code, note.Message, note.IsBlocking, note.Column, note.EstimandId, note.Row);
+        static (RunIssueCode, string, bool, string?, string?, string?, int?) Describe(RunIssue note) =>
+            (note.Code, note.Message, note.IsBlocking, note.Column, note.EstimandId, note.MethodId, note.Row);
     }
 
     [Fact]
@@ -346,7 +442,8 @@ public sealed class SavedRunTests
         [
             "planIncomplete", "expectedGridRequired", "expectedGridUnused", "columnUnavailable", "unitMismatch", "missingValue", "duplicateRowKey",
             "invalidValue", "unexpectedLevel", "missingCell", "duplicateCell", "unexpectedCell", "trialCountMismatch", "designUnavailable",
-            "transformLearned", "requiredGroupMissing", "estimandUnsupported", "outsideObservedRange",
+            "transformLearned", "requiredGroupMissing", "estimandUnsupported", "outsideObservedRange", "planChanged", "sameStudy", "suspectedReuse",
+            "reuseNotChecked", "streamOverlap",
         ], Words<RunIssueCode>());
         Assert.Equal(
         [
@@ -364,6 +461,14 @@ public sealed class SavedRunTests
         var bound = Bind(Original);
         return Finish(bound, MethodOutcome.Succeeded(bound, Wald, [WaldEffect()], MethodValues.Empty.With("iterations", 4)),
             MethodOutcome.Blocked(bound, Nuts, "StreamOverlap"));
+    }
+
+    private static Cell[] CopyCells => [.. Original.Reverse().Select((cell, row) => cell with { Id = $"x{row}" })];
+
+    private static RunRecord Copy()
+    {
+        var bound = Plan().Bind(Data(CopyCells), ReplicateTests.Replicate(ReplicateTests.OriginalRun(), 4101, [8, 10, 12], 10));
+        return Finish(bound, MethodOutcome.Canceled(bound, Wald), MethodOutcome.Blocked(bound, Nuts, "StreamOverlap"));
     }
 
     private static byte[] Build(string content, byte[]? plan = null, SavedTrainingData trainingData = SavedTrainingData.Derived)

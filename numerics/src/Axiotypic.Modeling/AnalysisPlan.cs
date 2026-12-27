@@ -209,6 +209,9 @@ public sealed class AnalysisPlan
     /// stops, because the later answers would depend on rows that need correction. Otherwise it also decides whether the rows
     /// determine each estimand and whether each profile lies within the values observed. A method can need more than this, such
     /// as a design of full rank.
+    /// <para>
+    /// For a request from <see cref="RunRequest.Replicate"/>, the check also compares the study with the earlier run.
+    /// </para>
     /// </remarks>
     /// <param name="data">The rows and units of the study.</param>
     /// <param name="request">The seed, and the grid if the plan needs one.</param>
@@ -217,7 +220,8 @@ public sealed class AnalysisPlan
     /// <summary>Makes the same check, and gives the design and the counts of the study to fit.</summary>
     /// <param name="data">The rows and units of the study.</param>
     /// <param name="request">The seed, and the grid if the plan needs one.</param>
-    /// <exception cref="InvalidOperationException">The check found a blocking issue. The message can quote the study.</exception>
+    /// <exception cref="InvalidOperationException">The check found an issue that stops the binding. The message can quote the
+    /// study.</exception>
     public BoundAnalysis Bind(StudyData data, RunRequest request)
     {
         var (check, bound) = PlanBinder.Evaluate(this, data, request);

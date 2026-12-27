@@ -34,8 +34,8 @@ public sealed class DensityCurve
     /// <remarks>
     /// A parabola through the logarithms of three neighboring heights locates the top of each peak, so the mode can fall
     /// between two of <see cref="Points"/>. The curve there is within 1% of its greatest height. If two peaks are that
-    /// close in height, the mode can be on either. It differs from <c>SpanPrimitives.Mode</c>, which gives the most
-    /// frequent value.
+    /// close in height, the mode can be on either. It differs from <c>Stats.Mode</c>, which gives the most frequent
+    /// value.
     /// </remarks>
     public double Mode { get; }
 }

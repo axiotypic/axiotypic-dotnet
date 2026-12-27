@@ -29,7 +29,7 @@ public class SequenceFunctionContractTests
         var x = double.ScaleB(1, -900);
         double[] values = [x, -x / 2, x, 1.0];
 
-        Assert.Equal(4.0, SpanPrimitives.HarmonicMean<double>(values));
+        Assert.Equal(4.0, Stats.HarmonicMean<double>(values));
         Assert.Equal(4.0, Sequence.HarmonicMean(SingleUse(values)));
         Assert.Equal(4.0, Series.Create(values).HarmonicMean());
     }
@@ -40,11 +40,11 @@ public class SequenceFunctionContractTests
         double[] tiny = [double.Epsilon, double.Epsilon];
         double[] large = [double.MaxValue, double.MaxValue];
         double[] mixed = [1.0, double.Epsilon];
-        Assert.Equal(double.Epsilon, SpanPrimitives.HarmonicMean<double>(tiny));
+        Assert.Equal(double.Epsilon, Stats.HarmonicMean<double>(tiny));
         Assert.Equal(double.Epsilon, Sequence.HarmonicMean(SingleUse(tiny)));
         Assert.Equal(2 * double.Epsilon, Sequence.HarmonicMean(SingleUse(mixed)));
         Assert.Equal(2 * double.Epsilon, Series.Create(mixed).HarmonicMean());
-        Assert.Equal(double.MaxValue, SpanPrimitives.HarmonicMean<double>(large), 4e292);
+        Assert.Equal(double.MaxValue, Stats.HarmonicMean<double>(large), 4e292);
         Assert.Equal(double.MaxValue, Sequence.HarmonicMean(SingleUse(large)), 4e292);
     }
 
@@ -52,7 +52,7 @@ public class SequenceFunctionContractTests
     public void GeometricMean_OfFiniteValuesStaysFiniteNearTheUpperLimit()
     {
         var large = Enumerable.Repeat(double.MaxValue, 100).ToArray();
-        Assert.Equal(double.MaxValue, SpanPrimitives.GeometricMean<double>(large), 1e295);
+        Assert.Equal(double.MaxValue, Stats.GeometricMean<double>(large), 1e295);
         Assert.Equal(double.MaxValue, Sequence.GeometricMean(SingleUse(large)), 1e295);
     }
 
@@ -68,15 +68,15 @@ public class SequenceFunctionContractTests
         Assert.Equal((Half)4, series.HarmonicMean());
 
         var bfloats = Enumerable.Repeat((BFloat16)2, 1_000).ToArray();
-        Assert.Equal((BFloat16)2, SpanPrimitives.GeometricMean<BFloat16>(bfloats));
-        Assert.Equal((BFloat16)2, SpanPrimitives.HarmonicMean<BFloat16>(bfloats));
+        Assert.Equal((BFloat16)2, Stats.GeometricMean<BFloat16>(bfloats));
+        Assert.Equal((BFloat16)2, Stats.HarmonicMean<BFloat16>(bfloats));
         Assert.Equal((BFloat16)2, Sequence.GeometricMean(SingleUse(bfloats)));
         Assert.Equal((BFloat16)2, Sequence.HarmonicMean(SingleUse(bfloats)));
 
         double[] wide = [1e-100, 1e100];
-        Assert.Equal(1f, SpanPrimitives.GeometricMean<double, float>(wide));
+        Assert.Equal(1f, Stats.GeometricMean<double, float>(wide));
         Assert.Equal(1f, Sequence.GeometricMean<double, float>(SingleUse(wide)));
-        Assert.Equal(2f, SpanPrimitives.HarmonicMean<double, float>([1e100, 1.0]));
+        Assert.Equal(2f, Stats.HarmonicMean<double, float>([1e100, 1.0]));
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class SequenceFunctionContractTests
         Assert.True(double.IsNaN(Sequence.HarmonicMean<double>([double.NaN, 1.0])));
         Assert.Throws<DivideByZeroException>(() => Sequence.HarmonicMean<decimal>([0m, 4m]));
         Assert.Throws<DivideByZeroException>(() => Sequence.HarmonicMean<int, decimal>([0, 4]));
-        Assert.Throws<DivideByZeroException>(() => SpanPrimitives.HarmonicMean<decimal>([0m, 4m]));
+        Assert.Throws<DivideByZeroException>(() => Stats.HarmonicMean<decimal>([0m, 4m]));
     }
 
     [Fact]

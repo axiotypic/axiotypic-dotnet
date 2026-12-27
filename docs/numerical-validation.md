@@ -53,7 +53,7 @@ datasets, gave p = 0.91.
 
 The trial also fitted a normal mean and standard deviation to 11 values near a large constant, as NIST's MCMC
 datasets do. The posterior standard deviation is 0.034. Each chain started near the data, and the draws were correct at
-every offset up to 1e13. Their plain mean was not, because `SpanPrimitives.Mean` adds values without compensation, as
+every offset up to 1e13. Their plain mean was not, because `Stats.Mean` adds values without compensation, as
 its documentation says. The rounding can go the same way at each step, so more draws can make the error larger.
 
 `Summary()` therefore adds the average deviation from that mean in a second pass, for ordinary and weighted draws. A
@@ -73,7 +73,7 @@ large draws that cancel, and then the deviations round more than the plain sum d
 from the smallest `double` to the largest.
 
 What remains is the rounding of the result to `double`. Neighboring values are 0.0001 apart at 1e12 and 0.002 apart at
-1e13, so a tolerance for the harder NIST datasets must allow for that spacing. `SpanPrimitives.Mean` keeps its documented
+1e13, so a tolerance for the harder NIST datasets must allow for that spacing. `Stats.Mean` keeps its documented
 order of addition and makes no second pass. `StandardDeviation` allows for the rounding of the mean itself.
 
 The starting points matter. The trial also started every chain at zero, which is too far away at these offsets. The

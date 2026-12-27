@@ -184,6 +184,16 @@ public sealed partial class VariableDraws
         return new(_values[chain], [DrawsPerChain, Length]);
     }
 
+    // Each step along the view skips the other elements of a draw. A tensor refuses a step that would leave the buffer, even
+    // when there is only one draw and so no step to take.
+    internal ReadOnlyTensorSpan<double> ChainValues(int chain, int element)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chain);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, Chains);
+        CheckElement(element);
+        return new(_values[chain].AsSpan(element), [DrawsPerChain], [DrawsPerChain == 1 ? 0 : Length]);
+    }
+
     internal ReadOnlySpan<double> Row(int chain, int draw) => _values[chain].AsSpan(draw * Length, Length);
 
     /// <summary>Copies every element to [chain, draw, element], including strided destinations.</summary>
@@ -306,7 +316,7 @@ public sealed partial class VariableDraws
         }
 
         var values = Draws(element);
-        return _weights is null ? SpanPrimitives.Quantile<double>(values, probability)
+        return _weights is null ? Stats.Quantile<double>(values, probability)
             : ImportanceWeights.Quantiles(values, _weights.ToArray(), probability, probability).Lower;
     }
 
@@ -419,6 +429,8 @@ public sealed partial class VariableDraws
         : Length == 1 && Dimension is null ? null
         : Dimension?.ElementLabel(element) ?? $"{element}";
 
+    internal string ElementName(int element) => ElementLabel(element) is { } label ? $"{Name}[{label}]" : Name;
+
     private ElementSummary Summary(int element, double level, double[]? knownScores)
     {
         if (level is not (> 0 and < 1))
@@ -452,10 +464,10 @@ public sealed partial class VariableDraws
                 RankDiagnostics.Undefined with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix) }),
             _ => ((RHat: double.NaN, EffectiveSampleSize: double.NaN), RankDiagnostics.Undefined),
         };
-        var spread = values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values);
+        var spread = values.Length == 1 ? double.NaN : Stats.StandardDeviation<double>(values);
         var average = CorrectedMean(values, spread);
         return new ElementSummary(Name, average, spread,
-            SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
+            Stats.Quantile<double>(values, tail), Stats.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {
             Element = label,
@@ -469,7 +481,7 @@ public sealed partial class VariableDraws
     {
         // Adding the average deviation from the rounded mean restores lost digits, unless the
         // deviations are larger than the mean and their own rounding can add more error.
-        var mean = SpanPrimitives.Mean<double>(values);
+        var mean = Stats.Mean<double>(values);
         if (!(Math.Abs(mean) >= standardDeviation))
         {
             return mean;
