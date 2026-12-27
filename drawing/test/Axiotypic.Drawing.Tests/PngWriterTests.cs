@@ -1,0 +1,275 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Buffers.Binary;
+using System.IO.Compression;
+using Axiotypic.Drawing.Raster;
+
+namespace Axiotypic.Drawing.Tests;
+
+public class PngWriterTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void BothWritersPreserveEveryChannelAndLeaveTheStreamOpen(int scale)
+    {
+        var builder = new PictureBuilder(new(513, 515));
+        builder.FillRectangle(new(0.5, 0.25, 511, 514.5), new(17, 31, 255, 129));
+        builder.DrawLine(new(0, 0), new(513, 515), new(Colors.Red, 2));
+        var picture = builder.Build();
+        using var bitmap = Rasterizer.Render(picture, scale, cancellationToken: Token);
+        var expected = new byte[bitmap.Width * bitmap.Height * 4];
+        bitmap.CopyPixelsTo(expected, bitmap.Width * 4);
+
+        AssertPictureMatches(picture, scale, bitmap);
+
+        using var copy = new Output();
+        PngWriter.WriteBitmap(bitmap, copy, cancellationToken: Token);
+        Assert.True(copy.CanWrite);
+        Assert.Equal(expected, Decode(copy.ToArray(), bitmap.Width, bitmap.Height, out _));
+        Assert.Equal(expected[0], bitmap.GetRowSpan(0)[0]);
+    }
+
+    [Fact]
+    public void IncompressibleRowsSpanChunksOfOneZlibStream()
+    {
+        var size = new ImageSize(257, 129);
+        var expected = new byte[size.RowBytes * size.Height];
+        Fill(new(42), expected);
+        using var file = new Output();
+        PngEncoder.Write(file, size, write =>
+        {
+            for (var y = 0; y < size.Height; y++)
+            {
+                write(expected.AsSpan(y * size.RowBytes, size.RowBytes));
+            }
+        }, Token);
+
+        var encoded = file.ToArray();
+        Assert.Equal(expected, Decode(encoded, size.Width, size.Height, out var chunks));
+        Assert.True(chunks >= 4);
+        Assert.Throws<EndOfStreamException>(() => Decode(encoded[..^1], size.Width, size.Height, out _));
+        encoded[^1] ^= 1;
+        Assert.Throws<InvalidDataException>(() => Decode(encoded, size.Width, size.Height, out _));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void AllFiveFiltersRoundTripWithAndWithoutAnUpperRow(byte kind)
+    {
+        byte[] row = [0, 255, 15, 255, 251, 0, 19, 128, 7, 9, 100, 0];
+        var above = new byte[row.Length];
+        var residuals = new byte[row.Length];
+        for (var i = 0; i < 2; i++)
+        {
+            PngEncoder.Filter(kind, row, above, residuals);
+            Unfilter(kind, residuals, above);
+            Assert.Equal(row, residuals);
+            Fill(new(43), above);
+        }
+    }
+
+    [Fact]
+    public void CancellationAndInvalidArgumentsDoNotPretendToCompleteAnImage()
+    {
+        var picture = new PictureBuilder(new(1, 1)).Build();
+        using var canceled = new CancellationTokenSource();
+        using var file = new Output { AfterWrite = canceled.Cancel };
+        Assert.Throws<ArgumentOutOfRangeException>(() => PngWriter.Write(picture, file, scale: 0, cancellationToken: Token));
+        Assert.Throws<OperationCanceledException>(() => PngWriter.Write(picture, file, cancellationToken: new(true)));
+        Assert.Empty(file.ToArray());
+        Assert.Throws<OperationCanceledException>(() => PngWriter.Write(picture, file, cancellationToken: canceled.Token));
+        Assert.NotEmpty(file.ToArray());
+        Assert.True(file.CanWrite);
+        Assert.Throws<EndOfStreamException>(() => Decode(file.ToArray(), 1, 1, out _));
+        using var readOnly = new MemoryStream([], writable: false);
+        Assert.Throws<ArgumentException>(() => PngWriter.Write(picture, readOnly, cancellationToken: Token));
+    }
+
+    [Fact]
+    public void FailedChunkIsNeverRetriedWhenClosingTheCompressor()
+    {
+        var attempts = 0;
+        using var file = new Output
+        {
+            OnData = () => throw new IOException($"Failure {++attempts}"),
+        };
+        var row = new byte[4096];
+        var random = new GeneratedNumbers(12);
+        var error = Assert.Throws<IOException>(() => PngEncoder.Write(file, new(1024, 100), write =>
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                Fill(random, row);
+                write(row);
+            }
+        }, Token));
+        Assert.Equal("Failure 1", error.Message);
+        Assert.Equal(1, attempts);
+        Assert.True(file.CanWrite);
+    }
+
+    internal static void AssertPictureMatches(Picture picture, double scale, RasterBitmap bitmap)
+    {
+        using var direct = new Output();
+        PngWriter.Write(picture, direct, scale, cancellationToken: Token);
+        Assert.True(direct.CanWrite);
+        var decoded = Decode(direct.ToArray(), bitmap.Width, bitmap.Height, out _);
+        var stride = bitmap.Width * 4;
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            Assert.Equal(bitmap.GetRowSpan(y), decoded.AsSpan(y * stride, stride));
+        }
+    }
+
+    private static void Fill(GeneratedNumbers numbers, Span<byte> buffer)
+    {
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            buffer[i] = (byte)numbers.Next(0, 256);
+        }
+    }
+
+    // An independent reader for these fixtures only. Follow PNG sections 5, 11 and 12.
+    private static byte[] Decode(byte[] file, int width, int height, out int chunks)
+    {
+        using var input = new MemoryStream(file);
+        using var compressed = new MemoryStream();
+        Assert.Equal<byte>([137, 80, 78, 71, 13, 10, 26, 10], Read(8));
+        chunks = 0;
+        var header = false;
+        while (true)
+        {
+            var length = BinaryPrimitives.ReadInt32BigEndian(Read(4));
+            var block = Read(4 + length);
+            var crc = uint.MaxValue;
+            foreach (var octet in block)
+            {
+                crc ^= octet;
+                for (var bit = 0; bit < 8; bit++)
+                {
+                    crc = (crc >> 1) ^ ((crc & 1) == 1 ? 0xedb88320U : 0);
+                }
+            }
+
+            if (~crc != BinaryPrimitives.ReadUInt32BigEndian(Read(4)))
+            {
+                throw new InvalidDataException("Incorrect PNG checksum.");
+            }
+
+            var type = block.AsSpan(0, 4);
+            var data = block.AsSpan(4);
+            if (type.SequenceEqual("IHDR"u8))
+            {
+                Assert.False(header);
+                Assert.Equal(width, BinaryPrimitives.ReadInt32BigEndian(data));
+                Assert.Equal(height, BinaryPrimitives.ReadInt32BigEndian(data[4..]));
+                Assert.Equal<byte>([8, 6, 0, 0, 0], data[8..]);
+                header = true;
+            }
+            else if (type.SequenceEqual("IDAT"u8))
+            {
+                Assert.True(header);
+                Assert.InRange(length, 1, 32 * 1024);
+                compressed.Write(data);
+                chunks++;
+            }
+            else if (type.SequenceEqual("IEND"u8))
+            {
+                Assert.Equal(0, length);
+                Assert.Equal(input.Length, input.Position);
+                break;
+            }
+            else
+            {
+                Assert.True(type.SequenceEqual("sRGB"u8));
+                Assert.Equal<byte>([0], data);
+            }
+        }
+
+        compressed.Position = 0;
+        using var zlib = new ZLibStream(compressed, CompressionMode.Decompress);
+        var stride = 4 * width;
+        var image = new byte[stride * height];
+        ReadOnlySpan<byte> above = new byte[stride];
+        for (var y = 0; y < height; y++)
+        {
+            var kind = zlib.ReadByte();
+            var row = image.AsSpan(y * stride, stride);
+            zlib.ReadExactly(row);
+            Unfilter(kind, row, above);
+            above = row;
+        }
+
+        Assert.Equal(-1, zlib.ReadByte());
+        return image;
+
+        byte[] Read(int length)
+        {
+            var buffer = new byte[length];
+            input.ReadExactly(buffer);
+            return buffer;
+        }
+    }
+
+    private static void Unfilter(int kind, Span<byte> row, ReadOnlySpan<byte> above)
+    {
+        for (var i = 0; i < row.Length; i++)
+        {
+            var left = i < 4 ? 0 : row[i - 4];
+            var up = above[i];
+            var diagonal = i < 4 ? 0 : above[i - 4];
+            var estimate = left + up - diagonal;
+            var a = Math.Abs(estimate - left);
+            var b = Math.Abs(estimate - up);
+            var c = Math.Abs(estimate - diagonal);
+            var nearest = Math.Min(a, Math.Min(b, c));
+            var value = kind switch
+            {
+                0 => 0,
+                1 => left,
+                2 => up,
+                3 => (left + up) >> 1,
+                4 => nearest == a ? left : nearest == b ? up : diagonal,
+                _ => throw new InvalidDataException("Unknown filter."),
+            };
+            row[i] = unchecked((byte)(row[i] + value));
+        }
+    }
+
+    private sealed class Output : MemoryStream
+    {
+        public override bool CanSeek => false;
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        internal Action? AfterWrite { get; init; }
+
+        internal Action? OnData { get; init; }
+
+        public override long Seek(long offset, SeekOrigin loc) => throw new NotSupportedException();
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (buffer.SequenceEqual("IDAT"u8))
+            {
+                OnData?.Invoke();
+            }
+
+            base.Write(buffer);
+            AfterWrite?.Invoke();
+        }
+    }
+}

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Render recorded pictures into RGBA pixels and PNG streams.</Description>
+    <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <PackageReference Include="System.IO.Hashing" />
+    <InternalsVisibleTo Include="Axiotypic.Drawing.Tests" />
+  </ItemGroup>
+</Project>

@@ -43,11 +43,13 @@
   <Folder Name="/Drawing/">
     <Project Path="drawing/benchmarks/Axiotypic.Drawing.Benchmarks/Axiotypic.Drawing.Benchmarks.csproj" />
     <Project Path="drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <Project Path="drawing/src/Axiotypic.Drawing.Raster/Axiotypic.Drawing.Raster.csproj" />
     <Project Path="drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
     <Project Path="drawing/test/Axiotypic.Drawing.Tests/Axiotypic.Drawing.Tests.csproj" />
     <Project Path="drawing/test/Axiotypic.Drawing.FSharp.Tests/Axiotypic.Drawing.FSharp.Tests.fsproj" />
   </Folder>
   <Folder Name="/Engineering/">
+    <Project Path="eng/src/Axiotypic.Analyzers/Axiotypic.Analyzers.csproj" />
     <Project Path="eng/src/Axiotypic.Engineering/Axiotypic.Engineering.csproj" />
     <Project Path="eng/test/Axiotypic.Engineering.Tests/Axiotypic.Engineering.Tests.csproj" />
   </Folder>

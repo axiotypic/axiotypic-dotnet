@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Xml.Linq;
+using Axiotypic.Drawing.Raster;
 using Axiotypic.Drawing.Text;
 using Axiotypic.Testing;
 using Axiotypic.Typography;
@@ -112,6 +113,9 @@ public class TextDrawingTests
         var expected = PixelImage.Render(hand, scale);
         AssertSamePixels(expected, PixelImage.Render(picture, scale));
         AssertSamePixels(expected, PixelImage.Render(file, scale));
+        using var bitmap = Rasterizer.Render(picture, scale, cancellationToken: TestContext.Current.CancellationToken);
+        RasterizerTests.AssertMatches(expected, bitmap, 2.0 / PixelImage.PointsAcross);
+        PngWriterTests.AssertPictureMatches(picture, scale, bitmap);
 
         static void Place(PictureBuilder builder, string text, Glyph[] glyphs, double x)
         {
@@ -149,6 +153,50 @@ public class TextDrawingTests
                     return new(x + ((glyph.X + u) / 128), 26 - (v / 128));
                 }
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AClipTurnsWithTheGlyphAtBothScales(int scale)
+    {
+        // The report label's minus sign is a rectangle. At size 32 there are 64 font units per page unit.
+        // Put its right and top edges on quarter units so the sampler can measure their coverage exactly.
+        var minus = Line("−", DejaVuSans.Regular, 32);
+        var origin = new PointD(2 + (5.0 / 64), 16 + (7.0 / 64));
+        var label = Build(builder => builder.DrawText(minus, origin, Colors.Black));
+        var turn = Affine2D.RotationDegrees(90).Then(Affine2D.Translation(12, 2));
+        var page = new PictureBuilder(new SizeD(12, 32));
+        page.DrawPicture(label, turn, new(10.25, 3, 17.75, 3.5));
+        var picture = page.Build();
+
+        // The turn sends (x, y) to (12 - y, 2 + x). Check the unclipped glyph and its clip separately in SVG.
+        var mark = Assert.Single(SvgReader.Read(Parse(Write(picture))));
+        var path = new Path2D(mark.Commands, mark.Points, mark.Rule);
+        var box = s_value[0].At(origin.X, origin.Y, 1.0 / 64);
+        AssertBox(new(12 - box.Bottom, 2 + box.X, box.Height, box.Width), path.Bounds!.Value, Tolerance);
+        Assert.Equal<PointD>([new(9, 12.25), new(9, 30), new(5.5, 30), new(5.5, 12.25)], Assert.Single(mark.Clips));
+
+        // Two visible edges come from the glyph and two from the clip. Integrate their intersection by hand.
+        var image = PixelImage.Render(picture, scale);
+        using var bitmap = Rasterizer.Render(picture, scale, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal((12 * scale, 32 * scale), (image.Width, image.Height));
+        PngWriterTests.AssertPictureMatches(picture, scale, bitmap);
+        for (var y = 0; y < image.Height; y++)
+        {
+            var height = Overlap(y, 12.25 * scale, 27.5 * scale);
+            for (var x = 0; x < image.Width; x++)
+            {
+                var width = Overlap(x, 5.5 * scale, 7.25 * scale);
+                Assert.Equal(new Vector4(0, 0, 0, (float)(width * height)), image[x, y]);
+                Assert.Equal((byte)Math.Round(width * height * 255), bitmap.GetRowSpan(y)[(4 * x) + 3]);
+            }
+        }
+
+        static double Overlap(int pixel, double start, double end)
+        {
+            return Math.Max(0, Math.Min(pixel + 1, end) - Math.Max(pixel, start));
         }
     }
 

@@ -3,15 +3,6 @@
 
 namespace Axiotypic.Modeling;
 
-/// <summary>Covariance structure among the coefficients within a group.</summary>
-public enum Covariance
-{
-    /// <summary>Allow all pairwise correlations.</summary>
-    Unstructured,
-    /// <summary>Separate scales with zero correlations.</summary>
-    Diagonal,
-}
-
 /// <summary>A local design and group membership. Identity is specific to a bound specification.</summary>
 public sealed class VaryingBlock
 {

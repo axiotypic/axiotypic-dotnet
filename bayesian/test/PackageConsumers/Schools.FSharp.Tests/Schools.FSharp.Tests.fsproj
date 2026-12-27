@@ -19,7 +19,7 @@
       <CSharpReference Include="@(Reference)" Condition=" '%(Filename)' != 'FSharp.Core' and '%(Filename)' != 'Axiotypic.Bayesian.FSharp' " />
     </ItemGroup>
     <MakeDir Directories="$(IntermediateOutputPath)" />
-    <Csc Sources="SchoolMethods.cs"
+    <Csc Sources="Effects.cs;Methods.cs;VaryingEffect.cs"
          References="@(CSharpReference)"
          OutputAssembly="$(IntermediateOutputPath)SchoolMethods.dll"
          TargetType="Library"

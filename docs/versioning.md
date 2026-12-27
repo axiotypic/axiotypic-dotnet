@@ -169,7 +169,7 @@ With central package management, one property keeps every Axiotypic package at t
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <AxiotypicVersion>0.23.0</AxiotypicVersion>
+    <AxiotypicVersion>0.24.0</AxiotypicVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Axiotypic.Numerics" Version="$(AxiotypicVersion)" />

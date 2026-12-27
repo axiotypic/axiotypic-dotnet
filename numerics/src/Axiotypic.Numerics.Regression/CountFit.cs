@@ -7,22 +7,6 @@ using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Numerics.Regression;
 
-/// <summary>Logistic regression with known unit dispersion.</summary>
-public sealed class BinomialFit : CountFit
-{
-    internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
-
-    internal BinomialFit(FitSummary summary, CountState state) : base(summary, state) { }
-}
-
-/// <summary>Poisson regression with a log link and known unit dispersion.</summary>
-public sealed class PoissonFit : CountFit
-{
-    internal PoissonFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
-
-    internal PoissonFit(FitSummary summary, CountState state) : base(summary, state) { }
-}
-
 /// <summary>The part of a count fit that predictions and inference use. It has no value for each row.</summary>
 /// <param name="Coefficients">The estimates in schema order.</param>
 /// <param name="Factor">A square root of the covariance, with one row for each coefficient.</param>

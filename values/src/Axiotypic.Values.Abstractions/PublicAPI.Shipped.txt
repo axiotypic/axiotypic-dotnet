@@ -18,6 +18,7 @@ Axiotypic.Values.IEnumeratedValue<TSelf>.All.get -> System.Collections.Generic.I
 Axiotypic.Values.IEquatableValue<TSelf, T>
 Axiotypic.Values.IFormattableValue<TSelf, T>
 Axiotypic.Values.IFormattableValue<TSelf, T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.INegatableValue<TSelf>
 Axiotypic.Values.IParsableValue<TSelf, T>
 Axiotypic.Values.IParsableValue<TSelf, T>.Parse(string! s, System.IFormatProvider? provider) -> TSelf
 Axiotypic.Values.IParsableValue<TSelf, T>.TryParse(string? s, System.IFormatProvider? provider, out TSelf result) -> bool

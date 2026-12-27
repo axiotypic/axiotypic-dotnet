@@ -97,7 +97,7 @@ repeat the same check.
 ## The school model
 
 [SchoolModel.fs](../test/PackageConsumers/Schools.FSharp.Tests/SchoolModel.fs) holds the examples of the
-[F# guide][guide], and [SchoolMethods.cs](../test/PackageConsumers/Schools.FSharp.Tests/SchoolMethods.cs) holds the
+[F# guide][guide], and [Effects.cs](../test/PackageConsumers/Schools.FSharp.Tests/Effects.cs) holds the
 component of the [C# guide](../../docs/bayesian-csharp-api.md#declare-a-component-with-a-method). Change them when the
 guides change. The consumer checks:
 
@@ -115,9 +115,8 @@ guides change. The consumer checks:
   model with the schools in another order, or with one more school, is refused. New rows find the effects of their school
   by its key, also when the keys ignore case.
 
-The package checks reject a project reference, so this consumer cannot reference a C# project. Its project file runs the
-C# compiler on SchoolMethods.cs instead. That compiler gets neither the companion nor FSharp.Core, so the C# code can use
-only the core.
+The package checks reject project references, so the consumer runs the C# compiler on `Effects.cs`, `Methods.cs` and
+`VaryingEffect.cs`. The compiler gets neither the companion nor FSharp.Core, so the C# code can use only the core.
 
 ## The saved files
 

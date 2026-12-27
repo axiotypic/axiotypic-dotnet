@@ -1,0 +1,57 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Reweighted joint draws. Original sampler statistics stay on the original fit.</summary>
+public sealed partial class UpdatedPosterior : ParameterDraws
+{
+    internal UpdatedPosterior(ParameterDraws source, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
+        double[] raw, ulong seed, bool smooth, CancellationToken token, UpdatePlan? plan = null)
+        : base(source.Seed, variables, parameters, new ImportanceWeights(raw, source, smooth, token), source)
+    {
+        // Moves need this exact update, even when it only added parameters. Prediction can also use descendants.
+        UpdateId = plan?.DensityId;
+        if (plan?.EvidenceId is { } evidence)
+        {
+            AppliedUpdates = AppliedUpdates.Push(evidence);
+        }
+
+        OriginalFit = source.GetOriginalFit();
+        UpdateDiagnostics = new(checked(source.UpdateCount + 1), Importance!.OriginalDraws, source.Draws, Draws, seed, Importance.Check)
+        {
+            EarlierWeightFailure = source switch
+            {
+                ResampledPosterior { MoveDiagnostics: null } selected => selected.UpdateDiagnostics.RefitRecommended,
+                // Moves that never worked repair nothing, so the draws are still copies chosen by the failed weights.
+                ResampledPosterior { MoveDiagnostics.Tuning.Succeeded: false } stuck => stuck.UpdateDiagnostics.RefitRecommended,
+                ResampledPosterior moved => moved.UpdateDiagnostics.EarlierWeightFailure,
+                UpdatedPosterior previous => previous.UpdateDiagnostics.EarlierWeightFailure,
+                _ => false,
+            },
+        };
+    }
+
+    private UpdatedPosterior(UpdatedPosterior source, VariableDraws[] variables)
+        : base(source.Seed, variables, source.Parameters, source.Importance, source)
+    {
+        UpdateId = source.UpdateId;
+        OriginalFit = source.OriginalFit;
+        UpdateDiagnostics = source.UpdateDiagnostics;
+    }
+
+    internal object? UpdateId { get; }
+
+    /// <summary>Gets the original NUTS posterior, or null when starting from prior draws and for draws from a file.</summary>
+    public Posterior? OriginalFit { get; }
+    /// <summary>Gets diagnostics for the latest update.</summary>
+    public UpdateDiagnostics UpdateDiagnostics { get; }
+    /// <summary>Borrows accumulated unsmoothed log ratios in [chain, draw] order for sequential updating.</summary>
+    public ReadOnlyTensorSpan<double> RawLogWeights() => new(Importance!.Raw, [Chains, Draws]);
+
+    /// <summary>Keeps selected variables with unchanged weights and joint draw indices.</summary>
+    public UpdatedPosterior Keep(params string[] names)
+        => new(this, Select(names));
+}

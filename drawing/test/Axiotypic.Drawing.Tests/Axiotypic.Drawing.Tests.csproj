@@ -13,6 +13,7 @@
              Link="Fonts/NotoSans-Regular.ttf"
              CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Drawing.Raster/Axiotypic.Drawing.Raster.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />

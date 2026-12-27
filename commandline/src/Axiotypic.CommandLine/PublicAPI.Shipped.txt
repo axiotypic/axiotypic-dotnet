@@ -17,6 +17,7 @@ Axiotypic.CommandLine.CommandLineRunner.ParseErrorExitCode.get -> int
 Axiotypic.CommandLine.CommandLineRunner.ParseErrorExitCode.init -> void
 Axiotypic.CommandLine.CommandLineRunner.RunAsync(System.Collections.Generic.IReadOnlyList<string!>! args) -> System.Threading.Tasks.Task<int>!
 Axiotypic.CommandLine.CommandLineRunner.RunAsync(System.Collections.Generic.IReadOnlyList<string!>! args, System.IO.TextWriter! output, System.IO.TextWriter! error, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Axiotypic.CommandLine.CommandLineRunner.RunAsync(System.Collections.Generic.IReadOnlyList<string!>! args, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 Axiotypic.CommandLine.CommandLineRunner.ShowsStackTrace.get -> System.Func<System.CommandLine.ParseResult!, bool>!
 Axiotypic.CommandLine.CommandLineRunner.ShowsStackTrace.init -> void
 Axiotypic.CommandLine.LineWriter

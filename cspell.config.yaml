@@ -389,6 +389,7 @@ words:
   - nondecreasing
   - nonempty
   - nonfinite
+  - nonhorizontal
   - nonlinear
   - nonmissing
   - nonmonotone

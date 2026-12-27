@@ -10,18 +10,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-# For pareto_smoothing.py. uv installs a group only on request, so the other scripts do not install ArviZ.
+# Only pareto_smoothing.py needs ArviZ Stats.
 arviz = [
-    # Like ParetoLeaveOneOut, ArviZ 0.23.4 rounds the tail length up. ArviZ Stats 1.4.0 rounds it down.
-    "arviz==0.23.4",
+    "arviz-stats==1.4.0",
     "numpy==2.5.5",
-    "scipy==1.18.1",
 ]
 
 [tool.uv]
 # A script to run, not a package to build.
 package = false
-# Pillow 13.0.0 is affected by CVE-2026-137940. Remove this pin when PyPI has a fixed release.
-constraint-dependencies = [
-    "pillow @ git+https://github.com/python-pillow/Pillow.git@f1d7ae17507a9131ee5f7599dd045a6ef4d40e08",
-]

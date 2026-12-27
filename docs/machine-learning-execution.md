@@ -89,8 +89,9 @@ fit. The worker limit applies to the folds, so each fit gets a limit of one. Sta
 the same options. A standalone ridge fit can use several workers. When the seed is omitted, generate it once at the
 outer call and record it with the results.
 
-[PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs) owns the versioned operation
-registry and validates each field. [Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs)
+[RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs) lists the permanent operation IDs.
+[PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs) validates each field.
+[Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs)
 uses the same factory and keeps its original replay vectors. K-fold validation uses the split
 operation once per run and reports its seed. Assign each new operation a permanent ID.
 

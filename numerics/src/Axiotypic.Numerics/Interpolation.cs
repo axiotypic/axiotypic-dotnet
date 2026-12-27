@@ -7,41 +7,6 @@ using static Axiotypic.Numerics.ExactDouble;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>How to evaluate a curve outside its sample interval.</summary>
-public enum Extrapolation
-{
-    /// <summary>Return NaN.</summary>
-    None,
-
-    /// <summary>Return the value at the nearest endpoint.</summary>
-    Clamp,
-
-    /// <summary>Continue the polynomial from the nearest interval.</summary>
-    Extend,
-
-    /// <summary>Continue in a straight line with the slope at the nearest endpoint.</summary>
-    Tangent,
-
-    /// <summary>Repeat the curve. The period is the distance from the first knot to the last.</summary>
-    Periodic,
-}
-
-/// <summary>Conditions at the ends of a cubic spline.</summary>
-public enum SplineBoundaryCondition
-{
-    /// <summary>The first two intervals share a cubic, as do the last two.</summary>
-    NotAKnot,
-
-    /// <summary>The second derivative is zero at both endpoints.</summary>
-    Natural,
-
-    /// <summary>
-    /// The first two derivatives are the same at both endpoints, so that the curve can repeat without a corner. The
-    /// first and last sample values must be equal.
-    /// </summary>
-    Periodic,
-}
-
 /// <summary>A piecewise polynomial passing through a set of one-dimensional samples.</summary>
 /// <remarks>
 /// The factories copy at least two finite pairs in strictly increasing x order. The curve can then be

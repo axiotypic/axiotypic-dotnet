@@ -123,7 +123,7 @@ let struct (low, high) = forecast.Total.GetInterval(level = 0.90)
   fit `CrossValidationResult`, which holds one prediction for each row. Forward splits for Learning's own estimators stay
   in the [machine learning plan](machine-learning-plan.md#feature-priorities).
 - Simulated paths need their own operation number in
-  [PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs), which
+  [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs), which
   [several streams share](workplan.md#files-that-several-streams-change).
 
 ## Work in priority order

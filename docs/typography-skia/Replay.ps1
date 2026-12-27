@@ -49,6 +49,8 @@ foreach ($mode in $modes) {
     if ($mode -in 'hybrid', 'probe') {
         $files += $manifest.core | ForEach-Object { '../../feature-replay-unicode18/' + [IO.Path]::GetFileName($_.path) }
         $files += '../../../../docs/typography-hybrid/Planning.cs', '../../../../docs/typography-hybrid/Unicode18.cs'
+        $files += '../../../../docs/typography-hybrid/Glyph.cs', '../../../../docs/typography-hybrid/Result.cs'
+        $files += '../../../../docs/typography-hybrid/ShapingFont.cs'
         # Expose the point count only in the local measurement copy.
         $adapter = Get-Content -LiteralPath (Join-Path $docs 'typography-hybrid/Hybrid.cs') -Raw
         $adapter.Replace('private readonly Typeface _face;',

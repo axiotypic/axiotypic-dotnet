@@ -3,27 +3,6 @@
 
 namespace Axiotypic.Learning;
 
-/// <summary>Which score is the best one.</summary>
-/// <remarks>A metric does not say this itself.</remarks>
-public enum BestScore
-{
-    /// <summary>The smallest, as for an error such as <c>Metrics.RootMeanSquaredError</c>.</summary>
-    Smallest,
-
-    /// <summary>The largest, as for <c>Metrics.RSquared</c>.</summary>
-    Largest,
-}
-
-/// <summary>Which score of each plan is compared with those of the others.</summary>
-public enum ComparedScore
-{
-    /// <summary>The score computed once across all held-out predictions.</summary>
-    Pooled,
-
-    /// <summary>The unweighted mean of the fold scores.</summary>
-    MeanOfFolds,
-}
-
 /// <summary>The best of several plans, fitted to all rows, and the scores of every plan.</summary>
 /// <remarks>The scores of the best plan are a little too good, because the plan was chosen for having them. For a fair
 /// estimate, score <see cref="Model"/> on rows that were not part of the comparison.</remarks>
@@ -66,24 +45,4 @@ public sealed class PlanSelection<TModel>
 
     /// <summary>Gets the scores of every plan, in the order of the list.</summary>
     public IReadOnlyList<PlanScores> Scores { get; }
-}
-
-/// <summary>The scores of one of the plans that were compared.</summary>
-public sealed class PlanScores
-{
-    internal PlanScores(CrossValidationResult report)
-    {
-        FoldScores = report.FoldScores;
-        MeanFoldScore = report.MeanFoldScore;
-        PooledScore = report.PooledScore;
-    }
-
-    /// <summary>Gets the score on each held-out partition in fold order.</summary>
-    public IReadOnlyList<double> FoldScores { get; }
-
-    /// <summary>Gets the unweighted mean of all fold scores.</summary>
-    public double MeanFoldScore { get; }
-
-    /// <summary>Gets the score computed once across all held-out predictions in source order.</summary>
-    public double PooledScore { get; }
 }

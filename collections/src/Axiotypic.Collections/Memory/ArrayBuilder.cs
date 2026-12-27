@@ -14,16 +14,6 @@ namespace Axiotypic.Collections.Memory;
 // Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
-/// Holds the defaults that every <see cref="ArrayBuilder{T}"/> shares.
-/// </summary>
-public static class ArrayBuilder
-{
-    internal const int DefaultOwnedCapacity = 256;
-    internal const int DefaultRentedCapacity = 1024;
-    internal const string RefStructDiagnosticId = "AXIOTYPIC001";
-}
-
-/// <summary>
 /// Builds an array in a caller's span, an owned array or an array rented from the shared pool.
 /// </summary>
 /// <remarks>
