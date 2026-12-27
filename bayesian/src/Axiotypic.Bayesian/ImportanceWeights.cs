@@ -115,10 +115,16 @@ public closed partial class ParameterDraws
 public sealed partial class UpdatedPosterior : ParameterDraws
 {
     internal UpdatedPosterior(ParameterDraws source, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
-        double[] raw, ulong seed, bool smooth, CancellationToken token, object? updateId = null)
+        double[] raw, ulong seed, bool smooth, CancellationToken token, UpdatePlan? plan = null)
         : base(source.Seed, variables, parameters, new ImportanceWeights(raw, source, smooth, token), source)
     {
-        UpdateId = updateId;
+        // Moves need this exact update, even when it only added parameters. Prediction can also use descendants.
+        UpdateId = plan?.DensityId;
+        if (plan?.EvidenceId is { } evidence)
+        {
+            AppliedUpdates = AppliedUpdates.Push(evidence);
+        }
+
         OriginalFit = source switch
         {
             UpdatedPosterior updated => updated.OriginalFit,

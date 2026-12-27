@@ -93,14 +93,21 @@ public sealed partial class CompiledModel
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
         var outputCount = seed.HasValue ? 0 : Outputs.Count;
-        var variables = new VariableDraws[outputCount + _outcomes.Length];
-        if (variables.Length == 0)
+        if (outputCount == 0 && _outcomes.Length == 0)
         {
             throw new InvalidOperationException("Declare outcomes or observations before simulation, or outputs for prediction.");
         }
 
+        if (update?.EvidenceId is { } evidence &&
+            !source.AppliedUpdates.Contains(evidence, ReferenceEqualityComparer.Instance))
+        {
+            throw new ArgumentException("Call Update on this batch after adding evidence. Use its result or draws " +
+                "derived from it. To predict without that evidence, declare an Outcome in a separate batch.", nameof(source));
+        }
+
         // Reject an incompatible fit before allocating a result for every row of every draw.
         var inputs = update is null ? Bind(source, cancellationToken) : null;
+        var variables = new VariableDraws[outputCount + _outcomes.Length];
         if (!seed.HasValue)
         {
             AllocateOutputs(Outputs, variables, 0, source.Chains, source.Draws);

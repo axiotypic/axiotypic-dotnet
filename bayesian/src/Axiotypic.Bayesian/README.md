@@ -1501,6 +1501,52 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   original graph, retain all its parameters. `OriginalFit` holds the original NUTS fit when available, and `Sampler` its
   settings and transitions. Pointwise LOO and WAIC still require the original NUTS fit.
 
+### Predict before and after an update
+
+On an `UpdateModel`, `PredictExpectedResponse` and `Simulate` use the rows and weights you supply. They never apply
+evidence themselves. After each `Observe` or `AddLogLikelihood`, even a zero increment, call `Update()` on that
+batch. It applies all the batch's evidence once, starting from the draws you passed to `BeginUpdate`.
+
+Previously, predictions could silently use the parent draws, a result from another batch or a result from before
+you added evidence. These calls now throw `ArgumentException` for `source`, even if two batches have identical data
+or give the same weights. To predict before applying the evidence, declare an `Outcome` in a separate batch.
+Here `fit` holds draws of a mean named `mu`.
+
+```csharp
+var scenario = fit.BeginUpdate();
+scenario.Outcome("future", new Normal(scenario.Fitted("mu"), 1), 1);
+var before = scenario.PredictExpectedResponse(fit);
+
+var batch = fit.BeginUpdate();
+var law = new Normal(batch.Retain("mu"), 1);
+batch.Observe("reading", law, [1d]);
+batch.Outcome("future", law, 1);
+var updated = batch.Update();
+var after = batch.PredictExpectedResponse(updated);
+```
+
+```fsharp
+let scenario = fit.BeginUpdate()
+scenario.Outcome("future", Normal(scenario.Fitted("mu"), Expr.FromDouble 1.), 1)
+let before = scenario.PredictExpectedResponse(fit)
+
+let batch = fit.BeginUpdate()
+let law = Normal(batch.Retain("mu"), Expr.FromDouble 1.)
+batch.Observe("reading", law, [| 1. |])
+batch.Outcome("future", law, 1)
+let updated = batch.Update()
+let after = batch.PredictExpectedResponse(updated)
+```
+
+You can use any run of the unchanged batch. Adding an `Outcome` or a `Deterministic` calculation leaves those draws
+usable if you kept the inputs it needs. A batch without evidence can use any compatible draws. If it declares a
+new parameter, call `Update()` to draw that parameter first.
+
+`Keep`, `Reweight`, `Resample`, `ResampleAndMove` and later updates preserve the history of applied batches in memory.
+For example, after updating A and then B, both batches can predict from B's result. Adding evidence to A invalidates
+that result for A alone. A later `Reweight` can even cancel A's contribution. The check establishes that A ran,
+and you remain responsible for what the new weights represent.
+
 ### Add a new group
 
 For a fitted population mean and scale, draw a new group effect conditionally on each paired
@@ -1835,8 +1881,11 @@ Keep the code that declares the model with the file.
   LOO or WAIC after a reload, [save the log likelihoods](#save-log-likelihoods-for-loo-and-waic).
 - **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
   transitions of the original run.
-- **An open update.** `ResampleAndMove` needs the `UpdateModel` that made the draws. Finish that step before you save,
-  or repeat the update from reloaded draws.
+- **The identities of applied batches.** After loading or importing draws,
+  [begin a new batch](#predict-before-and-after-an-update) to predict from them. Add only new evidence. The same
+  checks apply to updates made after loading.
+- **An open update.** `ResampleAndMove` needs the direct result of the `UpdateModel` that made the draws. Finish that
+  step before you save, or repeat the update from its original input draws.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
 anonymous, because group keys and element names can be names of people. The `Values` of a curve count, under any name.
