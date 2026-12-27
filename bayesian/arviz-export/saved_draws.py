@@ -237,6 +237,8 @@ class _Dimension(NamedTuple):
     saved_labels: list | None
     # Variables whose dimensions have equal identities share one dimension in the tree.
     identity: tuple
+    # What a variable with this dimension needs as attributes, if it has the coefficients of a curve.
+    curve: dict | None = None
 
 
 class _Range(NamedTuple):
@@ -264,6 +266,22 @@ def _range(transform, bounds, version, where):
     if bounds:
         raise SavedDrawsError("InvalidValue", f"Only the transform scaledLogit of {where} takes bounds.")
     return _Range(transform, 0, 1) if transform == "logit" else _Range(transform)
+
+
+def _curve(item, where):
+    """Returns the settings of an approximate curve, or None if the values are not its coefficients."""
+    where = f"The curve of {where}"
+    _fields(item, where, {"center", "halfWidth", "kernel", "holdsCoefficients"}, set())
+    center, half_width = (_number(item[key], where) for key in ("center", "halfWidth"))
+    if not -math.inf < center - half_width < center < center + half_width < math.inf:
+        raise SavedDrawsError("InvalidValue", f"{where} has no interval on both sides of its center.")
+    if item["kernel"] != "squaredExponential":
+        raise SavedDrawsError("UnknownType", f"{where} has an unknown kernel.")
+    if not isinstance(item["holdsCoefficients"], bool):
+        raise SavedDrawsError("InvalidValue", f"{where} does not say with true or false whether it holds coefficients.")
+    if not item["holdsCoefficients"]:
+        return None
+    return {"curve_center": center, "curve_half_width": half_width, "curve_kernel": item["kernel"]}
 
 
 class _Posterior:
@@ -412,7 +430,7 @@ class _Posterior:
             axes = tuple(self._sample)
             shape = tuple(self._sample.values())
             if variable["dimension"]:
-                name, length, labels, saved_labels, identity = variable["dimension"]
+                name, length, labels, saved_labels, identity, curve = variable["dimension"]
                 if identity not in dimensions:
                     new_name = dimensions[identity] = _free_name(name, taken, reserved, suffixes)
                     values = np.arange(length) if labels is None else labels
@@ -420,7 +438,7 @@ class _Posterior:
                     coordinates[new_name] = (new_name, values, attributes)
                 axes += (dimensions[identity],)
                 shape += (length,)
-            attributes = {}
+            attributes = dict(curve or {}) if variable["dimension"] else {}
             if variable["new_name"] != variable["name"]:
                 attributes["saved_name"] = variable["name"]
             if variable["column"] is not None:
@@ -518,7 +536,9 @@ class _Posterior:
 
     def _dimension(self, item, index):
         where = f"dimensions[{index}]"
-        _fields(item, where, {"name", "length"}, {"schema", "elementNames", "trainingRows"})
+        # Version 1 has no approximate curves.
+        added = {"curve"} if self._content["version"] >= 2 else set()
+        _fields(item, where, {"name", "length"}, {"schema", "elementNames", "trainingRows"} | added)
         name = _text(item["name"], where)
         length = _integer(item["length"], where, 1)
         if item.get("trainingRows", True) is not True:
@@ -526,6 +546,9 @@ class _Posterior:
         # The rows of a curve can have names, but the elements of groups already have their keys.
         if "schema" in item and {"elementNames", "trainingRows"} & item.keys():
             raise SavedDrawsError("InvalidValue", f"{where} has groups and something else that describes its elements.")
+        if "curve" in item and {"schema", "trainingRows"} & item.keys():
+            raise SavedDrawsError("InvalidValue", f"{where} has a curve, and groups or training rows.")
+        curve = _curve(item["curve"], where) if "curve" in item else None
         if "schema" in item:
             labels = _at(self._schemas, item["schema"], where)["keys"]
             if labels is None:
@@ -543,10 +566,10 @@ class _Posterior:
             labels = _text_labels(names)
         else:
             # Nothing shows that the elements of two unlabeled dimensions match, so keep them apart.
-            return _Dimension(name, length, None, None, (where,))
+            return _Dimension(name, length, None, None, (where,), curve)
         if len(labels.values) != length:
             raise SavedDrawsError("DimensionMismatch", f"The number of labels of {where} is not its length.")
-        return _labeled(name, labels)
+        return _labeled(name, labels)._replace(curve=curve)
 
     def _schema(self, item, index):
         """Reads the column names and the group keys of a design schema. Nothing else in it is used."""

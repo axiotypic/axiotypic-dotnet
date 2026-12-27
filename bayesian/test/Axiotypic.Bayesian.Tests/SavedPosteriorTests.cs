@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.GaussianProcesses;
 using Axiotypic.Numerics.Serialization;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
@@ -32,6 +33,7 @@ public sealed class SavedPosteriorTests
         ["hierarchical"] = () => Fit(Hierarchical().Model),
         ["marginalProcess"] = () => Fit(MarginalProcess()),
         ["latentProcess"] = () => Fit(LatentProcess()),
+        ["curve"] = () => Fit(ApproximateCurve()),
         ["tuned"] = Tuned,
         ["weighted"] = () => Weighted(Fit(Mixed())),
         ["weightedPrior"] = () => Weighted(Mixed().SamplePrior(60, 11, Token)),
@@ -197,7 +199,7 @@ public sealed class SavedPosteriorTests
     {
         var newest = Save(s_examples[name]());
         var load = Change(newest, (manifest, _) => manifest["content"]!["version"] = 1);
-        if (name is "bounded" or "columns")
+        if (name is "bounded" or "columns" or "curve")
         {
             Assert.Throws<FormatException>(load);
             return;
@@ -221,6 +223,7 @@ public sealed class SavedPosteriorTests
     [Theory]
     [InlineData(1, "posterior-v1.axiotypic", "beta", "school.slope2.effect")]
     [InlineData(2, "posterior-v2.axiotypic", "beta", "noise")]
+    [InlineData(2, "posterior-v2-curve.axiotypic", "length", "grid")]
     public void AFileOfEachVersionStillLoads(int version, string name, string first, string last)
     {
         var bytes = File.ReadAllBytes(Path.Combine("Fixtures", name));
@@ -1041,6 +1044,7 @@ public sealed class SavedPosteriorTests
     [InlineData("posterior", "UnknownVersion", "", "version", "0")]
     [InlineData("bounded", "UnknownField", "", "version", "1")]
     [InlineData("columns", "InvalidValue", "", "version", "1")]
+    [InlineData("curve", "UnknownField", "", "version", "1")]
     [InlineData("posterior", "UnknownField", "", "extra", "1")]
     [InlineData("posterior", "MissingField", "", "sampler", null)]
     [InlineData("posterior", "MissingField", "", "seed", null)]
@@ -1113,6 +1117,21 @@ public sealed class SavedPosteriorTests
     [InlineData("hierarchical", "InvalidValue", "parameters.0", "schema", "1")]
     [InlineData("hierarchical", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "schema", "0")]
+    [InlineData("hierarchical", "InvalidValue", "dimensions.2", "curve",
+        "{\"center\":0,\"halfWidth\":1,\"kernel\":\"squaredExponential\",\"holdsCoefficients\":true}")]
+    [InlineData("curve", "InvalidValue", "dimensions.1", "trainingRows", "true")]
+    [InlineData("curve", "InvalidValue", "dimensions.1", "curve", "true")]
+    [InlineData("curve", "DimensionMismatch", "dimensions.1", "length", "6")]
+    [InlineData("curve", "MissingField", "dimensions.1.curve", "center", null)]
+    [InlineData("curve", "MissingField", "dimensions.1.curve", "halfWidth", null)]
+    [InlineData("curve", "MissingField", "dimensions.1.curve", "kernel", null)]
+    [InlineData("curve", "MissingField", "dimensions.1.curve", "holdsCoefficients", null)]
+    [InlineData("curve", "UnknownField", "dimensions.1.curve", "order", "1")]
+    [InlineData("curve", "UnknownType", "dimensions.1.curve", "kernel", "\"matern32\"")]
+    [InlineData("curve", "InvalidValue", "dimensions.1.curve", "center", "\"NaN\"")]
+    [InlineData("curve", "InvalidValue", "dimensions.1.curve", "halfWidth", "0")]
+    [InlineData("curve", "InvalidValue", "dimensions.1.curve", "halfWidth", "1e-300")]
+    [InlineData("curve", "InvalidValue", "dimensions.1.curve", "holdsCoefficients", "\"yes\"")]
     [InlineData("hierarchical", "MissingField", "variables.8", "column", null)]
     [InlineData("hierarchical", "InvalidValue", "variables.8", "schema", null)]
     [InlineData("hierarchical", "InvalidValue", "variables.8", "schema", "1")]
@@ -1414,6 +1433,17 @@ public sealed class SavedPosteriorTests
         return model;
     }
 
+    // The normals, the coefficients and a copy with names of its own.
+    private static Model ApproximateCurve()
+    {
+        var model = new Model();
+        var curve = model.ApproximateGaussianProcess("trend", [-1.0, 0, 2, 4], new HilbertSpaceBasis(1.5, 4.1, 5),
+            model.Parameter("length", new LogNormal(0, 0.5)), 1);
+        model.Observe("y", new Normal(curve.Values, 0.5), [0.1, 0.9, 0.2, -0.4]);
+        model.Deterministic("copy", curve.Coefficients, new Dimension("wave", ["a", "b", "c", "d", "e"]));
+        return model;
+    }
+
     private static (Model Model, GroupIndex<string> Groups, DesignSchema Schema) Hierarchical()
     {
         var age = Series.Create([-1d, -1, 0, 1, 1, 0], name: "age");
@@ -1560,6 +1590,10 @@ public sealed class SavedPosteriorTests
         {
             Assert.Equal((first.Name, first.Length, first.IsDeterministic), (second.Name, second.Length, second.IsDeterministic));
             Assert.Equal((first.Dimension?.Name, first.Dimension?.Length), (second.Dimension?.Name, second.Dimension?.Length));
+            Assert.Equal((first.Dimension?.Basis?.Center, first.Dimension?.Basis?.HalfWidth, first.Dimension?.Basis?.Count),
+                (second.Dimension?.Basis?.Center, second.Dimension?.Basis?.HalfWidth, second.Dimension?.Basis?.Count));
+            Assert.Equal((first.Dimension?.Kernel, first.Dimension?.HoldsCoefficients),
+                (second.Dimension?.Kernel, second.Dimension?.HoldsCoefficients));
             Assert.Equal((first.IsImported, first.CurveBasis?.Center, first.CurveBasis?.HalfWidth, first.CurveBasis?.Count),
                 (second.IsImported, second.CurveBasis?.Center, second.CurveBasis?.HalfWidth, second.CurveBasis?.Count));
             for (var element = 0; element < first.Length; element++)

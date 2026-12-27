@@ -530,3 +530,28 @@ match Assembly.GetExecutingAssembly().GetManifestResourceStream "posterior-v2.ax
 
     same "a file of version 2, draw of noise" 0.38690144875888777 draw["noise"]
     passed "a file of version 2"
+
+// The same reader took these values from a file with an approximate curve. It also calculated the curve from the
+// coefficients and the interval in the file, and its largest difference from the values in "grid" was 2e-15.
+match Assembly.GetExecutingAssembly().GetManifestResourceStream "posterior-v2-curve.axiotypic" with
+| null -> Console.WriteLine "skipped: a curve in a file of version 2, because these fixtures have none"
+| resource ->
+    use file = resource
+    let saved = Methods.Load file
+    let dimension = nonNull saved["trend.coefficients"].Dimension
+    let basis = nonNull dimension.Basis
+    sameList "a saved curve, interval" [ 3.25; 7.5 ] [ basis.Center; basis.HalfWidth ]
+    same "a saved curve, functions" 10 basis.Count
+    let draw = saved.GetDraw(1, 17)
+
+    sameList
+        "a saved curve, one draw of the grid"
+        [ 0.02364980919814243; 0.6215154129958337; -1.4227521676233799 ]
+        [ for i in 0..2 -> draw["grid", i] ]
+
+    let curve = saved.PredictCurve("trend", [| 0.5; 4.; 8. |])["trend"]
+
+    for i in 0..2 do
+        nearAll ("a saved curve, value " + string i + ", draw") 1e-12 (saved["grid"].Draws i) (curve.Draws i)
+
+    passed "a curve in a file of version 2"

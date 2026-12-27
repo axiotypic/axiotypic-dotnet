@@ -616,8 +616,8 @@ def test_only_the_numbers_1_and_2_are_versions(path, version):
     assert_refused(file.write(path), "UnknownVersion")
 
 
-# Version 2 only adds bounds and blocks with several transforms.
-@pytest.mark.parametrize("name", [name for name in ACCEPTED if name != "bounded"])
+# Version 2 only adds bounds, blocks with several transforms and the settings of a curve.
+@pytest.mark.parametrize("name", [name for name in ACCEPTED if name not in ("bounded", "curve")])
 def test_a_file_without_the_new_fields_reads_the_same_in_both_versions(path, name):
     file = SavedFile(name)
     assert file.content["version"] == 1
@@ -633,6 +633,28 @@ def test_version_1_has_no_bounds_and_one_transform_for_each_parameter(path):
     assert_refused(file.write(path), "UnknownField")
     del file.content["parameters"][1]["lower"], file.content["parameters"][1]["upper"]
     assert_refused(file.write(path), "UnknownType")
+
+
+def test_the_attributes_and_the_coefficients_give_the_curve(tmp_path):
+    tree = read_draws(FILES / "curve.axiotypic")
+    write_netcdf(tree, tmp_path / "curve.nc")
+    for posterior in (tree["posterior"], xr.open_datatree(tmp_path / "curve.nc")["posterior"]):
+        settings = {"curve_center": 3.25, "curve_half_width": 7.5, "curve_kernel": "squaredExponential"}
+        assert {name: item.attrs for name, item in posterior.data_vars.items() if item.attrs} == {
+            "trend.coefficients": settings,
+            "named": settings,
+        }
+        assert posterior["wave"].values.tolist() == list("abcdefghij")
+        inputs = np.array([0.5, 4, 8])
+        angles = np.pi * np.arange(1, 11) * (inputs[:, None] - 3.25 + 7.5) / (2 * 7.5)
+        curve = posterior["trend.coefficients"].values @ (np.sin(angles) / np.sqrt(7.5)).T
+        assert np.abs(curve - posterior["grid"].values).max() < 1e-12
+
+
+def test_version_1_has_no_curve(path):
+    file = SavedFile("curve")
+    file.content["version"] = 1
+    assert_refused(file.write(path), "UnknownField")
 
 
 # The columns are real, between -0.5 and 3, positive, and from 0 to 1.
@@ -847,6 +869,20 @@ def remove_energy(content):
         ("bounded", set_field("parameters", 0, "transform", 1, "transform", value="log"), "InvalidValue"),
         ("bounded", set_field("parameters", 0, "transform", 1, "lower", value=3), "InvalidValue"),
         ("bounded", lambda content: content["parameters"][0]["transform"][1].pop("lower"), "MissingField"),
+        ("curve", lambda content: content["dimensions"][1]["curve"].pop("center"), "MissingField"),
+        ("curve", lambda content: content["dimensions"][1]["curve"].pop("halfWidth"), "MissingField"),
+        ("curve", lambda content: content["dimensions"][1]["curve"].pop("kernel"), "MissingField"),
+        ("curve", lambda content: content["dimensions"][1]["curve"].pop("holdsCoefficients"), "MissingField"),
+        ("curve", set_field("dimensions", 1, "curve", "order", value=1), "UnknownField"),
+        ("curve", set_field("dimensions", 1, "curve", "kernel", value="matern32"), "UnknownType"),
+        ("curve", set_field("dimensions", 1, "curve", "center", value="3"), "InvalidValue"),
+        ("curve", set_field("dimensions", 1, "curve", "center", value=1e300), "InvalidValue"),
+        ("curve", set_field("dimensions", 1, "curve", "halfWidth", value=0), "InvalidValue"),
+        ("curve", set_field("dimensions", 1, "curve", "halfWidth", value=-1), "InvalidValue"),
+        ("curve", lambda c: c["dimensions"][1]["curve"].update(center=1e308, halfWidth=1e308), "InvalidValue"),
+        ("curve", set_field("dimensions", 1, "curve", "holdsCoefficients", value="yes"), "InvalidValue"),
+        ("curve", set_field("dimensions", 1, "curve", value=True), "InvalidValue"),
+        ("curve", set_field("dimensions", 1, "trainingRows", value=True), "InvalidValue"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B"]), "DimensionMismatch"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", "A"]), "RepeatedKey"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", 1]), "InvalidValue"),

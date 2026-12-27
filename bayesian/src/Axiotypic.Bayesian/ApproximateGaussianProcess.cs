@@ -197,6 +197,7 @@ public sealed partial class Model
         var z = Parameter(name + ".z", new Normal(0, 1), Dimension.ForBasis(basis, holdsCoefficients: false));
         var coefficients = Deterministic(coefficientName, new Expr(Operation.Multiply, basis.Count, weights, z,
             dimension: Dimension.ForBasis(basis, holdsCoefficients: true)));
+        _outputs[^1] = _outputs[^1] with { IsCurve = true };
         return new ApproximateGaussianProcess(basis, coefficients, points);
     }
 

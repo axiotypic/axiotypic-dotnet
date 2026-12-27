@@ -126,6 +126,24 @@ Resampled draws have no `sample_stats`, because those records describe the origi
 A group effect also has the attribute `design_column`, the column that it multiplies. The names `school.slope1.effect`
 and `school.slope2.effect` do not show it.
 
+The coefficients of an approximate curve have the attributes `curve_center`, `curve_half_width` and `curve_kernel`. The
+first two give the interval of the sine waves, so you can calculate the curve at any input in it:
+
+```python
+import numpy as np
+from saved_draws import read_draws
+
+coefficients = read_draws("tests/files/curve.axiotypic")["posterior/trend.coefficients"]
+center, half_width = coefficients.attrs["curve_center"], coefficients.attrs["curve_half_width"]
+inputs = np.array([0.5, 4, 8])
+waves = np.arange(1, coefficients.shape[-1] + 1)
+angles = np.pi * waves * (inputs[:, None] - center + half_width) / (2 * half_width)
+curve = coefficients.values @ (np.sin(angles) / np.sqrt(half_width)).T
+```
+
+`curve` has the shape chains, draws, inputs. The independent normal values, such as `trend.z`, do not have these
+attributes, because they give the curve only after another calculation.
+
 **Two dimensions with one name.** Dimensions with the same name and the same labels become one. If the labels differ, or
 their order, each one gets its own name. The first keeps `item`, and the others get `item_2`, `item_3` and so on, in the
 order of the variables in the file. If the file already has a dimension or a variable named `item_2`, that one keeps its
@@ -217,11 +235,12 @@ uv run --locked pytest
 [`tests/WriteTestFiles.cs`](tests/WriteTestFiles.cs) writes the files in `tests/files`. It also writes `expected.json`,
 with the hashes, names, summaries and LOO scores that .NET has for the same draws in memory.
 
-`bounded.axiotypic` has version 2 of the format. The others have version 1, and show that the script still reads it. If
-you add a file, or change version 2 before a release writes it, write only the files that need it:
+`bounded.axiotypic` and `curve.axiotypic` have version 2 of the format. The others have version 1, and show that the
+script still reads it. If you add a file, or change version 2 before a release writes it, write only the files that need
+it:
 
 ```shell
-dotnet run --file tests/WriteTestFiles.cs -- tests/files bounded
+dotnet run --file tests/WriteTestFiles.cs -- tests/files bounded curve
 ```
 
 Without names, the program writes every file again, in the newest version. With nothing changed, it writes the same bytes
