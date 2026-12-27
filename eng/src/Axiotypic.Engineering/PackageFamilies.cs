@@ -72,7 +72,7 @@ internal static partial class PackageFamilies
     public static IReadOnlyList<string> SelectChanged(Checkout checkout, IReadOnlyCollection<string> paths)
     {
         var families = List(checkout);
-        if (paths.Any(SharedFile.IsMatch))
+        if (AffectsChecks(paths))
         {
             return families;
         }
@@ -85,10 +85,11 @@ internal static partial class PackageFamilies
             family => changed.Contains(family) || FindDependencies(checkout, family).Any(sources.Contains))];
     }
 
-    /// <summary>Finds which of some families list consumers for a check of their forms.</summary>
-    public static IReadOnlyList<string> SelectListed(Checkout checkout, IEnumerable<string> families, FormCheck check)
+    /// <summary>Whether a change to some paths can affect the checks themselves, and not only the packages.</summary>
+    /// <param name="paths">The changed paths, relative to the root, with forward slashes.</param>
+    public static bool AffectsChecks(IEnumerable<string> paths)
     {
-        return [.. families.Where(family => check.Consumers(PackageContract.ReadSettings(checkout, family)).Count > 0)];
+        return paths.Any(SharedFile.IsMatch);
     }
 
     private static string FirstPart(Checkout checkout, string path)

@@ -113,14 +113,82 @@ public class MeasuredColumnTests
         }
     }
 
+    [Fact]
+    public void AMissingDefinitionNamesTheSourceBeforeReadingRows()
+    {
+        var source = new InvalidSource(1) { Definition = null! };
+        Assert.Throws<ArgumentException>("source", () => MeasuredColumn.Project(source, "x", MissingPolicy.Omit));
+        Assert.Throws<ArgumentException>("source", () => MeasuredColumn.ProjectDouble(source, "x", MissingPolicy.Omit));
+    }
+
     private sealed class InvalidSource(int count) : IMeasuredValues<decimal>
     {
-        public VariableDefinition<decimal> Definition { get; } =
+        public VariableDefinition<decimal> Definition { get; init; } =
             Variable.Numeric(Id, MeasurementScale.Interval, new NumericDomain<decimal>(0, 1));
 
         public int Count => count;
 
         public bool TryGetValue(int index, out decimal value) => throw new InvalidOperationException("Unexpected read.");
+    }
+
+    [Fact]
+    public void KeepingEveryRowNeedsNoArrayOfSourceIndices()
+    {
+        const int Count = 1_024;
+        var values = new int[Count];
+        var present = new bool[Count];
+        Array.Fill(present, true);
+        var bound = AllocationCounter.Allocated(() => MeasuredColumn.Bind(Counts, values, "bound"));
+        var complete = AllocationCounter.Allocated(
+            () => MeasuredColumn.Project(Counts, values, present, "complete", MissingPolicy.Omit));
+        present[1] = false;
+        var masked = AllocationCounter.Allocated(
+            () => MeasuredColumn.Project(Counts, values, present, "masked", MissingPolicy.Preserve));
+
+        // Allow the value snapshot, any validity mask and fixed costs, but no extra integer per row.
+        const int Budget = (Count * sizeof(int)) + 1_024;
+        Assert.Multiple(
+            () => Assert.InRange(bound, 0, Budget),
+            () => Assert.InRange(complete, 0, Budget),
+            () => Assert.InRange(masked, 0, Budget + Count));
+    }
+
+    [Fact]
+    public void SourceIndicesCoverExactlyTheRetainedRows()
+    {
+        int[] values = [1, 2, 3, 4];
+        bool[] present = [true, true, false, true];
+        var bound = MeasuredColumn.Bind(Counts, values, "bound");
+        var masked = MeasuredColumn.Project(Counts, values, present, "masked", MissingPolicy.Preserve);
+        var omitted = MeasuredColumn.Project(Counts, values, present, "omitted", MissingPolicy.Omit);
+
+        foreach (var column in MeasuredFrame.Create(bound, masked).Columns)
+        {
+            Assert.Equal<int>([0, 1, 2, 3], column.SourceIndices);
+            Assert.Equal(3, column.SourceIndices[^1]);
+            Assert.Throws<ArgumentOutOfRangeException>(() => column.SourceIndices[-1]);
+            Assert.Throws<ArgumentOutOfRangeException>(() => column.SourceIndices[values.Length]);
+        }
+
+        Assert.Equal<int>([0, 1, 3], omitted.SourceIndices);
+        Assert.Equal<int>([1, 2, 4], omitted.Values);
+        Assert.Throws<ArgumentException>("columns", () => MeasuredFrame.Create(bound, omitted));
+        Assert.Throws<ArgumentException>("columns", () => MeasuredFrame.Create(omitted, masked));
+    }
+
+    [Fact]
+    public void OmittingAnySubsetPreservesThePositionsOfTheRemainingValues()
+    {
+        int[] values = [0, 1, 2, 3, 4, 5];
+        for (int bits = 0; bits < 1 << values.Length; bits++)
+        {
+            bool[] present = Array.ConvertAll(values, i => (bits & (1 << i)) != 0);
+            var column = MeasuredColumn.Project(Counts, values, present, "x", MissingPolicy.Omit);
+            int[] expected = Array.FindAll(values, i => present[i]);
+            Assert.Equal(expected, column.SourceIndices);
+            Assert.Equal<int>(expected, column.Values);
+            Assert.Equal(values.Length, column.SourceCount);
+        }
     }
 
     [Fact]

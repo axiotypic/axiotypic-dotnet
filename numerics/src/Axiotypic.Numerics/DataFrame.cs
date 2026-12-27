@@ -41,8 +41,8 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
 
     /// <summary>
     /// Creates a data frame from the supplied <paramref name="columns"/> with the given
-    /// <paramref name="name"/>. Each column without a <see cref="Series.Name"/> receives
-    /// a positional default ("0", "1", …).
+    /// <paramref name="name"/>. Each unnamed column receives the first unused number at or above its
+    /// zero-based position. This skips names on later columns too.
     /// </summary>
     /// <remarks>
     /// The frame keeps <paramref name="columns"/> itself, not a copy. A later change to that collection
@@ -53,21 +53,13 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     public DataFrame(ListCollection<Series> columns, string? name)
     {
         ArgumentNullException.ThrowIfNull(columns);
-        NumericsArgumentException.ThrowIfNotEqualLength(columns);
+        NumericsArgumentException.ValidateColumns(columns.AsSpan());
 
         Name = name;
 
         _columns = columns;
 
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var column in _columns)
-        {
-            if (column.Name is { } columnName)
-            {
-                _ = names.Add(columnName);
-            }
-        }
-
+        HashSet<string>? names = null;
         var next = 0;
         for (var i = 0; i < _columns.Count; i++)
         {
@@ -77,13 +69,9 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
                 continue;
             }
 
+            names ??= GetColumnNames();
             next = Math.Max(next, i);
-            while (!names.Add(next.ToString(CultureInfo.InvariantCulture)))
-            {
-                next++;
-            }
-            column.Name = next.ToString(CultureInfo.InvariantCulture);
-            next++;
+            column.Name = NextFreeName(names, ref next);
         }
     }
 
@@ -234,9 +222,8 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     }
 
     /// <summary>
-    /// Appends <paramref name="item"/> to the frame. The new column's length must
-    /// match the existing columns' length; if the column has no <see cref="Series.Name"/>,
-    /// it receives a positional default ("0", "1", …).
+    /// Appends <paramref name="item"/> to the frame. Its length must match the existing columns.
+    /// An unnamed column receives the first unused number at or above its zero-based position.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="item"/> is <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException"><paramref name="item"/>'s length does not match the frame.</exception>
@@ -257,11 +244,32 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
         }
 
         // Many of the next numbers can be names too, so collect the names once rather than search for each number.
-        var names = _columns.Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
+        preferredIndex++;
+        return NextFreeName(GetColumnNames(), ref preferredIndex);
+    }
+
+    private HashSet<string> GetColumnNames()
+    {
+        var names = new HashSet<string>(_columns.Count, StringComparer.Ordinal);
+        foreach (var column in _columns.AsSpan())
+        {
+            if (column.Name is { } name)
+            {
+                _ = names.Add(name);
+            }
+        }
+
+        return names;
+    }
+
+    // A batch assigns numbers in increasing order, so it never has to search past a number it assigned.
+    private static string NextFreeName(HashSet<string> names, ref int next)
+    {
+        string candidate;
         do
         {
-            preferredIndex++;
-            candidate = preferredIndex.ToString(CultureInfo.InvariantCulture);
+            candidate = next.ToString(CultureInfo.InvariantCulture);
+            next++;
         }
         while (names.Contains(candidate));
 

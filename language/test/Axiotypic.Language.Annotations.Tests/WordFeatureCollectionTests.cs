@@ -8,6 +8,50 @@ namespace Axiotypic.Language.Annotations;
 
 public class WordFeatureCollectionTests
 {
+    [Fact]
+    public void CreateAndAsReadOnlyKeepIndependentLists()
+    {
+        var first = WordFeature.ParseInvariant("Number=Sing");
+        var second = WordFeature.ParseInvariant("Number[psor]=Plur");
+        WordFeature[] items = [first, second];
+        var mutable = WordFeatureCollection.Create(items.AsSpan());
+        var fixedList = ReadOnlyWordFeatureCollection.Create(items.AsSpan());
+        var snapshot = mutable.AsReadOnly();
+
+        items[0] = second;
+        Assert.Equal(first, mutable[0]);
+        mutable.Clear();
+        Assert.Equal("Number=Sing|Number[psor]=Plur", fixedList.ToString());
+        Assert.Equal(fixedList, snapshot);
+
+        Assert.Throws<InvalidOperationException>(() => WordFeatureCollection.Create(items.AsSpan()));
+        Assert.Throws<InvalidOperationException>(() => ReadOnlyWordFeatureCollection.Create(items.AsSpan()));
+    }
+
+    [Fact]
+    public void CreationNamesTheCollectionWithANullFeature()
+    {
+        WordFeature[] items = [null!];
+        Assert.Throws<ArgumentNullException>("features", () => new WordFeatureCollection(items));
+        Assert.Throws<ArgumentNullException>("items", () => WordFeatureCollection.Create(items.AsSpan()));
+        Assert.Throws<ArgumentNullException>("items", () => ReadOnlyWordFeatureCollection.Create(items.AsSpan()));
+    }
+
+    [Fact]
+    public void RepeatedLookupsDoNotAllocate()
+    {
+        var features = WordFeatureCollection.ParseInvariant("Number[psor]=Sing|Number=Plur");
+        var name = new AlphaNumericCode("Number");
+        Assert.True(features.ContainsName(name));
+
+        var before = AllocationCounter.Start();
+        var found = features.ContainsName(name);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(found);
+        Assert.Equal(0, allocated);
+    }
+
     [Theory]
     [InlineData("Voice=Pass", 1)]
     [InlineData("Voice=Pass|Gender=Masc", 2)]
