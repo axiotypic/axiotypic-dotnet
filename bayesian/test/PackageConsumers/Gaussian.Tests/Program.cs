@@ -91,9 +91,15 @@ void CheckDraws(RegressionSpec spec)
             $"sampler: found {fit.Divergences} divergences and {fit.MaximumDepthHits} trajectories at the depth limit.");
     }
 
+    var likelihood = model.LogLikelihood(fit, "y");
+    if (likelihood.Distribution != "Normal" || likelihood.Kind != LikelihoodKind.Density)
+    {
+        throw new InvalidOperationException("A Gaussian regression must report normal log densities.");
+    }
+
     var intercept = fit["beta"].ByChain(0);
     var slope = fit["beta"].ByChain(1);
-    var mean = model.PredictExpected(fit)["future"].ByChain();
+    var mean = model.PredictExpectedResponse(fit)["future"].ByChain();
     var observation = model.Simulate(fit, SimulationSeed)["future"].ByChain();
 
     // Each prediction must use the two coefficients of its own draw.

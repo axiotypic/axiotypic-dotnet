@@ -5,8 +5,7 @@ using System.Text.Json;
 
 namespace Axiotypic.Measurements;
 
-// Reads the fields of one object after another in an array. Each object is searched once, and not once for every name
-// that it may have.
+// Scan each object once and reuse the field slots for the next object in the array.
 internal sealed class JsonRecord(params string[] names)
 {
     private readonly JsonElement[] values = new JsonElement[names.Length];

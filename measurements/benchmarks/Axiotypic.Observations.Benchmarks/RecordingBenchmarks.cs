@@ -18,6 +18,7 @@ public class RecordingBenchmarks
     private readonly VariableDefinition<byte> rating = Variable.Categorical(new DefinitionId("rating", 1),
         MeasurementScale.Ordinal, new Category<byte>("low", 40, "Low"), new Category<byte>("high", 10, "High"));
     private readonly DecimalQuantity elapsed = new(90m, KnownUnits.Second);
+    private readonly DecimalQuantity minutes = new(1.5m, KnownUnits.Minute);
     private readonly decimal?[] values = new decimal?[Size];
     private Observation<decimal>[] records = null!;
     private ObservationBatch<decimal> batch = null!;
@@ -45,7 +46,8 @@ public class RecordingBenchmarks
         using var output = new MemoryStream();
         ObservationJson.WriteBatch(output, batch);
         json = output.ToArray();
-        if (ReadBatch().Count != Size || SumValues() != SumRecords() || SumValues() != SumBatch())
+        if (ReadBatch().Count != Size || SumValues() != SumRecords() || SumValues() != SumBatch() ||
+            Stored().Value != SameUnit().Value || Stored().Value != Converted().Value)
         {
             throw new InvalidOperationException("Benchmark inputs disagree.");
         }
@@ -56,6 +58,9 @@ public class RecordingBenchmarks
 
     [Benchmark]
     public Observation<byte> Category() => Observation.RecordStored(rating, context, (byte)40);
+
+    [Benchmark]
+    public Observation<decimal> SameUnit() => Observation.RecordQuantity(duration, context, minutes);
 
     [Benchmark]
     public Observation<decimal> Converted() => Observation.RecordQuantity(duration, context, elapsed);

@@ -69,7 +69,7 @@ internal static class ConlluText
     /// <summary>
     /// Returns the items as a string, with <c>|</c> between them.
     /// </summary>
-    public static string JoinItems<T>(IEnumerable<T> items)
+    public static string JoinItems<T>(IEnumerable<T> items, [CallerArgumentExpression(nameof(items))] string? paramName = null)
         where T : ISpanFormattable
     {
         var text = new DefaultInterpolatedStringHandler(0, 0, CultureInfo.InvariantCulture);
@@ -77,6 +77,8 @@ internal static class ConlluText
 
         foreach (var item in items)
         {
+            NonNullItems.ThrowIfNull(item, paramName);
+
             if (!isFirst)
             {
                 text.AppendLiteral("|");
@@ -97,13 +99,19 @@ internal static class ConlluText
         where T : ISpanParsable<T>
     {
         var results = new List<T>();
-        items = results;
+        var success = TryFillItems(text, trimEnd, results);
+        items = success ? results : [];
+        return success;
+    }
 
+    // Only fill a list that the caller can discard on failure.
+    public static bool TryFillItems<T>(ReadOnlySpan<char> text, bool trimEnd, List<T> results)
+        where T : ISpanParsable<T>
+    {
         while (TryReadItem(ref text, trimEnd, out var item))
         {
             if (!T.TryParse(item, CultureInfo.InvariantCulture, out var value))
             {
-                items = [];
                 return false;
             }
 

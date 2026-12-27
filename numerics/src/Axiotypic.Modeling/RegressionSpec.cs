@@ -149,11 +149,37 @@ public sealed class RegressionSpec
     /// <summary>Gets each retained column's position in the original design, including after successive reductions.</summary>
     public IReadOnlyList<int> FullColumnIndices { get; }
 
+    /// <summary>Evaluates Xβ plus the original offset for each training row, before applying the inverse link.</summary>
+    /// <exception cref="ArgumentException">The coefficients belong to another schema.</exception>
+    /// <exception cref="InvalidOperationException">The specification requires group effects.</exception>
+    /// <exception cref="OverflowException">The predictor overflows for a row with complete inputs.</exception>
+    public double[] LinearPredictor(CoefficientVector coefficients) => LinearPredictor(Design, coefficients, Offset);
+
+    /// <summary>Evaluates Xβ plus the supplied offset for each new row, before applying the inverse link.</summary>
+    /// <param name="rows">Rows encoded with the training schema.</param>
+    /// <param name="coefficients">Coefficients bound to the training schema.</param>
+    /// <param name="offset">Fresh offsets of the same kind as in training. Omit them if training used none.</param>
+    /// <exception cref="ArgumentException">The schema or offsets do not match the specification or rows.</exception>
+    /// <exception cref="InvalidOperationException">The specification requires group effects.</exception>
+    /// <exception cref="OverflowException">The predictor overflows for a row with complete inputs.</exception>
+    public double[] LinearPredictor(DesignMatrix rows, CoefficientVector coefficients, Offset? offset = null) =>
+        EvaluateRows(rows, coefficients, offset, Link.Identity);
+
+    /// <summary>Applies the inverse link to one linear predictor, including any offset already in it.</summary>
+    /// <returns>
+    /// The predictor itself for the identity link, its exponential for the log link, or a probability per trial
+    /// for the logit link. A missing value propagates as NaN. An exponential can overflow to positive infinity.
+    /// </returns>
+    public double InverseLink(double linearPredictor) => Mean(Link, linearPredictor);
+
     /// <summary>Evaluates the response mean (probability per trial for binomial data) on the training rows with their original offsets.</summary>
     public double[] PredictMean(CoefficientVector coefficients) => PredictMean(Design, coefficients, Offset);
 
     /// <summary>Evaluates the response mean (probability per trial for binomial data) on new rows. Supply new offsets when the model uses them.</summary>
-    public double[] PredictMean(DesignMatrix rows, CoefficientVector coefficients, Offset? offset = null)
+    public double[] PredictMean(DesignMatrix rows, CoefficientVector coefficients, Offset? offset = null) =>
+        EvaluateRows(rows, coefficients, offset, Link);
+
+    private double[] EvaluateRows(DesignMatrix rows, CoefficientVector coefficients, Offset? offset, Link link)
     {
         ArgumentNullException.ThrowIfNull(coefficients);
         ValidatePrediction(rows, offset);
@@ -162,7 +188,7 @@ public sealed class RegressionSpec
             throw new ArgumentException("The coefficients belong to another schema.", nameof(coefficients));
         }
 
-        return PredictMean(rows, coefficients, Link, offset);
+        return PredictMean(rows, coefficients, link, offset);
     }
 
     // Regression also calls this for a fit that was loaded from a file and has no specification.

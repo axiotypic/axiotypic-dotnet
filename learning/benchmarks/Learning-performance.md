@@ -8,6 +8,8 @@ medians, because a few slow iterations raise some of the means.
 
 Use longer runs on the target hardware before deciding when to parallelize.
 
+The [regression tree comparison](Regression-tree.md) measures training time and peak memory against LightGBM on Arm64.
+
 ## Standardized ridge
 
 [RegressionBenchmarks](Axiotypic.Learning.Benchmarks/RegressionBenchmarks.cs) generates eight contiguous

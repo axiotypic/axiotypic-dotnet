@@ -321,9 +321,11 @@ public sealed partial class Interpolation
         var x1 = _x[interval + 1];
         var y0 = _y[interval];
         var y1 = _y[interval + 1];
-        if (_isStep)
+        var outside = from < _start || to > _end;
+        var clamp = outside && extrapolation == Extrapolation.Clamp;
+        if (_isStep || clamp)
         {
-            // The last value holds from the last knot. Every other holds until the next knot.
+            // Choose the held value before scaling. A much larger neighbor could otherwise round it to zero.
             (y0, y1) = to > _end ? (y1, y1) : (y0, y0);
         }
 
@@ -335,8 +337,15 @@ public sealed partial class Interpolation
             var scale = Integrate.NormalizationExponent(Math.Max(Math.Abs(y0), Math.Abs(y1)));
             if (scale != 0)
             {
-                y0 = Math.ScaleB(y0, -scale);
-                y1 = Math.ScaleB(y1, -scale);
+                var leftValue = Math.ScaleB(y0, -scale);
+                var rightValue = Math.ScaleB(y1, -scale);
+                // Near the smaller endpoint its value can account for most of the area.
+                if (Math.ScaleB(leftValue, scale) != y0 || Math.ScaleB(rightValue, scale) != y1)
+                {
+                    return ExactArea(from, to, fromRemainder, toRemainder, x0, x1, y0, y1, 0, 0, tangent: false, exponent);
+                }
+
+                (y0, y1) = (leftValue, rightValue);
                 exponent += scale;
             }
         }
@@ -347,10 +356,9 @@ public sealed partial class Interpolation
             exponent -= Math.ILogB(_yScale);
         }
 
-        var outside = from < _start || to > _end;
-        if ((y0 == y1 && a == 0 && b == 0) || (outside && extrapolation == Extrapolation.Clamp))
+        if (clamp || (y0 == y1 && a == 0 && b == 0))
         {
-            return ScaleByHalfWidth(from, to, fromRemainder, toRemainder, 2 * (from < _start ? y0 : y1), exponent);
+            return ScaleByHalfWidth(from, to, fromRemainder, toRemainder, 2 * y0, exponent);
         }
 
         var left = x0 / _xScale;
@@ -425,7 +433,9 @@ public sealed partial class Interpolation
                 && Math.Min(u, v) >= -(1 << 26);
         }
 
-        return accurate && (double.IsNormal(height) || (height == 0 && double.IsNormal(y0)))
+        // Near a zero crossing both limits can round to the same fraction. As for Line, recover the digits
+        // when subtracting the change from the initial height loses more than half of them.
+        return accurate && double.IsNormal(height) && Math.Abs(height) > 1e-8 * Math.Abs(y0)
             ? ScaleByHalfWidth(from, to, fromRemainder, toRemainder, height, exponent)
             : ExactArea(from, to, fromRemainder, toRemainder, x0, x1, y0, y1, a, b, tangent, exponent);
     }

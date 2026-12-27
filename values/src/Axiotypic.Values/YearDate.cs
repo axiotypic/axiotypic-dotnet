@@ -16,9 +16,10 @@ namespace Axiotypic.Values;
 /// culture.
 /// </para>
 /// <para>
-/// Parsing accepts an empty string, a four-digit year, or any date that the invariant culture reads, with or without a
-/// time. A full date must state the day and all four digits of the year. The format provider is ignored.
-/// A time and offset do not change the written date. For example, <c>2020-05-17T01:00:00+05:00</c> is 17 May 2020.
+/// Parsing accepts an empty string, a four-digit year or a full date with an optional time and offset.
+/// It uses the invariant culture and ignores the format provider. A full date must state the day and all four digits of
+/// the year. A timestamp keeps its written date. For example, <c>2020-05-17T01:00:00+05:00</c> and
+/// <c>2020-05-17T24:00</c> both give 17 May 2020.
 /// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
