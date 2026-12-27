@@ -171,6 +171,13 @@ def test_omitting_likelihoods_still_checks_response_lengths():
     assert tree["observed_data/visits"].shape == (4,)
 
 
+def test_omitted_likelihoods_still_need_distinct_response_names(path):
+    file = SavedFile("pooled")
+    file.content["logLikelihoods"][1]["name"] = "y"
+    with pytest.raises(SavedDrawsError, match="RepeatedKey"):
+        read_draws(file.write(path), include_log_likelihood=False)
+
+
 @pytest.mark.parametrize("name", ["prior", "resampled"])
 def test_only_a_fit_can_take_predictions(name):
     with pytest.raises(ValueError, match="posterior fit"):

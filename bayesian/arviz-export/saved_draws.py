@@ -326,12 +326,14 @@ class _Posterior:
 
     def _log_likelihoods(self, include, row_counts):
         likelihoods = {}
+        seen = set()
         for index, item in enumerate(_items(self._content, "logLikelihoods")):
             where = f"logLikelihoods[{index}]"
             _fields(item, where, {"name", "distribution", "kind", "length", "values"}, {"groups"})
             name = _text(item["name"], where)
-            if name in likelihoods:
+            if name in seen:
                 raise SavedDrawsError("RepeatedKey", "Two log likelihoods have the same name.")
+            seen.add(name)
             distribution = _text(item["distribution"], where)
             if item["kind"] not in ("probability", "density"):
                 raise SavedDrawsError("UnknownType", f"The kind of likelihood in {where} is unknown.")
