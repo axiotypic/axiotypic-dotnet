@@ -337,9 +337,14 @@ let mode = curve.Mode // 0.1975
   more detail. The default, `BandwidthRule.Silverman`, is equation 3.31 of
   [Silverman (1986)](https://doi.org/10.1201/9781315140919), which R calls `nrd0`. `BandwidthRule.NormalReference` is best
   for a normal population, and is wider.
-- **Separate peaks.** Both rules choose a bandwidth that is too wide for them. For 1,000 values from two normal
-  populations whose means are 8 standard deviations apart, the default drew the peaks 25% too low in one trial. Set
-  `Bandwidth` to a smaller value and compare the curves.
+- **Separate peaks.** Those two rules choose a bandwidth that is too wide for them. `BandwidthRule.SheatherJones`, the
+  method of [Sheather and Jones (1991)](https://doi.org/10.1111/j.2517-6161.1991.tb01857.x), estimates how sharply the
+  density bends. For 1,000 values from two normal populations whose means are 8 standard deviations apart, the default
+  drew the highest peak 25% too low on average over 400 samples, and `SheatherJones` drew it less than 1% too low. For
+  a population with one peak the two were about as accurate, but the bandwidth of `SheatherJones` changed more from
+  sample to sample.
+- **Rounded values.** `SheatherJones` can follow the rounding if there are many values and few distinct ones. The curve
+  then has a peak at each of them. Use another rule for such a sample.
 - **Weights.** Pass them after the sample. A weight of 3 gives the same curve as three copies of the value. A rule
   treats the total weight as the size of the sample, so it refuses weights that add up to less than 2. Multiply shares by
   the number of independent values that the sample is worth.

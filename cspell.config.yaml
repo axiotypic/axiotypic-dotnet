@@ -205,6 +205,7 @@ words:
   - findroot
   - finfo
   - fixef
+  - flatnonzero
   - fontconfig
   - Forney
   - frequentist
@@ -244,6 +245,7 @@ words:
   - harfbuzzjs
   - hazen
   - hbopen
+  - hermeval
   - hermitenorm
   - Hernán
   - Hestenes

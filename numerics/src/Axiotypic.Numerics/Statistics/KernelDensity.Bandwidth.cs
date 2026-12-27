@@ -20,16 +20,26 @@ public static partial class KernelDensity
         // Fractions of the range cannot overflow when squared, and lose no digits if all the values are small.
         var range = values[^1] - values[0];
         var deviation = GetStandardDeviation(values, weights, total, range);
-        var scale = deviation;
-        if (rule == BandwidthRule.Silverman)
+        return range * rule switch
         {
-            var quartiles = GetQuantile(values, weights, total, range, 0.75)
-                - GetQuantile(values, weights, total, range, 0.25);
-            scale = quartiles > 0 ? Math.Min(deviation, quartiles / 1.34) : deviation;
-        }
+            BandwidthRule.NormalReference => Math.Pow(4.0 / 3.0, 0.2) * deviation * Math.Pow(total, -0.2),
+            BandwidthRule.SheatherJones => ApplySheatherJones(
+                values, weights, total, range, GetScale(values, weights, total, range, deviation, 1.349)),
+            _ => 0.9 * GetScale(values, weights, total, range, deviation, 1.34) * Math.Pow(total, -0.2),
+        };
+    }
 
-        var factor = rule == BandwidthRule.Silverman ? 0.9 : Math.Pow(4.0 / 3.0, 0.2);
-        return factor * scale * Math.Pow(total, -0.2) * range;
+    /// <summary>Gets the smaller of two estimates of the spread, as a fraction of the range.</summary>
+    /// <remarks>
+    /// The divisor turns the interquartile range of a normal population into its standard deviation. If the interquartile
+    /// range is zero, the spread is the standard deviation of the sample.
+    /// </remarks>
+    private static double GetScale(ReadOnlySpan<double> values, ReadOnlySpan<double> weights, double total, double range,
+        double deviation, double divisor)
+    {
+        var quartiles = GetQuantile(values, weights, total, range, 0.75)
+            - GetQuantile(values, weights, total, range, 0.25);
+        return quartiles > 0 ? Math.Min(deviation, quartiles / divisor) : deviation;
     }
 
     /// <summary>Gets the sample standard deviation as a fraction of the range.</summary>
