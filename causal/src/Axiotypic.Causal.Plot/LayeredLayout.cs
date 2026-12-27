@@ -9,9 +9,9 @@ namespace Axiotypic.Causal.Plot;
 
 internal static class LayeredLayout
 {
-    // Restoring a saved center can lose a few digits when we subtract half the node size or another center.
-    // Allow a trillionth of an em at a boundary so the tolerance stays small compared with the gaps on any page.
-    private const double FitToleranceInEm = 1e-12;
+    // Computing node edges and arrow lanes from centers can lose a few digits near a boundary.
+    // Allow a trillionth of an em so the tolerance stays small compared with the gaps on any page.
+    internal static double FitTolerance(double em) => 1e-12 * em;
 
     internal static DiagramLayout Draw(DagLayout layout, ImmutableDictionary<Variable, string> labels,
         OpenTrail? trail, SizeD page, TextStyle style)
@@ -103,7 +103,7 @@ internal static class LayeredLayout
 
             double next = end ? pageHeight - margin + step : layers[i].Fixed.Min(node => node.Center.Y);
             double spacing = (next - last) / (i - previous);
-            if (spacing < step - FitToleranceInEm * em && layers.Count > 0)
+            if (spacing < step - FitTolerance(em) && layers.Count > 0)
             {
                 throw new InvalidOperationException(previous < 0 && end
                     ? "The page is too short for all layers and their arrows."
@@ -140,7 +140,7 @@ internal static class LayeredLayout
             Dictionary<Variable, double> widths, double height, double pageWidth, double em)
         {
             double edge = em / 4;
-            double tolerance = FitToleranceInEm * em;
+            double tolerance = FitTolerance(em);
             double x = edge;
             int index = 0;
             foreach (var node in Fixed.OrderBy(node => node.Bounds.X))

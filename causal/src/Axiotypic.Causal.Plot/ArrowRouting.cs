@@ -97,12 +97,16 @@ internal static class ArrowRouting
             right = Math.Max(right, layers[i].Right + em);
         }
 
-        if (left < em / 4 && right > pageWidth - em / 4)
+        double margin = em / 4;
+        double tolerance = LayeredLayout.FitTolerance(em);
+        bool fitsLeft = left >= margin - tolerance;
+        bool fitsRight = right <= pageWidth - margin + tolerance;
+        if (!fitsLeft && !fitsRight)
         {
             throw new InvalidOperationException("The page is too narrow to route an arrow around the intervening layers.");
         }
 
-        bool useLeft = right > pageWidth - em / 4 || (left >= em / 4 && middle - left <= right - middle);
+        bool useLeft = fitsLeft && (!fitsRight || middle - left <= right - middle);
         for (int i = start; i < end; i++)
         {
             if (useLeft)

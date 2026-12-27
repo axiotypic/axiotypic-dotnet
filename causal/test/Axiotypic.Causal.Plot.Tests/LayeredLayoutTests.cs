@@ -95,6 +95,31 @@ public sealed class LayeredLayoutTests
         }
     }
 
+    [Theory]
+    [InlineData(10.2, true)]
+    [InlineData(14.3, false)]
+    public void ALongArrowFitsAtEitherPageEdgeWithExactlyOneEmOfClearance(double em, bool left)
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var c = builder.Observed("c");
+        var graph = builder.Arrow(a, b).Arrow(b, c).Arrow(a, c).Build();
+        var diagram = CausalPlot.Diagram(graph);
+
+        var style = new TextStyle(DejaVuSans.Regular, em);
+        var page = new SizeD(5 * em, 200);
+        // The middle node is 3 em wide. Leave 1 em for the lane and a quarter em for the margin.
+        var x = (left ? 2.75 : 2.25) * em;
+        var layout = DagLayout.Layered(graph).Pin(b, x, 100);
+        var view = diagram.WithLayout(layout).Layout(page, style);
+        var direct = view.Arrows.Single(arrow => arrow.From == a && arrow.To == c);
+        Assert.Equal(left ? em / 4 : page.Width - em / 4, direct.Points[2].X, 10);
+
+        var tooClose = layout.Pin(b, x + (left ? -0.01 : 0.01), 100);
+        Assert.Throws<InvalidOperationException>(() => diagram.WithLayout(tooClose).Layout(page, style));
+    }
+
     [Fact]
     public void SavedPositionsAreCopiedAndMatchByOrdinalIdAcrossBuilders()
     {
