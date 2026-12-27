@@ -55,6 +55,10 @@ of zero or ten successes in ten trials in the same new group.
 score after each visit and compares the last update with a joint refit. [CustomDistribution][custom] estimates
 a sensor's bias and the noise in a single reading.
 
+[ChangeYear][change-year] sums over the possible years of a change in the accident rate. [NormalMixture][normal-mixture]
+sums over two possible instruments for each reading. Both scripts use `addLogDensity` and record the conditional
+probabilities with `deterministic`.
+
 Run the scripts from the root of the repository with F# Interactive, which comes with the .NET SDK. The first run
 builds the local libraries. Later runs rebuild them as needed.
 
@@ -486,6 +490,15 @@ let calibration (rows: PointwiseLogLikelihood) (simulated: float[]) (uniforms: f
 
 Pass an empty array for `uniforms` with continuous data. Check warnings before interpreting the percentiles.
 
+To compare any number of models, [rank them][core-ranking] and mix their predictions by the weights of the ranking:
+
+```fsharp
+let rank (scores: (string * PredictiveScore) list) (predictions: (string * Predictions) list) =
+    let ranking = ModelRanking.Create(dict scores)
+    printfn $"{ranking}"
+    ranking.MixPredictions(dict predictions, 3UL)
+```
+
 ## Save and reload draws
 
 F# saves and loads draws with the same members as C#, and each language can read the files of the other:
@@ -536,6 +549,8 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
 [custom-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md#read-the-output
+[change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx
+[normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixture.fsx
 [core-mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#simulate-a-mediator-and-an-outcome
 [core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
 [core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types
@@ -556,5 +571,6 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic
 [core-weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
 [core-groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
+[core-ranking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#rank-several-models
 [core-pit]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo
 [core-saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws

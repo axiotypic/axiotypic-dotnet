@@ -40,13 +40,25 @@ public sealed class DirichletMultinomial
         }
     }
 
+    /// <summary>Returns one joint log probability per row of category counts, including all constants, without adding evidence.</summary>
+    /// <exception cref="ArgumentNullException">The counts are null.</exception>
+    /// <exception cref="ArgumentException">The shapes do not fit the rows, the categories or each other.</exception>
+    public Expr LogProbabilities(MultinomialResponse counts) => LogProbabilities(counts, null, nameof(counts));
+
     internal Expr[] Inputs { get; }
 
     internal void Validate(object owner, int count, string parameter) =>
         DistributionInputs.Validate(owner, count, null, parameter, _named);
 
-    internal Expr LogTerms(MultinomialResponse counts)
+    internal Expr LogProbabilities(MultinomialResponse counts, object? owner, string parameter)
     {
+        ArgumentNullException.ThrowIfNull(counts);
+        if (Inputs.Length != counts.CategoryCount)
+        {
+            throw new ArgumentException("Supply one shape per category.", parameter);
+        }
+
+        DistributionInputs.Validate(owner, counts.Count, null, parameter, _named);
         // Given the earlier counts, category j has a beta-binomial count out of the trials left.
         // Build from the right so even a small sum of later shapes survives beside a large first shape.
         var trials = new int[counts.Count];
