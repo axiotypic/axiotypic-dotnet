@@ -51,12 +51,16 @@ internal sealed record Fit(string Model, NutsOptions Settings, string Initializa
         MaxEnergyIncrease = 1000,
     };
 
-    internal static Fit Measure(Target target, NutsOptions options, CancellationToken token)
+    internal static Fit Measure(Target target, NutsOptions options, CancellationToken token) =>
+        Measure(target, options, null, token);
+
+    internal static Fit Measure(Target target, NutsOptions options, StepStudy? study, CancellationToken token)
     {
         // The wrapper changes the runtime type of the model. Use one worker so nested row parallelism cannot differ.
         ArgumentOutOfRangeException.ThrowIfNotEqual(options.MaxDegreeOfParallelism, 1);
         var counter = new Counter(target.Model);
-        var audit = NutsSampler.SampleRecorded(counter, options, cancellationToken: token);
+        var optimizer = study?.Optimizer ?? StepOptimizer.Dual;
+        var audit = NutsSampler.SampleRecordedCore(counter, options, null, optimizer, token);
         var record = audit.Record;
         var starts = record.Chains.Sum(c => c.Attempts.Length);
         var times = new List<double>(3);
@@ -68,7 +72,7 @@ internal sealed record Fit(string Model, NutsOptions Settings, string Initializa
         do
         {
             var clock = Stopwatch.GetTimestamp();
-            var run = NutsSampler.SampleRecorded(target.Model, options, cancellationToken: token);
+            var run = NutsSampler.SampleRecordedCore(target.Model, options, null, optimizer, token);
             times.Add(Stopwatch.GetElapsedTime(clock).TotalMilliseconds);
             if (!run.Succeeded)
             {
@@ -90,7 +94,7 @@ internal sealed record Fit(string Model, NutsOptions Settings, string Initializa
 
         try
         {
-            var work = Work.Measure(target.Model, record, sample, counter.Calls, token);
+            var work = Work.Measure(target.Model, record, sample, counter.Calls, study, token);
             var result = Assess(target, sample.ToPosterior(token), work, times.Order().ElementAt(1), counter.Calls);
             return new(target.Name, options, record.Initialization, [.. times], counter.Calls, counter.NonfiniteCalls,
                 starts, [.. result.Failures()], result);

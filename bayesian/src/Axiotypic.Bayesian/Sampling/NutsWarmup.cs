@@ -23,7 +23,7 @@ public static class NutsWarmup
         double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)
         => RunCore(start, rng, iterations, targetAcceptance, initialStepSize, maxDepth, maxEnergyIncrease,
-            adaptMass: false, cancellationToken);
+            adaptMass: false, StepOptimizer.Dual, null, cancellationToken);
 
     /// <summary>Adapts the inverse mass from position variances in expanding windows during warm-up.</summary>
     /// <remarks>
@@ -34,11 +34,16 @@ public static class NutsWarmup
         double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)
         => RunCore(start, rng, iterations, targetAcceptance, initialStepSize, maxDepth, maxEnergyIncrease,
-            adaptMass: true, cancellationToken);
+            adaptMass: true, StepOptimizer.Dual, null, cancellationToken);
+
+    internal static NutsWarmupResult RunChain(LeapfrogState start, IRandomSource rng, NutsOptions options,
+        StepOptimizer optimizer, Action<StepUpdate>? observe, CancellationToken cancellationToken) =>
+        RunCore(start, rng, options.Warmup, options.TargetAcceptance, options.InitialStepSize, options.MaxDepth,
+            options.MaxEnergyIncrease, options.AdaptMass, optimizer, observe, cancellationToken);
 
     private static NutsWarmupResult RunCore(LeapfrogState start, IRandomSource rng, int iterations,
         double targetAcceptance, double? initialStepSize, int maxDepth, double maxEnergyIncrease,
-        bool adaptMass, CancellationToken cancellationToken)
+        bool adaptMass, StepOptimizer optimizer, Action<StepUpdate>? observe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(rng);
@@ -58,8 +63,12 @@ public static class NutsWarmup
             sampler = new NutsTrajectory(start.Integrator, step, maxDepth, maxEnergyIncrease);
         }
 
+        IStepAdaptation Start(double step) => optimizer == StepOptimizer.Adam
+            ? new DiscountedAdam(step, targetAcceptance)
+            : new DualAveraging(step, targetAcceptance);
+
         var initial = sampler.StepSize;
-        var adaptation = new DualAveraging(initial, targetAcceptance);
+        var adaptation = Start(initial);
         var mass = adaptMass && iterations >= 20 ? new MassAdaptation(start.Integrator.CoordinateCount, iterations) : null;
         var state = start;
         var acceptance = 0.0;
@@ -88,7 +97,8 @@ public static class NutsWarmup
                 state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
                 var search = new NutsTrajectory(integrator, 1, maxDepth, maxEnergyIncrease);
                 var step = FindStepSize(search.RefreshMomentum(state, rng), cancellationToken);
-                adaptation = new DualAveraging(step, targetAcceptance);
+                adaptation = Start(step);
+                observe?.Invoke(new(i + 1, sampler.StepSize, transition.MeanAcceptance, step, null));
                 sampler = new NutsTrajectory(integrator, step, maxDepth, maxEnergyIncrease);
                 continue;
             }
@@ -100,6 +110,7 @@ public static class NutsWarmup
                 throw new InvalidOperationException("Step-size adaptation left the representable range. Check the target and mass.");
             }
 
+            observe?.Invoke(new(i + 1, sampler.StepSize, transition.MeanAcceptance, next, adaptation.SmoothedStepSize));
             sampler = new NutsTrajectory(state.Integrator, next, maxDepth, maxEnergyIncrease);
         }
 
@@ -147,18 +158,25 @@ public static class NutsWarmup
     }
 }
 
+internal interface IStepAdaptation
+{
+    double StepSize { get; }
+    double SmoothedStepSize { get; }
+    void Update(double acceptance);
+}
+
 /// <summary>Dual averaging for log step size with γ = 0.05, t₀ = 10 and κ = 0.75.</summary>
-internal sealed class DualAveraging(double initial, double target)
+internal sealed class DualAveraging(double initial, double target) : IStepAdaptation
 {
     private readonly double _center = Math.Log(initial) + Math.Log(10);
     private int _iteration;
     private double _errorSum;
     private double _logAverage;
 
-    internal double StepSize { get; private set; } = initial;
-    internal double SmoothedStepSize => Math.Exp(_logAverage);
+    public double StepSize { get; private set; } = initial;
+    public double SmoothedStepSize => Math.Exp(_logAverage);
 
-    internal void Update(double acceptance)
+    public void Update(double acceptance)
     {
         _iteration++;
         _errorSum += target - acceptance;

@@ -27,7 +27,7 @@ public static class NutsSampler
     /// element of a free vector with no other use in the density.</exception>
     public static NutsSample Sample(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default) =>
-        SampleCore(target, options, initialPositions, null, cancellationToken);
+        SampleCore(target, options, initialPositions, null, StepOptimizer.Dual, cancellationToken);
 
     /// <summary>Samples with a private record of initialization, streams and adaptation, including rejected starts.</summary>
     /// <remarks>
@@ -35,14 +35,18 @@ public static class NutsSampler
     /// or a worker failure returns a failed run without draws. Cancellation throws without returning partial chains.
     /// </remarks>
     public static SamplingRun SampleRecorded(ILogDensity target, NutsOptions options,
-        IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default)
+        IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default) =>
+        SampleRecordedCore(target, options, initialPositions, StepOptimizer.Dual, cancellationToken);
+
+    internal static SamplingRun SampleRecordedCore(ILogDensity target, NutsOptions options,
+        IReadOnlyList<double[]>? initialPositions, StepOptimizer optimizer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
         var capture = new SamplingCapture();
         NutsSample sample;
         try
         {
-            sample = SampleCore(target, options, initialPositions, capture, cancellationToken);
+            sample = SampleCore(target, options, initialPositions, capture, optimizer, cancellationToken);
         }
         catch (Exception error) when (capture.Started && error is ArgumentException or AggregateException)
         {
@@ -55,7 +59,8 @@ public static class NutsSampler
     }
 
     private static NutsSample SampleCore(ILogDensity target, NutsOptions options,
-        IReadOnlyList<double[]>? initialPositions, SamplingCapture? capture, CancellationToken cancellationToken)
+        IReadOnlyList<double[]>? initialPositions, SamplingCapture? capture, StepOptimizer optimizer,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
@@ -133,11 +138,7 @@ public static class NutsSampler
         {
             // A random start has already taken the first values of this stream.
             var rng = streams[i];
-            var warm = options.AdaptMass
-                ? NutsWarmup.RunAdaptive(starts[i], rng, options.Warmup, options.TargetAcceptance,
-                    options.InitialStepSize, options.MaxDepth, options.MaxEnergyIncrease, token)
-                : NutsWarmup.Run(starts[i], rng, options.Warmup, options.TargetAcceptance,
-                    options.InitialStepSize, options.MaxDepth, options.MaxEnergyIncrease, token);
+            var warm = NutsWarmup.RunChain(starts[i], rng, options, optimizer, null, token);
 
             capture?.Adapted(i, warm);
             var state = warm.State;
