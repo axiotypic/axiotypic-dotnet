@@ -353,8 +353,8 @@ Keep the whole fitted pipeline so the model uses the same training means and sca
    for early stopping, calibration, threshold selection and search.
 3. Return per-fold scores and predictions restored to source order. A failed fold ends the run with its exception.
    For ordinary K-fold, each row is held out once. A row that no fold holds out has the assignment −1 and the prediction
-   NaN, and no score includes it. For repeated or rolling splits include the split ID. Report pooled RMSE from squared
-   errors separately from the average fold RMSE. Specify undefined cases such as R² for constant targets.
+   NaN. Only training scores include it. For repeated or rolling splits include the split ID. Report pooled RMSE from
+   squared errors separately from the average fold RMSE. Specify undefined cases such as R² for constant targets.
 4. Search over typed candidate plans with an explicit optimization direction and rule for ties. Refit the selected
    plan on all development rows. Use an untouched test set or nested validation for a performance estimate. Never score
    a silently reduced set of successful folds. Use [`SelectBest`](#compare-plans) to fit a model and
@@ -374,12 +374,32 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 | --- | --- | --- |
 | Candidates | The caller lists the plans. The list holds an interface, such as `IRegressor<TModel>`. | Penalties need no special support, and the model keeps its type. F# has no conversion from a list of one type to a list of its interface, so F# callers give the list a type. |
 | Folds | Draw them once, from the run seed. | Two plans with different folds differ by chance as well. |
-| Direction | The caller says whether a small or a large score is best. | `RegressionMetric` is a published delegate, so it cannot say. |
-| Compared score | The pooled score, or the mean of the fold scores if the caller asks. | Some metrics, such as the area under the ROC curve, compare rows with each other, and pooling mixes rows from different models. |
+| Direction | The caller specifies the direction for a delegate. A named measure includes it. | A `RegressionMetric` returns a number without saying whether smaller or larger is better. |
+| Compared score | A delegate defaults to the pooled score. A named measure specifies its own rule. Both allow the mean of the fold scores. | Some metrics, such as the area under the ROC curve, compare rows with each other, and pooling mixes rows from different models. |
 | Equal scores | The first plan in the list wins. | The caller can put the simplest plan first. |
-| Failures | Stop at the first plan that fails or has a score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
+| Failures | Stop at the first plan that fails or has a primary test score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
 | Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
 | Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
+
+### Score the same predictions several ways
+
+Pass [`ValidationScores`](../learning/src/Axiotypic.Learning/README.md#score-the-same-predictions-several-ways)
+as the first argument to `CrossValidate`, `SelectBest` or `EvaluateSelection`. This leaves calls with a delegate or
+default fit options unambiguous. Each `ValidationScore` names its input, direction and comparison rule. One primary
+measure governs all candidates. In nested validation, each inner search uses that rule. The outer report scores
+the predictions from the chosen plans with the same measures.
+
+The runner fits each candidate once per fold. It makes one set of test predictions and builds a ranking only when
+a measure needs it. Each fold has its own ranking. Pooled scores use a separate ranking in case the order across
+folds differs. The runner combines folds in fold order and pools predictions in source order. It never drops a fold
+with an undefined score. Each `MetricScores` reports sample counts and reasons for undefined values. An undefined
+secondary score leaves the primary comparison intact. A user metric can signal an undefined value with NaN.
+Exceptions still stop the run.
+
+Training scores, timings and fold models are optional. Training sets overlap, so training scores stay separate by
+fold. The clocks exclude scoring and training predictions. Fold models follow the returned predictions, so only
+the winner's models survive selection. For nested validation, the optional models and times in `Outer` refer to
+the outer refits. The inner reports keep scores and any requested times.
 
 ### Test the selection procedure
 
@@ -396,7 +416,7 @@ If a split becomes impossible, the run fails. It never drops a group or substitu
 `NestedValidationResult.Outer` gives the usual `CrossValidationResult` in source order. To compare a fixed baseline,
 pass `Splits.FromAssignments(result.Outer.FoldAssignments)` to `CrossValidate`. Each entry in `Selections` gives the
 test indices, seed, winning plan index and inner scores for one outer fold. Different folds can choose different plans.
-The result keeps no models. Run `SelectBest` separately on all development rows to choose and fit a model for use.
+By default the result keeps no models. Run `SelectBest` on all development rows to choose and fit a model for use.
 If early stopping uses group labels, class labels or fixed assignments, repeat the final search by hand. For each
 fit, build the stopping holdout from that fit's training rows. Only `EvaluateSelection` maps those rows for you.
 

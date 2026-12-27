@@ -129,6 +129,29 @@ public sealed class PlanSelectionTests
     }
 
     [Theory]
+    [InlineData(1, ComparedScore.Pooled, 0)]
+    [InlineData(3, ComparedScore.Pooled, 0)]
+    [InlineData(1, ComparedScore.MeanOfFolds, 1)]
+    [InlineData(3, ComparedScore.MeanOfFolds, 1)]
+    public void OnlyThePrimaryMeasureChoosesBetweenUnequalFolds(int workers, ComparedScore comparison, int expected)
+    {
+        ConstantRegressor[] plans = [new(12), new(0)];
+        var scores = new ValidationScores(
+            new ValidationScore("error", Metrics.RootMeanSquaredError, BestScore.Smallest, comparison),
+            ValidationScore.MeanAbsoluteError, ValidationScore.RSquared);
+        var result = Validation.SelectBest(scores, plans, s_none, [0, 10, 10, 10], Splits.FromAssignments([0, 1, 1, 1]),
+            new FitOptions { Seed = 42, MaxDegreeOfParallelism = workers }, Token);
+        Assert.Equal(expected, result.BestIndex);
+        Assert.Equal([7, 5], result.Scores.Select(plan => plan.Metrics[0].MeanFoldScore));
+        Assert.All(result.Scores, plan =>
+        {
+            Assert.Equal(scores.All, plan.Metrics.Select(m => m.Score));
+            Assert.Equal([1, 3], plan.Metrics[0].FoldScores.Select(fold => fold.SampleCount));
+            Assert.True(double.IsNaN(plan.Metrics[2].MeanFoldScore));
+        });
+    }
+
+    [Theory]
     [InlineData(BestScore.Smallest, ComparedScore.Pooled, 0)]
     [InlineData(BestScore.Smallest, ComparedScore.MeanOfFolds, 1)]
     [InlineData(BestScore.Largest, ComparedScore.Pooled, 1)]

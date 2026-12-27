@@ -47,13 +47,22 @@ public static partial class Validation
         ComparedScore compared = ComparedScore.Pooled, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : IRegressionModel
+        => SelectBest(plans, features, targets, split, new Scoring(metric, best, compared), options, cancellationToken);
+
+    private static PlanSelection<TModel> SelectBest<TModel>(IReadOnlyList<IRegressor<TModel>> plans,
+        Tensor<double> features, double[] targets, ValidationSplit split, Scoring scoring, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : IRegressionModel
     {
-        var candidates = CheckSelection(plans, features, targets, split, metric, best, compared, cancellationToken);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(split);
+        var candidates = CheckSelection(plans, cancellationToken);
         var run = FitOptions.Resolve(options);
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
-        return Select(candidates, assignments, split.Folds, targets, metric, best, compared, run,
+        return Select(candidates, assignments, split.Folds, targets, scoring, run,
             plan => FoldFitOf(plan, features, cancellationToken),
             plan => plan.Fit(features, targets, run, cancellationToken), cancellationToken);
     }
@@ -80,13 +89,22 @@ public static partial class Validation
         ComparedScore compared = ComparedScore.Pooled, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
+        => SelectBest(plans, features, targets, split, new Scoring(metric, best, compared), options, cancellationToken);
+
+    private static PlanSelection<TModel> SelectBest<TModel>(IReadOnlyList<ISparseRegressor<TModel>> plans,
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, Scoring scoring, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : ISparseRegressionModel
     {
-        var candidates = CheckSelection(plans, features, targets, split, metric, best, compared, cancellationToken);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(split);
+        var candidates = CheckSelection(plans, cancellationToken);
         var run = FitOptions.Resolve(options);
         SparseData.ValidateTraining(features, targets,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
-        return Select(candidates, assignments, split.Folds, targets, metric, best, compared, run,
+        return Select(candidates, assignments, split.Folds, targets, scoring, run,
             plan => FoldFitOf(plan, features, cancellationToken),
             plan => plan.Fit(features, targets, run, cancellationToken), cancellationToken);
     }
@@ -116,8 +134,17 @@ public static partial class Validation
         ComparedScore compared = ComparedScore.Pooled, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
+        => SelectBest(plans, features, targets, split, new Scoring(metric, best, compared), options, cancellationToken);
+
+    private static PlanSelection<TModel> SelectBest<TModel>(IReadOnlyList<IBinaryClassifier<TModel>> plans,
+        Tensor<double> features, double[] targets, ValidationSplit split, Scoring scoring, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : IBinaryClassificationModel
     {
-        var candidates = CheckSelection(plans, features, targets, split, metric, best, compared, cancellationToken);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(split);
+        var candidates = CheckSelection(plans, cancellationToken);
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(),
@@ -126,7 +153,7 @@ public static partial class Validation
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         CheckFoldLabels(rule, encoded, assignments, split);
-        return Select(candidates, assignments, split.Folds, encoded, metric, best, compared, run,
+        return Select(candidates, assignments, split.Folds, encoded, scoring, run,
             plan => FoldFitOf(plan, features, targets, cancellationToken),
             plan => plan.Fit(features, targets, run, cancellationToken), cancellationToken);
     }
@@ -156,8 +183,17 @@ public static partial class Validation
         ComparedScore compared = ComparedScore.Pooled, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
+        => SelectBest(plans, features, targets, split, new Scoring(metric, best, compared), options, cancellationToken);
+
+    private static PlanSelection<TModel> SelectBest<TModel>(IReadOnlyList<ISparseBinaryClassifier<TModel>> plans,
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, Scoring scoring, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : ISparseBinaryClassificationModel
     {
-        var candidates = CheckSelection(plans, features, targets, split, metric, best, compared, cancellationToken);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(split);
+        var candidates = CheckSelection(plans, cancellationToken);
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
@@ -165,33 +201,18 @@ public static partial class Validation
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         CheckFoldLabels(rule, encoded, assignments, split);
-        return Select(candidates, assignments, split.Folds, encoded, metric, best, compared, run,
+        return Select(candidates, assignments, split.Folds, encoded, scoring, run,
             plan => FoldFitOf(plan, features, targets, cancellationToken),
             plan => plan.Fit(features, targets, run, cancellationToken), cancellationToken);
     }
 #pragma warning restore RS0026
 
     // Checks every argument that does not need the data, and copies the list so that nothing changes it later.
-    private static TPlan[] CheckSelection<TPlan>(IReadOnlyList<TPlan> plans, object features, double[] targets,
-        ValidationSplit split, RegressionMetric metric, BestScore best, ComparedScore compared,
+    private static TPlan[] CheckSelection<TPlan>(IReadOnlyList<TPlan> plans,
         CancellationToken cancellationToken)
         where TPlan : class
     {
         ArgumentNullException.ThrowIfNull(plans);
-        ArgumentNullException.ThrowIfNull(features);
-        ArgumentNullException.ThrowIfNull(targets);
-        ArgumentNullException.ThrowIfNull(split);
-        ArgumentNullException.ThrowIfNull(metric);
-        if (!Enum.IsDefined(best))
-        {
-            throw new ArgumentOutOfRangeException(nameof(best), best, "The choice of the best score is unknown.");
-        }
-
-        if (!Enum.IsDefined(compared))
-        {
-            throw new ArgumentOutOfRangeException(nameof(compared), compared, "The choice of the score to compare is unknown.");
-        }
-
         cancellationToken.ThrowIfCancellationRequested();
         TPlan[] candidates = [.. plans];
         if (candidates.Length == 0)
@@ -216,11 +237,11 @@ public static partial class Validation
 
     // Runs the plans on data that are already checked.
     private static PlanSelection<TModel> Select<TPlan, TModel>(TPlan[] plans, int[] assignments, int folds, double[] targets,
-        RegressionMetric metric, BestScore best, ComparedScore compared, FitOptions run,
+        Scoring scoring, FitOptions run,
         Func<TPlan, FoldFit<TModel>> foldFitOf, Func<TPlan, TModel> fitAllRows, CancellationToken cancellationToken)
     {
-        var (bestIndex, bestReport, scores) = Compare(plans, assignments, folds, targets, metric, best, compared, run,
-            foldFitOf, cancellationToken);
+        var (bestIndex, bestReport, scores) = Compare(plans, assignments, folds, targets, scoring, run,
+            foldFitOf, scoring.KeepModels, cancellationToken);
         var model = NameFailure(bestIndex, "on all rows, after it had the best score", () => fitAllRows(plans[bestIndex]),
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -229,23 +250,23 @@ public static partial class Validation
 
     // A standalone search refits on every row. A nested search refits only on its outer training rows.
     private static (int BestIndex, CrossValidationResult BestReport, PlanScores[] Scores) Compare<TPlan, TModel>(
-        TPlan[] plans, int[] assignments, int folds, double[] targets, RegressionMetric metric, BestScore best,
-        ComparedScore compared, FitOptions run, Func<TPlan, FoldFit<TModel>> foldFitOf, CancellationToken cancellationToken)
+        TPlan[] plans, int[] assignments, int folds, double[] targets, Scoring scoring, FitOptions run,
+        Func<TPlan, FoldFit<TModel>> foldFitOf, bool keepModels, CancellationToken cancellationToken)
     {
         var scores = new PlanScores[plans.Length];
         var bestIndex = 0;
         CrossValidationResult? bestReport = null;
         for (var i = 0; i < plans.Length; i++)
         {
-            var report = RunFolds(assignments, folds, targets, (actual, predicted, _) => metric(actual, predicted), run,
-                foldFitOf(plans[i]), keepModels: false, planIndex: i, cancellationToken);
+            var report = RunFolds(assignments, folds, targets, scoring, run, foldFitOf(plans[i]), keepModels,
+                planIndex: i, cancellationToken);
             scores[i] = new PlanScores(report);
 
             // Fold scores of opposite infinities have no mean.
             var score = CheckScore(i, "on average over the folds", Compared(scores[i]));
 
             // An equal score does not replace an earlier plan.
-            if (bestReport is null || (best == BestScore.Smallest ? score < Compared(scores[bestIndex])
+            if (bestReport is null || (scoring.Best == BestScore.Smallest ? score < Compared(scores[bestIndex])
                 : score > Compared(scores[bestIndex])))
             {
                 (bestIndex, bestReport) = (i, report);
@@ -254,7 +275,8 @@ public static partial class Validation
 
         return (bestIndex, bestReport!, scores);
 
-        double Compared(PlanScores plan) => compared == ComparedScore.Pooled ? plan.PooledScore : plan.MeanFoldScore;
+        double Compared(PlanScores plan) =>
+            scoring.Compared == ComparedScore.Pooled ? plan.PooledScore : plan.MeanFoldScore;
     }
 
     // Scores some rows. If the run compares several plans, a failure or a score of NaN names the plan.
