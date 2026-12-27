@@ -2832,14 +2832,14 @@ For continuous data the value is the weighted fraction of predictions at or belo
 one independent uniform draw per row as the second argument. The result is the weighted fraction strictly below the
 observation plus that draw times the fraction tied. For a reported count range, the tied fraction includes both
 endpoints and every count between them. This [randomization](https://doi.org/10.1080/10618600.1996.10474708) fills
-each step of the distribution. [ArviZ 0.22.0][arviz-pit] smooths integer data instead. For continuous data its
+each step of the distribution. [ArviZ 0.23.4][arviz-pit] smooths integer data instead. For continuous data its
 calculation agrees given the same weights. Its default relative efficiency can differ from the one used here.
 
 Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too
 narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same importance weights as `Loo` and needs
 the observed values. A refitted log score alone cannot correct a percentile.
 
-[arviz-pit]: https://python.arviz.org/en/v0.22.0/_modules/arviz/stats/stats.html#loo_pit
+[arviz-pit]: https://python.arviz.org/en/v0.23.4/_modules/arviz/stats/stats.html#loo_pit
 
 ## Random streams
 
