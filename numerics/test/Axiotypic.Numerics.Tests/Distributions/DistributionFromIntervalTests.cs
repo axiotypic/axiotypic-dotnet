@@ -44,9 +44,10 @@ public sealed class DistributionFromIntervalTests
                     foreach (var level in s_levels)
                     {
                         // An end can only be as exact as the larger of the two if the center is subtracted from it.
-                        var isMoved = create(lower, upper, level) is NormalDistribution or StudentTDistribution;
+                        var distribution = create(lower, upper, level);
+                        var isMoved = distribution is NormalDistribution or StudentTDistribution;
                         var size = isMoved ? Math.Max(Math.Abs(lower), Math.Abs(upper)) : 0.0;
-                        var actual = create(lower, upper, level).GetInterval(level);
+                        var actual = distribution.GetInterval(level);
                         AssertClose(lower, actual.Lower, Math.Max(size, Math.Abs(lower)));
                         AssertClose(upper, actual.Upper, Math.Max(size, Math.Abs(upper)));
 

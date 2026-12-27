@@ -229,7 +229,7 @@ public sealed class GammaAndBetaDistributionTests
         AssertRelative(679.2775403056077, small.LogDensity(1e-300));
         AssertRelative(1e-300, small.Quantile(0.0010150499999999998), 1e-11);
 
-        // The product of the smallest number and 1.5, which is the sum of these shapes over the first, rounds to 2.
+        // The sum of the shapes divided by the first is 1.5, so scaling double.Epsilon rounds to 2 * double.Epsilon.
         var steep = new BetaDistribution(0.5, 0.25);
         AssertRelative(8.477154690394119e-163, steep.CumulativeProbability(double.Epsilon), 5e-13);
         AssertRelative(8.578976054852034e+160, steep.Density(double.Epsilon), 5e-13);
@@ -253,7 +253,7 @@ public sealed class GammaAndBetaDistributionTests
         Assert.Equal(0.25, beta.Mean);
         AssertRelative(1.0 / 48, beta.Variance);
 
-        // This is what 1 success and 3 failures leave of four equally likely draws.
+        // Two shapes of one give a uniform distribution on [0, 1].
         Assert.Equal(0.5, new BetaDistribution(1, 1).Mean);
         AssertRelative(1.0 / 12, new BetaDistribution(1, 1).Variance);
         AssertRelative(1 / (4 * 1e15), new BetaDistribution(5e14, 5e14).Variance);

@@ -122,7 +122,7 @@ public sealed class RankBandTests
     }
 
     [Fact]
-    public void OneShiftedOrWiderSampleLeavesTheBand()
+    public void OneShiftedOrNarrowerSampleLeavesTheBand()
     {
         var band = RankBand.Create(4, 200, new Philox(9), cancellationToken: Token);
         var rng = new Philox(10);

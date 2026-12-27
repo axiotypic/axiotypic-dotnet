@@ -147,7 +147,7 @@ public sealed class DescriptiveStatisticsTests
     [InlineData(1e300)]
     public void SkewnessAndKurtosis_OfEqualValues_AreNaN(double value)
     {
-        // The mean of ten 0.1s is not 0.1, which must not read as spread.
+        // A naive mean of ten copies of 0.1 can differ from 0.1 and suggest a spread.
         var values = Enumerable.Repeat(value, 10).ToArray();
 
         AssertNoShape(values);
@@ -171,7 +171,7 @@ public sealed class DescriptiveStatisticsTests
     [InlineData(70_000)]
     public void Statistics_InANarrowType_AreTheDoubleResultsRounded(int count)
     {
-        // The sum, the squares and, in the last case, the count are all outside Half.
+        // In the longer samples the sum and some squares exceed Half.MaxValue, as does the last sample size.
         var x = new Half[count];
         var y = new Half[count];
 

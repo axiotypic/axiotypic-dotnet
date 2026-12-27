@@ -13,10 +13,11 @@ public sealed class DistributionReferenceTests
 {
     private const double Step = 1.0 / (1L << 53);
 
-    private static readonly JsonElement s_distributions =
-        ReferenceFile.Load("distributions.json").GetProperty("distributions");
+    private static readonly JsonElement s_reference = ReferenceFile.Load("distributions.json");
 
-    private static readonly JsonElement s_fits = ReferenceFile.Load("distributions.json").GetProperty("fits");
+    private static readonly JsonElement s_distributions = s_reference.GetProperty("distributions");
+
+    private static readonly JsonElement s_fits = s_reference.GetProperty("fits");
 
     public static TheoryData<string> Names => ReferenceFile.Names(s_distributions);
 
@@ -205,9 +206,10 @@ public sealed class DistributionReferenceTests
     private static void AssertClose(double expected, double actual, double steps, string what)
     {
         var error = Math.Abs(actual - expected);
+        var limit = steps * Step * Math.Abs(expected);
 
         Assert.True(
-            error <= steps * Step * Math.Abs(expected),
+            double.IsFinite(limit) && error <= limit,
             $"{what}: expected {expected:R}, got {actual:R}, {error / Math.Abs(expected) / Step:F1} steps out.");
     }
 

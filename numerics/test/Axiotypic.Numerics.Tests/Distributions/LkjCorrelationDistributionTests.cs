@@ -187,7 +187,7 @@ public sealed class LkjCorrelationDistributionTests
         Assert.Equal(double.NegativeInfinity,
             new LkjCorrelationDistribution(2, 4).LogDensityOfCoordinates([double.MaxValue]));
 
-        // Twice the largest shape overflows, but its product with a logarithm of zero is zero.
+        // Twice the largest shape overflows, but the logarithms at the identity are all zero.
         foreach (var eta in new[] { double.Epsilon, 1e-300, 1e300, double.MaxValue })
         {
             var distribution = new LkjCorrelationDistribution(3, eta);
@@ -277,7 +277,7 @@ public sealed class LkjCorrelationDistributionTests
     }
 
     [Fact]
-    public void ADrawNeverRoundsToTheEndOfItsRange()
+    public void ADrawKeepsItsPositiveDiagonalWhenACorrelationRoundsToOne()
     {
         // A coordinate beyond 38 rounds its correlation to one. The chance is about exp(-38 / 20), or 15%, so 1,000
         // draws have many. The chance of one beyond the range, at 1,416, is below exp(-70).
