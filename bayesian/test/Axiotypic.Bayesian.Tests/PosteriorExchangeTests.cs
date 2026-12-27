@@ -164,6 +164,11 @@ public sealed class PosteriorExchangeTests
         .. draws.Weights().SelectMany(BitConverter.GetBytes),
         .. draws.Variables.SelectMany(variable => Enumerable.Range(0, variable.Length).SelectMany(variable.Draws))
             .SelectMany(BitConverter.GetBytes),
+        .. draws.Variables.SelectMany(variable =>
+        {
+            var interval = variable.ShortestInterval(0.5);
+            return new[] { interval.Lower, interval.Upper, interval.CoveredMass };
+        }).SelectMany(BitConverter.GetBytes),
     ];
 
     private static void InFolder(Action<string> test)

@@ -138,6 +138,8 @@ public enum ParameterTransform
     Log,
     /// <summary>The coordinate is the log odds of the parameter, which lies between 0 and 1.</summary>
     Logit,
+    /// <summary>The coordinate is the log odds of the fraction of the interval below the parameter.</summary>
+    ScaledLogit,
 }
 
 /// <summary>
@@ -145,7 +147,15 @@ public enum ParameterTransform
 /// schema and column labels.
 /// </summary>
 public sealed record ModelParameter(string Name, int Offset, int Length, Dimension? Dimension,
-    ParameterTransform Transform, DesignSchema? Schema);
+    ParameterTransform Transform, DesignSchema? Schema)
+{
+    internal Interval? Bounds { get; init; }
+
+    /// <summary>Gets the lower bound for <see cref="ParameterTransform.ScaledLogit"/>, otherwise null.</summary>
+    public double? LowerBound => Bounds?.Lower;
+    /// <summary>Gets the upper bound for <see cref="ParameterTransform.ScaledLogit"/>, otherwise null.</summary>
+    public double? UpperBound => Bounds?.Upper;
+}
 
 /// <summary>Symbolic coefficients tied to one design schema.</summary>
 public sealed class CoefficientExpr
@@ -235,7 +245,7 @@ public sealed partial class Model
     /// </remarks>
     /// <exception cref="ArgumentException">The name is blank or in use.</exception>
     public Expr FreeParameter(string name, Dimension? dimension = null) =>
-        Declare(name, dimension, ParameterTransform.Identity, default);
+        Declare(name, dimension, default);
 
     /// <summary>Declares independent values with any continuous prior.</summary>
     /// <param name="name">The name of the parameter.</param>
@@ -245,7 +255,7 @@ public sealed partial class Model
     /// <remarks>
     /// The sampler moves along the whole real line. The model therefore chooses a coordinate from the values that the
     /// prior allows, and adds the change of variables to the density. The coordinate is the value itself for any real
-    /// number, the logarithm for a positive number and the log odds for a number between 0 and 1.
+    /// number, the logarithm for a positive number and the log odds of the fraction along a bounded interval.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The name is blank or in use, or an input of the prior does not fit. It can belong to another model, have the wrong
@@ -258,25 +268,11 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(prior);
         prior.Validate(_owner, dimension?.Length ?? 1, nameof(prior), dimension);
-        var transform = TransformOf(prior.Support);
-        var coordinates = Declare(name, dimension, transform, new ParameterPrior(prior), schema);
-        var values = transform switch
-        {
-            ParameterTransform.Log => Functions.Exp(coordinates),
-            ParameterTransform.Logit => Functions.Logistic(coordinates),
-            _ => coordinates,
-        };
+        var coordinates = Declare(name, dimension, new ParameterPrior(prior), schema);
+        var values = prior.Support.Values(coordinates);
         AddFactor(prior.LogDensity(coordinates, values));
         return values;
     }
-
-    internal static ParameterTransform TransformOf(Support support) => support switch
-    {
-        Support.Real => ParameterTransform.Identity,
-        Support.Positive => ParameterTransform.Log,
-        Support.Unit => ParameterTransform.Logit,
-        _ => throw new InvalidOperationException("Unknown support."),
-    };
 
     /// <summary>Declares one coefficient for each column of a design, with any continuous prior.</summary>
     /// <param name="name">The name of the coefficients.</param>
@@ -299,6 +295,7 @@ public sealed partial class Model
     /// <remarks>
     /// Each value must be one that the distribution can give. A <see cref="HalfNormal"/> value is 0 or more, a
     /// <see cref="LogNormal"/> value is more than 0, and a <see cref="Beta"/> value is more than 0 and less than 1.
+    /// A <see cref="Uniform"/> value can equal either bound.
     /// </remarks>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed)
@@ -632,8 +629,7 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors);
     }
 
-    private Expr Declare(string name, Dimension? dimension, ParameterTransform transform, ParameterPrior prior,
-        DesignSchema? schema = null)
+    private Expr Declare(string name, Dimension? dimension, ParameterPrior prior, DesignSchema? schema = null)
     {
         var length = dimension?.Length ?? 1;
         var next = checked(_count + length);
@@ -641,7 +637,8 @@ public sealed partial class Model
         dimension = Dimension.ForOtherValues(dimension);
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
         _priors.Add(prior);
-        _parameters.Add(new ModelParameter(name, _count, length, dimension, transform, schema));
+        var support = prior.Distribution?.Support ?? Support.Real;
+        _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema) { Bounds = support.Bounds });
         _count = next;
         return node;
     }
