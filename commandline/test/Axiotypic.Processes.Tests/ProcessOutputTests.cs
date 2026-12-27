@@ -60,19 +60,32 @@ public sealed class ProcessOutputTests
         const string Replaced = "AXIOTYPIC_PROCESSES_REPLACED";
         const string Removed = "AXIOTYPIC_PROCESSES_REMOVED";
         const string Kept = "AXIOTYPIC_PROCESSES_KEPT";
-        Environment.SetEnvironmentVariable(Replaced, "before");
-        Environment.SetEnvironmentVariable(Removed, "before");
-        Environment.SetEnvironmentVariable(Kept, "before");
-        var steps = TestProgram.Command($"variable:{Added}", $"variable:{Replaced}", $"variable:{Removed}", $"variable:{Kept}");
-
-        var changed = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments)
+        string[] names = [Added, Replaced, Removed, Kept];
+        var original = names.ToDictionary(name => name, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
+        try
         {
-            Environment = new Dictionary<string, string?> { [Added] = "after é", [Replaced] = "after", [Removed] = null },
-        });
-        var unchanged = await RunAsync(steps);
+            foreach (var name in names)
+            {
+                Environment.SetEnvironmentVariable(name, name == Added ? null : "before");
+            }
 
-        Assert.Equal(["after é", "after", "(none)", "before"], changed.Lines.Select(line => line.Content));
-        Assert.Equal(["(none)", "before", "before", "before"], unchanged.Lines.Select(line => line.Content));
+            var steps = TestProgram.Command([.. names.Select(name => $"variable:{name}")]);
+            var changed = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments)
+            {
+                Environment = new Dictionary<string, string?> { [Added] = "after é", [Replaced] = "after", [Removed] = null },
+            });
+            var unchanged = await RunAsync(steps);
+
+            Assert.Equal(["after é", "after", "(none)", "before"], changed.Lines.Select(line => line.Content));
+            Assert.Equal(["(none)", "before", "before", "before"], unchanged.Lines.Select(line => line.Content));
+        }
+        finally
+        {
+            foreach (var (name, value) in original)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+        }
     }
 
     [Theory]
