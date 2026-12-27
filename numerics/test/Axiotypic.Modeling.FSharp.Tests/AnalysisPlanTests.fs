@@ -204,6 +204,31 @@ let ``A replication with the seed of the first study blocks only the random meth
     Assert.False(bound.IsBlocked "wald")
 
 [<Fact>]
+let ``A replication with a changed plan says what changed and why`` () =
+    let original = createRecord (createPlan ())
+    let plan = createPlan().WithMethod(MethodSpec.Create("score", "score-logit", 1, "B-A-at-12"))
+    let data, request = List.last (studies ())
+
+    let request =
+        RunRequest
+            .Replicate(original, 9203UL, "Other schools and other pupils")
+            .WithExpectedGrid(nonNull request.ExpectedGrid)
+
+    Assert.False(plan.Check(data, request).IsValid)
+
+    let bound = plan.Bind(data, request.WithPlanChange(PlanChangeKind.PlannedAmendment, "One more method"))
+
+    let note = Assert.Single bound.Notes
+    Assert.Equal((RunIssueCode.PlanChanged, IssueScope.Comparison), (note.Code, note.Scope))
+
+    match Option.ofObj bound.Request.Parent with
+    | None -> failwith "no earlier run"
+    | Some parent ->
+        let difference = Assert.Single(PlanDifference.Find(parent.Plan, plan))
+        Assert.Equal((PlanPart.Method, Some "score"), (difference.Part, Option.ofObj difference.Name))
+        Assert.True((Option.ofObj difference.Earlier).IsNone)
+
+[<Fact>]
 let ``A setting is found by its name and type`` () =
     let settings = createPlan().Methods[0].Settings
 
