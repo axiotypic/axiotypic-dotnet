@@ -3,6 +3,7 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Render recorded pictures into RGBA pixels and PNG streams.</Description>
     <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
     <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
