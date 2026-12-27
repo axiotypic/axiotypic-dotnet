@@ -210,7 +210,8 @@ tolerance or against a different method.
 
 **Very small integrals.** Doubles below about 2 × 10⁻³⁰⁸ lose precision, and the smallest is about 5 × 10⁻³²⁴. The
 estimated error includes this loss, so an integral that small can stop with `RoundoffLimit` if the absolute tolerance is
-also tiny or 0. Multiply the integrand by a large constant, and divide the result by it.
+also tiny or 0. Multiply the integrand by a large constant, and divide the result by it. If the integrand itself is too
+small or too large for a double, [work with its logarithm](#integrands-outside-the-range-of-doubles).
 
 ### Endpoint singularities
 
@@ -346,6 +347,49 @@ Func<double, double> mixture = x =>
 var besideGap = new IntegrationOptions { Breakpoints = new double[] { 0, 10, 3990, 4000 } };
 var both = Integrate.GaussKronrod(mixture, double.NegativeInfinity, double.PositiveInfinity, besideGap); // 1
 ```
+
+### Integrands outside the range of doubles
+
+A likelihood multiplies one probability for each observation, so with many observations it can be smaller than any double.
+`Math.Exp` then returns 0 everywhere. The solver returns 0 with the status `Converged`, because the values it receives
+really are 0. A very large integrand has the opposite problem, and stops the solver with `NonFiniteValue`.
+
+If you can calculate the logarithm of the integrand, shift it before you take the exponential:
+
+1. Find the largest value of the logarithm, and call it m.
+2. Integrate exp(logarithm − m). Its largest value is 1.
+3. Take the logarithm of the result, and add m.
+
+This gives the logarithm of the integral. For 600 successes in 2,000 trials, take the integral of p⁶⁰⁰(1 − p)¹⁴⁰⁰ over
+every probability p from 0 to 1.
+
+```csharp
+Func<double, double> log = p => 600 * Math.Log(p) + 1400 * Math.Log(1 - p);
+var underflow = Integrate.GaussKronrod(p => Math.Exp(log(p)), 0, 1); // 0, Converged
+
+var peak = 600.0 / 2000;
+var largest = log(peak);
+var relative = new IntegrationOptions { AbsoluteTolerance = 0, Breakpoints = new[] { peak } };
+var scaled = Integrate.GaussKronrod(p => Math.Exp(log(p) - largest), 0, 1, relative);
+var logIntegral = largest + Math.Log(scaled.Value); // -1225.390783809509
+```
+
+```fsharp
+let log' p = 600.0 * log p + 1400.0 * log (1.0 - p)
+let peak = 600.0 / 2000.0
+let largest = log' peak
+let relative = IntegrationOptions(AbsoluteTolerance = 0.0, Breakpoints = ReadOnlyMemory [| peak |])
+let scaled = Integrate.GaussKronrod((fun p -> exp (log' p - largest)), 0.0, 1.0, relative)
+let logIntegral = largest + log scaled.Value // -1225.390783809509
+```
+
+- **The shift does not have to be exact.** Here, a value of m up to 700 above or below the largest logarithm gives the
+  same result. If you cannot work out where the peak is, minimize the negative logarithm with a
+  [scalar search](Optimization.md#scalar-searches). Give it bounds where the logarithm is finite, so not 0 and 1 here.
+- **Tolerance.** Set `AbsoluteTolerance` to 0, because the size of the shifted integral depends on m. A small relative
+  error in the integral is an absolute error of about the same size in its logarithm.
+- **Sign.** The integrand must not be negative, because a negative number has no real logarithm. Where the integrand is
+  0, return negative infinity for the logarithm.
 
 ## Validation
 
