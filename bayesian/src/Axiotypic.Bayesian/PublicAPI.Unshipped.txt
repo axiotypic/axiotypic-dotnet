@@ -1,6 +1,14 @@
 #nullable enable
 Axiotypic.Bayesian.CompiledModel.LogPrior(Axiotypic.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.LogPriorDraws!
 Axiotypic.Bayesian.CompiledModel.Sensitivity(Axiotypic.Bayesian.Posterior! source, System.Collections.Generic.IReadOnlyList<string!>? priorNames = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.SensitivityResult!
+Axiotypic.Bayesian.CountRange
+Axiotypic.Bayesian.CountRange.Contains(double count) -> bool
+Axiotypic.Bayesian.CountRange.CountRange() -> void
+Axiotypic.Bayesian.CountRange.CountRange(int count) -> void
+Axiotypic.Bayesian.CountRange.CountRange(int lower, int upper) -> void
+Axiotypic.Bayesian.CountRange.Equals(Axiotypic.Bayesian.CountRange other) -> bool
+Axiotypic.Bayesian.CountRange.Lower.get -> int
+Axiotypic.Bayesian.CountRange.Upper.get -> int
 Axiotypic.Bayesian.ElementSensitivity
 Axiotypic.Bayesian.ElementSensitivity.Element.get -> int
 Axiotypic.Bayesian.ElementSensitivity.Likelihood.get -> double
@@ -10,10 +18,12 @@ Axiotypic.Bayesian.ElementSensitivity.Variable.get -> Axiotypic.Bayesian.Variabl
 Axiotypic.Bayesian.LogPriorDraws
 Axiotypic.Bayesian.LogPriorDraws.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Bayesian.LogPriorDraws.Source.get -> Axiotypic.Bayesian.Posterior!
-Axiotypic.Bayesian.LogPriorDraws.this[string! name].get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Bayesian.LogPriorDraws.Total.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Bayesian.LogPriorDraws.this[string! name].get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Bayesian.Model.LogPrior(Axiotypic.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.LogPriorDraws!
+Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.Model.Sensitivity(Axiotypic.Bayesian.Posterior! source, System.Collections.Generic.IReadOnlyList<string!>? priorNames = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.SensitivityResult!
+Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.SensitivityResult
 Axiotypic.Bayesian.SensitivityResult.PriorNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Bayesian.SensitivityResult.Quantities.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ElementSensitivity!>!
@@ -21,6 +31,10 @@ Axiotypic.Bayesian.SensitivityResult.StrongerLikelihood.get -> Axiotypic.Bayesia
 Axiotypic.Bayesian.SensitivityResult.StrongerPrior.get -> Axiotypic.Bayesian.UpdatedPosterior!
 Axiotypic.Bayesian.SensitivityResult.WeakerLikelihood.get -> Axiotypic.Bayesian.UpdatedPosterior!
 Axiotypic.Bayesian.SensitivityResult.WeakerPrior.get -> Axiotypic.Bayesian.UpdatedPosterior!
+Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
+static Axiotypic.Bayesian.CountRange.operator !=(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
+static Axiotypic.Bayesian.CountRange.operator ==(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.Functions.Clip(Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Expr! lower, Axiotypic.Bayesian.Expr! upper) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Concat(params Axiotypic.Bayesian.Expr![]! values) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.CumulativeSum(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
@@ -30,3 +44,5 @@ static Axiotypic.Bayesian.Functions.Max(Axiotypic.Bayesian.Expr! left, Axiotypic
 static Axiotypic.Bayesian.Functions.Min(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Softplus(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Sqrt(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+~override Axiotypic.Bayesian.CountRange.Equals(object obj) -> bool
+~override Axiotypic.Bayesian.CountRange.ToString() -> string

@@ -399,6 +399,35 @@ public sealed partial class Model
         AddCounts(name, distribution, counts);
     }
 
+    /// <summary>Copies exact counts and inclusive ranges and adds one log probability per row.</summary>
+    /// <remarks>
+    /// For a range, the probability is the sum over all counts from the lower through the upper limit.
+    /// Predictions describe the count before reporting. Use <see cref="CountRange.Contains"/> to apply a reporting
+    /// rule to simulated counts. Models compared with <see cref="ModelComparison"/> must have the same limits.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The distribution is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are no rows.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is invalid or in use, or the distribution does not fit the rows or model.
+    /// </exception>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        ArgumentOutOfRangeException.ThrowIfZero(counts.Length, nameof(counts));
+        distribution.Validate(_owner, counts.Length, nameof(distribution));
+        var lower = new int[counts.Length];
+        var upper = new int[counts.Length];
+        for (var i = 0; i < counts.Length; i++)
+        {
+            lower[i] = counts[i].Lower;
+            upper[i] = counts[i].Upper;
+        }
+
+        // All singletons have the same graph and scoring target as ordinary counts.
+        AddCounts(name, distribution, Response.Poisson(lower), lower.AsSpan().SequenceEqual(upper) ? null : upper);
+    }
+
     private static void CheckComplete(BinomialResponse counts)
     {
         for (var i = 0; i < counts.Count; i++)
@@ -417,17 +446,18 @@ public sealed partial class Model
         AddProbabilities(name, distribution.Name, terms, counts.Successes, counts.Trials.ToArray());
     }
 
-    private void AddCounts(string name, CountDistribution distribution, PoissonResponse counts)
+    private void AddCounts(string name, CountDistribution distribution, PoissonResponse counts, int[]? upper = null)
     {
-        var terms = distribution.LogTerms(counts);
+        var terms = distribution.LogTerms(counts, upper);
         CountOutcome(name, distribution, counts.Count, useDrawStream: false);
-        AddProbabilities(name, distribution.Name, terms, counts.Counts, null);
+        AddProbabilities(name, distribution.Name, terms, counts.Counts, null, upper);
     }
 
-    private void AddProbabilities(string name, string distribution, Expr terms, ReadOnlySpan<int> counts, int[]? trials)
+    private void AddProbabilities(string name, string distribution, Expr terms, ReadOnlySpan<int> counts, int[]? trials,
+        int[]? upper = null)
     {
         var data = Array.ConvertAll(counts.ToArray(), x => (double)x);
-        _observations.Add(new(name, distribution, LikelihoodKind.Probability, terms, data, trials));
+        _observations.Add(new(name, distribution, LikelihoodKind.Probability, terms, data, trials, UpperCounts: upper));
         AddFactor(Functions.Sum(terms));
     }
 

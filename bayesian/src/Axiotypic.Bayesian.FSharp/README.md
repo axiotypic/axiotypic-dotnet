@@ -254,6 +254,20 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
+When a table hides counts from 1 through 9, use `observeCountRanges`. A single argument to `CountRange` gives an exact
+count. Each row contributes one log likelihood.
+
+```fsharp
+let hidden = CountRange(1, 9)
+let districts =
+    bayes {
+        let! rate = parameter "rate" (LogNormal(1., 1.))
+        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+    }
+    |> build
+```
+
+`Simulate` draws the count itself. Use `hidden.Contains` to check whether the table would hide a simulated count.
 The core README explains [rates of 0 and below][core-rate].
 
 ## Smooth curves
