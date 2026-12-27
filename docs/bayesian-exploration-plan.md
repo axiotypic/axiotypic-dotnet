@@ -30,6 +30,10 @@ predictions and compare the models.
 The first two groups are useful without the third. Plot can already draw what 6.1 needs, so stage 5 is not part of this
 release. Review the rest of the plan when people have used the first release.
 
+The [workflow plan](bayesian-workflow-plan.md#order-and-size) proposes follow-ups 1.6, 3.6, 3.7, 4.6, 4.7 and 6.5.
+The [batch examples](bayesian-workflow-plan.md#start-with-two-label-assignments) exercise the questions with existing
+calls. Use them to review each addition. The first release keeps its scope and has no dependency on run records.
+
 Most of these tasks change `bayesian/src/Axiotypic.Bayesian`. Only one of those should be open at a time, unless the
 people who take them agree on the files. The tasks of stage 2 change `numerics/`, so they can run beside them.
 
@@ -42,9 +46,12 @@ people who take them agree on the files. The tasks of stage 2 change `numerics/`
 | 1.3 Summary table | `SummaryTable` and `SummaryOptions`, as text and as a data frame. The median options need 1.2, and can follow it. | 1.1 | M |
 | 1.4 Sampler check | `CheckSampling`, its options and its findings | 1.1 | M |
 | 1.5 Draws from elsewhere | `ExternalDraws`, from arrays in chain order | 1.1 | M |
+| 1.6 Predictions by chain | [Pair a calculation or expected response with transition diagnostics](bayesian-workflow-plan.md#relate-the-sampler-to-the-question) | 1.1, 1.4 | M |
 
 - The [replication plan](statistical-replication-plan.md#phase-4-broaden-the-supported-models) also needs 1.2. Do it
   once, for both.
+- For 1.6 check posterior identity and draw order before joining. A trace must identify the actual transition and
+  keep warm-up separate. Sampling diagnostics and the precision of a reported quantity answer different questions.
 - Imported NetMC draws and reloaded files can lack some records of the sampler. `CheckSampling` must list the checks
   that it could not run. It must not count them as passed.
 - A limit that suits one quantity can give [false alarms for
@@ -94,8 +101,14 @@ nominal 5%.
 | 3.3 Calibration curve | A curve that can only rise, for yes or no outcomes and for ordered ones, with a band | 3.1 | M |
 | 3.4 Scores | Scores for predictive samples and R², in plain and leave-one-out forms, and expectations under LOO weights | 3.1 | M |
 | 3.5 Censored times | A survival curve for the data and for each simulation | 3.1 | S |
+| 3.6 Grouped checks | [Validate labels, then compare a statistic within and across groups](bayesian-workflow-plan.md#check-the-same-statistic-across-fits) | 3.1 and the batch examples | M |
+| 3.7 Statistics only | Reduce each replicated dataset as it is generated | 3.6 and evidence of excessive memory use | M |
 
 - `CheckPredictions` must work for every outcome that the model can simulate, and say why for one that it cannot.
+- A label used to check the predictions may be absent from the model. For 3.6 use the ordered row keys also needed
+  by 4.6. Test the joint difference on weighted draws and the refusal of misaligned labels among tied counts.
+- For 3.7 reproduce the same statistics, including ties, as the full simulation at the same seed. Keep the ordinary
+  path for checks needing all response draws.
 - After a reload, the library cannot tell whether the model holds the same data as before, because a [saved
   file](saved-files.md) does not contain them. Say so in the guide.
 
@@ -109,10 +122,12 @@ closed form.
 | Task | Work | Waits for | Size |
 | --- | --- | --- | --- |
 | 4.1 Ranking | `ModelRanking` with stacking weights, and a mix of predictions by those weights | Nothing | M |
-| 4.2 Refits of flagged rows | `RefitFlagged`, and the step inside the library that leaves out a row | Nothing | M |
+| 4.2 Refits of flagged rows | `RefitFlagged`, and the step inside the library that leaves out a row | 1.4 for checking refits | M |
 | 4.3 Refits by group | `CrossValidate`, which leaves out all rows with the same number | 4.2 | M |
 | 4.4 Later rows | Predict later rows from earlier ones, with a refit only when the approximation fails | 4.3 | M |
 | 4.5 Repair without a refit | Shift and scale the draws for one row until its score is reliable | 4.2 | M |
+| 4.6 Paired scores by unit | [Carry row keys through scoring and show where two models differ](bayesian-workflow-plan.md#explain-a-predictive-comparison) | Existing `ModelComparison` and the batch examples. Only the ranking view needs 4.1. | M |
+| 4.7 Influence | [Refit selected units and show the change in a named quantity](bayesian-workflow-plan.md#measure-influence-by-refitting) | 4.2, 4.6. Group and time extensions need 4.3 and 4.4 respectively. | M |
 
 - 4.1 must keep the checks of `ModelComparison`, which refuses scores from different data.
 - A ranking of many models favors a lucky one. Say so in the output when the differences are small beside their standard
@@ -123,6 +138,11 @@ closed form.
   with `CheckSampling`, and report a refit that failed.
 - For groups, offer the joint score of each group, to match `ByGroup`. The sum of the scores of its rows is a different
   quantity.
+- Keep 4.6 usable without a study plan. For a verified comparison, share its identity checks with the
+  [replication adapter](statistical-replication-plan.md#phase-3-ship-the-independent-replication-workflow). Test a
+  change of predictors on the same rows and a swap of tied rows with different keys.
+- For 4.7 exercise both a flagged and an unflagged unit. Preserve original warnings and report failed refits. A
+  corrected log score alone supplies neither a new percentile nor a new estimate of the quantity.
 
 **Exit test.** Weights match ArviZ on the same scores. Under stacking, two copies of one model get the same total weight
 as one copy, to the tolerance of the optimizer. In a normal model with an exact answer, refits match it within Monte
@@ -158,6 +178,7 @@ in both languages.
 | 6.2 Other figures of one panel | The other 17 that today's marks can draw | 6.1, 1.2 and 3.5 | M |
 | 6.3 Bands and counts | Calibration curves, regression lines, ridges and rootograms, for 6 ArviZ plots | 6.1, 3.3, 5.1, 5.5 | M |
 | 6.4 Several panels | Pairs, and the figures that put two views side by side, for 7 ArviZ plots | 6.2, 5.4 | M |
+| 6.5 Compare fits | [Score differences by predictor and expected responses by chain](bayesian-workflow-plan.md#draw-the-public-results) | 6.1 and either 4.6 for scores or 1.6 for chains | S each |
 
 - Put the project at `bayesian/src/Axiotypic.Bayesian.Plot`. Keep `IsPackable` at `false` until [Plot is
   released](https://github.com/axiotypic/axiotypic-dotnet/issues/134).
@@ -165,6 +186,8 @@ in both languages.
   the text description by hand, because the automatic one counts the ends of the intervals.
 - Until 5.4, a figure of several quantities needs one file for each. A forest or a set of rank curves already fits
   several quantities in one panel.
+- Use 6.2 for the statistic in 3.6. The two figures in 6.5 can ship separately. Check the signed differences when
+  the model order is reversed and the markers when a transition diverges.
 - Refuse a trace, a rank figure or an autocorrelation of draws that importance selected. They have no time order.
 
 **Exit test.** The values in each figure equal the public statistic that it shows. Every figure appears in a gallery in
