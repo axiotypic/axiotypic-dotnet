@@ -70,7 +70,7 @@ internal static class LayeredLayout
         ImmutableArray<DiagramNode> nodes = [.. graph.Variables.Select(variable => placed[variable])];
         var arrows = ArrowRouting.Route(graph, trail, layers, ranks, placed, page.Width, em);
         var picture = DiagramDrawing.Draw(page, nodes, lines, arrows, em);
-        return new(picture, nodes, arrows, DiagramDrawing.Describe(graph, nodes, arrows, trail));
+        return new(picture, nodes, arrows, DiagramText.Describe(graph, nodes, arrows, trail));
     }
 
     // Include overhangs and fallback glyphs as well as the advance and the font's line metrics.
@@ -142,12 +142,14 @@ internal static class LayeredLayout
             {
                 if (node.Bounds.X < edge || node.Bounds.Right > pageWidth - edge)
                 {
-                    throw new InvalidOperationException($"The page cannot contain the pinned node '{node.Variable.Id}'.");
+                    throw new InvalidOperationException(
+                        $"The page cannot contain the pinned node '{DiagramText.Escape(node.Variable.Id)}'.");
                 }
 
                 if (node.Bounds.X < Right + em / 8)
                 {
-                    throw new InvalidOperationException($"Pinned nodes overlap horizontally in the layer at '{node.Variable.Id}'.");
+                    throw new InvalidOperationException(
+                        $"Pinned nodes overlap horizontally in the layer at '{DiagramText.Escape(node.Variable.Id)}'.");
                 }
 
                 FillGap(node.Bounds.X - em);
@@ -158,7 +160,8 @@ internal static class LayeredLayout
             FillGap(pageWidth - edge);
             if (index < Free.Count)
             {
-                throw new InvalidOperationException($"The page is too narrow for '{Free[index].Id}' and its neighbors.");
+                throw new InvalidOperationException(
+                    $"The page is too narrow for '{DiagramText.Escape(Free[index].Id)}' and its neighbors.");
             }
 
             void FillGap(double end)

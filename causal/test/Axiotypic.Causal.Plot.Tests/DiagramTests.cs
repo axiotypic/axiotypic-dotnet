@@ -67,6 +67,44 @@ public sealed class DiagramTests
     }
 
     [Fact]
+    public void TheSummaryEscapesControlCharactersWithoutChangingLabelsOrIds()
+    {
+        var builder = new DagBuilder();
+        const string Id = "Café\r\n\u001b\u2028\u202e\ud800";
+        const string EscapedCause = @"Café\u000D\u000A\u001B\u2028\u202E\uD800";
+        const string EscapedEffect = @"x\\u000A";
+        const string Label = "A\tB";
+        var cause = builder.Observed(Id);
+        var effect = builder.Observed(@"x\u000A");
+        var graph = builder.Arrow(cause, effect).Build();
+        Assert.False(graph.IsDSeparated(effect, cause, [], out var trail));
+        var diagram = CausalPlot.Diagram(graph).WithLabel(cause, Label).Highlight(trail);
+        var style = new TextStyle(DejaVuSans.Regular, 14) { UnsupportedText = UnsupportedText.Replace };
+        var view = diagram.Layout(Page, style);
+
+        Assert.Equal(Label, view.Nodes[0].Label);
+        Assert.True(view.Positions.ContainsKey(Id));
+        Assert.Equal($"Variables\n{EscapedCause} (A\\u0009B) [observed]\n{EscapedEffect} [observed]\n"
+            + $"Arrows\n{EscapedCause} -> {EscapedEffect}\nHighlighted trail\n{EscapedEffect} <- {EscapedCause}\n",
+            view.Summary);
+    }
+
+    [Fact]
+    public void LayoutErrorsEscapeTheIdEvenWhenTheLabelIsSafe()
+    {
+        var builder = new DagBuilder();
+        var node = builder.Observed("a\nb");
+        var graph = builder.Build();
+        var diagram = CausalPlot.Diagram(graph).WithLabel(node, "a");
+        var automatic = Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(10, 100), Style));
+        var pinned = diagram.WithLayout(DagLayout.Layered(graph).Pin(node, 0, 50));
+        var fixedNode = Assert.Throws<InvalidOperationException>(() => pinned.Layout(Page, Style));
+
+        Assert.Contains(@"a\u000Ab", automatic.Message, StringComparison.Ordinal);
+        Assert.Contains(@"a\u000Ab", fixedNode.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MissingLabelsUseIdsAndOnlyLatentNodesHaveDashedOutlines()
     {
         var builder = new DagBuilder();
