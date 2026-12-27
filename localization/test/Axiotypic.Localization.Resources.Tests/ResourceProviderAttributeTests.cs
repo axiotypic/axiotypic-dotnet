@@ -6,6 +6,12 @@ namespace Axiotypic.Localization.Resources;
 public class ResourceProviderAttributeTests
 {
     [Fact]
+    public void Ctor_RejectsNullResourceType()
+    {
+        _ = Assert.Throws<ArgumentNullException>("resource", () => new ResourceProviderAttribute(null!));
+    }
+
+    [Fact]
     public void Ctor_CapturesResourceType()
     {
         var attr = new ResourceProviderAttribute(typeof(string));

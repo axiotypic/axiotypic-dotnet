@@ -56,23 +56,8 @@ public abstract class Regressor<TModel> : IRegressor<TModel> where TModel : IReg
         ArgumentNullException.ThrowIfNull(targets);
         cancellationToken.ThrowIfCancellationRequested();
         var run = FitOptions.Resolve(options);
-        var (rows, columns) = DenseData.TrainingShape(features.Lengths, targets.Length);
-        var x = new double[checked(rows * columns)];
-        var y = new double[rows];
-        var source = features.AsReadOnlyTensorSpan();
-        var isConverted = DenseData.TryConvert(source, x, cancellationToken);
-        for (var i = 0; i < rows; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            for (var j = 0; !isConverted && j < columns; j++)
-            {
-                x[(i * columns) + j] = double.CreateChecked(source[i, j]);
-            }
-
-            y[i] = double.CreateChecked(targets[i]);
-        }
-
-        return FitSpan(x.AsReadOnlyTensorSpan([rows, columns]), y, run, cancellationToken);
+        var (x, y) = DenseData.ConvertTraining(features, targets, cancellationToken);
+        return FitSpan(x.AsReadOnlyTensorSpan(features.Lengths), y, run, cancellationToken);
     }
 
     /// <summary>Fits checked features and finite targets. Copy any state needed after this call returns.</summary>

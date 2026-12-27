@@ -11,7 +11,11 @@ public sealed partial class Model
     /// <summary>Conditions a named marginal Gaussian process at each joint parameter draw.</summary>
     /// <remarks>Returns mean, latentVariance and observationVariance in query order. Supply a seed
     /// to include one joint latent curve and its noisy observations as latent and observed. Supply
-    /// the mean at the query inputs when the training mean is a vector.</remarks>
+    /// the mean at the query inputs when the training mean is a vector. For updated or resampled
+    /// draws, keep the fitted model's density unchanged and retain its parameters.</remarks>
+    /// <exception cref="ArgumentException">
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
+    /// </exception>
     public Predictions PredictGaussianProcess(string name, ParameterDraws source, ReadOnlySpan<double> query,
         Expr? queryMean = null, ulong? seed = null, CancellationToken cancellationToken = default)
     {
@@ -38,9 +42,10 @@ public sealed partial class CompiledModel
             throw new ArgumentException("Supply the name of a marginalized Gaussian process.", nameof(name));
         }
 
-        if (source is Posterior { IsReloaded: false } posterior && posterior.DensityId != DensityId)
+        if (HasDifferentFittedDensity(source))
         {
-            throw new ArgumentException("Supply draws from the fitted density.", nameof(source));
+            throw new ArgumentException("The original fit and this model have different densities. " +
+                "Use the original model with its fitted density or refit the changed model.", nameof(source));
         }
 
         if (query.IsEmpty || !VectorKernels.AllFinite(query))

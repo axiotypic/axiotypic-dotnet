@@ -80,6 +80,30 @@ internal static class DenseData
         return true;
     }
 
+    // Copies training data of any number type to doubles.
+    internal static (double[] Features, double[] Targets) ConvertTraining<TFeature, TTarget>(Tensor<TFeature> features,
+        TTarget[] targets, CancellationToken cancellationToken)
+        where TFeature : struct, INumberBase<TFeature> where TTarget : struct, INumberBase<TTarget>
+    {
+        var (rows, columns) = TrainingShape(features.Lengths, targets.Length);
+        var x = new double[checked(rows * columns)];
+        var y = new double[rows];
+        var source = features.AsReadOnlyTensorSpan();
+        var isConverted = TryConvert(source, x, cancellationToken);
+        for (var i = 0; i < rows; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            for (var j = 0; !isConverted && j < columns; j++)
+            {
+                x[(i * columns) + j] = double.CreateChecked(source[i, j]);
+            }
+
+            y[i] = double.CreateChecked(targets[i]);
+        }
+
+        return (x, y);
+    }
+
     // Checks a matrix to transform or predict from, and returns its row count. It can have no rows.
     internal static int CheckWidth(in ReadOnlyTensorSpan<double> features, int width)
     {

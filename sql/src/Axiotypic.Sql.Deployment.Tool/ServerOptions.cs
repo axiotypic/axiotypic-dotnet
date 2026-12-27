@@ -26,9 +26,10 @@ internal sealed class ServerOptions
         command.Options.Add(_settings);
         command.Validators.Add(result =>
         {
-            // The value of an option that did not parse cannot be read here. Its own error is reported.
-            Option[] options = [_connectionStringEnv, _accessTokenEnv, _azureCli];
-            if (options.Count(option => result.GetResult(option) is { Implicit: false }) is not 1)
+            // Read a value only after it has parsed. An explicit --azure-cli false does not select a sign-in.
+            var azureCli = result.GetResult(_azureCli) is { } azure && !azure.Errors.Any() && azure.GetValueOrDefault<bool>();
+            Option[] options = [_connectionStringEnv, _accessTokenEnv];
+            if (options.Count(option => result.GetResult(option) is { Implicit: false }) + (azureCli ? 1 : 0) != 1)
             {
                 result.AddError($"Give one of {_connectionStringEnv.Name}, {_accessTokenEnv.Name} and {_azureCli.Name}.");
             }
@@ -45,7 +46,8 @@ internal sealed class ServerOptions
     public SqlSignIn SignIn(ParseResult parsed) =>
         parsed.GetValue(_connectionStringEnv) is { } connectionString ? SqlSignIn.FromConnectionString(Variable(connectionString))
         : parsed.GetValue(_accessTokenEnv) is { } token ? SqlSignIn.FromAccessToken(Variable(token))
-        : SqlSignIn.FromAzureCli();
+        : parsed.GetValue(_azureCli) ? SqlSignIn.FromAzureCli()
+        : throw new SqlDeploymentException("No sign-in was selected.");
 
     private static string Variable(string name) =>
         Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
