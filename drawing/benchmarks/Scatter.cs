@@ -85,3 +85,15 @@ if (args.Length == 1)
     using var file = File.Open(args[0], FileMode.CreateNew, FileAccess.Write);
     png.WriteTo(file);
 }
+
+// Plot uses a repeated disc instead of a single compound path. Report this separately from the budget.
+var disc = new PathBuilder();
+disc.AddEllipse(default, 1.5, 1.5);
+var points = Array.ConvertAll(rectangles, r => new PointD(r.X + 1.5, r.Y + 1.5));
+var panel = new PictureBuilder(picture.Size);
+panel.DrawSymbols(disc.Build(), points, Colors.Navy);
+var symbols = panel.Build();
+clock.Restart();
+using var plot = Rasterizer.Render(symbols, background: Colors.White);
+clock.Stop();
+Console.WriteLine($"Render 100,000 discs once {clock.Elapsed.TotalMilliseconds:F2} ms");
