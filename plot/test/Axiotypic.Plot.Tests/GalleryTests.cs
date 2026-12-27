@@ -26,9 +26,11 @@ public class GalleryTests
             .WithX(Axis.Linear(domain).WithTitle("Dose"))
             .WithY(Axis.Linear().WithTitle("Response"));
         var figure = Figure.Single(panel).WithTitle("Response by dose");
+        var before = Gallery.write(figure);
         Array.Clear(x);
         Array.Clear(y);
 
+        Assert.Equal(before, Gallery.write(figure));
         Compare("fitted-line", figure, Gallery.fit());
     }
 
@@ -64,9 +66,18 @@ public class GalleryTests
     [Fact]
     public void DecimalSecondsAndLargeIntegers()
     {
-        var panel = Plots.Line([1L << 53, (1L << 53) + 1], [1m, 1.0000000000000001m]).WithX(Axis.Linear().Reverse());
+        const long first = 1L << 53;
+        var panel = Plots.Line([first, first + 1], [1m, 1.0000000000000001m]).WithX(Axis.Linear().Reverse());
+        var (csharp, fsharp) = Compare("precise", Figure.Single(panel), Gallery.precise());
 
-        Compare("precise", Figure.Single(panel), Gallery.precise());
+        // Read from the page edges and midpoint so the check is independent of ToPosition.
+        var placed = Assert.Single(csharp.Panels);
+        var area = placed.PlotArea;
+        var left = placed.X!.FromPosition<long>(area.X);
+        var right = placed.X.FromPosition<long>(area.Right);
+        var middle = placed.Y!.FromPosition<decimal>((area.Y + area.Bottom) / 2);
+        Assert.Equal((first + 1, first, 1.00000000000000005m), (left, right, middle));
+        Assert.Equal((left, right, middle), Gallery.readPositions(fsharp));
     }
 
     [Fact]
@@ -79,6 +90,22 @@ public class GalleryTests
     }
 
     [Fact]
+    public void RecordSelectorsKeepOnlyCompletePairs()
+    {
+        (double X, double Y)[] rows = [(1, 3), (double.NaN, 40), (50, double.NaN), (4, 6)];
+        var panel = Plots.Points(rows, row => row.X, row => row.Y);
+
+        Compare("records", Figure.Single(panel), Gallery.records());
+    }
+
+    [Fact]
+    public void BothLanguagesRejectUnequalLengthsAtConstruction()
+    {
+        Assert.Throws<ArgumentException>("y", () => Plots.Points([1, 2], [3]));
+        Assert.Throws<ArgumentException>("y", () => Gallery.unequal());
+    }
+
+    [Fact]
     public void NoCompleteRows()
     {
         var panel = Plots.Points(Column.Copy([1]), Column.FromNullable<double>([null]));
@@ -86,14 +113,16 @@ public class GalleryTests
         Compare("empty", Figure.Single(panel), Gallery.empty());
     }
 
-    [Fact]
-    public void MeasuredLimits()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MeasuredLimits(bool limitsFirst)
     {
         var panel = Plots.Line([0.0, 1], [1.0, 3])
             .WithX(Axis.Linear().WithTitle("Time (s)"))
             .WithY(Axis.Linear(new Range<double>(0, 4)).WithTitle("Distance (m)"));
 
-        Compare("measured", Figure.Single(panel), Gallery.measured());
+        Compare("measured", Figure.Single(panel), Gallery.measured(limitsFirst));
     }
 
     [Fact]
@@ -110,13 +139,54 @@ public class GalleryTests
     public void SharedLegend()
     {
         string[] regions = ["West", "East"];
-        var panel = Panel.Create(
-                Mark.Bars(regions, [2, 3]).WithTitle("Sales"),
-                Mark.Points(Column.Copy(regions), Column.Copy([1, 2])).WithTitle("Sales"))
-            .WithX(Axis.Category());
-        var figure = Figure.Single(panel).WithTheme(PlotTheme.Dark).WithDescription("Sales by region");
+        var bars = Panel.Create(Mark.Bars(regions, [2, 3]).WithTitle("Sales")).WithX(Axis.Category());
+        var original = Figure.Single(bars);
+        var before = Gallery.write(original);
+        var points = Mark.Points(Column.Copy(regions), Column.Copy([1, 2])).WithTitle("Sales");
+        var light = Figure.Single(bars.Add(points)).WithDescription("Sales by region");
+        var figure = light.WithTheme(PlotTheme.Dark);
 
         Compare("shared", figure, Gallery.shared());
+        Assert.Equal(before, Gallery.write(original));
+        Assert.NotEqual(Gallery.write(light), Gallery.write(figure));
+    }
+
+    [Fact]
+    public void BothLanguagesReportTheSameDataErrors()
+    {
+        var panel = Plots.Points(["low", "high"], [1.0, double.PositiveInfinity]).WithX(Axis.Linear());
+        Assert.False(Figure.Single(panel).TryPrepare(out var prepared, out var diagnostics));
+        Assert.Null(prepared);
+        var result = Gallery.invalidData();
+        Assert.True(result.IsError);
+
+        Assert.Equal(
+            [
+                (PlotDiagnosticCode.AxisTypeMismatch, "panel-1", "layer-1", "x", null),
+                (PlotDiagnosticCode.InvalidData, "panel-1", "layer-1", "y", 1),
+            ],
+            diagnostics.Select(Location));
+        Assert.Equal(diagnostics.Select(Location), result.ErrorValue.Select(Location));
+    }
+
+    [Fact]
+    public void BothLanguagesReportTheSameLayoutErrors()
+    {
+        var figure = Figure.Single(Plots.Line([1, 2, 3], [3.0, double.NaN, 5]));
+        var size = new SizeD(20, 20);
+        var style = new TextStyle(DejaVuSans.Regular, 12);
+        Assert.False(figure.Prepare().TryLayout(size, style, out var layout, out var diagnostics));
+        Assert.Null(layout);
+        var result = Gallery.smallPage(size, style);
+        Assert.True(result.IsError);
+
+        Assert.Equal(
+            [
+                (PlotDiagnosticCode.NotEnoughSpace, "panel-1", null, "x", null),
+                (PlotDiagnosticCode.NotEnoughSpace, "panel-1", null, "y", null),
+            ],
+            diagnostics.Select(Location));
+        Assert.Equal(diagnostics.Select(Location), result.ErrorValue.Select(Location));
     }
 
     [Fact]
@@ -142,7 +212,12 @@ public class GalleryTests
         }
     }
 
-    private static void Compare(string name, Figure csharp, Figure fsharp)
+    private static (PlotDiagnosticCode, string?, string?, string?, int?) Location(PlotDiagnostic diagnostic)
+    {
+        return (diagnostic.Code, diagnostic.Panel, diagnostic.Layer, diagnostic.Channel, diagnostic.Row);
+    }
+
+    private static (PlotLayout CSharp, PlotLayout FSharp) Compare(string name, Figure csharp, Figure fsharp)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "ExpectedText", $"{name}.txt");
         var expected = File.ReadAllText(path).ReplaceLineEndings("\n");
@@ -157,12 +232,13 @@ public class GalleryTests
         var left = first.Layout(size, style, CultureInfo.InvariantCulture);
         var right = second.Layout(size, style, CultureInfo.InvariantCulture);
         Assert.Equal<PlacedLabel>(left.Labels, right.Labels);
-        Assert.Equal(left.Diagnostics.Select(d => d.Code), right.Diagnostics.Select(d => d.Code));
+        Assert.Equal(left.Diagnostics.Select(Location), right.Diagnostics.Select(Location));
         Assert.Equal(SvgFile.Write(left.Picture), SvgFile.Write(right.Picture));
 
         // Exchange figures across the language boundary and use the style-free writer in both directions.
         using var output = new MemoryStream();
         PlotSvg.Write(fsharp, output);
         Assert.Equal(Gallery.write(csharp), output.ToArray());
+        return (left, right);
     }
 }

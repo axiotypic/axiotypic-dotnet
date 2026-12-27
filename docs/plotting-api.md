@@ -205,11 +205,15 @@ numeric interface. A date and a decimal, a category and a count, and an integer 
 | Existing numeric points | `Plots.Points(points)` | `Plots.ofPoints points` |
 | Application records | `Plots.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
 
+Plot pairs ordinary columns by position. The caller must supply the same rows in the same order. A factory rejects
+unequal lengths, but columns carry no row keys that would reveal a different order. For records, `Plots.Points` and
+`Plots.pointsBy` read both coordinates from each record in one pass. A missing coordinate excludes that pair and
+leaves the other pairs at their original row numbers.
+
 For `IReadOnlyDataFrame`, create a source that resolves typed handles by name or position, checks `IReadOnlySeries<T>`
 once and snapshots each selected column on first use. Require the caller to keep the frame stable until all selected
 columns have been read. Reject an absent name, ambiguous name or mismatched element type at binding. Retain names
-and labels for default guides. Offer an explicit projection for an unsupported type. For record inputs, project all
-requested columns in one enumeration using the supplied selectors.
+and labels for default guides. Offer an explicit projection for an unsupported type.
 
 Every path copies except `Column.Share`. An `ImmutableArray<T>` cannot change through its own members, so the column
 keeps the caller's storage with no copy. A caller with a large array that it will never write again can wrap it once
@@ -355,13 +359,14 @@ fail compilation. Provide a decimal path too. Include negative compilation tests
 Ordinary numeric arrays and display titles alone cannot restore them. Require a runtime binding
 to retain checked units after `toPanel` or when mixing independently authored layers.
 
-For runtime data, use an optional adapter over
-[Measurements.Numerics](../measurements/src/Axiotypic.Measurements.Numerics/README.md). A projected quantity from C#
-should need only `Column.FromMeasured(projection)`. In F# offer `Column.ofMeasured projection` and checked decimal
-bindings using [Values.FSharp](../values/src/Axiotypic.Values.FSharp/README.md). Preserve units, precision, validity,
-category keys and original source indices. Require a common unit for a shared axis, or an explicit conversion
-with a rounding policy. Reject a numeric mean of nominal codes. For ordered categories use ranks for ordering and
-observed-category summaries. Never interpolate their codes as magnitudes.
+The proposed adapter for [measured projections](../measurements/src/Axiotypic.Measurements.Numerics/README.md)
+will carry units and original source indices at runtime. A projected quantity from C# should need only
+`Column.FromMeasured(projection)`. In F# offer `Column.ofMeasured projection` and checked decimal bindings using
+[Values.FSharp](../values/src/Axiotypic.Values.FSharp/README.md). Preserve precision, validity and category keys.
+Require a common unit for a shared axis, or an explicit conversion with a rounding policy. If units clash or paired
+projections have different source indices, report a typed error before drawing, even for columns of equal length.
+Reject a numeric mean of nominal codes. For ordered categories use ranks for ordering and observed-category summaries.
+Never interpolate their codes as magnitudes.
 
 ## Errors, rendering and updates
 
@@ -438,7 +443,11 @@ Keep the following behaviors in the paired example suite from the first release.
 | Build from arrays, mutate the originals and re-render | Same table, geometry and labels |
 | Pass an F#-built figure to C# and the reverse | Same types and diagnostics, no serialization |
 | Supply a gap as NA, a validity bit or an absent F# value | Same path break and source rows |
-| Combine incompatible units, or misalign projected source rows | Typed error before drawing |
+| Pair columns of different lengths | The factory throws `ArgumentException` before drawing |
+| Project records with a different coordinate missing in each of two rows | Keep only complete pairs at their original row numbers |
+| Supply an F# measured limit in the wrong unit | The compiler rejects the call |
+| Put text on a linear axis and infinity in the other column | Both languages report the same data errors and locations |
+| Lay out a figure on a page too small for either axis | Both languages report `NotEnoughSpace` for each axis |
 | Render from C# and F# using the same font bytes and dimensions | Identical layout, SVG bytes and diagnostics on the same runtime |
 | Render with no style on a machine with no installed fonts | The default face draws every label, with identical SVG bytes on every platform |
 | Put a label in a declined script on one axis | Typed layout diagnostic and no output, or on request a layout that lists each replaced label with its text and range |
