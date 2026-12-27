@@ -23,8 +23,9 @@ public sealed class ParentRun
     /// <param name="observedCellFingerprint">The hash of its cells, or null if the plan has no grid.</param>
     /// <param name="randomized">The methods that started and draw random numbers, in the order of the plan.</param>
     /// <param name="evidence">Why the two studies are independent.</param>
+    /// <param name="planChange">Why the later study has another plan, or null.</param>
     internal ParentRun(AnalysisPlan plan, string studyId, string revision, ulong seed, string rowFingerprint,
-        string? observedCellFingerprint, MethodSpec[] randomized, string evidence)
+        string? observedCellFingerprint, MethodSpec[] randomized, string evidence, PlanChange? planChange)
     {
         Plan = plan;
         StudyId = studyId;
@@ -33,6 +34,7 @@ public sealed class ParentRun
         RowFingerprint = rowFingerprint;
         ObservedCellFingerprint = observedCellFingerprint;
         Evidence = PlanText.Escape(evidence);
+        PlanChange = planChange;
         Streams = ImmutableCollectionsMarshal.AsImmutableArray(randomized.Select(method => method.FindStreams(seed)!).ToArray());
         _randomized = randomized;
     }
@@ -49,17 +51,21 @@ public sealed class ParentRun
     /// <summary>Gets the <see cref="RunRecord.RowFingerprint"/> of the earlier run.</summary>
     public string RowFingerprint { get; }
 
-    /// <summary>Gets the <see cref="RunRecord.ObservedCellFingerprint"/> of the earlier run, or null if the plan has no grid.</summary>
+    /// <summary>Gets the <see cref="RunRecord.ObservedCellFingerprint"/> of the earlier run, or null if its plan has no grid.</summary>
     public string? ObservedCellFingerprint { get; }
 
-    /// <summary>Gets the random streams of each method that started, in the order of the plan.</summary>
+    /// <summary>Gets the random streams of each method that started, in the order of <see cref="Plan"/>.</summary>
     public IReadOnlyList<PhiloxStreamRange> Streams { get; }
 
     /// <summary>Gets why the two studies are independent, in the words of the person who made the request.</summary>
     /// <remarks>Nothing checks this statement. Each control character is an escape, such as \u000A for a line feed.</remarks>
     public string Evidence { get; }
 
-    internal AnalysisPlan Plan { get; }
+    /// <summary>Gets the plan of the earlier run. The later study can have another one only if <see cref="PlanChange"/> says why.</summary>
+    public AnalysisPlan Plan { get; }
+
+    /// <summary>Gets why the later study has another plan, or null if it has the same one.</summary>
+    public PlanChange? PlanChange { get; }
 
     /// <summary>Gets the names of the methods in <see cref="Streams"/>.</summary>
     internal IEnumerable<string> RandomizedMethodIds => _randomized.Select(method => method.Id);
@@ -84,10 +90,34 @@ public sealed class ParentRun
         }
     }
 
-    /// <summary>Compares the fingerprints of a later study with those of the earlier one. Both used the same plan.</summary>
+    /// <summary>Copies the earlier run with a reason for another plan.</summary>
+    internal ParentRun With(PlanChange change) =>
+        new(Plan, StudyId, Revision, Seed, RowFingerprint, ObservedCellFingerprint, _randomized, Evidence, change);
+
+    /// <summary>Whether a copy of the earlier study would have the same fingerprint of its cells under a later plan.</summary>
+    /// <param name="plan">The later plan.</param>
+    /// <param name="differences">What differs between the two plans.</param>
+    internal static bool CanCompareCells(AnalysisPlan plan, IReadOnlyList<PlanDifference> differences)
+    {
+        // The hash has the groups and the numbers as the study gave them, so a new center or coding does not change it.
+        return plan.Sample is { GroupColumn: { } group, ValueColumn: { } value } && differences.All(difference => difference.Part switch
+        {
+            PlanPart.Response => false,
+            PlanPart.Sample => difference.Field == "key",
+            PlanPart.Unit => difference.Name != value,
+            PlanPart.Input when difference.Name == group => difference.Field is "coding" or "reference",
+            PlanPart.Input when difference.Name == value => difference.Field is "center" or "divisor",
+            _ => true,
+        });
+    }
+
+    /// <summary>Compares the fingerprints of a later study with those of the earlier one.</summary>
+    /// <param name="rowFingerprint">The hash of the rows of the later study.</param>
+    /// <param name="observedCellFingerprint">The hash of its cells, or null if its plan has no grid.</param>
+    /// <param name="canCompareCells">The answer of <see cref="CanCompareCells"/>.</param>
     /// <returns>The issue that they give, or null if the counts differ.</returns>
-    internal RunIssueCode? FindReuse(string rowFingerprint, string? observedCellFingerprint) =>
+    internal RunIssueCode? FindReuse(string rowFingerprint, string? observedCellFingerprint, bool canCompareCells) =>
         rowFingerprint == RowFingerprint || (observedCellFingerprint is not null && observedCellFingerprint == ObservedCellFingerprint)
             ? RunIssueCode.SuspectedReuse
-            : observedCellFingerprint is null ? RunIssueCode.ReuseNotChecked : null;
+            : canCompareCells ? null : RunIssueCode.ReuseNotChecked;
 }
