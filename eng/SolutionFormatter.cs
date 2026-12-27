@@ -41,8 +41,7 @@ internal static class SolutionFormatter
             }
         }
 
-        // If an F# project is in the workspace, Roslyn replaces the assembly reference with the project.
-        // Keep the workspace to C# so both analyzer passes can run on callers of F# code.
+        // Leave F# to Fantomas so dotnet format does not report each F# project as unsupported.
         var directory = Directory.CreateTempSubdirectory();
         try
         {

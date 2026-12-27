@@ -23,7 +23,7 @@ public sealed class FittedGroupEffects
     internal ReadOnlyMemory<double> ModeMemory { get; }
 
     /// <summary>Gets the training design, group lookup and covariance structure.</summary>
-    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows.</exception>
+    /// <exception cref="InvalidOperationException"><see cref="MixedModelFit.HasTrainingRows"/> is false for the fit.</exception>
     public VaryingBlock Block => _block ?? throw FitSummary.TrainingDataRequired();
     /// <summary>Gets the encoding of the local columns. Use it to transform new rows for <see cref="ForRows"/>.</summary>
     public DesignSchema Schema { get; }

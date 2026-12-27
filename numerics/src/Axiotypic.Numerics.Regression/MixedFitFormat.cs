@@ -50,7 +50,7 @@ internal static class MixedFitFormat
 
         var schema = fit.ModelSchema;
         SchemaFormat.Check(schema, limits);
-        if (includeKenwardRoger && !fit.IsLoaded && KenwardRogerInference.IsTooLarge(fit))
+        if (includeKenwardRoger && fit.HasTrainingRows && KenwardRogerInference.IsTooLarge(fit))
         {
             throw SavedFileError.Save(SavedFileError.LimitExceeded,
                 "The Kenward-Roger adjustment needs a matrix with more elements than an array can have. Save the fit without it.");

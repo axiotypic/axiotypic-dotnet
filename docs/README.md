@@ -22,6 +22,7 @@ rules that the streams share.
 | --- | --- | --- |
 | Statistical models | [Common API for regression and Bayesian models](statistical-modelling.md) and [F# guide](statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](statistical-modelling-plan.md), Bayesian models in [C#](bayesian-csharp-api.md) and [F#](bayesian-fsharp-api.md), [hierarchical formulas](hierarchical-formulas.md), [correlated effects](bayesian-correlated-effects.md) and [multiple slopes](multiple-varying-slopes.md) |
 | Bayesian inference | [A Laplace approximation for exploration and teaching](bayesian-laplace.md) | |
+| Exploring Bayesian models | [Checks, summaries and figures with the range of ArviZ](bayesian-exploration.md) | [Review of ArviZ](bayesian-exploration-review.md) and [implementation plan](bayesian-exploration-plan.md) |
 | Causal modeling | [Graph and model checks](causal-modeling.md) | [Implementation plan](causal-modeling-plan.md) and [one comparison with both fitters and Plot](causal-modeling-reference.cs) |
 | Machine learning | [Plan](machine-learning-plan.md) | [C# and F# API](machine-learning-api.md), [CPU execution, ML.NET and ONNX](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
 | Forecasting and financial planning | [Plan](forecasting-plan.md) | |

@@ -23,6 +23,8 @@ public sealed class BinomialColumn
     }
 
     /// <summary>Validates names, link and terms before any frame is read.</summary>
+    /// <remarks>The model has an intercept only if the terms include <see cref="Formula.Intercept"/>. R and Patsy add one
+    /// to <c>y ~ x</c>.</remarks>
     public RegressionFormula On(TermSet terms, Link link = Link.Logit, OffsetColumn? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);

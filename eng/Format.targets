@@ -1,0 +1,45 @@
+<Project>
+
+  <!-- A reference assembly can keep its timestamp when the public API is unchanged. Compare the
+       inputs with the implementation DLL. ValueSetByTask is set only if MSBuild runs this target. -->
+  <Target Name="CheckFSharpFormatterInputs"
+          Inputs="$(MSBuildProjectFullPath);$(DirectoryBuildPropsPath);$(DirectoryBuildTargetsPath);@(Compile)"
+          Outputs="$(TargetPath)">
+    <CreateProperty Value="true">
+      <Output TaskParameter="ValueSetByTask" PropertyName="_FSharpInputsChanged" />
+    </CreateProperty>
+  </Target>
+
+  <Target Name="MarkCompiledFSharpReference" AfterTargets="GetTargetPathWithTargetPlatformMoniker"
+          Condition="'$(MSBuildProjectExtension)' == '.fsproj'"
+          DependsOnTargets="CheckFSharpFormatterInputs">
+    <ItemGroup Condition="'$(_FSharpInputsChanged)' != 'true' and Exists('$(TargetRefPath)')">
+      <TargetPathWithTargetPlatformMoniker>
+        <AxiotypicCompiledFSharp>true</AxiotypicCompiledFSharp>
+      </TargetPathWithTargetPlatformMoniker>
+    </ItemGroup>
+  </Target>
+
+  <!-- Once MSBuild has produced the compiler arguments, keep the F# DLL on the C# command line.
+       Roslyn can otherwise replace it with an unsupported F# project via either the explicit
+       project reference or the matching output path of a project in the solution. -->
+  <Target Name="UseCompiledFSharpReferences" AfterTargets="CoreCompile"
+          Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <ItemGroup>
+      <ProjectReference Remove="@(ProjectReference)"
+                        Condition="'%(ProjectReference.Extension)' == '.fsproj' and '%(ProjectReference.ReferenceOutputAssembly)' == 'false'" />
+      <ProjectReference Remove="@(ReferencePath->'%(OriginalProjectReferenceItemSpec)')"
+                        Condition="'%(ReferencePath.AxiotypicCompiledFSharp)' == 'true'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Cache the output for callers before hiding the path from Roslyn. The F# project can load first. -->
+  <Target Name="KeepFSharpAssemblyAsMetadata" AfterTargets="CoreCompile"
+          Condition="'$(MSBuildProjectExtension)' == '.fsproj'"
+          DependsOnTargets="GetTargetPathWithTargetPlatformMoniker">
+    <PropertyGroup>
+      <TargetRefPath />
+    </PropertyGroup>
+  </Target>
+
+</Project>

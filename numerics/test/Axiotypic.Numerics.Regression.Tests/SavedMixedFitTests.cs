@@ -189,6 +189,7 @@ public sealed class SavedMixedFitTests
     {
         var fit = MixedFitExamples.All[example]();
         var loaded = Load(Save(fit));
+        Assert.False(loaded.HasTrainingRows);
         Fails(() => loaded.Specification);
         Fails(() => loaded.FittedValues.Length);
         Fails(() => loaded.Residuals.Length);
@@ -212,6 +213,23 @@ public sealed class SavedMixedFitTests
 
         static void Fails(Func<object> use) => Assert.StartsWith("TrainingDataRequired. ",
             Assert.Throws<InvalidOperationException>(use).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void EveryValueForARowIsThereIfTheFitHasItsRows(string example)
+    {
+        // A Gaussian file has values that come from the rows. They are not the rows, so both answers are needed.
+        var fit = MixedFitExamples.All[example]();
+        var loaded = Load(Save(fit));
+        var kept = fit.Specification.Response is GaussianResponse ? SavedTrainingData.Derived : SavedTrainingData.None;
+        Assert.Equal((kept, true), (fit.TrainingData, fit.HasTrainingRows));
+        Assert.Equal((kept, false), (loaded.TrainingData, loaded.HasTrainingRows));
+        Assert.False(Load(Save(loaded)).HasTrainingRows);
+
+        var rows = fit.ObservationCount;
+        Assert.Equal((rows, rows, rows), (fit.Specification.Design.RowCount, fit.FittedValues.Length, fit.Residuals.Length));
+        Assert.All(fit.Varying, effects => Assert.Equal(rows, effects.Block.Design.RowCount));
     }
 
     [Fact]

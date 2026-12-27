@@ -96,10 +96,13 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     }
 
     /// <summary>Gets count-scale residuals divided by their fitted standard deviations.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> PearsonResiduals => _pearson ?? throw TrainingDataRequired;
     /// <summary>Gets the signed square roots of row contributions to deviance.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> DevianceResiduals => _signedDeviance ?? throw TrainingDataRequired;
     /// <summary>Gets the diagonal of the weighted projection matrix in observation order.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> Leverage => _leverage ?? throw TrainingDataRequired;
     internal ReadOnlySpan<CountRow> Rows => _rows ?? throw TrainingDataRequired;
 

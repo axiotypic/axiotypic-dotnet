@@ -67,7 +67,7 @@ public sealed class SavedFitTests
         Assert.Equal(newest, Save(Load<PoissonFit>(newest)));
         Assert.Equal((8, 5, 2, 6), (fit.ObservationCount, fit.Iterations, fit.Rank, fit.DegreesOfFreedom));
         Assert.Equal((3.5, -12.25), (fit.Deviance, fit.LogLikelihood));
-        Assert.Equal(SavedTrainingData.None, fit.TrainingData);
+        Assert.Equal((SavedTrainingData.None, false), (fit.TrainingData, fit.HasTrainingRows));
         Assert.Equal(Math.Exp(4.5) * 2, fit.PredictMean(Rows(fit, 2), Offset.LogExposure([2d]))[0], 1e-12);
         var test = fit.GetCoefficientTest(1);
         Assert.Equal((2, Math.Sqrt(5)), (test.Estimate, test.StandardError));
@@ -106,6 +106,7 @@ public sealed class SavedFitTests
 
         // ReferenceValues/linear_models.R fits the same counts.
         var poisson = Load<PoissonFit>(File.ReadAllBytes(Path.Combine("SavedFits", "poisson.v1.fit")));
+        Assert.False(gaussian.HasTrainingRows || poisson.HasTrainingRows);
         var reference = ModelReference.Linear("poisson");
         reference.CheckVector("coefficients", poisson.Coefficients.AsReadOnlySpan(), 1e-9);
         reference.CheckMatrix("covariance", poisson.Covariance, 1e-8);
@@ -202,6 +203,8 @@ public sealed class SavedFitTests
         var reduced = GeneralizedLinearModel.Fit(spec.Without(spec.Design.Schema.Term("x"))).GetFitOrThrow();
         var loaded = Load<RegressionFit>(Save(fit));
         var small = Load<RegressionFit>(Save(reduced));
+        Assert.Equal((true, true, false, false),
+            (fit.HasTrainingRows, reduced.HasTrainingRows, loaded.HasTrainingRows, small.HasTrainingRows));
 
         Fails(() => loaded.Specification);
         Fails(() => loaded.FittedValues.Length);
@@ -236,6 +239,39 @@ public sealed class SavedFitTests
 
         static void Fails(Func<object> use) => Assert.StartsWith("TrainingDataRequired. ",
             Assert.Throws<InvalidOperationException>(use).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void EveryValueForARowIsThereIfTheFitHasItsRows(string example)
+    {
+        // The value for the file is the same for both fits, so it cannot show which of them has the rows.
+        var fit = FitExamples.All[example]();
+        var loaded = Load<RegressionFit>(Save(fit));
+        Assert.Equal((SavedTrainingData.None, SavedTrainingData.None), (fit.TrainingData, loaded.TrainingData));
+        Assert.Equal((true, false), (fit.HasTrainingRows, loaded.HasTrainingRows));
+        Assert.False(Load<RegressionFit>(Save(loaded)).HasTrainingRows);
+
+        var rows = fit.ObservationCount;
+        Assert.Equal((rows, rows, rows), (fit.Specification.Design.RowCount, fit.FittedValues.Length, fit.Residuals.Length));
+        if (fit is CountFit count)
+        {
+            Assert.Equal((rows, rows, rows), (count.PearsonResiduals.Length, count.DevianceResiduals.Length, count.Leverage.Length));
+        }
+    }
+
+    [Fact]
+    public void AReloadedLineSaysThatItHasNoRows()
+    {
+        var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(
+            new DesignMatrixBuilder().Intercept().Continuous("x", [1d, 2, 3]).Build(), Response.Gaussian([3d, 4, 5]), Link.Identity)).GetFitOrThrow();
+        var loaded = Load<GaussianFit>(Save(fit));
+        Assert.Equal(3, CountResiduals(fit));
+        Assert.Null(CountResiduals(loaded));
+        Assert.Equal(6, loaded.PredictMean(Rows(loaded, 4))[0], 1e-12);
+        Assert.Equal(fit.PredictMean(Rows(fit, 4)), loaded.PredictMean(Rows(loaded, 4)));
+
+        static int? CountResiduals(RegressionFit fit) => fit.HasTrainingRows ? fit.Residuals.Length : null;
     }
 
     [Fact]

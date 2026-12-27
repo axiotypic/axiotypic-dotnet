@@ -31,8 +31,17 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
 
     internal FitSummary Summary { get; }
 
+    /// <summary>Gets whether this fit still has the rows that it was fitted to. It is false after a reload.</summary>
+    /// <remarks>
+    /// These need the rows: <see cref="Specification"/>, <see cref="FittedValues"/>, <see cref="Residuals"/>,
+    /// <see cref="WithErrors"/>, each comparison with another fit, the score test and each method that resamples the rows.
+    /// So do the Pearson residuals, deviance residuals and leverage of a <see cref="CountFit"/>. Without the rows, encode
+    /// new ones with <see cref="Schema"/> to predict, or fit the original data again. <see cref="TrainingData"/> does not
+    /// answer this question, because it describes the file.
+    /// </remarks>
+    public bool HasTrainingRows => _specification is not null;
     /// <summary>Gets the specification supplied to Fit.</summary>
-    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows.</exception>
+    /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
     public RegressionSpec Specification => _specification ?? throw TrainingDataRequired;
     /// <summary>Gets the encoding learned on the training observations.</summary>
     public DesignSchema Schema => Summary.Schema;
@@ -44,7 +53,8 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     public FitRecord? Record { get; internal set; }
     /// <summary>Gets what a saved file of this fit keeps from the training rows, which is always <see cref="SavedTrainingData.None"/>.</summary>
     /// <remarks>The estimates and the schema come from those rows. The file of a Gaussian fit can hold one training
-    /// response and one value of each predictor exactly, and a category key can name a person.</remarks>
+    /// response and one value of each predictor exactly, and a category key can name a person. The value is the same
+    /// before a save and after a reload. Use <see cref="HasTrainingRows"/> to check whether this fit has its rows.</remarks>
     public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
 
     /// <summary>Writes this fit to a stream as one complete file, and leaves the stream open.</summary>
@@ -64,8 +74,10 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     /// <summary>Gets the estimated coefficient covariance in schema order.</summary>
     public abstract ReadOnlyTensorSpan<double> Covariance { get; }
     /// <summary>Gets the fitted means, probabilities per trial for binomial data.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
     public abstract ReadOnlySpan<double> FittedValues { get; }
     /// <summary>Gets the observed means less their fitted values.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
     public abstract ReadOnlySpan<double> Residuals { get; }
     /// <summary>Gets the residual deviance on the unit dispersion scale.</summary>
     public abstract double Deviance { get; }

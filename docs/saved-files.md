@@ -319,6 +319,9 @@ A file holds no training data unless the model needs it. The `trainingData` fiel
 The documentation of each format says what it keeps and why. A caller can read the value before saving, and a loaded
 object reports it.
 
+The value describes a file, and not an object in memory. A regression fit has the same value before a save and after a
+reload. Use `HasTrainingRows` to check whether a fit still has its rows.
+
 `none` does not mean anonymous. Category keys can be names or student numbers, and a group effect describes one group.
 The documentation must say so. With few rows, `derived` values can reveal the rows themselves.
 

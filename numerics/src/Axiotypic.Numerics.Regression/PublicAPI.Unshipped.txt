@@ -58,6 +58,7 @@ Axiotypic.Numerics.Regression.MixedFitOptions.QuadratureOrder.get -> int
 Axiotypic.Numerics.Regression.MixedFitOptions.QuadratureOrder.init -> void
 Axiotypic.Numerics.Regression.MixedFitOptions.Tolerance.get -> double
 Axiotypic.Numerics.Regression.MixedFitOptions.Tolerance.init -> void
+Axiotypic.Numerics.Regression.MixedModelFit.HasTrainingRows.get -> bool
 Axiotypic.Numerics.Regression.MixedModelFit.Record.get -> Axiotypic.Numerics.Regression.FitRecord?
 Axiotypic.Numerics.Regression.PairsBootstrap.Refits.get -> Axiotypic.Numerics.Regression.BootstrapRefits?
 Axiotypic.Numerics.Regression.PairsBootstrap.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
@@ -75,6 +76,7 @@ Axiotypic.Numerics.Regression.RefitPolicy
 Axiotypic.Numerics.Regression.RefitPolicy.Explicit = 2 -> Axiotypic.Numerics.Regression.RefitPolicy
 Axiotypic.Numerics.Regression.RefitPolicy.InheritObserved = 1 -> Axiotypic.Numerics.Regression.RefitPolicy
 Axiotypic.Numerics.Regression.RefitPolicy.LibraryDefaults = 0 -> Axiotypic.Numerics.Regression.RefitPolicy
+Axiotypic.Numerics.Regression.RegressionFit.HasTrainingRows.get -> bool
 Axiotypic.Numerics.Regression.RegressionFit.Record.get -> Axiotypic.Numerics.Regression.FitRecord?
 Axiotypic.Numerics.Regression.RegressionPermutationTest.RequestedPermutations.get -> int
 Axiotypic.Numerics.Regression.RegressionPermutationTest.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange?

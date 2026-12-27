@@ -9,6 +9,7 @@
     <Compile Include="ErrorMethodTests.fs" />
     <Compile Include="EstimableFitTests.fs" />
     <Compile Include="GaussianRankTests.fs" />
+    <Compile Include="InterceptChoiceTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

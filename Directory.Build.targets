@@ -11,18 +11,12 @@
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- eng/Format.cs builds the F# dependencies first. Keep their assemblies on the C# command line.
-       If Roslyn also loads the F# projects, dotnet format skips analysis of their C# callers. -->
-  <Target Name="UseCompiledFSharpReferences" BeforeTargets="CoreCompile"
-          Condition="'$(AxiotypicFormatting)' == 'true' and '$(DesignTimeBuild)' == 'true' and '$(MSBuildProjectExtension)' == '.csproj'">
-    <ItemGroup>
-      <ProjectReference Remove="@(ProjectReference)"
-                        Condition="'%(ProjectReference.Extension)' == '.fsproj' and '%(ProjectReference.ReferenceOutputAssembly)' == 'false'" />
-      <_BuiltProject Include="@(ReferencePath->'%(OriginalProjectReferenceItemSpec)')"
-                     Condition="'%(ReferencePath.ReferenceSourceTarget)' == 'ProjectReference' and Exists('%(ReferencePath.FullPath)')" />
-      <ProjectReference Remove="@(_BuiltProject)" Condition="'%(_BuiltProject.Extension)' == '.fsproj'" />
-    </ItemGroup>
-  </Target>
+  <!-- eng/Format.cs sets AxiotypicFormatting. For a direct dotnet format invocation, recognize
+       the SDK's formatter host. Editors also request compiler arguments in design-time builds. -->
+  <Import Project="eng/Format.targets"
+          Condition="'$(DesignTimeBuild)' == 'true' and '$(ProvideCommandLineArgs)' == 'true'
+                     and ('$(AxiotypicFormatting)' == 'true'
+                          or $([System.Environment]::CommandLine.Replace('\', '/').Contains('/dotnet-format/BuildHost-netcore/')))" />
 
   <!-- Pack a library's local guide. Projects can override the filename. -->
   <PropertyGroup Condition=" '$(IsPackable)' == 'true' and '$(PackageReadmeFile)' == '' and Exists('$(MSBuildProjectDirectory)/README.md') ">
