@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
@@ -13,7 +14,7 @@ public static partial class Metrics
     /// </summary>
     /// <remarks>
     /// The area is 1 if every positive row is above every negative one, and about 0.5 for random scores. To get other
-    /// results from the same scores, call <see cref="Rank"/>, which sorts them once.
+    /// results from the same scores, call <see cref="Rank(ReadOnlySpan{double}, ReadOnlySpan{double})"/>, which sorts them once.
     /// </remarks>
     /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
     /// <param name="scores">Finite scores. Rows that are more likely to be positive have higher ones.</param>
@@ -22,6 +23,19 @@ public static partial class Metrics
     /// not finite.</exception>
     public static double AreaUnderRocCurve(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores)
         => Rank(labels, scores).AreaUnderRocCurve;
+
+    /// <summary>
+    /// Returns the weighted area under the ROC curve. Each pair of a positive and a negative row counts as much as the
+    /// product of their weights.
+    /// </summary>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="scores">Finite scores. Rows that are more likely to be positive have higher ones.</param>
+    /// <param name="weights">One finite weight of 0 or more for each row, with at least one above 0.</param>
+    /// <returns>The area, or NaN if the rows with a weight above 0 all have the same label.</returns>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, a score is not
+    /// finite, or the weights are not valid.</exception>
+    public static double AreaUnderRocCurve(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores,
+        ReadOnlySpan<double> weights) => Rank(labels, scores, weights).AreaUnderRocCurve;
 
     /// <summary>
     /// Returns the average precision: the mean, over the positive rows, of the precision among the rows that score at
@@ -41,6 +55,19 @@ public static partial class Metrics
         => Rank(labels, scores).AveragePrecision;
 
     /// <summary>
+    /// Returns the weighted average precision. Precision and recall are then shares of the total weight and not of the
+    /// number of rows.
+    /// </summary>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="scores">Finite scores. Rows that are more likely to be positive have higher ones.</param>
+    /// <param name="weights">One finite weight of 0 or more for each row, with at least one above 0.</param>
+    /// <returns>The average precision, or NaN if no positive row has a weight above 0.</returns>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, a score is not
+    /// finite, or the weights are not valid.</exception>
+    public static double AveragePrecision(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores,
+        ReadOnlySpan<double> weights) => Rank(labels, scores, weights).AveragePrecision;
+
+    /// <summary>
     /// Returns the log loss: the mean of −ln(p), where p is the probability that the model gave to the outcome that
     /// occurred.
     /// </summary>
@@ -58,8 +85,7 @@ public static partial class Metrics
         var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         for (var i = 0; i < labels.Length; i++)
         {
-            // double.LogP1 rounds 1 − p first, which loses the digits of a small probability.
-            var loss = labels[i] == 1 ? -Math.Log(probabilities[i]) : -GammaFunctions.LogOnePlus(-probabilities[i]);
+            var loss = Loss(labels[i], probabilities[i]);
             if (double.IsInfinity(loss))
             {
                 return double.PositiveInfinity;
@@ -70,6 +96,41 @@ public static partial class Metrics
 
         return sum.GetSum() / labels.Length;
     }
+
+    /// <summary>Returns the weighted log loss: the weighted mean of −ln(p), where p is the probability that the model gave
+    /// to the outcome that occurred.</summary>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="probabilities">The probability, from 0 to 1, that each row is positive.</param>
+    /// <param name="weights">One finite weight of 0 or more for each row, with at least one above 0.</param>
+    /// <returns>The mean loss. It is infinite if the model gave the probability 0 to an outcome that occurred in a row
+    /// with a weight above 0.</returns>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, a probability is
+    /// not between 0 and 1, or the weights are not valid.</exception>
+    public static double LogLoss(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities,
+        ReadOnlySpan<double> weights)
+    {
+        CheckProbabilities(labels, probabilities);
+        if (!UseWeights(ref labels, ref probabilities, ref weights))
+        {
+            return LogLoss(labels, probabilities);
+        }
+
+        var losses = new double[labels.Length];
+        for (var i = 0; i < losses.Length; i++)
+        {
+            losses[i] = Loss(labels[i], probabilities[i]);
+            if (double.IsInfinity(losses[i]))
+            {
+                return double.PositiveInfinity;
+            }
+        }
+
+        return WeightedMoments.Mean(losses, weights).Mean;
+    }
+
+    // double.LogP1 rounds 1 − p first, which loses the digits of a small probability.
+    private static double Loss(double label, double probability) =>
+        label == 1 ? -Math.Log(probability) : -GammaFunctions.LogOnePlus(-probability);
 
     /// <summary>
     /// Returns the Brier score: the mean squared difference between each probability and the label, 0 or 1.
@@ -93,6 +154,31 @@ public static partial class Metrics
     }
 
     /// <summary>
+    /// Returns the weighted Brier score: the weighted mean of the squared difference between each probability and the
+    /// label, 0 or 1.
+    /// </summary>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="probabilities">The probability, from 0 to 1, that each row is positive.</param>
+    /// <param name="weights">One finite weight of 0 or more for each row, with at least one above 0.</param>
+    /// <returns>The score, from 0 for a perfect prediction to 1.</returns>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, a probability is
+    /// not between 0 and 1, or the weights are not valid.</exception>
+    public static double BrierScore(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities,
+        ReadOnlySpan<double> weights)
+    {
+        CheckProbabilities(labels, probabilities);
+        if (!UseWeights(ref labels, ref probabilities, ref weights))
+        {
+            return BrierScore(labels, probabilities);
+        }
+
+        var errors = new double[labels.Length];
+        TensorPrimitives.Subtract(probabilities, labels, errors);
+        TensorPrimitives.Multiply(errors, errors, errors);
+        return WeightedMoments.Mean(errors, weights).Mean;
+    }
+
+    /// <summary>
     /// Sorts the rows by score once, for the areas, curves, top rows and groups of one set of scores.
     /// </summary>
     /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
@@ -102,6 +188,33 @@ public static partial class Metrics
     /// not finite.</exception>
     public static ScoreRanking Rank(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores)
     {
+        CheckScores(labels, scores);
+        return new ScoreRanking(labels, scores);
+    }
+
+    /// <summary>
+    /// Sorts the rows by score once, for results in which some rows count for more or less than others.
+    /// </summary>
+    /// <remarks>A row with weight 2 has the same effect as two copies of that row, except in <see cref="ScoreRanking.Top"/>,
+    /// which counts rows. The ranking leaves out every row with weight 0.</remarks>
+    /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
+    /// <param name="scores">Finite scores, such as probabilities. Rows that are more likely to be positive have higher
+    /// ones.</param>
+    /// <param name="weights">One finite weight of 0 or more for each row, with at least one above 0.</param>
+    /// <exception cref="ArgumentException">There are no rows, the lengths differ, a label is not 0 or 1, a score is not
+    /// finite, or the weights are not valid.</exception>
+    public static ScoreRanking Rank(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores,
+        ReadOnlySpan<double> weights)
+    {
+        CheckScores(labels, scores);
+
+        // The size of the weights matters here, so only weights of 1 are the same as none.
+        return UseWeights(ref labels, ref scores, ref weights) || weights[0] != 1
+            ? new ScoreRanking(labels, scores, weights) : new ScoreRanking(labels, scores);
+    }
+
+    private static void CheckScores(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores)
+    {
         CheckLabels(labels, scores.Length, nameof(scores));
         for (var i = 0; i < scores.Length; i++)
         {
@@ -110,8 +223,6 @@ public static partial class Metrics
                 throw new ArgumentException($"The score at row {i} must be finite.", nameof(scores));
             }
         }
-
-        return new ScoreRanking(labels, scores);
     }
 
     private static void CheckProbabilities(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities)

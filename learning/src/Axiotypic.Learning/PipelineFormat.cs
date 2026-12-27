@@ -23,7 +23,8 @@ internal static class PipelineFormat
     // -1074 and 1023. A wider range could make a prediction build very long integers.
     public const int LargestExponent = 2048;
 
-    private static readonly SavedFormat s_format = new("axiotypic.pipeline", 1,
+    // Version 2 added the total weight to the sums of ridge.
+    private static readonly SavedFormat s_format = new("axiotypic.pipeline", 2,
         SavedElementType.Float64, SavedElementType.Int64, SavedElementType.Int32, SavedElementType.UInt8);
 
     public static SavedTrainingData TrainingDataOf(IRegressionModel model) => model switch
@@ -70,6 +71,7 @@ internal static class PipelineFormat
         where TModel : IRegressionModel
     {
         var file = SavedFile.Read(source, s_format, limits);
+        var version = s_format.Check(file.Content);
         var (features, steps) = ReadStart(file.Content);
         var count = steps.Count();
         var position = 0;
@@ -87,7 +89,7 @@ internal static class PipelineFormat
         var standardizer = ReadStandardizer(file, steps.At(0), features);
         IRegressionModel model = KindOf(steps.At(1)) switch
         {
-            RidgeKind => RidgeFormat.Read(file, steps.At(1), features),
+            RidgeKind => RidgeFormat.Read(file, steps.At(1), features, version),
             LeastSquaresKind => ReadLeastSquares(file, steps.At(1), features),
             _ => new MeanRegressionModel(features, ReadMean(steps.At(1))),
         };

@@ -14,9 +14,9 @@ namespace Axiotypic.Learning;
 
 public sealed class SavedPipelineTests
 {
-    // Version 1 of the format, written out by hand. Every later version of the library must still read it.
+    // Version 2 of the format, written out by hand. Every later version of the library must still read it, and version 1.
     private const string Start =
-        """{"format":"axiotypic.pipeline","version":1,"features":1,"elementType":"float64","steps":[""" +
+        """{"format":"axiotypic.pipeline","version":2,"features":1,"elementType":"float64","steps":[""" +
         """{"kind":"standardizer","means":{"array":"means"},"scales":{"array":"scales"}},""";
 
     private const string MeanStep = """{"kind":"mean","mean":2.5}]}""";
@@ -108,6 +108,129 @@ public sealed class SavedPipelineTests
         // 2 + 0.5 × (−4) cancels, so the model solves from the sums.
         Assert.Equal([3, 0], loaded.Predict(Matrix(1, 8, -4)));
         Assert.Equal((true, false), State(loaded.Model));
+    }
+
+    [Fact]
+    public void AWeightedRidgeFileHasTheDocumentedText()
+    {
+        // The rows are (-1, 1) and (1, 3), each with weight 2, so Σwy = 8, Σwx = 0, W Σwxy = 4 × 4 and Σwx² = 4. The total
+        // weight, 4, comes last.
+        SavedArray[] arrays =
+        [
+            Vector<double>("means", 4),
+            Vector<double>("scales", 2),
+            Vector("coefficients", 2, 0.5),
+            Vector<long>("sums.values.starts", 0, 1, 2, 3, 4),
+            Vector<byte>("sums.values", 1, 0, 1, 1, 1),
+            Vector("sums.exponents", 3, 0, 4, 2, 2),
+        ];
+        var step = UnsolvedRidgeStep.Replace("\"penalty\":2", "\"penalty\":4", StringComparison.Ordinal)
+            .Replace("\"observations\":2", "\"observations\":2,\"weighted\":true", StringComparison.Ordinal);
+        var bytes = Wrap("derived", Start + step, arrays);
+        var loaded = Load<RidgeRegressionModel>(bytes);
+        Assert.Equal(bytes, Save(loaded));
+
+        var fitted = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(4))
+            .FitWeighted(Matrix(1, 2, 6), [1, 3], [2, 2], cancellationToken: Token);
+
+        // The first coefficients of a fit go through √2, so they can round. Everything else is exact.
+        var (manifest, saved) = Parts(Save(fitted));
+        Assert.Equal(0.5, ((SavedArray<double>)saved["coefficients"]).Values.Span[1], 1e-15);
+        saved["coefficients"] = Vector("coefficients", 2, 0.5);
+        Assert.Equal(bytes, Raw(manifest.ToJsonString(), [.. saved.Values]));
+        Assert.Equal([3, 0], fitted.Predict(Matrix(1, 8, -4)));
+        Assert.Equal([3, 0], loaded.Predict(Matrix(1, 8, -4)));
+        Assert.Equal((true, false), State(loaded.Model));
+
+        // Version 1 had no such field.
+        AssertWord("UnknownField", () => Load<IRegressionModel>(Wrap("derived", VersionOne(Start + step), arrays)));
+    }
+
+    [Fact]
+    public void AVersionOneFileLoadsAndIsSavedAsVersionTwo()
+    {
+        SavedArray[] scaling = [Vector<double>("means", 4), Vector<double>("scales", 2)];
+        Check(MeanStep, "none", scaling, 2.5);
+        Check(LeastSquaresStep, "none", [.. scaling, Vector<double>("coefficients", 2, 1), Vector("weights", 1, 0.5),
+            Vector<double>("origins", 0, 0), Vector("exponents", 0, 0)], 6);
+        Check(UnsolvedRidgeStep, "derived", [.. scaling, Vector("coefficients", 2, 0.5),
+            Vector<long>("sums.values.starts", 0, 1, 2, 3), Vector<byte>("sums.values", 1, 0, 1, 1),
+            Vector("sums.exponents", 2, 0, 2, 1)], 4);
+        Check(RidgeStep, "derived", [.. scaling, Vector("coefficients", 3, 2.0 / 3),
+            Vector<long>("solution.numerators.starts", 0, 1), Vector<byte>("solution.numerators", 3, 1),
+            Vector<int>("solution.exponents", 0, 1), Vector<long>("solution.denominators.starts", 0, 1),
+            Vector<byte>("solution.denominators", 1, 3), Vector<int>("solution.denominatorOf", 0, 1)], 3 + 8.0 / 3);
+
+        static void Check(string step, string trainingData, SavedArray[] arrays, double prediction)
+        {
+            var loaded = Load<IRegressionModel>(Wrap(trainingData, VersionOne(Start + step), arrays));
+            Assert.Equal(Wrap(trainingData, Start + step, arrays), Save(loaded));
+            Assert.Equal([prediction], loaded.Predict(Matrix(1, 12)));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWeightedRidgeModelComesBackWithItsPredictions(bool penalizeIntercept)
+    {
+        foreach (var (penalty, x, y, queries) in s_ridge.Values)
+        {
+            double[] weights = [.. y.Select((_, row) => 0.1 + row / 2 * 0.7)];
+            CheckRidge(WithoutScaling(Regressors.Ridge(penalty, penalizeIntercept)
+                .FitWeighted(x, y, weights, cancellationToken: Token)), queries);
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-307, 1e-300, 1e-300, 1e-300)]
+    [InlineData(1e307, 1e300, 1e-300, 1)]
+    [InlineData(1e307, 1e-300, 1e150, 1e300)]
+    [InlineData(1e307, 1e300, 1e300, 1e300)]
+    [InlineData(1e-307, 1e300, 1e-150, 0)]
+    public void AWeightedRidgeModelCanHaveExtremeSums(double weight, double penalty, double feature, double constant)
+    {
+        // Weights add two factors to each sum, so its bits can lie further from the unit bit than without them. A penalized
+        // constant column of the same size adds two more.
+        var x = Matrix(3, -feature, feature / 3, constant, feature, 0, constant, 0, -feature / 7, constant, 0, feature,
+            constant);
+        var plan = Regressors.Ridge(penalty, penalizeIntercept: true);
+        double[] weights = [weight, weight / 3, weight * 0.7, weight / 7];
+        var model = WithoutScaling(plan.FitWeighted(x, [1e-3, -1e-3, 1e-3, 1e-3], weights, cancellationToken: Token));
+        CheckRidge(model, Matrix(3, feature, feature, constant, 0, feature, constant));
+    }
+
+    [Fact]
+    public void ATotalWeightThatIsNotValidFails()
+    {
+        var (_, x, y, _) = s_ridge["opposing slopes"];
+        var bytes = Save(WithoutScaling(Regressors.Ridge(4).FitWeighted(x, y, [.. y.Select(_ => 3.0)], cancellationToken: Token)));
+
+        // The last of the values is 3 × 6 = 9 × 2. A large penalty on the intercept could hide a negative total from the
+        // other checks.
+        var hidden = Save(WithoutScaling(Regressors.Ridge(1000, penalizeIntercept: true)
+            .FitWeighted(x, y, [.. y.Select(_ => 3.0)], cancellationToken: Token)));
+        AssertWord("InvalidValue", () => Load<IRegressionModel>(Change("sums.values", array => array[^1] = 0xF7, hidden)));
+        AssertWord("InvalidValue", () => Load<IRegressionModel>(Change("sums.values", array => array[^1] = 0xF7)));
+        AssertWord("DimensionMismatch", () => Load<IRegressionModel>(ChangeField(sums => sums.Remove("weighted"))));
+        AssertWord("InvalidValue", () => Load<IRegressionModel>(ChangeField(sums => sums["weighted"] = false)));
+        AssertWord("InvalidValue", () => Load<IRegressionModel>(ChangeField(sums => sums["weighted"] = 1)));
+
+        byte[] Change(string name, Action<byte[]> change, byte[]? file = null)
+        {
+            var (manifest, arrays) = Parts(file ?? bytes);
+            var values = ((SavedArray<byte>)arrays[name]).Values.ToArray();
+            change(values);
+            arrays[name] = Vector(name, values);
+            return Raw(manifest.ToJsonString(), [.. arrays.Values]);
+        }
+
+        byte[] ChangeField(Action<JsonObject> change)
+        {
+            var (manifest, arrays) = Parts(bytes);
+            change(manifest["content"]!["steps"]![1]!["sums"]!.AsObject());
+            return Raw(manifest.ToJsonString(), [.. arrays.Values]);
+        }
     }
 
     [Fact]
@@ -452,7 +575,7 @@ public sealed class SavedPipelineTests
     public static TheoryData<string, string, string, string> ManifestChanges => new()
     {
         { "UnknownFormat", "", "format", "\"axiotypic.posterior\"" },
-        { "UnknownVersion", "", "version", "2" },
+        { "UnknownVersion", "", "version", "3" },
         { "UnknownField", "", "extra", "1" },
         { "MissingField", "", "elementType", "" },
         { "UnknownType", "", "elementType", "\"float32\"" },
@@ -635,6 +758,8 @@ public sealed class SavedPipelineTests
             files.Add(Save(model));
             _ = model.Predict(queries);
             files.Add(Save(model));
+            files.Add(Save(WithoutScaling(Regressors.Ridge(penalty, penalizeIntercept: seed % 2 == 0)
+                .FitWeighted(x, y, [.. y.Select((_, row) => 1.5 + row / 2)], cancellationToken: Token))));
         }
 
         for (var round = 0; round < 400; round++)
@@ -668,10 +793,10 @@ public sealed class SavedPipelineTests
     [Fact]
     public void ASolutionWithFarApartExponentsDoesNotMakeAPredictionCostly()
     {
-        // The exponents of this file are cheap to write, but half of them add 20 million bit positions to a sum.
+        // The exponents of this file are cheap to write, but half of them add 30 million bit positions to a sum.
         // Valid systems can spread their exponents too, so the prediction must not copy those bits for every term.
         const int features = 1000;
-        const int lowest = -20_000 * (features + 1);
+        const int lowest = -30_000 * (features + 1);
         var (bytes, denominators) = SparseSolution(features, j => j % 2 == 0 ? -9 : lowest);
         var loaded = Load<IRegressionModel>(bytes);
         var query = Tensor.Create(Enumerable.Range(0, features).Select(j => j % 3 == 0 ? -1.0 : 1.0).ToArray(), [1, features]);
@@ -871,6 +996,9 @@ public sealed class SavedPipelineTests
 
     private static Tensor<double> Matrix(int columns, params double[] values) =>
         Tensor.Create(values, [values.Length / columns, columns]);
+
+    private static string VersionOne(string content) =>
+        content.Replace("\"version\":2", "\"version\":1", StringComparison.Ordinal);
 
     private static byte[] Save<TModel>(FittedPipeline<TModel> pipeline) where TModel : IRegressionModel
     {
