@@ -24,9 +24,9 @@ public sealed class ExactGaussianProcessTests
 
         var query = Column(2);
         var mean = model.Predict(query);
-        var latent = model.PredictLatent(query);
-        var observed = model.PredictObservations(query);
-        var joint = model.PredictJointLatent(query);
+        var latent = model.PredictLatent(query, Token);
+        var observed = model.PredictObservations(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(1, model.FeatureCount);
         Assert.Same(kernel, model.Kernel);
         Assert.Equal(1, model.NoiseVariance);
@@ -79,9 +79,9 @@ public sealed class ExactGaussianProcessTests
         var model = GaussianProcessRegressors.Exact(kernel, noiseVariance: 0.5).Fit(Column(0, 1), [1, -1],
             cancellationToken: Token);
         var query = Column(0, 1, 0);
-        var latent = model.PredictLatent(query);
-        var observed = model.PredictObservations(query);
-        var joint = model.PredictJointLatent(query);
+        var latent = model.PredictLatent(query, Token);
+        var observed = model.PredictObservations(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
         var mean = model.Predict(query);
 
         Assert.Equal(-1 - Math.Log(2) / 2 - Math.Log(2 * Math.PI), model.LogMarginalLikelihood, 1e-14);
@@ -111,8 +111,8 @@ public sealed class ExactGaussianProcessTests
         var x = Column(-1, 0, 2, 3);
         double[] y = [3, -1, 5, -2];
         var model = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(2, 1), 0).Fit(x, y, cancellationToken: Token);
-        var latent = model.PredictLatent(x);
-        var joint = model.PredictJointLatent(x);
+        var latent = model.PredictLatent(x, Token);
+        var joint = model.PredictJointLatent(x, Token);
         for (var i = 0; i < y.Length; i++)
         {
             Assert.Equal(y[i], latent.Mean[i], 1e-14);
@@ -135,7 +135,7 @@ public sealed class ExactGaussianProcessTests
         var scale = Math.ScaleB(1, -533);
         var x = Column(0, 1);
         var model = GaussianProcessRegressors.Exact(kernel, 0).Fit(x, [scale, 2 * scale], cancellationToken: Token);
-        var mean = model.PredictLatent(x).Mean;
+        var mean = model.PredictLatent(x, Token).Mean;
         Assert.Equal(1, mean[0] / scale, 1e-14);
         Assert.Equal(2, mean[1] / scale, 1e-14);
     }
@@ -149,9 +149,9 @@ public sealed class ExactGaussianProcessTests
         // Both the training diagonal and the cross-covariances round away the
         // squared exponential term. Condition analytically before rounding.
         var query = Column(x + 1, x, x - 1, x);
-        var latent = model.PredictLatent(query);
-        var observed = model.PredictObservations(query);
-        var joint = model.PredictJointLatent(query);
+        var latent = model.PredictLatent(query, Token);
+        var observed = model.PredictObservations(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
         var c = Math.Exp(-0.5);
         for (var i = 0; i < 4; i++)
         {
@@ -184,7 +184,7 @@ public sealed class ExactGaussianProcessTests
         // The training kernel is diagonal with entries x² + 1. Each query is
         // one unit from its nearest training row and far from the other.
         var query = Tensor.Create(new double[] { x, 1, 1, x }, [2, 2]);
-        var joint = model.PredictJointLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
         var c = Math.Exp(-0.5);
         var variance = (2 * x * x * (1 - c) + 2 - c * c) / (x * x + 1);
         var covariance = 2 * x * (1 - c) / (x * x + 1);
@@ -203,10 +203,10 @@ public sealed class ExactGaussianProcessTests
         var model = GaussianProcessRegressors.Exact(kernel, noise).Fit(Column(x), [1], cancellationToken: Token);
         var query = Column(x, x);
         var expected = noise / (1 + noise / (x * x + 1));
-        var joint = model.PredictJointLatent(query);
-        Assert.Equal(expected, model.PredictLatent(query).Variance[0], 1e-12);
+        var joint = model.PredictJointLatent(query, Token);
+        Assert.Equal(expected, model.PredictLatent(query, Token).Variance[0], 1e-12);
         Assert.Equal(expected, joint.Covariance[0, 1], 1e-12);
-        Assert.Equal(expected + noise, model.PredictObservations(query).Variance[0], 1e-12);
+        Assert.Equal(expected + noise, model.PredictObservations(query, Token).Variance[0], 1e-12);
     }
 
     [Fact]
@@ -221,8 +221,8 @@ public sealed class ExactGaussianProcessTests
             // Conditioning first on 0 and then on 1 leaves derivative variance
             // σ² (1 - 1/(e - 1)) at 0. Higher terms contribute O(displacement³).
             var expected = 1e32 * displacement * displacement * (1 - 1 / (Math.E - 1));
-            var latent = model.PredictLatent(query);
-            var joint = model.PredictJointLatent(query);
+            var latent = model.PredictLatent(query, Token);
+            var joint = model.PredictJointLatent(query, Token);
             Assert.Equal(expected, latent.Variance[0], 1e-15);
             Assert.Equal(latent.Variance[0], joint.Covariance[0, 0]);
             Assert.Equal(0, joint.Covariance[0, 1]);
@@ -245,7 +245,7 @@ public sealed class ExactGaussianProcessTests
         var expected = distant * Math.Exp(-0.5 * distant * distant) * (1 + 0.5 * near * distant);
         foreach (var query in new[] { Column(near, distant), Column(distant, near) })
         {
-            var joint = model.PredictJointLatent(query);
+            var joint = model.PredictJointLatent(query, Token);
             Assert.Equal(1, joint.Covariance[0, 1] / expected, 2e-14);
             Assert.Equal(joint.Covariance[0, 1], joint.Covariance[1, 0]);
         }
@@ -266,7 +266,7 @@ public sealed class ExactGaussianProcessTests
         var d = 1 - q * q;
         var expected = 1 - (d * p * p - 6 * b * p * q + 9 * a * q * q) / (a * d - b * b);
         var query = Column(1e-150, -1e-150);
-        var joint = model.PredictJointLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(expected, joint.Covariance[0, 0], 1e-15);
         Assert.Equal(expected, joint.Covariance[1, 1], 1e-15);
         Assert.Equal(-expected, joint.Covariance[0, 1], 1e-15);
@@ -278,8 +278,8 @@ public sealed class ExactGaussianProcessTests
         var kernel = Kernels.SquaredExponential(Math.ScaleB(1, 109), Math.ScaleB(1, 32));
         var model = GaussianProcessRegressors.Exact(kernel, 0).Fit(Column(0, 1024), [0, 0], cancellationToken: Token);
         var query = Column(1, 1023);
-        var marginal = model.PredictLatent(query);
-        var joint = model.PredictJointLatent(query);
+        var marginal = model.PredictLatent(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
 
         // High-precision evaluation of the two-point conditional covariance.
         // For a training correlation r and query correlations a and b, the
@@ -301,10 +301,10 @@ public sealed class ExactGaussianProcessTests
             .Fit(Column(0), [1], cancellationToken: Token);
         var gap = Math.ScaleB(1, -30);
         var query = Column(0, gap, -gap);
-        var joint = model.PredictJointLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(0, joint.Covariance[0, 1]);
         // To double precision 1 - exp(-gap²) equals gap² here.
-        Assert.Equal(gap * gap, model.PredictLatent(query).Variance[1]);
+        Assert.Equal(gap * gap, model.PredictLatent(query, Token).Variance[1]);
         Assert.Equal(gap * gap, joint.Covariance[1, 1]);
         Assert.Equal(-gap * gap, joint.Covariance[1, 2]);
     }
@@ -317,9 +317,9 @@ public sealed class ExactGaussianProcessTests
         Assert.True(double.IsSubnormal(a * q));
         var model = GaussianProcessRegressors.Exact(Kernels.Linear(1), 0).Fit(Column(a), [a], cancellationToken: Token);
         var query = Column(q, -q);
-        var latent = model.PredictLatent(query);
-        var observed = model.PredictObservations(query);
-        var joint = model.PredictJointLatent(query);
+        var latent = model.PredictLatent(query, Token);
+        var observed = model.PredictObservations(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(1, latent.Mean[0] / q, 2e-14);
         for (var i = 0; i < 2; i++)
         {
@@ -343,9 +343,9 @@ public sealed class ExactGaussianProcessTests
         var query = Tensor.Create(new double[] { coordinate, 1, 0, 1, coordinate, -2 }, [3, 2]);
         var model = GaussianProcessRegressors.Exact(Kernels.Linear(variance), 0)
             .Fit(train, [scale], cancellationToken: Token);
-        var latent = model.PredictLatent(query);
-        var observed = model.PredictObservations(query);
-        var joint = model.PredictJointLatent(query);
+        var latent = model.PredictLatent(query, Token);
+        var observed = model.PredictObservations(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
         for (var i = 0; i < 3; i++)
         {
             Assert.Equal(variance * query[i, 1] * query[i, 1], latent.Variance[i], 1e-13);
@@ -365,9 +365,9 @@ public sealed class ExactGaussianProcessTests
         var model = GaussianProcessRegressors.Exact(Kernels.Linear(1), 0)
             .Fit(train, [scale], cancellationToken: Token);
         var query = Tensor.Create(new double[] { 1e8, 0, 1e8, 1 }, [2, 2]);
-        var latent = model.PredictLatent(query);
+        var latent = model.PredictLatent(query, Token);
         Assert.Equal<double>([0, 1], latent.Variance);
-        var joint = model.PredictJointLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(0, joint.Covariance[0, 0]);
         Assert.Equal(0, joint.Covariance[0, 1]);
         Assert.Equal(1, joint.Covariance[1, 1]);
@@ -382,7 +382,7 @@ public sealed class ExactGaussianProcessTests
         var train = Tensor.Create(new double[] { a, 0 }, [1, 2]);
         var query = Tensor.Create(new double[] { q, tail, -q, tail }, [2, 2]);
         var model = GaussianProcessRegressors.Exact(Kernels.Linear(1), 0).Fit(train, [a], cancellationToken: Token);
-        var joint = model.PredictJointLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(tail * tail, joint.Covariance[0, 0]);
         Assert.Equal(tail * tail, joint.Covariance[0, 1]);
         Assert.Equal(tail * tail, joint.Covariance[1, 1]);
@@ -394,8 +394,8 @@ public sealed class ExactGaussianProcessTests
         var kernel = Kernels.Constant(1e16) + Kernels.Linear(1) + Kernels.Linear(2);
         var model = GaussianProcessRegressors.Exact(kernel, 0).Fit(Column(0), [1], cancellationToken: Token);
         var query = Column(1, -2, 0);
-        var latent = model.PredictLatent(query);
-        var joint = model.PredictJointLatent(query);
+        var latent = model.PredictLatent(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal<double>([3, 12, 0], latent.Variance);
         Assert.Equal(3, joint.Covariance[0, 0]);
         Assert.Equal(-6, joint.Covariance[0, 1]);
@@ -414,9 +414,9 @@ public sealed class ExactGaussianProcessTests
         foreach (var sign in new[] { 1, -1 })
         {
             var query = Tensor.Create(new double[] { sign * 1e8, 1, -sign * 1e8, 1, 0, 1 }, [3, 2]);
-            var latent = model.PredictLatent(query);
-            var observed = model.PredictObservations(query);
-            var joint = model.PredictJointLatent(query);
+            var latent = model.PredictLatent(query, Token);
+            var observed = model.PredictObservations(query, Token);
+            var joint = model.PredictJointLatent(query, Token);
             for (var i = 0; i < 3; i++)
             {
                 Assert.Equal(latent.Variance[i], joint.Covariance[i, i]);
@@ -440,9 +440,9 @@ public sealed class ExactGaussianProcessTests
         var model = GaussianProcessRegressors.Exact(Kernels.Linear(1), 0).Fit(train, [0, 0], cancellationToken: Token);
         // The first two axes are fully determined, independently of the gap.
         var query = Tensor.Create(new double[] { 0, 1e8, 1, 0, 0, 1, 0, -1e8, -2 }, [3, 3]);
-        var latent = model.PredictLatent(query);
-        var observed = model.PredictObservations(query);
-        var joint = model.PredictJointLatent(query);
+        var latent = model.PredictLatent(query, Token);
+        var observed = model.PredictObservations(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
         for (var i = 0; i < 3; i++)
         {
             Assert.Equal(query[i, 2] * query[i, 2], latent.Variance[i]);
@@ -469,7 +469,7 @@ public sealed class ExactGaussianProcessTests
             {
                 var query = Tensor.Create(new double[] { u, gap }, [1, 2]);
                 AssertMean(model, query, 1);
-                Assert.Equal(0, model.PredictLatent(query).Variance[0]);
+                Assert.Equal(0, model.PredictLatent(query, Token).Variance[0]);
                 AssertMean(model, Tensor.Create(new double[] { u, 1 }, [1, 2]), 1 / gap);
             }
         }
@@ -555,7 +555,7 @@ public sealed class ExactGaussianProcessTests
         var model = GaussianProcessRegressors.Exact(Kernels.Linear(1), noise).Fit(TriangularDesign(n, reverse), targets,
             cancellationToken: Token);
         AssertMean(model, query, lastMean);
-        Assert.Equal(lastVariance, model.PredictLatent(query).Variance[0], 2e-14);
+        Assert.Equal(lastVariance, model.PredictLatent(query, Token).Variance[0], 2e-14);
         Assert.Equal(logLikelihood, model.LogMarginalLikelihood, 1e-13);
     }
 
@@ -603,9 +603,9 @@ public sealed class ExactGaussianProcessTests
                 s, s, s, 0,
                 1, 1, -2, 3,
             }, [4, 4]);
-            var latent = model.PredictLatent(query);
-            var observed = model.PredictObservations(query);
-            var joint = model.PredictJointLatent(query);
+            var latent = model.PredictLatent(query, Token);
+            var observed = model.PredictObservations(query, Token);
+            var joint = model.PredictJointLatent(query, Token);
             double[] expected = [1, 1, 0, 15];
             for (var i = 0; i < expected.Length; i++)
             {
@@ -629,8 +629,8 @@ public sealed class ExactGaussianProcessTests
         // The query is 1e8 times the first training row plus [3,0,-1],
         // which is orthogonal to both training rows.
         var query = Tensor.Create(new double[] { 3 + 1e8, 2e8, 3e8 - 1 }, [1, 3]);
-        Assert.Equal(10, model.PredictLatent(query).Variance[0], 1e-13);
-        Assert.Equal(10, model.PredictJointLatent(query).Covariance[0, 0], 1e-13);
+        Assert.Equal(10, model.PredictLatent(query, Token).Variance[0], 1e-13);
+        Assert.Equal(10, model.PredictJointLatent(query, Token).Covariance[0, 0], 1e-13);
     }
 
     [Fact]
@@ -640,7 +640,7 @@ public sealed class ExactGaussianProcessTests
         var query = Tensor.Create(new double[] { 1e11, 3e10, 1, 7e10, -2e10, -2 }, [2, 3]);
         var model = GaussianProcessRegressors.Exact(Kernels.Linear(3), 0)
             .Fit(train, [3, 1], cancellationToken: Token);
-        var joint = model.PredictJointLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(3, joint.Covariance[0, 0], 1e-13);
         Assert.Equal(12, joint.Covariance[1, 1], 1e-13);
         Assert.Equal(-6, joint.Covariance[0, 1], 1e-13);
@@ -665,9 +665,9 @@ public sealed class ExactGaussianProcessTests
         foreach (var kernel in new[] { Kernels.Linear(1), Kernels.Linear(0.5) + Kernels.Linear(0.5) })
         {
             var model = GaussianProcessRegressors.Exact(kernel, 0).Fit(train, [1], cancellationToken: Token);
-            var latent = model.PredictLatent(query);
-            var observed = model.PredictObservations(query);
-            var joint = model.PredictJointLatent(query);
+            var latent = model.PredictLatent(query, Token);
+            var observed = model.PredictObservations(query, Token);
+            var joint = model.PredictJointLatent(query, Token);
             Assert.Equal(0, latent.ClampedVarianceCount);
             Assert.Equal(0, joint.ClampedVarianceCount);
             for (var i = 0; i < latent.Variance.Length; i++)
@@ -690,8 +690,8 @@ public sealed class ExactGaussianProcessTests
         // After conditioning, only the last axis is uncertain. The first two
         // coordinates give orthogonal projections with large individual norms.
         var query = Tensor.Create(new double[] { 1e8, -1e8, 1, 1e8, 1e8, 1 }, [2, 3]);
-        var joint = model.PredictJointLatent(query);
-        Assert.Equal<double>([1, 1], model.PredictLatent(query).Variance);
+        var joint = model.PredictJointLatent(query, Token);
+        Assert.Equal<double>([1, 1], model.PredictLatent(query, Token).Variance);
         Assert.Equal(1, joint.Covariance[0, 0]);
         Assert.Equal(1, joint.Covariance[1, 1]);
         Assert.Equal(1, joint.Covariance[0, 1]);
@@ -717,7 +717,7 @@ public sealed class ExactGaussianProcessTests
             scale, -scale, extraFirst, 0, 1,
             scale, scale, 0, extraSecond, 1,
         }, [2, 5]);
-        var joint = model.PredictJointLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(1, joint.Covariance[0, 1]);
         Assert.Equal(1, joint.Covariance[1, 0]);
     }
@@ -733,8 +733,8 @@ public sealed class ExactGaussianProcessTests
         {
             double[] rows = reverse ? [1e150, 1e128, 1e-172, 1e-150] : [1e-172, 1e-150, 1e150, 1e128];
             var query = Tensor.Create(rows, [2, 2]);
-            var joint = model.PredictJointLatent(query);
-            var marginal = model.PredictLatent(query);
+            var joint = model.PredictJointLatent(query, Token);
+            var marginal = model.PredictLatent(query, Token);
             for (var i = 0; i < 2; i++)
             {
                 Assert.Equal(query[i, 1] * query[i, 1], joint.Covariance[i, i]);
@@ -763,8 +763,8 @@ public sealed class ExactGaussianProcessTests
         {
             double[] rows = reverse ? [a, 1e154, a, q, 0, q] : [q, 0, q, a, 1e154, a];
             var query = Tensor.Create(rows, [2, 3]);
-            var joint = model.PredictJointLatent(query);
-            var latent = model.PredictLatent(query);
+            var joint = model.PredictJointLatent(query, Token);
+            var latent = model.PredictLatent(query, Token);
             Assert.Equal(2 * q * q, joint.Covariance[reverse ? 1 : 0, reverse ? 1 : 0]);
             Assert.Equal(a * a, joint.Covariance[reverse ? 0 : 1, reverse ? 0 : 1]);
             Assert.Equal(latent.Variance[0], joint.Covariance[0, 0]);
@@ -784,7 +784,7 @@ public sealed class ExactGaussianProcessTests
         // A normal cross term on the third axis cannot restore the missing
         // bits on the first axis. The second query has no third component.
         var query = Tensor.Create(new double[] { coordinate, 1e-150, 1e-180, 1e150, 1e128, 0 }, [2, 3]);
-        var joint = model.PredictJointLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(1e-150 * 1e128, joint.Covariance[0, 1]);
         Assert.Equal(joint.Covariance[0, 1], joint.Covariance[1, 0]);
     }
@@ -807,7 +807,7 @@ public sealed class ExactGaussianProcessTests
             1e8, 1, 1, 1, 1, -1e8, 1,
             1e8, 1, 1, 1, 1,  1e8, 1,
         }, [2, 7]);
-        var joint = model.PredictJointLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(4, joint.Mean[0]);
         Assert.Equal(4, model.Predict(query)[0]);
         Assert.Equal(1, joint.Covariance[0, 0]);
@@ -830,7 +830,7 @@ public sealed class ExactGaussianProcessTests
         }
 
         var query = Tensor.Create(data, [count, 2], [1, count]);
-        var latent = model.PredictLatent(query);
+        var latent = model.PredictLatent(query, Token);
         for (var i = 0; i < count; i++)
         {
             Assert.Equal((i + 1) * (i + 1), latent.Variance[i]);
@@ -844,9 +844,9 @@ public sealed class ExactGaussianProcessTests
         var model = GaussianProcessRegressors.Exact(Kernels.Constant(double.MaxValue), 0)
             .Fit(Column(0), [1], cancellationToken: Token);
         var query = Column(0, 1);
-        var latent = model.PredictLatent(query);
-        var observed = model.PredictObservations(query);
-        var joint = model.PredictJointLatent(query);
+        var latent = model.PredictLatent(query, Token);
+        var observed = model.PredictObservations(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
         Assert.Equal(2, latent.ClampedVarianceCount);
         Assert.Equal(2, observed.ClampedVarianceCount);
         Assert.Equal(2, joint.ClampedVarianceCount);
@@ -866,8 +866,8 @@ public sealed class ExactGaussianProcessTests
         // (2 / sqrt(2))² rounds below 2, leaving a spurious positive residual.
         var fit = GaussianProcessRegressors.Exact(Kernels.Constant(2), 0).Fit(Column(0), [1], cancellationToken: Token);
         var query = Column(0, 1);
-        var latent = fit.PredictLatent(query);
-        var joint = fit.PredictJointLatent(query);
+        var latent = fit.PredictLatent(query, Token);
+        var joint = fit.PredictJointLatent(query, Token);
         Assert.Equal(0, latent.ClampedVarianceCount);
         Assert.Equal<double>([0, 0], latent.Variance);
         Assert.Equal(0, joint.Covariance[0, 1]);
@@ -879,8 +879,8 @@ public sealed class ExactGaussianProcessTests
         // In double precision (3 / sqrt(3))² is one ulp larger than 3.
         var fit = GaussianProcessRegressors.Exact(Kernels.Constant(3), 0).Fit(Column(0), [1], cancellationToken: Token);
         var query = Column(0, 0);
-        var latent = fit.PredictLatent(query);
-        var joint = fit.PredictJointLatent(query);
+        var latent = fit.PredictLatent(query, Token);
+        var joint = fit.PredictJointLatent(query, Token);
         Assert.Equal(2, latent.ClampedVarianceCount);
         Assert.Equal(2, joint.ClampedVarianceCount);
         Assert.Equal(0, latent.Variance[0]);
@@ -903,11 +903,11 @@ public sealed class ExactGaussianProcessTests
 
         // Two observations of a single value with prior variance 2 and independent noise variance 1.
         var model = GaussianProcessRegressors.Exact(kernel, 1).Fit(x, y, cancellationToken: Token);
-        var joint = model.PredictJointLatent(x);
+        var joint = model.PredictJointLatent(x, Token);
         Assert.Equal(2, joint.Mean[0], 1e-14);
         Assert.Equal(0.4, joint.Covariance[0, 0], 1e-14);
         Assert.Equal(joint.Covariance[0, 0], joint.Covariance[0, 1]);
-        Assert.Equal(1.4, model.PredictObservations(x).Variance[1], 1e-14);
+        Assert.Equal(1.4, model.PredictObservations(x, Token).Variance[1], 1e-14);
     }
 
     [Fact]
@@ -949,7 +949,7 @@ public sealed class ExactGaussianProcessTests
             var spike = Array.ConvertAll(rows, value => value == gap ? 1.0 : 0.0);
             // Independently solve the two-coefficient model with precision I + XᵀX.
             var model = noisy.Fit(x, spike, cancellationToken: Token);
-            var joint = model.PredictJointLatent(Column(0, 1));
+            var joint = model.PredictJointLatent(Column(0, 1), Token);
             var determinant = 7 - 2 * gap + 3 * gap * gap;
             Assert.Equal((2 - gap) / determinant, joint.Mean[0], 1e-14);
             Assert.Equal((1 + 2 * gap) / determinant, joint.Mean[1], 1e-14);
@@ -1054,9 +1054,9 @@ public sealed class ExactGaussianProcessTests
         var noise = 256 * scale;
         var model = GaussianProcessRegressors.Exact(kernel, noise).Fit(query, [1], cancellationToken: Token);
         var expected = 1 / (1 + Math.ScaleB(256, -52));
-        Assert.Equal(expected, model.PredictLatent(query).Variance[0] / noise, 1e-12);
-        Assert.Equal(expected, model.PredictJointLatent(query).Covariance[0, 0] / noise, 1e-12);
-        Assert.Equal(1 + expected, model.PredictObservations(query).Variance[0] / noise, 1e-12);
+        Assert.Equal(expected, model.PredictLatent(query, Token).Variance[0] / noise, 1e-12);
+        Assert.Equal(expected, model.PredictJointLatent(query, Token).Covariance[0, 0] / noise, 1e-12);
+        Assert.Equal(1 + expected, model.PredictObservations(query, Token).Variance[0] / noise, 1e-12);
     }
 
     [Fact]
@@ -1071,9 +1071,9 @@ public sealed class ExactGaussianProcessTests
         }
 
         var query = Column(data);
-        var latent = model.PredictLatent(query);
-        var joint = model.PredictJointLatent(query);
-        var single = model.PredictLatent(Column(data[0]));
+        var latent = model.PredictLatent(query, Token);
+        var joint = model.PredictJointLatent(query, Token);
+        var single = model.PredictLatent(Column(data[0]), Token);
         for (var i = 0; i < data.Length; i++)
         {
             Assert.Equal(latent.Mean[i % 4], joint.Mean[i]);
@@ -1120,6 +1120,29 @@ public sealed class ExactGaussianProcessTests
     }
 
     [Fact]
+    public void APreCanceledPredictionLeavesTheBuffersAlone()
+    {
+        var model = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(1, 1), 0.1)
+            .Fit(Column(0, 1), [1, 2], cancellationToken: Token);
+        var query = Column(0.5);
+        double[] mean = [42];
+        double[] variance = [43];
+        var canceled = new CancellationToken(canceled: true);
+        Check(() => model.Predict(query, canceled));
+        Check(() => model.PredictLatent(query, canceled));
+        Check(() => model.PredictObservations(query, canceled));
+        Check(() => model.PredictJointLatent(query, canceled));
+        Check(() => model.PredictInto(query, mean, canceled));
+        Check(() => model.PredictLatentInto(query, mean, variance, canceled));
+        Check(() => model.PredictObservationsInto(query, mean, variance, canceled));
+        Assert.Equal(42, mean[0]);
+        Assert.Equal(43, variance[0]);
+
+        void Check(Action predict) =>
+            Assert.Equal(canceled, Assert.Throws<OperationCanceledException>(predict).CancellationToken);
+    }
+
+    [Fact]
     public void PredictionsIntoBuffersGiveTheSameValuesAsTheOwnedResults()
     {
         // More queries than one block holds, in columns, with a gap after each row.
@@ -1137,21 +1160,37 @@ public sealed class ExactGaussianProcessTests
         var query = Tensor.Create(data, [count, 2], [3, 1]);
         var mean = new double[count];
         var variance = new double[count];
-        var latent = model.PredictLatent(query);
-        Assert.Equal(0, model.PredictLatentInto(query, mean, variance));
+        model.PredictInto(query, mean, Token);
+        Assert.Equal(model.Predict(query, CancellationToken.None), mean);
+        Assert.Equal(model.Predict(query, Token), mean);
+        var latent = model.PredictLatent(query, Token);
+        Assert.Equal(0, model.PredictLatentInto(query, mean, variance, Token));
         Assert.Equal(latent.Mean, mean);
         Assert.Equal(latent.Variance, variance);
-        var observed = model.PredictObservations(query);
-        Assert.Equal(0, model.PredictObservationsInto(query, mean, variance));
+        var observed = model.PredictObservations(query, Token);
+        Assert.Equal(0, model.PredictObservationsInto(query, mean, variance, Token));
         Assert.Equal(observed.Mean, mean);
         Assert.Equal(observed.Variance, variance);
         Assert.Equal(latent.Variance[0] + 0.1, variance[0], 1e-15);
-        Assert.Equal(0, model.PredictLatentInto(Tensor.Create(Array.Empty<double>(), [0, 2]), [], []));
+        Assert.Equal(0, model.PredictLatentInto(Tensor.Create(Array.Empty<double>(), [0, 2]), [], [], Token));
+
+        var joint = model.PredictJointLatent(query, Token);
+        var original = model.PredictJointLatent(query, CancellationToken.None);
+        Assert.Equal(latent.Mean, joint.Mean);
+        for (var i = 0; i < count; i++)
+        {
+            Assert.Equal(latent.Variance[i], joint.Covariance[i, i]);
+            for (var j = 0; j < count; j++)
+            {
+                Assert.Equal(original.Covariance[i, j], joint.Covariance[i, j]);
+            }
+        }
 
         // Rounding leaves the variance at both queries just below zero.
         var constant = GaussianProcessRegressors.Exact(Kernels.Constant(3), 0).Fit(Column(0), [1], cancellationToken: Token);
-        Assert.Equal(2, constant.PredictLatentInto(Column(0, 0), mean.AsSpan(0, 2), variance.AsSpan(0, 2)));
-        Assert.Equal(2, constant.PredictObservationsInto(Column(0, 0), mean.AsSpan(0, 2), variance.AsSpan(0, 2)));
+        var repeated = Column(0, 0);
+        Assert.Equal(2, constant.PredictLatentInto(repeated, mean.AsSpan(0, 2), variance.AsSpan(0, 2), Token));
+        Assert.Equal(2, constant.PredictObservationsInto(repeated, mean.AsSpan(0, 2), variance.AsSpan(0, 2), Token));
     }
 
     [Fact]
@@ -1162,6 +1201,9 @@ public sealed class ExactGaussianProcessTests
             .Fit(Column(0, 1), [1, 2], cancellationToken: Token);
         double[] original = [0.5, 7, 7, 1.5, 7, 7, 7];
         var data = original.ToArray();
+        Assert.Throws<ArgumentException>("destination",
+            () => model.PredictInto(new(data, [2, 1], [3, 0]), data.AsSpan(0, 2), Token));
+        Assert.Equal(original, data);
         Check("mean", 4..5, 5..7);
         Check("mean", 4..7, 5..7);
         Check("variance", 1..3, 4..5);
@@ -1174,13 +1216,15 @@ public sealed class ExactGaussianProcessTests
         Check("variance", 5..7, 4..6);
         Check("variance", 5..7, 5..7);
         var wide = Assert.Throws<ArgumentException>("features",
-            () => model.PredictLatentInto(Tensor.Create(data, [1, 7]), new double[1], new double[1]));
+            () => model.PredictLatentInto(Tensor.Create(data, [1, 7]), new double[1], new double[1], Token));
         Assert.Equal(wide.Message, Assert.Throws<ArgumentException>("features",
-            () => model.PredictObservationsInto(Tensor.Create(data, [1, 7]), new double[1], new double[1])).Message);
+            () => model.PredictObservationsInto(Tensor.Create(data, [1, 7]), new double[1], new double[1], Token))
+            .Message);
 
         // The means can go into the gap.
-        Assert.Equal(0, model.PredictLatentInto(new(data, [2, 1], [3, 0]), data.AsSpan(1, 2), data.AsSpan(4, 2)));
-        var expected = model.PredictLatent(Column(0.5, 1.5));
+        Assert.Equal(0, model.PredictLatentInto(new(data, [2, 1], [3, 0]),
+            data.AsSpan(1, 2), data.AsSpan(4, 2), Token));
+        var expected = model.PredictLatent(Column(0.5, 1.5), Token);
         Assert.Equal(expected.Mean, data.AsSpan(1, 2));
         Assert.Equal(expected.Variance, data.AsSpan(4, 2));
 
@@ -1204,6 +1248,13 @@ public sealed class ExactGaussianProcessTests
         var query = Column(Enumerable.Range(0, count).Select(i => i / (double)count).ToArray());
         var mean = new double[count];
         var variance = new double[count];
+        var token = Token;
+        Assert.Equal(0, AllocationCounter.Allocated(() =>
+        {
+            model.PredictInto(query, mean, token);
+            _ = model.PredictLatentInto(query, mean, variance, token);
+            return mean;
+        }));
         Assert.Equal(0, AllocationCounter.Allocated(() =>
         {
             _ = model.PredictLatentInto(query, mean, variance);
@@ -1226,10 +1277,10 @@ public sealed class ExactGaussianProcessTests
         var model = GaussianProcessRegressors.Exact(Kernels.Constant(variance), variance).Fit(Column(0), [1],
             cancellationToken: Token);
         var query = Column(3);
-        var prediction = model.PredictLatent(query);
+        var prediction = model.PredictLatent(query, Token);
         Assert.Equal(0.5, prediction.Mean[0], 1e-14);
         Assert.Equal(0.5, prediction.Variance[0] / variance, 1e-14);
-        Assert.Equal(1.5, model.PredictObservations(query).Variance[0] / variance, 1e-14);
+        Assert.Equal(1.5, model.PredictObservations(query, Token).Variance[0] / variance, 1e-14);
         Assert.True(double.IsFinite(model.LogMarginalLikelihood));
     }
 
@@ -1540,9 +1591,9 @@ public sealed class ExactGaussianProcessTests
             var destination = new double[1];
             model.PredictInto(x, destination);
             Assert.Equal(mean, destination[0]);
-            Assert.Equal(mean, model.PredictLatent(x).Mean[0]);
-            Assert.Equal(mean, model.PredictObservations(x).Mean[0]);
-            Assert.Equal(mean, model.PredictJointLatent(x).Mean[0]);
+            Assert.Equal(mean, model.PredictLatent(x, Token).Mean[0]);
+            Assert.Equal(mean, model.PredictObservations(x, Token).Mean[0]);
+            Assert.Equal(mean, model.PredictJointLatent(x, Token).Mean[0]);
             Assert.Equal(-0.5 * (Math.Log(1e200 + noise) + Math.Log(2 * Math.PI)),
                 model.LogMarginalLikelihood, 1e-12);
         }
@@ -1568,14 +1619,14 @@ public sealed class ExactGaussianProcessTests
         Assert.Throws<OperationCanceledException>(() =>
             estimator.Fit(Column(1), [1], cancellationToken: new CancellationToken(canceled: true)));
         var model = estimator.Fit(Column(0), [1], cancellationToken: Token);
-        Assert.Throws<ArgumentNullException>("features", () => model.PredictLatent(null!));
-        Assert.Throws<ArgumentException>("features", () => model.PredictObservations(Column(double.NaN)));
+        Assert.Throws<ArgumentNullException>("features", () => model.PredictLatent(null!, Token));
+        Assert.Throws<ArgumentException>("features", () => model.PredictObservations(Column(double.NaN), Token));
         Assert.Throws<ArgumentException>("features", () =>
-            model.PredictJointLatent(Tensor.Create(new double[] { 1, 2 }, [1, 2])));
+            model.PredictJointLatent(Tensor.Create(new double[] { 1, 2 }, [1, 2]), Token));
         Assert.Empty(model.Predict(Column()));
-        Assert.True(model.PredictLatent(Column()).Variance.IsEmpty);
-        Assert.True(model.PredictObservations(Column()).Mean.IsEmpty);
-        Assert.Equal(new nint[] { 0, 0 }, model.PredictJointLatent(Column()).Covariance.Lengths.ToArray());
+        Assert.True(model.PredictLatent(Column(), Token).Variance.IsEmpty);
+        Assert.True(model.PredictObservations(Column(), Token).Mean.IsEmpty);
+        Assert.Equal(new nint[] { 0, 0 }, model.PredictJointLatent(Column(), Token).Covariance.Lengths.ToArray());
     }
 
     [Fact]
@@ -1587,7 +1638,7 @@ public sealed class ExactGaussianProcessTests
         var estimator = GaussianProcessRegressors.Exact(Kernels.Constant(1), 1);
         Assert.Throws<OverflowException>(() => estimator.Fit(Column(tooMany), tooMany, cancellationToken: Token));
         var model = estimator.Fit(Column(1), [2], cancellationToken: Token);
-        Assert.Throws<OverflowException>(() => model.PredictJointLatent(Column(tooMany)));
+        Assert.Throws<OverflowException>(() => model.PredictJointLatent(Column(tooMany), Token));
         Assert.Throws<OverflowException>(() =>
             GaussianProcessRegressors.Exact(Kernels.Constant(double.MaxValue), double.MaxValue).Fit(Column(1), [1],
                 cancellationToken: Token));
@@ -1656,7 +1707,7 @@ public sealed class ExactGaussianProcessTests
             return output;
         }));
         Assert.Equal(1, output[0], 1e-14);
-        Assert.Equal(0.5, model.PredictJointLatent(query).Covariance[0, 0], 1e-14);
+        Assert.Equal(0.5, model.PredictJointLatent(query, Token).Covariance[0, 0], 1e-14);
     }
 
     [Fact]
@@ -1675,8 +1726,8 @@ public sealed class ExactGaussianProcessTests
         }));
         Assert.InRange(output[0], double.Epsilon, 1e-15);
         Assert.InRange(output[1], double.Epsilon, 1e-75);
-        Assert.Equal(output[0], model.PredictLatent(query).Mean[0]);
-        Assert.Equal(output[1], model.PredictJointLatent(query).Mean[1]);
+        Assert.Equal(output[0], model.PredictLatent(query, Token).Mean[0]);
+        Assert.Equal(output[1], model.PredictJointLatent(query, Token).Mean[1]);
     }
 
     [Fact]
@@ -1687,7 +1738,7 @@ public sealed class ExactGaussianProcessTests
         var kernel = Kernels.Linear(1) + Kernels.SquaredExponential(1, 1);
         var fit = GaussianProcessRegressors.Exact(kernel, noiseVariance: 2)
             .Fit(Tensor.Create([1.0, 0], [1, 2]), [1.0], cancellationToken: Token);
-        var joint = fit.PredictJointLatent(Tensor.Create([0, 40, Math.ScaleB(1, 511), 0], [2, 2]));
+        var joint = fit.PredictJointLatent(Tensor.Create([0, 40, Math.ScaleB(1, 511), 0], [2, 2]), Token);
         var root = Math.Exp(-400.25);
         var expected = -root * Math.ScaleB(root, 509);
         Assert.Equal(expected, joint.Covariance[0, 1], -1e-12 * expected);
@@ -1707,7 +1758,7 @@ public sealed class ExactGaussianProcessTests
 
         // A caller requesting the covariance itself still needs finite entries.
         Assert.Throws<OverflowException>(() => kernel.Cross(new([1e308], [1, 1]), new([2], [1, 1]), new double[1]));
-        Assert.Throws<OverflowException>(() => model.PredictLatent(query));
+        Assert.Throws<OverflowException>(() => model.PredictLatent(query, Token));
         var tooLarge = GaussianProcessRegressors.Exact(kernel, 0).Fit(Column(2), [4], cancellationToken: Token);
         Assert.Throws<OverflowException>(() => tooLarge.Predict(query));
     }
@@ -1763,16 +1814,16 @@ public sealed class ExactGaussianProcessTests
         Assert.Equal(expected, Assert.Single(model.Predict(finite)));
         model.PredictInto(finite, output);
         Assert.Equal(expected, output[0]);
-        Assert.Equal(expected, model.PredictLatent(finite).Mean[0]);
-        Assert.Equal(expected, model.PredictObservations(finite).Mean[0]);
-        Assert.Equal(expected, model.PredictJointLatent(finite).Mean[0]);
+        Assert.Equal(expected, model.PredictLatent(finite, Token).Mean[0]);
+        Assert.Equal(expected, model.PredictObservations(finite, Token).Mean[0]);
+        Assert.Equal(expected, model.PredictJointLatent(finite, Token).Mean[0]);
 
         var overflow = Column(q);
         Assert.Throws<OverflowException>(() => model.Predict(overflow));
         Assert.Throws<OverflowException>(() => model.PredictInto(overflow, output));
-        Assert.Throws<OverflowException>(() => model.PredictLatent(overflow));
-        Assert.Throws<OverflowException>(() => model.PredictObservations(overflow));
-        Assert.Throws<OverflowException>(() => model.PredictJointLatent(overflow));
+        Assert.Throws<OverflowException>(() => model.PredictLatent(overflow, Token));
+        Assert.Throws<OverflowException>(() => model.PredictObservations(overflow, Token));
+        Assert.Throws<OverflowException>(() => model.PredictJointLatent(overflow, Token));
     }
 
     [Fact]
@@ -1825,8 +1876,8 @@ public sealed class ExactGaussianProcessTests
         // From arithmetic with 80 digits. A mean that is accepted without refinement can have an error of 2^-14.
         const double Expected = 36348794609.81128;
         Assert.Equal(Expected, Assert.Single(model.Predict(point)), Expected * 1e-4);
-        Assert.Equal(Expected, model.PredictLatent(point).Mean[0], Expected * 1e-4);
-        Assert.Equal(Expected, model.PredictJointLatent(point).Mean[0], Expected * 1e-4);
+        Assert.Equal(Expected, model.PredictLatent(point, Token).Mean[0], Expected * 1e-4);
+        Assert.Equal(Expected, model.PredictJointLatent(point, Token).Mean[0], Expected * 1e-4);
     }
 
     [Fact]

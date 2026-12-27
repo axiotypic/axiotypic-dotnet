@@ -98,7 +98,7 @@ public sealed class LinearKernelRankTests
             {
                 var rows = WideRows(width, stride, reversed, orthogonal: true);
                 var model = estimator.Fit(rows, targets, cancellationToken: TestContext.Current.CancellationToken);
-                var posterior = model.PredictLatent(query);
+                var posterior = model.PredictLatent(query, TestContext.Current.CancellationToken);
                 Assert.Equal(1, posterior.Mean[0], 1e-14);
                 Assert.Equal(-2, posterior.Mean[1], 1e-14);
                 Assert.InRange(posterior.Variance[0], 0, 1e-12);

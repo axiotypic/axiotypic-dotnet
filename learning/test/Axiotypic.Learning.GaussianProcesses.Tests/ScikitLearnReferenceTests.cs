@@ -33,9 +33,9 @@ public sealed class ScikitLearnReferenceTests
         Check("log marginal likelihood", [Number(test, "logMarginalLikelihood")], [model.LogMarginalLikelihood],
             [Number(tolerance, "logMarginalLikelihood")]);
 
-        var latent = model.PredictLatent(queries);
-        var observations = model.PredictObservations(queries);
-        var joint = model.PredictJointLatent(queries);
+        var latent = model.PredictLatent(queries, TestContext.Current.CancellationToken);
+        var observations = model.PredictObservations(queries, TestContext.Current.CancellationToken);
+        var joint = model.PredictJointLatent(queries, TestContext.Current.CancellationToken);
         var mean = Numbers(test, "mean");
         var meanTolerance = Numbers(tolerance, "mean");
         Check("mean", mean, model.Predict(queries), meanTolerance);

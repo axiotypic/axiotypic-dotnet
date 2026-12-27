@@ -18,8 +18,9 @@ internal sealed class AffineProjection : QueryProjection
     private readonly ExactProductSum[] _coordinates;
 
     internal AffineProjection(TrainingSystem system, in ExactProductSum linearVariance,
-        in ExactProductSum constantVariance, in ReadOnlyTensorSpan<double> queries, int row)
-        : base(system)
+        in ExactProductSum constantVariance, in ReadOnlyTensorSpan<double> queries, int row,
+        CancellationToken cancellationToken)
+        : base(system, cancellationToken)
     {
         _linearVariance = linearVariance;
         _constantVariance = constantVariance;
@@ -72,6 +73,7 @@ internal sealed class AffineProjection : QueryProjection
         var remainder = new ExactProductSum[System.Order];
         for (var i = 0; i < remainder.Length; i++)
         {
+            Token.ThrowIfCancellationRequested();
             var training = System.Row(i);
             var sum = new ExactProductSum();
             for (var j = 0; j < training.Length; j++)
@@ -102,6 +104,7 @@ internal sealed class AffineProjection : QueryProjection
         // training row, which no later correction could remove.
         for (var i = 0; i < System.Order; i++)
         {
+            Token.ThrowIfCancellationRequested();
             var training = System.Row(i);
             var (value, exponent) = correction[i];
             for (var j = 0; j < training.Length; j++)

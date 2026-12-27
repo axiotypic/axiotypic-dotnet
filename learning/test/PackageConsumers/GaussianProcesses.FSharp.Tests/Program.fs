@@ -12,6 +12,7 @@ open System
 open System.Globalization
 open System.IO
 open System.Numerics.Tensors
+open System.Threading
 open Axiotypic.Learning
 open Axiotypic.Learning.GaussianProcesses
 open Axiotypic.Numerics.GaussianProcesses
@@ -125,6 +126,39 @@ for i in 0 .. covariance.Length - 1 do
 
     let tolerance = latentTolerance |> Array.map (fun value -> sqrt (value * latentTolerance[i]))
     near ("joint covariance " + i.ToString()) covariance[i] tolerance row
+
+let checkCancellation () =
+    use source = new CancellationTokenSource()
+    let token = source.Token
+    let view = queries.AsReadOnlyTensorSpan()
+    let means = Array.zeroCreate<float> mean.Length
+    let variances = Array.zeroCreate<float> mean.Length
+
+    model.PredictInto(&view, means, token)
+    if not (latent.Mean.SequenceEqual(means)) then failwith "The means changed."
+
+    model.PredictLatentInto(&view, means, variances, token) |> ignore
+    if not (latent.Variance.SequenceEqual(variances)) then failwith "The latent variances changed."
+
+    model.PredictObservationsInto(&view, means, variances, token) |> ignore
+    if not (observations.Variance.SequenceEqual(variances)) then failwith "The observation variances changed."
+
+    let prediction = model.PredictLatent(queries, cancellationToken = token)
+    let observed = model.PredictObservations(queries, token)
+    let together = model.PredictJointLatent(queries, token)
+    if not (prediction.Mean.SequenceEqual(model.Predict(queries, token))) then failwith "The means differ."
+    if not (observed.Variance.SequenceEqual(variances)) then failwith "The observation variances differ."
+    if not (joint.Mean.SequenceEqual(together.Mean)) then failwith "The joint means changed."
+
+    source.Cancel()
+
+    try
+        model.PredictLatent(queries, token) |> ignore
+        failwith "The prediction ignored cancellation."
+    with :? OperationCanceledException as error when error.CancellationToken = token ->
+        ()
+
+checkCancellation ()
 
 // With a constant kernel of variance 1 and noise s, three responses leave the variance s / (3 + s). Here s is 2^-40, so
 // the subtraction 1 - 3 / (3 + s) loses about 12 of 16 digits. The model then uses its higher-precision arithmetic.
