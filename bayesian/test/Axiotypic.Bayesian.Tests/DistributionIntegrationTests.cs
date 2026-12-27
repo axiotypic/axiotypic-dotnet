@@ -69,16 +69,13 @@ public sealed class DistributionIntegrationTests
     }
 
     [Fact]
-    public void NegativeBinomialAcceptsExactCountsAndRejectsIntervals()
+    public void NegativeBinomialAcceptsExactCountsAndIntervalsTogether()
     {
         var model = new Model();
         var law = new NegativeBinomial(model.FreeParameter("mean"), 1);
-        Assert.Throws<ArgumentException>("counts", () =>
-            model.Observe("events", law, [new CountRange(0), new CountRange(1, 2)]));
-
-        model.Observe("events", law, [new CountRange(0), new CountRange(1)]);
-        // With mean and precision both one the masses at zero and one are 1/2 and 1/4.
-        Assert.Equal(Math.Log(0.125), model.Compile().Evaluate([1], new double[1]), 12);
+        model.Observe("events", law, [new CountRange(0), new CountRange(1, 2)]);
+        // With mean and precision both one, the masses at zero, one and two are 1/2, 1/4 and 1/8.
+        Assert.Equal(Math.Log(0.5 * (0.25 + 0.125)), model.Compile().Evaluate([1], new double[1]), 12);
     }
 
     [Fact]

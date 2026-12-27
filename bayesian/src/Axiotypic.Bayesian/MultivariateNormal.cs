@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
+
 namespace Axiotypic.Bayesian;
 
 /// <summary>Independent normal rows with a common covariance between the columns.</summary>
@@ -108,6 +110,44 @@ public sealed partial class MultivariateNormal
     /// <summary>Gets the number of measurements in each row.</summary>
     public int Columns { get; }
 
+    /// <summary>Copies the matrix and returns one joint log density per row, including all constants, without adding evidence.</summary>
+    /// <remarks>NaN marks a missing measurement. A row with no measurements contributes zero.</remarks>
+    /// <exception cref="ArgumentException">
+    /// The matrix is empty, has the wrong shape or contains an infinity, or the inputs do not fit the rows or each other.
+    /// </exception>
+    public Expr LogDensities(ReadOnlyTensorSpan<double> observed) =>
+        LogDensities(observed, Mean.Owner ?? Parameters.Owner, nameof(observed), out _);
+
+    internal Expr LogDensities(ReadOnlyTensorSpan<double> observed, object? owner, string parameter, out double[] data)
+    {
+        if (observed.Rank != 2 || observed.Lengths[0] == 0 || observed.Lengths[1] != Columns)
+        {
+            throw new ArgumentException("Supply a nonempty matrix with one column per measurement.", nameof(observed));
+        }
+
+        var rows = checked((int)observed.Lengths[0]);
+        var count = Validate(owner, rows, parameter);
+        data = new double[count];
+        for (var i = 0; i < rows; i++)
+        {
+            for (var j = 0; j < Columns; j++)
+            {
+                var value = observed[i, j];
+                if (double.IsInfinity(value))
+                {
+                    throw new ArgumentException($"Infinite measurement at row {i}, column {j}.", nameof(observed));
+                }
+
+                data[i * Columns + j] = value;
+            }
+        }
+
+        return new Expr(Operation.MultivariateNormal, rows, Mean, Parameters)
+        {
+            Multivariate = new MultivariateNormalNode(this, data),
+        };
+    }
+
     internal Expr Mean { get; }
     internal Expr Parameters { get; }
     internal int Factors { get; }
@@ -125,7 +165,7 @@ public sealed partial class MultivariateNormal
         return Functions.Concat(scales, entries);
     }
 
-    internal int Validate(object owner, int rows, string parameter)
+    internal int Validate(object? owner, int rows, string parameter)
     {
         var count = checked(rows * Columns);
         if (Mean.Length == count && count != Columns)

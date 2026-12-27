@@ -10,6 +10,13 @@ namespace Axiotypic.Numerics.GaussianProcesses;
 public sealed class StationaryCovariance
 {
     /// <summary>Creates a kernel with finite, strictly positive scale and variance.</summary>
+    /// <param name="lengthScale">The distance scale in input units.</param>
+    /// <param name="variance">The covariance of a point with itself. It must be greater than zero.</param>
+    /// <param name="kernel">The covariance family. The default is squared exponential.</param>
+    /// <remarks>
+    /// Name both arguments, as in <c>new StationaryCovariance(lengthScale: 3, variance: 2)</c>.
+    /// <see cref="Kernels.SquaredExponential"/> takes the variance first.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The length scale or variance is not finite and positive, or
     /// the kernel is not a defined value.</exception>
     public StationaryCovariance(double lengthScale, double variance,

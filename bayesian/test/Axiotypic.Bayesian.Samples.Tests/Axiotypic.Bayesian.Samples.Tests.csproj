@@ -5,6 +5,8 @@
   <ItemGroup>
     <Sample Include="../../samples/*/*.fsx" />
     <SampleLibrary Include="../../src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
+    <Content Include="../../samples/ChangeYear/coal.json" Link="programs/samples/ChangeYear/coal.json"
+             CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/Workflow/Batches.csv" Link="programs/samples/Workflow/Batches.csv"
              CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />

@@ -13,7 +13,8 @@ internal static class RowWeights
     {
         if (weights.Length != rows)
         {
-            throw new ArgumentException("Supply one weight for each row.", nameof(weights));
+            var detail = weights.Length < rows ? $" Row {weights.Length} has no weight." : $" Row {rows} does not exist.";
+            throw new ArgumentException("Supply one weight for each row." + detail, nameof(weights));
         }
 
         var largest = 0.0;
@@ -30,12 +31,16 @@ internal static class RowWeights
 
         if (largest == 0)
         {
-            throw new ArgumentException("At least one weight must be above 0.", nameof(weights));
+            throw new ArgumentException($"At least one weight must be above 0. Rows 0 through {rows - 1} all have weight 0.",
+                nameof(weights));
         }
     }
 
     internal static NotSupportedException NotSupported(object regressor) =>
         new($"The regressor '{regressor.GetType().Name}' does not support row weights.");
+
+    internal static NotSupportedException ClassifierNotSupported(object classifier) =>
+        new($"The classifier '{classifier.GetType().Name}' does not support row weights.");
 
     /// <summary>Returns the positions of the rows with a weight above 0, or null if that is every row.</summary>
     internal static int[]? FindPositive(ReadOnlySpan<double> weights)

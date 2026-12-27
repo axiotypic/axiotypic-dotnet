@@ -2,11 +2,14 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Learning;
 
 public static partial class Validation
 {
+    // The plan types distinguish the two optional signatures. Keep the published defaults for regressors.
+#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     /// <summary>
     /// Fits and tests a plan on each fold of a split, with rows that count for more or less than others.
     /// </summary>
@@ -37,25 +40,15 @@ public static partial class Validation
         WeightUse weightUse = WeightUse.FitAndScore, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IRegressionModel
     {
-        ArgumentNullException.ThrowIfNull(plan);
-        ArgumentNullException.ThrowIfNull(features);
-        ArgumentNullException.ThrowIfNull(targets);
-        ArgumentNullException.ThrowIfNull(weights);
-        ArgumentNullException.ThrowIfNull(split);
-        if (!Enum.IsDefined(weightUse))
-        {
-            throw new ArgumentOutOfRangeException(nameof(weightUse), weightUse, "The use of the weights is unknown.");
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
+        CheckWeightedInputs(plan, features, targets, weights, split, weightUse, cancellationToken);
         var weighted = weightUse == WeightUse.ScoreOnly ? null
             : plan is IWeightedRegressor<TModel> { AcceptsWeights: true } supported ? supported
             : throw RowWeights.NotSupported(plan is Regressor<TModel> regressor ? regressor.Last : plan);
-        metric ??= Metrics.RootMeanSquaredError;
         var run = FitOptions.Resolve(options);
         var (rows, _) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
         RowWeights.Check(weights, rows);
-        return Run<TModel>(rows, targets, split, Score, run, FitAndPredict, keepModels: false, cancellationToken);
+        return Run<TModel>(rows, targets, split, WeightedScore(metric, weights, weightUse), run, FitAndPredict,
+            keepModels: false, cancellationToken);
 
         (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
             FitOptions fitOptions)
@@ -79,20 +72,72 @@ public static partial class Validation
 
             return (model, Predict(model, features, testRows, cancellationToken));
         }
+    }
 
-        double Score(double[] actual, double[] predicted, int[] selected)
+    /// <summary>Fits a classifier on each fold and scores its held-out probabilities with row weights.</summary>
+    /// <remarks>
+    /// The same weights apply to fitting and scoring unless <paramref name="weightUse"/> limits them to one.
+    /// They do not change the split. The metric receives 1 for the positive label and 0 for the other label.
+    /// The default is root mean squared error. A held-out set with no weight gets a score of NaN.
+    /// Every training fold must contain both labels among the rows that count. All folds are checked before fitting.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">The fits need weights and the plan cannot use them.</exception>
+    /// <exception cref="ArgumentException">The shape, a feature, a label, a weight or the split is invalid, or a
+    /// training fold lacks either label.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static CrossValidationResult CrossValidateWeighted<TModel>(IBinaryClassifier<TModel> plan,
+        Tensor<double> features, double[] targets, double[] weights, ValidationSplit split,
+        WeightedRegressionMetric? metric = null, WeightUse weightUse = WeightUse.FitAndScore, FitOptions? options = null,
+        CancellationToken cancellationToken = default) where TModel : IBinaryClassificationModel
+    {
+        CheckWeightedInputs(plan, features, targets, weights, split, weightUse, cancellationToken);
+        var fitWeights = weightUse == WeightUse.ScoreOnly ? null : weights;
+        if (fitWeights is not null && plan is not IWeightedBinaryClassifier<TModel> { AcceptsWeights: true })
         {
-            var scoreWeights = new double[selected.Length];
+            throw RowWeights.ClassifierNotSupported(plan is BinaryClassifier<TModel> classifier ? classifier.Last : plan);
+        }
+
+        var run = FitOptions.Resolve(options);
+        DenseData.TrainingShape(features.Lengths, targets.Length);
+        DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
+        RowWeights.Check(weights, targets.Length);
+        var encoded = BinaryTargets.EncodeTraining(plan.LabelRule, targets);
+        return Run(encoded.Length, encoded, split, WeightedScore(metric, weights, weightUse), run,
+            FoldFitOf(plan, features, targets, cancellationToken, fitWeights), keepModels: false, cancellationToken,
+            assignments => CheckFoldLabels(plan.LabelRule, encoded, assignments, split, fitWeights));
+    }
+#pragma warning restore RS0026
+
+    private static void CheckWeightedInputs(object plan, Tensor<double> features, double[] targets, double[] weights,
+        ValidationSplit split, WeightUse weightUse, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(weights);
+        ArgumentNullException.ThrowIfNull(split);
+        if (!Enum.IsDefined(weightUse))
+        {
+            throw new ArgumentOutOfRangeException(nameof(weightUse), weightUse, "The use of the weights is unknown.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private static RowMetric WeightedScore(WeightedRegressionMetric? metric, double[] weights, WeightUse weightUse)
+    {
+        metric ??= Metrics.RootMeanSquaredError;
+        return (actual, predicted, selected) =>
+        {
             if (weightUse == WeightUse.FitOnly)
             {
-                Array.Fill(scoreWeights, 1);
-            }
-            else
-            {
-                scoreWeights = RowWeights.Select(weights, selected);
+                var ones = new double[selected.Length];
+                Array.Fill(ones, 1);
+                return metric(actual, predicted, ones);
             }
 
+            var scoreWeights = RowWeights.Select(weights, selected);
             return scoreWeights.AsSpan().ContainsAnyExcept(0) ? metric(actual, predicted, scoreWeights) : double.NaN;
-        }
+        };
     }
 }

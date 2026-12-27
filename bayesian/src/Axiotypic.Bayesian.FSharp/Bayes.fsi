@@ -95,7 +95,7 @@ module ModelProgram =
     /// Register counts with no known upper limit. Use Poisson or NegativeBinomial.
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
-    /// Copy exact counts and, for Poisson, inclusive ranges. Each row contributes one log probability.
+    /// Copy exact counts and inclusive ranges for Poisson or NegativeBinomial. Each row contributes one log probability.
     /// Simulate returns full counts.
     val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
 
