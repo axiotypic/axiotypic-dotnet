@@ -93,6 +93,7 @@ public partial class SeriesPrimitivesTests
         Series<int> x = [5, 3, 8, 1, 4];
         Assert.Equal(1, x.Min());
         Assert.Equal(8, x.Max());
+        Assert.Equal(4, x.Mean());
     }
 
     [Fact]
@@ -304,8 +305,6 @@ public partial class SeriesPrimitivesTests
         _ = Assert.Throws<ArithmeticException>(() => floats.Sign());
     }
 
-    // -------- Linear algebra --------
-
     // -------- Trig / Hyperbolic --------
 
     [Fact]
@@ -358,7 +357,7 @@ public partial class SeriesPrimitivesTests
     [InlineData(4)]
     [InlineData(8)]
     [InlineData(16)]
-    public void CopySign_OfTheSmallestInteger_ThrowsAtEveryLength(int length)
+    public void CopySign_OfTheSmallestInteger_ThrowsForAPositiveSign(int length)
     {
         AssertThrows<sbyte>();
         AssertThrows<short>();
@@ -378,8 +377,6 @@ public partial class SeriesPrimitivesTests
             Assert.Equal(smallest, smallest.CopySign(smallest));
         }
     }
-
-    // -------- Is* predicates --------
 
     // -------- Activations --------
 
@@ -406,7 +403,7 @@ public partial class SeriesPrimitivesTests
     [InlineData(new[] { -1e308, 1e308 }, new[] { 0.0, 1 })]
     [InlineData(new[] { double.NegativeInfinity, 0 }, new[] { 0.0, 1 })]
     [InlineData(new[] { double.NaN, 0 }, new[] { double.NaN, double.NaN })]
-    public void SoftMax_OfLargeValues_IsFinite(double[] values, double[] expected)
+    public void SoftMax_HandlesLargeAndNonfiniteValues(double[] values, double[] expected)
     {
         Assert.Equal(expected, Series.Create(values).SoftMax());
         if (values.All(v => Math.Abs(v) < 1e30))
@@ -447,7 +444,7 @@ public partial class SeriesPrimitivesTests
     }
 
     [Fact]
-    public void HyperbolicFunctions_AreThoseOfTheType_AtEveryLength()
+    public void HyperbolicFunctions_MatchTheScalarFunctions()
     {
         double[] values = [1e-20, 1e-5, 0.5, 20.0, 700.1, 709.9, -1e-9, -699.7, -2.0];
         foreach (var length in new[] { 1, values.Length })
@@ -462,7 +459,7 @@ public partial class SeriesPrimitivesTests
     [Theory]
     [InlineData(1)]
     [InlineData(16)]
-    public void Sigmoid_OfANegativeHalf_IsNotZero_AtEveryLength(int length)
+    public void Sigmoid_OfANegativeHalf_IsNotZero(int length)
     {
         Series<Half> x = [.. Enumerable.Repeat((Half)(-12), length)];
         Assert.All(x.Sigmoid(), value => Assert.Equal((Half)(1 / (1 + Math.Exp(12))), value));
@@ -476,6 +473,4 @@ public partial class SeriesPrimitivesTests
         Series<double> x = [180.0];
         Assert.Equal(Math.PI, x.DegreesToRadians()[0], 1e-10);
     }
-
-    // -------- Bitwise --------
 }

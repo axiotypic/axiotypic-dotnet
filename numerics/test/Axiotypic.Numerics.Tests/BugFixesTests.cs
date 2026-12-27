@@ -7,9 +7,7 @@ namespace Axiotypic.Numerics;
 
 public class BugFixesTests
 {
-    // ─────────────────────────────────────────────────────────────────────
     // NaInt<T>: remainder
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void NaInt_Modulo_OnConcreteValues_ReturnsRemainder()
@@ -44,9 +42,7 @@ public class BugFixesTests
         Assert.True(result.IsNa);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // NaInt<T>: formatting
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void NaInt_ToStringFormat_NaValue_ReturnsNaLabel()
@@ -89,9 +85,7 @@ public class BugFixesTests
         Assert.Equal("42", buffer[..written].ToString());
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // NaInt<T>: PopCount
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void NaInt_PopCount_NaInput_ReturnsNa()
@@ -113,9 +107,7 @@ public class BugFixesTests
         return T.PopCount(value);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // SeriesValue: text and round trips of the NA types
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void SeriesValue_ToString_NaInt32Na_ReturnsNaLabel()
@@ -234,6 +226,8 @@ public class BugFixesTests
         Assert.True(SeriesValue.FromNaFloat32(NaFloat<float>.Na).ToNaFloat32().IsNa);
         Assert.True(SeriesValue.FromNaFloat64(NaFloat<double>.Na).ToNaFloat64().IsNa);
         Assert.True(SeriesValue.FromNaDateTime64(NaInt<DateTime64>.Na).ToNaDateTime64().IsNa);
+        Assert.True(SeriesValue.FromNaInt128(NaInt<Int128>.Na).ToNaInt128().IsNa);
+        Assert.True(SeriesValue.FromNaUInt128(NaInt<UInt128>.Na).ToNaUInt128().IsNa);
     }
 
     [Fact]
@@ -244,6 +238,7 @@ public class BugFixesTests
         Assert.True(SeriesValue.FromNaString(default).ToNaString().IsNa);
         Assert.True(SeriesValue.FromNaDateTime(default).ToNaDateTime().IsNa);
         Assert.True(SeriesValue.FromNaDateTimeOffset(default).ToNaDateTimeOffset().IsNa);
+        Assert.True(SeriesValue.FromNaDecimal(default).ToNaDecimal().IsNa);
     }
 
     [Fact]
@@ -255,9 +250,7 @@ public class BugFixesTests
         Assert.Equal((NaValue<char>)'x', SeriesValue.FromNaChar((NaValue<char>)'x').ToNaChar());
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // NaValue<T>: comparison and parsing
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void NaValue_TernaryEquals_BothNa_ReturnsNa()
@@ -361,9 +354,7 @@ public class BugFixesTests
         _ = Assert.Throws<ArgumentNullException>(() => NaValue<int>.Parse(null!, CultureInfo.InvariantCulture));
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // DataFrame: columns of equal length
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void DataFrame_Add_FirstColumn_AnyLengthAccepted()
@@ -477,9 +468,7 @@ public class BugFixesTests
         Assert.Equal(5, frame[0].Length);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Equals(object) of series
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void ReadOnlySeries_EqualsObject_ReadOnlySeriesWithSameData_ReturnsTrue()
@@ -525,7 +514,7 @@ public class BugFixesTests
     }
 
     [Fact]
-    public void NaInt_ShiftToSentinel_ThrowsOverflowException()
+    public void NaInt_ComplementToSentinel_ThrowsOverflowException()
     {
         NaInt<byte> v = 0;
         _ = Assert.Throws<OverflowException>(() => _ = ~v);

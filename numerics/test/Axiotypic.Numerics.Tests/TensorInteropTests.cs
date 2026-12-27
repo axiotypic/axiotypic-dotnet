@@ -103,8 +103,9 @@ public sealed class TensorInteropTests
     [InlineData(false)]
     public void IndependenceReadsTransposedCounts(bool correction)
     {
-        int[] data = [35, 3, 12, 21];
-        var counts = data.AsReadOnlyTensorSpan([2, 2], [1, 2]);
+        // Transposing alone leaves this statistic unchanged. Padding makes an ignored stride visible.
+        int[] data = [35, 3, -1, 12, 21];
+        var counts = data.AsReadOnlyTensorSpan([2, 2], [1, 3]);
         var matrix = new NumericMatrix<int>([35, 12, 3, 21], 2, 2);
         Assert.Equal(ChiSquaredTest.Independence(matrix, correction), ChiSquaredTest.Independence(counts, correction));
         _ = Assert.Throws<NumericsArgumentException>(() => ChiSquaredTest.Independence(data.AsTensorSpan()));

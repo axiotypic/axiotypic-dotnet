@@ -60,7 +60,7 @@ public class DefectFixTests
         Assert.Equal([1.5], Assert.IsType<Series<double>>(series).ToArray());
     }
 
-    // A double holds 53 bits, so a longer literal read through one comes back as a neighboring value.
+    // Rounding to the 53 significant bits of a double can hide a fraction or an out-of-range value.
     [Theory]
     [InlineData("int64", "-9223372036854775809")]
     [InlineData("na_int64", "-9223372036854775809")]
@@ -246,30 +246,30 @@ public class DefectFixTests
     [Fact]
     public void NaInt_CreateFromATypeOnlyTheSourceConverts_Succeeds()
     {
-        Assert.Equal(42u, (uint)Create<NaInt<uint>, int>(42));
-        Assert.Equal(42, (int)Create<NaInt<int>, uint>(42u));
-        Assert.Equal(42, (int)Create<NaInt<int>, byte>(42));
-        Assert.Equal(42, (int)Create<NaInt<int>, decimal>(42m));
-        Assert.Equal(42L, (long)Create<NaInt<long>, ulong>(42UL));
-        Assert.Equal(42, (int)Create<NaInt<int>, NaInt<uint>>(new NaInt<uint>(42)));
-        Assert.Equal((byte)42, (byte)CreateTruncating<NaInt<byte>, double>(42.9));
+        Assert.Equal(42u, (uint)NaScalarsMath.CreateChecked<NaInt<uint>, int>(42));
+        Assert.Equal(42, (int)NaScalarsMath.CreateChecked<NaInt<int>, uint>(42u));
+        Assert.Equal(42, (int)NaScalarsMath.CreateChecked<NaInt<int>, byte>(42));
+        Assert.Equal(42, (int)NaScalarsMath.CreateChecked<NaInt<int>, decimal>(42m));
+        Assert.Equal(42L, (long)NaScalarsMath.CreateChecked<NaInt<long>, ulong>(42UL));
+        Assert.Equal(42, (int)NaScalarsMath.CreateChecked<NaInt<int>, NaInt<uint>>(new NaInt<uint>(42)));
+        Assert.Equal((byte)42, (byte)NaScalarsMath.CreateTruncating<NaInt<byte>, double>(42.9));
     }
 
     [Fact]
     public void NaInt_CreateFromNaOrOutOfRange_KeepsItsRules()
     {
-        Assert.True(Create<NaInt<int>, NaInt<uint>>(NaInt<uint>.Na).IsNa);
-        _ = Assert.Throws<OverflowException>(() => Create<NaInt<byte>, int>(300));
-        _ = Assert.Throws<OverflowException>(() => Create<NaInt<int>, uint>(uint.MaxValue));
+        Assert.True(NaScalarsMath.CreateChecked<NaInt<int>, NaInt<uint>>(NaInt<uint>.Na).IsNa);
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.CreateChecked<NaInt<byte>, int>(300));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.CreateChecked<NaInt<int>, uint>(uint.MaxValue));
     }
 
     [Fact]
     public void NaFloat_CreateFromATypeOnlyTheSourceConverts_Succeeds()
     {
-        Assert.Equal(42.0, (double)Create<NaFloat<double>, uint>(42u));
-        Assert.Equal(42.0, (double)Create<NaFloat<double>, byte>(42));
-        Assert.Equal(42.0, (double)Create<NaFloat<double>, decimal>(42m));
-        Assert.Equal(42.0, (double)Create<NaFloat<double>, NaInt<uint>>(new NaInt<uint>(42)));
+        Assert.Equal(42.0, (double)NaScalarsMath.CreateChecked<NaFloat<double>, uint>(42u));
+        Assert.Equal(42.0, (double)NaScalarsMath.CreateChecked<NaFloat<double>, byte>(42));
+        Assert.Equal(42.0, (double)NaScalarsMath.CreateChecked<NaFloat<double>, decimal>(42m));
+        Assert.Equal(42.0, (double)NaScalarsMath.CreateChecked<NaFloat<double>, NaInt<uint>>(new NaInt<uint>(42)));
     }
 
     [Fact]
@@ -279,15 +279,15 @@ public class DefectFixTests
         var present = Assert.IsAssignableFrom<INaValue>(new NaFloat<double>(1.5));
 
         _ = Assert.Throws<NaValueException>(() => na.Value);
-        _ = Assert.Throws<NaValueException>(() => TypedValue<NaFloat<double>, double>(NaFloat<double>.Na));
+        _ = Assert.Throws<NaValueException>(() => NaScalarsMath.ValueOf<NaFloat<double>, double>(NaFloat<double>.Na));
         Assert.Equal(1.5, present.Value);
-        Assert.Equal(1.5, TypedValue<NaFloat<double>, double>(new NaFloat<double>(1.5)));
+        Assert.Equal(1.5, NaScalarsMath.ValueOf<NaFloat<double>, double>(new NaFloat<double>(1.5)));
     }
 
     // -------- DateTime64 --------
 
     [Fact]
-    public void DateTime64_ConvertsToEveryBuiltInNumberType()
+    public void DateTime64_ConvertsToBuiltInNumberTypes()
     {
         var value = new DateTime64(5);
 
@@ -743,7 +743,7 @@ public class DefectFixTests
 
         Assert.Equal(BigInteger.Pow(10, 40) + 8, Stats.Median<BigInteger>(sample, MedianMethod.SmallerOfMiddleTwo));
 
-        // The pool hands the buffer it was just given back to the same thread.
+        // A rent on the same thread may reuse the buffer that Median returned.
         var rented = System.Buffers.ArrayPool<BigInteger>.Shared.Rent(sample.Length);
 
         try
@@ -764,26 +764,5 @@ public class DefectFixTests
         // An array of this length cannot be allocated, so reaching the allocation would fail differently.
         _ = Assert.Throws<EmptySequenceException>(() => empty.Quantiles(int.MaxValue));
         _ = Assert.Throws<EmptySequenceException>(() => empty.Quantiles());
-    }
-
-    private static TResult Create<TResult, TSource>(TSource value)
-        where TResult : INumberBase<TResult>
-        where TSource : INumberBase<TSource>
-    {
-        return TResult.CreateChecked(value);
-    }
-
-    private static TResult CreateTruncating<TResult, TSource>(TSource value)
-        where TResult : INumberBase<TResult>
-        where TSource : INumberBase<TSource>
-    {
-        return TResult.CreateTruncating(value);
-    }
-
-    private static T TypedValue<TSelf, T>(TSelf value)
-        where TSelf : struct, INaValue<TSelf, T>
-        where T : IEquatable<T>
-    {
-        return value.Value;
     }
 }

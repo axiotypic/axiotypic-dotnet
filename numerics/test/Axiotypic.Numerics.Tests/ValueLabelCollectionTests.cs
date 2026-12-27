@@ -82,8 +82,7 @@ public class ValueLabelCollectionTests
     [Fact]
     public void Remove_middle_item_preserves_label_lookup_for_shifted_entries()
     {
-        // Regression: Remove previously re-inserted the *removed* label into
-        // LabelIndexLookup for every shifted entry, corrupting label lookups.
+        // Removing a label must leave both lookups for the remaining entries intact.
         var collection = new ValueLabelCollection<int>
         {
             { 1, "one" },
@@ -163,7 +162,8 @@ public class ValueLabelCollectionTests
         };
 
         Assert.Contains(new ValueLabel<CollidingKey>(new CollidingKey(1), "one"), collection);
-        Assert.DoesNotContain(new ValueLabel<CollidingKey>(new CollidingKey(2), "two"), collection);
+        Assert.DoesNotContain(new ValueLabel<CollidingKey>(new CollidingKey(2), "one"), collection);
+        Assert.DoesNotContain(new ValueLabel<CollidingKey>(new CollidingKey(1), "two"), collection);
     }
 
     [Fact]
