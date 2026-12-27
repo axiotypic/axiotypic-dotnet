@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Learning.Modeling</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj" />
+    <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="../../../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.json"
+             Link="ReferenceValues/linear_models.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
