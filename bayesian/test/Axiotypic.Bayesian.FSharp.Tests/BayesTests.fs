@@ -22,6 +22,12 @@ let private evaluate (model: Model) (q: float array) =
 let private prior = Normal(0., 1.)
 
 [<Fact>]
+let ``An uninitialized joint draw has no scalar or vector values`` () =
+    let draw = Unchecked.defaultof<JointDraw>
+    Assert.Throws<InvalidOperationException>(fun () -> draw["sigma"] |> ignore) |> ignore
+    Assert.Throws<InvalidOperationException>(fun () -> draw["z", 0] |> ignore) |> ignore
+
+[<Fact>]
 let ``Normal rows keep missing measurements and scoped predictions in column order`` () =
     let data = array2D [ [ 1.; nan ]; [ 0.; -1. ] ]
     let loadings = [| [| Expr.FromDouble 1. |]; [| Expr.FromDouble 2. |] |]

@@ -1663,6 +1663,22 @@ and preserves their alignment. Coefficient blocks retain their training schema a
 retain their declared dimension. Sampling diagnostics in `Statistics(chain)`, `Divergences`, `MaximumDepthHits` and
 [`Ebfmi(chain)`](#check-that-the-chains-reach-the-edges) exclude warm-up.
 
+Get a draw from the posterior before reading a scalar or a vector element. Both indexers throw
+`InvalidOperationException` on `default(JointDraw)`. If a draw may be absent, use `JointDraw?` in C# or
+`JointDraw option` in F# and check for a value before indexing.
+
+```csharp
+var draw = posterior.GetDraw(0, 100);
+double change = draw["change"];
+double coefficient = draw["beta", 1];
+```
+
+```fsharp
+let draw = posterior.GetDraw(0, 100)
+let change = draw["change"]
+let coefficient = draw["beta", 1]
+```
+
 | Operation | Axes | Ownership |
 | --- | --- | --- |
 | `v.ChainValues(c)` | draw, element | Borrowed read-only view |
