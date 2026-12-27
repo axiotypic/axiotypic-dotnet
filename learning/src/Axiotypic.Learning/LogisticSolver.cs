@@ -13,8 +13,9 @@ namespace Axiotypic.Learning;
 //
 // The intercept has no penalty, so moving a column by a constant changes only the intercept. The solver therefore works
 // with zᵢⱼ = (xᵢⱼ − cⱼ) kⱼ and slopes vⱼ = wⱼ / kⱼ. The center cⱼ is close to the mean. The factor kⱼ makes the second
-// derivative of F with respect to vⱼ equal to 1 at v = 0. Without it, columns on different scales would take L-BFGS far
-// more iterations. The penalty on vⱼ is then ρⱼ = λ kⱼ², which is at most 1.
+// derivative of F with respect to vⱼ equal to 1 at v = 0, or less than 1 where many columns share a factor. Without it,
+// columns on different scales would take L-BFGS far more iterations. The penalty on vⱼ is then ρⱼ = λ kⱼ², which is at
+// most 1. LogisticDesign keeps the zᵢⱼ, and it forms no dense matrix from sparse features.
 //
 // The error bound comes from the gradient g of F with respect to w, at the intercept that is best for these slopes. Let d
 // be w minus the exact slopes, and mark the exact fit with a star:
@@ -32,21 +33,13 @@ internal sealed class LogisticSolver
     private const int HistorySize = 10;
 
     private readonly CancellationToken _cancellationToken;
+    private readonly LogisticDesign _design;
     private readonly int _rows;
     private readonly int _columns;
     private readonly int _positiveRows;
 
     // 1 for a negative row and −1 for a positive one.
     private readonly double[] _signs;
-
-    // zᵢⱼ, row by row.
-    private readonly double[] _design;
-    private readonly double[] _centers;
-    private readonly double[] _factors;
-
-    // ρⱼ and 1 / √ρⱼ.
-    private readonly double[] _penalties;
-    private readonly double[] _boundFactors;
     private readonly double _interceptFactor;
 
     // The point that the loss is measured from, and the log odds of the wrong label that it gives each row.
@@ -57,11 +50,12 @@ internal sealed class LogisticSolver
     private readonly double[] _residuals;
     private readonly double[] _scratch;
 
-    private LogisticSolver(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets, double penalty,
+    private LogisticSolver(LogisticDesign design, ReadOnlySpan<double> targets, double curvatureRoot,
         CancellationToken cancellationToken)
     {
         _cancellationToken = cancellationToken;
-        (_rows, _columns) = (targets.Length, (int)features.Lengths[1]);
+        _design = design;
+        (_rows, _columns) = (design.Rows, design.Columns);
         _positiveRows = BinaryTargets.CountPositive(targets);
         _signs = new double[_rows];
         for (var i = 0; i < _rows; i++)
@@ -69,106 +63,38 @@ internal sealed class LogisticSolver
             _signs[i] = 1 - 2 * targets[i];
         }
 
-        // The sum of p (1 − p) over the rows at the start, where every row has the same probability. The product is exact,
-        // so exchanging the labels changes nothing.
-        var curvature = (double)_positiveRows * (_rows - _positiveRows) / _rows;
-        _interceptFactor = 1 / Math.Sqrt(curvature);
-        _design = new double[_rows * _columns];
-        _centers = new double[_columns];
-        _factors = new double[_columns];
-        _penalties = new double[_columns];
-        _boundFactors = new double[_columns];
+        _interceptFactor = 1 / curvatureRoot;
         _base = new double[_columns + 1];
         _step = new double[_columns + 1];
         _signedBase = new double[_rows];
         _moves = new double[_rows];
         _residuals = new double[_rows];
         _scratch = new double[_rows];
-        Scale(features, Math.Sqrt(penalty), Math.Sqrt(curvature));
     }
 
+    // The targets are 1 for each positive row and 0 for each negative one.
     internal static LogisticClassificationModel Fit(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
         LogisticClassifier settings, CancellationToken cancellationToken)
     {
-        if (features.FlattenedLength > Array.MaxLength)
-        {
-            throw new ArgumentException("The features exceed the maximum array length.", nameof(features));
-        }
-
-        return new LogisticSolver(features, targets, settings.Penalty, cancellationToken).Solve(settings);
+        var curvatureRoot = CurvatureRoot(targets);
+        var design = new DenseLogisticDesign(features, Math.Sqrt(settings.Penalty), curvatureRoot, cancellationToken);
+        return new LogisticSolver(design, targets, curvatureRoot, cancellationToken).Solve(settings);
     }
 
-    private void Scale(in ReadOnlyTensorSpan<double> features, double penaltyRoot, double curvatureRoot)
+    internal static LogisticClassificationModel Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets,
+        LogisticClassifier settings, CancellationToken cancellationToken)
     {
-        double[]? buffer = null;
-        var smallest = new double[_columns];
-        var largest = new double[_columns];
-        Array.Fill(smallest, double.PositiveInfinity);
-        Array.Fill(largest, double.NegativeInfinity);
-        for (var i = 0; i < _rows; i++)
-        {
-            var row = DenseData.ReadRow(features, i, ref buffer);
-            TensorPrimitives.Min(smallest, row, smallest);
-            TensorPrimitives.Max(largest, row, largest);
-        }
+        var curvatureRoot = CurvatureRoot(targets);
+        var design = new SparseLogisticDesign(features, Math.Sqrt(settings.Penalty), curvatureRoot, cancellationToken);
+        return new LogisticSolver(design, targets, curvatureRoot, cancellationToken).Solve(settings);
+    }
 
-        // Multiply each column by a power of two that brings its largest magnitude close to 1. No sum or square can then
-        // overflow, and the product is exact unless the value is negligible in its column.
-        var units = new double[_columns];
-        for (var j = 0; j < _columns; j++)
-        {
-            var magnitude = Math.Max(Math.Abs(smallest[j]), Math.Abs(largest[j]));
-            units[j] = magnitude == 0 ? 1 : Math.ScaleB(1, Math.Clamp(-Math.ILogB(magnitude), -1023, 1023));
-        }
-
-        _cancellationToken.ThrowIfCancellationRequested();
-        var sums = new double[_columns];
-        for (var i = 0; i < _rows; i++)
-        {
-            TensorPrimitives.MultiplyAdd(DenseData.ReadRow(features, i, ref buffer), units, sums, sums);
-        }
-
-        // Any center gives the same fit, so rounding does no harm here.
-        var shifts = sums;
-        for (var j = 0; j < _columns; j++)
-        {
-            _centers[j] = sums[j] / _rows / units[j];
-            shifts[j] = -_centers[j] * units[j];
-        }
-
-        _cancellationToken.ThrowIfCancellationRequested();
-        var squares = new double[_columns];
-        for (var i = 0; i < _rows; i++)
-        {
-            var row = _design.AsSpan(i * _columns, _columns);
-            TensorPrimitives.MultiplyAdd(DenseData.ReadRow(features, i, ref buffer), units, shifts, row);
-            TensorPrimitives.MultiplyAdd(row, row, squares, squares);
-        }
-
-        for (var j = 0; j < _columns; j++)
-        {
-            // With a factor of zero, the slope of a constant column stays zero. So does a slope whose penalty is too large
-            // for a double. That takes features below about 1e-154, and the slope could not change a probability.
-            var weight = penaltyRoot * units[j];
-            _penalties[j] = 1;
-            if (smallest[j] < largest[j] && double.IsFinite(weight))
-            {
-                var spread = curvatureRoot * Math.Sqrt(squares[j] / _rows);
-                var size = double.Hypot(spread, weight);
-                _factors[j] = 1 / size;
-                _penalties[j] = weight / size * (weight / size);
-                _boundFactors[j] = size / weight;
-            }
-        }
-
-        for (var i = 0; i < _rows; i++)
-        {
-            var row = _design.AsSpan(i * _columns, _columns);
-            TensorPrimitives.Multiply(row, _factors, row);
-        }
-
-        // From here on, the factors turn a scaled slope into one for the original column.
-        TensorPrimitives.Multiply(_factors, units, _factors);
+    // The root of the sum of p (1 − p) over the rows at the start, where every row has the same probability. The product of
+    // the counts is exact, so exchanging the labels changes nothing.
+    private static double CurvatureRoot(ReadOnlySpan<double> targets)
+    {
+        var positive = BinaryTargets.CountPositive(targets);
+        return Math.Sqrt((double)positive * (targets.Length - positive) / targets.Length);
     }
 
     private LogisticClassificationModel Solve(LogisticClassifier settings)
@@ -178,7 +104,7 @@ internal sealed class LogisticSolver
         point[^1] = LogOdds.FromCounts(_positiveRows, _rows - _positiveRows) / _interceptFactor;
 
         // L-BFGS stops when no element of the gradient is larger than this. The bound is then within the tolerance.
-        var gradientTolerance = 4 * settings.Tolerance * Math.Sqrt(_rows) / TensorPrimitives.Norm<double>(_boundFactors);
+        var gradientTolerance = 4 * settings.Tolerance * Math.Sqrt(_rows) / TensorPrimitives.Norm<double>(_design.BoundFactors);
         var iterations = 0;
         var bound = SolveIntercept(point);
         while (!(bound <= settings.Tolerance))
@@ -218,8 +144,8 @@ internal sealed class LogisticSolver
         }
 
         var slopes = new double[_columns];
-        TensorPrimitives.Multiply(point.AsSpan(0, _columns), _factors, slopes);
-        return new LogisticClassificationModel(point[^1] * _interceptFactor, _centers, slopes, settings.LabelRule,
+        TensorPrimitives.Multiply(point.AsSpan(0, _columns), _design.Factors, slopes);
+        return new LogisticClassificationModel(point[^1] * _interceptFactor, _design.Centers, slopes, settings.LabelRule,
             settings.Penalty, iterations, bound);
     }
 
@@ -229,7 +155,7 @@ internal sealed class LogisticSolver
     {
         _cancellationToken.ThrowIfCancellationRequested();
         TensorPrimitives.Subtract(point, _base, _step);
-        MultiplyDesign(_step.AsSpan(0, _columns), _moves);
+        _design.Multiply(_step.AsSpan(0, _columns), _moves);
         TensorPrimitives.Add(_moves, _step[^1] * _interceptFactor, _moves);
         TensorPrimitives.MultiplyAdd(_moves, _signs, _signedBase, _scratch);
         TensorPrimitives.Multiply(_moves, _signs, _moves);
@@ -238,7 +164,7 @@ internal sealed class LogisticSolver
         var change = LogisticLoss.Change(_signedBase, _moves);
         for (var j = 0; j < _columns; j++)
         {
-            change += _penalties[j] * _step[j] * (_base[j] + _step[j] / 2);
+            change += _design.Penalties[j] * _step[j] * (_base[j] + _step[j] / 2);
         }
 
         WriteResiduals(_scratch);
@@ -259,7 +185,7 @@ internal sealed class LogisticSolver
     private double SolveIntercept(Span<double> point)
     {
         var slopes = point[..^1];
-        MultiplyDesign(slopes, _moves);
+        _design.Multiply(slopes, _moves);
 
         // The probabilities must add up to the number of positive rows. If every row had the smallest or the largest of
         // these log odds, one of these two intercepts would do that, so the solution is between them.
@@ -311,21 +237,17 @@ internal sealed class LogisticSolver
         {
             // If the penalty is zero on the scale of a column, the factor is infinite. A gradient of zero still counts as
             // zero, so the bound is zero wherever L-BFGS cannot go on.
-            var term = _step[j] == 0 ? 0 : _step[j] * _boundFactors[j];
+            var term = _step[j] == 0 ? 0 : _step[j] * _design.BoundFactors[j];
             sum += term * term;
         }
 
         return Math.Sqrt(sum / _rows) / 4;
     }
 
-    private void MultiplyDesign(ReadOnlySpan<double> slopes, Span<double> destination) =>
-        Matrix.MultiplyVector(new ReadOnlyTensorSpan<double>(_design, [_rows, _columns]), slopes, destination);
-
     // Zᵀr + ρv.
     private void WriteSlopeGradient(ReadOnlySpan<double> slopes, Span<double> gradient)
     {
-        Matrix.MultiplyVector(new ReadOnlyTensorSpan<double>(_design, [_rows, _columns]), _residuals, gradient, 1, 0,
-            transpose: true);
-        TensorPrimitives.MultiplyAdd(slopes, _penalties, gradient, gradient);
+        _design.MultiplyTransposed(_residuals, gradient);
+        TensorPrimitives.MultiplyAdd(slopes, _design.Penalties, gradient, gradient);
     }
 }

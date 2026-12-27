@@ -3,9 +3,9 @@
 Fit and score regression models on the CPU with .NET 11, and [score yes-or-no predictions](#score-yes-or-no-predictions)
 from any model. The package uses `System.Numerics.Tensors` and Axiotypic Numerics. Each feature matrix has shape
 `[observations, features]` and each observation has one target. The built-in regressors require finite values. Leave the
-intercept to the regressor. Most models take dense tensors.
-[One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
-For an outcome with two labels, there are [classifiers](#predict-one-of-two-labels).
+intercept to the regressor. Most models take dense tensors. [One ridge model](#fit-features-that-are-mostly-zero) takes
+a sparse matrix, for features such as the words in a document. For an outcome with two labels, there are
+[classifiers](#predict-one-of-two-labels). They take dense or sparse features.
 
 It works in trimmed programs and with Native AOT.
 
@@ -87,7 +87,8 @@ or overflow at extreme scales.
 
 A table of word counts has one column per word, and most counts are zero. `Regressors.SparseRidge` fits ridge regression
 to a [`SparseMatrix<double>`][sparse-matrices], which stores only the other values. It never makes a dense matrix, so
-hundreds of thousands of columns can fit in memory.
+hundreds of thousands of columns can fit in memory. For an outcome with two labels, use
+[logistic regression](#classify-features-that-are-mostly-zero) in the same way.
 
 ```csharp
 using Axiotypic.Learning;
@@ -253,8 +254,8 @@ let labels = baseline.PredictLabels ages // 0 for each child
 | `PredictProbabilities` | The probability of the positive label, from 0 to 1. |
 | `PredictLabels` | The positive label if the probability is above the threshold, and the negative label if it is below. |
 
-Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. The baseline also fits a
-`SparseMatrix<double>`, and its model predicts from either kind of features. Training needs rows with both labels, so
+Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. Both classifiers also fit a
+`SparseMatrix<double>`, and their models predict from either kind of features. Training needs rows with both labels, so
 `Fit` throws `ArgumentException` if all rows have the same one.
 
 **Choose the labels and the threshold.** By default the positive label is 1, the negative label is 0 and the threshold is
@@ -370,6 +371,62 @@ standardize the features.
 
 For standard errors and tests of a fit without a penalty, use
 [Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression).
+
+### Classify features that are mostly zero
+
+`Classifiers.Logistic` also fits a [`SparseMatrix<double>`][sparse-matrices], such as a table of word counts. It never
+makes a dense matrix.
+
+```csharp
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+var words = SparseMatrix.FromCoordinates<double>(6, 4,
+    [0, 0, 1, 2, 3, 4, 5, 5], [0, 1, 0, 1, 2, 2, 0, 2], [2, 1, 1, 1, 1, 2, 1, 1]);
+double[] spam = [1, 1, 0, 0, 0, 1];
+
+var filter = Classifiers.Logistic(penalty: 0.1).Fit(words, spam);
+double[] spamChances = filter.PredictProbabilities(words); // The first is 0.988
+double wordSlope = filter.Slopes[0]; // 3.257
+
+var scaledFilter = SparsePipeline.Start(Transforms.ScaleSparse())
+                                 .Then(Classifiers.Logistic(penalty: 1.0));
+double scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore; // 0.437
+```
+
+```fsharp
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+let words =
+    SparseMatrix.FromCoordinates(
+        6,
+        4,
+        ReadOnlySpan [| 0; 0; 1; 2; 3; 4; 5; 5 |],
+        ReadOnlySpan [| 0; 1; 0; 1; 2; 2; 0; 2 |],
+        ReadOnlySpan [| 2.; 1.; 1.; 1.; 1.; 2.; 1.; 1. |]
+    )
+
+let spam = [| 1.; 1.; 0.; 0.; 0.; 1. |]
+
+let filter = Classifiers.Logistic(penalty = 0.1).Fit(words, ReadOnlySpan spam)
+let spamChances = filter.PredictProbabilities words // The first is 0.988
+let wordSlope = filter.Slopes[0] // 3.257
+
+let scaledFilter =
+    SparsePipeline.Start(Transforms.ScaleSparse())
+        .Then(Classifiers.Logistic(penalty = 1.0))
+
+let scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore // 0.437
+```
+
+**Same model as for dense features.** Put the same data in a dense tensor, and the probabilities are the same up to the
+tolerance and rounding. A word that no training message contains gets a slope of zero.
+
+**Scaling.** The second plan divides each column by its standard deviation. The means stay, because subtracting them
+would fill in the zeros. That changes only the intercept, so the probabilities match those of `Transforms.Standardize()`
+on a dense tensor. The advice in [Scale sparse columns](#scale-sparse-columns) applies here too. Scaling makes rare
+words large, so try the plan with and without it.
+
+**Size.** In a test on made-up word counts, with 10,000 rows, 100,000 columns and about 100 words in each row, a fit
+took between 0.4 and 1.5 seconds on one thread, depending on the penalty. It allocated less than 90 MB. A dense matrix
+would need 8 GB.
 
 ## Validate a plan
 
@@ -863,8 +920,8 @@ version 1.
 
 ### Save a sparse model
 
-A fitted sparse pipeline has the same `Save` method, and `SparsePipeline.Load` reads the file. This continues the
-[scaling example](#scale-sparse-columns).
+A fitted sparse pipeline that ends in a regressor has the same `Save` method, and `SparsePipeline.Load` reads the file.
+This continues the [scaling example](#scale-sparse-columns).
 
 ```csharp
 using (var file = File.Create("words.pipeline"))
