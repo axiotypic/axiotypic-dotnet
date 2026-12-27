@@ -171,8 +171,8 @@ public sealed class VectorKernelsTests
                 var values = new double[length];
                 values[position] = -0.0;
                 var (smallest, largest) = VectorKernels.GetRange(values);
-                Assert.True(double.IsNegative(smallest), $"Length {length}, position {position}.");
-                Assert.False(double.IsNegative(largest), $"Length {length}, position {position}.");
+                Assert.Equal(long.MinValue, BitConverter.DoubleToInt64Bits(smallest));
+                Assert.Equal(0L, BitConverter.DoubleToInt64Bits(largest));
             }
         }
     }
