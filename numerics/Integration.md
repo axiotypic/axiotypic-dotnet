@@ -391,6 +391,44 @@ let logIntegral = largest + log scaled.Value // -1225.390783809509
 - **Sign.** The integrand must not be negative, because a negative number has no real logarithm. Where the integrand is
   0, return negative infinity for the logarithm.
 
+### Several integrals that share a function
+
+The total, mean and variance of a distribution need three integrals of the same density. If that density is slow to
+calculate, keep each value, so that the later integrals can use it again. This example continues the one above.
+
+```csharp
+var known = new Dictionary<double, double>();
+double Density(double p) => known.TryGetValue(p, out var value) ? value : known[p] = Math.Exp(log(p) - largest);
+
+var total = Integrate.GaussKronrod(Density, 0, 1, relative).Value;
+var mean = Integrate.GaussKronrod(p => p * Density(p), 0, 1, relative).Value / total; // 0.3001998002
+var variance = Integrate.GaussKronrod(p => (p - mean) * (p - mean) * Density(p), 0, 1, relative).Value / total;
+var standardDeviation = Math.Sqrt(variance); // 0.0102412214
+```
+
+```fsharp
+let known = Dictionary<float, float>()
+let density p =
+    match known.TryGetValue p with
+    | true, value -> value
+    | _ ->
+        let value = exp (log' p - largest)
+        known[p] <- value
+        value
+let integral (f: float -> float) = Integrate.GaussKronrod(f, 0.0, 1.0, relative).Value
+let total = integral density
+let mean = integral (fun p -> p * density p) / total
+let standardDeviation = sqrt (integral (fun p -> (p - mean) ** 2.0 * density p) / total)
+```
+
+The three searches evaluate their functions 1,110 times in total, but calculate the density only 390 times.
+
+- **Use the same limits and breakpoints for every integral.** Each search then starts from the same points and halves
+  the same intervals. The integrals share fewer points if they need detail in different places.
+- **Use this for slow functions only.** For a few arithmetic operations, looking up a value can take longer than
+  calculating it.
+- **Do not share the dictionary between threads.** `Dictionary` does not support changes from several threads at once.
+
 ## Validation
 
 The .NET tests run offline. From the repository root, regenerate the SciPy and NumPy fixtures and independently derive
