@@ -414,6 +414,84 @@ def beta_data_case(alpha, beta, observed):
     )
 
 
+def gamma_density_case(shape, rate, value, prior):
+    a, b, u = map(mpf, (shape, rate, value))
+    x = exp(u) if prior else u
+    z = b * x
+    density = a * log(b) + (a - 1) * log(x) - z - loggamma(a)
+    name = f"shape={shape!r} rate={rate!r} value={value!r}"
+    if 0.01 < a < 100 and 0.01 < b < 100 and 1e-10 < x < 1e10:
+        check(name, density, stats.gamma.logpdf(float(x), shape, scale=1 / rate))
+    derivatives = [log(z) - psi(0, a), a / b - x]
+    shift = fabs(log(a / b)) if prior and fabs(log(z / a)) < 1 else 0
+    excess = fabs(a - z) + a * shift
+    scales = [fabs(log(z / a)) + 1 / a + shift, excess / b]
+    if prior:
+        derivatives.append(a - z)
+        scales.append(excess)
+    return case(
+        name,
+        [shape, rate, value],
+        density + (u if prior else 0),
+        1 + fabs(log(a)) + misfit(a, z) + excess * shift + (0 if prior else fabs(log(x))),
+        derivatives,
+        scales,
+    )
+
+
+def student_case(degrees, location, scale, value, half=False, prior=False):
+    v, m, s, u = map(mpf, (degrees, location, scale, value))
+    x = exp(u) if half and prior else u
+    t = (x - m) / s
+    tail = log1p(t * t / v)
+    share = t * t / (v + t * t)
+    density = loggamma((v + 1) / 2) - loggamma(v / 2) - log(v * pi) / 2 - log(s) - (v + 1) * tail / 2
+    name = f"degrees={degrees!r} location={location!r} scale={scale!r} value={value!r}"
+    if 0.01 < v < 100 and fabs(t) < 1e10 and fabs(x) < 1e10:
+        check(name, density, stats.t.logpdf(float(x), degrees, loc=location, scale=scale))
+    dv = (psi(0, (v + 1) / 2) - psi(0, v / 2) - 1 / v - tail + (v + 1) * share / v) / 2
+    dm = (v + 1) * t / (s * (v + t * t))
+    score = (v + 1) * share
+    inputs = [degrees, scale, value] if half else [degrees, location, scale, value]
+    derivatives = [dv, (score - 1) / s]
+    scales = [1 / (v * (1 + v)) + tail - share + share / v, (score + 1) / s]
+    if not half:
+        derivatives.insert(1, dm)
+        scales.insert(1, fabs(dm))
+    if prior:
+        derivatives.append(1 - score if half else -dm)
+        scales.append(1 + score if half else fabs(dm))
+    return case(
+        name,
+        inputs,
+        density + (log(2) if half else 0) + (u if half and prior else 0),
+        1 + fabs(log(v)) + fabs(log(s)) + (v + 1) * tail + (fabs(u) if half and prior else 0),
+        derivatives,
+        scales,
+    )
+
+
+def negative_binomial_case(events, mean, precision, is_log=False):
+    k, m, r = map(mpf, (events, mean, precision))
+    if is_log:
+        m = exp(m)
+    log_p = -log1p(m / r)
+    value = loggamma(r + k) - loggamma(r) - loggamma(k + 1) + r * log_p - k * log1p(r / m)
+    dm = (k - m) * r / (r + m)
+    dr = psi(0, r + k) - psi(0, r) + log_p + (m - k) / (r + m)
+    name = f"events={events} mean={mean!r} precision={precision!r}"
+    if k <= 1000 and 0.01 < r < 100 and 0.01 < m < 100:
+        check(name, value, stats.nbinom.logpmf(events, precision, float(r / (r + m))))
+    return case(
+        name,
+        [events, mean, precision],
+        value,
+        fabs(value) + (1 + fabs(log(r)) + log(1 + k) if k else 0),
+        [dm if is_log else dm / m, dr],
+        [(k + m) * r / (r + m) / (1 if is_log else m), k / (r * (k + r)) + misfit(r, (r + k) * r / (r + m)) / r],
+    )
+
+
 def main():
     # A log gamma value near 1e303 minus another must keep the digits of a double after the point.
     mp.dps = 700
@@ -432,6 +510,65 @@ def main():
         "halfNormalData": [half_normal_data_case(*c) for c in HALF_NORMAL_DATA],
         "logNormalData": [log_normal_data_case(*c) for c in LOG_NORMAL_DATA],
         "betaData": [beta_data_case(*c) for c in BETA_DATA],
+        "gammaPrior": [
+            gamma_density_case(*c, prior=True)
+            for c in [
+                (2.5, 4, -0.5),
+                (1, 2, 0.3),
+                (0.01, 3, -1000),
+                (1e-300, 2, -1),
+                (1e100, 1e100, 1e-50),
+                (2, 1, 700),
+            ]
+        ],
+        "gammaData": [
+            gamma_density_case(*c, prior=False)
+            for c in [
+                (2.5, 4, 0.4),
+                (1, 2, 0.3),
+                (0.2, 3, SMALLEST),
+                (3, 1e-300, 1e300),
+                (1e15, 1e16, 0.1),
+                (1e300, 1e300, 1),
+            ]
+        ],
+        "studentPrior": [
+            student_case(*c, prior=True)
+            for c in [
+                (5, 2, 3, -4),
+                (1, 1, 2, 1),
+                (0.1, 0, 1e-300, 2e-300),
+                (1e-10, 1, 2, 0),
+                (1e15, 0, 1, 2),
+                (5, 0, 2, 1e300),
+            ]
+        ],
+        "studentData": [student_case(*c) for c in [(4.5, 1, 2, 0), (1, 0, 1, 1e-300), (3, -LARGEST, 1e308, LARGEST)]],
+        "halfStudentPrior": [
+            student_case(v, 0, s, u, half=True, prior=True)
+            for v, s, u in [(1, 5, 0.7), (3.5, 0.2, -0.4), (1, 2.5, -1000), (1, 5, 1000), (1e8, 2, 1)]
+        ],
+        "halfStudentData": [
+            student_case(v, 0, s, x, half=True) for v, s, x in [(1, 5, 0), (3, 1.2, 3), (4, 0.1, 1e300)]
+        ],
+        "negativeBinomial": [
+            negative_binomial_case(*c)
+            for c in [
+                (0, 3, 0.5),
+                (3, 2, 4),
+                (1, 1e-300, 0.1),
+                (0, 1e-100, 1),
+                (3, 4, 1e-300),
+                (3, 1e300, 2),
+                (0, 1e300, 1e300),
+                (3, 2, 1e15),
+                (LARGEST_COUNT, 2147483647, 1e10),
+                (500000, 500003, 1e100),
+            ]
+        ],
+        "negativeBinomialLog": [
+            negative_binomial_case(*c, is_log=True) for c in [(3, -1000, 2), (2, 1000, 1.5), (4, 0.2, 0.1)]
+        ],
     }
     path = Path(__file__).with_name("distributions.json")
     path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")

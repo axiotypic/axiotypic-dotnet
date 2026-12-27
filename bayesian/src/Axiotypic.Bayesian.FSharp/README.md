@@ -189,10 +189,10 @@ let counts =
 ## Priors
 
 `parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
-`LogNormal`, `Beta` and `Uniform`. `parameterOn` declares one value per element of a named dimension, and `parameterBy`
-one per fitted group. Inputs can be floats or expressions, except that `Uniform` takes two fixed finite floats in
-increasing order. For example, use `parameter "sigma" (Uniform(0., 50.))` for a scale between 0 and 50. With
-`observeValues`, both endpoints are allowed.
+`LogNormal`, `Beta`, `Uniform`, `Gamma`, `Exponential`, `StudentT` and `HalfStudentT`. `parameterOn` declares one value
+per element of a named dimension, and `parameterBy` one per fitted group. Inputs can be floats or expressions, except
+that `Uniform` takes two fixed finite floats in increasing order. Use `parameter "sigma" (Uniform(0., 50.))`
+for a scale between 0 and 50. With `observeValues`, both endpoints are allowed.
 
 ```fsharp
 let spreads =
@@ -286,8 +286,20 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
-When a table hides counts from 1 through 9, use `observeCountRanges`. A single argument to `CountRange` gives an exact
-count. Each row contributes one log likelihood.
+For exact counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
+counts. Its variance is `mean + mean² / precision`.
+
+```fsharp
+let visits (events: PoissonResponse) =
+    bayes {
+        let! mean = parameter "mean" (Gamma(2., 1.))
+        let! precision = parameter "precision" (Exponential(rate = 0.5))
+        do! observeCounts "events" (NegativeBinomial(mean, precision)) events
+    }
+```
+
+When a table hides counts from 1 through 9, use `observeCountRanges` with `Poisson`. A single argument to `CountRange`
+gives an exact count. Each row contributes one log likelihood.
 
 ```fsharp
 let hidden = CountRange(1, 9)

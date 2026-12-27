@@ -122,7 +122,7 @@ public sealed class PublishedPosteriorTests
 
     // Each model repeats the Stan program that the reference file links to. Stan names a parameter as we do, and counts
     // its elements from one.
-    private static Model EightSchools(JsonElement data, double tauScale)
+    private static Model EightSchools(JsonElement data, double tauScale, bool manual = false)
     {
         var y = Doubles(data.GetProperty("y"));
         var schools = new Dimension("school", y.Length);
@@ -130,12 +130,7 @@ public sealed class PublishedPosteriorTests
         var z = model.Parameter("theta_trans", new Normal(0, 1), schools);
         var mu = model.Parameter("mu", new Normal(0, 5));
 
-        // A half-Cauchy prior without its constant. The first term is the change of variables from tau to its
-        // logarithm.
-        var logTau = model.FreeParameter("log_tau");
-        var tau = model.Deterministic("tau", Functions.Exp(logTau));
-        var ratio = tau / tauScale;
-        model.AddLogDensity(logTau - Functions.Log(1 + (ratio * ratio)));
+        var tau = HalfCauchy(model, "tau", tauScale, manual);
 
         var theta = model.Deterministic("theta", mu + (tau * z), schools);
         model.Observe("y", new Normal(theta, Expr.Constant(Doubles(data.GetProperty("sigma")))), y);
@@ -155,20 +150,55 @@ public sealed class PublishedPosteriorTests
         return model;
     }
 
-    private static Model KidScore(JsonElement data)
+    private static Model KidScore(JsonElement data, bool manual = false)
     {
         var model = new Model();
 
         // The coefficients have flat priors.
         var beta = model.FreeParameter("beta", new Dimension("coefficient", 2));
-        var logSigma = model.FreeParameter("log_sigma");
-        var sigma = model.Deterministic("sigma", Functions.Exp(logSigma));
-        var ratio = sigma / 2.5;
-        model.AddLogDensity(logSigma - Functions.Log(1 + (ratio * ratio)));
+        var sigma = HalfCauchy(model, "sigma", 2.5, manual);
         var mean = Functions.Gather(beta, [0])
             + (Functions.Gather(beta, [1]) * Expr.Constant(Doubles(data.GetProperty("mom_iq"))));
         model.Observe("kid_score", new Normal(mean, sigma), Doubles(data.GetProperty("kid_score")));
         return model;
+    }
+
+    private static Expr HalfCauchy(Model model, string name, double scale, bool manual)
+    {
+        if (!manual)
+        {
+            return model.Parameter(name, new HalfStudentT(1, scale));
+        }
+
+        // The original factor omits log(2 / (π scale)). The logarithm adds the change of variables.
+        var log = model.FreeParameter("log_" + name);
+        var value = model.Deterministic(name, Functions.Exp(log));
+        var ratio = value / scale;
+        model.AddLogDensity(log - Functions.Log(1 + (ratio * ratio)));
+        return value;
+    }
+
+    [Theory]
+    [InlineData("eight_schools-eight_schools_noncentered", 5)]
+    [InlineData("kidiq-kidscore_momiq", 2.5)]
+    public void HalfStudentTAddsOnlyTheMissingConstant(string name, double scale)
+    {
+        var data = s_cases.EnumerateArray().Single(c => c.GetProperty("name").GetString() == name).GetProperty("data");
+        var before = (scale == 5 ? EightSchools(data, scale, manual: true) : KidScore(data, manual: true)).Compile();
+        var after = Build(name, data).Compile();
+        var left = new double[before.CoordinateCount];
+        var right = new double[after.CoordinateCount];
+        var point = Enumerable.Repeat(0.5, left.Length).ToArray();
+        foreach (var log in new[] { -0.3, 1.0, 3.0 })
+        {
+            point[^1] = log;
+            var expected = before.Evaluate(point, left) + Math.Log(2 / (Math.PI * scale));
+            Assert.Equal(expected, after.Evaluate(point, right), 2e-14 * Math.Abs(expected));
+            for (var j = 0; j < left.Length; j++)
+            {
+                Assert.Equal(left[j], right[j], 2e-14 * Math.Max(1, Math.Abs(left[j])));
+            }
+        }
     }
 
     private static Model Radon(JsonElement data)

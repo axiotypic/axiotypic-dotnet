@@ -337,6 +337,7 @@ words:
   - multioutput
   - multiword
   - mvvm
+  - nbinom
   - ncdf
   - ndraws
   - nedev

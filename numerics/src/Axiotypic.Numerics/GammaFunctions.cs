@@ -32,6 +32,10 @@ internal static class GammaFunctions
     private const double SmallestExpandedShape = 60.0;
     private const double LargestExpandedEta = 0.8;
 
+    // Coefficients for the large-z series in DigammaCorrection, starting with the highest power of 1/z².
+    private static readonly double[] s_digammaCoefficients =
+        [-691.0 / 32760, 1.0 / 132, -1.0 / 240, 1.0 / 252, -1.0 / 120, 1.0 / 12, 0];
+
     /// <summary>
     /// Gets the natural logarithm of <c>Γ(z)</c> divided by Stirling's <c>√(2π / z) (z / e)ᶻ</c>.
     /// </summary>
@@ -126,6 +130,29 @@ internal static class GammaFunctions
         series = (1.0 / 120.0) - (s * series);
         series = (1.0 / 12.0) - (s * series);
         return r * (leading + (r * series));
+    }
+
+    /// <summary>Gets the difference of the digamma errors at z and z + step, even if the sum rounds to z.</summary>
+    public static double DigammaErrorDifference(double z, double step)
+    {
+        if (z < 12)
+        {
+            return DigammaError(z) - DigammaError(z + step);
+        }
+
+        // For DigammaError the series is x/2 + P(x²) for x = 1/z. Factor x - y out of the difference before
+        // evaluating it. Each Horner step for P adds the previous polynomial to its divided difference times y².
+        var x = 1 / z;
+        var y = 1 / (z + step);
+        var polynomial = 1.0 / 12;
+        var difference = 0.0;
+        foreach (var coefficient in s_digammaCoefficients)
+        {
+            difference = polynomial + (y * y * difference);
+            polynomial = coefficient + (x * x * polynomial);
+        }
+
+        return (step / (z + step) / z) * (0.5 + ((x + y) * difference));
     }
 
     /// <summary>

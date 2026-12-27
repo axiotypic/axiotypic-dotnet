@@ -26,6 +26,12 @@ Axiotypic.Bayesian.ElementSensitivity.Likelihood.get -> double
 Axiotypic.Bayesian.ElementSensitivity.Name.get -> string!
 Axiotypic.Bayesian.ElementSensitivity.Prior.get -> double
 Axiotypic.Bayesian.ElementSensitivity.Variable.get -> Axiotypic.Bayesian.VariableDraws!
+Axiotypic.Bayesian.Exponential
+Axiotypic.Bayesian.Exponential.Exponential(Axiotypic.Bayesian.DistributionInput rate) -> void
+Axiotypic.Bayesian.Gamma
+Axiotypic.Bayesian.Gamma.Gamma(Axiotypic.Bayesian.DistributionInput shape, Axiotypic.Bayesian.DistributionInput rate) -> void
+Axiotypic.Bayesian.HalfStudentT
+Axiotypic.Bayesian.HalfStudentT.HalfStudentT(Axiotypic.Bayesian.DistributionInput degreesOfFreedom, Axiotypic.Bayesian.DistributionInput scale) -> void
 Axiotypic.Bayesian.LogPriorDraws
 Axiotypic.Bayesian.LogPriorDraws.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Bayesian.LogPriorDraws.Source.get -> Axiotypic.Bayesian.Posterior!
@@ -63,6 +69,8 @@ Axiotypic.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Bayesian.Multivari
 Axiotypic.Bayesian.MultivariateNormal
 Axiotypic.Bayesian.MultivariateNormal.Columns.get -> int
 Axiotypic.Bayesian.MultivariateNormal.MultivariateNormal(Axiotypic.Bayesian.Expr! mean, Axiotypic.Bayesian.CorrelationExpr! correlation, Axiotypic.Bayesian.Expr! standardDeviations) -> void
+Axiotypic.Bayesian.NegativeBinomial
+Axiotypic.Bayesian.NegativeBinomial.NegativeBinomial(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput precision) -> void
 Axiotypic.Bayesian.ParameterTransform.Mixed = 4 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ParameterTransform.ScaledLogit = 3 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.PointwiseLogLikelihood.LooPit(System.Numerics.Tensors.ReadOnlyTensorSpan<double> predictions, System.ReadOnlySpan<double> uniforms = default(System.ReadOnlySpan<double>), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>!
@@ -134,6 +142,8 @@ Axiotypic.Bayesian.SensitivityResult.StrongerLikelihood.get -> Axiotypic.Bayesia
 Axiotypic.Bayesian.SensitivityResult.StrongerPrior.get -> Axiotypic.Bayesian.UpdatedPosterior!
 Axiotypic.Bayesian.SensitivityResult.WeakerLikelihood.get -> Axiotypic.Bayesian.UpdatedPosterior!
 Axiotypic.Bayesian.SensitivityResult.WeakerPrior.get -> Axiotypic.Bayesian.UpdatedPosterior!
+Axiotypic.Bayesian.StudentT
+Axiotypic.Bayesian.StudentT.StudentT(Axiotypic.Bayesian.DistributionInput degreesOfFreedom, Axiotypic.Bayesian.DistributionInput location, Axiotypic.Bayesian.DistributionInput scale) -> void
 Axiotypic.Bayesian.Uniform
 Axiotypic.Bayesian.Uniform.Uniform(double lower, double upper) -> void
 Axiotypic.Bayesian.UpdateModel.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!

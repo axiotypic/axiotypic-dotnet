@@ -92,10 +92,11 @@ module ModelProgram =
     val observeCategories:
         name: string -> distribution: DirichletMultinomial -> counts: MultinomialResponse -> Step<unit>
 
-    /// Register counts with no known upper limit. The distribution is a Poisson, whose rate is any expression.
+    /// Register counts with no known upper limit. Use Poisson or NegativeBinomial.
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
-    /// Copy exact counts and inclusive ranges. Each row contributes one log probability. Simulate returns full counts.
+    /// Copy exact counts and, for Poisson, inclusive ranges. Each row contributes one log probability.
+    /// Simulate returns full counts.
     val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
 
     /// One coefficient for each column of a design, with any continuous prior.

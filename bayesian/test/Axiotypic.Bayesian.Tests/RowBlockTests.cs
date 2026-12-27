@@ -75,6 +75,12 @@ public sealed class RowBlockTests
     [InlineData("events, rate by row")]
     [InlineData("events, common rate")]
     [InlineData("events, logarithm by row")]
+    [InlineData("negative binomial, mean by row")]
+    [InlineData("negative binomial, log mean by row")]
+    [InlineData("gamma data")]
+    [InlineData("student data")]
+    [InlineData("half student prior")]
+    [InlineData("gamma prior")]
     [InlineData("ranges, common rate")]
     [InlineData("ranges, logarithm by row")]
     [InlineData("beta, common shapes")]
@@ -119,6 +125,12 @@ public sealed class RowBlockTests
                 "events, rate by row" => new Poisson(positive + 1).LogTerms(events),
                 "events, common rate" => new Poisson(Exp(a) + 1).LogTerms(events),
                 "events, logarithm by row" => new Poisson(Exp(row)).LogTerms(events),
+                "negative binomial, mean by row" => new NegativeBinomial(positive + 1, Exp(a)).LogTerms(events),
+                "negative binomial, log mean by row" => new NegativeBinomial(positive, Exp(a)).LogTerms(events),
+                "gamma data" => new Gamma(Exp(a), 2).ObservedTerms(shares),
+                "student data" => new StudentT(Exp(a), a, 2).ObservedTerms(shares),
+                "half student prior" => new HalfStudentT(3, Exp(a)).PriorTerms(row, positive).Target.Left!,
+                "gamma prior" => new Gamma(Exp(a), 2).PriorTerms(row, positive).Target.Left!,
                 "ranges, common rate" => new Poisson(Exp(a) + 1).LogTerms(events, [.. counts.Trials]),
                 "ranges, logarithm by row" => new Poisson(Exp(row)).LogTerms(events, [.. counts.Trials]),
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),
