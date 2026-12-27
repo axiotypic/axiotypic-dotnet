@@ -173,7 +173,7 @@ public sealed partial class Model
 
         CheckProcessParameter(lengthScale, nameof(lengthScale));
         CheckProcessParameter(variance, nameof(variance));
-        return Pack([lengthScale, variance]);
+        return Functions.Concat(lengthScale, variance);
     }
 
     private void CheckProcessParameter(Expr value, string name, bool allowZero = false)

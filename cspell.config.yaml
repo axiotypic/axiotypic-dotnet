@@ -96,6 +96,7 @@ words:
   - bobyqa
   - bogacki
   - brentq
+  - brms
   - broyden
   - bvls
   - byref
@@ -371,6 +372,7 @@ words:
   - opset
   - opsets
   - optout
+  - ordinally
   - Orthodont
   - orthogonalizes
   - overfit

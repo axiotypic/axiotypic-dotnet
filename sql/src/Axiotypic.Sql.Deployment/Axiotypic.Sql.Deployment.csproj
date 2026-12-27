@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/DacpacParts.cs" Link="DacpacParts.cs" />
     <!-- Named one by one, so that the build fails when a profile is missing. A wildcard would match nothing. -->
     <EmbeddedResource Include="Profiles/publish.publish.xml;Profiles/report.publish.xml" LogicalName="Profiles.%(Filename)%(Extension)" />
   </ItemGroup>
