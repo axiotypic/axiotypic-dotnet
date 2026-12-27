@@ -329,11 +329,13 @@ The first two were decided on 27 December 2026. The others are recommendations.
    Yes, with the values above, visible in `SamplingCheckOptions`. People who need this method most are the least likely
    to know what limits to choose. There are two risks. A pass can look like proof, so the result says which checks ran.
    And a model with many quantities will often give a warning when nothing is wrong, so each finding gives the value and
-   what to do next. The R-hat limit of 1.01 follows [Vehtari et al. 2021](https://doi.org/10.1214/20-BA1221) and agrees
-   with ArviZ. The [funnel trial](https://github.com/axiotypic/axiotypic-dotnet/issues/666) does not show that a limit
-   of 1.05 would miss a fault. All 20 fits that rarely or never reached one tail had an R-hat above 1.01, and 5 of them
-   were at or below 1.05. But each of those 5 also had an ESS below the limit, and a divergence or a trajectory at the
-   depth limit.
+   what to do next. The R-hat limit is 1.01 for now, because [Vehtari et al.
+   2021](https://doi.org/10.1214/20-BA1221) recommend it and ArviZ uses it. The [funnel
+   trial](https://github.com/axiotypic/axiotypic-dotnet/issues/666) does not show that a limit of 1.05 would miss a
+   fault. All 20 fits that rarely or never reached one tail had an R-hat above 1.01, and 5 of them were at or below
+   1.05. But each of those 5 also had an ESS below the limit, and a divergence or a trajectory at the depth limit. A
+   [study](https://github.com/axiotypic/axiotypic-dotnet/issues/700) will look at false alarms and missed faults, to
+   review the default or to give clearer guidance.
 
 2. **May `fit.Summary()` return a new type?** [Decided](https://github.com/axiotypic/axiotypic-dotnet/issues/679). Yes.
    It returns `IReadOnlyList<ElementSummary>` today. A `SummaryTable` that implements the same interface keeps nearly
