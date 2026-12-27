@@ -1,4 +1,12 @@
 #nullable enable
+Axiotypic.Bayesian.CountRange
+Axiotypic.Bayesian.CountRange.Contains(double count) -> bool
+Axiotypic.Bayesian.CountRange.CountRange() -> void
+Axiotypic.Bayesian.CountRange.CountRange(int count) -> void
+Axiotypic.Bayesian.CountRange.CountRange(int lower, int upper) -> void
+Axiotypic.Bayesian.CountRange.Equals(Axiotypic.Bayesian.CountRange other) -> bool
+Axiotypic.Bayesian.CountRange.Lower.get -> int
+Axiotypic.Bayesian.CountRange.Upper.get -> int
 Axiotypic.Bayesian.CredibleInterval
 Axiotypic.Bayesian.CredibleInterval.CoveredMass.get -> double
 Axiotypic.Bayesian.CredibleInterval.CoveredMass.init -> void
@@ -10,8 +18,14 @@ Axiotypic.Bayesian.CredibleInterval.Lower.get -> double
 Axiotypic.Bayesian.CredibleInterval.Lower.init -> void
 Axiotypic.Bayesian.CredibleInterval.Upper.get -> double
 Axiotypic.Bayesian.CredibleInterval.Upper.init -> void
+Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.VariableDraws.ShortestInterval(double level = 0.9, int element = 0) -> Axiotypic.Bayesian.CredibleInterval
+override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
 override Axiotypic.Bayesian.CredibleInterval.GetHashCode() -> int
+static Axiotypic.Bayesian.CountRange.operator !=(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
+static Axiotypic.Bayesian.CountRange.operator ==(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.CredibleInterval.operator !=(Axiotypic.Bayesian.CredibleInterval left, Axiotypic.Bayesian.CredibleInterval right) -> bool
 static Axiotypic.Bayesian.CredibleInterval.operator ==(Axiotypic.Bayesian.CredibleInterval left, Axiotypic.Bayesian.CredibleInterval right) -> bool
 static Axiotypic.Bayesian.Functions.Clip(Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Expr! lower, Axiotypic.Bayesian.Expr! upper) -> Axiotypic.Bayesian.Expr!
@@ -23,5 +37,7 @@ static Axiotypic.Bayesian.Functions.Max(Axiotypic.Bayesian.Expr! left, Axiotypic
 static Axiotypic.Bayesian.Functions.Min(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Softplus(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Sqrt(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+~override Axiotypic.Bayesian.CountRange.Equals(object obj) -> bool
+~override Axiotypic.Bayesian.CountRange.ToString() -> string
 ~override Axiotypic.Bayesian.CredibleInterval.Equals(object obj) -> bool
 ~override Axiotypic.Bayesian.CredibleInterval.ToString() -> string

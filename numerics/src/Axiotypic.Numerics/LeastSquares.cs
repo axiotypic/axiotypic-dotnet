@@ -26,6 +26,10 @@ public sealed class LeastSquares
     private readonly double[] _origins;
     private readonly int[] _exponents;
 
+    // A check of the columns calculates these before the first fit, which then uses them.
+    private Scaled[]? _lengths;
+    private double[]? _inverse;
+
     private LeastSquares(double[] design, int observations, int[] exponents, double[] origins, bool intercept)
     {
         _design = design;
@@ -36,7 +40,73 @@ public sealed class LeastSquares
         var rows = design.Length / exponents.Length;
         _qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(design, [rows, exponents.Length]),
             pivotColumns: true);
-        _qr.EnsureSolvable();
+    }
+
+    // Only a solver that was created without the rank check needs this, before its first solution.
+    internal void EnsureSolvable() => _qr.EnsureSolvable();
+
+    // Whether every column of the caller is so far from the others that no part of the columns before it can rebuild it to within
+    // the tolerance, relative to the size of the column plus the sizes of the pieces. This only compares bounds, so columns that
+    // fail can still be independent.
+    //
+    // The row of P R⁻¹ for column j has the length 1 / d, where d is the distance from that column of the scaled design to the
+    // span of all the others. So at least d is left of it. The weight of column k in the closest combination is at most the
+    // length of column j divided by the distance of column k. A column of the caller is a scaled one plus a multiple of the ones.
+    // That multiple counts twice, because it also changes the weight of the ones.
+    internal bool AreClearlyIndependent(double tolerance)
+    {
+        if (!_qr.HasFullRank())
+        {
+            return false;
+        }
+
+        _lengths = MeasureColumns();
+        _inverse = InvertFactor();
+        var p = ColumnCount;
+        using var buffer = new PooledBuffer<double>(p);
+        var inverseDistances = buffer.Values;
+        var pieces = 1.0;
+        for (var j = 0; j < p; j++)
+        {
+            inverseDistances[j] = TensorPrimitives.Norm<double>(_inverse.AsSpan(j * p, p));
+            pieces += (_lengths[j].Value + Shift(j)) * inverseDistances[j];
+        }
+
+        for (var j = 0; j < p; j++)
+        {
+            // The factor of two allows for rounding in the distances.
+            if (!(2 * tolerance * (_lengths[j].Value * pieces + Shift(j)) * inverseDistances[j] < 1))
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        // Only a design with an intercept has origins. Then the first column is the ones.
+        double Shift(int j) => 2 * Math.Abs(_origins[j]) * _lengths[0].Value;
+    }
+
+    // Writes each column of the design that the caller supplied, one after the other. Each is divided by a power of two and has
+    // the coordinates of Q, so it has only as many entries as there are columns. The lengths and the angles stay the same.
+    internal void CopyColumns(Span<double> destination)
+    {
+        _qr.CopyRColumns(destination);
+        var p = ColumnCount;
+        for (var j = 0; j < p; j++)
+        {
+            if (_origins[j] == 0)
+            {
+                continue;
+            }
+
+            // Only a design with an intercept has origins. Then the first column is the ones. The origin of a constant column can
+            // be near the largest double.
+            var exponent = Math.Max(0, Math.ILogB(_origins[j]));
+            var column = destination.Slice(j * p, p);
+            TensorPrimitives.Multiply(column, Math.ScaleB(1, -exponent), column);
+            TensorPrimitives.FusedMultiplyAdd(destination[..p], Math.ScaleB(_origins[j], -exponent), column, column);
+        }
     }
 
     // The two triangular solves in refinement can each lose half the significand.
@@ -61,13 +131,14 @@ public sealed class LeastSquares
         bool includeIntercept, ReadOnlySpan<double> penaltyRoots)
         => CreateCore(design, includeIntercept, penaltyRoots, nameof(design));
 
-    // Compare the lengths first, so that a response of the wrong length does not wait for a factorization.
+    // Compare the lengths first, so that a response of the wrong length does not wait for a factorization. A caller that has a
+    // rank check of its own can leave out this one, and then call EnsureSolvable.
     internal static LeastSquares CreateFor<TX, TY>(in ReadOnlyTensorSpan<TX> design, ReadOnlySpan<TY> response,
-        bool includeIntercept, [CallerArgumentExpression(nameof(design))] string? name = null)
+        bool includeIntercept, bool checkRank = true, [CallerArgumentExpression(nameof(design))] string? name = null)
         where TX : struct, INumberBase<TX>
     {
         CheckResponseLength(response.Length, TensorViews.Dimensions(design, name).Rows, nameof(response));
-        return CreateCore(design, includeIntercept, [], name);
+        return CreateCore(design, includeIntercept, [], name, checkRank);
     }
 
     // A broadcast response can describe more values than fit in a row buffer.
@@ -86,7 +157,7 @@ public sealed class LeastSquares
     }
 
     private static LeastSquares CreateCore<T>(in ReadOnlyTensorSpan<T> design, bool includeIntercept,
-        ReadOnlySpan<double> penaltyRoots, string? name)
+        ReadOnlySpan<double> penaltyRoots, string? name, bool checkRank = true)
         where T : struct, INumberBase<T>
     {
         var (n, count) = TensorViews.Dimensions(design, name);
@@ -147,7 +218,13 @@ public sealed class LeastSquares
             }
         }
 
-        return new LeastSquares(matrix, n, exponents, origins, includeIntercept);
+        var solver = new LeastSquares(matrix, n, exponents, origins, includeIntercept);
+        if (checkRank)
+        {
+            solver.EnsureSolvable();
+        }
+
+        return solver;
     }
 
     /// <summary>Minimizes the Euclidean norm of response minus design times coefficients.</summary>
@@ -253,7 +330,7 @@ public sealed class LeastSquares
         ReadOnlySpan<double> removed = default, bool? restore = null, bool isNoise = false,
         double allowed = RegressionRounding.Largest) where T : struct, INumberBase<T>
     {
-        var lengths = MeasureColumns();
+        var lengths = _lengths ?? MeasureColumns();
         var degreesOfFreedom = RowCount - ColumnCount;
         var solution = SolveCore(response, regression: true, restore == true ? removed : default);
         if (!Correct(response, removed, ref solution) && restore is null &&
@@ -346,9 +423,22 @@ public sealed class LeastSquares
         return Array.ConvertAll(squares, square => new Scaled(Math.Sqrt(square), 0));
     }
 
+    private double[] GetCovarianceFactor(ReadOnlySpan<Scaled> lengths)
+    {
+        // The result owns its factor, so use the stored one only once.
+        var factor = _inverse ?? InvertFactor();
+        _inverse = null;
+        if (!(RegressionRounding.GetFactorChange(lengths, factor) <= RegressionRounding.LargestUncorrected))
+        {
+            CorrectCovarianceFactor(factor);
+        }
+
+        return factor;
+    }
+
     // For the scaled design A P = Q R, the covariance factor is P R⁻¹. This solves for its columns, and never forms the normal
     // equations or Q.
-    private double[] GetCovarianceFactor(ReadOnlySpan<Scaled> lengths)
+    private double[] InvertFactor()
     {
         var factor = new double[checked(ColumnCount * ColumnCount)];
         var column = new double[ColumnCount];
@@ -361,11 +451,6 @@ public sealed class LeastSquares
             {
                 factor[_qr.ColumnPermutation[k] * ColumnCount + j] = column[k];
             }
-        }
-
-        if (!(RegressionRounding.GetFactorChange(lengths, factor) <= RegressionRounding.LargestUncorrected))
-        {
-            CorrectCovarianceFactor(factor);
         }
 
         return factor;
