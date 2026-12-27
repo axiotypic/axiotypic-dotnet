@@ -62,6 +62,7 @@ public sealed partial class Dimension
         (Name, Length, ElementNames) = (names.Name, names.Length, names.ElementNames);
         (HasTrainingRows, Basis, Kernel) = (origin.HasTrainingRows, origin.Basis, origin.Kernel);
         HoldsCoefficients = origin.HoldsCoefficients;
+        RowLength = names.RowLength;
     }
 
     /// <summary>Creates a named dimension tied to the exact lookup used by the supplied groups.</summary>
@@ -80,6 +81,9 @@ public sealed partial class Dimension
 
     // A saved file must say that it holds a value for each training row.
     internal bool HasTrainingRows { get; init; }
+
+    // The number of values in each row, such as one count per category. The values of a row are side by side.
+    internal int RowLength { get; init; } = 1;
 
     // What a file must know about recorded values stays with them under any name and dimension.
     // A caller can take the dimension of a curve's coefficients and give it to other values. Those are not coefficients.
@@ -102,7 +106,7 @@ public sealed partial class Dimension
     {
         if (Groups is null)
         {
-            return ElementNames?[element];
+            return RowLength == 1 ? ElementNames?[element] : $"{element / RowLength}, {element % RowLength}";
         }
 
         var texts = _keyTexts ??= KeyTexts(Groups);

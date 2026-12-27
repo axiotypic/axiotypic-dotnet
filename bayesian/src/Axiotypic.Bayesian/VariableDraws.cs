@@ -397,9 +397,10 @@ public sealed partial class VariableDraws
     /// <remarks>
     /// The default 90% interval uses the 5th and 95th percentiles from <see cref="Quantile"/>.
     /// For the shortest contiguous interval, use <see cref="ShortestInterval"/>.
-    /// The name shows the design column, the group key or the element name if there is one. Otherwise it shows the
-    /// position. <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists
-    /// only if there are several chains and each one selected from its own draws.
+    /// The name shows the design column, the group key or the element name if there is one. For a prediction of counts in
+    /// several categories it shows the row and the category. Otherwise it shows the position.
+    /// <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists only if
+    /// there are several chains and each one selected from its own draws.
     /// </remarks>
     public ElementSummary Summary(int element = 0, double level = 0.9) => Summary(element, level, null);
 

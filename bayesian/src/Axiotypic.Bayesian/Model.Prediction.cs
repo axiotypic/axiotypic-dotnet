@@ -12,6 +12,10 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool Use
     CountDistribution? Counts = null, DirichletMultinomial? Categories = null)
 {
     internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs ?? [];
+
+    // An observation with several values has one cell for each.
+    internal Dimension Dimension => Categories is null ? new("observation", Length)
+        : new("cell", Length) { RowLength = Categories.Inputs.Length };
 }
 
 public sealed partial class Model

@@ -133,7 +133,7 @@ public sealed partial class CompiledModel
             size = Math.Max(size, laws[i].Size);
             length = Math.Max(length, outcome.Length);
             variables[outputCount + i] = new VariableDraws(source.Chains, source.Draws, outcome.Name,
-                outcome.Length, new Dimension("observation", outcome.Length), null, !seed.HasValue);
+                outcome.Length, outcome.Dimension, null, !seed.HasValue);
         }
 
         var groupCount = laws.Length == 0 ? 0 : laws.Max(law => law.GroupSlots);
