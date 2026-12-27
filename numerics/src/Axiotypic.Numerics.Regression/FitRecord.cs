@@ -62,7 +62,7 @@ public sealed class FitRecord
     /// <summary>Gets the predictor-change or projected gradient tolerance, or null for a direct solve.</summary>
     [JsonInclude, JsonRequired]
     public double? EffectiveTolerance { get; internal set; }
-    /// <summary>Gets the number of scoring step halvings.</summary>
+    /// <summary>Gets the number of scoring step halvings, or zero unless this is a fixed count fit.</summary>
     [JsonInclude, JsonRequired]
     public int StepHalvings { get; internal set; }
     /// <summary>Gets the number of mixed searches that fell back to integrating gradients.</summary>
@@ -163,6 +163,7 @@ public sealed class FitRecord
         if (!Enum.IsDefined(Status) || (Policy is { } policy && !Enum.IsDefined(policy))
             || Link is not (Link.Log or Link.Logit or Link.Identity)
             || Columns.IsDefaultOrEmpty || Columns[0] < 0 || Iterations < 0 || StepHalvings < 0
+            || (Count is null && StepHalvings != 0)
             || IntegratedSearches < 0 || Rescalings < 0 || InteriorRestarts < 0)
         {
             return false;

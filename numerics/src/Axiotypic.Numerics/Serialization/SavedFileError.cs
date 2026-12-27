@@ -4,7 +4,7 @@
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>The fixed words that start the messages of errors about saved files, and the exceptions that carry them.</summary>
-/// <remarks>A message gives a place in the file. It never quotes a key or a value, which can be personal data.</remarks>
+/// <remarks>Messages can name fields and arrays. They omit model keys and values, which can be personal data.</remarks>
 internal static class SavedFileError
 {
     public const string Damaged = nameof(Damaged);

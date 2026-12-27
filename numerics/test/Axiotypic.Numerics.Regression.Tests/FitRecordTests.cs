@@ -34,6 +34,19 @@ public sealed class FitRecordTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyACountSolverCanHalveAScoringStep(bool preliminary)
+    {
+        var spec = MixedFitExamples.Balanced().Specification;
+        var record = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions()).Record;
+        var solve = preliminary ? record.Preliminary! : record;
+        Assert.Equal(FitStatus.Success, solve.Status);
+        solve.StepHalvings = 1;
+        Assert.Throws<FormatException>(() => RoundTrip(record));
+    }
+
+    [Theory]
     [InlineData(-1.0)]
     [InlineData(0.1)]
     [InlineData(double.NaN)]
