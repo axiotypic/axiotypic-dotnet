@@ -84,9 +84,9 @@ L = [0, 0, 1, 0, 2, 0]
 
 **Why fix the origin?** The original sample mean is 10 and the new one is 12. Relearning the center changes the
 coefficient for B to the effect at 12. Rebuilding the age-12 contrast still recovers the same likelihood question, but
-independent standard normal priors on the recentered coefficients change the prior variance of θ from 5 to 1. To
-preserve the original prior under recentering, transform its full covariance together with its mean. The example fixes
-the origin at 10 for both studies.
+independent standard normal priors on the recentered coefficients change the prior variance of θ from 5 to 1.
+`BoundEstimand.UnitPriorVariance` gives that number for each study. To preserve the original prior under recentering,
+transform its full covariance together with its mean. The example fixes the origin at 10 for both studies.
 
 **Prespecified outputs.** Use maximum likelihood with model-based standard errors and a two-sided 95% Wald confidence
 interval. Separately use independent Normal(0, 1) priors on all six coefficients, including the intercept, and report
@@ -263,6 +263,7 @@ AnalysisRun StartRun();
 
 // BoundEstimand
 Contrast Contrast { get; }
+double UnitPriorVariance { get; }   // The sum of the squared weights
 ProfileSupport First { get; }   // The rows and ranges observed near each profile
 ProfileSupport Second { get; }
 bool IsExtrapolation { get; }
