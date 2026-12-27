@@ -68,8 +68,8 @@ for both input lengths and the requested output size.
 
 ## Autocovariance of 8,192 samples
 
-[AutocovarianceBenchmarks](Axiotypic.Numerics.Benchmarks/SignalBenchmarks.cs) uses samples alternating between +0.25 and
-−0.25. Each call centers the input and returns all lags from zero to the specified maximum with the fixed divisor 8,192.
+[AutocovarianceBenchmarks](Axiotypic.Numerics.Benchmarks/AutocovarianceBenchmarks.cs) alternates +0.25 and −0.25.
+Each call centers the input and returns all lags from zero to the specified maximum with the fixed divisor 8,192.
 Setup checks every result against the alternating sequence's analytical autocovariance.
 
 | Maximum lag | Direct | FFT | Auto | Method selected |

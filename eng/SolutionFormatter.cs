@@ -31,7 +31,8 @@ internal static class SolutionFormatter
 
         // dotnet format loads the Debug assemblies. Without them it can add throwing implementations of
         // generated members. Leave style checks to the formatter so it can fix the generators themselves.
-        foreach (var project in generators.Concat(FSharpReferences(root, projects)))
+        var analyzers = projects.Where(path => path.EndsWith(".Analyzers.csproj", StringComparison.Ordinal));
+        foreach (var project in analyzers.Concat(generators).Concat(FSharpReferences(root, projects)))
         {
             var result = dotnet(["build", project, "--configuration", "Debug", "-p:RunAnalyzers=false"]);
             if (result != 0)

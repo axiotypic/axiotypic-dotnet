@@ -575,7 +575,7 @@ intercept-free design. Reject interactions with it when the other main effect is
 sum to that effect. Never switch coding implicitly when the intercept is omitted. Report an error if a category then has
 no chosen coding, unless one category uses full indicators. Check numerical rank at fit time.
 
-- Reuse the declared keys of a [category set](../numerics/src/Axiotypic.Numerics/IReadOnlyCategorySet.cs).
+- Reuse the declared keys of a [category set](../numerics/src/Axiotypic.Numerics/IReadOnlyCategorySet.T.cs).
   For ordered categories keep the declared order. Ordinal values remain categorical unless the caller
   explicitly supplies numeric scores. Sort unordered text keys by ordinal string comparison and unordered
   integer keys in ascending numeric order. This defines coefficient order without making the

@@ -1,0 +1,70 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Learning;
+
+/// <summary>A fitted list of words, any column scales, and the predictor trained on the counts.</summary>
+public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionModel
+{
+    internal FittedTextPipeline(FittedWordCounter wordCounter, FittedSparseScaler? scaler, TModel model)
+    {
+        WordCounter = wordCounter;
+        Scaler = scaler;
+        Model = model;
+    }
+
+    /// <summary>The words learned on the training partition, one for each feature of the model.</summary>
+    public FittedWordCounter WordCounter { get; }
+
+    /// <summary>Scales learned on the training partition, or null if the pipeline does not scale the counts.</summary>
+    public FittedSparseScaler? Scaler { get; }
+
+    /// <summary>The fitted predictor. Its coefficients refer to the counts, after any scaling.</summary>
+    public TModel Model { get; }
+
+    /// <summary>Gets what a saved file of this pipeline keeps from the training documents.</summary>
+    /// <remarks>It is <see cref="SavedTrainingData.None"/> for every model that can be saved, because the file holds no
+    /// document. That does not make a file anonymous. It holds the words, which can include names.</remarks>
+    /// <exception cref="NotSupportedException">The final model has no saved form.</exception>
+    public SavedTrainingData TrainingData => SparsePipelineFormat.TrainingDataOf(Model);
+
+    /// <summary>Writes this pipeline to a stream as one complete file for prediction, and leaves the stream open.</summary>
+    /// <remarks>The file holds every word of the list as readable text.</remarks>
+    /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults. The words count toward
+    /// <see cref="SavedFileLimits.MaxManifestBytes"/>.</param>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the
+    /// steps have different numbers of features, or the file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        SparsePipelineFormat.Save(destination, Scaler, Model, limits ?? SavedFileLimits.Default, WordCounter);
+
+    /// <summary>Returns one prediction per document, in input order.</summary>
+    /// <remarks>Words that the training documents did not contain have no effect.</remarks>
+    /// <exception cref="ArgumentException">A document is null.</exception>
+    /// <exception cref="OverflowException">A scaled count or a prediction is outside the finite double range.</exception>
+    public double[] Predict(IReadOnlyList<string> documents) => Model.Predict(Count(documents));
+
+    /// <summary>Writes one prediction per document to a destination of exactly that length.</summary>
+    /// <remarks>Words that the training documents did not contain have no effect.</remarks>
+    /// <exception cref="ArgumentException">A document is null, or the destination has the wrong length.</exception>
+    /// <exception cref="OverflowException">A scaled count or a prediction is outside the finite double range.</exception>
+    public void PredictInto(IReadOnlyList<string> documents, Span<double> destination)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        if (documents.Count != destination.Length)
+        {
+            throw new ArgumentException("Supply one destination element per document.", nameof(destination));
+        }
+
+        Model.PredictInto(Count(documents), destination);
+    }
+
+    private SparseMatrix<double> Count(IReadOnlyList<string> documents)
+    {
+        var counts = WordCounter.Transform(documents);
+        return Scaler is null ? counts : Scaler.TransformValidated(counts);
+    }
+}

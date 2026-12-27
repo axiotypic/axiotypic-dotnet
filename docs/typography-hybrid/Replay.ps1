@@ -70,6 +70,7 @@ $project = @'
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="__SOURCES__"/>
+    <Compile Include="../../../docs/typography-hybrid/Glyph.cs;../../../docs/typography-hybrid/Result.cs;../../../docs/typography-hybrid/ShapingFont.cs"/>
     <Compile Include="../../../docs/typography-hybrid/Hybrid.cs;../../../docs/typography-hybrid/Planning.cs;../../../docs/typography-hybrid/Probe.cs"/>
     <Reference Include="OpenFontSharp"><HintPath>OpenFontSharp.dll</HintPath></Reference>
     <Compile Include="../../../docs/typography-hybrid/Unicode18.cs" Condition="'__UCD__' == '18'" />

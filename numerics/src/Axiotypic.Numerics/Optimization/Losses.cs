@@ -6,16 +6,6 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.Optimization;
 
-/// <summary>How to combine per-observation losses and scale their derivatives.</summary>
-public enum LossReduction
-{
-    /// <summary>Divide the loss and every derivative by the number of observations.</summary>
-    Mean,
-
-    /// <summary>Sum the losses without scaling the derivatives.</summary>
-    Sum,
-}
-
 /// <summary>Batch losses and their gradients with respect to predictions or logits.</summary>
 /// <remarks>
 /// Use finite float or double inputs. Each call accumulates the loss in double precision.
