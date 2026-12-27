@@ -33,6 +33,25 @@ public class IntervalTests
     }
 
     [Fact]
+    public void CountsRejectAnInfiniteCategoryEvenWhenNoRowUsesIt()
+    {
+        foreach (var observed in new[] { false, true })
+        {
+            double[] observations = observed ? [0, double.PositiveInfinity] : [0];
+            var values = new Series<double>(observations)
+                .WithCategories(CategorySet.CreateOrdered(0, double.PositiveInfinity));
+            var figure = Figure.Single(Plots.Counts(values));
+
+            Assert.False(figure.TryPrepare(out _, out var faults));
+            var fault = Assert.Single(faults);
+            Assert.Equal(PlotDiagnosticCode.InvalidData, fault.Code);
+            Assert.Equal("layer-1", fault.Layer);
+            Assert.Equal("x", fault.Channel);
+            Assert.Equal(observed ? 1 : (int?)null, fault.Row);
+        }
+    }
+
+    [Fact]
     public void DensitiesHaveUnitAreaAndOneFillAcrossUnequalWidths()
     {
         double[] edges = [0, 1, 4];

@@ -215,8 +215,7 @@ internal sealed partial class ScalePreparation(
     public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
         where T : notnull
     {
-        RequireLinear(layer);
-        AddName(column.Name);
+        RequireLinear(layer, column.Name);
         var reader = NumberReader.Find<T>();
         if (reader is null || column.Categories is not null)
         {
