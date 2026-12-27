@@ -6,12 +6,12 @@ using Axiotypic.Modeling;
 namespace Axiotypic.Bayesian;
 
 /// <summary>How to draw the rows of a response.</summary>
-/// <remarks>One distribution is set, except for a Gaussian process. Successes also need their trials.</remarks>
-internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
+/// <remarks>Category counts use one output per cell and get their means directly from the shapes.</remarks>
+internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
     RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
-    CountDistribution? Counts = null)
+    CountDistribution? Counts = null, DirichletMultinomial? Categories = null)
 {
-    internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? [];
+    internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs ?? [];
 }
 
 public sealed partial class Model
@@ -51,6 +51,29 @@ public sealed partial class Model
         CheckTrials(trials);
         distribution.Validate(_owner, trials.Length, nameof(distribution));
         SuccessOutcome(name, distribution, trials, useDrawStream: false);
+    }
+
+    /// <summary>Declares future counts divided among categories, without adding evidence.</summary>
+    /// <param name="name">The name of the outcome.</param>
+    /// <param name="distribution">One shape per category, each common to all rows or with one value per row.</param>
+    /// <param name="trials">The total for each row, which can be zero. The model copies the totals.</param>
+    /// <remarks>Predictions list all categories of the first row in shape order, then those of the next row.</remarks>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, there are no rows, a total is negative or a shape does not fit the model or rows.
+    /// </exception>
+    public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        CheckTrials(trials);
+        distribution.Validate(_owner, trials.Length, nameof(distribution));
+        CategoryOutcome(name, distribution, trials.ToArray());
+    }
+
+    private void CategoryOutcome(string name, DirichletMultinomial distribution, int[] trials)
+    {
+        var length = checked(trials.Length * distribution.Inputs.Length);
+        Reserve(name);
+        _outcomes.Add(new(name, length, null, Trials: trials, Categories: distribution));
     }
 
     /// <summary>Declares prediction rows of counts with no known upper limit, without adding evidence to the model.</summary>

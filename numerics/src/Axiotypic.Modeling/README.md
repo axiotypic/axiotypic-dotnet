@@ -265,6 +265,14 @@ Offsets add to log odds. `PredictMean` returns probabilities per trial. Multiply
 counts for expected successes. A linear contrast compares log odds. For a probability difference
 subtract the two predictions after applying the inverse link.
 
+## Count several categories per row
+
+`Response.Multinomial([[3, 4, 3], [0, 0, 0]])` copies two observations of three categories each. The resulting
+`MultinomialResponse` stores the six `Counts` in row order and gives `Trials` of 10 and 0. Use the same two or more
+categories in each row. Each count must be nonnegative and each total must fit in an Int32. Use this table with the
+[Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories).
+A `RegressionSpec` takes one response value per row and cannot take the table.
+
 ## Model event counts and exposure
 
 ```csharp

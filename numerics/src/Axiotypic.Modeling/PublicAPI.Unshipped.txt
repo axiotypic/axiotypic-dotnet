@@ -1,1 +1,7 @@
 #nullable enable
+Axiotypic.Modeling.MultinomialResponse
+Axiotypic.Modeling.MultinomialResponse.CategoryCount.get -> int
+Axiotypic.Modeling.MultinomialResponse.Count.get -> int
+Axiotypic.Modeling.MultinomialResponse.Counts.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.MultinomialResponse.Trials.get -> System.ReadOnlySpan<int>
+static Axiotypic.Modeling.Response.Multinomial(System.ReadOnlySpan<int[]!> counts) -> Axiotypic.Modeling.MultinomialResponse!
