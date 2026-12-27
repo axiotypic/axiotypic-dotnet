@@ -246,6 +246,9 @@ for term in [ "intercept"; "slope" ] do
 passed "labels of a fit from C#"
 
 // The likelihood has the name successes. Its mean must use the effects of the school of each row, draw by draw.
+let likelihood = model.LogLikelihood(posterior, "successes")
+same "distribution" "Binomial" likelihood.Distribution
+same "likelihood terms" LikelihoodKind.Probability likelihood.Kind
 let means = model.PredictExpectedResponse(posterior)["successes"]
 same "rows" 6 means.Length
 
