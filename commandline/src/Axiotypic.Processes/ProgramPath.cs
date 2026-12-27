@@ -44,12 +44,7 @@ internal static partial class ProgramPath
                 : throw Refuse(program, program);
         }
 
-        var directories = (path ?? "").Split(Path.PathSeparator)
-            // Elsewhere a space or a quotation mark is part of the name.
-            .Select(directory => OperatingSystem.IsWindows() ? directory.Trim().Trim('"') : directory)
-            // A relative directory in PATH is one beneath the current directory.
-            .Where(Path.IsPathFullyQualified)
-            .ToList();
+        var directories = Directories(path ?? "");
         if (!OperatingSystem.IsWindows())
         {
             return FirstFile(directories, [program], IsExecutable);
@@ -64,8 +59,62 @@ internal static partial class ProgramPath
 
     private static bool IsName(string program) => Path.GetFileName(program) == program && program is not ("." or "..");
 
-    private static string? FirstFile(List<string> directories, string[] names, Func<string, bool> isProgram) =>
-        directories.SelectMany(directory => names.Select(name => Path.Combine(directory, name))).FirstOrDefault(isProgram);
+    private static IEnumerable<string> Directories(string path)
+    {
+        // Only Windows uses quotes to protect a separator. On Unix, quotes and spaces are part of the name.
+        var quoted = false;
+        var start = 0;
+        for (var i = 0; i <= path.Length; i++)
+        {
+            if (i < path.Length && OperatingSystem.IsWindows() && path[i] is '"')
+            {
+                quoted = !quoted;
+            }
+
+            if (quoted || (i < path.Length && path[i] != Path.PathSeparator))
+            {
+                continue;
+            }
+
+            var directory = path.AsSpan(start, i - start);
+            start = i + 1;
+            if (OperatingSystem.IsWindows())
+            {
+                directory = directory.Trim();
+                if (directory is ['"', .. var inside, '"'])
+                {
+                    directory = inside;
+                }
+
+                if (directory.Contains('"'))
+                {
+                    continue;
+                }
+            }
+
+            if (Path.IsPathFullyQualified(directory))
+            {
+                yield return directory.ToString();
+            }
+        }
+    }
+
+    private static string? FirstFile(IEnumerable<string> directories, string[] names, Func<string, bool> isProgram)
+    {
+        foreach (var directory in directories)
+        {
+            foreach (var name in names)
+            {
+                var file = Path.Combine(directory, name);
+                if (isProgram(file))
+                {
+                    return file;
+                }
+            }
+        }
+
+        return null;
+    }
 
     private static string[] WithExtension(string name, string[] extensions) =>
         HasExtension(name, extensions) ? [name] : [.. extensions.Select(extension => name + extension)];
