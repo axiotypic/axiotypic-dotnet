@@ -4,6 +4,8 @@
 module Axiotypic.Bayesian.FSharp.Tests.NumericInputTests
 
 open System
+open System.Numerics.Tensors
+open Axiotypic.Modeling
 open Xunit
 open Axiotypic.Numerics.GaussianProcesses
 open Axiotypic.Bayesian
@@ -152,3 +154,21 @@ let ``distribution arguments accept floats and expressions in either order`` () 
     Assert.Throws<ArgumentOutOfRangeException>("beta", fun () -> Beta(shape, nan) |> ignore) |> ignore
     Assert.Throws<ArgumentOutOfRangeException>("mean", fun () -> Normal(infinity, scale) |> ignore) |> ignore
     Assert.Throws<ArgumentOutOfRangeException>("rate", fun () -> Poisson nan |> ignore) |> ignore
+
+[<Fact>]
+let ``Likelihood expressions accept numeric inputs and return one term per row`` () =
+    let values = ReadOnlySpan [| 1m; 2m |]
+    let ranges = ReadOnlySpan [| CountRange 0; CountRange(1, 2) |]
+    let trials = Response.Binomial(ReadOnlySpan<int>([| 1; 2 |]), 3)
+    let counts = Response.Multinomial(ReadOnlySpan<int array>([| [| 1; 2 |]; [| 0; 0 |] |]))
+    let shapes = [| 1.; 2. |] |> Array.map DistributionInput.FromDouble
+    let loadings = [| [| Expr.FromDouble 1. |]; [| Expr.FromDouble 2. |] |]
+    let joint = MultivariateNormal.FromFactors(Expr.FromDouble 0., ReadOnlySpan loadings, Expr.FromDouble 1.)
+    let matrix = ReadOnlyTensorSpan<float>([| 1.; nan; 0.; -1. |], ReadOnlySpan [| 2n; 2n |])
+    Assert.Equal(2, Normal(0., 1.).LogDensities(values).Length)
+    Assert.Equal(2, Normal(0., 1.).LogDensities([| 1.; 2. |]).Length)
+    Assert.Equal(2, Poisson(1.).LogProbabilities(Response.Poisson(ReadOnlySpan<int>([| 1; 2 |]))).Length)
+    Assert.Equal(2, Poisson(1.).LogProbabilities(ranges).Length)
+    Assert.Equal(2, Binomial(0.5).LogProbabilities(trials).Length)
+    Assert.Equal(2, DirichletMultinomial(shapes).LogProbabilities(counts).Length)
+    Assert.Equal(2, joint.LogDensities(matrix).Length)
