@@ -2891,8 +2891,9 @@ Pareto k. A single unit has no paired standard error.
 
 A predictor dictionary can be in any order and must contain exactly the observation keys. For several rows in
 a unit, choose a summary explicitly. Here it is the earliest age. For one row the original value is used.
-Predictors can differ between models. The examples in [Workflow](../../samples/Workflow/README.md) explain a
-change in predictive accuracy with a predictor one model ignores.
+Predictors can differ between models. The
+[batch examples](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Workflow/README.md)
+explain a change in predictive accuracy with a predictor one model ignores.
 
 For terms computed outside the graph, use `PointwiseLogLikelihood.FromValues(fit, kind, target, values, observations)`.
 For groups, append their labels. For successes out of known trials, use
