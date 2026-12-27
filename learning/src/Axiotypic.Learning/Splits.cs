@@ -112,7 +112,8 @@ public static class Splits
             throw new ArgumentException("A holdout needs at least two groups, but the rows have one.", nameof(groups));
         }
 
-        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.GroupHoldout(share, labels, random));
+        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.GroupHoldout(share, labels, random),
+            rows => GroupHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row])));
     }
 
     /// <summary>Holds out one share of the rows of each class, chosen at random, and trains once on the rest.</summary>
@@ -137,7 +138,8 @@ public static class Splits
                 + $"'{MessageText.Describe(classes[small.Row])}' has one.", nameof(classes));
         }
 
-        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.StratifiedHoldout(share, labels, random));
+        return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.StratifiedHoldout(share, labels, random),
+            rows => StratifiedHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row])));
     }
 
     /// <summary>
@@ -156,7 +158,8 @@ public static class Splits
         ArgumentNullException.ThrowIfNull(assignments);
         int[] copy = [.. assignments];
         var folds = CountFolds(copy);
-        return new(folds, false, copy.Length, (_, _) => [.. copy]);
+        return new(folds, false, copy.Length, (_, _) => [.. copy],
+            rows => FromAssignments(Array.ConvertAll(rows, row => copy[row])));
     }
 
     private static int CountFolds(int[] assignments)

@@ -355,8 +355,9 @@ Keep the whole fitted pipeline so the model uses the same training means and sca
    errors separately from the average fold RMSE. Specify undefined cases such as R² for constant targets.
 4. Search over typed candidate plans with an explicit optimization direction and rule for ties. Refit the selected
    plan on all development rows. Use an untouched test set or nested validation for a performance estimate. Never score
-   a silently reduced set of successful folds. [`SelectBest`](#compare-plans) does this for a list of plans. Random
-   search, budgets and nested search remain proposals.
+   a silently reduced set of successful folds. Use [`SelectBest`](#compare-plans) to fit a model and
+   [`EvaluateSelection`](#test-the-selection-procedure) to estimate how well the search predicts new rows.
+   Random search and budgets remain proposals.
 
 A decisive leakage test holds out `1000` from `[0, 2, 1000]`. The training scaler must have mean 1
 and scale 1. Changing the held-out value must leave both and the fitted coefficients unchanged.
@@ -377,6 +378,23 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 | Failures | Stop at the first plan that fails or has a score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
 | Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
 | Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
+
+### Test the selection procedure
+
+[`EvaluateSelection`](../learning/src/Axiotypic.Learning/README.md#test-the-selection-procedure) takes the same
+candidate lists, metric and comparison rules as `SelectBest`. It takes two split arguments. The outer split sets aside
+test rows. The inner split function runs once per outer fold. It receives a read-only list of the remaining source
+indices in order. Use these indices to select group or class labels. The returned split indexes only that list.
+
+Each search compares the candidates on the same inner folds, fits the winner to the outer training rows and predicts
+the outer test rows once. Every fit includes all pipeline steps. For a tree plan with early stopping, supply a holdout
+for the original rows. Each fit selects its own group labels, classes or fixed assignments before it divides its rows.
+If a split becomes impossible, the run fails. It never drops a group or substitutes a different split.
+
+`NestedValidationResult.Outer` gives the usual `CrossValidationResult` in source order. To compare a fixed baseline,
+pass `Splits.FromAssignments(result.Outer.FoldAssignments)` to `CrossValidate`. Each entry in `Selections` gives the
+test indices, seed, winning plan index and inner scores for one outer fold. Different folds can choose different plans.
+The result keeps no models. Run `SelectBest` separately on all development rows to choose and fit a model for use.
 
 ### Divide the rows
 

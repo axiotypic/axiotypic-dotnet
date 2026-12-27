@@ -219,6 +219,19 @@ public static partial class Validation
         RegressionMetric metric, BestScore best, ComparedScore compared, FitOptions run,
         Func<TPlan, FoldFit<TModel>> foldFitOf, Func<TPlan, TModel> fitAllRows, CancellationToken cancellationToken)
     {
+        var (bestIndex, bestReport, scores) = Compare(plans, assignments, folds, targets, metric, best, compared, run,
+            foldFitOf, cancellationToken);
+        var model = NameFailure(bestIndex, "on all rows, after it had the best score", () => fitAllRows(plans[bestIndex]),
+            cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new PlanSelection<TModel>(model, bestIndex, bestReport, scores);
+    }
+
+    // A standalone search refits on every row. A nested search refits only on its outer training rows.
+    private static (int BestIndex, CrossValidationResult BestReport, PlanScores[] Scores) Compare<TPlan, TModel>(
+        TPlan[] plans, int[] assignments, int folds, double[] targets, RegressionMetric metric, BestScore best,
+        ComparedScore compared, FitOptions run, Func<TPlan, FoldFit<TModel>> foldFitOf, CancellationToken cancellationToken)
+    {
         var scores = new PlanScores[plans.Length];
         var bestIndex = 0;
         CrossValidationResult? bestReport = null;
@@ -239,10 +252,7 @@ public static partial class Validation
             }
         }
 
-        var model = NameFailure(bestIndex, "on all rows, after it had the best score", () => fitAllRows(plans[bestIndex]),
-            cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        return new PlanSelection<TModel>(model, bestIndex, bestReport!, scores);
+        return (bestIndex, bestReport!, scores);
 
         double Compared(PlanScores plan) => compared == ComparedScore.Pooled ? plan.PooledScore : plan.MeanFoldScore;
     }

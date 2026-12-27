@@ -110,11 +110,13 @@ public static partial class Validation
     }
 
     private static FoldFit<TModel> FoldFitOf<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool bindRows = false)
         where TModel : IRegressionModel
         => (_, trainRows, trainTargets, testRows, fitOptions) =>
         {
-            var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), trainTargets, fitOptions, cancellationToken);
+            var local = bindRows && plan is IRowSubsetRegressor<TModel> subset
+                ? subset.ForRows((int)features.Lengths[0], trainRows) : plan;
+            var model = local.Fit(SelectRows(features, trainRows, cancellationToken), trainTargets, fitOptions, cancellationToken);
             return (model, Predict(model, features, testRows, cancellationToken));
         };
 
@@ -149,17 +151,18 @@ public static partial class Validation
         return RunFolds(assignments, split.Folds, targets, score, run, fitAndPredict, keepModels, null, cancellationToken);
     }
 
-    private static int[] AssignFolds(ValidationSplit split, int rows, ulong seed)
+    private static int[] AssignFolds(ValidationSplit split, int rows, ulong seed,
+        [CallerArgumentExpression(nameof(split))] string? parameter = null)
     {
         if (split.RowCount is { } expected && expected != rows)
         {
-            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}.", nameof(split));
+            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}.", parameter);
         }
 
         if (rows < Math.Max(split.Folds, 2))
         {
             throw new ArgumentException("Each fold needs at least one row to hold out and one to train on, but the data have "
-                + $"{rows}.", nameof(split));
+                + $"{rows}.", parameter);
         }
 
         return split.Assign(rows, seed);

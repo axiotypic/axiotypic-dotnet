@@ -84,10 +84,15 @@ splits do not guarantee bitwise floating-point agreement across hardware or runt
 
 ### Random streams
 
-Use `FitOptions.Seed` as the single seed for a Learning run. Validation uses it to split the rows and passes it to every
-fit. The worker limit applies to the folds, so each fit gets a limit of one. Standalone fits and neural training take
-the same options. A standalone ridge fit can use several workers. When the seed is omitted, generate it once at the
-outer call and record it with the results.
+Use `FitOptions.Seed` as the seed for a Learning run. When the caller omits it, generate it once and record it with
+the results. `CrossValidate` and `SelectBest` use it to split the rows and pass it to every fit. The worker limit applies
+to the folds, so each fit gets a limit of one. A standalone ridge fit can use several workers.
+
+In [nested validation](machine-learning-api.md#test-the-selection-procedure), only outer folds run in parallel.
+`Outer.Seed` controls the outer split as in `CrossValidate` (operation 256, run 0, job 0). For outer fold `i`, take the
+first `NextUInt64()` from operation 256 with the same seed, run 1 and job `i`. Record it in `Selections[i].Seed`. Use it
+as the seed for that search, including its inner split, all candidate fits and the refit. The fold number determines
+the seed even when workers start in a different order.
 
 [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs) lists the permanent operation IDs.
 [PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs) validates each field.
@@ -99,7 +104,7 @@ operation once per run and reports its seed. Assign each new operation a permane
 | --- | --- | --- |
 | Seed bits 0–63 | User seed | `FitOptions.Seed` |
 | Bits 64–95 | Update number | Run index, zero for the initial run |
-| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256. Proposed initialization 257, shuffle 258, bootstrap 259, dropout 260 |
+| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258 |
 | Philox child index | Chain or prediction row | Stable logical job index within the operation |
 
 The [resampling](../numerics/Statistical-resampling.md#use-several-processor-cores) in Numerics uses operation 512 for
