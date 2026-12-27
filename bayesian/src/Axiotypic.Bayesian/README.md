@@ -462,11 +462,25 @@ may agree with the new data. Check `updated.UpdateDiagnostics.RefitRecommended`,
 
 ### Save a model with an approximate curve
 
-`Save` throws `NotSupportedException` if the draws hold `trend.z`, `trend.coefficients` or a copy of them. A file has
-no place for the interval, and draws without it could be read as another curve. Keep the other variables, including
-values of the curve that the model recorded, such as `fit.Keep("level", "length", "sd", "grid").Save(file)`. Draws
-from the prior have no `Keep`, so they cannot be saved if the model has such a curve. After a reload, `PredictCurve`
-and `FittedCurve` say that the draws do not hold the coefficients.
+A file keeps the center, the half-width, the number of functions and the kernel of the curve with its coefficients.
+After a reload, `PredictCurve` and `FittedCurve` give the same curve as before, and need only the coefficients:
+
+```csharp
+using (var file = File.Create("trend.axiotypic"))
+{
+    fit.Keep("level", "trend.coefficients").Save(file);
+}
+
+using var saved = File.OpenRead("trend.axiotypic");
+var reloaded = ParameterDraws.Load<Posterior>(saved).PredictCurve("trend", [1, 3, 6])["trend"];
+```
+
+To [predict with the model](#save-and-reload-draws) instead, declare it again with the same basis, and keep `trend.z`,
+`trend.coefficients` and the other parameters. The model calculates the coefficients again and compares them with the
+file. That finds a changed formula, such as a standard deviation in place of the variance. The inputs can differ,
+because the coefficients do not depend on them.
+
+Version 0.23.0 cannot save the coefficients or `trend.z`.
 
 ## Fit hierarchical models
 
@@ -2414,7 +2428,6 @@ Array exports of the draws alone omit those weights, so export the matching weig
 ## Save and reload draws
 
 Save draws to a stream and load them later in C# or F#. The type argument says which kind of draws to expect.
-For an [approximate curve](#save-a-model-with-an-approximate-curve), first leave out the basis variables.
 
 ```csharp
 using (var file = File.Create("schools.axiotypic"))
@@ -2462,9 +2475,9 @@ model.ObserveGaussianProcess("y", x, y, model.Parameter("length", new HalfNormal
 var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
-If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` and every
-latent curve. Draws in memory need only the parameters. After a reload the model also needs the effects and curves, to
-check that it matches the file.
+If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect`, every
+latent curve and the coefficients of every approximate curve, such as `trend.coefficients`. Draws in memory need only
+the parameters. After a reload the model also needs the others, to check that it matches the file.
 
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
@@ -2473,8 +2486,9 @@ the model with the file. A mismatch in any of the following causes an `ArgumentE
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
 - the element names of a parameter, or their order, if both the model and the file have names
-- the values of a latent curve, which the model calculates again for every draw except those permanently
-  excluded by a log weight of minus infinity
+- the interval or the number of functions of an approximate curve
+- the values of a latent curve or the coefficients of an approximate one, which the model calculates again for every
+  draw except those permanently excluded by a log weight of minus infinity
 
 These methods do not compare the element names of a calculation, because the model calculates its values again. If a
 calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
@@ -2498,8 +2512,8 @@ again with a larger `jitter`.
 to every training input, because the kernel uses only the distances between inputs. With a mean of zero it also does not
 change if you reverse the sign of every response. Both changes pass the check and give wrong predictions.
 
-The other methods do not compare priors, data or formulas, so a changed formula gives other predictions without an error.
-Keep the code that declares the model with the file.
+The other methods do not compare priors, data or formulas, except those of the curves above. Any other changed formula
+gives other predictions without an error. Keep the code that declares the model with the file.
 
 **What a file does not hold:**
 
@@ -2515,9 +2529,10 @@ Keep the code that declares the model with the file.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
 anonymous, because group keys and element names can be names of people. The `Values` of a curve count, under any name.
-The library cannot check your own calculations or a curve from `At`. If one has a value for each training row, leave
-it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the model that you use
-for `SamplePrior`.
+The coefficients of an approximate curve do not, but an interval that you chose from the data shows roughly its range.
+The library cannot check your own calculations or a curve from `At`. If one has a value for each training row, leave it
+out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the model that you use for
+`SamplePrior`.
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
 with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.

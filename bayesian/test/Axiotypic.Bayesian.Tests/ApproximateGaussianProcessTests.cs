@@ -19,6 +19,8 @@ public sealed class ApproximateGaussianProcessTests
     // The inputs come out of order and repeat.
     private static readonly double[] s_inputs = [2, 0, 2, 0.5, -1.5, 4.5, 0];
 
+    private static readonly double[] s_grid = [0, 1, 2.75, 1];
+
     // Log length scale, log standard deviation and z.
     private static readonly double[] s_point = [0.2, -0.3, 0.7, -1.1, 0.4, 0.9, -0.2, 1.3, -0.8];
 
@@ -399,41 +401,136 @@ public sealed class ApproximateGaussianProcessTests
         }
     }
 
-    // A file has no place for the interval. A model with another center has the same weights, so nothing in the draws of z
-    // or of the coefficients could show that the curve is another one.
     [Fact]
-    public void DrawsThatHoldACurveCannotBeSaved()
+    public void AFileKeepsTheCurveOfEveryKindOfDraws()
     {
-        var (model, curve) = Declare("normal", s_inputs);
-        model.Deterministic("grid", curve.At([0, 1, 2]));
-        var posterior = model.Sample(new NutsOptions(3) { Chains = 1, Warmup = 100, Draws = 20 }, cancellationToken: Token);
-        ParameterDraws[] refused = [posterior, posterior.Keep("length", "trend.z"), posterior.Keep("trend.coefficients"),
-            posterior.Reweight(_ => 0, cancellationToken: Token), Copies(posterior), model.SamplePrior(5, 1, Token)];
-        foreach (var draws in refused)
+        var model = Declare("normal", s_inputs).Model;
+        var posterior = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 100, Draws = 20 }, cancellationToken: Token);
+        var update = posterior.Reweight(draw => draw.Draw == 3 ? double.NegativeInfinity : draw["length"], cancellationToken: Token)
+            .BeginUpdate();
+        update.RetainAll();
+        var shift = update.Parameter("shift", new Normal(0, 0.5));
+        update.Observe("next", new Normal(shift + update.FittedCurve("trend", [1.0]).Values, 1), [0.4]);
+        var updated = update.Update(drawsEach: 2, cancellationToken: Token);
+        ParameterDraws[] all = [posterior, posterior.Keep("trend.coefficients"), updated,
+            updated.Resample(cancellationToken: Token), update.ResampleAndMove(updated, moves: 2, stepSize: 0.3, cancellationToken: Token),
+            model.SamplePrior(5, 1, Token)];
+        foreach (var draws in all)
         {
-            using var stream = new MemoryStream();
-            var error = Assert.Throws<NotSupportedException>(() => draws.Save(stream));
-            Assert.Contains("interval", error.Message, StringComparison.Ordinal);
-            Assert.Contains("trend.", error.Message, StringComparison.Ordinal);
-            Assert.Equal(0, stream.Length);
+            var loaded = SavedPosteriorTests.Reload(draws);
+            var dimension = loaded["trend.coefficients"].Dimension!;
+            Assert.Equal(("frequency", Center, HalfWidth, Count),
+                (dimension.Name, dimension.Basis!.Center, dimension.Basis.HalfWidth, dimension.Basis.Count));
+            Assert.Equal(GaussianProcessKernel.SquaredExponential, dimension.Kernel);
+
+            // An excluded draw has no curve, before the save or after it.
+            var expected = Bits(draws.PredictCurve("trend", s_grid, Token)["trend"]);
+            Assert.Equal(expected, Bits(loaded.PredictCurve("trend", s_grid, Token)["trend"]));
+            var next = loaded.BeginUpdate();
+            next.Deterministic("rebuilt", next.FittedCurve("trend", s_grid).Values);
+            Assert.Equal(expected, Bits(next.PredictExpectedResponse(loaded, Token)["rebuilt"]));
         }
-
-        using var file = new MemoryStream();
-        posterior.Keep("length", "sd", "grid").Save(file);
-        file.Position = 0;
-        var loaded = ParameterDraws.Load<Posterior>(file);
-        Assert.Equal(posterior["grid"].Draws(1), loaded["grid"].Draws(1));
-
-        // A model that is declared again finds no coordinates, so it cannot predict from another curve.
-        var again = Declare("normal", s_inputs).Model;
-        var missing = Assert.Throws<ArgumentException>(() => again.PredictExpectedResponse(loaded, Token));
-        Assert.Contains("'trend.z'", missing.Message, StringComparison.Ordinal);
-
-        static ParameterDraws Copies(Posterior posterior) =>
-            posterior.Reweight(_ => 0, cancellationToken: Token).Resample(cancellationToken: Token);
     }
 
-    // A file never holds the interval of a curve, so a vector that only looks right came from another model.
+    // The coefficients of the two curves are the same, so only the intervals can tell the curves apart.
+    [Fact]
+    public void CurvesOnDifferentIntervalsStayApartInAFile()
+    {
+        var model = new Model();
+        var first = model.ApproximateGaussianProcess("first", [0.0], Basis(), 1, 1);
+        var second = model.ApproximateGaussianProcess("second", [0.0], new HilbertSpaceBasis(Center + 1, HalfWidth, Count), 1, 1);
+        model.Deterministic("firstValues", first.At(s_grid));
+        model.Deterministic("secondValues", second.At(s_grid));
+        var loaded = SavedPosteriorTests.Reload(model.SamplePrior(5, 1, Token));
+        foreach (var name in new[] { "first", "second" })
+        {
+            Assert.Equal(Bits(loaded[name + "Values"]), Bits(loaded.PredictCurve(name, s_grid, Token)[name]));
+        }
+    }
+
+    [Fact]
+    public void AModelThatIsDeclaredAgainMustHaveTheSavedCurve()
+    {
+        var draws = Again().Model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 100, Draws = 20 }, cancellationToken: Token);
+        var loaded = SavedPosteriorTests.Reload(draws);
+
+        // Other inputs do not change the curve.
+        var (again, curve) = Again(inputs: [1]);
+        again.Deterministic("grid", curve.At(s_grid));
+        Assert.Equal(Bits(draws.PredictCurve("trend", s_grid, Token)["trend"]), Bits(again.PredictExpectedResponse(loaded, Token)["grid"]));
+
+        // The first two have the same weights, so nothing else in the draws shows the difference.
+        AssertMismatch("The interval of 'trend.z' has the center 1.5 and the half-width 4 in the model, and 0.5 and 4 in the file.",
+            Again(new(Center + 1, HalfWidth, Count)).Model, loaded);
+        AssertMismatch("center 0.5000000000000001 ", Again(new(Math.BitIncrement(Center), HalfWidth, Count)).Model, loaded);
+        AssertMismatch("half-width 5 in the model, and 0.5 and 4 in the file", Again(new(Center, 5, Count)).Model, loaded);
+        AssertMismatch("'trend.z' has length 8 in the model and 7 in the file", Again(new(Center, HalfWidth, Count + 1)).Model, loaded);
+
+        // The model calculates the coefficients again, which finds another formula.
+        const string Formula = "The model calculates other values for 'trend.coefficients' than the file has.";
+        AssertMismatch(Formula, Again(length: value => 1.00001 * value).Model, loaded);
+        AssertMismatch(Formula, Again(variance: sd => sd).Model, loaded);
+        AssertMismatch(Formula, Again(variance: sd => sd * sd * 1.00001).Model, loaded);
+        AssertMismatch(Formula, Again(length: value => -value).Model, loaded);
+        AssertMismatch("omit 'trend.coefficients'", Again().Model, loaded.Keep("length", "sd", "trend.z"));
+        AssertMismatch("'trend.z' belongs to an approximate curve in the file, and not in the model.", Plain(), loaded);
+
+        // The check skips a draw that can never regain weight, and no other.
+        var weighted = SavedPosteriorTests.Reload(draws.Reweight(
+            draw => draw is { Chain: 0, Draw: 0 } ? double.NegativeInfinity : 0, cancellationToken: Token));
+        _ = Again().Model.PredictExpectedResponse(weighted, Token);
+        AssertMismatch(Formula, Again(variance: sd => sd).Model, weighted);
+
+        static (Model Model, ApproximateGaussianProcess Curve) Again(HilbertSpaceBasis? basis = null, Func<Expr, Expr>? length = null,
+            Func<Expr, Expr>? variance = null, double[]? inputs = null)
+        {
+            var model = new Model();
+            var scale = model.Parameter("length", new LogNormal(0.1, 0.4));
+            var sd = model.Parameter("sd", new HalfNormal(0.8));
+            var curve = model.ApproximateGaussianProcess("trend", inputs ?? s_inputs, basis ?? Basis(),
+                length?.Invoke(scale) ?? scale, variance?.Invoke(sd) ?? sd * sd);
+            model.Observe("y", new Normal(curve.Values, Noise), Observed(curve.Values.Length));
+            return (model, curve);
+        }
+
+        static Model Plain()
+        {
+            var model = new Model();
+            model.Parameter("length", new LogNormal(0.1, 0.4));
+            model.Parameter("sd", new HalfNormal(0.8));
+            model.Deterministic("sum", model.Parameter("trend.z", new Normal(0, 1), new Dimension("frequency", Count)) + 1);
+            return model;
+        }
+
+        static void AssertMismatch(string part, Model model, ParameterDraws draws)
+        {
+            var error = Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(draws, Token));
+            Assert.StartsWith("The draws come from a file and do not match this model. ", error.Message, StringComparison.Ordinal);
+            Assert.Contains(part, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // The unit of the curve must not decide which coefficients count as equal.
+    [Theory]
+    [InlineData(1e-12)]
+    [InlineData(1)]
+    [InlineData(1e12)]
+    public void TheComparisonOfCoefficientsFollowsTheirSize(double variance)
+    {
+        var loaded = SavedPosteriorTests.Reload(Sized(1).SamplePrior(20, 1, Token));
+        _ = Sized(1).PredictExpectedResponse(loaded, Token);
+        _ = Sized(1 + 1e-9).PredictExpectedResponse(loaded, Token);
+        Assert.Throws<ArgumentException>(() => Sized(1 + 1e-5).PredictExpectedResponse(loaded, Token));
+
+        Model Sized(double factor)
+        {
+            var model = new Model();
+            model.Deterministic("values", model.ApproximateGaussianProcess("trend", s_inputs, Basis(), 1, factor * variance).Values);
+            return model;
+        }
+    }
+
+    // The file has no interval for this vector, so it came from another model although it looks right.
     [Fact]
     public void ReloadedDrawsOfAnOrdinaryVectorAreNotACurve()
     {
@@ -443,7 +540,7 @@ public sealed class ApproximateGaussianProcessTests
         model.Deterministic("values", model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 2, 3), 1, 1).Values);
         var draws = plain.SamplePrior(5, 1, Token);
         Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(draws, Token));
-        var error = Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(Reload(draws), Token));
+        var error = Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(SavedPosteriorTests.Reload(draws), Token));
         Assert.Contains("'trend.z'", error.Message, StringComparison.Ordinal);
         Assert.Contains("interval", error.Message, StringComparison.Ordinal);
     }
@@ -479,7 +576,7 @@ public sealed class ApproximateGaussianProcessTests
         {
             var kept = fit.Keep(name);
             Assert.Equal(SavedTrainingData.Derived, kept.TrainingData);
-            var loaded = Reload(kept);
+            var loaded = SavedPosteriorTests.Reload(kept);
             Assert.Equal(SavedTrainingData.Derived, loaded.TrainingData);
             Assert.Equal(kept[name].Dimension!.Name, loaded[name].Dimension!.Name);
             Assert.Equal(kept[name].Dimension!.ElementNames, loaded[name].Dimension!.ElementNames);
@@ -496,35 +593,38 @@ public sealed class ApproximateGaussianProcessTests
     }
 
     [Fact]
-    public void ACopyOfTheCoefficientsKeepsTheIntervalAndCannotBeSaved()
+    public void ACopyOfTheCoefficientsKeepsTheCurve()
     {
         var (model, curve) = Declare("normal", s_inputs);
-        model.Deterministic("copy", curve.Coefficients);
-        model.Deterministic("own", curve.Coefficients, new Dimension("wave", Count));
+        var names = Enumerable.Range(1, Count).Select(i => $"wave {i}").ToArray();
+        model.Deterministic("copy.coefficients", curve.Coefficients);
+        model.Deterministic("own.coefficients", curve.Coefficients, new Dimension("wave", Count));
+        model.Deterministic("named.coefficients", curve.Coefficients, new Dimension("wave", names));
         model.Deterministic("scaled", 2 * curve.Coefficients);
         var fit = model.Sample(new NutsOptions(3) { Chains = 1, Warmup = 50, Draws = 5 }, cancellationToken: Token);
-        var update = fit.BeginUpdate();
-        update.Deterministic("z", update.Fitted("trend.z"));
-        foreach (var draws in new ParameterDraws[] { fit.Keep("copy"), fit.Keep("own"), update.Update(cancellationToken: Token) })
+        var expected = Bits(fit.PredictCurve("trend", s_grid, Token)["trend"]);
+        foreach (var name in new[] { "copy", "own", "named" })
         {
-            Assert.Same(curve.Basis, draws.Variables[0].Dimension!.Basis);
-            Assert.Equal(GaussianProcessKernel.SquaredExponential, draws.Variables[0].Dimension!.Kernel);
-            using var stream = new MemoryStream();
-            Assert.Throws<NotSupportedException>(() => draws.Save(stream));
-            Assert.Equal(0, stream.Length);
+            var kept = fit.Keep(name + ".coefficients");
+            Assert.Same(curve.Basis, kept.Variables[0].Dimension!.Basis);
+            Assert.Equal(GaussianProcessKernel.SquaredExponential, kept.Variables[0].Dimension!.Kernel);
+            var loaded = SavedPosteriorTests.Reload(kept);
+            Assert.Equal(expected, Bits(loaded.PredictCurve(name, s_grid, Token)[name]));
+            Assert.Equal(name == "copy" ? "frequency" : "wave", loaded.Variables[0].Dimension!.Name);
+            Assert.Equal(name == "named" ? names : null, loaded.Variables[0].Dimension!.ElementNames);
+            Assert.Equal(SavedTrainingData.None, loaded.TrainingData);
         }
 
-        Assert.Equal("wave", fit["own"].Dimension!.Name);
         Assert.Null(fit["scaled"].Dimension);
+
+        // The model checks the coefficients that it declared, so a caller can leave out the copies.
+        var again = Declare("normal", s_inputs).Model;
+        _ = again.PredictExpectedResponse(SavedPosteriorTests.Reload(fit), Token);
+        _ = model.PredictExpectedResponse(SavedPosteriorTests.Reload(fit.Keep("length", "sd", "trend.z", "trend.coefficients")), Token);
     }
 
-    private static T Reload<T>(T draws) where T : ParameterDraws
-    {
-        using var file = new MemoryStream();
-        draws.Save(file);
-        file.Position = 0;
-        return ParameterDraws.Load<T>(file);
-    }
+    private static long[] Bits(VariableDraws draws) =>
+        [.. Enumerable.Range(0, draws.Length).SelectMany(i => draws.Draws(i)).Select(BitConverter.DoubleToInt64Bits)];
 
     private static HilbertSpaceBasis Basis() => new(Center, HalfWidth, Count);
 

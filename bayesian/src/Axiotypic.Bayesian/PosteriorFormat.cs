@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Text.Json;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.GaussianProcesses;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Bayesian;
@@ -25,6 +26,8 @@ internal static partial class PosteriorFormat
     private const string Log = "log";
     private const string Logit = "logit";
     private const string ScaledLogit = "scaledLogit";
+
+    private const string SquaredExponential = "squaredExponential";
 
     private const string Nuts = "nuts";
 
@@ -86,14 +89,6 @@ internal static partial class PosteriorFormat
         foreach (var variable in draws.Variables)
         {
             SavedJson.CheckText(variable.Name, "The name of a variable");
-            if (variable.Dimension?.Basis is not null)
-            {
-                // A curve from another interval can have the same coordinates, so no check after a load could find it.
-                throw SavedFileError.Save(SavedFileError.UnsupportedContent,
-                    $"The file has no place for the interval of the approximate curve that '{variable.Name}' belongs to. " +
-                    "Leave its z and coefficients out with Keep. Values of the curve that the model records can stay.");
-            }
-
             CheckSize(variable.Length);
         }
 
@@ -279,11 +274,26 @@ internal static partial class PosteriorFormat
                         json.WriteBoolean("trainingRows", true);
                     }
 
+                    if (dimension.Basis is { } basis)
+                    {
+                        json.WriteStartObject("curve");
+                        WriteInterval(basis);
+                        json.WriteString("kernel", SquaredExponential);
+                        json.WriteBoolean("holdsCoefficients", dimension.HoldsCoefficients);
+                        json.WriteEndObject();
+                    }
+
                     json.WriteEndObject();
                 }
 
                 json.WriteEndArray();
             }
+        }
+
+        private void WriteInterval(HilbertSpaceBasis basis)
+        {
+            SavedJson.WriteFiniteNumber(json, "center", basis.Center);
+            SavedJson.WriteFiniteNumber(json, "halfWidth", basis.HalfWidth);
         }
 
         private void WriteVariables()
@@ -314,8 +324,7 @@ internal static partial class PosteriorFormat
                     if (variable.CurveBasis is { } basis)
                     {
                         json.WriteStartObject("curveBasis");
-                        SavedJson.WriteFiniteNumber(json, "center", basis.Center);
-                        SavedJson.WriteFiniteNumber(json, "halfWidth", basis.HalfWidth);
+                        WriteInterval(basis);
                         json.WriteEndObject();
                     }
                 }

@@ -19,6 +19,7 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.GaussianProcesses;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 var directory = args.Length > 0 ? args[0] : Path.Combine((string)AppContext.GetData("EntryPointFileDirectoryPath")!, "files");
@@ -57,6 +58,7 @@ var draws = new Dictionary<string, ParameterDraws>
     ["moved"] = batch.ResampleAndMove(weighted, 2, 0.2),
     ["tuned"] = batch.ResampleAndMove(weighted, 2),
     ["bounded"] = Bounded().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
+    ["curve"] = Curve().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
 };
 
 var names = args.Skip(1).ToHashSet();
@@ -134,6 +136,20 @@ static Model Bounded()
         [(columns[1], new Uniform(-0.5, 3)), (columns[2], new HalfNormal(1)), (columns[3], new Beta(2, 2))], new Normal(0, 5));
     var noise = model.Parameter("noise", new Uniform(0.1, 2));
     model.Observe("y", new RegressionSpec(design, Response.Gaussian([-0.8, 0.7, 2.9, 4.1, 4.6, 5.8]), Link.Identity), beta, noise);
+    return model;
+}
+
+// A curve from ten sine waves, and its values at three inputs that the fit did not use.
+static Model Curve()
+{
+    var model = new Model();
+    var length = model.Parameter("length", new LogNormal(0.5, 0.5));
+    var height = model.Parameter("height", new HalfNormal(1));
+    var trend = model.ApproximateGaussianProcess("trend", [0.0, 1, 2, 3, 5, 6], new HilbertSpaceBasis(3.25, 7.5, 10),
+        length, height * height);
+    model.Observe("y", new Normal(trend.Values, 0.3), [-0.4, 0.3, 1.1, 0.9, -0.2, -0.8]);
+    model.Deterministic("named", trend.Coefficients, new Dimension("wave", [.. "abcdefghij".Select(letter => letter.ToString())]));
+    model.Deterministic("grid", trend.At([0.5, 4, 8]));
     return model;
 }
 
