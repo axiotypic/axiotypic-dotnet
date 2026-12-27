@@ -9,6 +9,53 @@ public sealed class LogGammaTests
     private const double EulerGamma = 0.57721566490153286;
     private const double Unit = 16.0 / (1L << 52);
 
+    // mpmath 1.4.1, 80 digits, at the exact binary inputs. Check the small terms themselves. An accurate
+    // log gamma or digamma can hide a large relative error in the part left after subtracting the leading terms.
+    [Theory]
+    [InlineData(0.125, 0.44568924621918515, 6.309051121616019, -1.690948878383981)]
+    [InlineData(0.49999999999999994, 0.15342640972002736, 1.2703628454614784, -0.7296371545385218)]
+    [InlineData(0.5, 0.15342640972002736, 1.2703628454614782, -0.7296371545385218)]
+    [InlineData(0.5000000000000001, 0.15342640972002733, 1.270362845461478, -0.7296371545385217)]
+    [InlineData(0.8125, 0.09862405937509909, 0.7289669492849393, -0.5018022814842914)]
+    [InlineData(1, 0.08106146679532726, 0.5772156649015329, -0.42278433509846713)]
+    [InlineData(2.25, 0.03680530330914852, 0.23838374959259417, -0.20606069485185027)]
+    [InlineData(5, 0.016644691189821193, 0.1033202440022999, -0.0966797559977001)]
+    [InlineData(8.625, 0.00965752288702587, 0.059089730987460794, -0.05685229799804645)]
+    [InlineData(11.999999999999998, 0.006942840107209531, 0.0422449698121883, -0.04108836352114505)]
+    [InlineData(12, 0.00694284010720953, 0.042244969812188296, -0.04108836352114504)]
+    [InlineData(12.000000000000002, 0.006942840107209529, 0.04224496981218829, -0.04108836352114503)]
+    public void CorrectionsKeepTheirRelativeAccuracy(double z, double stirling, double digamma, double remainder)
+    {
+        // Allow four roundings for evaluation and scaling, and extra for the recurrence below one half.
+        var tolerance = z < 0.5 ? Unit : Unit / 4;
+        Assert.Equal(stirling, GammaFunctions.StirlingError(z), tolerance * stirling);
+        Assert.Equal(digamma, GammaFunctions.DigammaError(z), tolerance * digamma);
+        Assert.Equal(remainder, GammaFunctions.DigammaRemainder(z), tolerance * -remainder);
+    }
+
+    [Fact]
+    public void OnlyThePoleOverflowsForTheSmallestArgument()
+    {
+        const double Z = double.Epsilon;
+        Assert.Equal(double.NegativeInfinity, GammaFunctions.Digamma(Z));
+        Assert.Equal(Math.Log(Z) + EulerGamma, GammaFunctions.DigammaRemainder(Z), Unit * -Math.Log(Z));
+    }
+
+    [Fact]
+    public void RepeatedCorrectionsDoNotAllocate()
+    {
+        _ = GammaFunctions.StirlingError(0.5) + GammaFunctions.DigammaRemainder(0.5);
+        var before = AllocationCounter.Start();
+        var sum = 0.0;
+        for (var i = 1; i <= 24; i++)
+        {
+            sum += GammaFunctions.StirlingError(i / 2.0) + GammaFunctions.DigammaRemainder(i / 2.0);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.True(double.IsFinite(sum));
+    }
+
     [Fact]
     public void WholeAndHalfArgumentsMatchTheirProductsAndSums()
     {
