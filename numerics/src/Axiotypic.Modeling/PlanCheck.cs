@@ -70,7 +70,8 @@ public enum RunIssueCode
 
 /// <summary>One thing that a check found, and where.</summary>
 /// <remarks>
-/// A message can quote a value from the study, such as a category or a row key. Keep it as private as the data.
+/// A message gives the row of a repeated key or of an unknown category, and not the key or the category. It can still quote
+/// a number from the study, such as an age or a count, so keep it as private as the data.
 /// </remarks>
 public sealed class RunIssue
 {

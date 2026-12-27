@@ -16,8 +16,10 @@ internal static class RowSpace
     // Singular values below this share of the largest are rounding. DesignRank in Regression uses the same figure.
     private const double RankTolerance = 1e-13;
 
-    // The rounding that a mismatch can have, relative to the sizes that enter it, and the largest mismatch in any case.
-    private const double Rounding = 1e-12;
+    // The rounding that a mismatch can have, relative to the sizes that enter it, and the largest mismatch in any case. Large
+    // numbers that differ by little need large weights, which make the limit large too. At 1e-12 the check then accepted
+    // estimands that the rows do not determine. At 3e-15 it refused some that thousands of rows do determine.
+    private const double Rounding = 1e-14;
     private const double LargestMismatch = 0.01;
 
     /// <summary>Whether a contrast from <see cref="Contrast.Difference"/> is a combination of some rows of a design.</summary>

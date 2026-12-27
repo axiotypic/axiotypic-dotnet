@@ -621,8 +621,9 @@ before filtering from one centered afterwards.
 Use structured issues such as `UnitMismatch`, `UnexpectedLevel`, `RowAlignmentUnknown`, `PriorScaleChanged` and
 `EstimandUnsupported`. Each has a code, a scope and whether it blocks. It gives the column, the row and the estimand as
 separate values where they apply, so that a program does not read them from the text. The message says what was expected,
-what was found and, where it is not obvious, what to do. It can quote the study, so treat it as private. Never turn
-missing diagnostics into zero.
+what was found and, where it is not obvious, what to do. It gives the row of a repeated key or of an unknown category,
+and does not quote either. It can still quote a number from the study, so treat it as private. Never turn missing
+diagnostics into zero.
 
 ### Estimability and extrapolation
 

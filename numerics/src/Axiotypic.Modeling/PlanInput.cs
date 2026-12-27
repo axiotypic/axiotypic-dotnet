@@ -217,9 +217,6 @@ internal abstract class PlanCategory(string name) : PlanInput(name)
     /// <summary>Writes the key of a level for a message.</summary>
     public abstract string Show(int level);
 
-    /// <summary>Writes the key in one row of a column for a message.</summary>
-    public abstract string Show(IReadOnlySeries series, int row);
-
     /// <summary>Gets the level of a value that <see cref="PlanInput.FindProblem"/> accepts.</summary>
     public abstract int LevelOf(ProfileValue value);
 
@@ -281,9 +278,6 @@ internal sealed class PlanCategory<T>(SavedKeyType<T> type, CategoricalInput<T> 
         : -1;
 
     public override string Show(int level) => PlanText.Show(input.Levels.Keys[level]);
-
-    public override string Show(IReadOnlySeries series, int row) =>
-        PlanText.Show(((IReadOnlySeries<T>)series).AsReadOnlySpan()[row]);
 
     public override int LevelOf(ProfileValue value) => input.Levels.IndexOf(((ProfileValue<T>)value).Value);
 

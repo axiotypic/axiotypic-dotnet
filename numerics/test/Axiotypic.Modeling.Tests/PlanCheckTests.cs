@@ -102,6 +102,9 @@ public sealed class PlanCheckTests
     {
         var issue = Assert.Single(Refuse(Plan(), Data(Change(7, cell => cell with { Id = "o1" })), OriginalRequest));
         Assert.Equal((DuplicateRowKey, 7, "cell"), (issue.Code, issue.Row, issue.Column));
+
+        // The key can identify a participant.
+        Assert.Equal("Row 7 has the same key in 'cell' as row 0.", issue.Message);
     }
 
     [Theory]
@@ -158,15 +161,15 @@ public sealed class PlanCheckTests
     }
 
     [Theory]
-    [InlineData("D", "Row 7 has 'D' in 'group', which is not a level in the plan.")]
-    [InlineData("c", "Row 7 has 'c' in 'group', which is not a level in the plan.")]
-    [InlineData("C ", "Row 7 has 'C ' in 'group', which is not a level in the plan.")]
-    [InlineData("C\u001b[2J", "Row 7 has 'C\\u001B[2J' in 'group', which is not a level in the plan.")]
-    public void ACategoryMustBeALevelOfThePlan(string group, string expected)
+    [InlineData("D")]
+    [InlineData("c")]
+    [InlineData("C ")]
+    [InlineData("C\u001b[2J")]
+    public void ACategoryMustBeALevelOfThePlan(string group)
     {
         var issues = Refuse(Plan(), Data(Change(7, cell => cell with { Group = group })), OriginalRequest);
         Assert.Equal([(UnexpectedLevel, 7), (MissingCell, null)], issues.Select(issue => (issue.Code, issue.Row)));
-        Assert.Equal(expected, issues[0].Message);
+        Assert.Equal("Row 7 has a value in 'group' that is not a level in the plan.", issues[0].Message);
     }
 
     [Fact]
@@ -428,6 +431,32 @@ public sealed class PlanCheckTests
         var plan = ReplicationStudy.Plan(Center.At(1e20), Estimand.LogOddsRatio("e", At(12, "A"), At(8, "A")));
         var issue = Assert.Single(Refuse(plan, Data(Original), OriginalRequest));
         Assert.Equal((EstimandUnsupported, "e"), (issue.Code, issue.EstimandId));
+    }
+
+    [Fact]
+    public void LargeNumbersDoNotHideThatTheRowsLackAnAnswer()
+    {
+        // In each row x2 is x1 - x0. The weights are -3, 5 and 1, and the rows allow only 8 for the last. The mismatch is small
+        // next to the numbers in the rows, and it is not rounding.
+        var frame = new DataFrame
+        {
+            Series.Create(["1", "2", "3"], name: "cell"),
+            Series.Create([1, 2, 3], name: "successes"),
+            Series.Create([5, 5, 5], name: "trials"),
+            Series.Create([3d, 1, 0], name: "x0"),
+            Series.Create([3_000_003d, 1_000_002, 0], name: "x1"),
+            Series.Create([3_000_000d, 1_000_001, 0], name: "x2"),
+        };
+        var plan = AnalysisPlan.Create("p", Formula.Binomial("successes", "trials").On(Formula.Intercept +
+                Formula.Continuous<double>("x0") + Formula.Continuous<double>("x1") + Formula.Continuous<double>("x2")))
+            .WithUnit("x0", "1").WithUnit("x1", "1").WithUnit("x2", "1").WithSample(SampleRule.RequireComplete("cell"))
+            .WithEstimand(Estimand.LogOddsRatio("no", At(-1, 2, 1), At(2, -3, 0)).AllowExtrapolation())
+            .WithEstimand(Estimand.LogOddsRatio("yes", At(-1, 2, 8), At(2, -3, 0)).AllowExtrapolation());
+        var data = StudyData.FromFrame("s", "v1", frame).WithUnit("x0", "1").WithUnit("x1", "1").WithUnit("x2", "1");
+        var issue = Assert.Single(Refuse(plan, data, RunRequest.Original(1)));
+        Assert.Equal((EstimandUnsupported, "no"), (issue.Code, issue.EstimandId));
+
+        static Profile At(double x0, double x1, double x2) => Profile.Empty.With("x0", x0).With("x1", x1).With("x2", x2);
     }
 
     [Fact]

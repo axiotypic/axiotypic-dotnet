@@ -291,8 +291,12 @@ the plan before they saw the data. It compares one number at a time with its ran
 in its range even if no row has both values together. A method can also refuse a study that passes. For example, a study
 with no rows in group C can still compare A with B, but `FitBinomial` needs every coefficient.
 
-**Privacy.** A plan holds no rows, and its levels can still be names. A message can quote a category or a row key from
-the study, so keep it as private as the data.
+**Large numbers.** Give a number a center if it is very large next to its steps, such as a time in Unix seconds. Without
+one, rounding can hide whether the rows determine an estimand, and the check can then give the wrong answer.
+
+**Privacy.** A plan holds no rows, and its levels can still be names. A message gives the row of a repeated key or of an
+unknown category, and not the key or the category. It can still quote a number from the study, such as an age or a count,
+so keep it as private as the data.
 
 The file is plain JSON that people can read and compare. [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-an-analysis-plan)
 lists its fields. The [plan tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/PlanCheckTests.cs)

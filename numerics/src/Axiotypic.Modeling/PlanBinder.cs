@@ -220,7 +220,7 @@ internal sealed class PlanBinder
             else if (!first.TryAdd(key, row))
             {
                 Add(new RunIssue(RunIssueCode.DuplicateRowKey, Invariant(
-                    $"Row {row} has the same key in '{column}' as row {first[key]}, which is {PlanText.Show(key)}."))
+                    $"Row {row} has the same key in '{column}' as row {first[key]}."))
                 { Column = column, Row = row });
             }
         }
@@ -287,9 +287,9 @@ internal sealed class PlanBinder
                     }
                     else if (levels[row] == PlanCategory.Unknown)
                     {
-                        var key = ((PlanCategory)input).Show(_columns[input.Name], row);
+                        // Do not quote it. Text in the wrong column can be a name.
                         Add(new RunIssue(RunIssueCode.UnexpectedLevel, Invariant(
-                            $"Row {row} has {key} in '{input.Name}', which is not a level in the plan."))
+                            $"Row {row} has a value in '{input.Name}' that is not a level in the plan."))
                         { Column = input.Name, Row = row });
                     }
                 }

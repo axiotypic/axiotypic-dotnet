@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -124,5 +125,119 @@ public sealed class AnalysisPlanFitTests
 
         static double Number(Profile profile, string name) => profile.TryGetValue<double>(name, out var value) ? value : double.NaN;
         static string Text(Profile profile) => profile.TryGetValue<string>("group", out var value) ? value : "";
+    }
+
+    /// <summary>
+    /// Compares the check with exact arithmetic. The numbers are whole, so rounding does not decide which answer is right.
+    /// </summary>
+    /// <param name="origin">The size of the numbers. They differ by a few steps of one.</param>
+    /// <param name="factor">In some designs, a column is almost this many times another.</param>
+    /// <param name="center">The center of each number in the plan.</param>
+    [Theory]
+    [InlineData(2000, 3, 0)]
+    [InlineData(1_000_000, 3, 0)]
+    [InlineData(0, 1_000_000, 0)]
+    [InlineData(1_766_000_000, 3, 1_766_000_000)]
+    public void TheCheckAgreesWithExactArithmetic(long origin, long factor, double center)
+    {
+        var random = new Philox(5);
+        var (supported, unsupported, refused, accepted) = (0, 0, 0, 0);
+        for (var example = 0; example < 1000; example++)
+        {
+            // Each column after the first is free, a copy with an offset, or a multiple of the first, or almost one.
+            var kinds = Enumerable.Range(1, random.NextInt32(1, 4)).Select(column => (Kind: random.NextInt32(3), From: random.NextInt32(column))).ToArray();
+            var names = Enumerable.Range(0, kinds.Length + 1).Select(column => $"x{column}").ToArray();
+            var rows = Enumerable.Range(0, random.NextInt32(2, 6)).Select(_ => Row()).ToArray();
+
+            // Half of the first profiles do not keep to the pattern of the columns.
+            var (first, second) = (Row(), Row());
+            if (random.NextInt32(2) == 0)
+            {
+                first = [1, .. first.Skip(1).Select(value => value + random.NextInt32(-3, 4))];
+            }
+
+            var difference = first.Zip(second, (left, right) => left - right).ToArray();
+            if (difference.All(value => value == 0))
+            {
+                continue;
+            }
+
+            var frame = DataFrame.Create([
+                Series.Create(rows.Select((_, row) => $"r{row}").ToArray(), name: "cell"),
+                Series.Create(rows.Select(_ => 1).ToArray(), name: "successes"), Series.Create(rows.Select(_ => 2).ToArray(), name: "trials"),
+                .. names.Select((name, column) => (Series)Series.Create(rows.Select(row => (double)row[column + 1]).ToArray(), name: name))]);
+            var terms = names.Skip(1).Aggregate(Formula.Intercept + Number(names[0]), (sum, name) => sum + Number(name));
+            var plan = names.Aggregate(AnalysisPlan.Create("p", Formula.Binomial("successes", "trials").On(terms)), (plan, name) => plan.WithUnit(name, "1"))
+                .WithSample(SampleRule.RequireComplete("cell"))
+                .WithEstimand(Estimand.LogOddsRatio("e", At(first), At(second)).AllowExtrapolation());
+            var data = names.Aggregate(StudyData.FromFrame("s", "v1", frame), (data, name) => data.WithUnit(name, "1"));
+            var actual = plan.Check(data, RunRequest.Original(1)).IsValid;
+            if (Rank(rows) == Rank([.. rows, difference]))
+            {
+                supported++;
+                refused += actual ? 0 : 1;
+            }
+            else
+            {
+                unsupported++;
+                accepted += actual ? 1 : 0;
+            }
+
+            // The first number is the intercept.
+            long[] Row()
+            {
+                var row = new long[kinds.Length + 2];
+                (row[0], row[1]) = (1, origin + random.NextInt32(-3, 4));
+                for (var column = 0; column < kinds.Length; column++)
+                {
+                    var (kind, from) = kinds[column];
+                    row[column + 2] = kind switch
+                    {
+                        0 => origin + random.NextInt32(-3, 4),
+                        1 => row[from + 1] + 2,
+                        _ => origin + (factor * (row[1] - origin)) + (factor == 3 ? 0 : random.NextInt32(-3, 4)),
+                    };
+                }
+
+                return row;
+            }
+
+            Profile At(long[] row) => names.Select((name, column) => (Name: name, Value: (double)row[column + 1]))
+                .Aggregate(Modeling.Profile.Empty, (profile, item) => profile.With(item.Name, item.Value));
+        }
+
+        // Two or three hundred of each answer show whether the rule leans one way.
+        Assert.True(supported > 200 && unsupported > 200, $"{supported} supported, {unsupported} not.");
+        Assert.True(refused == 0 && accepted <= unsupported / 200, $"Refused {refused} of {supported}, and accepted {accepted} of {unsupported}.");
+
+        MainEffect Number(string name) => Formula.Continuous<double>(name, Center.At(center));
+    }
+
+    // The rank of a matrix of whole numbers, without rounding.
+    private static int Rank(long[][] matrix)
+    {
+        var rows = Array.ConvertAll(matrix, row => Array.ConvertAll(row, value => (BigInteger)value));
+        var rank = 0;
+        for (var column = 0; column < rows[0].Length && rank < rows.Length; column++)
+        {
+            var pivot = Array.FindIndex(rows, rank, row => !row[column].IsZero);
+            if (pivot < 0)
+            {
+                continue;
+            }
+
+            (rows[rank], rows[pivot]) = (rows[pivot], rows[rank]);
+            var top = rows[rank++];
+            foreach (var row in rows.Skip(rank))
+            {
+                var factor = row[column];
+                for (var j = 0; j < row.Length; j++)
+                {
+                    row[j] = (row[j] * top[column]) - (top[j] * factor);
+                }
+            }
+        }
+
+        return rank;
     }
 }
