@@ -9,6 +9,41 @@ namespace Axiotypic.Drawing.Tests;
 public class CoverageTests
 {
     [Theory]
+    [InlineData(-1e20, 8)]
+    [InlineData(-1e20, 1e20)]
+    public void ALongDiagonalKeepsItsPositionOnThePage(double top, double bottom)
+    {
+        // At y = 6.5 the left edge is x = 6.5, regardless of how far away its ends are.
+        var path = new PathBuilder();
+        path.MoveTo(new(top, top));
+        path.LineTo(new(bottom, bottom));
+        path.LineTo(new(bottom, top));
+        var token = TestContext.Current.CancellationToken;
+        var limit = new WorkLimit(token);
+        var shape = Shape.Create(path.Build(), Affine2D.Identity, null, limit);
+        var row = new Vector4[8];
+        new Scanlines(8, limit, token).Paint(row, 6, shape, default, null, Vector4.One);
+        Assert.Equal(Vector4.Zero, row[5]);
+        Assert.Equal(36f / 64, row[6].W);
+        Assert.Equal(Vector4.One, row[7]);
+    }
+
+    [Fact]
+    public void AShortSegmentCanBecomeAWholePixel()
+    {
+        var path = new PathBuilder();
+        path.MoveTo(new(0, 1));
+        path.LineTo(new(1e-10, 1));
+        var token = TestContext.Current.CancellationToken;
+        var limit = new WorkLimit(token);
+        var shape = Shape.Create(path.Build(), Affine2D.Scaling(1e10, 1), new(Colors.White, 2), limit);
+        var row = new Vector4[2];
+        new Scanlines(2, limit, token).Paint(row, 0, shape, default, null, Vector4.One);
+        Assert.Equal(Vector4.One, row[0]);
+        Assert.Equal(Vector4.Zero, row[1]);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     public void AStrokeAndItsClipCoverTheSameSamplesAcrossBands(int scale)
