@@ -48,3 +48,45 @@ let ``Both build methods report the same faults and the builder can recover`` ()
     Assert.Equal<DagFaultCode>(codes faults, codes error.Faults)
     builder.DiscardChanges()
     Assert.Equal<Variable>(original.TopologicalOrder, builder.Build().TopologicalOrder)
+
+[<Fact>]
+let ``Prior attainment suffices for the total effect of tutoring`` () =
+    let builder = DagBuilder()
+    let prior = builder.Observed "prior"
+    let tutoring = builder.Observed "tutoring"
+    let practice = builder.Observed "practice"
+    let passed = builder.Observed "passed"
+    let reply = builder.Observed "reply"
+
+    let dag =
+        builder
+            .Arrow(prior, tutoring)
+            .Arrow(prior, passed)
+            .Arrow(tutoring, practice)
+            .Arrow(practice, passed)
+            .Arrow(tutoring, passed)
+            .Arrow(tutoring, reply)
+            .Arrow(passed, reply)
+            .Build()
+
+    let question = dag.TotalEffect(tutoring, passed)
+    let choices = question.MinimalAdjustmentSets(maxResults = 1)
+    let check = question.CheckAdjustment [| prior |]
+    Assert.True question.IsSupported
+    Assert.True(question.HasAdjustmentSet())
+    Assert.True choices.IsComplete
+    Assert.True choices.HasAdjustmentSet
+    Assert.True check.Report.Passed
+    Assert.Equal<Variable>([| prior |], (nonNull check.Formula).Variables)
+    Assert.Equal<Variable>([| prior |], (Assert.Single choices.Sets).Variables)
+    Assert.Equal<Variable>([| prior |], (nonNull (question.FindAdjustmentSet().Formula)).Variables)
+    Assert.Equal<Variable>([| prior |], (nonNull (question.OptimalAdjustmentSet().Formula)).Variables)
+
+    let selection = question.CheckAdjustment [| prior; reply |]
+    Assert.Null selection.Formula
+    Assert.False selection.Report.Passed
+
+    Assert.Equal<AdjustmentCode>(
+        [| AdjustmentCode.OutcomeDescendant; AdjustmentCode.OpenedCollider |],
+        selection.Report.Diagnostics |> Seq.map _.Code
+    )

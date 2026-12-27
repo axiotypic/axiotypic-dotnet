@@ -62,6 +62,10 @@ It gives no formal error bound. A second calculation multiplying the factors on 
 the constants. The paired standard error is the sample standard deviation of the 20 differences times √20.
 Changing labels leaves the common and varying scores unchanged.
 
+A Python script calculates the same scores with exact fractions and Gauss-Legendre points. It also gives the exact
+shares of simulated datasets. The [reference values](../../Axiotypic.Bayesian.Tests/ReferenceValues/README.md#workflow-batches)
+of the library tests explain it.
+
 ### Simulation allowances
 
 Before testing the programs, run the three models at the sample settings with 100 × r added to each seed, for
@@ -80,15 +84,19 @@ relevant deviation, rounded up. The bounds measure run-to-run variation, separat
 | Its paired standard error | 0.01351 | 0.01611 | 0.10 |
 | Estimated B minus A | 0.00664 | 0.00975 | 0.06 |
 
-For the original labels, the average posterior shares were 0.411 and 0.413 for spread under the varying and
-separate models and 0.455 for the separate gap. Their largest between-run standard deviation was 0.00562.
-Allow 0.04 for each. The rare posterior events had averages at most 0.00026 and standard deviations at most
-0.00017. Use an upper bound of 0.002. The balanced gap is zero, so every inclusive upper share is exactly one.
+[WorkflowSimulationTests](../../Axiotypic.Bayesian.Tests/WorkflowSimulationTests.cs) repeats this with 200 other seeds
+for each set of labels, on Linux x64. The averages agree with the exact results within five standard errors. Every
+allowance above is at least six times the larger standard deviation in those runs.
 
-Prior checks are broad model checks. A share among 8,000 independent simulations has standard error at most
-0.0056. Check that substantial spread is plausible under both richer priors and that only separate rates routinely
-produce the original gap. The samples also keep a failed depth-one pilot out of both comparisons and the list of
-candidates for averaging.
+Compare each prior and posterior share with its exact value q. Allow 5 √(q (1 − q) / 5000), plus 2/8000 for events that
+are almost impossible. The 8,000 datasets simulated after a fit are not independent, because the draws of the sampler
+are not. The largest standard deviation of a share in the 200 runs was 0.00575, as for about 7,500 independent datasets.
+The rule assumes 5,000. The balanced gap is zero, so every inclusive upper share is exactly one, and the lower share is
+the chance of a tie.
+
+The exact shares show that both richer models often produce the observed spread, and that only separate rates
+routinely produce the original gap. The samples also keep a failed depth-one pilot out of both comparisons and the list
+of candidates for averaging.
 
 ## QuickStart
 

@@ -7,8 +7,13 @@ namespace Axiotypic.Numerics.Regression;
 
 /// <summary>A fit that gives the estimable contrasts of a design whose columns can be combinations of each other.</summary>
 /// <remarks>
+/// <para>
 /// It has no coefficient vector, because some coefficients can have no unique estimate. To read one, estimate
 /// <see cref="Contrast.ForColumn"/>, which is refused if the data cannot estimate that coefficient.
+/// </para>
+/// <para>
+/// See <see href="https://support.sas.com/documentation/onlinedoc/stat/141/introglmest.pdf">SAS Institute (2015)</see>, "Estimability".
+/// </para>
 /// </remarks>
 public sealed class EstimableFit
 {
