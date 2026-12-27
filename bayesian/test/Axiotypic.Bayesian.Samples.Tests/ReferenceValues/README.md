@@ -147,8 +147,9 @@ the first fits use seed 1. Each update uses ten proposals per draw and seed 1. T
 only the published numbers, with no dependency on NetMC.
 
 NetMC's GrowthCurve targets 0.97 acceptance. The target sets the step size of the sampler, not the model, so both
-estimate the same intervals. At 0.9 the fit needs about a third less time. With seeds 1 to 7 it had no divergences, an
-R-hat below 1.01 and an effective sample size of at least 1,700, above the 1,000 that the bounds below assume.
+estimate the same intervals. On one x64 machine with seed 1, the fit at 0.9 took about a third less processor time, or
+about a sixth less without vector instructions. With seeds 1 to 7 it had no divergences, an R-hat below 1.01 and an
+effective sample size of at least 1,700, above the 1,000 that the bounds below assume.
 
 ### Bounds for the published estimates
 
