@@ -27,17 +27,37 @@ internal sealed class Counter(ILogDensity target) : ILogDensity
     }
 }
 
+// Iteration zero denotes the initial search. Each positive index starts a new dual average.
+internal sealed record MetricTrace(double[] InverseMass, int[] SearchAt, long SearchCalls);
+
+internal sealed class SearchAudit(Counter target) : IStepSearchObserver
+{
+    private long _before;
+    internal List<int> Iterations { get; } = [];
+    internal long Calls { get; private set; }
+
+    public void Starting(int iteration)
+    {
+        Iterations.Add(iteration);
+        _before = target.Calls;
+    }
+
+    public void Finished() => Calls += target.Calls - _before;
+}
+
 internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingCalls,
     long WarmupSteps, long SamplingSteps, int MetricRefreshes, int Searches, long MinSearchCalls, long MaxSearchCalls,
     int WarmupDivergences, int WarmupDepthHits, double WarmupReplayMs)
 {
+    internal MetricTrace[] Metrics { get; private init; } = [];
+
     // The driver records every start, the completed warm-ups and every retained step. It does not timestamp the
     // boundary. Replay the same warm-ups separately, with the stream immediately after each chain's random starts.
     internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
-        CancellationToken token) => Measure(target, record, sample, totalCalls, useFisher: false, token);
+        CancellationToken token) => Measure(target, record, sample, totalCalls, MassSchedule.Variance, token);
 
     internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
-        bool useFisher, CancellationToken token)
+        MassSchedule schedule, CancellationToken token)
     {
         var options = record.Options;
         var counter = new Counter(target);
@@ -45,6 +65,7 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
         var zero = new double[counter.CoordinateCount];
         var starts = 0;
         var updates = 0;
+        var metrics = new MetricTrace[options.Chains];
         long warmCalls = 0;
         long warmSteps = 0;
         long sampleSteps = 0;
@@ -70,9 +91,10 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
             }
 
             var start = integrator.CreateState(attempts[^1].Position.AsSpan(), zero);
+            var audit = new SearchAudit(counter);
             var before = counter.Calls;
             var clock = Stopwatch.GetTimestamp();
-            var warm = NutsWarmup.RunChain(start, rng, options, useFisher, token);
+            var warm = NutsWarmup.RunChain(start, rng, options, schedule, audit, token);
             elapsed += Stopwatch.GetElapsedTime(clock);
             warmCalls += counter.Calls - before;
             if (history.Warmup is not { } saved || warm.InitialStepSize != saved.InitialStepSize
@@ -84,6 +106,7 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
                 throw new InvalidOperationException("The warm-up replay changed the tuning or step count.");
             }
 
+            metrics[chain.Index] = new(chain.InverseMass.ToArray(), [.. audit.Iterations], audit.Calls);
             updates += warm.MassUpdates;
             warmSteps += warm.LeapfrogSteps;
             divergences += warm.Divergences;
@@ -97,17 +120,19 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
 
         // A metric change reevaluates one position. A divergent step can overflow before Evaluate, at most
         // once per divergent trajectory. Bound the search share instead of counting such a step as a call.
-        var searches = updates + (options.InitialStepSize.HasValue ? 0 : options.Chains);
+        var searches = metrics.Sum(m => m.SearchAt.Length);
+        var searchCalls = metrics.Sum(m => m.SearchCalls);
         var residual = warmCalls - updates - warmSteps;
         var samplingCalls = totalCalls - starts - warmCalls;
         if (samplingCalls > sampleSteps || samplingCalls < sampleSteps - retainedDivergences
-            || residual + divergences < 0 || (searches == 0 && residual > 0))
+            || searchCalls < residual || searchCalls > residual + divergences)
         {
             throw new InvalidOperationException("The recorded steps cannot account for the observed calls.");
         }
 
         return new(starts - options.Chains, warmCalls, samplingCalls, warmSteps, sampleSteps,
             updates, searches, Math.Max(0, residual), searches == 0 ? 0 : residual + divergences,
-            divergences, hits, elapsed.TotalMilliseconds);
+            divergences, hits, elapsed.TotalMilliseconds)
+        { Metrics = metrics };
     }
 }

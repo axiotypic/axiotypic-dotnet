@@ -18,14 +18,22 @@ using System.Text.Json.Serialization;
 using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
+using static Axiotypic.Bayesian.Sampling.MassSchedule;
 
-if (args is not ([] or ["--fisher"]))
+if (args is not ([] or ["--fisher"] or ["--schedules"]))
 {
-    Console.Error.WriteLine("Expected no arguments or --fisher.");
+    Console.Error.WriteLine("Expected no arguments, --fisher or --schedules.");
     return 2;
 }
 
-var paired = args.Length != 0;
+var paired = args is ["--fisher"];
+var schedules = args is ["--schedules"];
+// Counterbalance order across seeds. The two discounted arms share the same observation weights.
+MassSchedule[][] orders =
+[
+    [Windowed, Discounted, Smooth], [Smooth, Windowed, Discounted], [Discounted, Smooth, Windowed],
+    [Smooth, Discounted, Windowed], [Discounted, Windowed, Smooth], [Windowed, Smooth, Discounted],
+];
 var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
 var fixture = Path.Combine(directory, "../../test/Axiotypic.Bayesian.Tests/ReferenceValues/published_posteriors.json");
 var info = new ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true, UseShellExecute = false };
@@ -51,11 +59,29 @@ Target[] targets = [Target.Funnel(true), Target.Funnel(false), Target.Gaussian(f
 var exitCode = 0;
 foreach (var target in targets)
 {
-    var firstSeed = paired ? 26900UL : 24000UL;
-    WarmProcess(useFisher: false);
+    var firstSeed = schedules ? 27100UL : paired ? 26900UL : 24000UL;
+    if (schedules)
+    {
+        foreach (var schedule in orders[0])
+        {
+            WarmProcess(schedule);
+        }
+
+        for (var i = 0; i < orders.Length; i++)
+        {
+            foreach (var schedule in orders[i])
+            {
+                Measure(Fit.Options(firstSeed + (ulong)i + 1), schedule);
+            }
+        }
+
+        continue;
+    }
+
+    WarmProcess(Variance);
     if (paired)
     {
-        WarmProcess(useFisher: true);
+        WarmProcess(Windowed);
     }
 
     int[] budgets = paired ? [250, 500, 1000, 2000] : [1000];
@@ -65,18 +91,18 @@ foreach (var target in targets)
         {
             var options = Fit.Options(firstSeed + i) with { Draws = draws };
             var fisherFirst = paired && i % 2 == 0;
-            Measure(options, fisherFirst);
+            Measure(options, fisherFirst ? Windowed : Variance);
             if (paired)
             {
-                Measure(options, !fisherFirst);
+                Measure(options, fisherFirst ? Variance : Windowed);
             }
         }
     }
 
-    void WarmProcess(bool useFisher)
+    void WarmProcess(MassSchedule schedule)
     {
         var primer = NutsSampler.SampleRecordedCore(target.Model, Fit.Options(firstSeed), null,
-            useFisher, CancellationToken.None);
+            schedule, CancellationToken.None);
         if (!primer.Succeeded)
         {
             Console.Error.WriteLine($"{target.Name} primer failed: {primer.Failure.GetBaseException().Message}");
@@ -84,15 +110,23 @@ foreach (var target in targets)
         }
     }
 
-    void Measure(NutsOptions options, bool useFisher)
+    void Measure(NutsOptions options, MassSchedule schedule)
     {
-        var fit = Fit.Measure(target, options, useFisher, CancellationToken.None);
+        var fit = Fit.Measure(target, options, schedule, CancellationToken.None);
         if (fit.Results is null)
         {
             exitCode = 1;
         }
 
-        var estimator = useFisher ? "fisher" : "variance";
+        if (schedules)
+        {
+            var metrics = fit.Results?.Work.Metrics;
+            var row = new { Machine = machine, Schedule = schedule.ToString(), Fit = fit, Metrics = metrics };
+            Console.WriteLine(JsonSerializer.Serialize(row, json));
+            return;
+        }
+
+        var estimator = schedule == Windowed ? "fisher" : "variance";
         Console.WriteLine(paired
             ? JsonSerializer.Serialize(new { Machine = machine, Estimator = estimator, Fit = fit }, json)
             : JsonSerializer.Serialize(new { Machine = machine, Fit = fit }, json));

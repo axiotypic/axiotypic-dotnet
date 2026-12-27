@@ -5,6 +5,13 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian.Sampling;
 
+// The comparison counts evaluations during the independent replay, outside the timed driver.
+internal interface IStepSearchObserver
+{
+    void Starting(int iteration);
+    void Finished();
+}
+
 /// <summary>Adapts the NUTS step size for one chain and optionally its diagonal mass.</summary>
 /// <remarks>
 /// The initial search and log-step updates follow Hoffman and Gelman (2014), Algorithms 4 and 6,
@@ -23,7 +30,7 @@ public static class NutsWarmup
         double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)
         => RunCore(start, rng, iterations, targetAcceptance, initialStepSize, maxDepth, maxEnergyIncrease,
-            adaptMass: false, useFisher: false, cancellationToken);
+            adaptMass: false, MassSchedule.Variance, null, cancellationToken);
 
     /// <summary>Adapts the inverse mass from position variances in expanding windows during warm-up.</summary>
     /// <remarks>
@@ -34,16 +41,16 @@ public static class NutsWarmup
         double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)
         => RunCore(start, rng, iterations, targetAcceptance, initialStepSize, maxDepth, maxEnergyIncrease,
-            adaptMass: true, useFisher: false, cancellationToken);
+            adaptMass: true, MassSchedule.Variance, null, cancellationToken);
 
     internal static NutsWarmupResult RunChain(LeapfrogState start, IRandomSource rng, NutsOptions options,
-        bool useFisher, CancellationToken cancellationToken) =>
+        MassSchedule schedule, IStepSearchObserver? observer, CancellationToken cancellationToken) =>
         RunCore(start, rng, options.Warmup, options.TargetAcceptance, options.InitialStepSize, options.MaxDepth,
-            options.MaxEnergyIncrease, options.AdaptMass, useFisher, cancellationToken);
+            options.MaxEnergyIncrease, options.AdaptMass, schedule, observer, cancellationToken);
 
     private static NutsWarmupResult RunCore(LeapfrogState start, IRandomSource rng, int iterations,
         double targetAcceptance, double? initialStepSize, int maxDepth, double maxEnergyIncrease,
-        bool adaptMass, bool useFisher, CancellationToken cancellationToken)
+        bool adaptMass, MassSchedule schedule, IStepSearchObserver? observer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(rng);
@@ -53,20 +60,28 @@ public static class NutsWarmup
             throw new ArgumentOutOfRangeException(nameof(targetAcceptance));
         }
 
+        double Search(LeapfrogState trial, int iteration)
+        {
+            observer?.Starting(iteration);
+            var step = FindStepSize(trial, cancellationToken);
+            observer?.Finished();
+            return step;
+        }
+
         // Validate every setting before advancing a caller-owned stream.
         var sampler = new NutsTrajectory(start.Integrator, initialStepSize ?? 1, maxDepth, maxEnergyIncrease);
         cancellationToken.ThrowIfCancellationRequested();
         if (initialStepSize is null)
         {
             var trial = sampler.RefreshMomentum(start, rng);
-            var step = FindStepSize(trial, cancellationToken);
+            var step = Search(trial, 0);
             sampler = new NutsTrajectory(start.Integrator, step, maxDepth, maxEnergyIncrease);
         }
 
         var initial = sampler.StepSize;
         var adaptation = new DualAveraging(initial, targetAcceptance);
         var mass = adaptMass && iterations >= 20
-            ? new MassAdaptation(start.Integrator.CoordinateCount, iterations, useFisher) : null;
+            ? new MassAdaptation(start.Integrator.CoordinateCount, iterations, schedule) : null;
         var state = start;
         var acceptance = 0.0;
         var divergences = 0;
@@ -92,11 +107,14 @@ public static class NutsWarmup
             {
                 var integrator = state.Integrator.WithInverseMass(inverseMass);
                 state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
-                var search = new NutsTrajectory(integrator, 1, maxDepth, maxEnergyIncrease);
-                var step = FindStepSize(search.RefreshMomentum(state, rng), cancellationToken);
-                adaptation = new DualAveraging(step, targetAcceptance);
-                sampler = new NutsTrajectory(integrator, step, maxDepth, maxEnergyIncrease);
-                continue;
+                if (mass.RestartStep)
+                {
+                    var search = new NutsTrajectory(integrator, 1, maxDepth, maxEnergyIncrease);
+                    var step = Search(search.RefreshMomentum(state, rng), i + 1);
+                    adaptation = new DualAveraging(step, targetAcceptance);
+                    sampler = new NutsTrajectory(integrator, step, maxDepth, maxEnergyIncrease);
+                    continue;
+                }
             }
 
             adaptation.Update(transition.MeanAcceptance);

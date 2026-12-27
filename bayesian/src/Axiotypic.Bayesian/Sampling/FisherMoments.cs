@@ -8,20 +8,42 @@ using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Bayesian.Sampling;
 
-// One pair per coordinate, with the sample count shared by the whole window.
+// The newest observation has unit weight. All coordinates and both moments have the same weights.
+internal struct DiscountedWeights
+{
+    internal int Count { get; private set; }
+    internal double Decay { get; private set; }
+    internal double Total { get; private set; }
+    private double _squares;
+
+    internal readonly double EffectiveCount => Count == 0 ? 0 : Total * Total / _squares;
+    internal readonly double Divisor => Count == 0 ? 0 : Total - _squares / Total;
+
+    internal void Advance()
+    {
+        Count++;
+        Decay = Math.Exp(-3.0 / Count);
+        Total = Decay * Total + 1;
+        _squares = Decay * Decay * _squares + 1;
+    }
+}
+
+// One pair per coordinate. A decay of one preserves the original windowed recurrence.
 internal struct FisherMoments
 {
     private Variation _position;
     private Variation _gradient;
 
-    internal void Add(double position, double gradient, int count)
+    internal void Add(double position, double gradient, double total, double decay = 1)
     {
-        _position.Add(position, count);
-        _gradient.Add(gradient, count);
+        _position.Add(position, total, decay);
+        _gradient.Add(gradient, total, decay);
     }
 
-    // Equation 6, https://arxiv.org/pdf/2603.18845. The common sample divisor cancels.
-    internal readonly double Estimate(int count)
+    internal readonly double Estimate(int count) => EstimateWithDivisor(count - 1);
+
+    // Equation 6, https://arxiv.org/pdf/2603.18845. The common sample divisor cancels in the ratio.
+    internal readonly double EstimateWithDivisor(double divisor)
     {
         if (_position.SumSquares == 0)
         {
@@ -30,7 +52,7 @@ internal struct FisherMoments
 
         // Without variation in the score use the ordinary position variance for this coordinate.
         var raw = _gradient.SumSquares == 0
-            ? Math.ScaleB(_position.SumSquares / (count - 1), 2 * _position.Exponent)
+            ? _position.Variance(divisor)
             : Math.ScaleB(Math.Sqrt(_position.SumSquares) / Math.Sqrt(_gradient.SumSquares),
                 _position.Exponent - _gradient.Exponent);
         if (!double.IsFinite(raw) || raw <= 0)
@@ -43,13 +65,16 @@ internal struct FisherMoments
 
     // Welford's recurrence in units of a power of two. A finite ratio can have two overflowing (or vanishing)
     // sums of squares. Rescale the previous observations when the largest exponent changes.
-    private struct Variation
+    internal struct Variation
     {
         private double _mean;
+        private double _correction;
         internal double SumSquares { get; private set; }
         internal int Exponent { get; private set; }
+        internal readonly double Mean => Math.ScaleB(_mean, Exponent);
+        internal readonly double Variance(double divisor) => Math.ScaleB(SumSquares / divisor, 2 * Exponent);
 
-        internal void Add(double value, int count)
+        internal void Add(double value, double total, double decay)
         {
             if (!double.IsFinite(value))
             {
@@ -63,6 +88,7 @@ internal struct FisherMoments
                 {
                     var shift = Exponent - exponent;
                     _mean = Math.ScaleB(_mean, shift);
+                    _correction = Math.ScaleB(_correction, shift);
                     SumSquares = Math.ScaleB(SumSquares, 2 * shift);
                     Exponent = exponent;
                 }
@@ -70,9 +96,14 @@ internal struct FisherMoments
                 value = Math.ScaleB(value, -Exponent);
             }
 
-            var delta = value - _mean;
-            _mean += delta / count;
-            SumSquares = Math.FusedMultiplyAdd(delta, delta * ((count - 1.0) / count), SumSquares);
+            // With a large offset even a representable change in the observations can move the
+            // weighted mean by less than one ulp. Carry the lost part into the next difference.
+            var delta = (value - _mean) + _correction;
+            var increment = delta / total - _correction;
+            var next = _mean + increment;
+            _correction = decay == 1 ? 0 : (next - _mean) - increment;
+            _mean = next;
+            SumSquares = Math.FusedMultiplyAdd(delta, delta * ((total - 1.0) / total), decay * SumSquares);
         }
     }
 }
