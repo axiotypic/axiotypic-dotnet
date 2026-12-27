@@ -45,7 +45,7 @@ public abstract class CountDistribution
     /// <summary>Copies the ranges and returns one log probability per inclusive range without adding evidence.</summary>
     /// <exception cref="ArgumentOutOfRangeException">There are no rows.</exception>
     /// <exception cref="ArgumentException">
-    /// The inputs do not fit the rows or each other, or a negative binomial count has different lower and upper limits.
+    /// The inputs do not fit the rows or each other, or the distribution does not support the supplied ranges.
     /// </exception>
     [OverloadResolutionPriority(-1)]
     public Expr LogProbabilities(ReadOnlySpan<CountRange> counts)

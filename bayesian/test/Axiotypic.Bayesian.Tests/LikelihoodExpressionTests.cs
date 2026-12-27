@@ -90,7 +90,9 @@ public sealed class LikelihoodExpressionTests
         Assert.Throws<ArgumentException>("counts", () => poisson.LogProbabilities(Response.Poisson([1])));
         Assert.Throws<ArgumentException>("counts", () => poisson.LogProbabilities(Response.Poisson<double>([1, double.NaN])));
         Assert.Throws<ArgumentException>("counts", () => new Binomial(0.5).LogProbabilities(Response.Binomial<double>([double.NaN], 2)));
-        Assert.Throws<ArgumentException>("counts", () => new NegativeBinomial(1, 2).LogProbabilities([new CountRange(0, 1)]));
+        var negativeBinomial = new NegativeBinomial(Expr.Constant([1, 2]), 2);
+        Assert.Throws<ArgumentException>("counts", () => negativeBinomial.LogProbabilities([new CountRange(0, 1)]));
+        Assert.Throws<ArgumentOutOfRangeException>("counts", () => poisson.LogProbabilities(Array.Empty<CountRange>()));
         var split = new DirichletMultinomial(1, 2);
         Assert.Throws<ArgumentException>("counts", () => split.LogProbabilities(Response.Multinomial([[1, 2, 3]])));
     }
