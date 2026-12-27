@@ -16,7 +16,8 @@ public sealed class PositiveShareClassificationModel : BinaryClassificationModel
         LogOdds = logOdds;
     }
 
-    /// <summary>Share of the training rows that have the positive label.</summary>
+    /// <summary>Share of the training weight that belongs to rows with the positive label. Without weights, each row
+    /// counts once.</summary>
     public double PositiveShare { get; }
 
     internal double LogOdds { get; }

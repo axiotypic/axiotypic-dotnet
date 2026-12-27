@@ -904,6 +904,12 @@ double weightedError = weightedReport.PooledScore; // 1.75
 
 double[] labelWeights = [1, 2, 1, 1];
 double weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights); // 0.667
+
+var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
+var classifier = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(1));
+var fitted = classifier.FitWeighted(ages, labels, labelWeights);
+var split = Splits.StratifiedKFold(2, labels);
+var report = Validation.CrossValidateWeighted(classifier, ages, labels, labelWeights, split, Metrics.BrierScore);
 ```
 
 ```fsharp
@@ -921,25 +927,37 @@ let weightedError = weightedReport.PooledScore // 1.75
 
 let labelWeights = [| 1.; 2.; 1.; 1. |]
 let weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights) // 0.667
+
+let ages = column [| 5.; 6.; 7.; 8. |]
+let classifier = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(1.))
+let fitted = classifier.FitWeighted(ages, labels, labelWeights)
+let split = Splits.StratifiedKFold(2, labels)
+let brier = WeightedRegressionMetric(fun y p w -> Metrics.BrierScore(y, p, w))
+let report = Validation.CrossValidateWeighted(classifier, ages, labels, labelWeights, split, brier)
 ```
 
 Each weight must be finite and 0 or more, and at least one must be above 0. A bad weight raises `ArgumentException`,
 which names the row. The features and the target of a row with weight 0 must still be valid.
 
-**The penalty.** Ridge adds its penalty to a sum over the rows, not to a mean. The size of the weights therefore matters
-as well as their ratios: if you double every weight, that has the same effect as halving the penalty. To use only the
-ratios, divide the weights by their mean first. The mean and least squares models use only the ratios.
+**The penalty.** Ridge and logistic regression add their penalties to a weighted sum over the rows. Doubling every
+weight has the same effect as halving the penalty. To use only the ratios, divide the weights by their mean first.
+The mean, least squares and positive share models use only the ratios.
 
-**Which plans accept weights.** `AcceptsWeights` says whether a plan does. The mean, least squares and ridge regressors
-do, and `Standardize` then uses a weighted mean and standard deviation. If a step cannot use the weights, the fit raises
-`NotSupportedException` and never ignores them. This covers a Gaussian process. Sparse plans and classifiers have no
-weighted fit yet. To support weights in your own regressor, derive it from `Regressor<TModel>` and override
-`AcceptsWeights` and `FitWeightedCore`, or implement `IWeightedRegressor<TModel>`.
+**Which plans accept weights.** For dense features, `AcceptsWeights` is true for the mean, least squares and ridge
+regressors and the logistic and positive share classifiers. `Standardize` uses a weighted mean and standard deviation.
+If a step cannot use weights, such as a Gaussian process, the fit raises `NotSupportedException`. Sparse fits take no
+weights. To support weights in your own plan, derive it from `Regressor<TModel>` or `BinaryClassifier<TModel>` and
+override `AcceptsWeights` and `FitWeightedCore`, or implement `IWeightedRegressor<TModel>` or
+`IWeightedBinaryClassifier<TModel>`.
 
 **In validation.** `CrossValidateWeighted` uses one set of weights for both the fits and the scores. Pass
 `WeightUse.FitOnly` or `WeightUse.ScoreOnly` to use them in one place. Any plan works with `ScoreOnly`. The weights do
 not change the folds. If every held-out row of a fold has weight 0, the score of that fold is `NaN`, and so is
 `MeanFoldScore`. If every training row of a fold has weight 0, the run fails and names the fold.
+
+For a classifier, each label needs positive total weight in every weighted fit. Validation checks this before fitting
+any fold. The metric scores the probabilities against 1 for the positive label and 0 for the other label. In a weighted
+logistic fit, `ErrorBound` applies to the weighted root mean square difference from the exact probabilities.
 
 **In a ranking.** Every metric takes the weights as its last argument, and so does `Rank`. `Top(100)` still selects 100
 rows, and its precision and recall use their weights. `TopWeight(100)` selects the first rows with a total weight of
