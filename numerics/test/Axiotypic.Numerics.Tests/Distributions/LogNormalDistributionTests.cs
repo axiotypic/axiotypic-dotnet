@@ -330,7 +330,7 @@ public sealed class LogNormalDistributionTests
         Assert.All(draws, draw => Assert.True(draw > 0.0));
         Assert.Equal(
             distribution.Mean,
-            SpanPrimitives.Mean(draws),
+            Stats.Mean(draws),
             5 * distribution.StandardDeviation / Math.Sqrt(draws.Length));
     }
 

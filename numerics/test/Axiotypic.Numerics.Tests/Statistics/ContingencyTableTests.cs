@@ -89,7 +89,7 @@ public sealed class ContingencyTableTests
         double[] columns = [0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1];
 
         Assert.Equal(
-            SpanPrimitives.PearsonCorrelation(rows, columns),
+            Stats.PearsonCorrelation(rows, columns),
             ContingencyTableStatistics.Phi(Matrix.Create<int>([3, 2, 1, 6], 2, 2)),
             Tolerance);
     }

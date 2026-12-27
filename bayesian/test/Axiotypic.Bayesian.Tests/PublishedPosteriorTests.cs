@@ -231,9 +231,9 @@ public sealed class PublishedPosteriorTests
             {
                 double[] all = [.. values.SelectMany(c => c)];
                 var size = ChainDiagnostics.EffectiveSampleSize(values);
-                var ours = SpanPrimitives.StandardDeviation<double>(all) / Math.Sqrt(size);
+                var ours = Stats.StandardDeviation<double>(all) / Math.Sqrt(size);
                 var theirs = reference.GetProperty(error)[i].GetDouble();
-                var difference = SpanPrimitives.Mean<double>(all) - reference.GetProperty(mean)[i].GetDouble();
+                var difference = Stats.Mean<double>(all) - reference.GetProperty(mean)[i].GetDouble();
                 quantities.Add(new(quantity, difference / Math.Sqrt((ours * ours) + (theirs * theirs)), size,
                     ChainDiagnostics.RankNormalizedRHat(values)));
             }

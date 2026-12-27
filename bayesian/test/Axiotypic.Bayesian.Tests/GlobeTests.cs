@@ -54,7 +54,7 @@ public sealed class GlobeTests
         Assert.InRange(Math.Abs(summary.Mean - (7d / 11)), 0, 0.02);
         Assert.InRange(Math.Abs(expected.Average() - (63d / 11)), 0, 0.2);
         Assert.InRange(Math.Abs(after.Average() - (63d / 11)), 0, 0.2);
-        Assert.InRange(Math.Abs(SpanPrimitives.Variance<double>(expected) - (189d / 121)), 0, 0.25);
-        Assert.InRange(Math.Abs(SpanPrimitives.Variance<double>(after) - (420d / 121)), 0, 0.35);
+        Assert.InRange(Math.Abs(Stats.Variance<double>(expected) - (189d / 121)), 0, 0.25);
+        Assert.InRange(Math.Abs(Stats.Variance<double>(after) - (420d / 121)), 0, 0.35);
     }
 }

@@ -186,7 +186,7 @@ let ``A private record preserves the controls and the chain assignment`` () =
 let ``The product uses adjacent order statistics and includes zero in the denominator`` () =
     let values = Array.allPairs [| 0.; 10. |] [| 0.; 2. |] |> Array.map (fun (r, o) -> r - o) |> Array.sort
     Assert.Equal<float>([| -2.; 0.; 8.; 10. |], values)
-    let quantile p = SpanPrimitives.Quantile<float>(ReadOnlySpan<float>(values), p)
+    let quantile p = Stats.Quantile<float>(ReadOnlySpan<float>(values), p)
     Assert.Equal(-1.85, quantile 0.025, 1e-12)
     Assert.Equal(9.85, quantile 0.975, 1e-12)
     let positive = values |> Array.filter (fun x -> x > 0.) |> Array.length

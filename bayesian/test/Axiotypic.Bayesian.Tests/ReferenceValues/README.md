@@ -147,6 +147,9 @@ The same factor of 16 × ε applies to these distributions:
   For positive counts it also includes 1 and the logs of r and k + 1. The log mean derivative scale is
   `(k + μ) r / (r + μ)`. Divide by μ for a mean. The precision derivative scale is
   `k / (r (k + r)) + d(r, (r + k) r / (r + μ)) / r`. Both terms tend to zero as r grows.
+- For a negative binomial range, sum the masses and their derivatives at 700 digits. Use the upper limit for k in the
+  log probability scale and average the derivative scales over the counts conditional on the range. For a range from
+  zero, use the absolute log probability and absolute derivatives so that losing a small tail fails the check.
 
 ### Extreme counts in a new group
 

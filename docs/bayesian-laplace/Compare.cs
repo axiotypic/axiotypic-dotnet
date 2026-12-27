@@ -139,7 +139,7 @@ internal static class Report
 
     private static IEnumerable<double> Medians(List<double[]> rows) =>
         Enumerable.Range(0, rows[0].Length)
-            .Select(i => SpanPrimitives.Median<double>(rows.Select(r => r[i]).ToArray()));
+            .Select(i => Stats.Median<double>(rows.Select(r => r[i]).ToArray()));
 
     internal static void TimeIntegration(Logistic model, Logistic.Prediction expected)
     {
@@ -161,7 +161,7 @@ internal static class Report
             }
         }
 
-        Console.WriteLine($"Integrated Gaussian median ms {SpanPrimitives.Median<double>(times)}");
+        Console.WriteLine($"Integrated Gaussian median ms {Stats.Median<double>(times)}");
     }
 
     internal static void Fresh()

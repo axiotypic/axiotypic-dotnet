@@ -25,11 +25,11 @@ public sealed class MeanAndDeviationRangeTests
         ArgumentNullException.ThrowIfNull(values);
         var tolerance = Math.Abs(expected) * 1e-15;
 
-        Assert.Equal(expected, SpanPrimitives.Mean<double>(values), tolerance);
+        Assert.Equal(expected, Stats.Mean<double>(values), tolerance);
         Assert.Equal(expected, Series.Create(values).Mean(), tolerance);
         Assert.Equal(expected, Sequence.Mean(values), tolerance);
         Assert.Equal(expected, Sequence.Mean(Stream(values)), tolerance);
-        Assert.Equal(expected, SpanPrimitives.Describe<double>(values).Mean, tolerance);
+        Assert.Equal(expected, Stats.Describe<double>(values).Mean, tolerance);
     }
 
     [Theory]
@@ -41,10 +41,10 @@ public sealed class MeanAndDeviationRangeTests
     {
         ArgumentNullException.ThrowIfNull(values);
 
-        Assert.Equal(expected, SpanPrimitives.Mean<double>(values));
+        Assert.Equal(expected, Stats.Mean<double>(values));
         Assert.Equal(expected, Sequence.Mean(Stream(values)));
-        Assert.Equal(double.NaN, SpanPrimitives.StandardDeviation<double>(values));
-        Assert.Equal(double.NaN, SpanPrimitives.PopulationVariance<double>(values));
+        Assert.Equal(double.NaN, Stats.StandardDeviation<double>(values));
+        Assert.Equal(double.NaN, Stats.PopulationVariance<double>(values));
     }
 
     [Fact]
@@ -52,9 +52,9 @@ public sealed class MeanAndDeviationRangeTests
     {
         Complex[] values = [new(1, 2), new(3, 2)];
         var center = new Complex(2, 2);
-        Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<Complex, double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.PopulationVariance<Complex, double>(values, center)));
-        Assert.True(double.IsNaN(SpanPrimitives.Variance<Complex, double>(values, center)));
+        Assert.True(double.IsNaN(Stats.PopulationVariance<Complex, double>(values)));
+        Assert.True(double.IsNaN(Stats.PopulationVariance<Complex, double>(values, center)));
+        Assert.True(double.IsNaN(Stats.Variance<Complex, double>(values, center)));
     }
 
     [Fact]
@@ -64,23 +64,23 @@ public sealed class MeanAndDeviationRangeTests
         var floats = Enumerable.Range(0, 1_000_000).Select(i => i % 2 == 0 ? 100.1f : 200.3f).ToArray();
         var missing = Array.ConvertAll(floats, v => (NaFloat<float>)v);
 
-        Assert.Equal((Half)60_000, SpanPrimitives.Mean<Half>(halves));
+        Assert.Equal((Half)60_000, Stats.Mean<Half>(halves));
         Assert.Equal((Half)60_000, Sequence.Mean(Stream(halves)));
-        Assert.Equal(Half.Zero, SpanPrimitives.StandardDeviation<Half>(halves));
+        Assert.Equal(Half.Zero, Stats.StandardDeviation<Half>(halves));
 
         // A running total of ones stops growing at 256 in BFloat16.
         var ones = Enumerable.Repeat(BFloat16.One, 1_000).ToArray();
         var missingOnes = Array.ConvertAll(ones, v => (NaFloat<BFloat16>)v);
 
-        Assert.Equal(BFloat16.One, SpanPrimitives.Mean<BFloat16>(ones));
+        Assert.Equal(BFloat16.One, Stats.Mean<BFloat16>(ones));
         Assert.Equal(BFloat16.One, Sequence.Mean(Stream(ones)));
-        Assert.Equal(new NaFloat<BFloat16>(BFloat16.One), SpanPrimitives.Mean<NaFloat<BFloat16>>(missingOnes));
-        Assert.Equal((BFloat16)3, SpanPrimitives.Mean<int, BFloat16>(Enumerable.Repeat(3, 1_000).ToArray()));
+        Assert.Equal(new NaFloat<BFloat16>(BFloat16.One), Stats.Mean<NaFloat<BFloat16>>(missingOnes));
+        Assert.Equal((BFloat16)3, Stats.Mean<int, BFloat16>(Enumerable.Repeat(3, 1_000).ToArray()));
 
-        Assert.Equal(150.2f, SpanPrimitives.Mean<float>(floats), 1e-5f);
+        Assert.Equal(150.2f, Stats.Mean<float>(floats), 1e-5f);
         Assert.Equal(150.2f, Sequence.Mean(Stream(floats)), 1e-5f);
-        Assert.Equal(50.1f, SpanPrimitives.PopulationStandardDeviation<float>(floats), 1e-5f);
-        Assert.Equal(150.2f, (float)SpanPrimitives.Mean<NaFloat<float>>(missing), 1e-5f);
+        Assert.Equal(50.1f, Stats.PopulationStandardDeviation<float>(floats), 1e-5f);
+        Assert.Equal(150.2f, (float)Stats.Mean<NaFloat<float>>(missing), 1e-5f);
     }
 
     [Fact]
@@ -91,18 +91,18 @@ public sealed class MeanAndDeviationRangeTests
         var values = Enumerable.Repeat(value, 100_000).ToArray();
         var missing = Array.ConvertAll(values, v => (NaFloat<Decimal32>)v);
 
-        Assert.Equal(value, SpanPrimitives.Mean<Decimal32>(values));
+        Assert.Equal(value, Stats.Mean<Decimal32>(values));
         Assert.Equal(value, Sequence.Mean(Stream(values)));
-        Assert.Equal(new NaFloat<Decimal32>(value), SpanPrimitives.Mean<NaFloat<Decimal32>>(missing));
-        Assert.Equal(value, SpanPrimitives.HarmonicMean<Decimal32>(values));
+        Assert.Equal(new NaFloat<Decimal32>(value), Stats.Mean<NaFloat<Decimal32>>(missing));
+        Assert.Equal(value, Stats.HarmonicMean<Decimal32>(values));
         Assert.Equal(value, Sequence.HarmonicMean(Stream(values)));
-        Assert.Equal(value, SpanPrimitives.GeometricMean<Decimal32>(values));
+        Assert.Equal(value, Stats.GeometricMean<Decimal32>(values));
         Assert.Equal(value, Sequence.GeometricMean(Stream(values)));
-        Assert.Equal(Decimal32.Zero, SpanPrimitives.StandardDeviation<Decimal32>(values));
-        Assert.Equal(Decimal32.Zero, SpanPrimitives.PopulationVariance<Decimal32>(values));
+        Assert.Equal(Decimal32.Zero, Stats.StandardDeviation<Decimal32>(values));
+        Assert.Equal(Decimal32.Zero, Stats.PopulationVariance<Decimal32>(values));
 
         Assert.Equal(
-            Decimal32.MaxValue, SpanPrimitives.Mean<Decimal32>([Decimal32.MaxValue, Decimal32.MaxValue]));
+            Decimal32.MaxValue, Stats.Mean<Decimal32>([Decimal32.MaxValue, Decimal32.MaxValue]));
     }
 
     [Fact]
@@ -135,10 +135,10 @@ public sealed class MeanAndDeviationRangeTests
             where T : struct, INumber<T>
         {
             var values = Array.ConvertAll(text, parse);
-            Assert.Equal(expected, SpanPrimitives.Mean<T, Decimal32>(values));
+            Assert.Equal(expected, Stats.Mean<T, Decimal32>(values));
             Assert.Equal(expected, Sequence.Mean<T, Decimal32>(Stream(values)));
-            Assert.Equal((NaFloat<Decimal32>)expected, SpanPrimitives.Mean<T, NaFloat<Decimal32>>(values));
-            Assert.Equal(expected, SpanPrimitives.Describe<T, Decimal32>(values).Mean);
+            Assert.Equal((NaFloat<Decimal32>)expected, Stats.Mean<T, NaFloat<Decimal32>>(values));
+            Assert.Equal(expected, Stats.Describe<T, Decimal32>(values).Mean);
         }
     }
 
@@ -146,7 +146,7 @@ public sealed class MeanAndDeviationRangeTests
     public void Mean_OfMissingIntegers_AsDecimal32_IsMissing()
     {
         NaInt<long>[] values = [1, NaInt<long>.Na, 3];
-        Assert.True(Decimal32.IsNaN(SpanPrimitives.Mean<NaInt<long>, Decimal32>(values)));
+        Assert.True(Decimal32.IsNaN(Stats.Mean<NaInt<long>, Decimal32>(values)));
         Assert.True(Decimal32.IsNaN(Sequence.Mean<NaInt<long>, Decimal32>(Stream(values))));
     }
 
@@ -161,11 +161,11 @@ public sealed class MeanAndDeviationRangeTests
         var population = Math.Sqrt(38.0 / 4.0) * scale;
         var tolerance = Math.Max(scale * 1e-14, 4 * double.Epsilon);
 
-        Assert.Equal(sample, SpanPrimitives.StandardDeviation<double>(values), tolerance);
+        Assert.Equal(sample, Stats.StandardDeviation<double>(values), tolerance);
         Assert.Equal(sample, Series.Create(values).StandardDeviation(), tolerance);
         Assert.Equal(sample, Sequence.StandardDeviation(Stream(values)), tolerance);
-        Assert.Equal(sample, SpanPrimitives.Describe<double>(values).StandardDeviation, tolerance);
-        Assert.Equal(population, SpanPrimitives.PopulationStandardDeviation<double>(values), tolerance);
+        Assert.Equal(sample, Stats.Describe<double>(values).StandardDeviation, tolerance);
+        Assert.Equal(population, Stats.PopulationStandardDeviation<double>(values), tolerance);
         Assert.Equal(population, Series.Create(values).PopulationStandardDeviation(), tolerance);
         Assert.Equal(population, Sequence.PopulationStandardDeviation(Stream(values)), tolerance);
     }
@@ -186,9 +186,9 @@ public sealed class MeanAndDeviationRangeTests
         {
             var values = Array.ConvertAll(s_small, v => origin + T.CreateChecked(v));
 
-            Assert.Equal(38.0 / 3.0, SpanPrimitives.Variance<T, double>(values), 1e-13);
-            Assert.Equal(38.0 / 4.0, SpanPrimitives.PopulationVariance<T, double>(values), 1e-13);
-            Assert.Equal(Math.Sqrt(38.0 / 3.0), SpanPrimitives.StandardDeviation<T, double>(values), 1e-14);
+            Assert.Equal(38.0 / 3.0, Stats.Variance<T, double>(values), 1e-13);
+            Assert.Equal(38.0 / 4.0, Stats.PopulationVariance<T, double>(values), 1e-13);
+            Assert.Equal(Math.Sqrt(38.0 / 3.0), Stats.StandardDeviation<T, double>(values), 1e-14);
             Assert.Equal(Math.Sqrt(38.0 / 4.0), Sequence.PopulationStandardDeviation<T, double>(values), 1e-14);
         }
     }
@@ -205,12 +205,12 @@ public sealed class MeanAndDeviationRangeTests
         // Every value is exact, so the offset should not change the result. The offsets cover the direct
         // calculation and the scaled one, and the mean of most of them rounds.
         double[] values = [.. Enumerable.Range(0, 1_000).Select(i => offset + (i * 7 % 10) + (i % 3 * 0.25))];
-        var expected = SpanPrimitives.Variance<double>(Array.ConvertAll(values, v => v - offset));
+        var expected = Stats.Variance<double>(Array.ConvertAll(values, v => v - offset));
 
         var decimals = Array.ConvertAll(values, v => offset + (decimal)(v - offset));
 
-        Assert.Equal(expected, SpanPrimitives.Variance<double>(values), expected * 1e-13);
-        Assert.Equal(expected, SpanPrimitives.Variance<decimal, double>(decimals), expected * 1e-13);
+        Assert.Equal(expected, Stats.Variance<double>(values), expected * 1e-13);
+        Assert.Equal(expected, Stats.Variance<decimal, double>(decimals), expected * 1e-13);
     }
 
     [Fact]
@@ -219,10 +219,10 @@ public sealed class MeanAndDeviationRangeTests
         // Each value is exact, but the total of a million of them has too few digits left for the fractions.
         double[] fractions = [.. Enumerable.Range(0, 1_000_000).Select(i => i * 7 % 1_000 / 1_024.0)];
         var values = Array.ConvertAll(fractions, v => v + (1L << 27));
-        var expected = SpanPrimitives.Variance<double>(fractions);
+        var expected = Stats.Variance<double>(fractions);
 
         // Adding up a million squares rounds too, by much less than the mean does.
-        Assert.Equal(expected, SpanPrimitives.Variance<double>(values), expected * 1e-11);
+        Assert.Equal(expected, Stats.Variance<double>(values), expected * 1e-11);
     }
 
     [Fact]
@@ -231,15 +231,15 @@ public sealed class MeanAndDeviationRangeTests
         // The mean of these rounds, which left a deviation of about 1e-17.
         var values = Enumerable.Repeat(0.1, 10).ToArray();
 
-        Assert.Equal(0.0, SpanPrimitives.Variance<double>(values));
-        Assert.Equal(0.0, SpanPrimitives.StandardDeviation<double>(values));
+        Assert.Equal(0.0, Stats.Variance<double>(values));
+        Assert.Equal(0.0, Stats.StandardDeviation<double>(values));
     }
 
     [Fact]
     public void Variance_WithASuppliedMean_UsesIt()
     {
-        Assert.Equal(4.0, SpanPrimitives.Variance<double>([1.0, 3.0], 1.0));
-        Assert.Equal(2.0, SpanPrimitives.PopulationVariance<double>([1.0, 3.0], 1.0));
+        Assert.Equal(4.0, Stats.Variance<double>([1.0, 3.0], 1.0));
+        Assert.Equal(2.0, Stats.PopulationVariance<double>([1.0, 3.0], 1.0));
     }
 
     [Fact]
@@ -248,26 +248,26 @@ public sealed class MeanAndDeviationRangeTests
         const ulong Mean = ulong.MaxValue - 1;
         ulong[] values = [Mean - 1, Mean + 1];
 
-        Assert.Equal(2.0, SpanPrimitives.Variance<ulong, double>(values, Mean));
+        Assert.Equal(2.0, Stats.Variance<ulong, double>(values, Mean));
         Assert.Equal(1.0, Sequence.PopulationVariance<ulong, double>(Stream(values), Mean));
         Assert.Equal(2.0, Series.Create(values).Variance<ulong, double>(Mean));
-        Assert.Equal(1.0, SpanPrimitives.PopulationVariance<long, double>([long.MinValue + 1], long.MinValue));
-        Assert.Equal(1.0, SpanPrimitives.PopulationVariance<decimal, double>([decimal.MaxValue], decimal.MaxValue - 1));
+        Assert.Equal(1.0, Stats.PopulationVariance<long, double>([long.MinValue + 1], long.MinValue));
+        Assert.Equal(1.0, Stats.PopulationVariance<decimal, double>([decimal.MaxValue], decimal.MaxValue - 1));
     }
 
     [Fact]
     public void Variance_WithASuppliedMean_HandlesOverflowAndUnderflowInTheSquares()
     {
         double[] values = [-1e154, 0.0, 1e154];
-        Assert.Equal(1e308, SpanPrimitives.Variance<double>(values, 0.0), 1e294);
+        Assert.Equal(1e308, Stats.Variance<double>(values, 0.0), 1e294);
         Assert.Equal(1e308, Sequence.PopulationVariance<double>([-1e154, 1e154], 0.0), 1e294);
 
         // Each square alone rounds to zero. Together they round to the smallest positive double.
         var tiny = double.ScaleB(1.25, -538);
-        Assert.Equal(double.Epsilon, SpanPrimitives.Variance<double>([-tiny, tiny], 0.0));
+        Assert.Equal(double.Epsilon, Stats.Variance<double>([-tiny, tiny], 0.0));
 
         var halves = Enumerable.Repeat((Half)2, 70_000).ToArray();
-        Assert.Equal((Half)4, SpanPrimitives.PopulationVariance<Half>(halves, Half.Zero));
+        Assert.Equal((Half)4, Stats.PopulationVariance<Half>(halves, Half.Zero));
         Assert.Equal((Half)4, Sequence.Variance(Stream(halves), Half.Zero));
     }
 

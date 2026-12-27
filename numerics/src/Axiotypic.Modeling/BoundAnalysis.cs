@@ -28,7 +28,7 @@ public sealed class BoundAnalysis
     /// <summary>Gets the data of the study.</summary>
     public StudyData Data { get; }
 
-    /// <summary>Gets the request, with the seed and any expected grid.</summary>
+    /// <summary>Gets the request, with the seed, any expected grid and any earlier run.</summary>
     public RunRequest Request { get; }
 
     /// <summary>Gets the design and the counts of this study, for any method that fits a <see cref="RegressionSpec"/>.</summary>
@@ -38,6 +38,7 @@ public sealed class BoundAnalysis
     public IReadOnlyList<string> RowKeys { get; }
 
     /// <summary>Gets the issues that did not stop the binding. Report them with the results.</summary>
+    /// <remarks>One of these can still block a method, or the comparison with an earlier run. See <see cref="RunIssue.Scope"/>.</remarks>
     public IReadOnlyList<RunIssue> Notes { get; }
 
     /// <summary>Gets an estimand of the plan as a contrast of the coefficients of this study.</summary>
@@ -48,6 +49,17 @@ public sealed class BoundAnalysis
         ArgumentNullException.ThrowIfNull(id);
         return Array.Find(_estimands, estimand => estimand.Estimand.Id == id)
             ?? throw new ArgumentException($"The plan has no estimand '{id}'.", nameof(id));
+    }
+
+    /// <summary>Gets whether an issue in <see cref="Notes"/> blocks a method. Ask before you run it.</summary>
+    /// <remarks>Record a blocked method with <see cref="MethodOutcome.Blocked"/>. The other methods can run.</remarks>
+    /// <param name="methodId">The name of the method in the plan.</param>
+    /// <exception cref="ArgumentException">The plan has no such method.</exception>
+    public bool IsBlocked(string methodId)
+    {
+        ArgumentNullException.ThrowIfNull(methodId);
+        return Plan.FindMethod(methodId) is not null ? Notes.Any(note => note.IsBlocking && note.MethodId == methodId)
+            : throw new ArgumentException($"The plan has no method '{methodId}'.", nameof(methodId));
     }
 
     /// <summary>Starts to record what the methods of the plan do with this study. Each call starts another run.</summary>

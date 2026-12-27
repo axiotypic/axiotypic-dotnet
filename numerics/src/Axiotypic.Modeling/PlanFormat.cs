@@ -41,13 +41,7 @@ internal static class PlanFormat
     public static void Save(Stream destination, AnalysisPlan plan, SavedFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        var text = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(text, s_options))
-        {
-            Write(writer, plan);
-        }
-
-        text.Write("\n"u8);
+        var text = WriteText(plan);
         try
         {
             // Read it back with the reader's own checks, so that a file that saves also loads.
@@ -60,6 +54,22 @@ internal static class PlanFormat
         }
 
         destination.Write(text.WrittenSpan);
+    }
+
+    /// <summary>Whether two plans say the same, which is so if their files do.</summary>
+    public static bool AreEqual(AnalysisPlan first, AnalysisPlan second) =>
+        ReferenceEquals(first, second) || WriteText(first).WrittenSpan.SequenceEqual(WriteText(second).WrittenSpan);
+
+    private static ArrayBufferWriter<byte> WriteText(AnalysisPlan plan)
+    {
+        var text = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(text, s_options))
+        {
+            Write(writer, plan);
+        }
+
+        text.Write("\n"u8);
+        return text;
     }
 
     public static AnalysisPlan Load(Stream source, SavedFileLimits limits)

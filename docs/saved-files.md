@@ -1241,7 +1241,8 @@ the format. It uses the [layout](#the-file) with a checksum. It has one array, `
 | --- | --- |
 | `study` | The name of the study and of its version of the data, the number of rows, and the fingerprints. `observedCellFingerprint` is present only if the plan has a grid. |
 | `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
-| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column` and an `estimand`. The `code` is `transformLearned` or `outsideObservedRange`, because any other issue blocks the study. |
+| `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
+| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `suspectedReuse`, `reuseNotChecked` or `streamOverlap`, because any other issue blocks the study. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
 | `reason` | Why the method failed or was blocked. It is present only then. |
 | `effects` | One for each estimand of a method that succeeded, in the order of the plan. `kind` is `maximumLikelihood` with a confidence interval, or `posteriorMean` with a credible interval. |
@@ -1273,6 +1274,36 @@ is what the check compares with a grid.
   numbers must be ones that their column can hold and tell apart. Each method must have one outcome. Each note must be one
   that a study can have under the plan.
 - **The random streams are not in the record.** The plan and the seed give them.
+
+### A run that replicates another
+
+A study that replicates an earlier one has a `parent` in its `request`:
+
+```json
+"parent": {
+  "study": "original",
+  "revision": "v1",
+  "seed": "4101",
+  "rowFingerprint": "rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
+  "observedCellFingerprint": "observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b",
+  "randomizedMethods": ["nuts"],
+  "evidence": "Other schools and other pupils"
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `study`, `revision`, `seed` | The name of the earlier study, the version of its data, and its seed |
+| `rowFingerprint`, `observedCellFingerprint` | The fingerprints in the earlier record |
+| `randomizedMethods` | The methods that started in the earlier run and draw random numbers, in the order of the plan |
+| `evidence` | Why the two studies are independent, in the words of a person. Nothing checks it. |
+
+- **Both runs have the same plan.** The file therefore holds the plan once. The plan and the earlier seed give the earlier
+  streams.
+- **The reader makes the comparison again.** Two equal fingerprints need the note `suspectedReuse`. A plan with no grid
+  needs `reuseNotChecked` if the rows differ. A method that would share streams with the earlier run needs `streamOverlap`,
+  and it has the status `blocked` or `notAttempted`. The two studies need different names.
+- **The file has no estimate from the earlier run.** It does not identify the file of the earlier record either.
 
 ## The rules in each format
 

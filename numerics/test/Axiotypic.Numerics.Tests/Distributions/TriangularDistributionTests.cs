@@ -302,7 +302,7 @@ public sealed class TriangularDistributionTests
         Assert.All(draws, draw => Assert.InRange(draw, 80.0, 150.0));
 
         // The mean is 110. Five standard errors are 0.52.
-        Assert.Equal(110.0, SpanPrimitives.Mean(draws), 5 * distribution.StandardDeviation / Math.Sqrt(draws.Length));
+        Assert.Equal(110.0, Stats.Mean(draws), 5 * distribution.StandardDeviation / Math.Sqrt(draws.Length));
     }
 
     [Fact]

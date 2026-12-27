@@ -156,10 +156,10 @@ internal static class LogOdds
     }
 
     // The log odds of a share of rows. Exchanging the two counts changes only the sign.
-    internal static double FromCounts(int positive, int negative)
+    internal static double FromCounts(double positive, double negative)
     {
-        var larger = (double)Math.Max(positive, negative);
-        var smaller = (double)Math.Min(positive, negative);
+        var larger = Math.Max(positive, negative);
+        var smaller = Math.Min(positive, negative);
 
         // Rounding a ratio near 1 would cost its logarithm most of its digits. The difference of the counts is exact.
         var magnitude = larger < 2 * smaller

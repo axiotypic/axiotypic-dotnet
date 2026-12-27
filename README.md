@@ -29,10 +29,12 @@ using Axiotypic.Numerics;
 double[] before = [12.1, 11.4, 13.0, 12.6, 11.9];
 double[] after = [13.2, 12.0, 13.9, 13.1, 12.7];
 
-Console.WriteLine(SpanPrimitives.Mean<double>(before));                      // 12.2
-Console.WriteLine(SpanPrimitives.StandardDeviation<double>(before));         // 0.6204836822995426
-Console.WriteLine(SpanPrimitives.PearsonCorrelation<double>(before, after)); // 0.9410934867759008
+Console.WriteLine(before.Mean());                           // 12.2
+Console.WriteLine(before.StandardDeviation());              // 0.6204836822995426
+Console.WriteLine(Stats.PearsonCorrelation(before, after)); // 0.9410934867759008
 ```
+
+`Stats` holds these methods, so `Stats.Mean(before)` is the same as `before.Mean()`.
 
 All packages share one version. If you use several, give them all the same version. Only the latest release is supported.
 The [versioning policy](docs/versioning.md) says what a new version can change. It also shows a

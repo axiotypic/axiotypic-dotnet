@@ -41,7 +41,7 @@ public sealed class ExactStatisticsTests
             // Each of n additions rounds by up to a step of the running total, and the division by one more.
             var limit = (values.Length + 2) * Step;
 
-            AssertClose(exact.Mean, SpanPrimitives.Mean<double>(values), exact.MeanMagnitude, limit, name);
+            AssertClose(exact.Mean, Stats.Mean<double>(values), exact.MeanMagnitude, limit, name);
             AssertClose(exact.Mean, Sequence.Mean(values.Select(v => v)), exact.MeanMagnitude, limit, name);
         });
     }
@@ -57,16 +57,16 @@ public sealed class ExactStatisticsTests
             var variance = exact.Variance;
             var population = exact.PopulationVariance;
 
-            AssertClose(variance, SpanPrimitives.Variance<double>(values), variance, Limit, name);
-            AssertClose(population, SpanPrimitives.PopulationVariance<double>(values), population, Limit, name);
+            AssertClose(variance, Stats.Variance<double>(values), variance, Limit, name);
+            AssertClose(population, Stats.PopulationVariance<double>(values), population, Limit, name);
 
             var deviation = ExactFraction.Sqrt(variance);
             var populationDeviation = ExactFraction.Sqrt(population);
 
-            AssertClose(deviation, SpanPrimitives.StandardDeviation<double>(values), deviation, Limit, name);
+            AssertClose(deviation, Stats.StandardDeviation<double>(values), deviation, Limit, name);
             AssertClose(
                 populationDeviation,
-                SpanPrimitives.PopulationStandardDeviation<double>(values),
+                Stats.PopulationStandardDeviation<double>(values),
                 populationDeviation,
                 Limit,
                 name);
@@ -82,15 +82,15 @@ public sealed class ExactStatisticsTests
         {
             if (exact.IsConstant)
             {
-                Assert.Equal(double.NaN, SpanPrimitives.Skewness<double>(values));
-                Assert.Equal(double.NaN, SpanPrimitives.Kurtosis<double>(values));
+                Assert.Equal(double.NaN, Stats.Skewness<double>(values));
+                Assert.Equal(double.NaN, Stats.Kurtosis<double>(values));
                 return;
             }
 
-            AssertShape(exact.Skewness, SpanPrimitives.Skewness<double>(values), name);
-            AssertShape(exact.PopulationSkewness, SpanPrimitives.PopulationSkewness<double>(values), name);
-            AssertShape(exact.Kurtosis, SpanPrimitives.Kurtosis<double>(values), name);
-            AssertShape(exact.PopulationKurtosis, SpanPrimitives.PopulationKurtosis<double>(values), name);
+            AssertShape(exact.Skewness, Stats.Skewness<double>(values), name);
+            AssertShape(exact.PopulationSkewness, Stats.PopulationSkewness<double>(values), name);
+            AssertShape(exact.Kurtosis, Stats.Kurtosis<double>(values), name);
+            AssertShape(exact.PopulationKurtosis, Stats.PopulationKurtosis<double>(values), name);
         });
     }
 
@@ -108,7 +108,7 @@ public sealed class ExactStatisticsTests
             var length = Math.Min(values.Length, other.Length);
             var x = new ExactSample(values.Take(length).Select(v => (ExactFraction)v));
             var y = new ExactSample(other.Take(length).Select(v => (ExactFraction)v));
-            var actual = SpanPrimitives.PearsonCorrelation<double>(values.AsSpan(0, length), other.AsSpan(0, length));
+            var actual = Stats.PearsonCorrelation<double>(values.AsSpan(0, length), other.AsSpan(0, length));
 
             if (x.IsConstant || y.IsConstant)
             {
@@ -126,7 +126,7 @@ public sealed class ExactStatisticsTests
     {
         ForEachPair(kind, (x, y, name) => AssertAssociation(
             ExactAssociation.KendallCorrelation(x, y),
-            SpanPrimitives.KendallCorrelation<double>(x, y),
+            Stats.KendallCorrelation<double>(x, y),
             CorrelationLimit,
             name));
     }
@@ -139,7 +139,7 @@ public sealed class ExactStatisticsTests
         ForEachPair(kind, (x, y, name) =>
         {
             // The root of a square near zero magnifies its rounding, so compare the squares.
-            var root = SpanPrimitives.DistanceCorrelation<double>(x, y);
+            var root = Stats.DistanceCorrelation<double>(x, y);
 
             AssertAssociation(
                 ExactAssociation.SquaredDistanceCorrelation(x, y, isCorrected: false),
@@ -149,7 +149,7 @@ public sealed class ExactStatisticsTests
 
             AssertAssociation(
                 ExactAssociation.SquaredDistanceCorrelation(x, y, isCorrected: true),
-                SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(x, y),
+                Stats.BiasCorrectedSquaredDistanceCorrelation<double>(x, y),
                 AssociationLimit,
                 $"{name}, corrected");
         });
@@ -169,7 +169,7 @@ public sealed class ExactStatisticsTests
 
             AssertAssociation(
                 square is null ? null : ExactFraction.Sqrt(square.Value),
-                SpanPrimitives.CorrelationRatio(groups, values),
+                Stats.CorrelationRatio(groups, values),
                 AssociationLimit,
                 name);
         });
@@ -223,7 +223,7 @@ public sealed class ExactStatisticsTests
                 correlations++;
                 AssertClose(
                     ExactSample.Correlation(x, y),
-                    SpanPrimitives.PearsonCorrelation<BigInteger, BigInteger, double>(
+                    Stats.PearsonCorrelation<BigInteger, BigInteger, double>(
                         values.AsSpan(0, length), other.AsSpan(0, length)),
                     1L,
                     CorrelationLimit * Step,
@@ -280,7 +280,7 @@ public sealed class ExactStatisticsTests
                 // Around a value of the sample instead of its mean.
                 var squares = exact.Select(v => (v - exact[0]) * (v - exact[0])).Aggregate((a, b) => a + b);
                 var variance = squares / (long)(values.Length - 1);
-                var actual = SpanPrimitives.Variance<T, double>(values, values[0]);
+                var actual = Stats.Variance<T, double>(values, values[0]);
                 AssertClose(variance, actual, variance, SpreadLimit * Step, $"{name}, about a value");
             }
         }
@@ -327,31 +327,31 @@ public sealed class ExactStatisticsTests
         AssertQuantiles(values, new ExactSample(values.Select(Convert)), name);
 
         ReadOnlySpan<T> span = values;
-        var narrow = SpanPrimitives.Describe(span);
-        var wide = SpanPrimitives.Describe<T, double>(span);
+        var narrow = Stats.Describe(span);
+        var wide = Stats.Describe<T, double>(span);
 
         var expectedMean = mean ?? T.CreateChecked(wide.Mean);
         Assert.Equal(expectedMean, narrow.Mean);
-        Assert.Equal(expectedMean, SpanPrimitives.Mean(span));
+        Assert.Equal(expectedMean, Stats.Mean(span));
         AssertRounded(wide.StandardDeviation, narrow.StandardDeviation);
-        AssertRounded(wide.StandardDeviation, SpanPrimitives.StandardDeviation(span));
-        AssertRounded(SpanPrimitives.Variance<T, double>(span), SpanPrimitives.Variance(span));
+        AssertRounded(wide.StandardDeviation, Stats.StandardDeviation(span));
+        AssertRounded(Stats.Variance<T, double>(span), Stats.Variance(span));
         AssertRounded(wide.LowerQuartile, narrow.LowerQuartile);
         AssertRounded(wide.Median, narrow.Median);
-        AssertRounded(wide.Median, SpanPrimitives.Median(span));
+        AssertRounded(wide.Median, Stats.Median(span));
         AssertRounded(wide.UpperQuartile, narrow.UpperQuartile);
         AssertRounded(wide.Skewness, narrow.Skewness);
-        AssertRounded(wide.Skewness, SpanPrimitives.Skewness(span));
+        AssertRounded(wide.Skewness, Stats.Skewness(span));
         AssertRounded(wide.Kurtosis, narrow.Kurtosis);
-        AssertRounded(wide.Kurtosis, SpanPrimitives.Kurtosis(span));
+        AssertRounded(wide.Kurtosis, Stats.Kurtosis(span));
 
         var cutPoints = new T[6];
         var wideCutPoints = new double[6];
 
         foreach (var method in Enum.GetValues<QuantileMethod>())
         {
-            SpanPrimitives.Quantiles<T>(span, cutPoints, method);
-            SpanPrimitives.Quantiles<T, double>(span, wideCutPoints, method);
+            Stats.Quantiles<T>(span, cutPoints, method);
+            Stats.Quantiles<T, double>(span, wideCutPoints, method);
 
             for (var i = 0; i < cutPoints.Length; i++)
             {
@@ -376,8 +376,8 @@ public sealed class ExactStatisticsTests
 
         foreach (var method in Enum.GetValues<QuantileMethod>())
         {
-            SpanPrimitives.Quantiles<T, double>(values, probabilities, quantiles, method);
-            SpanPrimitives.Quantiles<T, double>(values, cutPoints, method);
+            Stats.Quantiles<T, double>(values, probabilities, quantiles, method);
+            Stats.Quantiles<T, double>(values, cutPoints, method);
 
             for (var i = 0; i < quantiles.Length; i++)
             {
@@ -410,17 +410,17 @@ public sealed class ExactStatisticsTests
 
         AssertClose(
             exact.Mean,
-            SpanPrimitives.Mean<T, double>(values),
+            Stats.Mean<T, double>(values),
             exact.MeanMagnitude,
             ((2 * values.Length) + 2) * Step,
             name);
-        AssertClose(exact.Variance, SpanPrimitives.Variance<T, double>(values), exact.Variance, limit, name);
-        AssertClose(deviation, SpanPrimitives.StandardDeviation<T, double>(values), deviation, limit, name);
+        AssertClose(exact.Variance, Stats.Variance<T, double>(values), exact.Variance, limit, name);
+        AssertClose(deviation, Stats.StandardDeviation<T, double>(values), deviation, limit, name);
 
         if (!exact.IsConstant)
         {
-            AssertShape(exact.Skewness, SpanPrimitives.Skewness<T, double>(values), name);
-            AssertShape(exact.Kurtosis, SpanPrimitives.Kurtosis<T, double>(values), name);
+            AssertShape(exact.Skewness, Stats.Skewness<T, double>(values), name);
+            AssertShape(exact.Kurtosis, Stats.Kurtosis<T, double>(values), name);
         }
     }
 

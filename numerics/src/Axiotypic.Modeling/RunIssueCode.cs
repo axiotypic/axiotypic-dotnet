@@ -62,4 +62,22 @@ public enum RunIssueCode
 
     /// <summary>A profile lies outside the values that the study observed.</summary>
     OutsideObservedRange,
+
+    /// <summary>The request replicates a run of another plan.</summary>
+    PlanChanged,
+
+    /// <summary>The request replicates a run of a study with the same name.</summary>
+    SameStudy,
+
+    /// <summary>
+    /// The study has the same counts as the one that it replicates. It can be a copy with other keys, or the counts can be equal
+    /// by chance.
+    /// </summary>
+    SuspectedReuse,
+
+    /// <summary>The plan has no grid, so a copy of the earlier study with other keys or another order would not be found.</summary>
+    ReuseNotChecked,
+
+    /// <summary>A method would draw some of the same random numbers as a method of the run that the study replicates.</summary>
+    StreamOverlap,
 }

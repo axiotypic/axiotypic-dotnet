@@ -44,8 +44,8 @@ public sealed class ReplicationSimulationTests
         double[] b = [0, 10];
         var differences = b.SelectMany(r => a.Select(o => r - o)).Order().ToArray();
         Assert.Equal([-2d, 0, 8, 10], differences);
-        Assert.Equal(-1.85, SpanPrimitives.Quantile<double>(differences, 0.025), 1e-12);
-        Assert.Equal(9.85, SpanPrimitives.Quantile<double>(differences, 0.975), 1e-12);
+        Assert.Equal(-1.85, Stats.Quantile<double>(differences, 0.025), 1e-12);
+        Assert.Equal(9.85, Stats.Quantile<double>(differences, 0.975), 1e-12);
         Assert.Equal(0.5, differences.Count(x => x > 0) / (double)differences.Length);
         Verify(a, b);
         Verify([7, -3, 0, 7, 4, -2], [4, 0, -3, 8, -10, 1, 10]);
@@ -58,8 +58,8 @@ public sealed class ReplicationSimulationTests
             var result = Product(first, second);
             Assert.Equal(all.Average(), result[0], 1e-12);
             Assert.Equal(all.Count(v => v > 0) / (double)all.Length, result[1]);
-            Assert.Equal(SpanPrimitives.Quantile<double>(all, 0.025), result[2], 1e-12);
-            Assert.Equal(SpanPrimitives.Quantile<double>(all, 0.975), result[3], 1e-12);
+            Assert.Equal(Stats.Quantile<double>(all, 0.025), result[2], 1e-12);
+            Assert.Equal(Stats.Quantile<double>(all, 0.975), result[3], 1e-12);
         }
     }
 
@@ -78,7 +78,7 @@ public sealed class ReplicationSimulationTests
 
     private static double[] Empirical(double[] values) =>
         [values.Average(), values.Count(v => v > 0) / (double)values.Length,
-            SpanPrimitives.Quantile<double>(values, 0.025), SpanPrimitives.Quantile<double>(values, 0.975)];
+            Stats.Quantile<double>(values, 0.025), Stats.Quantile<double>(values, 0.975)];
 
     [Fact]
     public void IndependentNormalsGiveTheAnalyticDifferenceAndCalibrateTheScreen()

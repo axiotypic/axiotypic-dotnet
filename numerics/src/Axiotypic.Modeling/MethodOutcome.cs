@@ -56,7 +56,7 @@ public sealed class MethodOutcome
     /// <param name="effects">One estimate for each estimand of the method, in any order.</param>
     /// <param name="details">Other values, such as diagnostics, or null for none.</param>
     /// <exception cref="ArgumentException">The plan has no such method, or the estimates are not one for each of its
-    /// estimands.</exception>
+    /// estimands, or the check blocked the method.</exception>
     public static MethodOutcome Succeeded(BoundAnalysis bound, string methodId, ReportedEffect[] effects, MethodValues? details = null)
     {
         ArgumentNullException.ThrowIfNull(effects);
@@ -68,7 +68,8 @@ public sealed class MethodOutcome
     /// <param name="methodId">The name of the method in the plan.</param>
     /// <param name="reason">Why it failed.</param>
     /// <param name="details">Other values, such as diagnostics, or null for none.</param>
-    /// <exception cref="ArgumentException">The plan has no such method, or the reason is blank or is not valid text.</exception>
+    /// <exception cref="ArgumentException">The plan has no such method, the check blocked it, or the reason is blank or is not
+    /// valid text.</exception>
     public static MethodOutcome Failed(BoundAnalysis bound, string methodId, string reason, MethodValues? details = null) =>
         Create(bound, methodId, MethodStatus.Failed, PlanText.Require(reason, nameof(reason)), [], details);
 
@@ -83,7 +84,7 @@ public sealed class MethodOutcome
     /// <summary>Describes a method that the caller stopped.</summary>
     /// <param name="bound">The study that the method used.</param>
     /// <param name="methodId">The name of the method in the plan.</param>
-    /// <exception cref="ArgumentException">The plan has no such method.</exception>
+    /// <exception cref="ArgumentException">The plan has no such method, or the check blocked it.</exception>
     public static MethodOutcome Canceled(BoundAnalysis bound, string methodId) =>
         Create(bound, methodId, MethodStatus.Canceled, null, [], null);
 
@@ -103,6 +104,12 @@ public sealed class MethodOutcome
         ArgumentNullException.ThrowIfNull(methodId);
         var method = bound.Plan.FindMethod(methodId)
             ?? throw new ArgumentException($"The plan has no method '{methodId}'.", nameof(methodId));
+        if (status != MethodStatus.Blocked && bound.IsBlocked(methodId))
+        {
+            throw new ArgumentException($"The check blocked '{methodId}' for this study, so it must not run. Record it with Blocked.",
+                nameof(methodId));
+        }
+
         return new MethodOutcome(method, bound.Request.Seed, status, reason,
             status == MethodStatus.Succeeded ? InOrder(method, effects) : [], details ?? MethodValues.Empty, bound);
     }

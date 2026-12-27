@@ -44,7 +44,7 @@ public sealed class AnalysisRun
         var outcomes = _bound.Plan.Methods.Select(method => _outcomes.TryGetValue(method.Id, out var outcome)
             ? outcome.ForRecord(method, seed) : MethodOutcome.ForRecord(method, seed, MethodStatus.NotAttempted)).ToArray();
         var record = new RunRecord(_bound.Plan, _bound.Data.StudyId, _bound.Data.Revision, _bound.Data.RowCount, _bound.Request,
-            StudyFingerprint.OfRows(_bound), StudyFingerprint.OfObservedCells(_bound), [.. _bound.Notes], outcomes);
+            StudyFingerprint.OfRows(_bound.Plan, _bound.Data), StudyFingerprint.OfObservedCells(_bound.Plan, _bound.Data), [.. _bound.Notes], outcomes);
         _isFinished = true;
         return record;
     }
