@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -40,6 +41,7 @@ public class RepeatedKeyTests
         _ = Assert.Throws<ArgumentException>(() => JsonSerializer.Deserialize<KeyedByFirstLetter>("""["apple","avocado"]"""));
     }
 
+    [JsonConverter(typeof(JsonKeyedValueCollectionConverter<KeyedByFirstLetter, char, string>))]
     private sealed class KeyedByFirstLetter : ReadOnlyKeyedValueCollection<char, string>
     {
         public KeyedByFirstLetter()
