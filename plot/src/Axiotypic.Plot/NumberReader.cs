@@ -84,6 +84,8 @@ internal static class NumberReader
             return ExactNumber.FromInteger(BigInteger.CreateChecked(value));
         }
 
+        public override T FromExact(ExactNumber value) => T.CreateChecked(value.RoundToInteger());
+
         public override ShortNumber ToShort(T value)
         {
             // Rounding cannot bring a larger integer below 2^53, so an integer below it was not rounded.
@@ -110,6 +112,8 @@ internal static class NumberReader
             return ExactNumber.FromDouble(double.CreateChecked(value));
         }
 
+        public override T FromExact(ExactNumber value) => value.ToFloatingPoint<T>();
+
         public override ShortNumber ToShort(T value)
         {
             return new(double.CreateChecked(value), null);
@@ -129,6 +133,8 @@ internal static class NumberReader
         {
             return ExactNumber.FromDecimal(value);
         }
+
+        public override decimal FromExact(ExactNumber value) => value.ToDecimal();
 
         public override ShortNumber ToShort(decimal value)
         {
@@ -163,6 +169,8 @@ internal static class NumberReader
             return inner.ToExact(value.Value);
         }
 
+        public override TNa FromExact(ExactNumber value) => TNa.CreateChecked(inner.FromExact(value));
+
         public override ShortNumber ToShort(TNa value)
         {
             return inner.ToShort(value.Value);
@@ -182,6 +190,9 @@ internal abstract class NumberReader<T>
 
     /// <summary>Converts a finite value.</summary>
     public abstract ExactNumber ToExact(T value);
+
+    /// <summary>Rounds an exact value to this type. A floating-point result can overflow to infinity.</summary>
+    public abstract T FromExact(ExactNumber value);
 
     /// <summary>Finds the short forms of a finite value. It can miss one, because a scale works without any.</summary>
     public abstract ShortNumber ToShort(T value);
