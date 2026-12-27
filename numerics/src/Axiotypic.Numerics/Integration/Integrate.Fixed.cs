@@ -187,6 +187,7 @@ public static partial class Integrate
         var nodes = rule.Nodes;
         Span<double> samples = stackalloc double[nodes.Length];
         var magnitude = 0.0;
+        var smallest = double.PositiveInfinity;
         for (var i = 0; i < nodes.Length; i++)
         {
             // On a very narrow interval the rounded midpoint can be an endpoint.
@@ -199,12 +200,28 @@ public static partial class Integrate
             }
 
             samples[i] = sample;
-            magnitude = Math.Max(magnitude, Math.Abs(sample));
+            var size = Math.Abs(sample);
+            magnitude = Math.Max(magnitude, size);
+            if (size > 0)
+            {
+                smallest = Math.Min(smallest, size);
+            }
         }
 
         var exponent = NormalizationExponent(magnitude);
+        if (smallest < SmallSampleThreshold(exponent))
+        {
+            var sum = SpectralProduct.ExactDot(samples, rule.Weights);
+            return ScaleByHalfWidth(a, b, sum.Value, sum.Exponent);
+        }
+
         return ScaleByHalfWidth(a, b, WeightedSum(samples, rule.Weights, exponent), exponent);
     }
+
+    // When larger terms cancel, a sample that loses precision during scaling or weighting
+    // can determine the whole integral. Compare with the threshold in the original units.
+    private static double SmallSampleThreshold(int exponent) =>
+        exponent == 0 ? DenseMatrix.SmallProductSum : Math.ScaleB(DenseMatrix.SmallProductSum, exponent);
 
     private static double WeightedSum(Span<double> samples, ReadOnlySpan<double> weights, int exponent)
     {

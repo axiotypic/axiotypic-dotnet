@@ -103,7 +103,7 @@ The probability for a person of average ability is higher, at 0.622. In F#, pass
 open System
 open Axiotypic.Numerics.Integration
 
-let logistic = Func<float, float>(fun x -> 1.0 / (1.0 + exp -x))
+let logistic = Func<float, float>(fun x -> 1.0 / (1.0 + exp (-x)))
 let probability = Integrate.GaussHermite(logistic, mean = 0.5, standardDeviation = 2.0, order = 40)
 ```
 
@@ -420,6 +420,8 @@ var standardDeviation = Math.Sqrt(variance); // 0.0102412214
 ```
 
 ```fsharp
+open System.Collections.Generic
+
 let known = Dictionary<float, float>()
 let density p =
     match known.TryGetValue p with

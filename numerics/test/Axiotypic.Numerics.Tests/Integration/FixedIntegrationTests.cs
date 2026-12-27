@@ -44,6 +44,21 @@ public sealed class FixedIntegrationTests
     }
 
     [Fact]
+    public void LegendrePreservesATinySampleWhenTheOuterTermsCancel()
+    {
+        var tiny = Math.ScaleB(1, -400);
+        var expected = GaussLegendreRule.Create(3).Weights[1] * tiny;
+        double Function(double x) => x == 0 ? tiny : Math.CopySign(double.MaxValue, x);
+
+        Assert.Equal(expected, Integrate.GaussLegendre(Function, -1, 1, 3));
+        Assert.Equal(-expected, Integrate.GaussLegendre(Function, 1, -1, 3));
+
+        // The midpoint weight is 8/9. Apply the half-width before rounding the product.
+        Assert.Equal(8 * double.Epsilon,
+            Integrate.GaussLegendre(x => x == 0 ? double.Epsilon : Math.Sign(x), -9, 9, 3));
+    }
+
+    [Fact]
     public void FixedAndPairedGaussianRulesAccountForDifferentWork()
     {
         var evaluations = 0;
