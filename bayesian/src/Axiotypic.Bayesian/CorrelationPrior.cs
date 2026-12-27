@@ -99,12 +99,17 @@ public sealed partial class Model
             }
         }
 
-        var t = Declare($"{name}.logits", new Dimension("partial", size), ParameterTransform.Identity,
-            new ParameterPrior(PartialShapes: shapes));
+        var t = Declare($"{name}.logits", new Dimension("partial", size), ParameterTransform.Identity);
         var partials = Expr.Unary(Operation.PartialCorrelation, t);
         var logResidualSquared = Expr.Unary(Operation.LogSechSquaredHalf, t);
         // The density in t includes the logit Jacobian exactly once.
         AddFactor(Functions.Sum(Expr.Constant(constants) + Expr.Constant(shapes) * logResidualSquared));
+
+        // On the matrix itself the determinant is the product of the squared residuals.
+        // Each partial contributes 1 / B(1/2, alpha), without the logit's extra factor of 1/2.
+        var logConstant = constants.Sum(x => x + Math.Log(2));
+        var density = logConstant + (prior.Eta - 1) * Functions.Sum(logResidualSquared);
+        _priors.Add(new(density, PartialShapes: shapes, CorrelationName: name));
 
         var residuals = Functions.Exp(0.5 * logResidualSquared);
         var lower = new Expr[order][];

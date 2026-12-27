@@ -44,10 +44,10 @@ public abstract class RealDistribution
     /// <summary>Gets what an error calls an input that <see cref="Accepts"/> refuses.</summary>
     internal abstract string InputName { get; }
 
-    /// <summary>Returns the log density of all coordinates together, including the change of variables.</summary>
+    /// <summary>Returns the joint log density on the sampler's scale and on the declared scale.</summary>
     /// <param name="coordinates">The unconstrained coordinates.</param>
     /// <param name="values">The values that the coordinates stand for.</param>
-    internal abstract Expr LogDensity(Expr coordinates, Expr values);
+    internal abstract (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values);
 
     /// <summary>Gets which observed values <see cref="Contains"/> accepts, to complete "The value must be".</summary>
     internal abstract string Range { get; }

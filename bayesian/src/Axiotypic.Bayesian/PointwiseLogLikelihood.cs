@@ -48,17 +48,30 @@ public sealed partial class CompiledModel
                 "you save. Then get it from the reloaded draws with Posterior.LogLikelihood.");
         }
 
+        CheckDensity(source);
+        var observed = _observations.FirstOrDefault(o => o.Name == name)
+            ?? throw new ArgumentException($"No observed likelihood named '{name}'.", nameof(name));
+        var inputs = Bind(source, cancellationToken);
+        var width = observed.Terms.Length;
+        var values = new double[checked(source.Chains * source.Draws * width)];
+        EvaluateTerms(source, inputs, [(name, observed.Terms)],
+            (index, _, terms) => terms.CopyTo(values.AsSpan(index * width)), cancellationToken);
+        return new PointwiseLogLikelihood(source, observed, values);
+    }
+
+    private void CheckDensity(Posterior source)
+    {
         if (source.DensityId != DensityId)
         {
             throw new ArgumentException("Use posterior draws from this fitted density.", nameof(source));
         }
+    }
 
-        var observed = _observations.FirstOrDefault(o => o.Name == name)
-            ?? throw new ArgumentException($"No observed likelihood named '{name}'.", nameof(name));
-        var inputs = Bind(source, cancellationToken);
-        var plan = CompileSteps([observed.Terms], out var size, out _, out var offsets);
-        var width = observed.Terms.Length;
-        var values = new double[checked(source.Chains * source.Draws * width)];
+    // Sensitivity uses the same terms as LogLikelihood, but only needs their sum at each draw.
+    private void EvaluateTerms(Posterior source, VariableDraws[] inputs, (string Name, Expr Terms)[] factors,
+        Action<int, int, ReadOnlySpan<double>> record, CancellationToken cancellationToken)
+    {
+        var plan = CompileSteps(Array.ConvertAll(factors, f => f.Terms), out var size, out _, out var offsets);
         var position = new double[CoordinateCount];
         var workspace = new double[size];
         var index = 0;
@@ -70,20 +83,23 @@ public sealed partial class CompiledModel
                 RestorePosition(inputs, position, c, d);
                 Run(plan, position, workspace);
 
-                for (var row = 0; row < width; row++)
+                for (var i = 0; i < factors.Length; i++)
                 {
-                    var term = workspace[offsets[0] + row];
-                    if (!double.IsFinite(term))
+                    var terms = workspace.AsSpan(offsets[i], factors[i].Terms.Length);
+                    for (var row = 0; row < terms.Length; row++)
                     {
-                        throw new ArithmeticException($"Invalid '{name}' at chain {c}, draw {d}, observation {row}.");
+                        if (!double.IsFinite(terms[row]))
+                        {
+                            throw new ArithmeticException($"Invalid '{factors[i].Name}' at chain {c}, draw {d}, observation {row}.");
+                        }
                     }
 
-                    values[index++] = term;
+                    record(index, i, terms);
                 }
+
+                index++;
             }
         }
-
-        return new PointwiseLogLikelihood(source, observed, values);
     }
 }
 
