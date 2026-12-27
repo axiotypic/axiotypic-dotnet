@@ -1,1 +1,35 @@
 #nullable enable
+Axiotypic.Numerics.Statistics.BandwidthRule
+Axiotypic.Numerics.Statistics.BandwidthRule.NormalReference = 1 -> Axiotypic.Numerics.Statistics.BandwidthRule
+Axiotypic.Numerics.Statistics.BandwidthRule.Silverman = 0 -> Axiotypic.Numerics.Statistics.BandwidthRule
+Axiotypic.Numerics.Statistics.DensityCurve
+Axiotypic.Numerics.Statistics.DensityCurve.Bandwidth.get -> double
+Axiotypic.Numerics.Statistics.DensityCurve.Heights.get -> System.ReadOnlyMemory<double>
+Axiotypic.Numerics.Statistics.DensityCurve.Mode.get -> double
+Axiotypic.Numerics.Statistics.DensityCurve.Points.get -> System.ReadOnlyMemory<double>
+Axiotypic.Numerics.Statistics.KernelDensity
+Axiotypic.Numerics.Statistics.KernelDensityOptions
+Axiotypic.Numerics.Statistics.KernelDensityOptions.<Clone>$() -> Axiotypic.Numerics.Statistics.KernelDensityOptions!
+Axiotypic.Numerics.Statistics.KernelDensityOptions.Bandwidth.get -> double?
+Axiotypic.Numerics.Statistics.KernelDensityOptions.Bandwidth.init -> void
+Axiotypic.Numerics.Statistics.KernelDensityOptions.Equals(Axiotypic.Numerics.Statistics.KernelDensityOptions? other) -> bool
+Axiotypic.Numerics.Statistics.KernelDensityOptions.KernelDensityOptions() -> void
+Axiotypic.Numerics.Statistics.KernelDensityOptions.Lower.get -> double
+Axiotypic.Numerics.Statistics.KernelDensityOptions.Lower.init -> void
+Axiotypic.Numerics.Statistics.KernelDensityOptions.PointCount.get -> int
+Axiotypic.Numerics.Statistics.KernelDensityOptions.PointCount.init -> void
+Axiotypic.Numerics.Statistics.KernelDensityOptions.Rule.get -> Axiotypic.Numerics.Statistics.BandwidthRule
+Axiotypic.Numerics.Statistics.KernelDensityOptions.Rule.init -> void
+Axiotypic.Numerics.Statistics.KernelDensityOptions.Upper.get -> double
+Axiotypic.Numerics.Statistics.KernelDensityOptions.Upper.init -> void
+override Axiotypic.Numerics.Statistics.KernelDensityOptions.Equals(object? obj) -> bool
+override Axiotypic.Numerics.Statistics.KernelDensityOptions.GetHashCode() -> int
+override Axiotypic.Numerics.Statistics.KernelDensityOptions.ToString() -> string!
+static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.IReadOnlySeries<double>! weights, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Numerics.Statistics.DensityCurve!
+static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Numerics.Statistics.DensityCurve!
+static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Numerics.Statistics.DensityCurve!
+static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, System.Numerics.Tensors.ReadOnlyTensorSpan<double> weights, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Numerics.Statistics.DensityCurve!
+static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(System.ReadOnlySpan<T> sample, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Numerics.Statistics.DensityCurve!
+static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(System.ReadOnlySpan<T> sample, System.ReadOnlySpan<double> weights, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Numerics.Statistics.DensityCurve!
+static Axiotypic.Numerics.Statistics.KernelDensityOptions.operator !=(Axiotypic.Numerics.Statistics.KernelDensityOptions? left, Axiotypic.Numerics.Statistics.KernelDensityOptions? right) -> bool
+static Axiotypic.Numerics.Statistics.KernelDensityOptions.operator ==(Axiotypic.Numerics.Statistics.KernelDensityOptions? left, Axiotypic.Numerics.Statistics.KernelDensityOptions? right) -> bool
