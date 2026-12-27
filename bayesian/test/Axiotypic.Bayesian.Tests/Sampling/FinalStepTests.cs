@@ -103,12 +103,12 @@ public sealed class FinalStepTests
         var path = new List<WarmupStep>();
         var rng = new Philox(37);
         var method = new StepTrial(useAdam, includePaths: true, StepProtocol.Final).Optimizer;
-        var warm = NutsWarmup.RunChain(start, rng, options, useFisher: false, token, method, path.Add);
+        var warm = NutsWarmup.RunChain(start, rng, options, MassAdaptationMode.Position, out _, token, method, path.Add);
         var trace = StepUpdate.Trace(path);
         var calls = target.Calls - 1;
         var replay = new Philox(37);
         var expected = useAdam
-            ? NutsWarmup.RunChain(start, replay, options, useFisher: false, token, method)
+            ? NutsWarmup.RunChain(start, replay, options, MassAdaptationMode.Position, out _, token, method)
             : NutsWarmup.RunAdaptive(start, replay, options.Warmup, options.TargetAcceptance, cancellationToken: token);
         Assert.Equal(calls, target.Calls - calls - 1);
         Assert.Equal(200, trace.Length);
@@ -156,15 +156,15 @@ public sealed class FinalStepTests
         var options = Fit.Options(333) with { Warmup = 100, Draws = 20 };
         var baseline = NutsSampler.Sample(target.Model, options, cancellationToken: token);
         var study = new StepTrial(adam: true, includePaths: false, StepProtocol.Final);
-        var off = NutsSampler.SampleRecordedCore(target.Model, options, null, useFisher: false, token);
-        var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, useFisher: false, token, study.Optimizer);
+        var off = NutsSampler.SampleRecordedCore(target.Model, options, null, MassAdaptationMode.Position, token);
+        var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, MassAdaptationMode.Position, token, study.Optimizer);
         var parallel = NutsSampler.SampleRecordedCore(target.Model, options with { MaxDegreeOfParallelism = 4 },
-            null, useFisher: false, token, study.Optimizer);
+            null, MassAdaptationMode.Position, token, study.Optimizer);
         Assert.True(off.Succeeded && serial.Succeeded && parallel.Succeeded);
         Assert.True(Fit.SameChains(baseline, off.Sample));
         Assert.True(Fit.SameChains(serial.Sample, parallel.Sample));
         Assert.NotEqual(baseline.Chains[0].StepSize, serial.Sample.Chains[0].StepSize);
-        var fit = Fit.Measure(target, options, useFisher: false, token, study);
+        var fit = Fit.Measure(target, options, MassAdaptationMode.Position, token, study);
         Assert.NotNull(fit.Results);
         Assert.Equal(options.Chains, study.Chains.Count);
         foreach (var chain in serial.Sample.Chains)
