@@ -72,6 +72,8 @@ saved draws. Run either as above, replacing `QuickStart` with the name of the sa
 - **Updating** ([C#][updating-csharp], [F#][updating-fsharp]) predicts for a new child before any tests and again
   after each of three tests. Compare the last prediction with a fit that includes all the children.
 
+The [Mediation example](#simulate-a-mediator-and-an-outcome) follows a change in one input through two responses.
+
 ## Compile Gaussian regression
 
 ```csharp
@@ -1401,6 +1403,52 @@ draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memo
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
 
+### Simulate a mediator and an outcome
+
+If we increase A by one unit, how much does D change? A can affect D directly and through a mediator M. The
+Mediation sample ([C#][mediation-csharp], [F#][mediation-fsharp]) fits two equations to synthetic data, with
+independent, zero-mean Gaussian errors of known standard deviations 1 and 0.5.
+
+```text
+M = a + b A       + εM
+D = c + d A + e M + εD
+```
+
+During fitting, the second equation uses the observed M in each row. Calling `Simulate` on that model would keep
+those observations in the predictor for D. Registering M first does not pass its simulated value to D.
+Instead, [read the coefficients together][mediation-scenario] with `GetDraw(chain, draw)`. For each draw, choose A,
+compute M once and use that very value in D. To hold M fixed, substitute the caller's value for the first equation.
+
+```csharp
+var low = Scenario.Simulate(fit, 0, seed: 2);
+var high = Scenario.Simulate(fit, 1, seed: 2);
+var heldLow = Scenario.Simulate(fit, 0, seed: 2, fixedM: 1);
+var heldHigh = Scenario.Simulate(fit, 1, seed: 2, fixedM: 1);
+var total = Scenario.MeanD(high) - Scenario.MeanD(low);
+var direct = Scenario.MeanD(heldHigh) - Scenario.MeanD(heldLow);
+```
+
+Each result keeps the original joint draw and its normalized weight. `MeanD` sums `Weight * D` over positive weights.
+The two errors have separate random streams. Repeating the seed pairs the noise across scenarios, even for D when
+we skip M. Use different seeds for independent noise. No scenario adds evidence or changes the fit.
+
+- **Let M respond.** At fixed coefficients, increasing A by one changes M by b on average. The expected change in D is
+  `d + e b`. In the sample the path through M more than offsets a negative direct effect.
+- **Set M to 1 at both inputs.** The expected change is just `d`. With paired noise these differences hold in each
+  draw. Average the differences with their weights, keeping each draw's b and e together.
+
+At fixed A and coefficients, `Var(D) = e² σM² + σD²` and `Cov(M,D) = e σM²` when M responds. Drawing M again for D
+would preserve the variance but lose the covariance. The [numerical checks][mediation-tests] cover both.
+
+**When is the comparison causal?** Assume A precedes M and both precede D, with no unmeasured common causes of A and
+either response or of M and D. The equations must describe how the responses are generated, and setting one variable
+must leave the other mechanisms unchanged. Assume well-defined settings, no effects between units and data that
+support the values compared. Otherwise the comparison depends on extrapolation or other unverified assumptions.
+
+Observing M selects cases where M took that value and can inform the parameters through its likelihood. Setting M
+replaces its equation and gives no such evidence. With these independent errors and known coefficients, the two can
+give the same distribution of D at a given A and M. That agreement need not hold with a shared unobserved cause.
+
 ### Predict with an earlier fit
 
 Adding `Deterministic`, `Outcome` or `OutcomeWithNewGroups` leaves the fitted density unchanged. Adding data with
@@ -2096,6 +2144,10 @@ exact and published posteriors. The [validation page][validation] says what thes
 [growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
 [updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating/Program.cs
 [updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
+[mediation-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Program.cs
+[mediation-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation.FSharp/Program.fs
+[mediation-scenario]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Scenario.cs
+[mediation-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/MediationTests.cs
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
 [curve-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs
 [basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs
