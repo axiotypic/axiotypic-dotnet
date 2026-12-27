@@ -199,7 +199,7 @@ Check `Converged` before using the result. If a work limit prevents a required f
 `IntervalLimit` or `EvaluationLimit`, even when the error is within the tolerance.
 
 On a work or precision limit, inspect the last complete estimate and its `Subintervals` count. If the first complete
-estimate was impossible, or a sample was non-finite, the adaptive result has NaN for the value and error.
+estimate was impossible, or a non-finite sample ended the search, the adaptive result has NaN for the value and error.
 
 All function rules take deterministic callbacks. Exceptions propagate. Reversing the integration limits reverses the
 sign. Equal finite limits return zero without calling the function. Only the adaptive rule accepts infinite limits.
@@ -225,6 +225,11 @@ distance. [Wynn's epsilon algorithm](https://doi.org/10.2307/2002183) predicts t
 The solver checks the prediction against each interval that it did not use. If one disagrees, or the estimated error is
 still over the tolerance, the status is `RoundoffLimit`.
 
+Near zero and toward infinity, something else can stop the solver first. It can reach a work limit, or a distance where
+x or the integrand passes the largest double. If at least 200 splits in a row went toward the same point, it then
+extrapolates too. It uses the result only if the estimated error there is within the tolerance. If the integrand returns
+NaN, the solver stops with `NonFiniteValue`.
+
 ```csharp
 // 1/√(x − 1) on [1, 2].
 var root = Integrate.GaussKronrod(x => 1 / Math.Sqrt(x - 1), 1, 2); // 2
@@ -239,16 +244,19 @@ changes its shape closer to the point. For 1/√(x + 10⁻⁸) on [0, 1], with b
 gives an error of 2 × 10⁻⁴, estimates it as less than 10⁻¹¹ and reports success. This solver keeps splitting, and its
 error is within the tolerance.
 
-Extrapolation has two limits.
+Extrapolation has three limits.
 
 - **It assumes that the trend goes on.** The solver cannot check this within about 100 doubles of the point. Near 1, that
   is a distance of about 2 × 10⁻¹⁴. For 1/√(x − 1 + 10⁻¹⁵) on [1, 2], it returns `Converged` with an error of 6 × 10⁻⁸.
+- **It cannot see past its last split.** On [0, 1], the default limits let it split down to about 10⁻³⁰⁸ from zero. A lower
+  limit stops it further away. For (x + 10⁻¹²⁰)⁻⁰·⁹⁹ with `MaxIntervals` at 300, it stops near 10⁻⁹⁰, and returns
+  `Converged` with an error of 6.3. At the default limits, the error is within the tolerance.
 - **It needs enough splits.** If the range is short compared with the size of the limit, few fit. At the default
   tolerances, the solver converges for (x − c)ᵖ on [c, c + 1] with p down to −0.99 if c is 1, −0.91 if c is 1,000 and
   −0.70 if c is 10,000.
 
-In both cases, move the singularity to zero with a change of variable, and write the integrand in the new variable. Do
-not calculate x − 1 from x, because that brings the rounding back.
+In the second case, raise the limits. In the other two, move the singularity to zero with a change of variable, and
+write the integrand in the new variable. Do not calculate x − 1 from x, because that brings the rounding back.
 
 ```csharp
 // 1/√(x − 1 + 10⁻¹⁵) on [1, 2], with u = x − 1.
@@ -259,12 +267,17 @@ var shifted = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u + 1e-15), 0, 1); // 2 
 nearest node, so the two rules can both be wrong by far more than they differ. The solver therefore also looks at how
 fast the changes shrink from one split to the next. If those still to come are likely to add up to more than the
 estimated error, it raises the estimate. Each split removes only a small part of the error, so these integrals take many
-calls. At the default tolerances, the solver converges for xᵖ on [0, 1] with p down to about −0.96. Closer to −1, it
-stops with `IntervalLimit` before it can extrapolate. The substitution x = tⁿ removes the singularity.
+calls. At the default tolerances, xᵖ on [0, 1] converges without extrapolation for p down to about −0.967, and with it
+for p down to about −0.999. Each of these limits takes about 30,000 calls. Closer to −1, the status is `NonFiniteValue`,
+because the integrand passes the largest double and the prediction is not accurate enough. The substitution x = tⁿ
+removes the singularity and takes far fewer calls.
 
 ```csharp
-// x^-0.99 cos(x) on [0, 1], with x = t^100 and dx = 100 t^99 dt.
-var strong = Integrate.GaussKronrod(t => 100 * Math.Cos(Math.Pow(t, 100)), 0, 1); // 99.7616
+// x^-0.99 cos(x) on [0, 1] takes 30,705 calls.
+var slow = Integrate.GaussKronrod(x => Math.Pow(x, -0.99) * Math.Cos(x), 0, 1); // 99.7614
+
+// With x = t^100 and dx = 100 t^99 dt, it takes 165.
+var fast = Integrate.GaussKronrod(t => 100 * Math.Cos(Math.Pow(t, 100)), 0, 1); // 99.7614
 ```
 
 With or without extrapolation, the solver can miss a very small term that makes the integral infinite. For 1/√x + 10⁻¹⁴/x
