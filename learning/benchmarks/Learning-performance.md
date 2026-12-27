@@ -79,6 +79,35 @@ Both runs reported the same managed allocations to the precision shown. All figu
 | 512 | 1 | 420.45 | 155.26 | 94.66 |
 | 512 | 64 | 3,503.57 | 2,574.29 | 539.42 |
 
+## Sampled SHAP
+
+[PermutationShapBenchmarks](Axiotypic.Learning.Benchmarks/PermutationShapBenchmarks.cs) explains one predicted
+probability from logistic regression with eight columns and 16 reference rows. Setup fits the model and checks the
+number of predictions and the sum of contributions against the fitted probability within 10⁻¹². The timed call
+includes all predictions, order generation with seed 42, contributions and any standard errors.
+
+```sh
+dotnet run --project learning/benchmarks/Axiotypic.Learning.Benchmarks -c Release -- \
+  --filter '*PermutationShapBenchmarks*' --launchCount 1 --warmupCount 3 --iterationCount 7 --iterationTime 200
+```
+
+The run on 27 December 2026 used an Apple M3 Max on macOS Arm64, .NET SDK 11.0.101 and .NET 11.0.1.
+Each case used one launch, three warmup iterations and seven measured iterations targeting 200 ms each.
+
+| Pairs | Worker limit | Rows scored | Mean (µs) | Allocated (KiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 241 | 7.19 | 4.20 |
+| 1 | 4 | 241 | 7.16 | 4.20 |
+| 8 | 1 | 1,809 | 46.68 | 13.63 |
+| 8 | 4 | 1,809 | 20.88 | 22.82 |
+| 64 | 1 | 14,353 | 360.02 | 88.45 |
+| 64 | 4 | 14,353 | 160.89 | 128.16 |
+
+Every call scores 17 rows once and another 224 per pair. A single pair uses one worker at either limit.
+At 64 pairs, four workers took about 45% of the time and allocated about 45% more than one worker on this machine.
+Each worker reuses a batch buffer. Allocations count all managed memory allocated over the call, including new
+random streams and scheduling costs. They do not measure peak memory.
+
 ## Sparse ridge
 
 [SparseRidgeBenchmarks](Axiotypic.Learning.Benchmarks/SparseRidgeBenchmarks.cs) fits the same 2,000 rows with

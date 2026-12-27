@@ -13,10 +13,11 @@ public sealed class ShapResult
     private readonly int[] _offsets;
     private readonly double[] _predictions;
     private readonly double[] _values;
+    private readonly double[]? _standardErrors;
 
     internal ShapResult(double baseValue, double[] predictions, double[] values, int[] columns, int[] offsets,
         ShapOutput output, double? positiveLabel, int referenceCount, long evaluationCount, long batchCount,
-        ShapMethod method)
+        ShapMethod method, int pairs, ulong? seed, double[]? standardErrors)
     {
         BaseValue = baseValue;
         _predictions = predictions;
@@ -29,6 +30,9 @@ public sealed class ShapResult
         EvaluationCount = evaluationCount;
         BatchCount = batchCount;
         Method = method;
+        PairCount = pairs;
+        Seed = seed;
+        _standardErrors = standardErrors;
     }
 
     /// <summary>Mean prediction over the supplied reference rows, on the selected scale.</summary>
@@ -70,6 +74,29 @@ public sealed class ShapResult
 
     /// <summary>The method used for every row.</summary>
     public ShapMethod Method { get; }
+
+    /// <summary>Seed for the sampled orders, or null when the method did not sample.</summary>
+    public ulong? Seed { get; }
+
+    /// <summary>Number of order and reverse pairs per query, or zero for an exact calculation.</summary>
+    public int PairCount { get; }
+
+    /// <summary>Standard errors indexed by row and input. Empty for fewer than two sampled pairs.</summary>
+    /// <remarks>
+    /// Each error measures variation from sampling orders with the fitted model, query and reference held fixed.
+    /// It is the sample standard deviation of the pair averages divided by the square root of the pair count.
+    /// </remarks>
+    public ReadOnlyTensorSpan<double> StandardErrors => _standardErrors is null
+        ? default : _standardErrors.AsReadOnlyTensorSpan([_predictions.Length, InputCount]);
+
+    /// <summary>Returns one row of standard errors, or an empty span for fewer than two sampled pairs.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The row index is outside the predictions.</exception>
+    public ReadOnlySpan<double> GetStandardErrors(int row)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, _predictions.Length);
+        return _standardErrors is null ? default : _standardErrors.AsSpan(row * InputCount, InputCount);
+    }
 
     /// <summary>Number of equally weighted reference rows.</summary>
     public int ReferenceCount { get; }
