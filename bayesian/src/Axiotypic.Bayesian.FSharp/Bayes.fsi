@@ -72,6 +72,11 @@ module ModelProgram =
     /// Register a likelihood with any continuous distribution for a snapshot of an array.
     val observeValues: name: string -> distribution: RealDistribution -> observed: float array -> Step<unit>
 
+    /// Register one log probability or log density per row, including all constants. Copies the observations.
+    /// This supports scoring and prior sampling. Simulation and expected responses need a distribution.
+    val observeLogLikelihoods:
+        name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> Step<unit>
+
     /// Copy a matrix and give each row one joint normal likelihood. NaN marks a missing measurement.
     val observeMultivariateNormal: name: string -> distribution: MultivariateNormal -> observed: float[,] -> Step<unit>
 

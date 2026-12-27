@@ -651,7 +651,9 @@ half-normal normalization and the log Jacobian u, once for each value. The rever
 indices and at a scalar used across a vector. For a custom target declare real coordinates with
 `model.FreeParameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
 Jacobian yourself for any transformation you introduce when defining a density on another scale.
-Without such a factor, the prior density of a free parameter is flat.
+Without such a factor, the prior density of a free parameter is flat. One call to `AddLogDensity` prevents prior
+sampling and prior scoring for the whole model. The model cannot tell which factors describe priors and which
+describe data. To keep these operations available, [define a distribution](#define-a-distribution).
 
 Suppose `z` is a free vector of length two and the log density reads only `Functions.Gather(z, [0])`. The density is
 constant along `z[1]`, so its integral diverges. You can compile and evaluate this expression. NUTS refuses to sample
@@ -936,6 +938,93 @@ var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concen
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
+
+## Define a distribution
+
+`CustomDistribution` takes a name, a support, an array of inputs and a formula for the log density of **one value**.
+You can also give it a function to draw that value and an expression for its mean. This example reproduces
+`Normal` using `NormalDistribution` from `Axiotypic.Numerics.Distributions` for the random part.
+
+```csharp
+static CustomDistribution Gaussian(Expr mu, Expr sd) =>
+    new("My normal", DistributionSupport.Real, [mu, sd], (x, p) =>
+    {
+        var z = (x - p[0]) / p[1];
+        return -0.5 * z * z - Functions.Log(p[1]) - (0.5 * Math.Log(2 * Math.PI));
+    }, draw: (p, rng) => Math.FusedMultiplyAdd(p[1], NormalDistribution.Standard.Sample(rng), p[0]),
+        mean: mu);
+
+var model = new Model();
+var center = model.Parameter("center", Gaussian(0, 2));
+model.Observe("y", Gaussian(center, 1), [0.2, -0.3, 0.9]);
+```
+
+```fsharp
+let gaussian (mu: Expr) (sd: Expr) =
+    CustomDistribution(
+        "My normal",
+        DistributionSupport.Real,
+        [| mu; sd |],
+        (fun x p ->
+            let z = (x - p[0]) / p[1]
+            -0.5 * z * z - Functions.Log(p[1]) - (0.5 * log (2. * Math.PI))),
+        draw = (fun p rng -> Math.FusedMultiplyAdd(p[1], NormalDistribution.Standard.Sample(rng), p[0])),
+        mean = mu
+    )
+
+let model =
+    bayes {
+        let! center = parameter "center" (gaussian (Expr.FromDouble 0.) (Expr.FromDouble 2.))
+        do! observeValues "y" (gaussian center (Expr.FromDouble 1.)) [| 0.2; -0.3; 0.9 |]
+    }
+    |> build
+```
+
+The constructor calls the formula once with symbolic scalars. Use the entries of `p` for all model inputs in
+the formula. Each input can be one value or a vector with one value per row. The model applies the same arithmetic
+to every row and differentiates it. Include all constants so that `model.LogLikelihood(fit, "y").Loo()` scores
+the normalized density. You are responsible for checking the formula, its input domain and the matching generator.
+For example, supply a positive standard deviation above.
+
+Write both the formula and the draw on the original scale. The model chooses the sampler coordinate and adds its
+log Jacobian once per parameter element. `LogPrior` and `LogLikelihood` report densities on the original scale.
+
+| Support | Observations | Sampler coordinate |
+| --- | --- | --- |
+| `DistributionSupport.Real` | Any finite value | The value |
+| `DistributionSupport.Positive` | Greater than zero | Natural logarithm |
+| `DistributionSupport.Unit` | Strictly between zero and one | Log odds |
+| `DistributionSupport.Between(a, b)` | From a to b, inclusive | Log odds of the fraction along the interval |
+
+The generator receives one number per input, in the same order, and the model's random stream. Use the stream only
+during the call. Return a finite value strictly inside the support. A draw at a bound has no finite coordinate.
+For fixed bounds, allow observed endpoints only if your log density is finite there.
+
+- Fitting, prior scoring and pointwise scoring need only the density.
+- `SamplePrior` needs a generator for each prior, as does `Update` for each new parameter. An observation without a
+  generator leaves prior sampling available.
+- For observed and future outcomes, `Simulate` needs a generator and `PredictExpectedResponse` needs a mean.
+  Each operation reports the distribution and declaration if the required part is missing.
+
+### Supply log likelihoods directly
+
+If you already have an expression for each row, for example after summing over mixture components, give the model
+those terms and the responses they describe. For two tosses, a success and a failure, use the following calls.
+
+```csharp
+var terms = Functions.Concat(Functions.Log(p), Functions.Log(1 - p));
+model.ObserveLogLikelihoods("toss", terms, LikelihoodKind.Probability, [1, 0]);
+```
+
+```fsharp
+let terms = Functions.Concat(Functions.Log p, Functions.Log(1. - p))
+do! observeLogLikelihoods "toss" terms LikelihoodKind.Probability [| 1.; 0. |]
+```
+
+Use `LikelihoodKind.Density` for continuous measurements. The expression includes the data and every constant.
+The model sums the terms for fitting, keeps one per row for scoring and copies the responses for comparison. To
+compare with a binomial model, also pass the trial counts to `ObserveLogLikelihoods`. You can still draw priors.
+Simulation and expected responses fail by name because the expression supplies neither a generator nor a mean.
 
 ## Fit continuous data
 
