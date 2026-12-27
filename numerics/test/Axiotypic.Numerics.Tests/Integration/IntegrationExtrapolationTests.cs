@@ -175,4 +175,132 @@ public sealed class IntegrationExtrapolationTests
         Assert.Equal(2, result.Value, 1e-5);
         Assert.Equal(15 * (2 * result.Subintervals - 1), result.Evaluations);
     }
+
+    [Theory]
+    [InlineData(-0.97)]
+    [InlineData(-0.98)]
+    [InlineData(-0.99)]
+    // From here on, the integrand on [0, 1] passes the largest double before the interval limit.
+    [InlineData(-0.995)]
+    [InlineData(-0.999)]
+    public void APowerCloseToMinusOneConverges(double power)
+    {
+        var expected = 1 / (power + 1);
+        AssertConverges(expected, x => Math.Pow(x, power), 0, 1);
+        AssertConverges(expected, x => Math.Pow(-x, power), -1, 0);
+        // The same integrals, as tails. There, x passes the largest double first.
+        AssertConverges(expected, x => Math.Pow(x, -2 - power), 1, Infinity);
+        AssertConverges(expected, x => Math.Pow(-x, -2 - power), -Infinity, -1);
+    }
+
+    [Fact]
+    public void APowerCloseToMinusOneTimesAnotherFunctionConverges()
+    {
+        AssertConverges(99.76140644368662, x => Math.Pow(x, -0.99) * Math.Cos(x), 0, 1); // From mpmath with 40 digits.
+        AssertConverges(-2500, x => Math.Log(x) * Math.Pow(x, -0.98), 0, 1);
+        AssertConverges(102, x => Math.Pow(x, -0.99) + 1 / Math.Sqrt(x), 0, 1);
+    }
+
+    [Fact]
+    public void ExtrapolationAtTheLimitLeavesRoomForTheRestOfTheRange()
+    {
+        // The splits near zero use up every interval, but those at the other singularity are still needed.
+        AssertConverges(101.37951033504427, x => Math.Pow(x, -0.99) / Math.Sqrt(1 - x), 0, 1); // The beta function at 0.01 and 0.5.
+        AssertConverges(Math.PI / Math.Sin(Math.PI / 100), x => Math.Pow(x, -0.99) / (1 + x), 0, Infinity);
+        AssertConverges(200, x => Math.Pow(Math.Abs(x), -0.99), -1, 1, new() { Breakpoints = new double[] { 0 } });
+    }
+
+    [Theory]
+    [InlineData(200, 100_000, IntegrationStatus.IntervalLimit)]
+    [InlineData(201, 100_000, IntegrationStatus.Converged)]
+    [InlineData(1024, 15 * (2 * 199 + 1), IntegrationStatus.EvaluationLimit)]
+    [InlineData(1024, 15 * (2 * 200 + 1), IntegrationStatus.Converged)]
+    public void ExtrapolationAtAWorkLimitNeeds200Splits(int intervals, int evaluations, IntegrationStatus status)
+    {
+        var options = new IntegrationOptions { MaxIntervals = intervals, MaxEvaluations = evaluations };
+        var result = Integrate.GaussKronrod(x => Math.Pow(x, -0.99), 0, 1, options);
+        Assert.Equal(status, result.Status);
+        Assert.Equal(15 * (2 * Math.Min(intervals - 1, (evaluations - 15) / 30) + 1), result.Evaluations);
+    }
+
+    [Fact]
+    public void APredictionOverTheToleranceIsNotUsed()
+    {
+        // The same solver and limits give a prediction with an estimated error near 1e-4.
+        var options = new IntegrationOptions { MaxIntervals = 500 };
+        var result = Integrate.GaussKronrod(x => Math.Pow(x, -0.9999), 0, 1, options);
+        Assert.Equal(IntegrationStatus.IntervalLimit, result.Status);
+        Assert.Equal(500, result.Subintervals);
+        Assert.Equal(1e4, result.Value + result.EstimatedAbsoluteError, 1);
+    }
+
+    [Theory]
+    [InlineData(1e-88, 300, true)]
+    [InlineData(1e-92, 300, false)]
+    [InlineData(1e-95, 300, false)]
+    [InlineData(1e-120, 1024, true)]
+    [InlineData(1e-300, 1024, true)]
+    [InlineData(1e-310, 1024, false)]
+    public void AShapeThatChangesBeforeTheWorkLimitIsNotExtrapolated(double shift, int intervals, bool converged)
+    {
+        var options = new IntegrationOptions { MaxIntervals = intervals };
+        var result = Integrate.GaussKronrod(x => Math.Pow(x + shift, -0.99), 0, 1, options);
+        var expected = 100 * (1 - Math.Pow(shift, 0.01));
+        Assert.Equal(converged ? IntegrationStatus.Converged : IntegrationStatus.IntervalLimit, result.Status);
+        Assert.Equal(expected, result.Value, Math.Max(1e-10 * expected, result.EstimatedAbsoluteError));
+    }
+
+    [Theory]
+    [InlineData(1.9172876528777592, 1e-3)]
+    [InlineData(2, 1e-4)]
+    [InlineData(2.7892482608506683, 1e-6)]
+    [InlineData(3, 1e-7)]
+    public void TermsThatShrinkMoreAndMoreSlowlyAreNotExtrapolated(double power, double tolerance)
+    {
+        // The integral is 1 / (power - 1). Successive predictions differ by less than the tolerance, but each is wrong by
+        // more.
+        var options = new IntegrationOptions { AbsoluteTolerance = 0, RelativeTolerance = tolerance };
+        var result = Integrate.GaussKronrod(x => Math.Pow(1 - Math.Log(x), -power) / x, 0, 1, options);
+        Assert.False(result.Converged, result.ToString());
+    }
+
+    [Theory]
+    [InlineData(0, 1, -1)]
+    [InlineData(0, 1, -1.0001)]
+    [InlineData(1, 1e-3, -1)]
+    [InlineData(1, 1e-6, -1.01)]
+    public void ADivergentIntegralDoesNotConvergeAtAWorkLimit(double root, double scale, double power)
+    {
+        foreach (var intervals in new[] { 300, 1024 })
+        {
+            var options = new IntegrationOptions { MaxIntervals = intervals, RelativeTolerance = 1e-6 };
+            double Integrand(double x) => root * Math.Pow(x, -0.99) + scale * Math.Pow(x, power);
+            Assert.False(Integrate.GaussKronrod(Integrand, 0, 1, options).Converged);
+            Assert.False(Integrate.GaussKronrod(y => Integrand(1 / y) / y / y, 1, Infinity, options).Converged);
+        }
+    }
+
+    [Fact]
+    public void AnInfiniteValueBesideThePointIsExtrapolatedButNaNIsNot()
+    {
+        AssertConverges(100, x => x < 1e-160 ? Infinity : Math.Pow(x, -0.99), 0, 1);
+
+        var undefined = Integrate.GaussKronrod(x => x < 1e-160 ? double.NaN : Math.Pow(x, -0.99), 0, 1);
+        Assert.Equal(IntegrationStatus.NonFiniteValue, undefined.Status);
+        Assert.Equal(double.NaN, undefined.Value);
+
+        // Too few splits reach this point.
+        var near = Integrate.GaussKronrod(x => x < 1e-30 ? Infinity : Math.Pow(x, -0.99), 0, 1);
+        Assert.Equal(IntegrationStatus.NonFiniteValue, near.Status);
+        Assert.Equal(double.NaN, near.Value);
+    }
+
+    private static void AssertConverges(double expected, Func<double, double> function, double a, double b,
+        IntegrationOptions? options = null)
+    {
+        var result = Integrate.GaussKronrod(function, a, b, (options ?? new()) with { AbsoluteTolerance = 0 });
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(expected, result.Value, 1e-10 * Math.Abs(expected));
+        Assert.InRange(Math.Abs(expected - result.Value), 0, result.EstimatedAbsoluteError);
+    }
 }

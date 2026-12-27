@@ -7,6 +7,8 @@ namespace Axiotypic.Bayesian;
 
 public sealed class DirichletMultinomialTests
 {
+    private static readonly int[][] s_words = [[4, 2, 1], [0, 7, 0], [9, 0, 1], [0, 0, 0], [1, 2, 8], [0, 3, 0]];
+
     [Fact]
     public void TwoCategoriesGiveTheBetaBinomialDensityAndGradient()
     {
@@ -147,6 +149,176 @@ public sealed class DirichletMultinomialTests
                 Assert.Equal(trials[i], total);
             }
         }
+    }
+
+    [Fact]
+    public void ASummaryOfPredictionsShowsTheRowAndTheCategory()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var a = model.Parameter("a", new LogNormal(0, 1));
+        model.Observe("words", new DirichletMultinomial(a, 2, 3), Response.Multinomial([[3, 4, 3], [7, 0, 0]]));
+        model.Outcome("next", new DirichletMultinomial(a, 2), [5]);
+        model.Outcome("share", new Beta(a, 2), 2);
+        var draws = model.SamplePrior(20, 3, token);
+        foreach (var predictions in new[] { model.Simulate(draws, 4, token), model.PredictExpectedResponse(draws, token) })
+        {
+            Assert.Equal(
+                ["words[0, 0]", "words[0, 1]", "words[0, 2]", "words[1, 0]", "words[1, 1]", "words[1, 2]", "next[0, 0]",
+                    "next[0, 1]", "share[0]", "share[1]"],
+                predictions.Summary().Select(element => element.Name));
+            Assert.Equal(("cell", 6), (predictions["words"].Dimension!.Name, predictions["words"].Dimension!.Length));
+            // One value for each row.
+            Assert.Equal("observation", predictions["share"].Dimension!.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData(2, 3, 0.5, 12)]
+    [InlineData(0.3, 0.1, 0.2, 12)]
+    [InlineData(0.05, 0.9, 0.05, 40)]
+    [InlineData(500, 900, 100, 60)]
+    public void SimulatedCountsHaveTheExpectedMeansVariancesAndCovariances(double first, double second, double third,
+        int total)
+    {
+        var token = TestContext.Current.CancellationToken;
+        double[] shapes = [first, second, third];
+        var model = new Model();
+        model.Parameter("other", new Normal(0, 1));
+        model.Outcome("next", new DirichletMultinomial(first, second, third), [total]);
+        var draws = model.SamplePrior(50_000, 41, token);
+        var expected = model.PredictExpectedResponse(draws, token)["next"];
+        var simulated = model.Simulate(draws, 42, token)["next"];
+        for (var j = 0; j < 3; j++)
+        {
+            Assert.Equal(total * shapes[j] / shapes.Sum(), expected.Draws(j)[7], 1e-12);
+            // One category against the rest is beta-binomial. So are two against the third, which tests a covariance.
+            var counts = simulated.Draws(j).ToArray();
+            Check(counts, shapes[j]);
+            var other = (j + 1) % 3;
+            Check([.. counts.Zip(simulated.Draws(other).ToArray(), (x, y) => x + y)], shapes[j] + shapes[other]);
+        }
+
+        void Check(double[] values, double shape)
+        {
+            var rest = shapes.Sum() - shape;
+            var mean = total * shape / (shape + rest);
+            var variance = mean * (rest / (shape + rest)) * ((shape + rest + total) / (shape + rest + 1));
+            var fourth = Enumerable.Range(0, total + 1)
+                .Sum(k => Math.Exp(LogProbability([k, total - k], [shape, rest])) * Math.Pow(k - mean, 4));
+            PositiveAndUnitPriorTests.CheckMoments(values, mean, variance, fourth);
+        }
+    }
+
+    [Fact]
+    public void TheOrderOfTheCategoriesDoesNotChangeTheDensity()
+    {
+        double[] point = [0.4, 1.9, 0.02];
+        var expected = Evaluate([0, 1, 2]);
+        Assert.Equal(s_words.Sum(row => LogProbability(row, point)), expected.Density, 1e-12);
+        foreach (var order in new int[][] { [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0] })
+        {
+            var (density, gradient) = Evaluate(order);
+            Assert.Equal(expected.Density, density, 1e-12);
+            for (var j = 0; j < 3; j++)
+            {
+                Assert.InRange(gradient[j] / expected.Gradient[j], 1 - 1e-12, 1 + 1e-12);
+            }
+        }
+
+        (double Density, double[] Gradient) Evaluate(int[] order)
+        {
+            var model = new Model();
+            DistributionInput[] shapes = [.. point.Select((_, j) => DistributionInput.FromExpr(model.FreeParameter($"a{j}")))];
+            int[][] rows = [.. s_words.Select(row => order.Select(j => row[j]).ToArray())];
+            model.Observe("words", new DirichletMultinomial([.. order.Select(j => shapes[j])]), Response.Multinomial(rows));
+            var gradient = new double[3];
+            return (model.Compile().Evaluate(point, gradient), gradient);
+        }
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void LeaveOneOutLeavesOutWholeRowsAndAgreesWithIntegration()
+    {
+        const int Draws = 12_000;
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var size = model.Parameter("size", new LogNormal(1, 1));
+        model.Observe("words", new DirichletMultinomial(0.5 * size, 0.3 * size, 0.2 * size), Response.Multinomial(s_words));
+        var fit = model.Sample(new NutsOptions(29) { Chains = 4, Draws = Draws / 4 }, cancellationToken: token);
+        var loo = model.LogLikelihood(fit, "words", token).Loo(token);
+        Assert.Equal(6, loo.Pointwise.Count);
+        Assert.Equal(0, loo.WarningCount);
+        for (var i = 0; i < 6; i++)
+        {
+            if (s_words[i].Sum() == 0)
+            {
+                Assert.Equal(new PointwiseScore(i, 0, 0, double.NegativeInfinity, false), loo.Pointwise[i]);
+                continue;
+            }
+
+            // The score is minus the log of the mean of w = 1 / P(row | size). Allow five standard errors of that mean,
+            // with one effective draw for every four, which is less than these chains of one parameter give.
+            var (mean, square) = (Integrate(i, 1), Integrate(i, 2));
+            var error = 5 * Math.Sqrt(((square / (mean * mean)) - 1) / (Draws / 4));
+            Assert.InRange(loo.Pointwise[i].Elpd, -Math.Log(mean) - error, -Math.Log(mean) + error);
+            // A score that keeps the row in the posterior is 0.33 and 0.45 higher for the first two rows. The bound must
+            // be well below that.
+            Assert.InRange(error, 0, 0.1);
+        }
+
+        // The posterior mean of a power of w, over the log of the size.
+        static double Integrate(int row, int power)
+        {
+            double mass = 0, sum = 0;
+            for (var v = -8.0; v <= 10; v += 0.01)
+            {
+                double[] shapes = [0.5 * Math.Exp(v), 0.3 * Math.Exp(v), 0.2 * Math.Exp(v)];
+                var log = (-0.5 * (v - 1) * (v - 1)) + s_words.Sum(counts => LogProbability(counts, shapes));
+                mass += Math.Exp(log);
+                sum += Math.Exp(log - (power * LogProbability(s_words[row], shapes)));
+            }
+
+            return sum / mass;
+        }
+    }
+
+    [Fact]
+    public void AComparisonNeedsTheSameTable()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var reference = Score(s_words, 1);
+        Assert.Equal(6, ModelComparison.Compare(reference, Score(s_words, 5)).PointwiseDifferences.Count);
+        // The totals stay the same.
+        Refused("observed values", [[4, 1, 2], .. s_words[1..]]);
+        // The same eighteen numbers can describe three rows of six categories.
+        Refused("trial counts", [.. s_words.SelectMany(row => row).Chunk(6)]);
+
+        void Refused(string reason, int[][] rows)
+        {
+            var error = Assert.Throws<ArgumentException>("candidate", () => ModelComparison.Compare(reference, Score(rows, 1)));
+            Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+        }
+
+        PredictiveScore Score(int[][] rows, double second)
+        {
+            var model = new Model();
+            var x = model.Parameter("x", new LogNormal(0, 1));
+            DistributionInput[] shapes = [x, second, .. Enumerable.Repeat<DistributionInput>(1, rows[0].Length - 2)];
+            model.Observe("words", new DirichletMultinomial(shapes), Response.Multinomial(rows));
+            var fit = model.Sample(new NutsOptions(91) { Chains = 2, Warmup = 200, Draws = 300 }, cancellationToken: token);
+            return model.LogLikelihood(fit, "words", token).Loo(token);
+        }
+    }
+
+    // The probability of a row is n! / (A)ₙ times the product of (αⱼ)ₖ / k!, where (x)ₙ is x (x + 1) … (x + n − 1).
+    private static double LogProbability(int[] counts, double[] shapes)
+    {
+        return LogRising(1, counts.Sum()) - LogRising(shapes.Sum(), counts.Sum())
+            + counts.Zip(shapes, (count, shape) => LogRising(shape, count) - LogRising(1, count)).Sum();
+
+        static double LogRising(double x, int count) => Enumerable.Range(0, count).Sum(i => Math.Log(x + i));
     }
 
     [Fact]

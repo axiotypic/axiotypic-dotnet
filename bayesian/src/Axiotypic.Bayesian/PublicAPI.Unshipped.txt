@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.Bayesian.CompiledModel.LogPrior(Axiotypic.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.LogPriorDraws!
+Axiotypic.Bayesian.CompiledModel.Sensitivity(Axiotypic.Bayesian.Posterior! source, System.Collections.Generic.IReadOnlyList<string!>? priorNames = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.SensitivityResult!
 Axiotypic.Bayesian.CountRange
 Axiotypic.Bayesian.CountRange.Contains(double count) -> bool
 Axiotypic.Bayesian.CountRange.CountRange() -> void
@@ -18,6 +20,17 @@ Axiotypic.Bayesian.CredibleInterval.Lower.get -> double
 Axiotypic.Bayesian.CredibleInterval.Lower.init -> void
 Axiotypic.Bayesian.CredibleInterval.Upper.get -> double
 Axiotypic.Bayesian.CredibleInterval.Upper.init -> void
+Axiotypic.Bayesian.ElementSensitivity
+Axiotypic.Bayesian.ElementSensitivity.Element.get -> int
+Axiotypic.Bayesian.ElementSensitivity.Likelihood.get -> double
+Axiotypic.Bayesian.ElementSensitivity.Name.get -> string!
+Axiotypic.Bayesian.ElementSensitivity.Prior.get -> double
+Axiotypic.Bayesian.ElementSensitivity.Variable.get -> Axiotypic.Bayesian.VariableDraws!
+Axiotypic.Bayesian.LogPriorDraws
+Axiotypic.Bayesian.LogPriorDraws.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Bayesian.LogPriorDraws.Source.get -> Axiotypic.Bayesian.Posterior!
+Axiotypic.Bayesian.LogPriorDraws.Total.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Bayesian.LogPriorDraws.this[string! name].get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Bayesian.LooPitValue
 Axiotypic.Bayesian.LooPitValue.Deconstruct(out int Unit, out double Value, out double ParetoK, out bool HasWarning) -> void
 Axiotypic.Bayesian.LooPitValue.Equals(Axiotypic.Bayesian.LooPitValue other) -> bool
@@ -31,23 +44,41 @@ Axiotypic.Bayesian.LooPitValue.Unit.get -> int
 Axiotypic.Bayesian.LooPitValue.Unit.init -> void
 Axiotypic.Bayesian.LooPitValue.Value.get -> double
 Axiotypic.Bayesian.LooPitValue.Value.init -> void
+Axiotypic.Bayesian.Model.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
+Axiotypic.Bayesian.Model.LogPrior(Axiotypic.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.LogPriorDraws!
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.Model.Sensitivity(Axiotypic.Bayesian.Posterior! source, System.Collections.Generic.IReadOnlyList<string!>? priorNames = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.SensitivityResult!
 Axiotypic.Bayesian.ModelComparison.HasExactRefits.get -> bool
 Axiotypic.Bayesian.ModelParameter.LowerBound.get -> double?
+Axiotypic.Bayesian.ModelParameter.LowerBoundAt(int element) -> double?
+Axiotypic.Bayesian.ModelParameter.TransformAt(int element) -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ModelParameter.UpperBound.get -> double?
+Axiotypic.Bayesian.ModelParameter.UpperBoundAt(int element) -> double?
+Axiotypic.Bayesian.ModelScope.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.ParameterTransform.Mixed = 4 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ParameterTransform.ScaledLogit = 3 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.PointwiseLogLikelihood.LooPit(System.Numerics.Tensors.ReadOnlyTensorSpan<double> predictions, System.ReadOnlySpan<double> uniforms = default(System.ReadOnlySpan<double>), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>!
 Axiotypic.Bayesian.PointwiseScore.IsExactRefit.get -> bool
 Axiotypic.Bayesian.PredictiveScore.ExactRefitCount.get -> int
 Axiotypic.Bayesian.PredictiveScore.WithExactRefits(System.Collections.Generic.IReadOnlyDictionary<int, double>! elpdByUnit) -> Axiotypic.Bayesian.PredictiveScore!
+Axiotypic.Bayesian.SensitivityResult
+Axiotypic.Bayesian.SensitivityResult.PriorNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Bayesian.SensitivityResult.Quantities.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ElementSensitivity!>!
+Axiotypic.Bayesian.SensitivityResult.StrongerLikelihood.get -> Axiotypic.Bayesian.UpdatedPosterior!
+Axiotypic.Bayesian.SensitivityResult.StrongerPrior.get -> Axiotypic.Bayesian.UpdatedPosterior!
+Axiotypic.Bayesian.SensitivityResult.WeakerLikelihood.get -> Axiotypic.Bayesian.UpdatedPosterior!
+Axiotypic.Bayesian.SensitivityResult.WeakerPrior.get -> Axiotypic.Bayesian.UpdatedPosterior!
 Axiotypic.Bayesian.Uniform
 Axiotypic.Bayesian.Uniform.Uniform(double lower, double upper) -> void
+Axiotypic.Bayesian.UpdateModel.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.VariableDraws.ShortestInterval(double level = 0.9, int element = 0) -> Axiotypic.Bayesian.CredibleInterval
 override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
 override Axiotypic.Bayesian.CredibleInterval.GetHashCode() -> int
 override Axiotypic.Bayesian.LooPitValue.GetHashCode() -> int
+static Axiotypic.Bayesian.Beta.FromMeanAndConcentration(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput concentration) -> Axiotypic.Bayesian.Beta!
+static Axiotypic.Bayesian.BetaBinomial.FromMeanAndConcentration(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput concentration) -> Axiotypic.Bayesian.BetaBinomial!
 static Axiotypic.Bayesian.CountRange.operator !=(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.CountRange.operator ==(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.CredibleInterval.operator !=(Axiotypic.Bayesian.CredibleInterval left, Axiotypic.Bayesian.CredibleInterval right) -> bool

@@ -651,6 +651,11 @@ let priors =
 coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one, such
 as `LogNormal`, makes every coefficient positive, and this includes the intercept.
 
+To give the intercept a normal prior and a slope a log-normal prior, use
+[`CoefficientsByColumn`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-modelling.md#assign-a-prior-to-a-design-column).
+It pairs scalar priors with columns from the design schema in any order. Assign each column once or supply a default
+for the remaining columns.
+
 ### Use a uniform prior
 
 For a height model with a known mean of 160 cm, suppose the standard deviation is between 0 and 50 cm. Give the
@@ -778,7 +783,7 @@ var clinics = new Model();
 var clinic = new Dimension("clinic", 3);
 var mean = clinics.Parameter("mean", new Beta(2, 2));
 var concentration = clinics.Parameter("concentration", new LogNormal(logMean: 2, logStandardDeviation: 1));
-var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) * concentration), clinic);
+var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concentration), clinic);
 ```
 
 | Prior | Inputs | Mean | Variance | Coordinate |
@@ -787,8 +792,10 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
 | `Beta` | Shapes α = `alpha` and β = `beta` | α/(α + β) | αβ/((α + β)²(α + β + 1)) | Log odds, ln(x/(1 − x)) |
 
 - The median of a log-normal value is exp(μ). `logMean` is not the logarithm of the mean.
-- To set the mean m and the concentration k = α + β of a beta prior, pass m k and (1 − m) k, as above. With known
-  counts, a Beta(α, β) prior becomes Beta(α + successes, β + failures).
+- `Beta.FromMeanAndConcentration(m, k)` takes a mean strictly between 0 and 1 and a positive concentration k = α + β.
+  It gives shapes m k and (1 − m) k. For example, `Beta.FromMeanAndConcentration(0.25, 8)` gives `new Beta(2, 6)`.
+  The constructor `new Beta(0.25, 8)` takes two shapes and gives a mean of 1/33.
+- With known counts, a Beta(α, β) prior becomes Beta(α + successes, β + failures).
 - Each log density includes every constant and the change of variables to the coordinate in the table.
 - Each input can have one value for all elements or one per element, and it can depend on earlier parameters.
 - σ, α and β must be positive and finite. A constant that is not throws `ArgumentException` or a subclass before the
@@ -798,9 +805,10 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
   stay finite for a beta parameter, including one read with `batch.Fitted("rate")`. You can take the logarithm
   before or after a lookup with `Functions.Gather` or `Functions.ByRow`. For example, use
   `Functions.Log(1 - Functions.ByRow(groups, p))` for the log probability of failure in each row.
-- `1 - p` rounds to 0 where the log odds of p are above about 36.7. The density then rejects a shape such as
-  `(1 - p) * k`, so the fit leaves out those values of p, and an update throws. If your data or prior favor values that
-  close to 1, write `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
+- `1 - p` rounds to 0 for log odds above about 36.7. Both `FromMeanAndConcentration` methods use the log odds of a
+  beta parameter or a `Functions.Logistic` expression to compute each shape directly. This also works through a
+  complement or a lookup. If a shape itself rounds to zero, constant inputs throw `ArgumentOutOfRangeException`.
+  For expressions, the fit rejects the position and a draw or update throws `ArithmeticException`.
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
@@ -824,7 +832,7 @@ density up to an additive constant. At log odds zero the uniform prior has densi
 var clicks = new Model();
 var center = clicks.Parameter("center", new Beta(2, 2));
 var strength = clicks.Parameter("strength", new LogNormal(2, 1));
-var shares = new Beta(center * strength, (1 - center) * strength);
+var shares = Beta.FromMeanAndConcentration(center, strength);
 clicks.Observe("share", shares, [0.12, 0.31, 0.22, 0.18]);
 clicks.Outcome("next", shares, count: 2);
 ```
@@ -834,8 +842,7 @@ let clicks =
     bayes {
         let! center = parameter "center" (Beta(2., 2.))
         let! strength = parameter "strength" (LogNormal(2., 1.))
-        let alpha, beta = center * strength, (1. - center) * strength
-        let shares = Beta(alpha, beta)
+        let shares = Beta.FromMeanAndConcentration(center, strength)
         do! observeValues "share" shares [| 0.12; 0.31; 0.22; 0.18 |]
     }
     |> build
@@ -947,10 +954,11 @@ the model by integration. No parameter per row is needed.
 ```csharp
 var tests = Response.Binomial([1, 9, 5, 2, 8, 10, 0, 6], 10);
 var overdispersed = new Model();
-var rate = overdispersed.Parameter("rate", new Beta(2, 2));
+var rate = overdispersed.Parameter("rate", Beta.FromMeanAndConcentration(0.25, 8));
 var size = overdispersed.Parameter("size", new LogNormal(1, 1));
-overdispersed.Observe("passes", new BetaBinomial(rate * size, (1 - rate) * size), tests);
-overdispersed.Outcome("next", new BetaBinomial(rate * size, (1 - rate) * size), trials: [20]);
+var passes = BetaBinomial.FromMeanAndConcentration(rate, size);
+overdispersed.Observe("passes", passes, tests);
+overdispersed.Outcome("next", passes, trials: [20]);
 ```
 
 For n trials the mean count is nα/(α + β). With p = α/(α + β), the variance is
@@ -963,11 +971,10 @@ row the two models are the same, so the data cannot tell you α + β.
 - `Observe` takes a `BinomialResponse` from Modeling, so a binomial regression can use the same counts. A missing count
   is an error.
 - `PredictExpectedResponse` returns nα/(α + β). `Simulate` draws a probability for each row and then a count.
-- To use a design matrix, pass its probabilities: `spec.PredictMean(beta) * size` and
-  `(1 - spec.PredictMean(beta)) * size`. A probability that rounds to 0 or 1 gives a shape of 0, which the density
-  rejects.
-- If the rate can be very close to 1, replace `1 - rate` with `Functions.Exp(Functions.Log(1 - rate))`, as
-  [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
+- `BetaBinomial.FromMeanAndConcentration(0.25, 8)` gives `new BetaBinomial(2, 6)`. In 10 trials the mean count is 2.5
+  and the variance is 3.75. Each input can be common to all rows or have one value per row.
+- To use a design matrix, pass `BetaBinomial.FromMeanAndConcentration(spec.PredictMean(beta), size)`. With a logit
+  link this keeps the [log odds](#use-log-normal-and-beta-priors) even where the probability rounds to 0 or 1.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
 
 ## Divide a total among categories
@@ -1006,9 +1013,11 @@ value per row. The sum must be finite. With two categories, the first count foll
 - `LogLikelihood` gives one log probability per row. [Leave-one-out scoring](#compare-predictive-accuracy) holds out
   all the counts of one child together. A row with no trials has log probability and score 0. It still needs valid shapes.
 - `PredictExpectedResponse` and `Simulate` return the cells in row order. For example,
-  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. After each
-  simulated category, the next one uses the trials left by that draw. The counts always add up to the row total, even
-  if all the observed words fell in one category.
+  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. A summary labels
+  that cell `words[1, 2]`, with the row and then the category. Both start at 0. The dimension of the result is `cell`,
+  because each observation has several.
+- After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
+  total, even if all the observed words fell in one category.
 
 ## Fit counts with any rate
 
@@ -1576,6 +1585,75 @@ If a value is low:
 After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the original run. The new rows have no
 energies. `Sampler` is null for draws that began with the prior. A [saved file](#save-and-reload-draws) keeps the
 energies.
+
+## How much does the prior matter?
+
+Suppose a measurement is zero and the prior on its mean is standard normal. With a measurement standard deviation
+of 10, the prior supplies almost all the precision. With a standard deviation of 0.1, the measurement does. The
+posterior mean is zero in both cases. A check of the whole distribution can pick up a change in spread.
+
+```csharp
+using Axiotypic.Bayesian;
+
+foreach (var sd in new[] { 10.0, 0.1 })
+{
+    var model = new Model();
+    var mu = model.Parameter("mu", new Normal(0, 1));
+    model.Observe("y", new Normal(mu, sd), [0.0]);
+    var fit = model.Sample(new NutsOptions(435) { Chains = 2, Warmup = 250, Draws = 200 });
+    var result = model.Sensitivity(fit, priorNames: ["mu"]);
+    foreach (var changed in new[] { result.WeakerPrior, result.StrongerPrior,
+                                   result.WeakerLikelihood, result.StrongerLikelihood })
+    {
+        var check = changed.UpdateDiagnostics.WeightCheck;
+        Console.WriteLine($"Pareto k = {check.ParetoK:F2}, passed = {check.Passed}");
+    }
+
+    foreach (var row in result.Quantities)
+        Console.WriteLine($"{row.Name}  prior {row.Prior:F3}  likelihood {row.Likelihood:F3}");
+}
+```
+
+After [checking the chains](#check-convergence-and-sampling-precision), check all four sets of weights. If any
+fail, the draws may miss important regions of the changed distribution. Refit at the powers of interest before
+drawing conclusions. Each result also gives the reweighted draws. For example, compare
+`result.StrongerPrior["mu"].Summary().Mean` with `fit["mu"].Summary().Mean` to see the direction of a shift.
+
+Here is one run with the seed above. All four weight checks passed for each fit.
+
+| Measurement standard deviation | Prior sensitivity | Likelihood sensitivity | Largest Pareto k |
+| ---: | ---: | ---: | ---: |
+| 10 | 0.117 | 0.001 | 0.33 |
+| 0.1 | 0.001 | 0.093 | 0.18 |
+
+Use 0.05 as a guide for deciding what to investigate. These scores do not test a hypothesis.
+
+- **High prior, low likelihood.** The prior may be doing most of the work. Check whether it represents what you know.
+- **Low prior, high likelihood.** The observations inform this quantity more strongly than the selected priors do.
+- **Both high.** Check for tension between the prior and the data. Both can be informative even when they agree.
+- **Both low.** These small changes have little effect on the marginal. A different prior family could still matter.
+
+`Sensitivity` uses the [power scaling method of Kallioinen and others](https://doi.org/10.1007/s11222-023-10366-5).
+It raises the selected prior factors together, then the likelihood alone, to powers 0.99 and 1.01. It reweights the
+original fit each time. The likelihood sums the same terms as `LogLikelihood` over every observed response. The
+score averages the cumulative Jensen-Shannon distances per unit change in log base 2 of the power, taking the larger
+distance for each quantity and its negative. A constant quantity scores zero. The scores can differ slightly from
+ArviZ Stats 1.4.0 because `Reweight` estimates the tail length from the effective sample size of the ratios, while
+ArviZ uses the tail effective sample size of the log densities.
+
+Omit `priorNames` to scale every prior. In the [school model](#fit-hierarchical-models), use
+`["beta", "school.intercept.scale", "school.slope.scale", "school.correlation"]` to leave the standard normal
+priors on `school.intercept.z` and `school.slope.z` unchanged. The result lists the factors in `PriorNames` and
+reports sensitivities for every retained parameter and calculation, including the school effects.
+
+To examine the inputs, call `var logs = model.LogPrior(fit);`. Both `logs.Total[chain, draw]` and
+`logs["mu"][chain, draw]` use the declared scale. Each name in `logs.Names` gives a conditional log density summed
+over a parameter's elements. A free parameter contributes zero. An LKJ prior uses the joint density of the
+correlation matrix. The sampler's changes of variables stay at power one.
+
+Use the original fit with all parameters retained. Both calls decline a model with `AddLogDensity` because it does
+not identify a prior or a likelihood. For a different question, what observations the model can generate before
+seeing the data, use [prior predictive simulation](#predict-means-and-simulate-outcomes).
 
 ## Execution and validation
 

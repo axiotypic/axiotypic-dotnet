@@ -29,6 +29,9 @@ public sealed record IntegrationOptions
     public ReadOnlyMemory<double> Breakpoints { get; init; }
 
     /// <summary>Maximum number of active subintervals. Defaults to 1,024.</summary>
+    /// <remarks>If the integrand is infinite at a limit or a breakpoint, a value from 201 to about 1,000 makes the solver
+    /// predict the rest of the integral there from further away. See
+    /// <see cref="Integrate.GaussKronrod(Func{double, double}, double, double, IntegrationOptions?)"/>.</remarks>
     public int MaxIntervals { get; init; } = 1024;
 
     /// <summary>Maximum number of integrand calls. Defaults to 100,000.</summary>
