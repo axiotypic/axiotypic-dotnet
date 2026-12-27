@@ -395,6 +395,7 @@ words:
   - nrank
   - nstr
   - nullability
+  - nullness
   - Nychka
   - Olsson
   - opset
