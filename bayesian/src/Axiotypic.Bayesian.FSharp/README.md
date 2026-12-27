@@ -297,7 +297,7 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
-For exact counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
+For counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
 counts. Its variance is `mean + mean² / precision`.
 
 ```fsharp
@@ -309,15 +309,15 @@ let visits (events: PoissonResponse) =
     }
 ```
 
-When a table hides counts from 1 through 9, use `observeCountRanges` with `Poisson`. A single argument to `CountRange`
-gives an exact count. Each row contributes one log likelihood.
+When a table hides counts from 1 through 9, use `observeCountRanges` with `Poisson` or `NegativeBinomial`. A single
+argument to `CountRange` gives an exact count. Each row contributes one log likelihood.
 
 ```fsharp
 let hidden = CountRange(1, 9)
 let districts =
     bayes {
         let! rate = parameter "rate" (LogNormal(1., 1.))
-        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+        do! observeCountRanges "cases" (NegativeBinomial(rate, 2.)) [| CountRange 0; hidden; CountRange 12 |]
     }
     |> build
 ```

@@ -1345,7 +1345,7 @@ let detector =
   regression with the same logarithm.
 
 `Poisson` and `NegativeBinomial` both derive from `CountDistribution` and take a `PoissonResponse` for exact counts.
-`Poisson` also accepts [counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive
+Both also accept [counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive
 from `SuccessDistribution` and take a `BinomialResponse`, which holds the number of trials of each row. A distribution
 with the other kind of data does not compile.
 
@@ -1382,7 +1382,12 @@ let wouldHide = simulated |> Seq.filter hidden.Contains |> Seq.length
 ```
 
 Both limits are inclusive. `CountRange(12, 12)` means the same as `CountRange(12)`. Every range needs a finite upper
-limit. The model treats the rows as independent given the rate. It does not enforce a published total across districts.
+limit. The model treats the rows as independent given the parameters. It does not enforce a published total across
+districts.
+
+If counts vary more than a Poisson model allows, use a [negative binomial](#fit-counts-that-vary-more-than-a-poisson)
+with the same observations. For example, to set the precision to 2, replace `new Poisson(rate)` with
+`new NegativeBinomial(rate, 2)` in C# or `Poisson rate` with `NegativeBinomial(rate, 2.)` in F#.
 
 `Simulate` draws a new count for each district, which can fall outside the published range. The examples count how
 often the publisher would hide the second district's simulated count. Apply the same rule to any row, even if the
@@ -2804,7 +2809,7 @@ conditioning data when one unit of this response is held out. Check that they do
 
 `AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order. `CopyTo(destination)` accepts a
 writable view of that shape, including strided storage. The tensor needs eight bytes per value. The posterior's equal
-weights remain separate in `Source`. Each continuous value, exact count or Poisson range is one observation. A binomial
+weights remain separate in `Source`. Each continuous value, exact count or count range is one observation. A binomial
 or beta-binomial count includes all trials in its row.
 
 To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`. This sums the log
