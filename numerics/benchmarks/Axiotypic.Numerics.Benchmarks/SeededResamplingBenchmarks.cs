@@ -49,11 +49,11 @@ public class SeededResamplingBenchmarks
 
     [Benchmark]
     public PermutationTestResult Pairings() => Workers == 0
-        ? PermutationTest.Pairings(_x, _y, SpanPrimitives.PearsonCorrelation, Iterations, _rng)
-        : PermutationTest.Pairings(_x, _y, SpanPrimitives.PearsonCorrelation, Iterations, 729, Workers);
+        ? PermutationTest.Pairings(_x, _y, Stats.PearsonCorrelation, Iterations, _rng)
+        : PermutationTest.Pairings(_x, _y, Stats.PearsonCorrelation, Iterations, 729, Workers);
 
-    private static double Median(ReadOnlySpan<double> sample) => SpanPrimitives.Median(sample);
+    private static double Median(ReadOnlySpan<double> sample) => Stats.Median(sample);
 
     private static double Difference(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        SpanPrimitives.Mean(x) - SpanPrimitives.Mean(y);
+        Stats.Mean(x) - Stats.Mean(y);
 }

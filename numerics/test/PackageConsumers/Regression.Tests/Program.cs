@@ -54,7 +54,7 @@ if (one != Resample(-1) || !(one.StandardError > 0))
 Console.WriteLine("seeded bootstrap: the same for any number of workers");
 
 BootstrapResult Resample(int workers) => Bootstrap.ConfidenceInterval(
-    x, values => SpanPrimitives.Mean(values), iterations: 199, seed: 811, maxDegreeOfParallelism: workers);
+    x, values => Stats.Mean(values), iterations: 199, seed: 811, maxDegreeOfParallelism: workers);
 
 void Check(string label, RegressionSpec spec)
 {

@@ -371,7 +371,7 @@ public static class TTest
     {
         // Dividing by the count can round, so one value stands for a sample whose values are all the same.
         var values = isConstant ? span[..1] : span;
-        var mean = SpanPrimitives.Mean<T, double>(values);
+        var mean = Stats.Mean<T, double>(values);
 
         if (double.IsInfinity(mean) && !NumericsNumberHelper.ConvertsExactlyToDouble<T>())
         {

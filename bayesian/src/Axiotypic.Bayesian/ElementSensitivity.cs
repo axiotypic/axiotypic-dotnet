@@ -16,7 +16,7 @@ public sealed class ElementSensitivity
     public int Element { get; }
 
     /// <summary>Gets the same display name as the posterior summary.</summary>
-    public string Name => Variable.ElementLabel(Element) is { } label ? $"{Variable.Name}[{label}]" : Variable.Name;
+    public string Name => Variable.ElementName(Element);
 
     /// <summary>Gets the sensitivity to the selected prior factors.</summary>
     public double Prior { get; }

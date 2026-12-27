@@ -23,9 +23,9 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(4.0, Series.Create(values).Mean());
         Assert.Equal(4.0, Series.Create(values).AsReadOnly().Mean());
         Assert.Equal(4.0, Series.Create(values).Mean<double, double>());
-        Assert.Equal(4.0, SpanPrimitives.Mean<double>(values));
-        Assert.Equal(4.0, SpanPrimitives.Mean<double, double>(values));
-        Assert.Equal(4.0f, SpanPrimitives.Mean<double, float>(values));
+        Assert.Equal(4.0, Stats.Mean<double>(values));
+        Assert.Equal(4.0, Stats.Mean<double, double>(values));
+        Assert.Equal(4.0f, Stats.Mean<double, float>(values));
     }
 
     [Fact]
@@ -35,16 +35,16 @@ public sealed class SeriesStatisticsCoverageTests
 
         Assert.Equal(2, Series.Create(values).Mean());
         Assert.Equal(2.5, Series.Create(values).Mean<int, double>());
-        Assert.Equal(2, SpanPrimitives.Mean<int>(values));
-        Assert.Equal(2.5, SpanPrimitives.Mean<int, double>(values));
-        Assert.Equal(2.5m, SpanPrimitives.Mean<int, decimal>(values));
+        Assert.Equal(2, Stats.Mean<int>(values));
+        Assert.Equal(2.5, Stats.Mean<int, double>(values));
+        Assert.Equal(2.5m, Stats.Mean<int, decimal>(values));
     }
 
     [Fact]
     public void Mean_OfASingleElement_IsThatElement()
     {
         Assert.Equal(7.25, Series.Create([7.25]).Mean());
-        Assert.Equal(7, SpanPrimitives.Mean<int>([7]));
+        Assert.Equal(7, Stats.Mean<int>([7]));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class SeriesStatisticsCoverageTests
         double[] values = [1.0, double.NaN, 3.0];
 
         Assert.True(double.IsNaN(Series.Create(values).Mean()));
-        Assert.True(double.IsNaN(SpanPrimitives.Mean<double>(values)));
+        Assert.True(double.IsNaN(Stats.Mean<double>(values)));
         Assert.True(float.IsNaN(Series.Create(values).Mean<double, float>()));
     }
 
@@ -64,8 +64,8 @@ public sealed class SeriesStatisticsCoverageTests
 
         _ = Assert.Throws<EmptySequenceException>(() => empty.Mean());
         _ = Assert.Throws<EmptySequenceException>(() => empty.Mean<int, double>());
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Mean<int>([]));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Mean<int, double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Mean<int>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Mean<int, double>([]));
     }
 
     [Fact]
@@ -74,9 +74,9 @@ public sealed class SeriesStatisticsCoverageTests
         int[] values = [int.MaxValue, int.MaxValue];
 
         _ = Assert.Throws<OverflowException>(() => Series.Create(values).Mean());
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.Mean<int>(values));
+        _ = Assert.Throws<OverflowException>(() => Stats.Mean<int>(values));
         Assert.Equal(int.MaxValue, Series.Create(values).Mean<int, long>());
-        Assert.Equal(int.MaxValue, SpanPrimitives.Mean<int, long>(values));
+        Assert.Equal(int.MaxValue, Stats.Mean<int, long>(values));
     }
 
     // -------- Geometric mean --------
@@ -90,8 +90,8 @@ public sealed class SeriesStatisticsCoverageTests
 
         Assert.Equal(expected, Series.Create(values).GeometricMean(), Tolerance);
         Assert.Equal(expected, Series.Create(values).AsReadOnly().GeometricMean(), Tolerance);
-        Assert.Equal(expected, SpanPrimitives.GeometricMean<double>(values), Tolerance);
-        Assert.Equal((float)expected, SpanPrimitives.GeometricMean<float>([1.0f, 2.0f, 4.0f, 8.0f]), 1e-5f);
+        Assert.Equal(expected, Stats.GeometricMean<double>(values), Tolerance);
+        Assert.Equal((float)expected, Stats.GeometricMean<float>([1.0f, 2.0f, 4.0f, 8.0f]), 1e-5f);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class SeriesStatisticsCoverageTests
         int[] values = [3, 9, 27];
 
         Assert.Equal(9.0, Series.Create(values).GeometricMean<int, double>(), Tolerance);
-        Assert.Equal(9.0, SpanPrimitives.GeometricMean<int, double>(values), Tolerance);
+        Assert.Equal(9.0, Stats.GeometricMean<int, double>(values), Tolerance);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(0.0, Series.Create([4.0, 0.0, 9.0]).GeometricMean());
         Assert.True(double.IsNaN(Series.Create([4.0, -1.0]).GeometricMean()));
         Assert.True(double.IsNaN(Series.Create([4.0, double.NaN]).GeometricMean()));
-        Assert.True(double.IsNaN(SpanPrimitives.GeometricMean<double>([double.NaN])));
+        Assert.True(double.IsNaN(Stats.GeometricMean<double>([double.NaN])));
     }
 
     [Fact]
@@ -126,8 +126,8 @@ public sealed class SeriesStatisticsCoverageTests
     {
         _ = Assert.Throws<EmptySequenceException>(() => Series.Create<double>(0).GeometricMean());
         _ = Assert.Throws<EmptySequenceException>(() => Series.Create<int>(0).GeometricMean<int, double>());
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.GeometricMean<double>([]));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.GeometricMean<int, double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.GeometricMean<double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.GeometricMean<int, double>([]));
     }
 
     // -------- Harmonic mean --------
@@ -141,8 +141,8 @@ public sealed class SeriesStatisticsCoverageTests
 
         Assert.Equal(expected, Series.Create(values).HarmonicMean(), Tolerance);
         Assert.Equal(expected, Series.Create(values).AsReadOnly().HarmonicMean(), Tolerance);
-        Assert.Equal(expected, SpanPrimitives.HarmonicMean<double>(values), Tolerance);
-        Assert.Equal(12m / 7m, SpanPrimitives.HarmonicMean<decimal>([1m, 2m, 4m]), 20);
+        Assert.Equal(expected, Stats.HarmonicMean<double>(values), Tolerance);
+        Assert.Equal(12m / 7m, Stats.HarmonicMean<decimal>([1m, 2m, 4m]), 20);
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed class SeriesStatisticsCoverageTests
         int[] values = [1, 2, 4];
 
         Assert.Equal(12.0 / 7.0, Series.Create(values).HarmonicMean<int, double>(), Tolerance);
-        Assert.Equal(12.0 / 7.0, SpanPrimitives.HarmonicMean<int, double>(values), Tolerance);
+        Assert.Equal(12.0 / 7.0, Stats.HarmonicMean<int, double>(values), Tolerance);
     }
 
     [Fact]
@@ -167,8 +167,8 @@ public sealed class SeriesStatisticsCoverageTests
     {
         _ = Assert.Throws<EmptySequenceException>(() => Series.Create<double>(0).HarmonicMean());
         _ = Assert.Throws<EmptySequenceException>(() => Series.Create<int>(0).HarmonicMean<int, double>());
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.HarmonicMean<double>([]));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.HarmonicMean<int, double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.HarmonicMean<double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.HarmonicMean<int, double>([]));
     }
 
     // -------- Median --------
@@ -183,8 +183,8 @@ public sealed class SeriesStatisticsCoverageTests
 
         Assert.Equal(5, Series.Create(values).Median(method));
         Assert.Equal(5.0, Series.Create(values).Median<int, double>(method));
-        Assert.Equal(5, SpanPrimitives.Median<int>(values, method));
-        Assert.Equal(5.0, SpanPrimitives.Median<int, double>(values, method));
+        Assert.Equal(5, Stats.Median<int>(values, method));
+        Assert.Equal(5.0, Stats.Median<int, double>(values, method));
     }
 
     [Theory]
@@ -199,8 +199,8 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(expected, Series.Create(values).Median(method));
         Assert.Equal(expected, Series.Create(values).AsReadOnly().Median(method));
         Assert.Equal(expectedReal, Series.Create(values).Median<int, double>(method));
-        Assert.Equal(expected, SpanPrimitives.Median<int>(values, method));
-        Assert.Equal(expectedReal, SpanPrimitives.Median<int, double>(values, method));
+        Assert.Equal(expected, Stats.Median<int>(values, method));
+        Assert.Equal(expectedReal, Stats.Median<int, double>(values, method));
     }
 
     [Fact]
@@ -209,21 +209,21 @@ public sealed class SeriesStatisticsCoverageTests
         double[] values = [4.0, 1.0, 3.0, 2.0];
 
         Assert.Equal(2.5, Series.Create(values).Median());
-        Assert.Equal(2.5, SpanPrimitives.Median<double>(values));
+        Assert.Equal(2.5, Stats.Median<double>(values));
         Assert.Equal(2.5f, Series.Create(values).Median<double, float>());
     }
 
     [Fact]
     public void Median_MeanOfTwoIntegers_TruncatesTowardZero()
     {
-        Assert.Equal(2, SpanPrimitives.Median<int>([2, 3]));
-        Assert.Equal(4, SpanPrimitives.Median<int>([3, 6]));
-        Assert.Equal(6, SpanPrimitives.Median<int>([5, 7]));
-        Assert.Equal(-2, SpanPrimitives.Median<int>([-2, -3]));
-        Assert.Equal(0, SpanPrimitives.Median<int>([-3, 4]));
-        Assert.Equal(-1, SpanPrimitives.Median<int>([-4, 2]));
-        Assert.Equal(2.5, SpanPrimitives.Median<int, double>([2, 3]));
-        Assert.Equal(0.5, SpanPrimitives.Median<int, double>([-3, 4]));
+        Assert.Equal(2, Stats.Median<int>([2, 3]));
+        Assert.Equal(4, Stats.Median<int>([3, 6]));
+        Assert.Equal(6, Stats.Median<int>([5, 7]));
+        Assert.Equal(-2, Stats.Median<int>([-2, -3]));
+        Assert.Equal(0, Stats.Median<int>([-3, 4]));
+        Assert.Equal(-1, Stats.Median<int>([-4, 2]));
+        Assert.Equal(2.5, Stats.Median<int, double>([2, 3]));
+        Assert.Equal(0.5, Stats.Median<int, double>([-3, 4]));
     }
 
     [Fact]
@@ -242,13 +242,13 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(int.MaxValue - 1, Series.Create([int.MaxValue, int.MaxValue - 2]).Median());
         Assert.Equal(int.MinValue + 1, Series.Create([int.MinValue, int.MinValue + 2]).Median());
         Assert.Equal(double.MaxValue, Series.Create([double.MaxValue, double.MaxValue]).Median());
-        Assert.Equal(-double.MaxValue, SpanPrimitives.Median<double>([-double.MaxValue, -double.MaxValue]));
-        Assert.Equal(0.0, SpanPrimitives.Median<double>([-double.MaxValue, double.MaxValue]));
+        Assert.Equal(-double.MaxValue, Stats.Median<double>([-double.MaxValue, -double.MaxValue]));
+        Assert.Equal(0.0, Stats.Median<double>([-double.MaxValue, double.MaxValue]));
 
-        Assert.Equal(1.5m, SpanPrimitives.Median<decimal>([1m, 2m]));
-        Assert.Equal(decimal.MaxValue - 1m, SpanPrimitives.Median<decimal>([decimal.MaxValue, decimal.MaxValue - 2m]));
-        Assert.Equal(decimal.MinValue + 1m, SpanPrimitives.Median<decimal>([decimal.MinValue, decimal.MinValue + 2m]));
-        Assert.Equal(0m, SpanPrimitives.Median<decimal>([decimal.MinValue, decimal.MaxValue]));
+        Assert.Equal(1.5m, Stats.Median<decimal>([1m, 2m]));
+        Assert.Equal(decimal.MaxValue - 1m, Stats.Median<decimal>([decimal.MaxValue, decimal.MaxValue - 2m]));
+        Assert.Equal(decimal.MinValue + 1m, Stats.Median<decimal>([decimal.MinValue, decimal.MinValue + 2m]));
+        Assert.Equal(0m, Stats.Median<decimal>([decimal.MinValue, decimal.MaxValue]));
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public sealed class SeriesStatisticsCoverageTests
         // The formula for finite values would subtract these.
         Assert.Equal(
             Decimal64.PositiveInfinity,
-            SpanPrimitives.Median<Decimal64>([Decimal64.PositiveInfinity, Decimal64.PositiveInfinity]));
+            Stats.Median<Decimal64>([Decimal64.PositiveInfinity, Decimal64.PositiveInfinity]));
 
         static void AssertDecimalFloatingPoint<T>(string start)
             where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
@@ -272,20 +272,20 @@ public sealed class SeriesStatisticsCoverageTests
             AssertBoth(start + "9", start + "9", start + "9");
             AssertBoth(start + "7", start + "9", start + "8");
             AssertBoth("-" + start + "9", "-" + start + "7", "-" + start + "8");
-            Assert.Equal(T.MaxValue, SpanPrimitives.Median<T>([T.MaxValue, T.MaxValue]));
+            Assert.Equal(T.MaxValue, Stats.Median<T>([T.MaxValue, T.MaxValue]));
 
             static void AssertBoth(string lower, string upper, string expected)
             {
                 AssertMedian<T>(lower, upper, expected);
                 AssertMedian<NaFloat<T>>(lower, upper, expected);
-                Assert.Equal(Parse<T>(expected), SpanPrimitives.Quantile<T>([Parse<T>(lower), Parse<T>(upper)], 0.5));
+                Assert.Equal(Parse<T>(expected), Stats.Quantile<T>([Parse<T>(lower), Parse<T>(upper)], 0.5));
             }
         }
 
         static void AssertMedian<T>(string lower, string upper, string expected)
             where T : struct, INumber<T>
         {
-            Assert.Equal(Parse<T>(expected), SpanPrimitives.Median<T>([Parse<T>(lower), Parse<T>(upper)]));
+            Assert.Equal(Parse<T>(expected), Stats.Median<T>([Parse<T>(lower), Parse<T>(upper)]));
         }
 
         static T Parse<T>(string text)
@@ -300,7 +300,7 @@ public sealed class SeriesStatisticsCoverageTests
     {
         Assert.Equal(7, Series.Create([7]).Median());
         Assert.Equal(7.0, Series.Create([7]).Median<int, double>(MedianMethod.LargerOfMiddleTwo));
-        Assert.Equal(7, SpanPrimitives.Median<int>([7], MedianMethod.SmallerOfMiddleTwo));
+        Assert.Equal(7, Stats.Median<int>([7], MedianMethod.SmallerOfMiddleTwo));
     }
 
     [Fact]
@@ -310,8 +310,8 @@ public sealed class SeriesStatisticsCoverageTests
 
         Assert.True(double.IsNaN(Series.Create(values).Median()));
         Assert.True(float.IsNaN(Series.Create(values).Median<double, float>()));
-        Assert.True(double.IsNaN(SpanPrimitives.Median<double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.Median<double, double, Comparer<double>>(values, Comparer<double>.Default)));
+        Assert.True(double.IsNaN(Stats.Median<double>(values)));
+        Assert.True(double.IsNaN(Stats.Median<double, double, Comparer<double>>(values, Comparer<double>.Default)));
     }
 
     [Fact]
@@ -319,10 +319,10 @@ public sealed class SeriesStatisticsCoverageTests
     {
         _ = Assert.Throws<EmptySequenceException>(() => Series.Create<int>(0).Median());
         _ = Assert.Throws<EmptySequenceException>(() => Series.Create<int>(0).Median<int, double>());
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Median<int>([]));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Median<int, double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Median<int>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Median<int, double>([]));
         _ = Assert.Throws<EmptySequenceException>(
-            () => SpanPrimitives.Median<int, int, Comparer<int>>([], Comparer<int>.Default));
+            () => Stats.Median<int, int, Comparer<int>>([], Comparer<int>.Default));
     }
 
     [Fact]
@@ -333,9 +333,9 @@ public sealed class SeriesStatisticsCoverageTests
 
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Series.Create(values).Median(undefined));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Series.Create(values).Median<int, double>(undefined));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.Median<int>(values, undefined));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Stats.Median<int>(values, undefined));
         _ = Assert.Throws<ArgumentOutOfRangeException>(
-            () => SpanPrimitives.Median<int, int, Comparer<int>>(values, Comparer<int>.Default, undefined));
+            () => Stats.Median<int, int, Comparer<int>>(values, Comparer<int>.Default, undefined));
     }
 
     [Fact]
@@ -347,8 +347,8 @@ public sealed class SeriesStatisticsCoverageTests
 
         _ = series.Median();
         _ = series.Median<int, double>(MedianMethod.LargerOfMiddleTwo);
-        _ = SpanPrimitives.Median<int>(values);
-        _ = SpanPrimitives.Median<int, double>(values);
+        _ = Stats.Median<int>(values);
+        _ = Stats.Median<int, double>(values);
 
         Assert.Equal(original, values);
         Assert.Equal(original, series.ToArray());
@@ -359,7 +359,7 @@ public sealed class SeriesStatisticsCoverageTests
     {
         int[] values = [9, 2, 1, 4, 7];
 
-        var median = SpanPrimitives.Median<int, int, Comparer<int>>(values, Comparer<int>.Default);
+        var median = Stats.Median<int, int, Comparer<int>>(values, Comparer<int>.Default);
 
         Assert.Equal(4, median);
         Assert.Equal([1, 2, 4, 7, 9], values);
@@ -371,7 +371,7 @@ public sealed class SeriesStatisticsCoverageTests
         int[] values = [9, 2, 1, 4];
         var descending = Comparer<int>.Create(static (a, b) => b.CompareTo(a));
 
-        var median = SpanPrimitives.Median<int, double, Comparer<int>>(values, descending);
+        var median = Stats.Median<int, double, Comparer<int>>(values, descending);
 
         Assert.Equal(3.0, median);
         Assert.Equal([9, 4, 2, 1], values);
@@ -382,7 +382,7 @@ public sealed class SeriesStatisticsCoverageTests
     {
         int[] values = [1, 2, 3];
         _ = Assert.Throws<ArgumentNullException>(
-            () => SpanPrimitives.Median<int, int, IComparer<int>>(values, null!));
+            () => Stats.Median<int, int, IComparer<int>>(values, null!));
     }
 
     // -------- Mode --------
@@ -395,8 +395,8 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(3, Series.Create(values).Mode());
         Assert.Equal(3, Series.Create(values).AsReadOnly().Mode());
         Assert.Equal(3.0, Series.Create(values).Mode<int, double>());
-        Assert.Equal(3, SpanPrimitives.Mode<int>(values));
-        Assert.Equal(3L, SpanPrimitives.Mode<int, long>(values));
+        Assert.Equal(3, Stats.Mode<int>(values));
+        Assert.Equal(3L, Stats.Mode<int, long>(values));
     }
 
     [Fact]
@@ -405,7 +405,7 @@ public sealed class SeriesStatisticsCoverageTests
         // 2 reaches a count of two at index 2; 1 reaches it at index 3.
         Assert.Equal(2, Series.Create([1, 2, 2, 1]).Mode());
         Assert.Equal(1, Series.Create([1, 2, 1, 2]).Mode());
-        Assert.Equal(2.0, SpanPrimitives.Mode<int, double>([1, 2, 2, 1]));
+        Assert.Equal(2.0, Stats.Mode<int, double>([1, 2, 2, 1]));
     }
 
     [Fact]
@@ -427,8 +427,8 @@ public sealed class SeriesStatisticsCoverageTests
     {
         _ = Assert.Throws<EmptySequenceException>(() => Series.Create<int>(0).Mode());
         _ = Assert.Throws<EmptySequenceException>(() => Series.Create<int>(0).Mode<int, double>());
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Mode<int>([]));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Mode<int, double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Mode<int>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Mode<int, double>([]));
     }
 
     [Fact]
@@ -484,7 +484,7 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal([7.0, 7.0, 7.0], Series.Create([7.0]).Quantiles(4, QuantileMethod.Weibull));
 
         var deciles = new double[9];
-        SpanPrimitives.Quantiles([10.0, 20.0], deciles, QuantileMethod.Weibull);
+        Stats.Quantiles([10.0, 20.0], deciles, QuantileMethod.Weibull);
         double[] rounded = [.. deciles.Select(d => Math.Round(d, 9))];
         Assert.Equal([10.0, 10.0, 10.0, 12.0, 15.0, 18.0, 20.0, 20.0, 20.0], rounded);
     }
@@ -502,7 +502,7 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal([2.0f, 3.0f, 4.0f], Series.Create([5.0f, 1.0f, 4.0f, 2.0f, 3.0f]).Quantiles());
 
         var destination = new float[1];
-        SpanPrimitives.Quantiles([4.0f, 1.0f], destination);
+        Stats.Quantiles([4.0f, 1.0f], destination);
         Assert.Equal([2.5f], destination);
     }
 
@@ -540,14 +540,14 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(2.5, series.Variance());
         Assert.Equal(2.5, series.AsReadOnly().Variance());
         Assert.Equal(2.5, series.Variance<double, double>());
-        Assert.Equal(2.5, SpanPrimitives.Variance<double>(values));
-        Assert.Equal(2.5f, SpanPrimitives.Variance<double, float>(values));
+        Assert.Equal(2.5, Stats.Variance<double>(values));
+        Assert.Equal(2.5f, Stats.Variance<double, float>(values));
 
         Assert.Equal(2.0, series.PopulationVariance());
         Assert.Equal(2.0, series.AsReadOnly().PopulationVariance());
         Assert.Equal(2.0, series.PopulationVariance<double, double>());
-        Assert.Equal(2.0, SpanPrimitives.PopulationVariance<double>(values));
-        Assert.Equal(2.0f, SpanPrimitives.PopulationVariance<double, float>(values));
+        Assert.Equal(2.0, Stats.PopulationVariance<double>(values));
+        Assert.Equal(2.0f, Stats.PopulationVariance<double, float>(values));
     }
 
     [Fact]
@@ -559,13 +559,13 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(Math.Sqrt(2.5), series.StandardDeviation(), Tolerance);
         Assert.Equal(Math.Sqrt(2.5), series.AsReadOnly().StandardDeviation(), Tolerance);
         Assert.Equal(Math.Sqrt(2.5), series.StandardDeviation<double, double>(), Tolerance);
-        Assert.Equal(Math.Sqrt(2.5), SpanPrimitives.StandardDeviation<double>(values), Tolerance);
-        Assert.Equal(MathF.Sqrt(2.5f), SpanPrimitives.StandardDeviation<double, float>(values), 1e-6f);
+        Assert.Equal(Math.Sqrt(2.5), Stats.StandardDeviation<double>(values), Tolerance);
+        Assert.Equal(MathF.Sqrt(2.5f), Stats.StandardDeviation<double, float>(values), 1e-6f);
 
         Assert.Equal(Math.Sqrt(2.0), series.PopulationStandardDeviation(), Tolerance);
         Assert.Equal(Math.Sqrt(2.0), series.AsReadOnly().PopulationStandardDeviation(), Tolerance);
         Assert.Equal(Math.Sqrt(2.0), series.PopulationStandardDeviation<double, double>(), Tolerance);
-        Assert.Equal(Math.Sqrt(2.0), SpanPrimitives.PopulationStandardDeviation<double>(values), Tolerance);
+        Assert.Equal(Math.Sqrt(2.0), Stats.PopulationStandardDeviation<double>(values), Tolerance);
     }
 
     [Fact]
@@ -580,8 +580,8 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(2.0, series.PopulationStandardDeviation<int, double>(), Tolerance);
         Assert.Equal(32.0 / 7.0, series.Variance<int, double>(), Tolerance);
         Assert.Equal(Math.Sqrt(32.0 / 7.0), series.StandardDeviation<int, double>(), Tolerance);
-        Assert.Equal(2.0, SpanPrimitives.PopulationStandardDeviation<int, double>(values), Tolerance);
-        Assert.Equal(Math.Sqrt(32.0 / 7.0), SpanPrimitives.StandardDeviation<int, double>(values), Tolerance);
+        Assert.Equal(2.0, Stats.PopulationStandardDeviation<int, double>(values), Tolerance);
+        Assert.Equal(Math.Sqrt(32.0 / 7.0), Stats.StandardDeviation<int, double>(values), Tolerance);
     }
 
     [Fact]
@@ -591,8 +591,8 @@ public sealed class SeriesStatisticsCoverageTests
 
         Assert.Equal(2, Series.Create(values).Variance());
         Assert.Equal(2.5, Series.Create(values).Variance<int, double>());
-        Assert.Equal(2, SpanPrimitives.Variance<int>(values));
-        Assert.Equal(2.5, SpanPrimitives.Variance<int, double>(values));
+        Assert.Equal(2, Stats.Variance<int>(values));
+        Assert.Equal(2.5, Stats.Variance<int, double>(values));
     }
 
     [Fact]
@@ -604,12 +604,12 @@ public sealed class SeriesStatisticsCoverageTests
 
         Assert.Equal(13.75, series.Variance(0.0));
         Assert.Equal(13.75, series.Variance<double, double>(0.0));
-        Assert.Equal(13.75, SpanPrimitives.Variance<double>(values, 0.0));
+        Assert.Equal(13.75, Stats.Variance<double>(values, 0.0));
         Assert.Equal(2.5, series.Variance(3.0));
 
         Assert.Equal(11.0, series.PopulationVariance(0.0));
         Assert.Equal(11.0, series.PopulationVariance<double, double>(0.0));
-        Assert.Equal(11.0, SpanPrimitives.PopulationVariance<double>(values, 0.0));
+        Assert.Equal(11.0, Stats.PopulationVariance<double>(values, 0.0));
         Assert.Equal(2.0, series.PopulationVariance(3.0));
 
         Assert.Equal(13.75, Series.Create([1, 2, 3, 4, 5]).Variance<int, double>(0));
@@ -651,10 +651,10 @@ public sealed class SeriesStatisticsCoverageTests
         _ = Assert.Throws<NumericsArgumentException>(() => empty.StandardDeviation());
         _ = Assert.Throws<NumericsArgumentException>(() => single.StandardDeviation());
         _ = Assert.Throws<NumericsArgumentException>(() => single.StandardDeviation<double, float>());
-        _ = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.Variance<double>([]));
-        _ = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.Variance<double>([4.0]));
-        _ = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.Variance<int, double>([4]));
-        _ = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.StandardDeviation<double>([4.0]));
+        _ = Assert.Throws<NumericsArgumentException>(() => Stats.Variance<double>([]));
+        _ = Assert.Throws<NumericsArgumentException>(() => Stats.Variance<double>([4.0]));
+        _ = Assert.Throws<NumericsArgumentException>(() => Stats.Variance<int, double>([4]));
+        _ = Assert.Throws<NumericsArgumentException>(() => Stats.StandardDeviation<double>([4.0]));
     }
 
     [Fact]
@@ -665,14 +665,14 @@ public sealed class SeriesStatisticsCoverageTests
 
         Assert.Equal(0.0, single.PopulationVariance());
         Assert.Equal(0.0, single.PopulationStandardDeviation());
-        Assert.Equal(0.0, SpanPrimitives.PopulationVariance<double>([4.0]));
+        Assert.Equal(0.0, Stats.PopulationVariance<double>([4.0]));
 
         _ = Assert.Throws<EmptySequenceException>(() => empty.PopulationVariance());
         _ = Assert.Throws<EmptySequenceException>(() => empty.PopulationVariance<double, float>());
         _ = Assert.Throws<EmptySequenceException>(() => empty.PopulationStandardDeviation());
         _ = Assert.Throws<EmptySequenceException>(() => empty.PopulationStandardDeviation<double, float>());
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.PopulationVariance<double>([]));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.PopulationStandardDeviation<double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.PopulationVariance<double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.PopulationStandardDeviation<double>([]));
     }
 
     [Fact]
@@ -682,9 +682,9 @@ public sealed class SeriesStatisticsCoverageTests
 
         _ = Assert.Throws<OverflowException>(() => Series.Create(values).Variance<long, int>());
         _ = Assert.Throws<OverflowException>(() => Series.Create(values).PopulationVariance<long, int>());
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.Variance<long, int>(values));
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.PopulationVariance<long, int>(values, 0L));
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.Variance<long, int>([1L, 2L], long.MaxValue));
+        _ = Assert.Throws<OverflowException>(() => Stats.Variance<long, int>(values));
+        _ = Assert.Throws<OverflowException>(() => Stats.PopulationVariance<long, int>(values, 0L));
+        _ = Assert.Throws<OverflowException>(() => Stats.Variance<long, int>([1L, 2L], long.MaxValue));
     }
 
     // -------- SumChecked --------
@@ -698,8 +698,8 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(22202, Series.Create(values).AsReadOnly().SumChecked());
         Assert.Equal(22202L, Series.Create(values).SumChecked<int, long>());
         Assert.Equal(22202.0, Series.Create(values).SumChecked<int, double>());
-        Assert.Equal(22202, SpanPrimitives.SumChecked<int>(values));
-        Assert.Equal(22202L, SpanPrimitives.SumChecked<int, long>(values));
+        Assert.Equal(22202, Stats.SumChecked<int>(values));
+        Assert.Equal(22202L, Stats.SumChecked<int, long>(values));
     }
 
     [Fact]
@@ -707,10 +707,10 @@ public sealed class SeriesStatisticsCoverageTests
     {
         Assert.Equal(0, Series.Create<int>(0).SumChecked());
         Assert.Equal(0.0, Series.Create<int>(0).SumChecked<int, double>());
-        Assert.Equal(0, SpanPrimitives.SumChecked<int>([]));
-        Assert.Equal(0.0, SpanPrimitives.SumChecked<double>([], SummationCompensation.None));
-        Assert.Equal(0.0, SpanPrimitives.SumChecked<double>([], SummationCompensation.Pairwise));
-        Assert.Equal(0.0, SpanPrimitives.SumChecked<double>([], SummationCompensation.KahanBabushka));
+        Assert.Equal(0, Stats.SumChecked<int>([]));
+        Assert.Equal(0.0, Stats.SumChecked<double>([], SummationCompensation.None));
+        Assert.Equal(0.0, Stats.SumChecked<double>([], SummationCompensation.Pairwise));
+        Assert.Equal(0.0, Stats.SumChecked<double>([], SummationCompensation.KahanBabushka));
         Assert.Equal(0.0, Series.Create<double>(0).SumChecked<double, double>(SummationCompensation.KahanBabushkaNeumaier));
     }
 
@@ -720,13 +720,13 @@ public sealed class SeriesStatisticsCoverageTests
         short[] values = [2, 200, 4000, 30000];
 
         _ = Assert.Throws<OverflowException>(() => Series.Create(values).SumChecked());
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.SumChecked<short>(values));
+        _ = Assert.Throws<OverflowException>(() => Stats.SumChecked<short>(values));
         _ = Assert.Throws<OverflowException>(() => Series.Create([int.MaxValue, 1]).SumChecked());
         _ = Assert.Throws<OverflowException>(() => Series.Create([int.MinValue, -1]).SumChecked());
 
         // A wider result type has room.
         Assert.Equal(34202, Series.Create(values).SumChecked<short, int>());
-        Assert.Equal(34202, SpanPrimitives.SumChecked<short, int>(values));
+        Assert.Equal(34202, Stats.SumChecked<short, int>(values));
     }
 
     [Fact]
@@ -734,7 +734,7 @@ public sealed class SeriesStatisticsCoverageTests
     {
         _ = Assert.Throws<OverflowException>(() => Series.Create([1, 300]).SumChecked<int, byte>());
         _ = Assert.Throws<OverflowException>(() => Series.Create([1, -1]).SumChecked<int, uint>());
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.SumChecked<double, int>([1.0, double.NaN]));
+        _ = Assert.Throws<OverflowException>(() => Stats.SumChecked<double, int>([1.0, double.NaN]));
     }
 
     [Fact]
@@ -755,10 +755,10 @@ public sealed class SeriesStatisticsCoverageTests
         double[] values = [1.5, 2.5, 3.0, -0.5, 8.0];
         float[] floats = [1.5f, 2.5f, 3.0f, -0.5f, 8.0f];
 
-        Assert.Equal(14.5, SpanPrimitives.SumChecked<double>(values, summation));
-        Assert.Equal(14.5, SpanPrimitives.SumChecked<double, double>(values, summation));
-        Assert.Equal(14.5, SpanPrimitives.SumChecked<float, double>(floats, summation));
-        Assert.Equal(14.5f, SpanPrimitives.SumChecked<double, float>(values, summation));
+        Assert.Equal(14.5, Stats.SumChecked<double>(values, summation));
+        Assert.Equal(14.5, Stats.SumChecked<double, double>(values, summation));
+        Assert.Equal(14.5, Stats.SumChecked<float, double>(floats, summation));
+        Assert.Equal(14.5f, Stats.SumChecked<double, float>(values, summation));
         Assert.Equal(14.5, Series.Create(values).SumChecked<double, double>(summation));
         Assert.Equal(14.5, Series.Create(floats).AsReadOnly().SumChecked<float, double>(summation));
     }
@@ -779,7 +779,7 @@ public sealed class SeriesStatisticsCoverageTests
         }
 
         Assert.Equal(1.0, sequential);
-        Assert.Equal(Math.BitIncrement(1.0), SpanPrimitives.SumChecked<double>(values, summation));
+        Assert.Equal(Math.BitIncrement(1.0), Stats.SumChecked<double>(values, summation));
         Assert.Equal(Math.BitIncrement(1.0), Series.Create(values).SumChecked<double, double>(summation));
     }
 
@@ -788,8 +788,8 @@ public sealed class SeriesStatisticsCoverageTests
     {
         double[] values = [1e100, 1.0, -1e100];
 
-        Assert.Equal(1.0, SpanPrimitives.SumChecked<double>(values, SummationCompensation.KahanBabushkaNeumaier));
-        Assert.Equal(0.0, SpanPrimitives.SumChecked<double>(values, SummationCompensation.KahanBabushka));
+        Assert.Equal(1.0, Stats.SumChecked<double>(values, SummationCompensation.KahanBabushkaNeumaier));
+        Assert.Equal(0.0, Stats.SumChecked<double>(values, SummationCompensation.KahanBabushka));
         Assert.Equal(1.0, Series.Create(values).SumChecked<double, double>(SummationCompensation.KahanBabushkaNeumaier));
     }
 
@@ -800,12 +800,12 @@ public sealed class SeriesStatisticsCoverageTests
     [InlineData(SummationCompensation.KahanBabushkaNeumaier)]
     public void SumChecked_EveryCompensation_HandlesNonFiniteValues(SummationCompensation summation)
     {
-        Assert.Equal(double.PositiveInfinity, SpanPrimitives.SumChecked<double>([double.MaxValue, double.MaxValue], summation));
-        Assert.Equal(double.PositiveInfinity, SpanPrimitives.SumChecked<double>([1.0, double.PositiveInfinity, 2.0], summation));
-        Assert.Equal(double.NegativeInfinity, SpanPrimitives.SumChecked<double>([double.NegativeInfinity, 1.0], summation));
-        Assert.True(double.IsNaN(SpanPrimitives.SumChecked<double>([1.0, double.NaN, 2.0], summation)));
+        Assert.Equal(double.PositiveInfinity, Stats.SumChecked<double>([double.MaxValue, double.MaxValue], summation));
+        Assert.Equal(double.PositiveInfinity, Stats.SumChecked<double>([1.0, double.PositiveInfinity, 2.0], summation));
+        Assert.Equal(double.NegativeInfinity, Stats.SumChecked<double>([double.NegativeInfinity, 1.0], summation));
+        Assert.True(double.IsNaN(Stats.SumChecked<double>([1.0, double.NaN, 2.0], summation)));
         Assert.True(double.IsNaN(
-            SpanPrimitives.SumChecked<double>([double.PositiveInfinity, double.NegativeInfinity], summation)));
+            Stats.SumChecked<double>([double.PositiveInfinity, double.NegativeInfinity], summation)));
     }
 
     [Theory]
@@ -819,8 +819,8 @@ public sealed class SeriesStatisticsCoverageTests
         double[] alternating = [.. Enumerable.Range(0, 64).Select(i => i % 2 == 0 ? 1e308 : -1e308)];
         float[] narrow = [.. alternating.Select(value => value > 0 ? 3e38f : -3e38f)];
 
-        Assert.Equal(0.0, SpanPrimitives.SumChecked<double>(alternating, summation));
-        Assert.Equal(0.0f, SpanPrimitives.SumChecked<float>(narrow, summation));
+        Assert.Equal(0.0, Stats.SumChecked<double>(alternating, summation));
+        Assert.Equal(0.0f, Stats.SumChecked<float>(narrow, summation));
         Assert.Equal(0.0, Series.Create(alternating).SumChecked<double, double>(summation));
         Assert.Equal(0.0, Sequence.SumChecked<double>(alternating, summation));
         Assert.Equal(0.0, Sequence.SumChecked<double>(alternating.Select(value => value), summation));
@@ -828,10 +828,10 @@ public sealed class SeriesStatisticsCoverageTests
         // Two blocks of a pairwise sum overflow in opposite directions, although the running sum does not.
         Assert.Equal(
             0.0,
-            SpanPrimitives.SumChecked<double>([-1e308, 0, 1e308, 1e308, 0, 0, -1e308, -1e308, 1e308, 0, 0, 0], summation));
+            Stats.SumChecked<double>([-1e308, 0, 1e308, 1e308, 0, 0, -1e308, -1e308, 1e308, 0, 0, 0], summation));
 
         // The sum from left to right overflows here and stays infinite. The other two are added again.
-        var sum = SpanPrimitives.SumChecked<double>([1e308, 1e308, -1e308, -1e308], summation);
+        var sum = Stats.SumChecked<double>([1e308, 1e308, -1e308, -1e308], summation);
         Assert.Equal(summation is SummationCompensation.None or SummationCompensation.Pairwise ? 0.0 : double.PositiveInfinity, sum);
     }
 
@@ -850,14 +850,14 @@ public sealed class SeriesStatisticsCoverageTests
         {
             // The first pair and the second pair overflow with opposite signs.
             T[] values = [T.MaxValue, T.MaxValue, -T.MaxValue, -T.MaxValue, T.One];
-            Assert.Equal(T.Zero, SpanPrimitives.SumChecked<T>(values.AsSpan(0, 4), SummationCompensation.None));
-            Assert.Equal(T.One, SpanPrimitives.SumChecked<T>(values, SummationCompensation.Pairwise));
+            Assert.Equal(T.Zero, Stats.SumChecked<T>(values.AsSpan(0, 4), SummationCompensation.None));
+            Assert.Equal(T.One, Stats.SumChecked<T>(values, SummationCompensation.Pairwise));
             Assert.Equal(T.One, Sequence.SumChecked(values.Select(x => x), SummationCompensation.Pairwise));
 
             values[2] = T.NegativeInfinity;
-            Assert.Equal(T.NegativeInfinity, SpanPrimitives.SumChecked<T>(values, SummationCompensation.Pairwise));
+            Assert.Equal(T.NegativeInfinity, Stats.SumChecked<T>(values, SummationCompensation.Pairwise));
             values[3] = T.PositiveInfinity;
-            Assert.True(T.IsNaN(SpanPrimitives.SumChecked<T>(values, SummationCompensation.Pairwise)));
+            Assert.True(T.IsNaN(Stats.SumChecked<T>(values, SummationCompensation.Pairwise)));
         }
     }
 
@@ -873,9 +873,9 @@ public sealed class SeriesStatisticsCoverageTests
             {
                 T[] values = [m, m, m, -m, -m, -m, T.One];
                 Assert.Equal(T.CopySign(T.PositiveInfinity, m),
-                    SpanPrimitives.SumChecked<T>(values.AsSpan(0, 3), SummationCompensation.Pairwise));
-                Assert.Equal(m, SpanPrimitives.SumChecked<T>(values.AsSpan(0, 5), SummationCompensation.Pairwise));
-                Assert.Equal(T.One, SpanPrimitives.SumChecked<T>(values, SummationCompensation.Pairwise));
+                    Stats.SumChecked<T>(values.AsSpan(0, 3), SummationCompensation.Pairwise));
+                Assert.Equal(m, Stats.SumChecked<T>(values.AsSpan(0, 5), SummationCompensation.Pairwise));
+                Assert.Equal(T.One, Stats.SumChecked<T>(values, SummationCompensation.Pairwise));
             }
         }
     }
@@ -928,15 +928,15 @@ public sealed class SeriesStatisticsCoverageTests
         static void AssertSum(double expected, double[] values)
         {
             Assert.Equal(expected, Series.Create(values).Sum());
-            Assert.Equal(expected, SpanPrimitives.SumChecked<double>(values, SummationCompensation.None));
-            Assert.Equal(expected, SpanPrimitives.SumChecked<double>(values, SummationCompensation.Pairwise));
+            Assert.Equal(expected, Stats.SumChecked<double>(values, SummationCompensation.None));
+            Assert.Equal(expected, Stats.SumChecked<double>(values, SummationCompensation.Pairwise));
             Assert.Equal(expected, Sequence.SumChecked<double>(values.Select(x => x), SummationCompensation.Pairwise));
 
             float[] narrow = [.. values.Select(x => (float)(x / (M / float.MaxValue)))];
             Assert.Equal((float)(expected / (M / float.MaxValue)), Series.Create(narrow).Sum(), 1e32f);
             Assert.Equal(
                 (float)(expected / (M / float.MaxValue)),
-                SpanPrimitives.SumChecked<float>(narrow, SummationCompensation.Pairwise),
+                Stats.SumChecked<float>(narrow, SummationCompensation.Pairwise),
                 1e32f);
         }
     }
@@ -948,10 +948,10 @@ public sealed class SeriesStatisticsCoverageTests
         double[] values = [1.0, 2.0];
 
         var error = Assert.Throws<ArgumentOutOfRangeException>(
-            () => SpanPrimitives.SumChecked<double>(values, undefined));
+            () => Stats.SumChecked<double>(values, undefined));
         Assert.Equal("summation", error.ParamName);
         Assert.Equal(undefined, error.ActualValue);
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.SumChecked<double, float>(values, undefined));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Stats.SumChecked<double, float>(values, undefined));
         _ = Assert.Throws<ArgumentOutOfRangeException>(
             () => Series.Create(values).SumChecked<double, double>(undefined));
     }

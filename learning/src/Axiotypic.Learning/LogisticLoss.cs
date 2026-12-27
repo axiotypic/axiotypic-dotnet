@@ -23,7 +23,9 @@ internal static class LogisticLoss
     /// </remarks>
     /// <param name="starts">The finite starting value for each term.</param>
     /// <param name="moves">What to add to each starting value.</param>
-    internal static double Change(ReadOnlySpan<double> starts, ReadOnlySpan<double> moves)
+    /// <param name="weights">The multiplier of each change, or an empty span to count each once.</param>
+    internal static double Change(ReadOnlySpan<double> starts, ReadOnlySpan<double> moves,
+        ReadOnlySpan<double> weights = default)
     {
         // With p = 1 / (1 + exp(−x)), a move of d changes a term by log(1 + p (exp(d) − 1)). If p is above one half, use
         // log(1 + exp(x)) = x + log(1 + exp(−x)) to work with 1 − p and −d instead. The logarithm then never cancels.
@@ -50,14 +52,19 @@ internal static class LogisticLoss
             var part = 0.0;
             for (var i = 0; i < length; i++)
             {
-                part += Math.Abs(moves[i]) > LargeMove ? LogOnePlusExp(starts[i] + moves[i]) - LogOnePlusExp(starts[i])
+                var change = Math.Abs(moves[i]) > LargeMove ? LogOnePlusExp(starts[i] + moves[i]) - LogOnePlusExp(starts[i])
                     : starts[i] > 0 ? terms[i] + moves[i]
                     : terms[i];
+                part += weights.IsEmpty ? change : weights[i] * change;
             }
 
             sum.Add(part);
             starts = starts[length..];
             moves = moves[length..];
+            if (!weights.IsEmpty)
+            {
+                weights = weights[length..];
+            }
         }
 
         return sum.GetSum();

@@ -143,11 +143,13 @@ public sealed class SavedClassifierTests
         var model = LoadDense<PositiveShareClassificationModel>(Save(Baseline(0.75, saved).Save));
         AssertSameBits([saved], model.PredictLogOdds(Dense(1, 2)));
 
-        // These log odds give the shares 0 and 1 after rounding. No fit gives such a share.
+        // With very unequal weights a share can round to 0 or 1. Its finite log odds still survive the round trip.
         foreach (var (share, logOdds) in new[] { (0.0, -800.0), (1, 800) })
         {
-            Assert.Equal([share], Baseline(share, logOdds).PredictProbabilities(Dense(1, 2)));
-            AssertWord("InvalidValue", () => LoadDense<PositiveShareClassificationModel>(Save(Baseline(share, logOdds).Save)));
+            var loaded = LoadDense<PositiveShareClassificationModel>(Save(Baseline(share, logOdds).Save));
+            AssertSameBits([share], loaded.PredictProbabilities(Dense(1, 2)));
+            AssertSameBits([logOdds], loaded.PredictLogOdds(Dense(1, 2)));
+            AssertWord("InvalidValue", () => LoadDense<PositiveShareClassificationModel>(Save(Baseline(share, -logOdds).Save)));
         }
 
         static FittedClassificationPipeline<PositiveShareClassificationModel> Baseline(double share, double logOdds) =>

@@ -10,8 +10,8 @@ The [NetMC files](netmc/README.md) have their own page.
 | `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
+| `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
-| `batch_comparison.py` | `batch_comparison.json` | [Batches from two processes](#batches-from-two-processes): held-out scores and predictive shares for three models and two sets of labels. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 
@@ -24,8 +24,8 @@ uv run --locked distributions.py
 uv run --locked multivariate_normal.py
 uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
+uv run --locked --group arviz stacking.py
 uv run --locked nist_mcmc.py
-uv run --locked batch_comparison.py
 ```
 
 With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
@@ -147,6 +147,9 @@ The same factor of 16 × ε applies to these distributions:
   For positive counts it also includes 1 and the logs of r and k + 1. The log mean derivative scale is
   `(k + μ) r / (r + μ)`. Divide by μ for a mean. The precision derivative scale is
   `k / (r (k + r)) + d(r, (r + k) r / (r + μ)) / r`. Both terms tend to zero as r grows.
+- For a negative binomial range, sum the masses and their derivatives at 700 digits. Use the upper limit for k in the
+  log probability scale and average the derivative scales over the counts conditional on the range. For a range from
+  zero, use the absolute log probability and absolute derivatives so that losing a small tail fails the check.
 
 ### Extreme counts in a new group
 
@@ -229,6 +232,19 @@ relative difference of 1e-13, because NumPy picks its code to suit the processor
 on another processor can change the last digits. After you move to newer packages, run the check and explain any value
 that moved before you write the file.
 
+## Stacking weights
+
+The script makes pointwise scores from normal densities and passes them to `compare` in ArviZ Stats 1.4.0. The file holds
+the order, the differences from the best model, their standard errors and the weights.
+
+ArviZ stops its optimizer when a step changes the total score by less than 1e-6, so its weights are not exact. The script
+therefore solves each case again with mpmath at 40 digits. It proves that solution from the slope of the score, which
+must be one for each model with a weight and less than one for the others. The largest error in ArviZ is 3.5e-6. The
+script stops if one is above 1e-5, and the .NET test allows 1e-5 from ArviZ. It also allows 1e-9 from the weights at 40
+digits, and a relative difference of 1e-12 in the differences and standard errors.
+
+To compare the file with new results, run `uv run --locked --group arviz stacking.py --check`.
+
 ## Published posteriors
 
 The script names the posteriordb commit that it reads and the day it was read.
@@ -299,69 +315,6 @@ Rscript chain_diagnostics.R --check
 
 The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
 others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
-
-## Batches from two processes
-
-The [Workflow sample](../../../samples/Workflow/README.md) fits three models to 20 made-up batches of ten trials, with
-two sets of labels. `batch_comparison.py` calculates what the fits should give. It takes about a minute and uses no
-random numbers. [`BatchComparisonTests`](../BatchComparisonTests.cs) repeats the scores with other arithmetic in C#. The
-sample tests compare both programs with the file.
-
-### Scores for a batch left out
-
-For batch i, the score is the log probability of its successes given all the other batches.
-
-- **Common and separate rates.** The prior is Beta(2, 2). Let a and b be 2 plus the successes and 2 plus the failures of
-  the other batches in the pool. The pool is all the batches for a common rate, and one process for separate rates. The
-  score of k successes is the log of `C(10, k) × a⁽ᵏ⁾ × b⁽¹⁰⁻ᵏ⁾ / (a + b)⁽¹⁰⁾`, where `x⁽ⁿ⁾` is
-  `x (x + 1) … (x + n − 1)`. The script uses exact fractions.
-- **Varying rate.** The mean p has density `6p(1 − p)`. The concentration is `exp(1 + z)`, and z is standard normal. The
-  shapes of the beta-binomial are p and 1 − p times the concentration. The score is the log of the integral of the
-  likelihood of all batches, minus the log of the integral without batch i. This model has no labels, so both sets
-  give the same result.
-
-| Total | Original labels | Balanced labels |
-| --- | ---: | ---: |
-| Common | −56.5307 | −56.5307 |
-| Varying | −47.6267 | −47.6267 |
-| Separate | −36.6503 | −58.5605 |
-| Separate minus varying | 10.9764 | −10.9338 |
-
-The script integrates over p with 110 Gauss-Legendre points and over z with 180 midpoints from −9 to 9. The C# test uses
-60 midpoints for p and 140 for z from −7 to 7. Each then changes one choice at a time. The file records the largest
-change of a single score in `changes`.
-
-| Change in the script | Largest change of a score |
-| --- | ---: |
-| 220 points for p | 4e-16 |
-| 360 midpoints for z | 4e-15 |
-| z from −11 to 11, with the same distance between midpoints | 9e-16 |
-
-The script stops at a change above 1e-11, and the test at one above 1e-9. A small change shows that these choices do not
-matter. It is not a proven bound on the error.
-
-### Shares of simulated datasets
-
-`checks` has the exact probabilities that the sample estimates by simulation, before and after the fit. `spread` is the
-chance of at least the observed variation between batches. `gapAtLeast` and `gapAtMost` are the chances of at least and
-at most the observed absolute gap between the mean counts of A and B. `meanGap` is the average absolute gap.
-
-At fixed rates the batches are independent. The script takes the characteristic function of one batch, raises it to the
-number of batches, averages over the prior or the posterior, and inverts the result with a fast Fourier transform. The
-variation depends only on the sum of the counts y and the sum of `y (y − 1) / 2`, so two dimensions are enough. The same
-three changes of grid move these results by less than 1e-11.
-
-### Spread between fits
-
-`BatchComparisonSimulationTests` fits each model 200 times under each set of labels, with other seeds than the sample. It
-checks that the averages agree with the file and prints the standard deviation of one fit. The
-[allowances of the sample tests](../../Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow) come from
-those. It runs only on request and takes about a minute and a half on four cores.
-
-```shell
-dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj -c Release --explicit on \
-  --filter-class Axiotypic.Bayesian.BatchComparisonSimulationTests --output Detailed
-```
 
 ## Grouped binomial replication
 

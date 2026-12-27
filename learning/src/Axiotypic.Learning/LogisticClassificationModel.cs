@@ -59,8 +59,8 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
     /// <summary>Upper bound on how far the probabilities of the training rows are from those of the exact fit.</summary>
     /// <remarks>
     /// Take the differences between this model's probabilities for the training rows and those of the exact fit. Their
-    /// root mean square is at most this bound. The bound comes from the gradient of the loss. It does not include the
-    /// rounding error in that gradient or in a prediction.
+    /// root mean square, weighted by the training weights if supplied, is at most this bound. The bound comes from
+    /// the gradient of the loss. It excludes rounding error in that gradient or in a prediction.
     /// </remarks>
     public double ErrorBound { get; }
 

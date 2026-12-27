@@ -23,14 +23,14 @@ public sealed class NistUnivariateTests
     [MemberData(nameof(Datasets))]
     public void MeanMatchesCertifiedValue(string name)
     {
-        Check(name, "mean", SpanPrimitives.Mean<double>(Observations(name)));
+        Check(name, "mean", Stats.Mean<double>(Observations(name)));
     }
 
     [Theory]
     [MemberData(nameof(Datasets))]
     public void StandardDeviationMatchesCertifiedValue(string name)
     {
-        Check(name, "standardDeviation", SpanPrimitives.StandardDeviation<double>(Observations(name)));
+        Check(name, "standardDeviation", Stats.StandardDeviation<double>(Observations(name)));
     }
 
     [Theory]

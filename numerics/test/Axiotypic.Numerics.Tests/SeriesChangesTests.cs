@@ -757,8 +757,8 @@ public sealed class SeriesChangesTests
         for (var row = window - 1; row < x.Length; row++)
         {
             var rows = (row - window + 1)..(row + 1);
-            Assert.Equal(SpanPrimitives.Variance<double>(x.AsSpan(rows)), variance[row]);
-            Assert.Equal(SpanPrimitives.PearsonCorrelation<double>(x.AsSpan(rows), y.AsSpan(rows)), correlation[row]);
+            Assert.Equal(Stats.Variance<double>(x.AsSpan(rows)), variance[row]);
+            Assert.Equal(Stats.PearsonCorrelation<double>(x.AsSpan(rows), y.AsSpan(rows)), correlation[row]);
         }
     }
 
@@ -814,13 +814,13 @@ public sealed class SeriesChangesTests
         var single = new float[5];
         single[^1] = 9;
 
-        SpanPrimitives.RollingVariance(x, 2, single);
+        Stats.RollingVariance(x, 2, single);
         Assert.Equal([float.NaN, 2, 8, 4.5f, 9], single);
-        SpanPrimitives.RollingCorrelation(x, y, 2, single);
+        Stats.RollingCorrelation(x, y, 2, single);
         Assert.Equal([float.NaN, -1, float.NaN, -1, 9], single);
-        SpanPrimitives.RollingVariance(x, 9, single);
+        Stats.RollingVariance(x, 9, single);
         Assert.Equal([float.NaN, float.NaN, float.NaN, float.NaN, 9], single);
-        SpanPrimitives.RollingVariance(ReadOnlySpan<double>.Empty, 2, Span<double>.Empty);
+        Stats.RollingVariance(ReadOnlySpan<double>.Empty, 2, Span<double>.Empty);
     }
 
     [Fact]
@@ -829,16 +829,16 @@ public sealed class SeriesChangesTests
         double[] x = [1, 3, 7, 4, 4.5, -2];
         double[] y = [2, 1, 1, 5, 0, 3];
         var correlation = new double[x.Length];
-        SpanPrimitives.RollingCorrelation(x, y, 3, correlation);
+        Stats.RollingCorrelation(x, y, 3, correlation);
 
         var (first, second) = ((double[])x.Clone(), (double[])y.Clone());
-        SpanPrimitives.RollingCorrelation(first, y, 3, first);
-        SpanPrimitives.RollingCorrelation(x, second, 3, second);
+        Stats.RollingCorrelation(first, y, 3, first);
+        Stats.RollingCorrelation(x, second, 3, second);
         Assert.Equal(correlation, first);
         Assert.Equal(correlation, second);
 
         var variance = Series.Create(x).RollingVariance(3).ToArray();
-        SpanPrimitives.RollingVariance(x, 3, x);
+        Stats.RollingVariance(x, 3, x);
         Assert.Equal(variance, x);
     }
 
@@ -848,26 +848,26 @@ public sealed class SeriesChangesTests
         double[] x = [1, 3, 7, 4, 9];
         var original = (double[])x.Clone();
 
-        AssertRejected(() => SpanPrimitives.RollingVariance(x, 2, new double[4]));
-        AssertRejected(() => SpanPrimitives.RollingVariance(x.AsSpan(0, 4), 2, x.AsSpan(1)));
-        AssertRejected(() => SpanPrimitives.RollingVariance(x.AsSpan(1), 2, x));
-        AssertRejected(() => SpanPrimitives.RollingCorrelation(new int[4], x.AsSpan(1), 2, x));
-        AssertRejected(() => SpanPrimitives.RollingCorrelation(x.AsSpan(1), new int[4], 2, x));
-        AssertRejected(() => SpanPrimitives.RollingVariance(SpanViews.As<double, long>(x), 2, x));
+        AssertRejected(() => Stats.RollingVariance(x, 2, new double[4]));
+        AssertRejected(() => Stats.RollingVariance(x.AsSpan(0, 4), 2, x.AsSpan(1)));
+        AssertRejected(() => Stats.RollingVariance(x.AsSpan(1), 2, x));
+        AssertRejected(() => Stats.RollingCorrelation(new int[4], x.AsSpan(1), 2, x));
+        AssertRejected(() => Stats.RollingCorrelation(x.AsSpan(1), new int[4], 2, x));
+        AssertRejected(() => Stats.RollingVariance(SpanViews.As<double, long>(x), 2, x));
         Assert.Equal(original, x);
 
         // The results may start where the values end, or end before the values start.
-        SpanPrimitives.RollingVariance(x.AsSpan(0, 2), 2, x.AsSpan(2));
+        Stats.RollingVariance(x.AsSpan(0, 2), 2, x.AsSpan(2));
         Assert.Equal([1, 3, Missing, 2, 9], x);
-        SpanPrimitives.RollingVariance(x.AsSpan(3), 2, x);
+        Stats.RollingVariance(x.AsSpan(3), 2, x);
         Assert.Equal([Missing, 24.5, Missing, 2, 9], x);
 
         _ = Assert.Throws<ArgumentOutOfRangeException>("window",
-            () => SpanPrimitives.RollingVariance(x, 1, x));
+            () => Stats.RollingVariance(x, 1, x));
         _ = Assert.Throws<ArgumentOutOfRangeException>("window",
-            () => SpanPrimitives.RollingCorrelation(x, x, 1, x));
+            () => Stats.RollingCorrelation(x, x, 1, x));
         _ = Assert.Throws<NumericsArgumentException>(
-            () => SpanPrimitives.RollingCorrelation(x, x.AsSpan(1), 2, new double[5]));
+            () => Stats.RollingCorrelation(x, x.AsSpan(1), 2, new double[5]));
 
         static void AssertRejected(Action write) => _ = Assert.Throws<NumericsArgumentException>("destination", write);
     }
@@ -884,8 +884,8 @@ public sealed class SeriesChangesTests
 
         void Write()
         {
-            SpanPrimitives.RollingVariance(x, 20, result);
-            SpanPrimitives.RollingCorrelation(x, result, 20, result);
+            Stats.RollingVariance(x, 20, result);
+            Stats.RollingCorrelation(x, result, 20, result);
         }
     }
 

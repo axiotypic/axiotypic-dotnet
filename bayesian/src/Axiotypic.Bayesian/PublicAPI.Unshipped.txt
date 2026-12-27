@@ -1,5 +1,30 @@
 #nullable enable
 *REMOVED*static Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
 *REMOVED*static Axiotypic.Bayesian.Sampling.NutsWarmup.RunAdaptive(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
+Axiotypic.Bayesian.DrawSet.Quantities.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ElementDraws!>!
+Axiotypic.Bayesian.ElementDraws
+Axiotypic.Bayesian.ElementDraws.ChainValues(int chain) -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Bayesian.ElementDraws.Draws() -> double[]!
+Axiotypic.Bayesian.ElementDraws.Element.get -> int
+Axiotypic.Bayesian.ElementDraws.Name.get -> string!
+Axiotypic.Bayesian.ElementDraws.Source.get -> Axiotypic.Bayesian.DrawSet!
+Axiotypic.Bayesian.ElementDraws.Variable.get -> Axiotypic.Bayesian.VariableDraws!
+Axiotypic.Bayesian.MixedPredictions
+Axiotypic.Bayesian.MixedPredictions.Models.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Bayesian.MixedPredictions.Seed.get -> ulong
+Axiotypic.Bayesian.ModelRanking
+Axiotypic.Bayesian.ModelRanking.Criterion.get -> Axiotypic.Bayesian.PredictiveCriterion
+Axiotypic.Bayesian.ModelRanking.HasClearBest.get -> bool
+Axiotypic.Bayesian.ModelRanking.MixPredictions(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, Axiotypic.Bayesian.Predictions!>>! predictions, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.MixedPredictions!
+Axiotypic.Bayesian.ModelRanking.Models.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.RankedModel!>!
+Axiotypic.Bayesian.ModelRanking.ToString(System.IFormatProvider? provider) -> string!
+Axiotypic.Bayesian.RankedModel
+Axiotypic.Bayesian.RankedModel.Comparison.get -> Axiotypic.Bayesian.ModelComparison!
+Axiotypic.Bayesian.RankedModel.IsClearlyWorse.get -> bool
+Axiotypic.Bayesian.RankedModel.Name.get -> string!
+Axiotypic.Bayesian.RankedModel.Score.get -> Axiotypic.Bayesian.PredictiveScore!
+Axiotypic.Bayesian.RankedModel.Weight.get -> double
+override Axiotypic.Bayesian.ModelRanking.ToString() -> string!
+static Axiotypic.Bayesian.ModelRanking.Create(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, Axiotypic.Bayesian.PredictiveScore!>>! scores) -> Axiotypic.Bayesian.ModelRanking!
 static Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.9, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
 static Axiotypic.Bayesian.Sampling.NutsWarmup.RunAdaptive(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.9, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!

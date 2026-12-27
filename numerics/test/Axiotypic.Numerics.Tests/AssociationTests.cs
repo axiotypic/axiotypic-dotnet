@@ -23,15 +23,15 @@ public sealed class AssociationTests
         double[] x = [1, 2, 2, 3];
         double[] y = [1, 3, 2, 4];
 
-        Assert.Equal(5.0 / Math.Sqrt(30.0), SpanPrimitives.KendallCorrelation(x, y), Tolerance);
+        Assert.Equal(5.0 / Math.Sqrt(30.0), Stats.KendallCorrelation(x, y), Tolerance);
         Assert.Equal(5.0 / Math.Sqrt(30.0), Series.Create(x).KendallCorrelation(Series.Create(y)), Tolerance);
     }
 
     [Fact]
     public void KendallCorrelation_OfTwoPairs_IsTheirDirection()
     {
-        Assert.Equal(1.0, SpanPrimitives.KendallCorrelation<double>([1, 2], [5, 9]));
-        Assert.Equal(-1.0, SpanPrimitives.KendallCorrelation<double>([1, 2], [9, 5]));
+        Assert.Equal(1.0, Stats.KendallCorrelation<double>([1, 2], [5, 9]));
+        Assert.Equal(-1.0, Stats.KendallCorrelation<double>([1, 2], [9, 5]));
     }
 
     [Fact]
@@ -40,13 +40,13 @@ public sealed class AssociationTests
         double[] y = [2, 1, 3, 4];
 
         Assert.Equal(
-            SpanPrimitives.KendallCorrelation<double>([1, 2, 3, 4], y),
-            SpanPrimitives.KendallCorrelation<double>([double.NegativeInfinity, -1e300, 5, double.PositiveInfinity], y));
+            Stats.KendallCorrelation<double>([1, 2, 3, 4], y),
+            Stats.KendallCorrelation<double>([double.NegativeInfinity, -1e300, 5, double.PositiveInfinity], y));
 
         // The first two of these longs round to the same double.
         long[] close = [(1L << 53) + 1, 1L << 53, (1L << 53) + 2];
         int[] order = [2, 1, 3];
-        Assert.Equal(1.0, SpanPrimitives.KendallCorrelation<long, int, double>(close, order));
+        Assert.Equal(1.0, Stats.KendallCorrelation<long, int, double>(close, order));
     }
 
     [Fact]
@@ -58,10 +58,10 @@ public sealed class AssociationTests
         int[] y = [Count, .. x[1..]];
         const double Comparisons = Count * (Count - 1.0) / 2.0;
 
-        Assert.Equal(-1.0, SpanPrimitives.KendallCorrelation<int, int, double>(x, [.. x.Reverse()]));
+        Assert.Equal(-1.0, Stats.KendallCorrelation<int, int, double>(x, [.. x.Reverse()]));
         Assert.Equal(
             1.0 - (2.0 * (Count - 1) / Comparisons),
-            SpanPrimitives.KendallCorrelation<int, int, double>(x, y),
+            Stats.KendallCorrelation<int, int, double>(x, y),
             Tolerance);
     }
 
@@ -73,10 +73,10 @@ public sealed class AssociationTests
         double[] x = [-1, 0, 1];
         double[] y = [1, 0, 1];
 
-        Assert.Equal(0.0, SpanPrimitives.PearsonCorrelation(x, y), Tolerance);
-        Assert.Equal(0.0, SpanPrimitives.SpearmanCorrelation(x, y), Tolerance);
-        Assert.Equal(0.0, SpanPrimitives.KendallCorrelation(x, y), Tolerance);
-        Assert.Equal(Math.Pow(10.0, -0.25), SpanPrimitives.DistanceCorrelation(x, y), Tolerance);
+        Assert.Equal(0.0, Stats.PearsonCorrelation(x, y), Tolerance);
+        Assert.Equal(0.0, Stats.SpearmanCorrelation(x, y), Tolerance);
+        Assert.Equal(0.0, Stats.KendallCorrelation(x, y), Tolerance);
+        Assert.Equal(Math.Pow(10.0, -0.25), Stats.DistanceCorrelation(x, y), Tolerance);
         Assert.Equal(Math.Pow(10.0, -0.25), Series.Create(x).DistanceCorrelation(Series.Create(y)), Tolerance);
     }
 
@@ -87,7 +87,7 @@ public sealed class AssociationTests
         double[] x = [0.1, 0.1, 0.1, 0.7, 0.7, 0.7, 1.9, 1.9, 1.9];
         double[] y = [0.3, 0.4, 1.1, 0.3, 0.4, 1.1, 0.3, 0.4, 1.1];
 
-        Assert.InRange(SpanPrimitives.DistanceCorrelation(x, y), 0.0, 1e-7);
+        Assert.InRange(Stats.DistanceCorrelation(x, y), 0.0, 1e-7);
     }
 
     [Fact]
@@ -96,15 +96,15 @@ public sealed class AssociationTests
         double[] near = [0, 1, 2, 4, 5, 6];
         double[] far = [-1e15, 1, 2, 4, 5, 1e18];
         double[] y = [3, 1, 4, 1, 5, 9];
-        var expected = SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(near, y);
+        var expected = Stats.BiasCorrectedSquaredDistanceCorrelation(near, y);
 
-        Assert.Equal(expected, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(far, y));
+        Assert.Equal(expected, Stats.BiasCorrectedSquaredDistanceCorrelation(far, y));
         Assert.Equal(
             expected, Series.Create(far).BiasCorrectedSquaredDistanceCorrelation(Series.Create(y)));
 
         // An infinite end is still an error in the data.
         far[5] = double.PositiveInfinity;
-        Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(far, y));
+        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation(far, y));
     }
 
     [Theory]
@@ -116,8 +116,8 @@ public sealed class AssociationTests
     {
         double[] y = [1, 2, 3, 4, 5];
 
-        Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y));
-        Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(y, x));
+        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation(x, y));
+        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation(y, x));
     }
 
     [Fact]
@@ -132,10 +132,10 @@ public sealed class AssociationTests
 
             Assert.Equal(
                 Math.Sqrt(GetSquaredDistanceCorrelation(x, y, isCorrected: false)),
-                SpanPrimitives.DistanceCorrelation(x, y));
+                Stats.DistanceCorrelation(x, y));
             Assert.Equal(
                 GetSquaredDistanceCorrelation(PullInEnds(x), PullInEnds(y), isCorrected: true),
-                SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y));
+                Stats.BiasCorrectedSquaredDistanceCorrelation(x, y));
         }
 
         static double[] PullInEnds(double[] values)
@@ -204,9 +204,9 @@ public sealed class AssociationTests
         string[] groups = ["a", "a", "b", "b"];
         double[] values = [1, 2, 3, 4];
 
-        Assert.Equal(Math.Sqrt(0.8), SpanPrimitives.CorrelationRatio(groups, values), Tolerance);
+        Assert.Equal(Math.Sqrt(0.8), Stats.CorrelationRatio(groups, values), Tolerance);
         Assert.Equal(Math.Sqrt(0.8), Series.Create(groups).CorrelationRatio(Series.Create(values)), Tolerance);
-        Assert.Equal(Math.Sqrt(0.8), SpanPrimitives.CorrelationRatio<string, int, double>(groups, [1, 2, 3, 4]), Tolerance);
+        Assert.Equal(Math.Sqrt(0.8), Stats.CorrelationRatio<string, int, double>(groups, [1, 2, 3, 4]), Tolerance);
     }
 
     [Fact]
@@ -214,12 +214,12 @@ public sealed class AssociationTests
     {
         double[] values = [0.1, 0.7, 0.3, 1.9];
 
-        Assert.Equal(0.0, SpanPrimitives.CorrelationRatio([1, 1, 1, 1], values));
-        Assert.Equal(1.0, SpanPrimitives.CorrelationRatio([1, 2, 3, 4], values));
-        Assert.Equal(1.0, SpanPrimitives.CorrelationRatio([1, 2, 1, 2], [0.1, 0.7, 0.1, 0.7]));
+        Assert.Equal(0.0, Stats.CorrelationRatio([1, 1, 1, 1], values));
+        Assert.Equal(1.0, Stats.CorrelationRatio([1, 2, 3, 4], values));
+        Assert.Equal(1.0, Stats.CorrelationRatio([1, 2, 1, 2], [0.1, 0.7, 0.1, 0.7]));
 
         // Both groups have a mean of two.
-        Assert.Equal(0.0, SpanPrimitives.CorrelationRatio([1, 2, 1, 2], [1.0, 0.0, 3.0, 4.0]));
+        Assert.Equal(0.0, Stats.CorrelationRatio([1, 2, 1, 2], [1.0, 0.0, 3.0, 4.0]));
     }
 
     [Fact]
@@ -229,9 +229,9 @@ public sealed class AssociationTests
         NaInt<int>[] numbers = [1, 1, NaInt<int>.Na, 2];
         string[] text = ["a", "a", null!, "b"];
 
-        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio(numbers, values));
-        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio(text, values));
-        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio([1.0, 1.0, double.NaN, 2.0], values));
+        Assert.Equal(double.NaN, Stats.CorrelationRatio(numbers, values));
+        Assert.Equal(double.NaN, Stats.CorrelationRatio(text, values));
+        Assert.Equal(double.NaN, Stats.CorrelationRatio([1.0, 1.0, double.NaN, 2.0], values));
         AssertNaNIsMissing<Decimal32>();
         AssertNaNIsMissing<Decimal64>();
         AssertNaNIsMissing<Decimal128>();
@@ -239,8 +239,8 @@ public sealed class AssociationTests
         void AssertNaNIsMissing<T>()
             where T : struct, IFloatingPointIeee754<T>
         {
-            Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio([T.One, T.One, T.NaN, T.Zero], values));
-            Assert.Equal(Math.Sqrt(0.8), SpanPrimitives.CorrelationRatio([T.One, T.One, T.Zero, T.Zero], values), Tolerance);
+            Assert.Equal(double.NaN, Stats.CorrelationRatio([T.One, T.One, T.NaN, T.Zero], values));
+            Assert.Equal(Math.Sqrt(0.8), Stats.CorrelationRatio([T.One, T.One, T.Zero, T.Zero], values), Tolerance);
         }
     }
 
@@ -260,7 +260,7 @@ public sealed class AssociationTests
 
         // Comparing each label with all those before it takes a minute, and a hash with a key takes milliseconds.
         var start = TimeProvider.System.GetTimestamp();
-        Assert.Equal(1.0, SpanPrimitives.CorrelationRatio(labels, values));
+        Assert.Equal(1.0, Stats.CorrelationRatio(labels, values));
         Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(10));
     }
 
@@ -396,7 +396,7 @@ public sealed class AssociationTests
 
         Assert.All(MeasureAll(constant, other), v => Assert.Equal(double.NaN, v));
         Assert.All(MeasureAll(other, constant), v => Assert.Equal(double.NaN, v));
-        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio(other, constant));
+        Assert.Equal(double.NaN, Stats.CorrelationRatio(other, constant));
     }
 
     [Theory]
@@ -407,11 +407,11 @@ public sealed class AssociationTests
         double[] infinite = [1, 2, value, 4, 7];
         double[] other = [3, 1, 4, 1, 5];
 
-        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation(infinite, other));
-        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation(other, infinite));
-        Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(infinite, other));
-        Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(other, infinite));
-        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio([1, 1, 2, 2, 2], infinite));
+        Assert.Equal(double.NaN, Stats.DistanceCorrelation(infinite, other));
+        Assert.Equal(double.NaN, Stats.DistanceCorrelation(other, infinite));
+        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation(infinite, other));
+        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation(other, infinite));
+        Assert.Equal(double.NaN, Stats.CorrelationRatio([1, 1, 2, 2, 2], infinite));
     }
 
     [Fact]
@@ -420,12 +420,12 @@ public sealed class AssociationTests
         NaInt<int>[] values = [1, 2, NaInt<int>.Na, 4];
         int[] other = [4, 1, 3, 2];
 
-        Assert.Equal(double.NaN, SpanPrimitives.KendallCorrelation<NaInt<int>, int, double>(values, other));
-        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<int, NaInt<int>, double>(other, values));
+        Assert.Equal(double.NaN, Stats.KendallCorrelation<NaInt<int>, int, double>(values, other));
+        Assert.Equal(double.NaN, Stats.DistanceCorrelation<int, NaInt<int>, double>(other, values));
         Assert.Equal(
             double.NaN,
-            SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<NaInt<int>, int, double>(values, other));
-        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio<int, NaInt<int>, double>(other, values));
+            Stats.BiasCorrectedSquaredDistanceCorrelation<NaInt<int>, int, double>(values, other));
+        Assert.Equal(double.NaN, Stats.CorrelationRatio<int, NaInt<int>, double>(other, values));
     }
 
     [Fact]
@@ -434,13 +434,13 @@ public sealed class AssociationTests
         double[] x = [3, 1, 4, 1, 5, 9, 2, 6];
         double[] y = [2, 7, 1, 8, 2, 8, 1, 8];
         var expected = MeasureAll(x, y);
-        var ratio = SpanPrimitives.CorrelationRatio(x, y);
+        var ratio = Stats.CorrelationRatio(x, y);
 
         AssertRounded<Half>();
         AssertRounded<BFloat16>();
         AssertRounded<float>();
 
-        Assert.Equal(expected[1], SpanPrimitives.DistanceCorrelation<decimal, byte, double>(
+        Assert.Equal(expected[1], Stats.DistanceCorrelation<decimal, byte, double>(
             Array.ConvertAll(x, v => (decimal)v), Array.ConvertAll(y, v => (byte)v)));
 
         void AssertRounded<T>()
@@ -450,7 +450,7 @@ public sealed class AssociationTests
             var b = Array.ConvertAll(y, T.CreateChecked);
 
             Assert.Equal(Array.ConvertAll(expected, T.CreateChecked), MeasureAll(a, b));
-            Assert.Equal(T.CreateChecked(ratio), SpanPrimitives.CorrelationRatio(a, b));
+            Assert.Equal(T.CreateChecked(ratio), Stats.CorrelationRatio(a, b));
         }
     }
 
@@ -463,19 +463,19 @@ public sealed class AssociationTests
         int[] groups = [1, 1, 2, 2, 2];
 
         Assert.Equal(
-            SpanPrimitives.DistanceCorrelation<long, int, double>(small, y),
-            SpanPrimitives.DistanceCorrelation<long, int, double>(large, y),
+            Stats.DistanceCorrelation<long, int, double>(small, y),
+            Stats.DistanceCorrelation<long, int, double>(large, y),
             Tolerance);
         Assert.Equal(
-            SpanPrimitives.CorrelationRatio<int, long, double>(groups, small),
-            SpanPrimitives.CorrelationRatio<int, long, double>(groups, large),
+            Stats.CorrelationRatio<int, long, double>(groups, small),
+            Stats.CorrelationRatio<int, long, double>(groups, large),
             Tolerance);
 
         // One value far away does not cost the others their digits.
         large[0] = small[0] = -1;
         Assert.Equal(
-            SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<long, int, double>(small, y),
-            SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<long, int, double>(large, y),
+            Stats.BiasCorrectedSquaredDistanceCorrelation<long, int, double>(small, y),
+            Stats.BiasCorrectedSquaredDistanceCorrelation<long, int, double>(large, y),
             Tolerance);
     }
 
@@ -485,10 +485,10 @@ public sealed class AssociationTests
         int[] x = [0, 1, 2, 3];
         var y = Array.ConvertAll(x, i => Decimal128.ScaleB(1, -300) + Decimal128.ScaleB(i, -330));
 
-        Assert.Equal(1.0, SpanPrimitives.KendallCorrelation<int, Decimal128, double>(x, y));
-        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<int, Decimal128, double>(x, y));
-        Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<int, Decimal128, double>(x, y));
-        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio<int, Decimal128, double>(x, y));
+        Assert.Equal(1.0, Stats.KendallCorrelation<int, Decimal128, double>(x, y));
+        Assert.Equal(double.NaN, Stats.DistanceCorrelation<int, Decimal128, double>(x, y));
+        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation<int, Decimal128, double>(x, y));
+        Assert.Equal(double.NaN, Stats.CorrelationRatio<int, Decimal128, double>(x, y));
     }
 
     [Fact]
@@ -498,35 +498,35 @@ public sealed class AssociationTests
         var inside = CreateFrom(BigInteger.One << 1000);
         var outside = CreateFrom(BigInteger.One << 1100);
 
-        Assert.Equal(1.0, SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(inside, y), Tolerance);
+        Assert.Equal(1.0, Stats.DistanceCorrelation<BigInteger, int, double>(inside, y), Tolerance);
         Assert.Equal(
-            1.0, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(inside, y), Tolerance);
-        Assert.Equal(1.0, SpanPrimitives.CorrelationRatio<int, BigInteger, double>(y, inside));
+            1.0, Stats.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(inside, y), Tolerance);
+        Assert.Equal(1.0, Stats.CorrelationRatio<int, BigInteger, double>(y, inside));
 
-        Assert.Equal(1.0, SpanPrimitives.KendallCorrelation<BigInteger, int, double>(outside, y));
-        Assert.Equal(1.0, SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(outside, y), Tolerance);
+        Assert.Equal(1.0, Stats.KendallCorrelation<BigInteger, int, double>(outside, y));
+        Assert.Equal(1.0, Stats.DistanceCorrelation<BigInteger, int, double>(outside, y), Tolerance);
         Assert.Equal(
             1.0,
-            SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(outside, y),
+            Stats.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(outside, y),
             Tolerance);
-        Assert.Equal(1.0, SpanPrimitives.CorrelationRatio<int, BigInteger, double>(y, outside));
+        Assert.Equal(1.0, Stats.CorrelationRatio<int, BigInteger, double>(y, outside));
 
         // This is not only for a perfect result.
         int[] mixed = [0, 1, 0, 1];
         Assert.Equal(
-            SpanPrimitives.DistanceCorrelation<int, int, double>(y, mixed),
-            SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(outside, mixed),
+            Stats.DistanceCorrelation<int, int, double>(y, mixed),
+            Stats.DistanceCorrelation<BigInteger, int, double>(outside, mixed),
             Tolerance);
         Assert.Equal(
-            SpanPrimitives.CorrelationRatio<int, int, double>(mixed, y),
-            SpanPrimitives.CorrelationRatio<int, BigInteger, double>(mixed, outside),
+            Stats.CorrelationRatio<int, int, double>(mixed, y),
+            Stats.CorrelationRatio<int, BigInteger, double>(mixed, outside),
             Tolerance);
 
         // One value is now too far from the rest. The bias-corrected form does not use how far away the ends are.
         inside[3] = outside[3];
-        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(inside, y));
+        Assert.Equal(double.NaN, Stats.DistanceCorrelation<BigInteger, int, double>(inside, y));
         Assert.Equal(
-            1.0, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(inside, y), Tolerance);
+            1.0, Stats.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(inside, y), Tolerance);
 
         static BigInteger[] CreateFrom(BigInteger start)
         {
@@ -544,19 +544,19 @@ public sealed class AssociationTests
         Assert.Equal(double.PositiveInfinity, x[8] - x[1]);
 
         // The first two agree with the Python package dcor. The last is the root of 70/3 over 330.
-        Assert.Equal(0.47279989982959568, SpanPrimitives.DistanceCorrelation(x, y), Tolerance);
-        Assert.Equal(-5.0 / 44.0, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y), Tolerance);
+        Assert.Equal(0.47279989982959568, Stats.DistanceCorrelation(x, y), Tolerance);
+        Assert.Equal(-5.0 / 44.0, Stats.BiasCorrectedSquaredDistanceCorrelation(x, y), Tolerance);
         Assert.Equal(
-            Math.Sqrt(7.0 / 99.0), SpanPrimitives.CorrelationRatio<int, double, double>(groups, x), Tolerance);
+            Math.Sqrt(7.0 / 99.0), Stats.CorrelationRatio<int, double, double>(groups, x), Tolerance);
 
         // One of these does not fit in a double.
         Decimal128[] wider = [.. x.Select(v => (Decimal128)v)];
         wider[0] = Decimal128.ScaleB(-1, 309);
         wider[1] = Decimal128.ScaleB(-1, 309);
-        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<Decimal128, double, double>(wider, y));
+        Assert.Equal(double.NaN, Stats.DistanceCorrelation<Decimal128, double, double>(wider, y));
         Assert.Equal(
-            double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<Decimal128, double, double>(wider, y));
-        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio<int, Decimal128, double>(groups, wider));
+            double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation<Decimal128, double, double>(wider, y));
+        Assert.Equal(double.NaN, Stats.CorrelationRatio<int, Decimal128, double>(groups, wider));
     }
 
     [Theory]
@@ -569,9 +569,9 @@ public sealed class AssociationTests
         double[] values = [value, .. other[1..]];
         var watch = Stopwatch.StartNew();
 
-        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation(values, other));
-        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation(other, values));
-        Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(values, other));
+        Assert.Equal(double.NaN, Stats.DistanceCorrelation(values, other));
+        Assert.Equal(double.NaN, Stats.DistanceCorrelation(other, values));
+        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation(values, other));
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
     }
 
@@ -581,7 +581,7 @@ public sealed class AssociationTests
         AssertRejected([1.0], [2.0]);
         AssertRejected([1.0, 2.0, 3.0, 4.0], [1.0, 2.0, 3.0, 4.0, 5.0]);
         _ = Assert.Throws<NumericsArgumentException>(
-            () => SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>([1, 2, 3], [1, 2, 3]));
+            () => Stats.BiasCorrectedSquaredDistanceCorrelation<double>([1, 2, 3], [1, 2, 3]));
 
         IReadOnlySeries<double> missing = null!;
         var series = Series.Create([1.0, 2.0]);
@@ -593,11 +593,11 @@ public sealed class AssociationTests
 
         static void AssertRejected(double[] x, double[] y)
         {
-            _ = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.KendallCorrelation(x, y));
-            _ = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.DistanceCorrelation(x, y));
+            _ = Assert.Throws<NumericsArgumentException>(() => Stats.KendallCorrelation(x, y));
+            _ = Assert.Throws<NumericsArgumentException>(() => Stats.DistanceCorrelation(x, y));
             _ = Assert.Throws<NumericsArgumentException>(
-                () => SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y));
-            _ = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.CorrelationRatio(x, y));
+                () => Stats.BiasCorrectedSquaredDistanceCorrelation(x, y));
+            _ = Assert.Throws<NumericsArgumentException>(() => Stats.CorrelationRatio(x, y));
         }
     }
 
@@ -609,9 +609,9 @@ public sealed class AssociationTests
 
         // Of the 720 orders, one agrees fully with x, and one is its reverse, which has the same distances.
         var kendall = PermutationTest.Pairings(
-            x, y, SpanPrimitives.KendallCorrelation, 720, new Philox(1), AlternativeHypothesis.Greater);
+            x, y, Stats.KendallCorrelation, 720, new Philox(1), AlternativeHypothesis.Greater);
         var distance = PermutationTest.Pairings(
-            x, y, SpanPrimitives.DistanceCorrelation, 720, new Philox(1), AlternativeHypothesis.Greater);
+            x, y, Stats.DistanceCorrelation, 720, new Philox(1), AlternativeHypothesis.Greater);
 
         Assert.True(kendall.IsExact);
         Assert.Equal(1.0 / 720.0, kendall.PValue, Tolerance);
@@ -626,12 +626,12 @@ public sealed class AssociationTests
         // near zero, so the distance correlation is squared first.
         Assert.Equal(
             0.6,
-            GetPValue(SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation, [0, 1, 0, 1, 0, 3], [3, 4, 2, 0, 4, 1]),
+            GetPValue(Stats.BiasCorrectedSquaredDistanceCorrelation, [0, 1, 0, 1, 0, 3], [3, 4, 2, 0, 4, 1]),
             Tolerance);
         Assert.Equal(
             1.0,
             GetPValue(
-                (a, b) => Math.Pow(SpanPrimitives.DistanceCorrelation(a, b), 2),
+                (a, b) => Math.Pow(Stats.DistanceCorrelation(a, b), 2),
                 [0, 0, 0, 1, 1, 1],
                 [0, 1, 2, 0, 1, 2]),
             Tolerance);
@@ -640,8 +640,8 @@ public sealed class AssociationTests
         // together reach the statistic.
         double[] x = [0, 0, 0, 1, 1, 1];
         double[] y = [0, 0, 0, 1, 1, 1e9];
-        Assert.Equal(0.1, GetPValue((a, b) => Math.Pow(SpanPrimitives.DistanceCorrelation(a, b), 2), x, y), Tolerance);
-        Assert.Equal(0.1, GetPValue((a, b) => Math.Pow(SpanPrimitives.CorrelationRatio(a, b), 2), x, y), Tolerance);
+        Assert.Equal(0.1, GetPValue((a, b) => Math.Pow(Stats.DistanceCorrelation(a, b), 2), x, y), Tolerance);
+        Assert.Equal(0.1, GetPValue((a, b) => Math.Pow(Stats.CorrelationRatio(a, b), 2), x, y), Tolerance);
 
         static double GetPValue(Func<ReadOnlySpan<double>, ReadOnlySpan<double>, double> statistic, double[] x, double[] y)
         {
@@ -662,9 +662,9 @@ public sealed class AssociationTests
     {
         return
         [
-            SpanPrimitives.KendallCorrelation(x, y),
-            SpanPrimitives.DistanceCorrelation(x, y),
-            SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y),
+            Stats.KendallCorrelation(x, y),
+            Stats.DistanceCorrelation(x, y),
+            Stats.BiasCorrectedSquaredDistanceCorrelation(x, y),
         ];
     }
     /// <summary>A series from outside the library whose categories are of another type than its labels.</summary>

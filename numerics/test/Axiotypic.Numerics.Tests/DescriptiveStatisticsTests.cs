@@ -16,7 +16,7 @@ public sealed class DescriptiveStatisticsTests
         int[] values = [4, 1, 3, 2];
         NaInt<int>[] present = [4, 1, 3, 2];
 
-        Assert.Equal(1.75, SpanPrimitives.Quantile<int, double>(values, 0.25));
+        Assert.Equal(1.75, Stats.Quantile<int, double>(values, 0.25));
         Assert.Equal(1.75, Series.Create(present).Quantile<NaInt<int>, double>(0.25));
         Assert.Equal([1.75, 2.5, 3.25], Series.Create(values).Quantiles<int, double>());
         Assert.Equal([1.0, 4.0], Series.Create(values).Quantiles<int, double>([0.0, 1.0]));
@@ -29,7 +29,7 @@ public sealed class DescriptiveStatisticsTests
 
         Assert.All(Enum.GetValues<QuantileMethod>(), method =>
         {
-            Assert.True(double.IsNaN(SpanPrimitives.Quantile<NaInt<int>, double>(values, 1.0, method)));
+            Assert.True(double.IsNaN(Stats.Quantile<NaInt<int>, double>(values, 1.0, method)));
             Assert.All(
                 Series.Create(values).Quantiles<NaInt<int>, double>(4, method), q => Assert.True(double.IsNaN(q)));
         });
@@ -55,7 +55,7 @@ public sealed class DescriptiveStatisticsTests
         var percentiles = Series.Create(values).Quantiles(100, QuantileMethod.InvertedCdf);
 
         Assert.Equal(values[..99], percentiles);
-        Assert.Equal(8.0, SpanPrimitives.Quantile<double>(values, 0.07, QuantileMethod.InvertedCdf));
+        Assert.Equal(8.0, Stats.Quantile<double>(values, 0.07, QuantileMethod.InvertedCdf));
     }
 
     [Fact]
@@ -64,10 +64,10 @@ public sealed class DescriptiveStatisticsTests
         for (var i = 1; i <= 1_000; i++)
         {
             double[] values = [i / 7.0, i * i / 3.0];
-            var median = SpanPrimitives.Median<double>(values);
+            var median = Stats.Median<double>(values);
 
-            Assert.Equal(median, SpanPrimitives.Quantile<double>(values, 0.5));
-            Assert.Equal(median, SpanPrimitives.Describe<double>(values).Median);
+            Assert.Equal(median, Stats.Quantile<double>(values, 0.5));
+            Assert.Equal(median, Stats.Describe<double>(values).Median);
         }
     }
 
@@ -77,10 +77,10 @@ public sealed class DescriptiveStatisticsTests
         double[] values = [1.0, 2.0, 3.0];
         var cuts = new double[1];
 
-        SpanPrimitives.Quantiles<double>(values, cuts);
+        Stats.Quantiles<double>(values, cuts);
         Assert.Equal([2.0], cuts);
 
-        SpanPrimitives.Quantiles<double>(values, [1.0], cuts);
+        Stats.Quantiles<double>(values, [1.0], cuts);
         Assert.Equal([3.0], cuts);
     }
 
@@ -96,7 +96,7 @@ public sealed class DescriptiveStatisticsTests
     {
         double[] values = [5.0, 1.0, 4.0, 2.0, 3.0];
 
-        SpanPrimitives.Quantiles(values, [0.0, 0.5, 1.0], values.AsSpan(0, 3));
+        Stats.Quantiles(values, [0.0, 0.5, 1.0], values.AsSpan(0, 3));
 
         Assert.Equal([1.0, 3.0, 5.0, 2.0, 3.0], values);
     }
@@ -108,19 +108,19 @@ public sealed class DescriptiveStatisticsTests
         var unknown = (QuantileMethod)9;
 
         _ = Assert.Throws<ArgumentOutOfRangeException>(
-            "probability", () => SpanPrimitives.Quantile<double>(values, -0.1));
+            "probability", () => Stats.Quantile<double>(values, -0.1));
         _ = Assert.Throws<ArgumentOutOfRangeException>(
             "probabilities", () => Series.Create(values).Quantiles([0.5, -0.1]));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.Quantile<double>(values, 1.1));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.Quantile<double>(values, double.NaN));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.Quantile<double>(values, 0.5, unknown));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Stats.Quantile<double>(values, 1.1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Stats.Quantile<double>(values, double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Stats.Quantile<double>(values, 0.5, unknown));
         // Validate the method before trying to allocate a result of this length.
         _ = Assert.Throws<ArgumentOutOfRangeException>(
             "method", () => Series.Create(values).Quantiles(int.MaxValue, unknown));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Series.Create(values).Describe((QuantileMethod)(-1)));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Quantile<double>([], 0.5));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Quantile<double>([], 0.5));
         _ = Assert.Throws<NumericsArgumentException>(() =>
-            SpanPrimitives.Quantiles<double, double>(values, [0.5], new double[2]));
+            Stats.Quantiles<double, double>(values, [0.5], new double[2]));
     }
 
     // -------- Skewness and kurtosis --------
@@ -132,12 +132,12 @@ public sealed class DescriptiveStatisticsTests
         double[] doubles = [3, 1, 4, 1, 5, 9, 2, 6];
         NaInt<int>[] present = [3, 1, 4, 1, 5, 9, 2, 6];
 
-        Assert.Equal(SpanPrimitives.Skewness<double>(doubles), SpanPrimitives.Skewness<int, double>(integers));
-        Assert.Equal(SpanPrimitives.Kurtosis<double>(doubles), SpanPrimitives.Kurtosis<int, double>(integers));
+        Assert.Equal(Stats.Skewness<double>(doubles), Stats.Skewness<int, double>(integers));
+        Assert.Equal(Stats.Kurtosis<double>(doubles), Stats.Kurtosis<int, double>(integers));
         Assert.Equal(
-            SpanPrimitives.Skewness<double>(doubles), Series.Create(present).Skewness<NaInt<int>, double>());
+            Stats.Skewness<double>(doubles), Series.Create(present).Skewness<NaInt<int>, double>());
         Assert.Equal(
-            SpanPrimitives.PopulationKurtosis<double>(doubles),
+            Stats.PopulationKurtosis<double>(doubles),
             Series.Create(present).PopulationKurtosis<NaInt<int>, double>());
     }
 
@@ -151,8 +151,8 @@ public sealed class DescriptiveStatisticsTests
         var values = Enumerable.Repeat(value, 10).ToArray();
 
         AssertNoShape(values);
-        Assert.True(double.IsNaN(SpanPrimitives.PearsonCorrelation<double>(values, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])));
-        Assert.True(double.IsNaN(SpanPrimitives.SpearmanCorrelation<double>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], values)));
+        Assert.True(double.IsNaN(Stats.PearsonCorrelation<double>(values, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])));
+        Assert.True(double.IsNaN(Stats.SpearmanCorrelation<double>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], values)));
     }
 
     [Theory]
@@ -197,11 +197,11 @@ public sealed class DescriptiveStatisticsTests
         {
             var small = Array.ConvertAll(values, v => v / 1e308);
 
-            Assert.Equal(SpanPrimitives.Skewness<double>(small), SpanPrimitives.Skewness<double>(values), 1e-12);
-            Assert.Equal(SpanPrimitives.Kurtosis<double>(small), SpanPrimitives.Kurtosis<double>(values), 1e-12);
+            Assert.Equal(Stats.Skewness<double>(small), Stats.Skewness<double>(values), 1e-12);
+            Assert.Equal(Stats.Kurtosis<double>(small), Stats.Kurtosis<double>(values), 1e-12);
             Assert.Equal(
-                SpanPrimitives.PearsonCorrelation<double>(small, other),
-                SpanPrimitives.PearsonCorrelation<double>(values, other),
+                Stats.PearsonCorrelation<double>(small, other),
+                Stats.PearsonCorrelation<double>(values, other),
                 1e-12);
         }
     }
@@ -209,10 +209,10 @@ public sealed class DescriptiveStatisticsTests
     [Fact]
     public void SkewnessAndKurtosis_RejectSamplesThatAreTooSmall()
     {
-        _ = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.Skewness<double>([1.0, 2.0]));
-        _ = Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.Kurtosis<double>([1.0, 2.0, 4.0]));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.PopulationSkewness<double>([]));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.PopulationKurtosis<double>([]));
+        _ = Assert.Throws<NumericsArgumentException>(() => Stats.Skewness<double>([1.0, 2.0]));
+        _ = Assert.Throws<NumericsArgumentException>(() => Stats.Kurtosis<double>([1.0, 2.0, 4.0]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.PopulationSkewness<double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.PopulationKurtosis<double>([]));
         _ = Assert.Throws<ArgumentNullException>(() => ((IReadOnlySeries<double>)null!).Skewness());
     }
 
@@ -237,8 +237,8 @@ public sealed class DescriptiveStatisticsTests
     [Fact]
     public void Describe_OfASmallSample_LeavesOutWhatItCannotEstimate()
     {
-        var one = SpanPrimitives.Describe<double>([5.0]);
-        var three = SpanPrimitives.Describe<double>([1.0, 2.0, 4.0]);
+        var one = Stats.Describe<double>([5.0]);
+        var three = Stats.Describe<double>([1.0, 2.0, 4.0]);
 
         Assert.Equal((5.0, 5.0, 5.0, 5.0), (one.Mean, one.Minimum, one.Median, one.Maximum));
         Assert.True(double.IsNaN(one.StandardDeviation));
@@ -246,7 +246,7 @@ public sealed class DescriptiveStatisticsTests
         Assert.False(double.IsNaN(three.StandardDeviation));
         Assert.False(double.IsNaN(three.Skewness));
         Assert.True(double.IsNaN(three.Kurtosis));
-        _ = Assert.Throws<EmptySequenceException>(() => SpanPrimitives.Describe<double>([]));
+        _ = Assert.Throws<EmptySequenceException>(() => Stats.Describe<double>([]));
     }
 
     [Fact]
@@ -274,10 +274,10 @@ public sealed class DescriptiveStatisticsTests
         var y = Array.ConvertAll(x, v => (3.0 * v) + 0.1);
         var negative = Array.ConvertAll(x, v => -v);
 
-        Assert.InRange(SpanPrimitives.PearsonCorrelation<double>(x, y), 1.0 - 1e-15, 1.0);
-        Assert.InRange(SpanPrimitives.PearsonCorrelation<double>(x, negative), -1.0, -1.0 + 1e-15);
-        Assert.Equal(1.0, SpanPrimitives.SpearmanCorrelation<double>(x, y), 1e-15);
-        Assert.Equal(-1.0, SpanPrimitives.SpearmanCorrelation<double>(x, negative), 1e-15);
+        Assert.InRange(Stats.PearsonCorrelation<double>(x, y), 1.0 - 1e-15, 1.0);
+        Assert.InRange(Stats.PearsonCorrelation<double>(x, negative), -1.0, -1.0 + 1e-15);
+        Assert.Equal(1.0, Stats.SpearmanCorrelation<double>(x, y), 1e-15);
+        Assert.Equal(-1.0, Stats.SpearmanCorrelation<double>(x, negative), 1e-15);
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public sealed class DescriptiveStatisticsTests
         double[] agesAsDoubles = [2, 3, 5, 8];
 
         Assert.Equal(
-            SpanPrimitives.PearsonCorrelation<double>(agesAsDoubles, scores.AsReadOnlySpan()),
+            Stats.PearsonCorrelation<double>(agesAsDoubles, scores.AsReadOnlySpan()),
             ages.PearsonCorrelation<int, double, double>(scores));
         Assert.Equal(0.8, ages.SpearmanCorrelation<int, double, double>(scores), 1e-15);
     }
@@ -299,7 +299,7 @@ public sealed class DescriptiveStatisticsTests
         long[] x = [(1L << 53) + 1, 1L << 53, (1L << 53) + 2];
         int[] y = [2, 1, 3];
 
-        Assert.Equal(1.0, SpanPrimitives.SpearmanCorrelation<long, int, double>(x, y), 1e-15);
+        Assert.Equal(1.0, Stats.SpearmanCorrelation<long, int, double>(x, y), 1e-15);
     }
 
     [Fact]
@@ -308,8 +308,8 @@ public sealed class DescriptiveStatisticsTests
         double[] x = [1.0, 2.0, double.PositiveInfinity];
         double[] y = [4.0, 5.0, 6.0];
 
-        Assert.True(double.IsNaN(SpanPrimitives.PearsonCorrelation<double>(x, y)));
-        Assert.Equal(1.0, SpanPrimitives.SpearmanCorrelation<double>(x, y), 1e-15);
+        Assert.True(double.IsNaN(Stats.PearsonCorrelation<double>(x, y)));
+        Assert.Equal(1.0, Stats.SpearmanCorrelation<double>(x, y), 1e-15);
     }
 
     [Fact]
@@ -318,10 +318,10 @@ public sealed class DescriptiveStatisticsTests
         NaInt<int>[] missing = [1, NaInt<int>.Na, 3];
         int[] present = [1, 2, 3];
 
-        Assert.True(double.IsNaN(SpanPrimitives.PearsonCorrelation<NaInt<int>, int, double>(missing, present)));
-        Assert.True(double.IsNaN(SpanPrimitives.PearsonCorrelation<int, NaInt<int>, double>(present, missing)));
-        Assert.True(double.IsNaN(SpanPrimitives.SpearmanCorrelation<NaInt<int>, int, double>(missing, present)));
-        Assert.True(double.IsNaN(SpanPrimitives.SpearmanCorrelation<int, NaInt<int>, double>(present, missing)));
+        Assert.True(double.IsNaN(Stats.PearsonCorrelation<NaInt<int>, int, double>(missing, present)));
+        Assert.True(double.IsNaN(Stats.PearsonCorrelation<int, NaInt<int>, double>(present, missing)));
+        Assert.True(double.IsNaN(Stats.SpearmanCorrelation<NaInt<int>, int, double>(missing, present)));
+        Assert.True(double.IsNaN(Stats.SpearmanCorrelation<int, NaInt<int>, double>(present, missing)));
     }
 
     [Fact]
@@ -349,12 +349,12 @@ public sealed class DescriptiveStatisticsTests
         double[] other = [1.0, 2.0, 4.0, 3.0];
         var small = Array.ConvertAll(large, v => v * unit);
 
-        Assert.Equal(1.0, SpanPrimitives.PearsonCorrelation<double>([0.0, unit], [1.0, 2.0]), 1e-15);
-        Assert.Equal(SpanPrimitives.Skewness<double>(large), SpanPrimitives.Skewness<double>(small), 1e-12);
-        Assert.Equal(SpanPrimitives.Kurtosis<double>(large), SpanPrimitives.Kurtosis<double>(small), 1e-12);
+        Assert.Equal(1.0, Stats.PearsonCorrelation<double>([0.0, unit], [1.0, 2.0]), 1e-15);
+        Assert.Equal(Stats.Skewness<double>(large), Stats.Skewness<double>(small), 1e-12);
+        Assert.Equal(Stats.Kurtosis<double>(large), Stats.Kurtosis<double>(small), 1e-12);
         Assert.Equal(
-            SpanPrimitives.PearsonCorrelation<double>(large, other),
-            SpanPrimitives.PearsonCorrelation<double>(small, other),
+            Stats.PearsonCorrelation<double>(large, other),
+            Stats.PearsonCorrelation<double>(small, other),
             1e-12);
     }
 
@@ -364,17 +364,17 @@ public sealed class DescriptiveStatisticsTests
         // In Half the weight rounds to one and the difference to 10,000, which gave 0, above the largest value.
         Half[] values = [(Half)(-10_000), (Half)(-1)];
 
-        Assert.Equal((Half)(-2), SpanPrimitives.Quantile<Half>(values, 0.9999));
-        Assert.Equal((BFloat16)(-2), SpanPrimitives.Quantile<int, BFloat16>([-10_000, -1], 0.9999));
+        Assert.Equal((Half)(-2), Stats.Quantile<Half>(values, 0.9999));
+        Assert.Equal((BFloat16)(-2), Stats.Quantile<int, BFloat16>([-10_000, -1], 0.9999));
 
         // These values do not fit in Half, but their median does.
         ReadOnlySpan<int> wide = [-100_000, 100_000];
         Span<Half> cutPoint = stackalloc Half[1];
-        SpanPrimitives.Quantiles(wide, cutPoint);
+        Stats.Quantiles(wide, cutPoint);
 
-        Assert.Equal(Half.Zero, SpanPrimitives.Quantile<int, Half>(wide, 0.5));
+        Assert.Equal(Half.Zero, Stats.Quantile<int, Half>(wide, 0.5));
         Assert.Equal(Half.Zero, cutPoint[0]);
-        Assert.Equal(Half.Zero, SpanPrimitives.Describe<int, Half>(wide).Median);
+        Assert.Equal(Half.Zero, Stats.Describe<int, Half>(wide).Median);
     }
 
     [Fact]
@@ -401,13 +401,13 @@ public sealed class DescriptiveStatisticsTests
             T[] sorted = [.. values];
             T[] padded = [values[0], T.Zero, values[1]];
 
-            Assert.Equal(expected, SpanPrimitives.Median<T, TResult>(values));
+            Assert.Equal(expected, Stats.Median<T, TResult>(values));
             Assert.Equal(expected, Series.Create(values).Median<T, TResult>());
-            Assert.Equal(expected, SpanPrimitives.Median<T, TResult>(padded.AsReadOnlyTensorSpan([2], [2])));
-            Assert.Equal(expected, SpanPrimitives.Median<T, TResult, Comparer<T>>(sorted, Comparer<T>.Default));
+            Assert.Equal(expected, Stats.Median<T, TResult>(padded.AsReadOnlyTensorSpan([2], [2])));
+            Assert.Equal(expected, Stats.Median<T, TResult, Comparer<T>>(sorted, Comparer<T>.Default));
             Assert.Equal(
                 expected,
-                SpanPrimitives.Median<T, TResult, Comparer<T>>(
+                Stats.Median<T, TResult, Comparer<T>>(
                     padded.AsTensorSpan([2], [2]), Comparer<T>.Default));
         }
     }
@@ -415,8 +415,8 @@ public sealed class DescriptiveStatisticsTests
     [Fact]
     public void Median_AMiddleValueOutsideAnIntegerResult_Throws()
     {
-        Assert.Equal(4, SpanPrimitives.Median<int, byte>([-2, 4], MedianMethod.LargerOfMiddleTwo));
-        Assert.Equal(4, SpanPrimitives.Median<int, byte>([-2, 4, 300]));
+        Assert.Equal(4, Stats.Median<int, byte>([-2, 4], MedianMethod.LargerOfMiddleTwo));
+        Assert.Equal(4, Stats.Median<int, byte>([-2, 4, 300]));
 
         AssertThrows([1, 300, 400], MedianMethod.MeanOfMiddleTwo);
         AssertThrows([-2, 4], MedianMethod.MeanOfMiddleTwo);
@@ -425,7 +425,7 @@ public sealed class DescriptiveStatisticsTests
 
         static void AssertThrows(int[] values, MedianMethod method)
         {
-            _ = Assert.Throws<OverflowException>(() => SpanPrimitives.Median<int, byte>(values, method));
+            _ = Assert.Throws<OverflowException>(() => Stats.Median<int, byte>(values, method));
         }
     }
 
@@ -434,11 +434,11 @@ public sealed class DescriptiveStatisticsTests
     {
         const QuantileMethod Method = QuantileMethod.MedianUnbiased;
 
-        Assert.Equal(0.0, SpanPrimitives.Quantile<double>([-1e16, 1e16], 0.5, Method));
-        Assert.Equal(0.0, SpanPrimitives.Describe<double>([-1e16, 1e16], Method).Median);
+        Assert.Equal(0.0, Stats.Quantile<double>([-1e16, 1e16], 0.5, Method));
+        Assert.Equal(0.0, Stats.Describe<double>([-1e16, 1e16], Method).Median);
 
         Span<double> cutPoints = stackalloc double[4];
-        SpanPrimitives.Quantiles<double>([0.0, 1e16, 1e16], cutPoints, Method);
+        Stats.Quantiles<double>([0.0, 1e16, 1e16], cutPoints, Method);
 
         Assert.Equal(0.0, cutPoints[0]);
     }
@@ -463,16 +463,16 @@ public sealed class DescriptiveStatisticsTests
             var large = Array.ConvertAll(small, v => origin + T.CreateChecked(v));
 
             Assert.Equal(
-                SpanPrimitives.Skewness<int, double>(small), SpanPrimitives.Skewness<T, double>(large), 1e-14);
+                Stats.Skewness<int, double>(small), Stats.Skewness<T, double>(large), 1e-14);
             Assert.Equal(
-                SpanPrimitives.Kurtosis<int, double>(small), SpanPrimitives.Kurtosis<T, double>(large), 1e-14);
+                Stats.Kurtosis<int, double>(small), Stats.Kurtosis<T, double>(large), 1e-14);
             Assert.Equal(
-                SpanPrimitives.PearsonCorrelation<int, int, double>(small, other),
-                SpanPrimitives.PearsonCorrelation<T, int, double>(large, other),
+                Stats.PearsonCorrelation<int, int, double>(small, other),
+                Stats.PearsonCorrelation<T, int, double>(large, other),
                 1e-14);
             Assert.Equal(
-                SpanPrimitives.StandardDeviation<int, double>(small),
-                SpanPrimitives.Describe<T, double>(large).StandardDeviation,
+                Stats.StandardDeviation<int, double>(small),
+                Stats.Describe<T, double>(large).StandardDeviation,
                 1e-14);
         }
     }
@@ -483,10 +483,10 @@ public sealed class DescriptiveStatisticsTests
         ReadOnlySpan<long> signed = [long.MinValue, long.MaxValue, 0];
         ReadOnlySpan<ulong> unsigned = [ulong.MaxValue, 0, 1UL << 63];
 
-        Assert.Equal(0.0, SpanPrimitives.Skewness<long, double>(signed), 1e-14);
-        Assert.Equal(0.0, SpanPrimitives.Skewness<ulong, double>(unsigned), 1e-14);
-        Assert.Equal(-1.0, SpanPrimitives.PearsonCorrelation<long, int, double>(signed, [3, 1, 2]), 1e-14);
-        Assert.Equal(1.0, SpanPrimitives.PearsonCorrelation<ulong, int, double>(unsigned, [3, 1, 2]), 1e-14);
+        Assert.Equal(0.0, Stats.Skewness<long, double>(signed), 1e-14);
+        Assert.Equal(0.0, Stats.Skewness<ulong, double>(unsigned), 1e-14);
+        Assert.Equal(-1.0, Stats.PearsonCorrelation<long, int, double>(signed, [3, 1, 2]), 1e-14);
+        Assert.Equal(1.0, Stats.PearsonCorrelation<ulong, int, double>(unsigned, [3, 1, 2]), 1e-14);
     }
 
     [Theory]
@@ -498,7 +498,7 @@ public sealed class DescriptiveStatisticsTests
     public void Describe_ExtremeValues_KeepsAFiniteMeanAndDeviation(
         double first, double second, double mean, double standardDeviation)
     {
-        var summary = SpanPrimitives.Describe<double>([first, second]);
+        var summary = Stats.Describe<double>([first, second]);
 
         Assert.Equal(mean, summary.Mean, Math.Abs(mean) * 1e-15);
         Assert.Equal(standardDeviation, summary.StandardDeviation, standardDeviation * 1e-15);
@@ -508,27 +508,27 @@ public sealed class DescriptiveStatisticsTests
         where T : struct, IFloatingPointIeee754<T>
     {
         var wide = Array.ConvertAll(x, double.CreateChecked);
-        var summary = SpanPrimitives.Describe<T>(x);
+        var summary = Stats.Describe<T>(x);
 
-        Assert.Equal(T.CreateChecked(SpanPrimitives.Skewness<double>(wide)), SpanPrimitives.Skewness<T>(x));
-        Assert.Equal(T.CreateChecked(SpanPrimitives.Kurtosis<double>(wide)), SpanPrimitives.Kurtosis<T>(x));
+        Assert.Equal(T.CreateChecked(Stats.Skewness<double>(wide)), Stats.Skewness<T>(x));
+        Assert.Equal(T.CreateChecked(Stats.Kurtosis<double>(wide)), Stats.Kurtosis<T>(x));
         Assert.Equal(
-            T.CreateChecked(SpanPrimitives.PopulationSkewness<double>(wide)), SpanPrimitives.PopulationSkewness<T>(x));
+            T.CreateChecked(Stats.PopulationSkewness<double>(wide)), Stats.PopulationSkewness<T>(x));
         Assert.Equal(
-            T.CreateChecked(SpanPrimitives.PopulationKurtosis<double>(wide)), SpanPrimitives.PopulationKurtosis<T>(x));
+            T.CreateChecked(Stats.PopulationKurtosis<double>(wide)), Stats.PopulationKurtosis<T>(x));
         Assert.Equal(
-            T.CreateChecked(SpanPrimitives.PearsonCorrelation<T, T, double>(x, y)),
-            SpanPrimitives.PearsonCorrelation<T>(x, y));
-        Assert.Equal(T.CreateChecked(SpanPrimitives.Mean<double>(wide)), summary.Mean);
-        Assert.Equal(T.CreateChecked(SpanPrimitives.StandardDeviation<double>(wide)), summary.StandardDeviation);
+            T.CreateChecked(Stats.PearsonCorrelation<T, T, double>(x, y)),
+            Stats.PearsonCorrelation<T>(x, y));
+        Assert.Equal(T.CreateChecked(Stats.Mean<double>(wide)), summary.Mean);
+        Assert.Equal(T.CreateChecked(Stats.StandardDeviation<double>(wide)), summary.StandardDeviation);
         Assert.True(T.IsFinite(summary.Mean + summary.StandardDeviation + summary.Skewness + summary.Kurtosis));
     }
 
     private static void AssertNoShape(double[] values)
     {
-        Assert.True(double.IsNaN(SpanPrimitives.Skewness<double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.PopulationSkewness<double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.Kurtosis<double>(values)));
-        Assert.True(double.IsNaN(SpanPrimitives.PopulationKurtosis<double>(values)));
+        Assert.True(double.IsNaN(Stats.Skewness<double>(values)));
+        Assert.True(double.IsNaN(Stats.PopulationSkewness<double>(values)));
+        Assert.True(double.IsNaN(Stats.Kurtosis<double>(values)));
+        Assert.True(double.IsNaN(Stats.PopulationKurtosis<double>(values)));
     }
 }
