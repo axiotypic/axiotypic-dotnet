@@ -25,6 +25,7 @@ book:
         - methods/regression/logistic-poisson.qmd
         - methods/regression/separation.qmd
         - methods/regression/estimable-contrasts.qmd
+        - methods/regression/tests.qmd
         - methods/regression/robust-standard-errors.qmd
         - methods/regression/permutation-tests.qmd
     - part: Bayesian model comparison

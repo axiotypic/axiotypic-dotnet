@@ -79,6 +79,7 @@ words:
   - Bateman
   - baydin
   - bdiag
+  - Bera
   - betabinom
   - betainc
   - betaln
@@ -243,6 +244,7 @@ words:
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
+  - Hauck
   - hazen
   - hbopen
   - hermeval
@@ -394,6 +396,7 @@ words:
   - neumaier
   - newbyteorder
   - nextafter
+  - Neyman
   - nfev
   - nfkc
   - nlme
@@ -517,6 +520,7 @@ words:
   - rhoend
   - Riutort
   - Rizzo
+  - Rodríguez
   - rootogram
   - rootograms
   - rosen
