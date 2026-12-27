@@ -85,17 +85,21 @@ words:
   - bfgs
   - bfmi
   - bidi
+  - bidirected
   - binom
   - Biometrika
   - biserial
   - bitgen
   - bitstream
   - bivariate
+  - bjorck
+  - Björck
   - blas
   - blazor
   - bluestein
   - bobyqa
   - bogacki
+  - Bowdler
   - brentq
   - brms
   - broyden
@@ -117,6 +121,8 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - counterfactuals
+  - covariates
   - Cramér
   - cramer
   - cramers
@@ -129,6 +135,7 @@ words:
   - DACFX
   - DACPAC
   - DACPACs
+  - DAGitty
   - datatree
   - davison
   - ddof
@@ -143,6 +150,7 @@ words:
   - dismissable
   - docfx
   - dois
+  - Dongarra
   - dormand
   - doublings
   - dpocon
@@ -226,6 +234,8 @@ words:
   - hazen
   - hbopen
   - hermitenorm
+  - Hernán
+  - Hestenes
   - Higham
   - Hillstrom
   - hinkley
@@ -257,6 +267,7 @@ words:
   - isposinf
   - itemsize
   - jacobians
+  - Joffrain
   - jsonlite
   - kahan
   - Kallioinen
@@ -287,6 +298,7 @@ words:
   - linalg
   - linearization
   - linearizations
+  - LINPACK
   - linq
   - linregress
   - lmer
@@ -345,6 +357,7 @@ words:
   - ndraws
   - nedev
   - netcore
+  - netmc
   - netstandard
   - neumaier
   - newbyteorder
@@ -374,6 +387,7 @@ words:
   - nonuniform
   - nonzeros
   - noto
+  - novakovic
   - npdf
   - nrank
   - nstr
@@ -412,6 +426,7 @@ words:
   - prespecified
   - prespecify
   - printfn
+  - proba
   - Pryce
   - pscustomobject
   - pseudoinverse
@@ -465,9 +480,11 @@ words:
   - roundoff
   - rowvar
   - royston
+  - rozloznik
   - Rscript
   - rstv
   - rtol
+  - Rutishauser
   - rvalue
   - samp
   - satterthwaite
@@ -476,6 +493,7 @@ words:
   - sblrc
   - scanline
   - Schittkowski
+  - Schreiber
   - sdcb
   - Sealy
   - semidefinite
@@ -512,6 +530,7 @@ words:
   - subtable
   - subtags
   - supersampled
+  - supersets
   - svgp
   - syrk
   - Székely
@@ -550,6 +569,7 @@ words:
   - upem
   - uplo
   - vander
+  - vanzee
   - vehtari
   - Veselić
   - volterra

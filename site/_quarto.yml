@@ -17,6 +17,9 @@ book:
         - methods/linear-algebra/cholesky.qmd
         - methods/linear-algebra/condition-number.qmd
         - methods/linear-algebra/qr.qmd
+        - methods/linear-algebra/least-squares.qmd
+        - methods/linear-algebra/svd.qmd
+        - methods/linear-algebra/symmetric-eigenvalues.qmd
     - part: Bayesian model comparison
       chapters:
         - methods/bayesian-model-comparison/psis-loo.qmd

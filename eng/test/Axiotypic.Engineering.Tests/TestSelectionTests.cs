@@ -155,7 +155,7 @@ public sealed class TestSelectionTests : IDisposable
     public void WritesASolutionFilter()
     {
         var file = _checkout.PathTo("artifacts", "ci", "tests.slnf");
-        TestSelection.WriteFilter(_checkout, file, ["first/test/First.Tests/First.Tests.csproj"]);
+        SolutionFile.WriteFilter(_checkout.Root, file, ["first/test/First.Tests/First.Tests.csproj"]);
 
         var solution = JsonElement.Parse(File.ReadAllText(file)).GetProperty("solution");
         Assert.Equal("../../Axiotypic.slnx", solution.GetProperty("path").GetString());

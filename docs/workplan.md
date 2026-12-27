@@ -48,6 +48,7 @@ There is no second reviewer for now. Frank Buckley reviews every change, so revi
 | [R. First release of Typography, Drawing and Plot](https://github.com/axiotypic/axiotypic-dotnet/issues/41) | `eng/`, `.github/`, consumers and benchmarks of the three families |
 | [W. Website](https://github.com/axiotypic/axiotypic-dotnet/issues/42) | `site/` |
 | [E. Forecasting](https://github.com/axiotypic/axiotypic-dotnet/issues/232) | a new `numerics/src/Axiotypic.Forecasting`, and parts of `numerics/` and `globalization/` |
+| [C. Causal modeling](https://github.com/axiotypic/axiotypic-dotnet/issues/577) | a new `causal/` |
 
 T, D, P and R keep the task numbers in the [plotting implementation
 plan](plotting-implementation-plan.md#the-pull-requests).
@@ -97,6 +98,7 @@ Keep changes to them small and merge them quickly.
 | Modeling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
 | Learning and Gaussian processes | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
 | Forecasting and financial planning | [Forecasting](forecasting-plan.md) |
+| Causal graphs and checks of models | [Implementation plan](causal-modeling-plan.md) and [proposal](causal-modeling.md) |
 | Typography, Drawing and Plot | [Implementation plan](plotting-implementation-plan.md), [plotting](plotting-plan.md) and [drawing and typography](drawing-typography-plan.md) |
 | Reference data and calibration | [Validation](numerical-validation.md) |
 | Public documentation | [Documentation site](documentation-site.md) |

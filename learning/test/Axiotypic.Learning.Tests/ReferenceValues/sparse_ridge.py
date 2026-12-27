@@ -22,7 +22,7 @@ FOLDS = 4
 
 
 def solve(matrix, right):
-    """Solve a positive definite system of fractions, which needs no pivoting."""
+    """Solve a positive definite system of fractions or decimals, which needs no pivoting."""
     size = len(right)
     rows = [[*row, value] for row, value in zip(matrix, right, strict=True)]
     for k in range(size):
@@ -30,7 +30,7 @@ def solve(matrix, right):
             if rows[i][k]:
                 factor = rows[i][k] / rows[k][k]
                 rows[i] = [a - factor * b for a, b in zip(rows[i], rows[k], strict=True)]
-    solution = [Fraction(0)] * size
+    solution = [0] * size
     for k in reversed(range(size)):
         known = sum(rows[k][j] * solution[j] for j in range(k + 1, size))
         solution[k] = (rows[k][size] - known) / rows[k][k]

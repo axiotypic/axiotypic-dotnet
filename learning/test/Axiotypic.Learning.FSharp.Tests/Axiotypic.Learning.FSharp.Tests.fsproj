@@ -8,6 +8,7 @@
     <Compile Include="ClassifierTests.fs" />
     <Compile Include="LearningTests.fs" />
     <Compile Include="PipelineExchangeTests.fs" />
+    <Compile Include="PlanSelectionTests.fs" />
     <Compile Include="SparseRidgeTests.fs" />
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Learning/Axiotypic.Learning.csproj" />

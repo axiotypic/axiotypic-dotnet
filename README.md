@@ -74,7 +74,7 @@ package yet, but you can build it from source.
 
 | Directory | Family |
 | --- | --- |
-| `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md) and [F# computation expressions for the models](bayesian/src/Axiotypic.Bayesian.FSharp/README.md) |
+| `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md), [F# computation expressions for the models](bayesian/src/Axiotypic.Bayesian.FSharp/README.md) and [how to move from NetMC](bayesian/Move-from-NetMC.md) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |
@@ -109,9 +109,9 @@ dotnet test --solution Axiotypic.slnx
 
 ## Contributing
 
-To format C# from a fresh checkout or after a Release build, run `dotnet run --file eng/Format.cs --`. The script builds
-the source generators in Debug before it runs `dotnet format`. Without the Debug builds, the formatter can mistake
-generated methods for missing ones and add methods that throw `NotImplementedException`.
+To format C#, run `dotnet run --file eng/Format.cs --`. The script builds the source generators and F# dependencies in
+Debug before it runs `dotnet format` on the C# projects. Without the generators, the formatter can mistake generated
+methods for missing ones and add methods that throw `NotImplementedException`.
 
 The [contributor guide](CONTRIBUTING.md) takes you from an idea to a merged pull request, and holds the commands and
 rules. The [documentation index](docs/README.md) lists the plans for each area and the guides for people who work on the

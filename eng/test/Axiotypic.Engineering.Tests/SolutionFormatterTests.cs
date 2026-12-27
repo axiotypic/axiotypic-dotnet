@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace Axiotypic.Engineering.Tests;
@@ -8,7 +9,7 @@ namespace Axiotypic.Engineering.Tests;
 public class SolutionFormatterTests
 {
     [Fact]
-    public void BuildsEveryGeneratorInDebugBeforeFormatting()
+    public void BuildsEveryGeneratorInDebugAndFormatsEveryCSharpProject()
     {
         var checkout = TemporaryDirectory.Source;
         var calls = new List<string[]>();
@@ -16,22 +17,112 @@ public class SolutionFormatterTests
         var result = SolutionFormatter.Run(checkout.Root, ["--verify-no-changes"], arguments =>
         {
             calls.Add(arguments);
-            return arguments[0] == "format" ? 2 : 0;
+            if (arguments[0] != "format")
+            {
+                return 0;
+            }
+
+            Assert.Equal(["format", arguments[1], "--verify-no-changes"], arguments);
+            var filter = JsonElement.Parse(File.ReadAllText(arguments[1])).GetProperty("solution");
+            var projects = XDocument.Load(checkout.PathTo("Axiotypic.slnx")).Descendants("Project")
+                .Attributes("Path").Select(path => path.Value).Where(path => path.EndsWith(".csproj", StringComparison.Ordinal));
+            Assert.Equal(projects, filter.GetProperty("projects").EnumerateArray().Select(path => path.GetString()));
+            return 2;
         });
 
         Assert.Equal(2, result);
-        Assert.Equal(["format", "Axiotypic.slnx", "--verify-no-changes"], calls[^1]);
+        Assert.Equal("format", calls[^1][0]);
+        Assert.False(File.Exists(calls[^1][1]));
         // Check the naming convention against the projects themselves.
         var generators = checkout.Match("*", "src", "*", "*.csproj")
             .Where(project => XDocument.Load(project).Descendants("IsRoslynComponent").Any(value => (bool)value))
             .ToArray();
         Assert.NotEmpty(generators);
-        Assert.Equal(generators.Length + 1, calls.Count);
+        Assert.Equal(generators.Length, calls.Count(call => call[1].EndsWith(".csproj", StringComparison.Ordinal)));
         foreach (var generator in generators)
         {
             var project = Path.GetRelativePath(checkout.Root, generator).Replace('\\', '/');
             Assert.Contains(calls, call => call is ["build", var path, "--configuration", "Debug", ..] && path == project);
         }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void BuildsEachReferencedFSharpLibraryOnceAndStopsOnFailure(int exitCode)
+    {
+        using var directory = new TemporaryDirectory();
+        directory.Write("Axiotypic.slnx", """
+            <Solution>
+              <Project Path="Sample.Generators.csproj" />
+              <Project Path="test/First.csproj" />
+              <Project Path="test/Second.csproj" />
+              <Project Path="src/Library.fsproj" />
+              <Project Path="test/Other.fsproj" />
+            </Solution>
+            """);
+        directory.Write("Sample.Generators.csproj", "<Project />");
+        directory.Write("test/First.csproj", """
+            <Project><ItemGroup>
+              <ProjectReference Include="../src/Library.fsproj" />
+              <ProjectReference Include="Other.fsproj" ReferenceOutputAssembly="false" />
+            </ItemGroup></Project>
+            """);
+        directory.Write("test/Second.csproj", """
+            <Project><ItemGroup><ProjectReference Include="..\src\Library.fsproj" /></ItemGroup></Project>
+            """);
+
+        var calls = new List<string[]>();
+        var result = SolutionFormatter.Run(directory.Path, [], arguments =>
+        {
+            calls.Add(arguments);
+            return arguments[1] == "src/Library.fsproj" ? exitCode : 0;
+        });
+
+        Assert.Equal(exitCode, result);
+        Assert.Equal(["build", "src/Library.fsproj", "--configuration", "Debug", "-p:RunAnalyzers=false"], calls[1]);
+        Assert.Equal(exitCode == 0 ? 3 : 2, calls.Count);
+        Assert.Equal(exitCode == 0 ? "format" : "build", calls[^1][0]);
+    }
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void RemovesAnUnusedImportButKeepsTheOneForTheFSharpLibrary()
+    {
+        using var directory = new TemporaryDirectory();
+        directory.Write("Axiotypic.slnx", """
+            <Solution>
+              <Project Path="src/Library.fsproj" />
+              <Project Path="caller/Example.Generators.csproj" />
+            </Solution>
+            """);
+        directory.Write("src/Library.fsproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>$(LibraryTargetFrameworks)</TargetFramework><IsPackable>false</IsPackable></PropertyGroup>
+              <ItemGroup><Compile Include="Library.fs" /></ItemGroup>
+            </Project>
+            """);
+        directory.Write("src/Library.fs", "module Measures.Units\nlet count = 42\n");
+        directory.Write("caller/Example.Generators.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>$(LibraryTargetFrameworks)</TargetFramework><IsPackable>false</IsPackable></PropertyGroup>
+              <ItemGroup><ProjectReference Include="../src/Library.fsproj" /></ItemGroup>
+            </Project>
+            """);
+        var file = directory.Write("caller/Example.cs", """
+            using System.Buffers.Binary;
+            using Measures;
+
+            public static class Example
+            {
+                public static int Count => Units.count;
+            }
+            """);
+
+        Assert.Equal(0, SolutionFormatter.Run(directory.Path, ["--diagnostics", "IDE0005"]));
+        var formatted = File.ReadAllText(file);
+        Assert.DoesNotContain("using System.Buffers.Binary;", formatted, StringComparison.Ordinal);
+        Assert.Contains("using Measures;", formatted, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -5,7 +5,7 @@ from any model. The package uses `System.Numerics.Tensors` and Axiotypic Numeric
 `[observations, features]` and each observation has one target. The built-in regressors require finite values. Leave the
 intercept to the regressor. Most models take dense tensors.
 [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
-For an outcome with two labels, there is a [baseline classifier](#predict-one-of-two-labels).
+For an outcome with two labels, there are [classifiers](#predict-one-of-two-labels).
 
 It works in trimmed programs and with Native AOT.
 
@@ -132,15 +132,14 @@ deviation of the targets. The fit stops once the bound is at most `tolerance`, w
 bound does not include the rounding error in its own calculation. The slopes can be further from the exact ones than the
 predictions are. With a tiny penalty, very different slopes can give almost the same predictions.
 
-**When a fit fails.** If a fit does not reach the tolerance within `maxIterations`, 10,000 unless you set it, it throws
-`InvalidOperationException`. It does not return the unfinished model. The message gives the last bound. A small penalty,
-or columns on very different scales, can need many more iterations. Rounding can also keep the bound above the
-tolerance. The fit then uses every iteration before it fails, so try a larger tolerance or penalty.
+**When a fit fails.** `Fit` throws `InvalidOperationException` if it cannot meet the tolerance. The usual cause is a
+feature on a very large scale beside a small penalty, such as values of about 10⁸ with a penalty of 1. Standardize the
+features to avoid this.
 
 **Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept. It works with
 `SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its spread, rounding costs the
 intercept some digits. Use `Ridge` for such data. To choose the penalty,
-[compare several](#validate-a-plan-on-sparse-features) on rows that the fit did not see. To use the model in another
+[compare several](#compare-plans-and-keep-the-best) on rows that the fit did not see. To use the model in another
 program, [save it](#save-a-sparse-model).
 
 ### Scale sparse columns
@@ -221,9 +220,9 @@ These predictions are extension methods of `IRegressionModel`, so they also work
 
 ## Predict one of two labels
 
-A classifier predicts an outcome such as passed or not passed. The only one so far is a baseline. It gives every row the
-share of training rows with the positive label, whatever the features are. A classifier that learns from the features
-should score better than this.
+A classifier predicts an outcome such as passed or not passed. There are two so far: a baseline and [logistic
+regression](#fit-logistic-regression). The baseline gives every row the share of training rows with the positive label,
+whatever the features are. A classifier that learns from the features should score better than this.
 
 ```csharp
 // Four children. The label is 1 for the child who passed and 0 for the others.
@@ -252,7 +251,7 @@ let labels = baseline.PredictLabels ages // 0 for each child
 | `PredictProbabilities` | The probability of the positive label, from 0 to 1. |
 | `PredictLabels` | The positive label if the probability is above the threshold, and the negative label if it is below. |
 
-Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. The same classifier fits a
+Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. The baseline also fits a
 `SparseMatrix<double>`, and its model predicts from either kind of features. Training needs rows with both labels, so
 `Fit` throws `ArgumentException` if all rows have the same one.
 
@@ -277,7 +276,64 @@ let label = other.PredictLabels(ages)[0] // 1, because 0.25 is not above the thr
 are. The model only has to give the log odds. The base class turns them into probabilities and labels. For sparse
 features, implement `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel`.
 
-A classifier cannot follow another step in a pipeline yet, and its model cannot be saved.
+A fitted classifier cannot be saved yet.
+
+### Fit logistic regression
+
+Logistic regression learns how the odds of the positive label change with each feature. A penalty on the squared slopes
+keeps them small. Standardize the features first, because the effect of a penalty depends on their units.
+
+```csharp
+// Eight children, and whether each one passed.
+var years = Tensor.Create(new double[] { 5, 6, 7, 8, 9, 10, 11, 12 }, [8, 1]);
+double[] results = [0, 0, 0, 1, 0, 1, 1, 1];
+
+var plan = Pipeline.Start(Transforms.Standardize())
+                   .Then(Classifiers.Logistic(penalty: 1.0));
+var fitted = plan.Fit(years, results);
+var children = Tensor.Create(new double[] { 6, 11 }, [2, 1]);
+double[] chances = fitted.PredictProbabilities(children); // 0.225 and 0.775
+double slope = fitted.Model.Slopes[0]; // 1.131
+double held = Validation.CrossValidate(plan, years, results, Splits.KFold(8)).PooledScore; // 0.421
+```
+
+```fsharp
+// Eight children, and whether each one passed.
+let years = column [| 5.; 6.; 7.; 8.; 9.; 10.; 11.; 12. |]
+let results = [| 0.; 0.; 0.; 1.; 0.; 1.; 1.; 1. |]
+
+let plan =
+    Pipeline.Start(Transforms.Standardize())
+        .Then(Classifiers.Logistic(penalty = 1.0))
+
+let fitted = plan.Fit(years, results)
+let chances = fitted.PredictProbabilities(column [| 6.; 11. |]) // 0.225 and 0.775
+let slope = fitted.Model.Slopes[0] // 1.131
+let held = Validation.CrossValidate(plan, years, results, Splits.KFold(8)).PooledScore // 0.421
+```
+
+**Read a slope.** A slope is the change in the log odds when its feature goes up by one. After standardization, one is
+one standard deviation, which is 2.29 years here. That multiplies the odds of passing by exp(1.131), or about 3.1.
+
+**What the fit minimizes.** It is the summed log loss plus `penalty / 2` times the sum of the squared slopes. The log
+loss of a row is −ln(p), where p is the probability that the model gives to the label of that row. The intercept has no
+penalty. In scikit-learn 1.10 this penalty is called `alpha`. Its older parameter `C` is 1 divided by it. To
+choose the penalty, [compare several](#compare-plans-and-keep-the-best).
+
+**Separate labels.** Suppose that everyone above some age passed and nobody below it did. Without a penalty, a steeper
+slope would then always fit better, and no fit would be the best. With a penalty the slopes stay finite.
+
+**Accuracy.** The fit takes repeated steps toward the best slopes, and stops when `ErrorBound` is at most the
+`tolerance`. The bound is on the error in the probabilities of the training rows, compared with the exact fit. It limits
+the root mean square of those errors. The default is 10⁻⁸. The bound leaves out rounding, and it does not say how well
+the model predicts new rows.
+
+**When a fit fails.** `Fit` throws `InvalidOperationException` if it cannot meet the tolerance. The usual cause is a feature
+on a very large scale beside a small penalty, for example values that spread over more than 10⁸ with a penalty of 1. Then
+standardize the features.
+
+For standard errors and tests of a fit without a penalty, use
+[Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression).
 
 ## Validate a plan
 
@@ -389,35 +445,20 @@ out have the assignment -1 and the prediction `NaN`, and no score includes them.
 ### Validate a plan on sparse features
 
 `CrossValidate` takes a `SparseMatrix<double>` in the same way, with any of these splits, and never makes a dense
-matrix. This compares three penalties for the counts and scores of the
-[example with three documents](#fit-features-that-are-mostly-zero). The seed is the same, so each penalty is tried on
-the same folds.
+matrix. This tests one penalty on the counts and scores of the
+[example with three documents](#fit-features-that-are-mostly-zero).
 
 ```csharp
-foreach (var penalty in new[] { 0.1, 1, 10 })
-{
-    var sparseReport = Validation.CrossValidate(Regressors.SparseRidge(penalty), counts, scores, Splits.KFold(3),
-        new FitOptions { Seed = 42 });
-    Console.WriteLine($"Penalty {penalty}: error {sparseReport.PooledScore:F2}");
-}
+var sparseReport = Validation.CrossValidate(Regressors.SparseRidge(penalty: 1.0), counts, scores, Splits.KFold(3));
+double sparseError = sparseReport.PooledScore; // 2.193
 ```
 
 ```fsharp
-for penalty in [ 0.1; 1.; 10. ] do
-    let sparseReport =
-        Validation.CrossValidate(
-            Regressors.SparseRidge(penalty),
-            counts,
-            [| 3.; 1.; 5. |],
-            Splits.KFold(3),
-            FitOptions(Seed = 42UL)
-        )
+let sparseReport =
+    Validation.CrossValidate(Regressors.SparseRidge(penalty = 1.0), counts, [| 3.; 1.; 5. |], Splits.KFold(3))
 
-    printfn $"Penalty {penalty}: error {sparseReport.PooledScore:F2}"
+let sparseError = sparseReport.PooledScore // 2.193
 ```
-
-**The best score is a little too good.** The penalty with the smallest error was chosen because it did well on these
-rows. For a fair estimate, keep some rows out of the comparison and score the chosen plan on them.
 
 **Prepare the features inside each fold.** A word count uses only its own document, so you can count before you split.
 A factor for a column is different if it comes from several rows, such as one over the number of documents with that
@@ -428,8 +469,9 @@ Implement `ISparseRegressor<TModel>`, compute the factors in `Fit` from the rows
 rows. The fit then counts no document with that word, so use a factor of 1 rather than divide by zero.
 
 **One failed fit stops the run.** A small penalty can need more iterations than the plan allows. A looser tolerance
-makes each fit faster and is often enough for a comparison. In a test on made-up data with 10,000 rows and 100,000
-columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by less than one part in a million.
+makes each fit faster and is often enough to [compare penalties](#compare-plans-and-keep-the-best). In a test on made-up
+data with 10,000 rows and 100,000 columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by
+less than one part in a million.
 
 ### Validate a classifier
 
@@ -463,6 +505,82 @@ before it fits anything, and the message gives the number of the fold. This can 
 **Name the cancellation token** if you pass it without options: `cancellationToken: token` in C# and
 `cancellationToken = token` in F#. In F# 11, a function that passes its own `plan` on to `CrossValidate` needs a type for
 it, such as `(plan: IBinaryClassifier<_>)`.
+
+### Compare plans and keep the best
+
+`SelectBest` tries a list of plans on the same folds, then fits the one with the best score to all rows. This example
+chooses a ridge penalty. It keeps four of twelve students out of the choice, to test the chosen model on them.
+
+```csharp
+// Hours of practice and test marks. The students are in random order, so the last four are a random choice.
+double[] hours = [7, 2, 11, 5, 1, 9, 12, 4, 8, 3, 10, 6];
+double[] marks = [59, 53, 68, 58, 52, 65, 72, 52, 61, 53, 61, 55];
+var training = Tensor.Create(hours[..8], [8, 1]);
+var unseen = Tensor.Create(hours[8..], [4, 1]);
+
+double[] penalties = [1, 10, 100];
+var plans = penalties.Select(penalty => Regressors.Ridge(penalty)).ToArray();
+var selection = Validation.SelectBest(plans, training, marks[..8], Splits.KFold(4), Metrics.RootMeanSquaredError,
+    BestScore.Smallest, options: options);
+
+double bestPenalty = penalties[selection.BestIndex]; // 10
+double marksPerHour = selection.Model.Slopes[0]; // 1.687
+double bestError = selection.Scores[selection.BestIndex].PooledScore; // 2.532
+double fairError = Metrics.RootMeanSquaredError(marks[8..], selection.Model.Predict(unseen)); // 3.425
+```
+
+```fsharp
+let hours = [| 7.; 2.; 11.; 5.; 1.; 9.; 12.; 4.; 8.; 3.; 10.; 6. |]
+let marks = [| 59.; 53.; 68.; 58.; 52.; 65.; 72.; 52.; 61.; 53.; 61.; 55. |]
+let training = column hours[..7]
+let unseen = column hours[8..]
+
+let penalties = [ 1.; 10.; 100. ]
+let plans: IRegressor<_> list = [ for penalty in penalties -> Regressors.Ridge penalty ]
+
+let selection =
+    Validation.SelectBest(
+        plans,
+        training,
+        marks[..7],
+        Splits.KFold(4),
+        rootMeanSquaredError,
+        BestScore.Smallest,
+        options = options
+    )
+
+let bestPenalty = penalties[selection.BestIndex] // 10
+let marksPerHour = selection.Model.Slopes[0] // 1.687
+let bestError = selection.Scores[selection.BestIndex].PooledScore // 2.532
+let fairError = Metrics.RootMeanSquaredError(marks[8..], selection.Model.Predict unseen) // 3.425
+```
+
+**The best score is a little too good.** The plan was chosen because it did well on these rows, and part of that is
+luck. For a fair estimate, keep some rows out of the call and score `selection.Model` on them, as above. Use them once.
+If you go back and change the plans to improve that score, it is no longer fair. With as few rows as here, either error
+can be the larger one by chance. If several rows belong to one person, keep all of them on the same side.
+`SparseMatrix<double>.SelectRows` picks the rows of a sparse matrix.
+
+**Say which score is best.** An error is best when it is smallest, and R² when it is largest. A metric does not say which
+applies, so pass `BestScore.Smallest` or `BestScore.Largest`. `SelectBest` compares the pooled scores. To compare the
+means of the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different plans.
+[The area under the ROC curve](#score-yes-or-no-predictions) needs the mean. If two scores are equal, the plan that is
+earlier in the list wins, so put the simplest one first.
+
+**Which plans fit in one list.** The list takes dense or sparse regressors, classifiers and pipelines, and they can
+differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
+`IBinaryClassifier<_>` and `ISparseBinaryClassifier<_>`. If the plans give models of different types, use a list of
+`IRegressor<IRegressionModel>`, and `Model` has that type. Classifiers must agree on the positive and the negative label.
+`SelectBest` takes no [row weights](#weight-the-rows). To compare plans with weights, call `CrossValidateWeighted` for
+each with the same seed.
+
+**What you get.** `Model` is the best plan fitted to all rows, and `BestIndex` is its position, counted from 0. `Scores`
+has the scores of every plan. `Predictions` holds the held-out predictions of the best plan only, to save memory. `Seed`
+repeats the folds, also if you did not set one.
+
+**One failure stops the run.** If a fit fails, `SelectBest` throws `InvalidOperationException`. The message names the
+position of the plan and the fold, and `InnerException` holds the error of the plan. A score of `NaN` stops the run too,
+even if it is a fold score and you compare pooled scores. R² is `NaN` for a fold with one row, for example.
 
 ## Score yes-or-no predictions
 
