@@ -95,7 +95,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 | --- | --- |
 | `Axiotypic.Numerics` | Series, data frames, matrices, linear algebra, random numbers, and summaries such as `Mean`, `Quantile` and `PearsonCorrelation` |
 | `Axiotypic.Numerics.Distributions` | [Probability distributions](#distributions) |
-| `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Numerics.Optimization` | [Optimization and root finding](#optimization-and-root-finding) |
 | `Axiotypic.Numerics.Integration` | [Numerical integration](#numerical-integration) |
 | `Axiotypic.Numerics.DifferentialEquations` | [Ordinary differential equations](#ordinary-differential-equations) |
@@ -241,6 +241,113 @@ same has neither, and gives NaN.
 
 `Describe` returns the count, mean, sample standard deviation, extrema, quartiles, skewness and kurtosis. A statistic
 that needs more values than the sample has is NaN. A missing value makes every statistic except the count NaN.
+
+## Shape of a sample
+
+These statistics are for figures and summaries. They are in `Axiotypic.Numerics.Statistics`, and each accepts a span,
+a rank-one tensor or a series.
+
+| Call | Result |
+| --- | --- |
+| `EmpiricalDistribution.Create(sample)` | The share of the values at or below each point |
+| `SampleShape.QuantileDots(sample, count)` | Positions of dots that each stand for an equal share of the values |
+| `SampleShape.BinEdges(sample)` | Edges for the bins of a histogram |
+| `SampleShape.MedianAbsoluteDeviation(sample)` | The median distance of the values from their median |
+| `SampleShape.InterquartileRange(sample)` | The distance between the quantiles at 0.25 and 0.75 |
+
+```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
+double[] sample = [3, 1, 2, 3, 3];
+var distribution = EmpiricalDistribution.Create(sample);
+// Points: 1, 2, 3. Probabilities: 0.2, 0.4, 1.
+var share = distribution.CumulativeProbability(2.5);                       // 0.4
+var weighted = EmpiricalDistribution.Create([5, 1, 5], [1.0, 2.0, 1.0]);   // 0.5 at 1, and 1 at 5
+var dots = SampleShape.QuantileDots([4, 1, 3, 2], 4);                      // 1.375, 2.125, 2.875, 3.625
+var edges = SampleShape.BinEdges(sample);                                  // 0.5, 1.5, 2.5, 3.5
+
+double[] skewed = [1, 2, 3, 4, 100];
+var deviation = SampleShape.MedianAbsoluteDeviation(skewed);               // 1
+var likeSigma = SampleShape.MedianAbsoluteDeviation(skewed, matchNormal: true); // 1.4826
+var range = SampleShape.InterquartileRange(skewed);                        // 4 - 2 = 2
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
+
+let sample = [| 3.0; 1.0; 2.0; 3.0; 3.0 |]
+let distribution = EmpiricalDistribution.Create(ReadOnlySpan sample)
+let share = distribution.CumulativeProbability 2.5
+let dots = SampleShape.QuantileDots(ReadOnlySpan sample, 20)
+let edges = SampleShape.BinEdges(ReadOnlySpan sample)
+let likeSigma = SampleShape.MedianAbsoluteDeviation(ReadOnlySpan sample, matchNormal = true)
+let range = SampleShape.InterquartileRange(ReadOnlySpan sample, QuantileMethod.Weibull)
+```
+
+**Empirical distribution.** Equal values make one point with one larger step. Each weight must be finite and not
+negative, and only the ratios between weights matter. A missing value throws an exception.
+
+**Quantile dots.** Dot `i` of `n`, counting from one, is the quantile at `(i - 1/2)/n`. With 20 dots, each stands for 5%
+of the values. To put each dot on a value of the sample, use `QuantileMethod.InvertedCdf`.
+
+**Bins.** The bins hold every value of the sample. In Plot, pass the edges to `Bins.Edges`. If every value is a whole
+number, each bin is one wide with that number in its middle, unless this needs more than 1,000 bins. Other values get
+bins of equal width, and their number follows `bins="auto"` in NumPy 2.5, up to 1,000. A missing or infinite value
+throws an exception.
+
+**Median absolute deviation.** It is not scaled unless you set `matchNormal`. The result then estimates the standard
+deviation of normal data. R's `mad` scales by default, by 1.4826. This uses the same factor with more digits.
+
+**Interquartile range.** The rule for the two quantiles is `Linear` unless you name another. R's `IQR` has the same
+default. A missing value makes this, the median absolute deviation and every dot NaN.
+
+## Density curves
+
+`KernelDensity.Estimate` turns a sample into a smooth curve that shows its shape. It replaces each value by a normal
+curve centered on it, and averages them. The area under the result is 1 to within 0.0001.
+
+```csharp
+using Axiotypic.Numerics.Statistics;
+
+double[] deviations = [0.2, 0.4, 0.5, 0.9, 1.1, 1.6, 2.5];
+var curve = KernelDensity.Estimate(deviations, new KernelDensityOptions { Lower = 0 });
+ReadOnlyMemory<double> x = curve.Points;   // 512 points from 0 to about 4.14
+ReadOnlyMemory<double> y = curve.Heights;
+var bandwidth = curve.Bandwidth;           // 0.4096
+var mode = curve.Mode;                     // 0.1975, the position of the highest peak
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.Statistics
+
+let deviations = [| 0.2; 0.4; 0.5; 0.9; 1.1; 1.6; 2.5 |]
+let curve = KernelDensity.Estimate(ReadOnlySpan deviations, KernelDensityOptions(Lower = 0.0))
+let mode = curve.Mode // 0.1975
+```
+
+- **Limits.** Set `Lower` or `Upper` if the quantity has a limit, such as zero for a standard deviation. Without one, the
+  curve goes past the limit and shows values that cannot occur. With one, the part of each normal curve that would
+  fall outside is [reflected back inside](https://doi.org/10.1080/03610928508828965). The curve is then flat at the limit,
+  so it is less accurate there if the true density is steep.
+- **Bandwidth.** This is the standard deviation of each normal curve. A larger one gives a smoother result and hides
+  more detail. The default, `BandwidthRule.Silverman`, is equation 3.31 of
+  [Silverman (1986)](https://doi.org/10.1201/9781315140919), which R calls `nrd0`. `BandwidthRule.NormalReference` is best
+  for a normal population, and is wider.
+- **Separate peaks.** Both rules choose a bandwidth that is too wide for them. For 1,000 values from two normal
+  populations whose means are 8 standard deviations apart, the default drew the peaks 25% too low in one trial. Set
+  `Bandwidth` to a smaller value and compare the curves.
+- **Weights.** Pass them after the sample. A weight of 3 gives the same curve as three copies of the value. A rule
+  treats the total weight as the size of the sample, so it refuses weights that add up to less than 2. Multiply shares by
+  the number of independent values that the sample is worth.
+- **Cases without a curve.** A missing or infinite value gives a curve with no points, whose bandwidth and mode are NaN.
+  So do one value or equal values, unless you set `Bandwidth`. A value outside the limits throws.
+- **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
+  long stretches without values, where its height is zero. Join the points with straight lines, and do not assume equal
+  steps.
 
 ## Correlation
 

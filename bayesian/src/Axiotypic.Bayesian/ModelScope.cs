@@ -20,6 +20,13 @@ public sealed partial class ModelScope
     /// <summary>Creates a child scope without registering any parameters.</summary>
     public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
 
+    /// <summary>Identifies the rows of an observation named relative to this scope.</summary>
+    public void IdentifyObservations(ObservationTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        _model.IdentifyObservations(new ObservationTarget(Qualify(target.Name), target));
+    }
+
     /// <summary>Declares real values with a flat prior. A free parameter prevents prior sampling.</summary>
     public Expr FreeParameter(string name, Dimension? dimension = null) =>
         _model.FreeParameter(Qualify(name), dimension);
@@ -56,6 +63,11 @@ public sealed partial class ModelScope
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
         _model.Observe(Qualify(name), distribution, observed);
+
+    /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>
+    public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
+        ReadOnlySpan<int> trials = default) =>
+        _model.ObserveLogLikelihoods(Qualify(name), logLikelihoods, kind, observed, trials);
 
     /// <summary>Converts observations of any number type to doubles and adds them in this scope.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>

@@ -75,6 +75,10 @@ module ModelProgram =
         let data = Array.copy observed
         Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<float>(data)))
 
+    let observeLogLikelihoods name terms kind (observed: float array) =
+        let data = Array.copy observed
+        Step(fun context -> context.ObserveLogLikelihoods(name, terms, kind, ReadOnlySpan data))
+
     let observeMultivariateNormal name (distribution: MultivariateNormal) (observed: float[,]) =
         let data = Array2D.copy observed
         Step(fun context -> context.Observe(name, distribution, ReadOnlyTensorSpan<float>(data)))

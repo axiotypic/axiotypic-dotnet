@@ -12,12 +12,17 @@ receives from the other using the bundled font.
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
 | `RulesAndRectangles` | `intervals` | Intervals and two reference lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
-| `DecimalSecondsAndLargeIntegers` | `precise` | A reversed axis with neighbors at 2⁵³ and decimal seconds | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
+| `DecimalSecondsAndLargeIntegers` | `precise`, `readPositions` | Map page positions back to neighbors at 2⁵³ on a reversed axis and to a decimal midpoint | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
 | `MaskAndOption` | `gap` | A missing row breaks a line in two | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
+| `RecordSelectorsKeepOnlyCompletePairs` | `records` | Missing coordinates in different rows leave only rows 0 and 3 | [Text](test/Axiotypic.Plot.Tests/ExpectedText/records.txt) |
 | `NoCompleteRows` | `empty` | A null and an absent value option give no limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/empty.txt) |
-| `MeasuredLimits` | `measured` | Time and distance with F# units at the limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/measured.txt) |
+| `MeasuredLimits` | `measured` | Set titles and limits with F# units in either order | [Text](test/Axiotypic.Plot.Tests/ExpectedText/measured.txt) |
 | `FrameAndTensor` | `frame` | A named frame column and a strided tensor | [Text](test/Axiotypic.Plot.Tests/ExpectedText/frame.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
+
+The gallery also checks where each language refuses an input. Unequal column lengths fail at construction.
+For text on a linear axis, an infinite value and a page too small for both axes, the tests compare the diagnostic
+codes and locations from C# `TryPrepare` and `TryLayout` with the F# `Result` errors.
 
 [Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
 script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)

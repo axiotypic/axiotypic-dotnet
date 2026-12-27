@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Sample Include="../../samples/*/*.fsx" />
+    <SampleLibrary Include="../../src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+  </ItemGroup>
+  <Import Project="../../../eng/samples/SampleTests.targets" />
+</Project>

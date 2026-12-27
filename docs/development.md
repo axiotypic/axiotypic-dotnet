@@ -28,7 +28,12 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
 - **Samples.** Give each example a folder with a short name, such as [QuickStart](../bayesian/samples/QuickStart/).
   Keep the C# file-based app, F# script and README together. A test project runs the samples, so CI does too.
-  [Directory.Build.props](../bayesian/samples/Directory.Build.props) keeps the apps out of the packages.
+  Each family's `samples/Directory.Build.props` imports [Samples.props](../eng/samples/Samples.props) to keep
+  the apps out of packages. The F# scripts load the family's [Build.fsx](../numerics/samples/Build.fsx) first.
+  It calls the [shared helper](../eng/samples/Sample.fs) to publish the local library and its dependencies into
+  `samples/bin`. A separate [References.fsx](../numerics/samples/References.fsx) loads the assemblies once they
+  exist. The [sample tests](../eng/samples/SampleTests.targets) put the libraries beside the scripts at build
+  time, so running the tests needs no source tree.
 - **Versions and releases.** All families share one version and release together. See the
   [versioning policy](versioning.md).
 
@@ -38,7 +43,7 @@ This page covers the layout of the repository, the checks that CI runs and the t
   [the tests that the change can affect](#which-tests-a-pull-request-runs), and
   [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64.
   The other builds also run F# scripts from `docs/`. Before restoring the solution, the regular Ubuntu x64 job runs
-  each Bayesian C# and F# sample in a separate clean checkout. Each program must build its own libraries. The
+  each C# and F# sample in a separate clean checkout. Each program must build its own libraries. The
   [site workflow](../.github/workflows/site.yml) [builds the documentation site](../site/README.md) and publishes nothing.
 - **`main`.** The same checks run after a merge, with every test. While one run of the builds is in progress, only the
   newest commit waits for the next. GitHub shows the run of a commit that it replaced as canceled. The next run covers

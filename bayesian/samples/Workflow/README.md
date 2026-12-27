@@ -28,5 +28,9 @@ the label column changes. If you publish the C# program separately, put `Batches
    The paired standard error measures variation across the 20 batches within one assignment. Never pair the
    two assignments. The final line lists eligible candidates without choosing weights.
 
+The batch tables keep the fixture order. Each row joins the process and count by batch key and shows both
+log scores, their difference and the two Pareto k values. For example, compare the four rows with five successes
+under the original labels. Equal counts can hide a swap of batch keys. The comparison checks both.
+
 [Independent checks](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)
 give the exact beta calculations, numerical integration and allowances for sampling error.
