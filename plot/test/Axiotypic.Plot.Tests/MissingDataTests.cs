@@ -66,7 +66,7 @@ public class MissingDataTests
         var x = Column.FromNullable<int>([null, 1, 2, 3, 4]);
         var y = Column.Copy([0.0, 1, double.NaN, 3, 4], [true, true, true, false, true]);
 
-        Assert.Equal([new RowRun(1, 1), new RowRun(4, 1)], Prepare(Plot.Points(x, y)).Panels[0].Layers[0].Runs);
+        Assert.Equal([new RowRun(1, 1), new RowRun(4, 1)], Prepare(Plots.Points(x, y)).Panels[0].Layers[0].Runs);
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class MissingDataTests
         int[] x = [0, 1, 2, 3];
         double[] y = [0, 1, double.PositiveInfinity, 3];
 
-        Assert.False(Figure.Single(Plot.Line(x, y)).TryPrepare(out _, out var diagnostics));
+        Assert.False(Figure.Single(Plots.Line(x, y)).TryPrepare(out _, out var diagnostics));
         var fault = Assert.Single(diagnostics);
         Assert.Equal((PlotDiagnosticCode.InvalidData, "y", 2), (fault.Code, fault.Channel, fault.Row));
 
@@ -165,7 +165,7 @@ public class MissingDataTests
         Panel[] empty =
         [
             Panel.Create(),
-            Plot.Points(Array.Empty<int>(), Array.Empty<double>()),
+            Plots.Points(Array.Empty<int>(), Array.Empty<double>()),
             Panel.Create(allMissing),
             Panel.Create(never, allMissing),
         ];
@@ -184,7 +184,7 @@ public class MissingDataTests
         });
 
         // These rows are data, although the page shows none of them.
-        var outside = Prepare(Plot.Points([50], [50]).WithX(Axis.Linear(_ten)).WithY(Axis.Linear(_ten)));
+        var outside = Prepare(Plots.Points([50], [50]).WithX(Axis.Linear(_ten)).WithY(Axis.Linear(_ten)));
         Assert.False(outside.IsEmpty);
         Assert.Empty(Draw(outside).Points);
         Assert.False(Prepare(Panel.Create(allMissing, Mark.Points(Column.Copy([1]), Column.Copy([1])))).IsEmpty);
@@ -195,7 +195,7 @@ public class MissingDataTests
     {
         var dose = Column.FromSeries(new Series<double>([double.NaN]).WithName("dose"));
 
-        Assert.Equal("dose", Prepare(Plot.Points(dose, Column.Copy([1]))).Panels[0].X.Title);
+        Assert.Equal("dose", Prepare(Plots.Points(dose, Column.Copy([1]))).Panels[0].X.Title);
     }
 
     // The present rows are 1 and 2, then 4, then 6 and 7. The value of each is its own row, so it is drawn at (row, row).
@@ -206,7 +206,7 @@ public class MissingDataTests
         var rows = Column.Copy(Enumerable.Range(0, 8).ToArray());
         foreach (var isVertical in new[] { true, false })
         {
-            var panel = isVertical ? Plot.Points(rows, values) : Panel.Create(Mark.Points(values, rows));
+            var panel = isVertical ? Plots.Points(rows, values) : Panel.Create(Mark.Points(values, rows));
             var line = isVertical ? Mark.Line(rows, values) : Mark.Line(values, rows);
             var prepared = Prepare(panel.Add(line));
 

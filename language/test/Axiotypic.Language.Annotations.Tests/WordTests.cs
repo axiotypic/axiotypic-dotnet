@@ -109,11 +109,11 @@ public class WordTests
     private const string EmptyRow = "1\tword\tword\tNOUN\t_\t_\t0\troot\t_\t_";
 
     [Fact]
-    public void AnEditToAnEmptyCollectionChangesOnlyItsOwner()
+    public void EmptyFeatureAndAttributeCollectionsRejectEdits()
     {
         var token = Token.ParseInvariant(EmptyRow);
-        ((ICollection<WordFeature>)token.Words[0].Features).Add(WordFeature.ParseInvariant("Number=Sing"));
-        ((ICollection<AttributeValue>)token.Attributes).Add(AttributeValue.ParseInvariant("SpaceAfter=No"));
+        Assert.Throws<NotSupportedException>(() => ((ICollection<WordFeature>)token.Words[0].Features).Add(WordFeature.ParseInvariant("Number=Sing")));
+        Assert.Throws<NotSupportedException>(() => ((ICollection<AttributeValue>)token.Attributes).Add(AttributeValue.ParseInvariant("SpaceAfter=No")));
 
         Assert.Equal(EmptyRow, Token.ParseInvariant(EmptyRow).ToString());
 

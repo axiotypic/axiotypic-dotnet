@@ -22,8 +22,8 @@ public class IntervalTests
         var answers = new Series<int>([70, 40, 70]).WithName("stage")
             .WithCategories(CategorySet.CreateOrdered(40, 10, 70))
             .WithValueLabels([new(40, "Started"), new(10, "Practicing"), new(70, "Complete")]);
-        var prepared = Figure.Single(Plot.Counts(answers)).Prepare();
-        var table = prepared.Table("layer-1");
+        var prepared = Figure.Single(Plots.Counts(answers)).Prepare();
+        var table = prepared.GetTable("layer-1");
         Assert.Equal([40, 10, 70], table.Values<int>("category"));
         Assert.Equal([1, 0, 2], table.Values<int>("count"));
         Assert.Empty(table.SourceRows[1]);
@@ -40,7 +40,7 @@ public class IntervalTests
         var layer = Mark.Histogram<int>([-1, 0, 1, 1, 2, 4, 5], bins, HistogramScale.Density);
         edges[1] = 2;
         var prepared = Figure.Single(Panel.Create(layer)).Prepare();
-        var table = prepared.Table("layer-1");
+        var table = prepared.GetTable("layer-1");
         Assert.Equal([1, 4], table.Values<int>("count"));
         Assert.Equal([0.0, 1.0], table.Values<double>("lower"));
         Assert.Equal([1.0, 4.0], table.Values<double>("upper"));
@@ -67,7 +67,7 @@ public class IntervalTests
                 var figure = Figure.Single(Panel.Create(layer));
                 if (policy == MissingValues.Omit)
                 {
-                    var table = figure.Prepare().Table("layer-1");
+                    var table = figure.Prepare().GetTable("layer-1");
                     Assert.Equal([1], table.OmittedRows);
                     Assert.Equal([1, 1], table.Values<int>("count"));
                 }
@@ -86,7 +86,7 @@ public class IntervalTests
         var bins = Bins.Edges<int>([1, 2]);
         var prepared = Figure.Single(Panel.Create(Mark.Histogram<int>([0, 3], bins, HistogramScale.Density))).Prepare();
         Assert.True(prepared.IsEmpty);
-        Assert.Empty(prepared.Table("layer-1").SourceRows);
+        Assert.Empty(prepared.GetTable("layer-1").SourceRows);
         var layout = prepared.Layout(_size, _style, CultureInfo.InvariantCulture);
         Assert.Null(layout.Panels[0].X);
         Assert.Null(layout.Panels[0].Y);
@@ -98,7 +98,7 @@ public class IntervalTests
         const long first = 1L << 53;
         const decimal end = 1.0000000000000001m;
         var axis = Axis.Linear().Reverse();
-        var figure = Figure.Single(Plot.Line([first, first + 1], [1m, end]).WithX(axis).WithY(axis));
+        var figure = Figure.Single(Plots.Line([first, first + 1], [1m, end]).WithX(axis).WithY(axis));
         var layout = figure.Prepare().Layout(new(1200, 800), _style, CultureInfo.InvariantCulture);
         var panel = layout.Panels[0];
         var x = panel.X!;
@@ -119,15 +119,15 @@ public class IntervalTests
         long[] edges = [start, start + 1, start + 2];
         var layer = Mark.Histogram(edges, Bins.Edges(edges), HistogramScale.Count);
         var prepared = Figure.Single(Panel.Create(layer)).Prepare();
-        Assert.Equal([1, 2], prepared.Table("layer-1").Values<int>("count"));
-        Assert.Equal([start, start + 1], prepared.Table("layer-1").Values<long>("lower"));
+        Assert.Equal([1, 2], prepared.GetTable("layer-1").Values<int>("count"));
+        Assert.Equal([start, start + 1], prepared.GetTable("layer-1").Values<long>("lower"));
         Assert.Empty(prepared.Layout(_size, _style, CultureInfo.InvariantCulture).Diagnostics);
     }
 
     [Fact]
     public void AReversedScaleMapsInteriorPositionsBackWithinTheStatedTolerance()
     {
-        var panel = Plot.Line([-3.0, 7], [double.Epsilon, 3 * double.Epsilon]).WithX(Axis.Linear().Reverse());
+        var panel = Plots.Line([-3.0, 7], [double.Epsilon, 3 * double.Epsilon]).WithX(Axis.Linear().Reverse());
         var place = Figure.Single(panel).Prepare().Layout(_size, _style, CultureInfo.InvariantCulture).Panels[0];
         for (var i = 0; i <= 100; i++)
         {
@@ -142,7 +142,7 @@ public class IntervalTests
     [Fact]
     public void ABarThatRoundsToItsBaselineReportsTheLostHeight()
     {
-        var tiny = Plot.Bars(["A"], [double.Epsilon]);
+        var tiny = Plots.Bars(["A"], [double.Epsilon]);
         var axis = Axis.Linear(new Range<double>(0, 1));
         var prepared = Figure.Single(tiny.WithY(axis)).Prepare();
         var layout = prepared.Layout(_size, _style, CultureInfo.InvariantCulture);
@@ -151,7 +151,7 @@ public class IntervalTests
         Assert.Equal("y", warning.Channel);
         Assert.Equal(0, warning.Row);
 
-        var zero = Figure.Single(Plot.Bars(["A"], [0]).WithY(axis)).Prepare();
+        var zero = Figure.Single(Plots.Bars(["A"], [0]).WithY(axis)).Prepare();
         Assert.Empty(zero.Layout(_size, _style, CultureInfo.InvariantCulture).Diagnostics);
         var clipped = Figure.Single(tiny.WithY(Axis.Linear(new Range<double>(0.1, 1)))).Prepare();
         Assert.Empty(clipped.Layout(_size, _style, CultureInfo.InvariantCulture).Diagnostics);
@@ -162,7 +162,7 @@ public class IntervalTests
     {
         var stages = new Series<int>([40, 70]).WithCategories(CategorySet.CreateOrdered(40, 70));
         var categoricalHeights = Mark.Bars(Column.Copy(["A", "B"]), Column.FromSeries(stages));
-        var categoricalAxis = Plot.Bars(["A", "B"], [40, 70]).WithY(Axis.Category());
+        var categoricalAxis = Plots.Bars(["A", "B"], [40, 70]).WithY(Axis.Category());
         foreach (var panel in new[] { Panel.Create(categoricalHeights), categoricalAxis })
         {
             Assert.False(Figure.Single(panel).TryPrepare(out _, out var faults));

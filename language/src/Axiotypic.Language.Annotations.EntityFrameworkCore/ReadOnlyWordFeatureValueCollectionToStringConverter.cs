@@ -17,7 +17,7 @@ public sealed class ReadOnlyWordFeatureValueCollectionToStringConverter : ValueC
     public static readonly ReadOnlyWordFeatureValueCollectionToStringConverter Default = new();
 
     /// <summary>
-    /// Pass this comparer with <see cref="Default"/> to <c>HasConversion</c> to track in-place edits.
+    /// Pass this comparer with <see cref="Default"/> to <c>HasConversion</c> to track changes by value.
     /// </summary>
     public static ValueComparer<ReadOnlyWordFeatureValueCollection> Comparer { get; } = new(
         (left, right) => object.Equals(left, right),

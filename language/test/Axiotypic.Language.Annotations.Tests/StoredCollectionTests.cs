@@ -7,7 +7,6 @@ using Axiotypic.Values;
 
 namespace Axiotypic.Language.Annotations;
 
-// ReadOnlyValueCollection accepts edits through ICollection, which skip the checks of the type that stores it.
 public class StoredCollectionTests
 {
     private const string Row = "1\ta\ta\tNOUN\t_\tCase=Acc\t_\t_\t_\tGloss=a";
@@ -59,15 +58,14 @@ public class StoredCollectionTests
     public void AnEditToTheSourceDoesNotChangeASentenceOrAToken()
     {
         var word = Token.ParseInvariant(Row).Words[0];
-        var words = new ReadOnlyValueCollection<Word>([word]);
-        var token = new Token { Text = word.Form, Words = words };
-        var tokens = new ReadOnlyValueCollection<Token>([token]);
-        var sentence = new Sentence { Text = "a", Tokens = tokens, Comments = [] };
-        Assert.Equal(tokens, sentence.Tokens);
-        Assert.Equal(sentence.Tokens, tokens);
+        var words = new List<Word> { word };
+        var token = new Token { Text = word.Form, Words = new ReadOnlyView<Word>(words) };
+        var tokens = new List<Token> { token };
+        var sentence = new Sentence { Text = "a", Tokens = new ReadOnlyView<Token>(tokens), Comments = [] };
+        Assert.Equal([token], sentence.Tokens);
 
-        ((ICollection<Word>)words).Clear();
-        ((ICollection<Token>)tokens).Clear();
+        words.Clear();
+        tokens.Clear();
 
         Assert.Equal([word], token.Words);
         Assert.Equal([token], sentence.Tokens);
@@ -77,8 +75,8 @@ public class StoredCollectionTests
     [Fact]
     public void ACommentAddedInPlaceIsCheckedWhenItIsWritten()
     {
-        var sentence = Sentence.FromConllu("# a\n" + Row);
-        var comments = (ICollection<string>)sentence.Comments;
+        var comments = new List<string> { "# a" };
+        var sentence = Sentence.FromConllu(Row) with { Comments = new ReadOnlyView<string>(comments) };
 
         comments.Add("# b");
         Assert.Equal(["# a", "# b"], Sentence.FromConllu(sentence.ToString()).Comments);
@@ -116,13 +114,13 @@ public class StoredCollectionTests
     [Fact]
     public void AnEditToTheSourceDoesNotChangeAFeatureOrAnAttribute()
     {
-        var codes = new ReadOnlyValueCollection<AlphaNumericCode>([new("Acc")]);
-        var texts = new ReadOnlyValueCollection<CharSequence>(["a"]);
-        var feature = new WordFeature(new("Case"), codes);
-        var attribute = new AttributeValue("Gloss", texts);
+        var codes = new List<AlphaNumericCode> { new("Acc") };
+        var texts = new List<CharSequence> { "a" };
+        var feature = new WordFeature(new("Case"), new ReadOnlyView<AlphaNumericCode>(codes));
+        var attribute = new AttributeValue("Gloss", new ReadOnlyView<CharSequence>(texts));
 
-        ((ICollection<AlphaNumericCode>)codes).Clear();
-        ((ICollection<CharSequence>)texts).Add("b|c");
+        codes.Clear();
+        texts.Add("b|c");
 
         Assert.Equal("Case=Acc", feature.ToString());
         Assert.Equal("Gloss=a", attribute.ToString());
@@ -158,15 +156,6 @@ public class StoredCollectionTests
         Assert.Throws<ArgumentNullException>("values", () => new AttributeValue("Gloss", texts));
     }
 
-    // The view refuses edits through ICollection<T>, but the owner can still change the list.
-    private sealed class ReadOnlyView<T>(List<T> items)
-        : ReadOnlyValueCollection<T>(items, noCopy: true), ICollection<T>
-    {
-        bool ICollection<T>.IsReadOnly => true;
-        void ICollection<T>.Add(T item) => throw new NotSupportedException();
-        void ICollection<T>.Clear() => throw new NotSupportedException();
-        bool ICollection<T>.Remove(T item) => throw new NotSupportedException();
-    }
 
     private static Sentence CopyThroughJson(Sentence sentence)
     {

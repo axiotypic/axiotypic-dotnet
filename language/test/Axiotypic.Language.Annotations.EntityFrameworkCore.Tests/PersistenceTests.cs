@@ -34,7 +34,7 @@ public sealed class PersistenceTests
     }
 
     [Fact]
-    public void SaveChangesPersistsInPlaceEditsToLoadedAnnotations()
+    public void SaveChangesPersistsReplacementCollectionsOnLoadedAnnotations()
     {
         using var context = new AnnotationContext();
         context.Database.OpenConnection();
@@ -46,10 +46,16 @@ public sealed class PersistenceTests
         var loaded = context.Set<Annotation>().Single();
         Assert.Equal(0, context.SaveChanges());
 
-        ((ICollection<AttributeValue>)loaded.Attributes).Add(AttributeValue.ParseInvariant("Gloss=birds"));
-        ((ICollection<WordFeature>)loaded.Features).Add(WordFeature.ParseInvariant("Case=Nom"));
-        var word = loaded.Sentence.Tokens[0].Words[0];
-        ((ICollection<WordFeature>)word.Features).Add(WordFeature.ParseInvariant("Case=Nom"));
+        var token = Assert.Single(loaded.Sentence.Tokens);
+        var word = Assert.Single(token.Words);
+        var feature = WordFeature.ParseInvariant("Case=Nom");
+        Assert.Throws<NotSupportedException>(() => ((ICollection<WordFeature>)word.Features).Add(feature));
+        Assert.Equal(0, context.SaveChanges());
+
+        loaded.Attributes = [.. loaded.Attributes, AttributeValue.ParseInvariant("Gloss=birds")];
+        loaded.Features = [.. loaded.Features, feature];
+        var updated = word with { Features = [.. word.Features, feature] };
+        loaded.Sentence = loaded.Sentence with { Tokens = [token with { Words = [updated] }] };
 
         Assert.Equal(1, context.SaveChanges());
         Assert.Equal(0, context.SaveChanges());
@@ -114,8 +120,8 @@ public sealed class PersistenceTests
         public TreebankPosTag TreebankPos { get; init; }
         public UniversalPosTag UniversalPos { get; init; }
         public UniversalRelationTag Relation { get; init; }
-        public required ReadOnlyAttributeValueCollection Attributes { get; init; }
-        public required ReadOnlyWordFeatureValueCollection Features { get; init; }
+        public required ReadOnlyAttributeValueCollection Attributes { get; set; }
+        public required ReadOnlyWordFeatureValueCollection Features { get; set; }
         public required Sentence Sentence { get; set; }
         public TokenText? OptionalToken { get; init; }
         public Sentence? OptionalSentence { get; init; }

@@ -108,11 +108,15 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
     /// <summary>Gets the number of columns.</summary>
     public int Count => _columns.Count;
 
+    /// <summary>Gets the number of columns, the same as <see cref="Count"/>.</summary>
+    public int ColumnCount => Count;
+
+    /// <summary>Gets the number of rows, or zero if the frame has no columns.</summary>
+    public int RowCount => Rows.Count;
+
     /// <summary>Gets the total number of cells in the frame (rows × columns).</summary>
     /// <exception cref="OverflowException">The cell count exceeds <see cref="int.MaxValue"/>.</exception>
-    public int FlattenedLength => _columns.Count > 0
-        ? checked(_columns.Count * _columns[0].Length)
-        : 0;
+    public int FlattenedLength => checked(ColumnCount * RowCount);
 
     /// <summary>Gets a row-wise view of the frame.</summary>
     public ReadOnlyDataFrameRowCollection Rows => new(this);

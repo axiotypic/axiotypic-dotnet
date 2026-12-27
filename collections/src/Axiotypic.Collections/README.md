@@ -82,8 +82,8 @@ copies a `ReadOnlyValueSet<T>` and keeps its comparer.
 ## Migrate writes to a mutable collection
 
 Move `Add`, `Clear`, `TryAdd` and indexer assignments to a mutable collection before publishing the result. This also
-applies to custom deserializers. A write to a read-only value collection can change its hash while it is a dictionary
-key. A future release will reject these writes with `NotSupportedException`.
+applies to custom deserializers. These writes now throw `NotSupportedException` on a read-only value collection.
+Previously, they could change its hash while it was a dictionary key.
 
 ```csharp
 // Old code wrote to the published dictionary.
@@ -146,9 +146,14 @@ concrete class in C#. A custom converter that already builds the collection from
 
 ## Read-only types and `Empty`
 
-Read-only value collections support deserialization through `ICollection<T>`, `ISet<T>` or `IDictionary<TKey, TValue>`.
-Callers can use those interfaces to add items or clear the collection. The dictionary indexer can replace a value,
-and the `TryAdd` extension method can add an entry without a cast. `Remove` throws `NotSupportedException`.
+Read-only value collections report `IsReadOnly` through `ICollection<T>`. Attempts to change them through that
+interface, `IList`, `ISet<T>` or `IDictionary<TKey, TValue>` throw `NotSupportedException`. The dictionary extension
+`TryAdd` returns `false` for an existing key and throws for a new one.
+
+System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects.
+The converters build the collection before returning it. For a keyed collection, register the converter described
+above or supply your own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for
+each custom key or item type. A converter on a collection hides those types from the source generator.
 
 With the default System.Text.Json options, a dictionary keeps the last value for a repeated key. A
 `ReadOnlyKeyedValueCollection<TKey, TValue>` throws `ArgumentException`. Constructors that copy entries also throw it
@@ -158,8 +163,8 @@ System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappe
 `ReadOnlyKeyedCollection<TKey, TItem>`.
 
 Each `Empty` field holds a shared instance that rejects every change. For a read-only list or set with an `Empty`
-field, `[]` returns that instance. Use `new()` to create a read-only value collection that a deserializer can fill.
-For dictionaries and mutable types, `[]` and `new()` both create a new instance.
+field, `[]` returns that instance. For dictionaries and mutable types, `[]` and `new()` both create a new instance.
+An empty read-only collection rejects writes regardless of how you created it.
 
 ## Sorted dictionaries
 

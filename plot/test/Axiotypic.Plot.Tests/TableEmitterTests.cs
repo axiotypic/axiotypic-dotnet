@@ -18,7 +18,7 @@ public class TableEmitterTests
     [Fact]
     public void TheFitMatchesItsExpectedText()
     {
-        var panel = Plot.Points(_x, _y)
+        var panel = Plots.Points(_x, _y)
             .Add(Mark.FittedLine(LinearRegression.Fit(_x, _y), _domain).WithTitle("Least squares"))
             .WithX(Axis.Linear(_domain).WithTitle("Dose"))
             .WithY(Axis.Linear().WithTitle("Response"));
@@ -31,7 +31,7 @@ public class TableEmitterTests
     {
         var line = FSharp.Mark.withTitle(
             "Least squares", FSharp.Mark.fittedLine(LinearRegression.Fit(_x, _y), _domain));
-        var panel = FSharp.Panel.add(line, FSharp.Plot.points(_x, _y));
+        var panel = FSharp.Panel.add(line, FSharp.Plots.points(_x, _y));
         panel = FSharp.Panel.withX(FSharp.Axis.withTitle("Dose", FSharp.Axis.linearBetween(_domain)), panel);
         panel = FSharp.Panel.withY(FSharp.Axis.withTitle("Response", FSharp.Axis.linear), panel);
 
@@ -71,7 +71,7 @@ public class TableEmitterTests
         static string Write<T>()
             where T : INumber<T>
         {
-            return TableEmitter.Write(Figure.Single(Plot.Points([T.Zero, T.One], [1, 2])).Prepare());
+            return TableEmitter.Write(Figure.Single(Plots.Points([T.Zero, T.One], [1, 2])).Prepare());
         }
     }
 

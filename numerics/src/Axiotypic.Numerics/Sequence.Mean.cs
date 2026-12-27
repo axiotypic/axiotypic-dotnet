@@ -7,6 +7,16 @@ namespace Axiotypic.Numerics;
 
 public static partial class Sequence
 {
+    /// <summary>Returns the arithmetic mean as a <see cref="double"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
+    /// <exception cref="EmptySequenceException">The input is empty.</exception>
+    /// <exception cref="OverflowException">An input overflows during conversion.</exception>
+    public static double MeanAsDouble<T>(IEnumerable<T> sequence)
+        where T : struct, INumberBase<T>
+    {
+        return Mean<T, double>(sequence);
+    }
+
     /// <summary>
     /// Returns the sample arithmetic mean of a sequence. If the sequence is empty, an
     /// <see cref="EmptySequenceException"/> is thrown.

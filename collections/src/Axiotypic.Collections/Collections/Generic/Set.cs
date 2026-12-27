@@ -86,7 +86,7 @@ public class Set<T> : ISet<T>
     {
         ArgumentNullException.ThrowIfNull(set);
 
-        // ReadOnlyValueSet<T> implements ISet<T>.Add for deserializers, so wrapping one would let Add change it.
+        // A mutable set needs its own storage when the source is a read-only value set.
         _inner = set is ReadOnlyValueSet<T> values ? new HashSet<T>(BackingSet.Unwrap(set), values.InnerSet.Comparer) : set;
     }
 

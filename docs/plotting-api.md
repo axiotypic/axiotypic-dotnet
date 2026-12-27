@@ -29,7 +29,7 @@ static Figure ResponsePlot(int[] x, double[] y)
 {
     var domain = new Range<int>(0, 10);
     var fit = LinearRegression.Fit(x, y);
-    var panel = Plot.Points(x, y)
+    var panel = Plots.Points(x, y)
         .Add(Mark.FittedLine(fit, domain).WithTitle("Least squares"))
         .WithX(Axis.Linear(domain).WithTitle("Dose"))
         .WithY(Axis.Linear().WithTitle("Response"));
@@ -57,7 +57,7 @@ let responsePlot (x: int[]) (y: float[]) : Figure =
     let fit = LinearRegression.Fit(ReadOnlySpan<int>(x), ReadOnlySpan<float>(y))
     let line = Mark.fittedLine fit domain |> Mark.withTitle "Least squares"
 
-    Plot.points x y
+    Plots.points x y
     |> Panel.add line
     |> Panel.withX (Axis.linearBetween domain |> Axis.withTitle "Dose")
     |> Panel.withY (Axis.linear |> Axis.withTitle "Response")
@@ -77,11 +77,11 @@ The writer wraps a single `Panel` in `Figure.Single`. The following two calls pr
 inputs, size, culture, theme and text provider.
 
 ```csharp
-PlotSvg.Write(Plot.Line(x, y), output);
+PlotSvg.Write(Plots.Line(x, y), output);
 ```
 
 ```fsharp
-PlotSvg.Write(Plot.line x y, output)
+PlotSvg.Write(Plots.line x y, output)
 ```
 
 The style-free overloads are the only calls that touch the default face. An application that
@@ -146,18 +146,16 @@ line. Keep this choice on the export request so the same figure can still produc
 | --- | --- | --- |
 | `Column<T>` | An owned snapshot of typed values, validity and metadata | Select once from a frame and reuse in several layers |
 | `Layer` | A mark and its input channels, grouping, title and styling | `Mark.Points(x, y)`, `Mark.RuleY(0.0)` |
-| `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plot.Points(x, y).Add(line)` |
+| `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plots.Points(x, y).Add(line)` |
 | `Figure` | One or more panels, page title, description, layout and theme | `Figure.Single(panel)`, later `Figure.Grid(...)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
 | `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
 | `ViewState` | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
 
-`Plot` and `Mark` are factories. With arrays, `Plot.Line(x, y)` means
+`Plots` and `Mark` are factories. With arrays, `Plots.Line(x, y)` means
 `Panel.Create(Mark.Line(Column.Copy(x), Column.Copy(y)))`, so the two give equal panels. Figures, panels, layers,
-axes and columns are equal when they describe the same thing with equal data. The `Plot` type shares its name with its
-namespace, `Axiotypic.Plot`. Test builds in both languages compiled `Plot.Points(x, y)` and `Plot.points x y` after a
-normal import. The exception is C# code inside another `Axiotypic` namespace, such as `Axiotypic.Learning`, where `Plot`
-means the namespace. There, put `using Axiotypic.Plot;` after the namespace declaration.
+axes and columns are equal when they describe the same thing with equal data. The plural name `Plots` keeps the
+factory distinct from the namespace, so `using Axiotypic.Plot;` can precede `namespace Axiotypic.Consumer;`.
 
 Layers paint in insertion order. A later grid can take existing panels unchanged. This keeps a
 call to `Add` unambiguous when the page contains multiple plots. Expose read-only access to layers
@@ -196,16 +194,16 @@ numeric interface. A date and a decimal, a category and a count, and an integer 
 
 | Source | C# sketch | F# sketch |
 | --- | --- | --- |
-| Arrays | `Plot.Points(x, y)` | `Plot.points x y` |
-| Existing typed series | `Plot.Line(times, prices)` | `Plot.lineSeries times prices` |
+| Arrays | `Plots.Points(x, y)` | `Plots.points x y` |
+| Existing typed series | `Plots.Line(times, prices)` | `Plots.lineSeries times prices` |
 | Span slice | `Column.Copy(values.AsSpan(start, count))` | `Column.ofArray values[start .. finish]` for a copied slice |
 | Immutable array | `Column.Share(immutableValues)` | `Column.ofImmutableArray immutableValues` |
 | Strided vector | `Column.FromTensor(view)` | `Column.ofTensor &view` in a synchronous scope |
 | Named frame columns | `source.Column<decimal>("price")` | `Source.column<decimal> "price" source` |
 | Nullable samples | `Column.FromNullable(readings)` | `Column.ofValueOptions readings` |
 | Values with a flag for each | `Column.Copy(values, present)` | `Column.ofMasked present values` |
-| Existing numeric points | `Plot.Points(points)` | `Plot.ofPoints points` |
-| Application records | `Plot.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plot.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
+| Existing numeric points | `Plots.Points(points)` | `Plots.ofPoints points` |
+| Application records | `Plots.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
 
 For `IReadOnlyDataFrame`, create a source that resolves typed handles by name or position, checks `IReadOnlySeries<T>`
 once and snapshots each selected column on first use. Require the caller to keep the frame stable until all selected
@@ -227,14 +225,14 @@ columns on one axis have different names, that axis gets no title until the call
 var source = Source.FromFrame(frame);
 var dose = source.Column<double>("dose");
 var response = source.Column<double>("response");
-var figure = Figure.Single(Plot.Points(dose, response));
+var figure = Figure.Single(Plots.Points(dose, response));
 ```
 
 ```fsharp
 let source = Source.ofFrame frame
 let dose = Source.column<float> "dose" source
 let response = Source.column<float> "response" source
-let figure = Plot.pointsColumns dose response |> Figure.single
+let figure = Plots.pointsColumns dose response |> Figure.single
 ```
 
 ### Ordered counts
@@ -243,7 +241,7 @@ let figure = Plot.pointsColumns dose response |> Figure.single
 int[] codes = [70, 40, 70];
 var stages = CategorySet.CreateOrdered(40, 10, 70);
 var answers = Series.Create(codes, "stage", stages);
-var bars = Plot.Counts(answers).WithY(Axis.Linear().WithTitle("Responses"));
+var bars = Plots.Counts(answers).WithY(Axis.Linear().WithTitle("Responses"));
 var figure = Figure.Single(bars).WithTitle("Responses by stage");
 ```
 
@@ -251,7 +249,7 @@ var figure = Figure.Single(bars).WithTitle("Responses by stage");
 let stages = CategorySet.CreateOrdered(ReadOnlySpan<int>([| 40; 10; 70 |]))
 let answers = Series.Create([| 70; 40; 70 |], "stage", stages)
 let figure =
-    Plot.counts answers
+    Plots.counts answers
     |> Panel.withY (Axis.linear |> Axis.withTitle "Responses")
     |> Figure.single
     |> Figure.withTitle "Responses by stage"
@@ -270,7 +268,7 @@ double[] values = [0, 1, 1, 2, 4];
 double[] edges = [0, 1, 4];
 var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).WithKey("heights");
 var result = Figure.Single(Panel.Create(bars)).Prepare();
-var table = result.Table("heights");
+var table = result.GetTable("heights");
 ```
 
 ```fsharp
@@ -280,13 +278,13 @@ let bars =
     |> Mark.histogram edges HistogramScale.Density
     |> Mark.withKey "heights"
 let result = bars |> Panel.single |> Figure.single |> Figure.prepare
-let table = result.Table("heights")
+let table = result.GetTable("heights")
 ```
 
 Find a table by the key of the layer that produced it. A position such as `Tables[0]` changes when someone adds a
 layer in front. `Tables` still lists every table in paint order for a caller that wants them all. An unknown key is an
 argument error that names the keys present. Layer keys are unique within a panel only. When two panels of a figure hold
-the same layer key, `result.Table` reports the ambiguity, and the caller asks the prepared panel for the table.
+the same layer key, `result.GetTable` reports the ambiguity, and the caller asks the prepared panel for the table.
 
 The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. The
 density heights are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a

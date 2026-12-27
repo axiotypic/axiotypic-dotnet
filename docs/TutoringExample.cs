@@ -7,12 +7,11 @@ using Axiotypic.Drawing;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
+using Axiotypic.Plot;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
 namespace Axiotypic.Engineering;
-
-using Axiotypic.Plot;
 
 internal sealed record TutoringExample(
     double WithoutTutoring, double WithTutoring, double StandardError, Posterior Posterior)
@@ -87,7 +86,7 @@ internal sealed record TutoringExample(
         model.Deterministic("difference", Functions.Sum(differences) / on.RowCount);
         var posterior = model.Sample(options, cancellationToken: cancellationToken);
 
-        var figure = Figure.Single(Plot.Points([0, 1], [p0, p1])
+        var figure = Figure.Single(Plots.Points([0, 1], [p0, p1])
             .WithX(Axis.Linear().WithTitle("Tutoring"))
             .WithY(Axis.Linear(new Range<double>(0, 1)).WithTitle("Standardized probability of passing")));
         var prepared = figure.Prepare();

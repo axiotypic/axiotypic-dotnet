@@ -1,0 +1,41 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+
+namespace Axiotypic.Collections.Generic;
+
+/// <summary>
+/// Reads and writes a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> as a JSON object.
+/// </summary>
+public sealed class JsonReadOnlySortedValueDictionaryConverter<TKey, TValue> : JsonConverter<ReadOnlySortedValueDictionary<TKey, TValue>>
+    where TKey : notnull
+{
+    private static readonly CollectionJsonInfo<SortedDictionary<TKey, TValue>> s_read = new(static options =>
+        GetInfo(options, static () => new SortedDictionary<TKey, TValue>()));
+    private static readonly CollectionJsonInfo<ReadOnlySortedValueDictionary<TKey, TValue>> s_write = new(static options =>
+        GetInfo<ReadOnlySortedValueDictionary<TKey, TValue>>(options, null));
+
+    /// <inheritdoc/>
+    public override ReadOnlySortedValueDictionary<TKey, TValue>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        // Use the sorted comparer while reading so even distinct JSON names that compare equal keep the last value.
+        var entries = JsonSerializer.Deserialize(ref reader, s_read.Get(options));
+        return entries is null ? null : new(entries);
+    }
+
+    /// <inheritdoc/>
+    public override void Write(Utf8JsonWriter writer, ReadOnlySortedValueDictionary<TKey, TValue> value, JsonSerializerOptions options)
+    {
+        JsonSerializer.Serialize(writer, value, s_write.Get(options));
+    }
+
+    private static JsonTypeInfo<TDictionary> GetInfo<TDictionary>(JsonSerializerOptions options, Func<TDictionary>? create)
+        where TDictionary : IDictionary<TKey, TValue>
+    {
+        return JsonMetadataServices.CreateIDictionaryInfo<TDictionary, TKey, TValue>(
+            options, CollectionJsonContext.Dictionary<TDictionary, TKey, TValue>(options, create));
+    }
+}
