@@ -52,15 +52,11 @@ public class RunShaperTests
     }
 
     [Fact]
-    public void AMappedRunPlacesEveryDecomposedAccentLikeHarfBuzz()
+    public void EveryMappedRunExceptVocalizedArabicMatchesHarfBuzz()
     {
-        // Mapping composes the letters that the font has composed. That closes the twelve differences of the raw
-        // comparison above that come from an accent. These are left.
-        string[] invisible = ["f\u200Ci", "f\u200Di", "12\u200B34", "A\u00ADV", "A\uFE0FB"];
+        // The public API declines Arabic. Compare every other run against the original, unmodified answers.
         (string Font, string Text)[] expected =
         [
-            .. invisible.Select(text => ("NotoSans-Regular.ttf", text)),
-            .. invisible.Select(text => ("DejaVuSans.ttf", text)),
             ("NotoSansArabic-Regular.ttf", "\u0627\u0644\u0639\u064E\u0631\u064E\u0628\u0650\u064A\u064E\u0651\u0629\u064F"),
         ];
 
