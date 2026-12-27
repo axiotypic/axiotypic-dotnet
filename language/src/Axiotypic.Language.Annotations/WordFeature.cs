@@ -36,36 +36,35 @@ public sealed record WordFeature
     private readonly ReadOnlyValueCollection<AlphaNumericCode> _values;
 
     /// <summary>
-    /// Initializes a new <see cref="WordFeature"/> with the specified name and values.
+    /// Initializes a new <see cref="WordFeature"/> with the specified name and a snapshot of the values.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">There are no values, or the name or a value is empty.</exception>
     public WordFeature(AlphaNumericCode name, IEnumerable<AlphaNumericCode> values)
-        : this(name, [.. values])
+        : this(name, null, values)
     {
     }
 
-    /// <summary>
-    /// Initializes a new <see cref="WordFeature"/> with the specified name and values.
-    /// </summary>
+    /// <inheritdoc cref="WordFeature(AlphaNumericCode, IEnumerable{AlphaNumericCode})"/>
     public WordFeature(AlphaNumericCode name, ReadOnlyValueCollection<AlphaNumericCode> values)
         : this(name, null, values)
     {
     }
 
     /// <summary>
-    /// Initializes a new <see cref="WordFeature"/> with the specified name, layer and values.
+    /// Initializes a new <see cref="WordFeature"/> with the specified name, layer and a snapshot of the values.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">There are no values, or the name, the layer or a value is empty.</exception>
     public WordFeature(
         AlphaNumericCode name,
         AlphaNumericCode? layer,
         IEnumerable<AlphaNumericCode> values)
-        : this(name, layer, new FixedValueCollection<AlphaNumericCode>([.. values]))
+        : this(name, layer, FixedValueCollection<AlphaNumericCode>.CopyOf(values))
     {
     }
 
-    /// <summary>
-    /// Initializes a new <see cref="WordFeature"/> with the specified name, layer and values.
-    /// </summary>
-    /// <exception cref="ArgumentException">There are no values, or the name, the layer or a value is empty.</exception>
+    /// <inheritdoc cref="WordFeature(AlphaNumericCode, AlphaNumericCode?, IEnumerable{AlphaNumericCode})"/>
     public WordFeature(
         AlphaNumericCode name,
         AlphaNumericCode? layer,
@@ -121,9 +120,10 @@ public sealed record WordFeature
 
     internal int GetCharCount()
     {
+        // Count the brackets around a layer and the equals sign or comma before each value.
         return Name.Length
-            + (Layer is { } layer ? layer.Length + 2 : 0) // the brackets around the layer
-            + _values.Sum(v => v.Length + 1); // no -1 to accommodate = sign
+            + (Layer is { } layer ? layer.Length + 2 : 0)
+            + _values.Sum(v => v.Length + 1);
     }
 
     /// <inheritdoc/>
@@ -172,7 +172,7 @@ public sealed record WordFeature
             return value;
         }
 
-        return ThrowHelper.ThrowFormatException<WordFeature>($"Cannot parse '{s}' as {nameof(WordFeature)}.");
+        return ThrowHelper.ThrowFormatException<WordFeature>($"Invalid {nameof(WordFeature)} value.");
     }
 
     /// <inheritdoc/>

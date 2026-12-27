@@ -51,6 +51,27 @@ public class TokenTextTests
     }
 
     [Fact]
+    public void ConstructorsNameTheWordForInvalidLengths()
+    {
+        foreach (var word in new[] { "", new string('a', TokenText.MaxSerializedCharLength + 1) })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("word", () => new TokenText(word));
+            Assert.Throws<ArgumentOutOfRangeException>("word", () => new TokenText(word.AsMemory()));
+        }
+    }
+
+    [Fact]
+    public void ConstructorCopiesTheSuppliedMemory()
+    {
+        var word = "hello".ToCharArray();
+        var token = new TokenText(word.AsMemory());
+
+        word[0] = 'b';
+
+        Assert.Equal("hello", token.ToString());
+    }
+
+    [Fact]
     public void AcceptsUpTo1024Characters()
     {
         var longest = new string('=', 1024);

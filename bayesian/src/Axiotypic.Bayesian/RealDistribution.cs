@@ -24,9 +24,15 @@ public abstract class RealDistribution
 
     // Only this library derives from the type for now, so the members below can still change.
     private protected RealDistribution(params (string Name, Expr Value)[] inputs)
+        : this(Array.ConvertAll(inputs, input => input.Value), inputs)
     {
-        _named = inputs;
-        Inputs = Array.ConvertAll(inputs, input => input.Value);
+    }
+
+    // Validate the caller's inputs separately, before arithmetic combines their element names.
+    private protected RealDistribution(Expr[] inputs, params (string Name, Expr Value)[] named)
+    {
+        _named = named;
+        Inputs = inputs;
     }
 
     /// <summary>Gets the expressions that the distribution depends on, in the order that <see cref="Draw"/> reads.</summary>
@@ -44,10 +50,10 @@ public abstract class RealDistribution
     /// <summary>Gets what an error calls an input that <see cref="Accepts"/> refuses.</summary>
     internal abstract string InputName { get; }
 
-    /// <summary>Returns the log density of all coordinates together, including the change of variables.</summary>
+    /// <summary>Returns the joint log density on the sampler's scale and on the declared scale.</summary>
     /// <param name="coordinates">The unconstrained coordinates.</param>
     /// <param name="values">The values that the coordinates stand for.</param>
-    internal abstract Expr LogDensity(Expr coordinates, Expr values);
+    internal abstract (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values);
 
     /// <summary>Gets which observed values <see cref="Contains"/> accepts, to complete "The value must be".</summary>
     internal abstract string Range { get; }
@@ -79,12 +85,22 @@ public abstract class RealDistribution
 }
 
 /// <summary>The values that a continuous distribution can give.</summary>
-internal enum Support
+internal readonly record struct Support(ParameterTransform Transform, Interval? Bounds = null)
 {
-    /// <summary>Any real number.</summary>
-    Real,
-    /// <summary>A positive number.</summary>
-    Positive,
-    /// <summary>A number between 0 and 1.</summary>
-    Unit,
+    internal static Support Real => new(ParameterTransform.Identity);
+    internal static Support Positive => new(ParameterTransform.Log);
+    internal static Support Unit => new(ParameterTransform.Logit);
+
+    // The endpoints of a bounded prior have zero probability, even if rounding can produce one.
+    internal bool IsPositive => Transform is ParameterTransform.Log or ParameterTransform.Logit || Bounds is { Lower: >= 0 };
+
+    internal Expr Values(Expr coordinates) => Transform switch
+    {
+        ParameterTransform.Identity => coordinates,
+        ParameterTransform.Log => Functions.Exp(coordinates),
+        ParameterTransform.Logit => Functions.Logistic(coordinates),
+        ParameterTransform.ScaledLogit => new Expr(Operation.ScaledLogistic, coordinates.Length, coordinates,
+            data: [Bounds!.Value.Lower, Bounds.Value.Upper], dimension: coordinates.GroupDimension),
+        _ => throw new InvalidOperationException("Unknown support."),
+    };
 }

@@ -3,7 +3,8 @@ name: Packages
 # Checks the packages of each family that has a package contract: builds them with the packages they depend on, all from
 # the checkout at the shared version, then restores them into standalone consumers and runs those. A family joins by
 # adding data, as eng/packages/README.md describes, and needs no change here. The consumers that a contract lists for it
-# are also published trimmed and with Native AOT, or for the browser.
+# are also published trimmed and with Native AOT, or for the browser. One job does all of this for a family, because
+# every part needs the same packages.
 
 on:
   pull_request:
@@ -39,10 +40,10 @@ jobs:
   select:
     name: Select the families
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     outputs:
       families: ${{ steps.select.outputs.families }}
-      trimmed-families: ${{ steps.select.outputs.trimmed-families }}
-      browser-families: ${{ steps.select.outputs.browser-families }}
+      checks: ${{ steps.select.outputs.checks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,11 +62,13 @@ jobs:
           SINCE: ${{ !inputs.every-family && github.event_name != 'workflow_dispatch' && 'HEAD^1' || '' }}
         run: dotnet run --project eng/src/Axiotypic.Engineering -- select-families --since "$SINCE"
 
+  # These tests check sample packages, so a change to a family cannot affect them.
   rules:
     name: Test the package checks
     needs: select
-    if: needs.select.outputs.families != '[]'
+    if: needs.select.outputs.checks == 'true'
     runs-on: ubuntu-26.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,11 +89,14 @@ jobs:
           AXIOTYPIC_PACKAGE_TESTS: true
         run: dotnet test --project eng/test/Axiotypic.Engineering.Tests --fail-skips on
 
-  validate:
-    name: Validate ${{ matrix.family }}
+  # Native AOT compiles for the platform that it runs on, so this covers only the runner's. The programs for the browser
+  # do not depend on the platform that builds them.
+  family:
+    name: Check ${{ matrix.family }}
     needs: select
     if: needs.select.outputs.families != '[]'
     runs-on: ubuntu-26.04
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -106,60 +112,12 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Check API compatibility, package contents and standalone consumers
-        env:
-          FAMILY: ${{ matrix.family }}
-        run: dotnet run --project eng/src/Axiotypic.Engineering -- check-packages "$FAMILY"
-
-  # Native AOT compiles for the platform that it runs on, so this covers only the runner's.
-  trimming:
-    name: Trim ${{ matrix.family }}
-    needs: select
-    if: needs.select.outputs.trimmed-families != '[]'
-    runs-on: ubuntu-26.04
-    strategy:
-      fail-fast: false
-      matrix:
-        family: ${{ fromJson(needs.select.outputs.trimmed-families) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Compare ordinary, trimmed and Native AOT consumers
-        env:
-          FAMILY: ${{ matrix.family }}
-        run: dotnet run --project eng/src/Axiotypic.Engineering -- check-trimming "$FAMILY"
-
-  # The programs do not depend on the platform that builds them, so one runner is enough.
-  browser:
-    name: Run ${{ matrix.family }} for the browser
-    needs: select
-    if: needs.select.outputs.browser-families != '[]'
-    runs-on: ubuntu-26.04
-    strategy:
-      fail-fast: false
-      matrix:
-        family: ${{ fromJson(needs.select.outputs.browser-families) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
       # Node.js runs the programs for the browser.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
-      - name: Compare ordinary consumers with those for the browser
+      - name: Check the packages and run the consumers in each form that the contract lists
         env:
           FAMILY: ${{ matrix.family }}
-        run: dotnet run --project eng/src/Axiotypic.Engineering -- check-browser "$FAMILY"
+        run: dotnet run --project eng/src/Axiotypic.Engineering -- check-family "$FAMILY"

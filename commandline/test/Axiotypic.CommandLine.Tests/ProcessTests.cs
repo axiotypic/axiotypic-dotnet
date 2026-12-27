@@ -105,8 +105,9 @@ public sealed class ProcessTests
     {
         const string Script = "/usr/bin/script";
         Assert.SkipUnless(OperatingSystem.IsLinux() && File.Exists(Script), "This needs the script command of Linux, which gives a program a terminal.");
-        using var terminal = Process.Start(new ProcessStartInfo(Script, ["-qec", $"stty cols 40; '{Path.Combine(AppContext.BaseDirectory, Name)}' list{pipe}", "/dev/null"])
+        using var terminal = Process.Start(new ProcessStartInfo(Script, ["-qec", $"stty cols 40; \"$TEST_TOOL\" list{pipe}", "/dev/null"])
         {
+            Environment = { ["TEST_TOOL"] = Path.Combine(AppContext.BaseDirectory, Name) },
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

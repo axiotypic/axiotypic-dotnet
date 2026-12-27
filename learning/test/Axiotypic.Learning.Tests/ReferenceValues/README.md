@@ -1,9 +1,13 @@
 # Learning reference values
 
+Each script here writes the JSON file with the same name. The .NET build and tests only read the JSON, so they do not
+need Python.
+
+## Sparse ridge regression
+
 [`SparseRidgeTests`](../SparseRidgeTests.cs), [`SparseScalerTests`](../SparseScalerTests.cs) and
 [`SparseValidationTests`](../SparseValidationTests.cs) compare our sparse ridge regression and column scales with
-`sparse_ridge.json`. `sparse_ridge.py` writes that file. The .NET build and tests only read the JSON, so they do not need
-Python.
+`sparse_ridge.json`.
 
 The script solves each problem with fractions, so it does not round until it writes each result as a double. It then
 checks the results against two solvers of
@@ -31,13 +35,29 @@ and the test checks that the distance is within that bound, for tolerances from 
 rounding in the predictions, which are about 40. That bound does not cover held-out rows, so the test of cross-validation
 allows 10⁻⁹.
 
+## Yes-or-no predictions
+
+[`ClassificationMetricsTests`](../ClassificationMetricsTests.cs) compares the areas, curves, calibration groups, log
+loss and Brier score with `classification.json`.
+
+The script works out each score from its definition, with fractions. For the area under the ROC curve it compares every
+positive row with every negative one, which is slow but simple. The logarithms have 60 digits. It then checks the
+results against scikit-learn, which also gives the curves and the groups.
+
+The example data is made up, from a fixed seed. It has 200 rows, 34 of them positive. One case has 200 different scores.
+The other rounds them to two decimals, which leaves 50. scikit-learn never divides equal scores between two groups, so
+only the first case has groups. The tests check the rule for equal scores by trying every order of the rows.
+
+The tests allow 10⁻¹⁴ for rounding.
+
 ## Update the values
 
-Install [uv](https://docs.astral.sh/uv/), then run the script from this directory:
+Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directory:
 
 ```shell
 uv run --locked sparse_ridge.py
+uv run --locked classification.py
 ```
 
-With nothing changed, the script should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and run
-`uv lock` first. Commit `uv.lock` and the JSON together.
+With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and
+run `uv lock` first. Commit `uv.lock` and the JSON together.

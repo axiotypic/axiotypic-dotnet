@@ -1,0 +1,86 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Learning.FSharp.Tests.ClassifierTests
+
+open System
+open System.Numerics.Tensors
+open System.Threading
+open Axiotypic.Learning
+open Axiotypic.Numerics
+open Xunit
+
+let private column (data: double[]) = Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+// One column that holds a one in each of these rows.
+let private ones (rows: int) (rowIndices: int array) =
+    let columns = Array.create rowIndices.Length 0
+    let values = Array.create rowIndices.Length 1.
+    SparseMatrix.FromCoordinates(rows, 1, ReadOnlySpan rowIndices, ReadOnlySpan columns, ReadOnlySpan values)
+
+[<Fact>]
+let ``the constant classifier gives the share of positive rows`` () =
+    let y = [| 0.; 1.; 0.; 0. |]
+    let rule = LabelRule(threshold = 0.25)
+    let dense = Classifiers.PositiveShare(rule).Fit(column [| 1.; 2.; 3.; 4. |], y)
+    let sparse = Classifiers.PositiveShare(rule).Fit(ones 4 [| 0; 2 |], ReadOnlySpan y)
+
+    for model in [ dense; sparse ] do
+        Assert.Equal<float>([| 0.25 |], model.PredictProbabilities(column [| 5. |]))
+        Assert.Equal<float>([| 0.25; 0.25 |], model.PredictProbabilities(ones 2 [| 1 |]))
+        Assert.Equal(-log 3., model.PredictLogOdds(column [| 5. |])[0], 15)
+        // A tie at the threshold gives the positive label.
+        Assert.Equal<float>([| 1. |], model.PredictLabels(column [| 5. |]))
+
+    let output = Array.zeroCreate<float> 1
+    let features = (column [| 5. |]).AsReadOnlyTensorSpan()
+    dense.PredictProbabilitiesInto(&features, output)
+    Assert.Equal<float>([| 0.25 |], output)
+
+[<Fact>]
+let ``cross validation accepts a classifier with dense and with sparse features`` () =
+    let y = [| 1.; 0.; 0.; 1.; 0.; 1. |]
+    let plan = Classifiers.PositiveShare()
+    let x = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+    let counts = ones 6 [| 0; 3 |]
+    let split = Splits.KFold(folds = 6)
+    let options = FitOptions(Seed = 42UL)
+
+    let rootMeanSquaredError =
+        RegressionMetric(fun targets predictions -> Metrics.RootMeanSquaredError(targets, predictions))
+
+    // Each row is held out alone. The other five have two or three positive rows.
+    for report in
+        [
+            Validation.CrossValidate(plan, x, y, split)
+            Validation.CrossValidate(plan, x, y, split, options)
+            Validation.CrossValidate(plan, x, y, split, options, CancellationToken.None)
+            Validation.CrossValidate(plan, x, y, split, cancellationToken = CancellationToken.None)
+            Validation.CrossValidate(plan, x, y, split, rootMeanSquaredError, options)
+            Validation.CrossValidate(plan, counts, y, split)
+            Validation.CrossValidate(plan, counts, y, split, options)
+            Validation.CrossValidate(plan, counts, y, split, rootMeanSquaredError, options, CancellationToken.None)
+        ] do
+        Assert.Equal<float seq>([ 0.4; 0.6; 0.6; 0.4; 0.6; 0.4 ], report.Predictions)
+        Assert.Equal(0.6, report.PooledScore, 15)
+
+let private validate (plan: IBinaryClassifier<_>) features targets split (metric: RegressionMetric) =
+    Validation.CrossValidate(plan, features, targets, split, metric)
+
+let private validateSparse (plan: ISparseBinaryClassifier<_>) features targets split =
+    Validation.CrossValidate(plan, features, targets, split)
+
+[<Fact>]
+let ``a function that knows the kind of classifier can leave the features without a type`` () =
+    let y = [| 1.; 1.; 0.; 0. |]
+    let split = Splits.KFold(2, shuffle = false)
+    let metric = RegressionMetric(fun targets predictions -> Metrics.MeanAbsoluteError(targets, predictions))
+
+    let error =
+        Assert.Throws<ArgumentException>(fun () ->
+            validate (Classifiers.PositiveShare()) (column [| 1.; 2.; 3.; 4. |]) y split metric |> ignore)
+
+    Assert.StartsWith("Every row that fold 0 trains on has the label 0,", error.Message, StringComparison.Ordinal)
+    let stratified = Splits.StratifiedKFold(2, y)
+    let report = validateSparse (Classifiers.PositiveShare()) (ones 4 [| 0; 2 |]) y stratified
+    Assert.Equal<float seq>([ 0.5; 0.5; 0.5; 0.5 ], report.Predictions)

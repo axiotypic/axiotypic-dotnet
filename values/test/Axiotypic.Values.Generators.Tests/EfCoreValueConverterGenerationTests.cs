@@ -98,6 +98,51 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         Assert.IsType<ArgumentOutOfRangeException>(Unwrap(() => Invoke(converter, "FromStore", 0)));
     }
 
+    [Theory]
+    [InlineData("int", 42, -1)]
+    [InlineData("short", (short)42, (short)-1)]
+    public void Uses_the_interface_conversions_when_a_value_has_no_public_casts(string store, object valid, object invalid)
+    {
+        var converter = Generate($$"""
+            using System;
+
+            public readonly record struct Score(int Points) : IValue<Score, int>
+            {
+                public static int MaxSerializedCharLength => 10;
+                public static bool IsValidValue(int value) => value >= 0;
+                public static bool TryFromValue(int value, out Score result)
+                {
+                    result = IsValidValue(value) ? new Score(value) : default;
+                    return IsValidValue(value);
+                }
+
+                static int Axiotypic.IConvertibleTo<Score, int>.ConvertTo(Score value) => value.Points;
+                static explicit Axiotypic.ITryConvertibleFrom<Score, int>.operator Score(int value) =>
+                    TryFromValue(value, out var result) ? result : throw new ArgumentOutOfRangeException(nameof(value));
+
+                public string ToString(string format, IFormatProvider provider) => Points.ToString(format, provider);
+                public bool TryFormat(Span<char> text, out int written, ReadOnlySpan<char> format, IFormatProvider provider)
+                    => Points.TryFormat(text, out written, format, provider);
+                public static Score Parse(string s, IFormatProvider provider) => Parse(s.AsSpan(), provider);
+                public static Score Parse(ReadOnlySpan<char> s, IFormatProvider provider)
+                    => TryParse(s, provider, out var value) ? value : throw new FormatException();
+                public static bool TryParse(string s, IFormatProvider provider, out Score result)
+                    => TryParse(s.AsSpan(), provider, out result);
+                public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider provider, out Score result)
+                {
+                    result = default;
+                    return int.TryParse(s, provider, out var points) && TryFromValue(points, out result);
+                }
+            }
+
+            [EfCoreValueConverter<Score, {{store}}>]
+            public sealed partial class ScoreConverter;
+            """);
+
+        Assert.Equal(valid, Invoke(converter, "ToStore", Invoke(converter, "FromStore", valid)));
+        Assert.IsType<ArgumentOutOfRangeException>(Unwrap(() => Invoke(converter, "FromStore", invalid)));
+    }
+
     [Fact]
     public void Keeps_every_bit_between_integers_of_the_same_size()
     {
@@ -106,6 +151,28 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         var large = Invoke(converter, "FromStore", -1L);
         Assert.Equal(-1L, Invoke(converter, "ToStore", large));
         Assert.Equal(ulong.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture), large.ToString());
+    }
+
+    [Fact]
+    public void Keeps_every_bit_between_native_integers()
+    {
+        AssertPreservesBits("nuint", "nint", nuint.MaxValue, (nint)(-1));
+    }
+
+    [Fact]
+    public void Keeps_every_bit_between_128_bit_integers()
+    {
+        AssertPreservesBits("System.UInt128", "System.Int128", UInt128.MaxValue, (Int128)(-1));
+    }
+
+    [Theory]
+    [InlineData("nuint")]
+    [InlineData("System.UInt128")]
+    public void Checks_conversions_from_a_different_integer_width(string underlying)
+    {
+        var converter = GenerateCounterConverter(underlying, "long");
+
+        Assert.IsType<OverflowException>(Unwrap(() => Invoke(converter, "FromStore", -1L)));
     }
 
     [Fact]
@@ -241,6 +308,29 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal("AXVG0006", diagnostic.Id);
         Assert.Contains("does not reference EF Core", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    private void AssertPreservesBits(string underlying, string store, object unsignedMax, object minusOne)
+    {
+        var converter = GenerateCounterConverter(underlying, store);
+
+        var value = Invoke(converter, "FromStore", minusOne);
+        Assert.Equal(unsignedMax, Invoke(value.GetType(), "op_Implicit", value));
+        Assert.Equal(minusOne, Invoke(converter, "ToStore", value));
+    }
+
+    private Type GenerateCounterConverter(string underlying, string store)
+    {
+        return Generate($$"""
+            [EquatableValue(MaxSerializedCharLength = 39)]
+            public readonly partial struct Counter : IEquatableValue<Counter, {{underlying}}>
+            {
+                public static bool IsValidValue({{underlying}} value) => true;
+            }
+
+            [EfCoreValueConverter<Counter, {{store}}>]
+            public sealed partial class CounterConverter;
+            """);
     }
 
     private Type Generate(string declaration, string converterName = "")

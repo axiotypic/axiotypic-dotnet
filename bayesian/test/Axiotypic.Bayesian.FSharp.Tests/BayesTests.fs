@@ -5,6 +5,7 @@ module Axiotypic.Bayesian.FSharp.Tests.BayesTests
 
 open System
 open System.IO
+open System.Numerics.Tensors
 open Xunit
 open Axiotypic.Numerics
 open Axiotypic.Modeling
@@ -19,6 +20,37 @@ let private evaluate (model: Model) (q: float array) =
     density, gradient
 
 let private prior = Normal(0., 1.)
+
+[<Fact>]
+let ``A caller can score rows and groups, use refits and check calibration`` () =
+    let model =
+        bayes {
+            let! mu = parameter "mu" prior
+            do! observeValues "y" (Normal(mu, 1.)) [| 0.; 1. |]
+        }
+        |> build
+    let fit = model.Sample(NutsOptions(73UL, Chains = 1, Warmup = 50, Draws = 40))
+    let rows = model.LogLikelihood(fit, "y")
+    let y = ReadOnlySpan [| 0.; 1. |]
+    let copy = PointwiseLogLikelihood.FromValues(fit, "y", rows.Kind, rows.AsTensorSpan(), y)
+    Assert.Equal(rows.Loo().Elpd, copy.Loo().Elpd)
+    Assert.Equal(rows.Waic().Elpd, copy.Waic().Elpd)
+    let keys = ReadOnlySpan [| 7; 7 |]
+    let joint = rows.ByGroup(keys)
+    let grouped = PointwiseLogLikelihood.FromValues(fit, "y", rows.Kind, joint.AsTensorSpan(), y, groups = keys)
+    let score = grouped.Loo()
+    let replaced = score.WithExactRefits(readOnlyDict [ 7, -3. ])
+    Assert.Equal(1, replaced.ExactRefitCount)
+    Assert.True(replaced.Pointwise[0].IsExactRefit)
+    Assert.True(ModelComparison.Compare(joint.Loo(), replaced).HasExactRefits)
+    let shape = ReadOnlySpan [| 1n; 40n; 2n |]
+    let predictions = ReadOnlyTensorSpan<float>(Array.zeroCreate 80, shape)
+    let pit = copy.LooPit(predictions)
+    Assert.Equal(1., pit[0].Value)
+    Assert.Equal(rows.Loo().Pointwise[1].ParetoK.Value, pit[1].ParetoK)
+    let counts = PointwiseLogLikelihood.FromValues(fit, "hits", LikelihoodKind.Probability, predictions, y)
+    let randomized = counts.LooPit(predictions, ReadOnlySpan [| 0.25; 0.75 |])
+    Assert.Equal(0.25, randomized[0].Value)
 
 [<Fact>]
 let ``Declarations are delayed and a bound expression is shared once per build`` () =
@@ -196,12 +228,84 @@ let ``A fitted snapshot still predicts after another observation changes the mod
     let response = (Step.toFunc program).Invoke(model.Root)
     let original = model.Compile()
     let fit = original.Sample(NutsOptions(12UL, Chains = 2, Warmup = 100, Draws = 50))
+    let weighted = fit.Reweight(fun _ -> 0.)
+    let selected = weighted.Resample()
     model.Outcome("future", response, 1)
     Assert.Equal<float>(fit["mu"].Draws(), model.PredictExpectedResponse(fit).["future"].Draws())
 
     model.Observe("second", response, ReadOnlySpan<float>([| 9. |]))
     Assert.Throws<ArgumentException>("source", (fun () -> model.PredictExpectedResponse(fit) |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("source", (fun () -> model.Simulate(weighted, 42UL) |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("source", (fun () -> model.PredictExpectedResponse(selected) |> ignore)) |> ignore
     Assert.Equal<float>(fit["mu"].Draws(), original.PredictExpectedResponse(fit).["first"].Draws())
+    Assert.Equal<float>(selected["mu"].Draws(), original.PredictExpectedResponse(selected).["first"].Draws())
+
+[<Fact>]
+let ``Gaussian process queries check the original fit after reweighting and resampling`` () =
+    let model = Model()
+    let mu = model.Parameter("mu", prior)
+    let one = Expr.FromDouble 1.
+    model.ObserveGaussianProcess("y", [| 0. |], [| 0. |], one, one, one, mu)
+    let fit = model.Sample(NutsOptions(12UL, Chains = 2, Warmup = 100, Draws = 50))
+    let weighted = fit.Reweight(fun row -> -abs row["mu"])
+    let selected = weighted.Resample(42UL).Keep("mu")
+    let predict (source: ParameterDraws) =
+        model.PredictGaussianProcess("y", source, ReadOnlySpan [| 0; 1 |], seed = Nullable 42UL)
+    model.Outcome("future", Normal(mu, one), 1)
+    Assert.Equal<float>(weighted.Weights(), (predict weighted).Weights())
+    Assert.Same(selected, (predict selected).Source)
+
+    model.AddLogDensity(Expr.FromDouble 0.)
+    for source in [ fit :> ParameterDraws; weighted; selected ] do
+        Assert.Throws<ArgumentException>("source", (fun () -> predict source |> ignore)) |> ignore
+
+[<Fact>]
+let ``Update predictions follow applied evidence through reweighting and later batches`` () =
+    let model = Model()
+    model.Parameter("mu", prior) |> ignore
+    let draws = model.SamplePrior(128, 465UL)
+    let observe (source: ParameterDraws) =
+        let batch = source.BeginUpdate()
+        batch.Observe("y", Normal(batch.Retain "mu", Expr.FromDouble 1.), [| 1. |])
+        batch
+    let first = observe draws
+    let reject (source: ParameterDraws) =
+        Assert.Throws<ArgumentException>("source", (fun () -> first.PredictExpectedResponse(source) |> ignore))
+        |> ignore
+        Assert.Throws<ArgumentException>("source", (fun () -> first.Simulate(source, 42UL) |> ignore)) |> ignore
+    reject draws
+    reject ((observe draws).Update())
+    let weighted = first.Update().Reweight(fun row -> -row["mu"])
+    let second = observe weighted
+    let later = second.Update().Resample(43UL).Keep("mu")
+    first.Outcome("future", Normal(first.Fitted "mu", Expr.FromDouble 1.), 1)
+    Assert.Equal<float>(weighted.Weights(), first.Simulate(weighted, 42UL).Weights())
+    Assert.Equal<float>(later["mu"].Draws(), first.PredictExpectedResponse(later).["future"].Draws())
+    first.AddLogLikelihood(Expr.FromDouble 0.)
+    reject weighted
+    reject later
+    Assert.Same(later, second.Simulate(later, 42UL).Source)
+    Assert.Same(later, second.PredictExpectedResponse(later).Source)
+
+[<Fact>]
+let ``A new projection can use reloaded draws before applying more evidence`` () =
+    let model = Model()
+    model.Parameter("mu", prior) |> ignore
+    let batch = model.SamplePrior(64, 465UL).BeginUpdate()
+    batch.Observe("y", Normal(batch.Retain "mu", Expr.FromDouble 1.), [| 1. |])
+    use stream = new MemoryStream()
+    batch.Update().Save stream
+    stream.Position <- 0L
+    let loaded = ParameterDraws.Load<UpdatedPosterior> stream
+    Assert.Throws<ArgumentException>("source", (fun () -> batch.PredictExpectedResponse(loaded) |> ignore)) |> ignore
+    let next = loaded.BeginUpdate()
+    let law = Normal(next.Retain "mu", Expr.FromDouble 1.)
+    next.Outcome("future", law, 1)
+    Assert.Equal<float>(loaded["mu"].Draws(), next.PredictExpectedResponse(loaded).["future"].Draws())
+    next.Observe("reading", law, [| -2. |])
+    Assert.Throws<ArgumentException>("source", (fun () -> next.Simulate(loaded, 42UL) |> ignore)) |> ignore
+    let updated = next.Update()
+    Assert.Same(updated, next.Simulate(updated, 42UL).Source)
 
 let private age = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age")
 let private school =
@@ -606,6 +710,27 @@ let ``A scoped prediction draws one deviation per new school in the same graph``
     Assert.Equal<float>(means["y"].Draws(1), means["future.counts"].Draws(2))
 
 [<Fact>]
+let ``Mean and concentration give the same beta prior and counts as two shapes`` () =
+    let counts = Response.Binomial(ReadOnlySpan<int>([| 1; 9 |]), 10)
+    let actual =
+        bayes {
+            let! rate = parameter "rate" (Beta.FromMeanAndConcentration(0.25, 8.))
+            do! observeSuccesses "hits" (BetaBinomial.FromMeanAndConcentration(rate, 8.)) counts
+        }
+        |> build
+    let expected = Model()
+    let rate = expected.Parameter("rate", Beta(2., 6.))
+    let alpha, beta = rate * 8., (1. - rate) * 8.
+    expected.Observe("hits", BetaBinomial(alpha, beta), counts)
+    let density, gradient = evaluate actual [| 0. |]
+    let reference, slopes = evaluate expected [| 0. |]
+    Assert.Equal(reference, density)
+    Assert.Equal<float>(slopes, gradient)
+    let prior = actual.SamplePrior(20, 7UL)
+    let corePrior = expected.SamplePrior(20, 7UL)
+    Assert.Equal<float>(corePrior["rate"].Draws(), prior["rate"].Draws())
+
+[<Fact>]
 let ``Log-normal, beta and beta-binomial steps match the core for a fit and an update`` () =
     let groups = Dimension("clinic", 2)
     let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
@@ -653,6 +778,31 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
     let updated = batch.Update()
     Assert.All(updated["chance"].Draws(), (fun p -> Assert.InRange(p, 0., 1.)))
     Assert.True(Double.IsFinite(updated["scale"].Summary().Mean))
+
+[<Fact>]
+let ``Category counts keep rows together for fitting and prediction`` () =
+    let rows = [| [| 3; 4; 3 |]; [| 0; 0; 0 |] |]
+    let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+    let program =
+        bayes {
+            let! size = parameter "size" (LogNormal(1., 0.5))
+            let law = dirichletMultinomial [| 0.3 * size; 0.4 * size; 0.3 * size |]
+            do! observeCategories "words" law counts
+            do! outcomeCategories "next" law [| 0; 20 |]
+        }
+    let model = build program
+    let expected = Model()
+    let size = expected.Parameter("size", LogNormal(1., 0.5))
+    let shapes = [| 0.3 * size; 0.4 * size; 0.3 * size |] |> Array.map DistributionInput.FromExpr
+    expected.Observe("words", DirichletMultinomial(shapes), counts)
+    let density, gradient = evaluate model [| 0.4 |]
+    let coreDensity, coreGradient = evaluate expected [| 0.4 |]
+    Assert.Equal(coreDensity, density)
+    Assert.Equal<float>(coreGradient, gradient)
+    let draws = model.SamplePrior(10, 42UL)
+    let future = model.PredictExpectedResponse(draws)["next"]
+    Assert.All(future.Draws(1), fun x -> Assert.Equal(0., x))
+    Assert.All(future.Draws(4), fun x -> Assert.Equal(8., x, 1e-13))
 
 [<Fact>]
 let ``A row without trials adds nothing to a density or a gradient`` () =
@@ -789,6 +939,30 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
     Assert.Equal(2. * updated["background"].Draws()[3], means[3], 12)
 
 [<Fact>]
+let ``Exact and hidden counts can share a response in a fit and an update`` () =
+    let hidden = CountRange(1, 2)
+    let counts = [| CountRange 0; hidden |]
+    let observe = observeCountRanges "events" (new Poisson(2.)) counts
+    counts[1] <- CountRange 0
+    let model =
+        bayes {
+            let! _ = parameter "x" prior
+            do! observe
+        }
+        |> build
+    let density, _ = evaluate model [| 0. |]
+    // At rate two, one and two events each have probability 2 exp(-2).
+    Assert.Equal(log 4. - 4. - 0.5 * log (2. * Math.PI), density, 1e-13)
+    let draws = model.SamplePrior(128, 12UL)
+    let values = model.Simulate(draws, 13UL).["events"].Draws(1)
+    Assert.True(values |> Seq.exists hidden.Contains)
+    Assert.True(values |> Seq.exists (hidden.Contains >> not))
+    let batch = draws.BeginUpdate()
+    let rate = Functions.Exp(batch.Retain "x")
+    batch.Observe("more", new Poisson(rate), ReadOnlySpan<CountRange>([| hidden |]))
+    Assert.True(Double.IsFinite(batch.Update().["x"].Summary().Mean))
+
+[<Fact>]
 let ``A prior can be an argument, a piped value or a choice between two kinds`` () =
     let site = Dimension("site", 2)
     let declare wide =
@@ -805,6 +979,35 @@ let ``A prior can be an argument, a piped value or a choice between two kinds`` 
         expected.Parameter("share", Beta(2., 8.), site) |> ignore
         let q = [| 0.4; -0.7; 1.1 |]
         Assert.Equal<float * float array>(evaluate expected q, evaluate (build (declare wide)) q)
+
+[<Fact>]
+let ``A uniform scale keeps its bounds through fitting, prediction, reload and update`` () =
+    let model =
+        bayes {
+            let! sigma = parameter "sigma" (Uniform(0., 50.))
+            do! observeValues "height" (Normal(160., sigma)) [| 151.; 165. |]
+            do! observeValues "offset" (Uniform(-2., 4.)) [| -2.; 4. |]
+        }
+        |> build
+    let prior = model.SamplePrior(100, 23UL)
+    Assert.All(prior["sigma"].Draws(), (fun x -> Assert.InRange(x, 0., 50.)))
+    let fit = model.Sample(NutsOptions(24UL, Chains = 1, Warmup = 100, Draws = 50))
+    use stream = new MemoryStream()
+    fit.Save stream
+    stream.Position <- 0L
+    let loaded = ParameterDraws.Load<Posterior> stream
+    Assert.Equal<float>(fit["sigma"].Draws(), loaded["sigma"].Draws())
+    Assert.All(model.PredictExpectedResponse(loaded).["offset"].Draws(), (fun x -> Assert.Equal(1., x)))
+    Assert.Equal<float>(model.Simulate(fit, 25UL).["height"].Draws(), model.Simulate(loaded, 25UL).["height"].Draws())
+
+    let batch = loaded.BeginUpdate()
+    let sigma = batch.Retain "sigma"
+    batch.Observe("more", Normal(160., sigma), ReadOnlySpan<float>([| 155. |]))
+    batch.Outcome("next", Uniform(10., 50.), 1)
+    let updated = batch.Update()
+    Assert.Equal<float>(loaded["sigma"].Draws(), updated["sigma"].Draws())
+    Assert.All(batch.PredictExpectedResponse(updated).["next"].Draws(), (fun x -> Assert.Equal(30., x)))
+    Assert.All(batch.Simulate(updated, 26UL).["next"].Draws(), (fun x -> Assert.InRange(x, 10., 50.)))
 
 [<Fact>]
 let ``Any continuous distribution describes data, outcomes and scores in a fit and an update`` () =
@@ -856,6 +1059,19 @@ let ``sums of logarithms take terms whose exponentials round to zero`` () =
     let expected = -2400. + 2. * log (1. + exp -1.) + log 2.
     Assert.Equal(expected, value, 11)
     Assert.Equal(3., gradient[0], 12)
+
+[<Fact>]
+let ``Running totals combine bounded values and log probabilities`` () =
+    let model = Model()
+    let x = model.FreeParameter "x"
+    let tied = Functions.Max(x, 0.) + Functions.Min(x, 0.)
+    let root = Functions.Sqrt(1. + Functions.Clip(x, -1., 1.))
+    let terms = Functions.Concat(tied, root, Functions.Expm1 x, Functions.Softplus x, Functions.Log1mExp(x - log 2.))
+    model.AddLogDensity(Functions.Sum(Functions.CumulativeSum terms))
+    let value, gradient = evaluate model [| 0. |]
+    // Each term appears in every total from its own position to the end.
+    Assert.Equal(4. + log 2., value, 12)
+    Assert.Equal(5. + 4. * 0.5 + 3. + 2. * 0.5 - 1., gradient[0], 12)
 
 [<Fact>]
 let ``Numbers and expressions mix without a conversion`` () =

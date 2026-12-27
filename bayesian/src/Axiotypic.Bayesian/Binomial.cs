@@ -88,7 +88,7 @@ internal static class BinomialKernels
 {
     // Switch before exp(x) becomes subnormal or exp(-x) overflows. If there are any successes,
     // the failure term is much smaller than a rounding error in their contribution.
-    private const double SmallLogProbability = -700;
+    internal const double SmallLogProbability = -700;
 
     internal static bool IsProbability(double p) => p is >= 0 and <= 1;
 
@@ -244,12 +244,18 @@ internal static class BinomialKernels
 
     private static (double Success, double Failure) FromLog(double log)
     {
+        if (log < 0)
+        {
+            return (log, LogOneMinusExp(log));
+        }
+
         // If a probability just above one rounds down to one, match prediction at the boundary.
-        var p = Math.Exp(log);
-        return !IsProbability(p) ? (double.NaN, double.NaN)
-            : log >= 0 ? (0, double.NegativeInfinity)
-            : (log, p < 0.5 ? CompiledModel.LogOnePlus(-p) : Math.Log(-ExpMinusOne(log)));
+        return IsProbability(Math.Exp(log)) ? (0, double.NegativeInfinity) : (double.NaN, double.NaN);
     }
+
+    // When p is small, keep p in ln(1 - p). When p is near one, form 1 - p before rounding p.
+    internal static double LogOneMinusExp(double x) => x < -Math.Log(2)
+        ? CompiledModel.LogOnePlus(-Math.Exp(x)) : Math.Log(-ExpMinusOne(x));
 
     // Neither double.ExpM1 nor a plain subtraction keeps the digits of a small x. Here the error of the rounded exponential
     // is in both the difference and its logarithm, and it cancels.

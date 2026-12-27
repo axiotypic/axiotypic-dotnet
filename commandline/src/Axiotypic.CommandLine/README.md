@@ -248,9 +248,12 @@ $ counter list notes.txt --output json
 [{"file":"notes.txt","lines":5}]
 ```
 
-Write only the result to `parsed.InvocationConfiguration.Output`. Write messages, warnings and progress to `Error`, so that
-another program can read the output. The whole result is made before any of it is written, so a command that fails or is
-canceled writes no part of it.
+Write only the result to `parsed.InvocationConfiguration.Output`. Send messages, warnings and progress to `Error` so
+another program can read the result.
+
+The built-in writers prepare the whole result in memory. They check for cancellation before they start and again before
+they write. A formatting error or cancellation at either check leaves the output untouched. Once the write starts, the
+token cannot interrupt it. An I/O error can still leave partial output.
 
 ### Choose the formats
 
@@ -271,26 +274,30 @@ var chosen = parsed.GetValue(json) ? OutputFormat.Json : OutputFormat.Text;
 
 ### JSON
 
-The document is exactly what `JsonSerializer` makes with the type information that you give. The package adds no wrapper,
-property or naming policy, so a tool can keep a format that it has published. A line ending follows the document, and no
-byte order mark comes before it.
+The package uses `JsonSerializer` with the type information you supply. It adds no wrapper, property or naming policy.
+The writer's line ending follows the document.
 
-The document is always valid UTF-8. The console of Windows often has another encoding. In that case, characters outside
-ASCII are written as escapes such as `\u00C5`, which mean the same in JSON.
+The `TextWriter` controls the byte encoding and any byte order mark. For UTF-8 without a byte order mark, use
+`new StreamWriter(stream, new UTF8Encoding(false))`. For a legacy console encoding, the package escapes characters
+outside ASCII as `\u00C5` and similar sequences. They mean the same in JSON.
 
 ### Tables
 
 - **Columns line up**, also with Chinese, Japanese and Korean text, separate accents and emoji. Terminals do not all agree
   on the width of an emoji, so a row that has one can still be out of line.
-- **Nothing is cut off.** On a terminal that is too narrow, long values go over more lines in their own column. If the
-  output goes to a file or another program, each row stays on one line, however long. `TableWidth` sets a limit of your
-  own.
+- **Long values wrap** within their columns. The default width is one less than the terminal width. Redirected output has
+  no limit by default. Set `TableWidth` to choose a width for either. The writer leaves two spaces between columns and
+  never narrows a wide column below ten cells, so the table can exceed a small limit. It does not wrap titles or notes.
 - **A line break in a value is shown as `\n`**, so one row never looks like two.
 - **`Title`** comes before the rows and **`Notes`** after them. **`EmptyMessage`** takes the place of the columns when there
   are no rows.
 
-`TableWriter` replaces the way that tables are written. It writes to the output itself, so it should make the whole table
-before it writes. This one uses [Spectre.Console](https://spectreconsole.net), which this package does not depend on:
+The table copies its columns and notes. It reads the items when you first access `Rows` and saves the formatted values.
+Create a new table for each culture if you need more than one.
+
+A custom `TableWriter` takes over after the last cancellation check. It writes directly to the output, so prepare the
+whole table before writing. This example uses [Spectre.Console](https://spectreconsole.net), an optional dependency of
+the tool:
 
 ```csharp
 TableWriter = (table, output) =>
@@ -323,8 +330,9 @@ TableWriter = (table, output) =>
 
 ### Values in text and tables
 
-Control characters in a value are shown as escapes, such as `\u001B`. A file name or a message from a server then cannot
-move the cursor, change colors or hide other output. Your own words in a line of text stay as they are.
+The writer escapes control characters, line and paragraph separators and text direction controls in values. For example,
+it shows the escape character as `\u001B`. It replaces an unpaired surrogate with the Unicode replacement character.
+The literal parts of an interpolated string stay as they are.
 
 The console of Windows often has an encoding that lacks many characters. A value then has `?`, or a character that looks
 alike, in their place, and columns still line up. Some of these encodings write an arrow or a bullet as a control
@@ -354,8 +362,10 @@ message quotes.
 The tool's name is the `HelpName` of the root command. For a .NET tool that is its `ToolCommandName`. For any
 other program it is the name of the program, unless you set it.
 
-`ShowsStackTrace` adds the stack trace to an exception that you do not expect. It gets the parsed command line, so it can
-read an option such as `--trace`.
+`ShowsStackTrace` adds the stack trace to an unexpected exception. It gets the parsed command line, so it can read an
+option such as `--trace`. Keep secrets out of exception messages and arguments that a parse error might quote. The
+runner escapes control characters but does not redact messages. If `IsExpected` or `ShowsStackTrace` throws, the
+exception reaches the caller of `RunAsync`.
 
 If a program such as `head` stops reading the output early, the command runs on and its exit code stays the same. .NET
 ignores what a command writes to the console after that.

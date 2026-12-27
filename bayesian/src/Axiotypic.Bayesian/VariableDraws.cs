@@ -97,7 +97,7 @@ public sealed partial class VariableDraws
         }
     }
 
-    internal void Store(int chain, int draw, ReadOnlySpan<double> values, ParameterTransform transform)
+    internal void Store(int chain, int draw, ReadOnlySpan<double> values, ParameterTransform transform, Interval? bounds = null)
     {
         if (transform != ParameterTransform.Identity)
         {
@@ -110,7 +110,7 @@ public sealed partial class VariableDraws
         var destination = _values[chain].AsSpan(draw * Length, Length);
         for (var i = 0; i < Length; i++)
         {
-            var value = FromCoordinate(values[i], transform);
+            var value = FromCoordinate(values[i], transform, bounds);
             if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value == 0))
             {
                 throw new ArithmeticException($"Invalid '{Name}' at chain {chain}, draw {draw}, element {i}.");
@@ -120,12 +120,13 @@ public sealed partial class VariableDraws
         }
     }
 
-    internal static double FromCoordinate(double coordinate, ParameterTransform transform) => transform switch
+    internal static double FromCoordinate(double coordinate, ParameterTransform transform, Interval? bounds) => transform switch
     {
         ParameterTransform.Log => Math.Exp(coordinate),
         // A value can round to 0 or 1. The logit still tells draws apart, so only a logit out of range fails.
         ParameterTransform.Logit when double.IsFinite(coordinate) => Logistic(coordinate),
-        ParameterTransform.Logit => double.NaN,
+        ParameterTransform.ScaledLogit when double.IsFinite(coordinate) => bounds!.Value.FromCoordinate(coordinate),
+        ParameterTransform.Logit or ParameterTransform.ScaledLogit => double.NaN,
         _ => coordinate,
     };
 
@@ -392,13 +393,19 @@ public sealed partial class VariableDraws
     internal IEnumerable<ElementSummary> Summaries(double level, double[]? knownScores) =>
         Enumerable.Range(0, Length).Select(i => Summary(i, level, knownScores));
 
-    /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
+    /// <summary>Summarizes one element with a central interval, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
+    /// The default 90% interval uses the 5th and 95th percentiles from <see cref="Quantile"/>.
+    /// For the shortest contiguous interval, use <see cref="ShortestInterval"/>.
     /// The name shows the design column, the group key or the element name if there is one. Otherwise it shows the
     /// position. <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists
     /// only if there are several chains and each one selected from its own draws.
     /// </remarks>
     public ElementSummary Summary(int element = 0, double level = 0.9) => Summary(element, level, null);
+
+    internal string? ElementLabel(int element) => Schema is not null ? Schema.Columns[element].DisplayName
+        : Length == 1 && Dimension is null ? null
+        : Dimension?.ElementLabel(element) ?? $"{element}";
 
     private ElementSummary Summary(int element, double level, double[]? knownScores)
     {
@@ -409,9 +416,7 @@ public sealed partial class VariableDraws
 
         var values = Draws(element);
         var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);
-        var label = Schema is not null ? Schema.Columns[element].DisplayName
-            : Length == 1 && Dimension is null ? null
-            : Dimension?.ElementLabel(element) ?? $"{element}";
+        var label = ElementLabel(element);
         var tail = (1 - level) / 2;
         if (_weights is not null)
         {

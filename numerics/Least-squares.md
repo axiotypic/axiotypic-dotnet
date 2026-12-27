@@ -131,8 +131,8 @@ variance the F statistic is infinite and its upper-tail probability is zero.
 
 ## Numerical behavior of QR and regression
 
-- Both APIs require a nonempty finite design and a matching finite response. Conversion
-  to double can round large integers and decimals. Missing rows must be handled before fitting.
+- Both APIs require a nonempty design and one response per row. All values must be real and finite. Conversion to
+  double can round large integers and decimals. Handle missing values before fitting.
 - Each column is scaled by a power of two. When fitting an intercept, the calculation can first subtract a nearby origin
   to preserve small differences at large offsets. The solver uses [column-pivoted Householder QR](Linear-algebra.md).
   The rank check applies to the scaled design. Wide and numerically rank-deficient systems throw

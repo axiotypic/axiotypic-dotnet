@@ -75,6 +75,9 @@ internal sealed record FormCheck(
                 RunInNode),
         ]);
 
+    /// <summary>Every check, in the order to run them.</summary>
+    public static IReadOnlyList<FormCheck> All { get; } = [Trimming, Browser];
+
     private static ProcessTextOutput RunProgram(Checkout checkout, string output, string consumer, TimeSpan limit)
     {
         return Command.Capture(checkout.Root, limit, PackageConsumers.FindProgram(output, consumer));

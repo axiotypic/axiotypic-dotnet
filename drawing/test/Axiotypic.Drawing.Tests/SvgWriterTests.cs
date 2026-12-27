@@ -273,6 +273,36 @@ public class SvgWriterTests
     }
 
     [Theory]
+    [InlineData(0.0004)]
+    [InlineData(1e-20)]
+    [InlineData(double.Epsilon)]
+    public void APositivePageSizeAndStrokeWidthStayPositive(double length)
+    {
+        var page = new PictureBuilder(new(length, length));
+        page.DrawLine(new(0, 0), new(1, 1), new(Colors.Black, length));
+        var root = Parse(Write(page.Build()));
+
+        var width = root.Attribute("width")!.Value;
+        Assert.Equal(length, SvgReader.Number(width));
+        Assert.Equal(width, root.Attribute("height")!.Value);
+        Assert.Equal($"0 0 {width} {width}", root.Attribute("viewBox")!.Value);
+        Assert.Equal(length, SvgReader.Number(Only(root, "stroke-width")));
+    }
+
+    [Fact]
+    public void ATinyDashPatternKeepsItsDashesGapsAndPhase()
+    {
+        // An all-zero pattern would turn this into a solid line. Only the first dash should have no length.
+        var pen = new Pen(Colors.Black, 1) { Dashes = [0, 1e-10, 2e-10, 3e-10], DashPhase = -5e-11 };
+        var picture = Build(builder => builder.DrawLine(new(0, 0), new(1, 1), pen));
+
+        var copy = Assert.Single(Read(picture)).Outline!;
+
+        Assert.Equal(pen.Dashes.AsSpan(), copy.Dashes.AsSpan());
+        Assert.Equal(pen.DashPhase, copy.DashPhase);
+    }
+
+    [Theory]
     [InlineData(1.42, "1.42")]
     [InlineData(2, "2")]
     [InlineData(1.4142135623730951, "1.414213563")]
@@ -476,6 +506,23 @@ public class SvgWriterTests
             root.Elements(Svg("use")).Select(element => Attribute(element, "transform")));
     }
 
+    [Theory]
+    [InlineData(1, 1, 1, 1.0000000003)]
+    [InlineData(1, 1, 1, 0.9999999997)]
+    [InlineData(1e-12, 0, 0, 1)]
+    public void RoundingDoesNotFlattenAPicture(double a, double b, double c, double d)
+    {
+        // Nine decimals would put all four corners on one line. The sign of the area also detects a reflection.
+        var child = Build(builder => builder.FillRectangle(new(0, 0, 1, 1), Colors.Black));
+        var picture = Build(builder => builder.DrawPicture(child, new(a, b, c, d, 0, 0)));
+
+        var corners = Assert.Single(Read(picture)).Points;
+        var x = corners[1] - corners[0];
+        var y = corners[3] - corners[0];
+
+        Assert.Equal(Math.Sign((a * d) - (b * c)), Math.Sign((x.X * y.Y) - (x.Y * y.X)));
+    }
+
     [Fact]
     public void APenWritesOnlyWhatDiffersFromTheDefaults()
     {
@@ -634,11 +681,12 @@ public class SvgWriterTests
     }
 
     [Fact]
-    public void ASmallStackIsEnoughToFinishTheFile()
+    public void DeepGroupsUseASmallStackAndLittleSpace()
     {
         // Each group here stays open while the next ones are written.
+        const int levels = 400;
         var picture = Build(builder => builder.FillRectangle(new(0, 0, 1, 1), Colors.Red));
-        for (var i = 0; i < 400; i++)
+        for (var i = 0; i < levels; i++)
         {
             var inner = picture;
             picture = Build(builder => builder.DrawPicture(inner, Affine2D.Translation(1, 0)));
@@ -651,6 +699,9 @@ public class SvgWriterTests
         thread.Join();
 
         Assert.Null(failure);
+
+        // Each translated group takes fewer than 40 bytes without indentation.
+        Assert.InRange(bytes.Length, 1, levels * 80);
         AssertSame(PageMark.Replay(picture), SvgReader.Read(Parse(bytes)));
     }
 
@@ -696,12 +747,33 @@ public class SvgWriterTests
         Assert.Equal((byte)'<', Write(new PictureBuilder(s_page).Build())[0]);
     }
 
-    [Fact]
-    public void AFailureOfTheStreamReachesTheCaller()
+    [Theory]
+    [InlineData(true, false, "The disk is full.")]
+    [InlineData(false, true, "The flush failed.")]
+    [InlineData(true, true, "The disk is full.")]
+    public void TheFirstFailureOfTheStreamReachesTheCaller(bool failWrite, bool failFlush, string message)
     {
-        using var stream = new FullStream();
+        using var stream = new FailingStream(failWrite, failFlush);
 
         var exception = Assert.Throws<IOException>(() => SvgWriter.Write(new PictureBuilder(s_page).Build(), stream));
+        Assert.Equal(message, exception.Message);
+    }
+
+    [Fact]
+    public void ASecondFailureWhileClosingDoesNotHideTheWriteFailure()
+    {
+        // Fill the XML writer's buffer so that the write fails before the writer is closed.
+        var picture = Build(builder =>
+        {
+            for (var i = 0; i < 1_000; i++)
+            {
+                builder.FillRectangle(new(i, 0, 1, 1), Colors.Red);
+            }
+        });
+        using var stream = new FailingStream(failWrite: true, failFlush: true);
+
+        var exception = Assert.Throws<IOException>(() => SvgWriter.Write(picture, stream));
+
         Assert.Equal("The disk is full.", exception.Message);
     }
 
@@ -1025,16 +1097,36 @@ public class SvgWriterTests
         return Assert.Single(root.Descendants().Select(element => Attribute(element, name)).OfType<string>());
     }
 
-    private sealed class FullStream : MemoryStream
+    private sealed class FailingStream(bool failWrite, bool failFlush) : MemoryStream
     {
+        public override void Flush()
+        {
+            if (failFlush)
+            {
+                throw new IOException("The flush failed.");
+            }
+
+            base.Flush();
+        }
+
         public override void Write(byte[] buffer, int offset, int count)
         {
-            throw new IOException("The disk is full.");
+            if (failWrite)
+            {
+                throw new IOException("The disk is full.");
+            }
+
+            base.Write(buffer, offset, count);
         }
 
         public override void Write(ReadOnlySpan<byte> buffer)
         {
-            throw new IOException("The disk is full.");
+            if (failWrite)
+            {
+                throw new IOException("The disk is full.");
+            }
+
+            base.Write(buffer);
         }
     }
 }

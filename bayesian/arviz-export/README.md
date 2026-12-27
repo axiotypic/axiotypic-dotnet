@@ -6,8 +6,11 @@ uses, and can write it as netCDF. The .NET build and tests do not need it.
 
 ## Run it
 
-Install [uv](https://docs.astral.sh/uv/), then run the script from this directory. The first command lists the
-variables, and the second also writes a netCDF file:
+Install [uv](https://docs.astral.sh/uv/) and Git. To include the [ImageMath fix](https://github.com/python-pillow/Pillow/pull/10641),
+uv builds Pillow from a pinned commit. Install the [Pillow build prerequisites](https://pillow.readthedocs.io/en/stable/installation/building-from-source.html)
+for your platform. On Ubuntu, install `build-essential`, `libjpeg-dev` and `zlib1g-dev`.
+
+Run the script from this directory. The first command lists the variables, and the second also writes a netCDF file:
 
 ```shell
 uv run --locked saved_draws.py schools.axiotypic
@@ -31,17 +34,68 @@ For prior draws, add `group="prior"` to the ArviZ call.
 `write_netcdf` turns off the mark for missing values that xarray adds to a file, because the draws have none. Open the
 file with `xarray.open_datatree("schools.nc")`.
 
-The `training_data` attribute describes the saved file. It is `derived` if the file includes log likelihoods or
-kept variables marked as having a value per training row. The script checks this mark even though the tree leaves
-log likelihoods out. A mark of `none` does not mean the data are anonymous. Group keys and element names in the tree
-and netCDF file can be names of people.
+**Before you share a tree or a netCDF file**, check what it reveals. A reader who knows the model can often work out a
+response from its log likelihoods and the parameters. To leave out the entire `log_likelihood` group, use
+`--no-log-likelihood` on the command line or `read_draws(path, include_log_likelihood=False)` in Python.
+
+The `training_data` attribute describes the original saved file. It stays `derived` if that file includes log likelihoods
+or kept variables marked as having a value per training row. Even with `none`, group keys and element names can identify
+people. Any predictions and observed values you supply go into the tree and the netCDF file, whatever the mark.
+
+## Leave one out and compare fits
+
+In .NET, [save the log likelihoods](../src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic) with
+`WithLogLikelihoods`. The script puts each response in `log_likelihood`. For example, `y` has dimensions `chain`, `draw`
+and `y_row`, with rows numbered from 0. For totals from `ByGroup`, the last dimension is `y_group`, with the integer keys
+in their saved order. In that case LOO leaves out a whole group at a time.
+
+These two test fits have the same response `y`. Give `var_name` to choose a response when a file has several.
+
+```python
+import arviz as az
+from saved_draws import read_draws
+
+pooled = read_draws("tests/files/pooled.axiotypic")
+regression = read_draws("tests/files/scored.axiotypic")
+score = az.loo(pooled, var_name="y", pointwise=True)
+print(score.elpd, score.pareto_k)
+print(az.compare({"pooled": pooled, "regression": regression}, var_name="y"))
+```
+
+Check that the fits use the same responses, units and order before comparing them. Saved draws alone cannot establish
+this. These small examples give Pareto warnings. Inspect the estimates of k before relying on the scores.
+
+## Compare predictions with observations
+
+The saved file holds neither predictions nor observed responses. Pass them to `read_draws` in Python, keyed by the
+original response names. This example simulates new observations for the intercept model above, whose noise has
+standard deviation 1.
+
+```python
+import numpy as np
+
+y = np.array([0.5, 1.5, 1.0])
+mean = pooled["posterior/mean"].values
+predicted = np.random.default_rng(7).normal(mean[..., None], 1, size=(*mean.shape, len(y)))
+tree = read_draws(
+    "tests/files/pooled.axiotypic",
+    posterior_predictive={"y": predicted},
+    observed_data={"y": y},
+)
+az.plot_ppc_dist(tree, kind="ecdf", num_samples=10).savefig("check.png")
+```
+
+Use finite numbers in the order of the fitted rows. Predictions have shape `(chains, draws, rows)` and observations
+have shape `(rows,)`, even for one row. The script copies the arrays. If you supply both groups, their response names
+and row counts must match. You can supply arrays without saved log likelihoods. A log likelihood per row must have the
+same row count, but group totals have their own dimension.
 
 ## What the tree holds
 
 | Draws | Groups | Sample dimensions |
 | --- | --- | --- |
 | `PriorDraws` | `prior` | `chain`, `draw` |
-| `Posterior` | `posterior`, `sample_stats` | `chain`, `draw` |
+| `Posterior` | `posterior`, `sample_stats` and optionally `log_likelihood`, `posterior_predictive`, `observed_data` | `chain`, `draw` except for `observed_data` |
 | `ResampledPosterior` | `posterior` | `sample` |
 | `UpdatedPosterior` | Refused, because the draws have weights and ArviZ would ignore them | |
 | `ImportedPosterior`, and any draws that began with one | Refused, because the script does not read them | |
@@ -98,8 +152,8 @@ If a variable gets another name, the script gives a warning, and the attribute `
 `write_netcdf` reads the names back and gives an error if one is missing. It also gives an error if a label or a saved
 name has a null character.
 
-**What it leaves out.** The tree does not hold the log likelihoods, the coordinates on the sampler's scale, the largest
-energy increase of each transition, or the checks of an update.
+**What it leaves out.** The tree does not hold the coordinates on the sampler's scale, the largest energy increase of
+each transition, or the checks of an update.
 
 ## Resampled draws
 
@@ -132,6 +186,14 @@ interval that a .NET summary shows. The differences come from the methods:
 [`test_diagnostics.py`](tests/test_diagnostics.py) applies the .NET rules to the same draws and gets the .NET results, to
 10 digits for R-hat and 9 for sample sizes.
 
+**LOO.** For the pooled fit, the total and pointwise log predictive densities and Pareto k agree within `1e-10`, both
+for rows and for group totals. In the regression fit, two rows have a tie between the two smallest ratios in the tail
+of eight. ArviZ 1.4.0 skips the Pareto fit when the first quartile equals the minimum, reports `NaN` for k and uses the
+unsmoothed weights. .NET fits the tail. The test checks the unsmoothed result separately.
+
+Tail sizes can also differ. .NET estimates relative efficiency from each unit's likelihood and rounds the tail size up.
+ArviZ 1.4.0 uses a common efficiency from the posterior variables and rounds down.
+
 ## What it checks
 
 The script treats the file as untrusted. It checks the size, then the checksum, the version of the layout, the position
@@ -153,7 +215,8 @@ uv run --locked pytest
 ```
 
 [`tests/WriteTestFiles.cs`](tests/WriteTestFiles.cs) writes the files in `tests/files`. It also writes `expected.json`,
-with the hashes, names and summaries that .NET has for the same draws in memory. Run it again when the format changes:
+with the hashes, names, summaries and LOO scores that .NET has for the same draws in memory. Run it again when the
+format changes:
 
 ```shell
 dotnet run --file tests/WriteTestFiles.cs

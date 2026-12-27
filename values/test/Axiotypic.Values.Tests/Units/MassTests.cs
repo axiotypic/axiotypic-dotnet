@@ -41,8 +41,10 @@ public class MassTests
     public void TryParse(string value, double massInGrams)
     {
         var expected = Mass.FromGrams(massInGrams);
-        Assert.True(Mass.TryParse(value, out var parsed));
+        Assert.True(Mass.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed));
         Assert.Equal(expected, parsed);
+        Assert.True(Mass.TryParse(expected.ToString(), out var fromCurrentCulture));
+        Assert.Equal(expected, fromCurrentCulture);
     }
 
     [Theory]

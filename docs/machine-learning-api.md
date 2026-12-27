@@ -121,12 +121,54 @@ input type at compile time where possible. Check dimensionality and names before
   Use `OperationCanceledException` on cancellation. Record solver, tolerance, iterations, stopping
   reason and warnings. A failed fit cannot silently produce a usable predictor. Provide a separate
   diagnostic result for iterative runs whose best iterate may still be worth inspecting.
-* **Task capabilities.** A classifier exposes labels and class order. Raw scores, calibrated probabilities, intervals,
-  marginal distributions and joint draws are opt-in capabilities. Distinguish a logit from a probability. For binary
-  classification record the positive label, threshold and tie rule. A clustering result can expose assignments alone.
+* **Task capabilities.** A classifier exposes labels and class order. Intervals, marginal distributions and joint draws
+  are opt-in capabilities. So are the raw scores and probabilities of a model with more than two classes. A
+  [classifier for two labels](#classifiers-for-two-labels) always gives both. Distinguish a logit from a probability. A
+  clustering result can expose assignments alone.
 * **Weights.** Introduce explicit sample weights when the estimator and all relevant steps
   support them. Specify loss normalization, finite nonnegative weights and positive total weight.
   Reject unsupported weighted fits. Preserve group IDs, offsets, trial counts and exposure separately.
+
+### Classifiers for two labels
+
+A classifier for two labels has contracts of its own. A model with more classes needs one probability per class for each
+row, so it cannot share them.
+
+```csharp
+public interface IBinaryClassifier<out TModel> where TModel : IBinaryClassificationModel
+{
+    bool AcceptsMissingFeatures => false;
+    LabelRule LabelRule { get; }
+    TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
+               CancellationToken cancellationToken = default);
+}
+
+public interface IBinaryClassificationModel
+{
+    bool AcceptsMissingFeatures => false;
+    int FeatureCount { get; }
+    LabelRule LabelRule { get; }
+    double[] PredictLogOdds(Tensor<double> features);
+    double[] PredictProbabilities(Tensor<double> features);
+    double[] PredictLabels(Tensor<double> features);
+    // Each method also has a form that writes to a span, such as PredictProbabilitiesInto.
+}
+```
+
+* **Labels.** They are two different finite doubles, 1 and 0 by default. `LabelRule` holds both, says which one is
+  positive, and gives the threshold and what happens at a tie. The plan and the fitted model expose the same rule.
+* **Raw score.** It is always the log odds of the positive label, so a score has one meaning for every classifier. It can
+  be infinite, because a tree can give a probability of exactly 0 or 1. A model whose score is something else, such as
+  the distance to a boundary, needs a step that turns its score into a probability before it can use these contracts.
+* **Sparse features.** `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel` have the same members with
+  a `SparseMatrix<double>` in place of the tensor. One classifier can implement both contracts, and so can its model.
+* **One label.** A fit refuses training rows that all have the same label. `CrossValidate` checks every fold before the
+  first fit and names the fold.
+* **Validation.** `CrossValidate` returns held-out probabilities. Metrics get 1 and 0 as targets, whatever the labels are,
+  so a `RegressionMetric` can score a classifier.
+* **Overloads.** `CrossValidate` has optional parameters for a classifier but not for a regressor. If an F# 11 function
+  passes on a plan without a type, the compiler prefers an overload that leaves no parameter out, so most such functions
+  still get the one for a regressor.
 
 ### Numerical choices that change the answer
 
@@ -263,6 +305,24 @@ same rows then give the same folds. All kinds draw from the one split stream of 
 [FoldAssignment](../learning/src/Axiotypic.Learning/FoldAssignment.cs) gives. A change to that order would change the
 folds that a seed gives.
 
+### Score yes-or-no predictions
+
+[The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers, not a fitted
+classifier. They can score the output of any program, and did not have to wait for the contracts of a classifier.
+
+| Choice | Rule | Reason |
+| --- | --- | --- |
+| Labels | Doubles, 0 or 1. Any other value is an error that names the row. | The metrics that return one number then fit `RegressionMetric`, so `CrossValidate` can use them. |
+| Sorting | `Metrics.Rank` sorts once and returns a `ScoreRanking`. The areas, curves, first rows and groups all come from it. | A report needs several of these for the same scores, and sorting takes most of the time. |
+| Equal scores | They form one threshold. A cut among them counts each place as the positive share of the tied rows, and reports how many rows are tied. | The order of the rows cannot change a result. A rule that favors one order would make a model with few different scores look better or worse than it is. |
+| Area under the ROC curve | Count pairs of rows with integers, and divide once. | No rounding builds up, however many rows there are. |
+| Average precision | Add precision times the increase in recall. Do not join the points with straight lines. | [Straight lines between the points are too optimistic](https://doi.org/10.1145/1143844.1143874). |
+| Log loss | Return infinity if an outcome with probability 0 happened. | Moving the probability would hide the fault, and the size of the loss would depend on how far it moved. |
+| Calibration groups | Give every group the same number of rows, and divide equal scores between groups by the rule above. | The groups are the first rows, then the next, so one method describes both. |
+
+`double.LogP1` rounds 1 + x before it takes the logarithm. At a probability of 10⁻¹² the result is wrong in the fifth
+digit, so the log loss uses the function in Numerics instead.
+
 ## Extending the first pipeline
 
 Use these cases to test how much of the first design generalizes before freezing the interfaces.
@@ -273,9 +333,24 @@ Each one introduces an implementation requirement that ridge alone would miss.
 | Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction minimize stable log loss plus an explicit penalty using L-BFGS. Return logits, probabilities and labels separately. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
 | Multiclass classification | Use a declared class axis and softmax loss, then add one-vs-rest composition for compatible estimators. Preserve columns for declared classes. | A training fold missing a class must follow a documented policy and never shift label IDs |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
-| Trees and forests | Start with sorted numeric splits, impurity or squared-error gain and deterministic ties. Store a flat node array for scoring. Add independent bootstrap and feature streams per tree. | Hand-computed split, constant features, leaf sizes, serial/parallel equality and out-of-bag scores using only eligible trees |
+| [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
+| Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
 | PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
 | Sparse text | Fit a training-only vocabulary or deterministic hashing recipe. Compute document frequency inside each fold, then scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
+
+### Regression trees
+
+Fit the [first tree](machine-learning-plan.md#boosted-trees) using only the training rows in each fold. Group each
+numeric column into at most 255 bins. At each node, use the counts and target sums in the bins to find the cut that
+reduces squared error the most. Break ties by column order, then by the lowest cut.
+
+Set `AcceptsMissingFeatures` on both the regressor and the fitted model. Keep missing values in their own bin.
+For each cut, try sending that bin to each side and keep the better choice for prediction. If no training value
+was missing at that node for the chosen column, send a missing value to the side with more training rows.
+
+For example, a two-leaf tree with `x = [1, 2, 3, 4]` and `y = [0, 0, 10, 10]` splits between 2 and 3. Add two rows
+with missing `x` and target 10. The tree should now predict 10 for a missing `x`. Change both targets to 0 and fit
+again. The prediction should change to 0.
 
 ## F# as a release criterion
 

@@ -10,7 +10,11 @@ namespace Axiotypic.Numerics;
 /// </summary>
 internal static class GammaFunctions
 {
-    // The odd reciprocals from 1/3. A Debug build allocates each time it uses a span of constants, so this is an array.
+    // A Debug build allocates each time it uses a span of constants. Read the coefficients only once.
+    private static readonly double[] s_stirling = DistributionCoefficients.ScaledStirlingError.ToArray();
+    private static readonly double[] s_digamma = DistributionCoefficients.ScaledDigammaError.ToArray();
+
+    // The odd reciprocals from 1/3.
     private static readonly double[] s_oddReciprocals =
     [
         1.0 / 3.0, 1.0 / 5.0, 1.0 / 7.0, 1.0 / 9.0, 1.0 / 11.0, 1.0 / 13.0, 1.0 / 15.0, 1.0 / 17.0, 1.0 / 19.0,
@@ -33,12 +37,18 @@ internal static class GammaFunctions
     /// </summary>
     public static double StirlingError(double z)
     {
-        var sum = 0.0;
-
-        // Stirling's series needs a large argument. Each step up adds (z + 1/2) ln(1 + 1 / z) - 1.
-        for (; z < 12.0; z++)
+        if (z < 12.0)
         {
-            sum += StirlingStep(z);
+            // Below the fit take just one step. The ratio overflows for the smallest arguments, where z + 1 rounds to one.
+            var step = 0.0;
+            if (z < 0.5)
+            {
+                var logRatio = z < 1e-300 ? -Math.Log(z) : Math.Log((z + 1.0) / z);
+                step = ((z + 0.5) * logRatio) - 1.0;
+                z++;
+            }
+
+            return step + (CorrectionPolynomial(z, s_stirling) / z);
         }
 
         var r = 1.0 / z;
@@ -50,7 +60,7 @@ internal static class GammaFunctions
         series = (1.0 / 1_260.0) - (s * series);
         series = (1.0 / 360.0) - (s * series);
         series = (1.0 / 12.0) - (s * series);
-        return sum + (r * series);
+        return r * series;
     }
 
     /// <summary>
@@ -81,13 +91,28 @@ internal static class GammaFunctions
     /// </summary>
     public static double DigammaError(double z)
     {
-        var sum = 0.0;
+        return z < 0.5 ? (1.0 / z) + DigammaRemainder(z) : DigammaCorrection(z, 0.5);
+    }
 
-        // The series needs a large argument. Each step up adds 1 / z - ln(1 + 1 / z), so no terms cancel.
-        for (; z < 12.0; z++)
+    /// <summary>
+    /// Gets <c>ln(z) - ψ(z) - 1 / z</c> for a positive argument. Near zero the reciprocal is by far the largest part
+    /// of <see cref="DigammaError"/>, so a difference of two errors must handle it separately to keep the rest.
+    /// </summary>
+    public static double DigammaRemainder(double z)
+    {
+        // Below the fit use ln(z) - ψ(z + 1), which stays finite even when 1 / z overflows.
+        return z < 0.5
+            ? DigammaCorrection(z + 1.0, 0.5) - (LogOnePlus(z) - Math.Log(z))
+            : DigammaCorrection(z, -0.5);
+    }
+
+    // For z >= 1/2 the error and the remainder differ only in the sign of 1 / (2 z). The correction
+    // to that term is less than a third of its size, so both signs keep the significant digits.
+    private static double DigammaCorrection(double z, double leading)
+    {
+        if (z < 12.0)
         {
-            var step = 1.0 / z;
-            sum += Deviance(step, 1.0 + step);
+            return (leading + CorrectionPolynomial(z, s_digamma)) / z;
         }
 
         // DLMF 5.11.2, https://dlmf.nist.gov/5.11.E2.
@@ -100,17 +125,7 @@ internal static class GammaFunctions
         series = (1.0 / 252.0) - (s * series);
         series = (1.0 / 120.0) - (s * series);
         series = (1.0 / 12.0) - (s * series);
-        return sum + (r * (0.5 + (r * series)));
-    }
-
-    /// <summary>
-    /// Gets <c>ln(z) - ψ(z) - 1 / z</c> for a positive argument. Near zero the reciprocal is by far the largest part
-    /// of <see cref="DigammaError"/>, so a difference of two errors must handle it separately to keep the rest.
-    /// </summary>
-    public static double DigammaRemainder(double z)
-    {
-        // This is ln(z) - ψ(z + 1). The logarithm of the ratio keeps its digits, but the ratio can overflow near zero.
-        return DigammaError(z + 1.0) - (z < 0.5 ? LogOnePlus(z) - Math.Log(z) : LogOnePlus(1.0 / z));
+        return r * (leading + (r * series));
     }
 
     /// <summary>
@@ -154,6 +169,13 @@ internal static class GammaFunctions
     public static double LogOnePlus(double x)
     {
         return Math.Abs(x) > 0.5 ? Math.Log(1.0 + x) : x - Deviance(x, 1.0 + x);
+    }
+
+    /// <summary>Gets <c>1 - exp(-x)</c> for an argument from zero to one without subtracting nearly equal values.</summary>
+    public static double OneMinusExpNegative(double x)
+    {
+        // Halving a subnormal x can round it to zero. Below 1e-8 the third term, x³ / 6, is too small to matter.
+        return x < 1e-8 ? x - (0.5 * x * x) : 2.0 * Math.Sinh(0.5 * x) * Math.Exp(-0.5 * x);
     }
 
     /// <summary>
@@ -379,18 +401,22 @@ internal static class GammaFunctions
         return (lower, whole - lower);
     }
 
-    /// <summary>Gets <c>(z + 1/2) ln(1 + 1 / z) - 1</c>.</summary>
-    private static double StirlingStep(double z)
+    // Fit the small corrections directly, without subtracting the leading terms from a rounded log gamma
+    // or digamma. The change of variable maps [1/2, 12] to [0.46, -0.46]. Evaluate the even and odd powers
+    // independently so the processor can work on both at once. Both fits have 24 coefficients.
+    private static double CorrectionPolynomial(double z, double[] coefficients)
     {
-        if (z < 0.5)
+        var t = (1.0 / (z + 0.5)) - 0.54;
+        var square = t * t;
+        var even = coefficients[^2];
+        var odd = coefficients[^1];
+        for (var i = coefficients.Length - 4; i >= 0; i -= 2)
         {
-            // The ratio overflows for the smallest arguments. There z + 1 rounds to one.
-            return ((z + 0.5) * (z < 1e-300 ? -Math.Log(z) : Math.Log((z + 1.0) / z))) - 1.0;
+            even = double.MultiplyAddEstimate(even, square, coefficients[i]);
+            odd = double.MultiplyAddEstimate(odd, square, coefficients[i + 1]);
         }
 
-        // This is atanh(s) / s - 1, where s is 1 / (2 z + 1).
-        var s = 1.0 / ((2.0 * z) + 1.0);
-        return s * s * AtanhTail(s * s);
+        return double.MultiplyAddEstimate(odd, t, even);
     }
 
     /// <summary>Sums <c>1/3 + s/5 + s²/7 + …</c> for an <paramref name="s"/> up to a quarter.</summary>

@@ -11,6 +11,16 @@ namespace Axiotypic.Bayesian;
 /// <remarks>
 /// Use Fitted to read an existing quantity and Retain to include it in the result. Declare only
 /// new evidence. For the next batch begin another update on the returned posterior.
+/// <para>
+/// After any observation or <see cref="AddLogLikelihood"/>, call <see cref="Update"/> before predicting.
+/// Use its result or draws derived from it in memory, including after reweighting, resampling, moves or
+/// later updates. Predictions use the supplied rows and weights. Adding outcomes or calculations preserves
+/// eligibility if the draws still contain the inputs they need.
+/// </para>
+/// <para>
+/// To predict before applying evidence or after loading draws, begin a separate batch on those draws
+/// and declare outcomes without observations. A new parameter still needs draws from this batch.
+/// </para>
 /// </remarks>
 public sealed partial class UpdateModel
 {
@@ -33,7 +43,7 @@ public sealed partial class UpdateModel
         {
             var variable = _source[name];
             var node = _graph.UpdateInput(variable.Length, variable.Dimension);
-            // A beta value can round to 0 or 1. Start from its log odds, so that both logarithms stay finite.
+            // A unit interval value can round to 0 or 1. Start from its log odds, so both logarithms stay finite.
             input = (variable.KeepsLogOdds ? Functions.Logistic(node) : node, node.Offset);
             _inputs.Add(name, input);
         }
@@ -96,9 +106,18 @@ public sealed partial class UpdateModel
     public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
         _graph.Observe(name, distribution, counts);
 
+    /// <summary>Adds a log probability for each row of category counts.</summary>
+    public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts) =>
+        _graph.Observe(name, distribution, counts);
+
     /// <summary>Adds new counts with no known upper limit.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
+        _graph.Observe(name, distribution, counts);
+
+    /// <inheritdoc cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts) =>
         _graph.Observe(name, distribution, counts);
 
     /// <summary>Adds a batch of regression rows, with optional deviations on the linear predictor.</summary>
@@ -128,6 +147,10 @@ public sealed partial class UpdateModel
     public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
         _graph.Outcome(name, distribution, trials);
 
+    /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>
+    public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials) =>
+        _graph.Outcome(name, distribution, trials);
+
     /// <summary>Declares future counts with no known upper limit, without adding evidence.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) => _graph.Outcome(name, distribution, count);
 
@@ -138,10 +161,18 @@ public sealed partial class UpdateModel
         => _graph.RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor);
 
     /// <summary>Returns this batch's named calculations and expected responses for each joint draw.</summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="source"/> lacks a required input, has incompatible parameters or does not come from
+    /// an application of this batch's current evidence.
+    /// </exception>
     public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
     /// <summary>Simulates observations and future outcomes declared in this batch in joint draw order.</summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="source"/> lacks a required input, has incompatible parameters or does not come from
+    /// an application of this batch's current evidence.
+    /// </exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Generate(source, seed, cancellationToken);
 
@@ -180,7 +211,10 @@ public sealed partial class UpdateModel
 
 internal sealed record UpdatePlan(int CoordinateCount, (VariableDraws Variable, int Offset)[] Inputs,
     VariableDraws[] Retained, ModelParameter[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
-    ObservedFactor[] Continuous, OutcomeSpec[] Outcomes, Expr? Target, object DensityId);
+    ObservedFactor[] Continuous, OutcomeSpec[] Outcomes, Expr? Target, object DensityId)
+{
+    internal object? EvidenceId => Evidence.Length == 0 ? null : DensityId;
+}
 
 public sealed partial class Model
 {
@@ -298,6 +332,6 @@ public sealed partial class CompiledModel
             }
         }
 
-        return new UpdatedPosterior(source, variables, [.. source.Parameters, .. plan.Parameters], raw, seed, smooth, token, plan.DensityId);
+        return new UpdatedPosterior(source, variables, [.. source.Parameters, .. plan.Parameters], raw, seed, smooth, token, plan);
     }
 }

@@ -202,7 +202,7 @@ public sealed partial class UpdateModel
                 foreach (var block in plan.Parameters)
                 {
                     var values = target.Position.Slice(block.Offset, block.Length);
-                    destination[block.Name].Store(c, d, values, block.Transform);
+                    destination[block.Name].Store(c, d, values, block.Transform, block.Bounds);
                 }
 
                 graph.EvaluateOutputs(target.Position, scratch, derived, c, d, 0);

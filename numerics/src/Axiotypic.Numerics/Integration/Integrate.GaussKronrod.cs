@@ -21,13 +21,15 @@ public static partial class Integrate
     /// <remarks>
     /// Bisects the interval with the largest estimated error until the total estimated error
     /// is at most max(absolute tolerance, relative tolerance times the absolute integral).
-    /// If the two rules disagree on the first estimate, it tries to bisect before it accepts that estimate,
-    /// whatever the tolerance. If both limits are infinite and no breakpoint lies between them, it splits the range at
-    /// zero and checks each side separately.
+    /// On each initial interval it tries to bisect even within tolerance if the rules differ by at least a 200th of
+    /// the integrated absolute deviation from the mean and that deviation exceeds the roundoff floor.
+    /// If both limits are infinite and no breakpoint lies between them, it splits the range at zero and checks each
+    /// side separately.
     /// Infinite tails use a rational transformation. Endpoints are never sampled, so the function can be infinite there.
     /// If the interval beside a limit or a breakpoint is too narrow to split and its error is over the tolerance, the solver
-    /// predicts the integral there from those of the intervals next to it. It assumes that a trend which holds as close to
-    /// the point as doubles can show goes on up to the point.
+    /// predicts the integral there from those of the intervals next to it. It does the same if a work limit or an infinite
+    /// value stops it after at least 200 splits in a row toward the point. It assumes that a trend which holds as far as its
+    /// last split goes on up to the point, so a low work limit makes this less reliable.
     /// A narrow peak may be missed by both rules. Give known peaks, singularities and discontinuities in
     /// <see cref="IntegrationOptions.Breakpoints"/>. The solver then checks each interval between them separately.
     /// If a work or precision limit stops the search, the result holds the last complete estimate
@@ -79,8 +81,7 @@ public static partial class Integrate
 
         var total = NewSum();
         var error = NewSum();
-        // A first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Try to split
-        // each first panel whose two rules disagree before accepting an estimate, as QUADPACK does.
+        // An unresolved first panel can meet the absolute tolerance because its nodes barely touch a peak.
         var unresolved = 0;
         Panel panel = default;
         PriorityQueue<Panel, double>? queue = count == 1 ? null : new();
@@ -117,7 +118,7 @@ public static partial class Integrate
         {
             var value = total.GetSum();
             var estimate = Math.Max(0, error.GetSum());
-            var tolerance = Math.Max(options.AbsoluteTolerance, options.RelativeTolerance * Math.Abs(value));
+            var tolerance = Tolerance(options, value);
             var finite = double.IsFinite(value) && double.IsFinite(estimate);
             IntegrationStatus? end = !finite ? IntegrationStatus.NonFiniteValue
                 : estimate <= tolerance && unresolved == 0 ? IntegrationStatus.Converged
@@ -132,6 +133,16 @@ public static partial class Integrate
                 // larger than the integral, that error can hide the panels that are left. Decide from those alone.
                 (total, error) = AddPanels(queue!);
                 recount = false;
+                continue;
+            }
+
+            // The search goes on if the integral beside a point can be predicted instead.
+            if (end is IntegrationStatus.IntervalLimit or IntegrationStatus.EvaluationLimit or
+                IntegrationStatus.RoundoffLimit && queue is not null && splits is not null &&
+                TryExtrapolateBeforeStopping(splits, ref queue, null, options, ref narrow, ref narrowError))
+            {
+                (total, error) = AddPanels(queue);
+                count = queue.Count;
                 continue;
             }
 
@@ -177,9 +188,23 @@ public static partial class Integrate
                 continue;
             }
 
+            Panel right = default;
+            var rightAtFloor = false;
             if (!EvaluatePanel(function, lower, ref evaluations, out var left, out var leftAtFloor, out _) ||
-                !EvaluatePanel(function, upper, ref evaluations, out var right, out var rightAtFloor, out _))
+                !EvaluatePanel(function, upper, ref evaluations, out right, out rightAtFloor, out _))
             {
+                // Next to a point where the integrand is infinite, it can pass the largest double before the doubles there
+                // are too coarse. A NaN usually means that the integrand is not defined, so it always ends the search.
+                if ((double.IsInfinity(left.Value) || double.IsInfinity(right.Value)) &&
+                    queue is not null && splits is not null &&
+                    TryExtrapolateBeforeStopping(splits, ref queue, panel, options, ref narrow, ref narrowError))
+                {
+                    (total, error) = AddPanels(queue);
+                    count = queue.Count;
+                    recount = false;
+                    continue;
+                }
+
                 return Failure(IntegrationStatus.NonFiniteValue, evaluations);
             }
 
@@ -267,6 +292,9 @@ public static partial class Integrate
         double.IsNegativeInfinity(a) ? new(0, 1, b, Tail: -1)
         : double.IsPositiveInfinity(b) ? new(0, 1, a, Tail: 1)
         : new(a, b);
+
+    private static double Tolerance(IntegrationOptions options, double value) =>
+        Math.Max(options.AbsoluteTolerance, options.RelativeTolerance * Math.Abs(value));
 
     private static (FloatingPointSummation<double> Total, FloatingPointSummation<double> Error) AddPanels(
         PriorityQueue<Panel, double> queue)
@@ -375,7 +403,8 @@ public static partial class Integrate
             (segment.Tail == 0 || !segment.ReachesEndpoint(first));
     }
 
-    // Applies both rules to a segment that holds them. Returns false if a sample or a result is not finite.
+    // Applies both rules to a segment that holds them. If a sample is not finite, returns false and a panel with that value.
+    // Also returns false if a result is not finite.
     private static bool EvaluatePanel(Func<double, double> function, Segment segment,
         ref int evaluations, out Panel panel, out bool nearRoundoff, out bool unresolved)
     {
@@ -395,6 +424,7 @@ public static partial class Integrate
             evaluations++;
             if (!double.IsFinite(y))
             {
+                panel = new(segment, y, double.NaN);
                 return false;
             }
 

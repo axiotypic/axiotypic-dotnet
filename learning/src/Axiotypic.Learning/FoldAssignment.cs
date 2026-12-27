@@ -116,13 +116,15 @@ internal static class FoldAssignment
         return counts;
     }
 
+    private static int HoldoutSize(double share, int rows) => Math.Clamp(RoundShare(share, rows), 1, rows - 1);
+
+    // Gets a share of the rows, from 0 to 1, to the nearest row.
     // Compare shares at the midpoint. The product 0.7 × 45 falls just below 31.5, but increasing
     // every product would also round up shares just below a midpoint.
-    private static int HoldoutSize(double share, int rows)
+    internal static int RoundShare(double share, int rows)
     {
         var whole = (int)(share * rows);
-        var heldOut = share >= (whole + 0.5) / rows ? whole + 1 : whole;
-        return Math.Clamp(heldOut, 1, rows - 1);
+        return share >= (whole + 0.5) / rows ? whole + 1 : whole;
     }
 
     // Holds out the first rows of each consecutive part of the order.

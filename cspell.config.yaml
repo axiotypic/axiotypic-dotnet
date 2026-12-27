@@ -96,11 +96,13 @@ words:
   - bobyqa
   - bogacki
   - brentq
+  - brms
   - broyden
   - bvls
   - byref
   - cdist
   - Chandrupatla
+  - chebyfit
   - chisquare
   - chwirut
   - citeproc
@@ -216,6 +218,7 @@ words:
   - harfbuzzjs
   - hazen
   - hbopen
+  - hermitenorm
   - Higham
   - Hillstrom
   - hinkley
@@ -249,6 +252,7 @@ words:
   - jacobians
   - jsonlite
   - kahan
+  - Kallioinen
   - KaTeX
   - keepdims
   - kendalltau
@@ -270,6 +274,7 @@ words:
   - levenberg
   - Lewandowski
   - lfilter
+  - libjpeg
   - licence
   - liga
   - linalg
@@ -370,18 +375,21 @@ words:
   - opset
   - opsets
   - optout
+  - ordinally
   - Orthodont
   - orthogonalizes
   - overfit
   - parameterization
   - parameterizations
   - parseval
+  - pathspecs
   - pbkrtest
   - pchip
   - pdist
   - pearsonr
   - philox
   - phipson
+  - pinheiro
   - pinv
   - Plackett
   - pointwise
@@ -432,7 +440,9 @@ words:
   - resvg
   - reweight
   - reweighted
+  - reweighting
   - reweightings
+  - reweights
   - rfft
   - rfftfreq
   - rgba

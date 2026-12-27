@@ -81,8 +81,17 @@ module ModelProgram =
     let observeSuccesses name (distribution: SuccessDistribution) (counts: BinomialResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
 
+    let dirichletMultinomial shapes = DirichletMultinomial(Array.map DistributionInput.FromExpr shapes)
+
+    let observeCategories name (distribution: DirichletMultinomial) (counts: MultinomialResponse) =
+        Step(fun context -> context.Observe(name, distribution, counts))
+
     let observeCounts name (distribution: CountDistribution) (counts: PoissonResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
+
+    let observeCountRanges name (distribution: CountDistribution) (counts: CountRange array) =
+        let data = Array.copy counts
+        Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<CountRange>(data)))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
     let designColumn design column = Functions.DesignColumn(design, column)
@@ -113,6 +122,10 @@ module ModelProgram =
         Step(fun context -> context.Outcome(name, distribution, count))
 
     let outcomeSuccesses name (distribution: SuccessDistribution) (trials: int array) =
+        let totals = Array.copy trials
+        Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(totals)))
+
+    let outcomeCategories name (distribution: DirichletMultinomial) (trials: int array) =
         let totals = Array.copy trials
         Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(totals)))
 

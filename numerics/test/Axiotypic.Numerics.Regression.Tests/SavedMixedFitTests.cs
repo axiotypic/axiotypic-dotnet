@@ -29,6 +29,13 @@ public sealed class SavedMixedFitTests
         """{"format":"axiotypic.design-schema","version":1,"intercept":true,"inputs":[{"name":"x","kind":"continuous","type":"float64","center":0,"divisor":1}]""" +
         ""","terms":[[0]],"columns":["Intercept","x"],"groups":[{"name":"school","type":"int32","comparer":"default","keys":[3,1,2]}],"varying":[{"group":0,"covariance":"diagonal"}]}}""";
 
+    // Quadrature needs a block with one column, which has a design of its own.
+    private static readonly string s_quadrature = Replace(
+        Replace(Counts, "\"method\":\"laplace\"", "\"method\":\"adaptiveQuadrature\",\"quadratureOrder\":9"),
+        "\"varying\":[{\"group\":0,\"covariance\":\"diagonal\"}]",
+        "\"designs\":[{\"intercept\":true,\"inputs\":[],\"terms\":[],\"columns\":[\"Intercept\"]}]" +
+        ",\"varying\":[{\"group\":0,\"design\":0,\"covariance\":\"unstructured\"}]");
+
     private static Dictionary<string, (Array Values, int[] Shape)> Arrays() => new()
     {
         ["coefficients"] = (new[] { 4d }, [1]),
@@ -54,6 +61,14 @@ public sealed class SavedMixedFitTests
         ["varying.0.covariance"] = (new[] { 1d, 0, 0, 4 }, [2, 2]),
         ["varying.0.modes"] = (new[] { 0.1, 0.2, 0.3, 0.4, 0.5, 0.6 }, [3, 2]),
     };
+
+    private static Dictionary<string, (Array Values, int[] Shape)> QuadratureArrays()
+    {
+        var arrays = CountArrays();
+        arrays["varying.0.covariance"] = (new[] { 4d }, [1, 1]);
+        arrays["varying.0.modes"] = (new[] { 0.1, 0.2, 0.3 }, [3, 1]);
+        return arrays;
+    }
 
     [Fact]
     public void AGaussianFileHasTheDocumentedText()
@@ -93,6 +108,31 @@ public sealed class SavedMixedFitTests
         Assert.Equal(3 * Math.Exp(2.5 + 0.7), fit.PredictMean(rows, [mapped], Offset.LogExposure([3d]))[0], 1e-12);
     }
 
+    [Fact]
+    public void AQuadratureFileHasTheDocumentedText()
+    {
+        var bytes = Wrap(s_quadrature, QuadratureArrays());
+        var fit = Load(bytes);
+        Assert.Equal(bytes, Save(fit));
+        Assert.Equal((MixedModelMethod.AdaptiveQuadrature, 9, SavedTrainingData.None), (fit.Method, fit.QuadratureOrder, fit.TrainingData));
+        Assert.Equal(1, Load(Wrap(Counts, CountArrays())).QuadratureOrder);
+        Assert.Equal(0, Load(Wrap(VersionTwo, Arrays(), "derived")).QuadratureOrder);
+    }
+
+    [Theory]
+    [InlineData("MissingField", "\"quadratureOrder\":9,", "")]
+    [InlineData("InvalidValue", "\"quadratureOrder\":9", "\"quadratureOrder\":0")]
+    [InlineData("InvalidValue", "\"quadratureOrder\":9", "\"quadratureOrder\":257")]
+    [InlineData("InvalidValue", "\"quadratureOrder\":9", "\"quadratureOrder\":9.5")]
+    [InlineData("InvalidValue", "\"adaptiveQuadrature\"", "\"laplace\"")]
+    [InlineData("InvalidValue", "\"family\":\"poisson\",\"link\":\"log\",\"offset\":\"logExposure\"", "\"family\":\"gaussian\",\"link\":\"identity\"")]
+    public void ABadQuadratureFileFailsWithANamedError(string word, string old, string replacement) =>
+        AssertWord(word, Wrap(Replace(s_quadrature, old, replacement), QuadratureArrays()));
+
+    [Fact]
+    public void AQuadratureFileNeedsOneEffectPerGroup() => AssertWord("InvalidValue", Wrap(
+        Replace(Counts, "\"method\":\"laplace\"", "\"method\":\"adaptiveQuadrature\",\"quadratureOrder\":9"), CountArrays()));
+
     public static TheoryData<string> Examples => [.. MixedFitExamples.All.Keys];
 
     [Theory]
@@ -122,6 +162,8 @@ public sealed class SavedMixedFitTests
         Assert.Contains("\"factorization\":\"dense\"", Text("dense"), StringComparison.Ordinal);
         Assert.Contains("varying.2.modes", Text("reml"), StringComparison.Ordinal);
         Assert.DoesNotContain("satterthwaite", Text("binomial"), StringComparison.Ordinal);
+        Assert.Contains("\"method\":\"adaptiveQuadrature\",\"quadratureOrder\":9,", Text("quadrature"), StringComparison.Ordinal);
+        Assert.DoesNotContain("quadratureOrder", Text("binomial"), StringComparison.Ordinal);
         Assert.InRange(MixedFitExamples.All["small response"]().Dispersion, 1e-303, 1e-298);
         Assert.InRange(MixedFitExamples.All["large response"]().Dispersion, 1e298, 1e303);
 

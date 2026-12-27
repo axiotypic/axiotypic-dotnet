@@ -18,7 +18,7 @@ times, with the settings of the sample: four chains, 1,000 warm-up steps, 1,000 
 of 0.95. The seeds were 1 to 200. After each fit it predicted the rate of a new group, `newRate`, which the NetMC sample
 does not do.
 
-For each row that the sample prints, the file has the mean, the standard deviation, the 5% quantile and the 95% quantile:
+For each of the 19 NetMC rows, the file has the mean, the standard deviation, the 5% quantile and the 95% quantile:
 
 - `average` is the average of the 200 runs.
 - `error` is the standard deviation between the 200 runs. It is the Monte Carlo error of one run.
@@ -52,6 +52,29 @@ These figures came after the bounds, and did not change them.
 A new platform, or a change to the sampler, can give other draws for seed 1. If the test then fails, look at the
 divergences and R-hat, and try other seeds. A wrong result fails for nearly every seed, and a stuck chain for about one
 in 200.
+
+### Population predictions
+
+The [independent quadrature estimates](https://github.com/axiotypic/axiotypic-dotnet/issues/473) use the eight groups
+in QuickStart. The prior for the average log odds m is normal with mean 0 and standard deviation 1.5. The prior for the
+spread s is half-normal with scale 1. For each pair (m, s), integrate each group's binomial likelihood over its own
+standard normal z, with `p = logistic(m + s z)`. Multiply the eight integrals and the two prior densities. Normalize
+over m and s.
+
+Average `logistic(m)` under this posterior for the zero-deviation rate (0.442). For the population rate (0.448), first
+integrate p over a fresh z at each pair. For the probability of zero or ten successes in one new group, integrate
+`p^10 + (1-p)^10` instead. Average the result under the prior (0.188) and the posterior (0.035).
+
+Composite Simpson integration reproduces these rounded values. Use 320 intervals from −9 to 9 for m, 160 from 0 to 6
+for s and 512 from −9 to 9 for z. Halving all three interval counts changes each estimate by less than 0.00001.
+
+The sample tests allow for Monte Carlo error separately from rounding. Use five standard errors plus 0.00055 for
+rounding both numbers, then round the bound up. For the prior event use a standard deviation of at most 0.5 and
+20,000 independent draws. For the two posterior rates calculated without a random deviation, assume 600 effective
+draws and a standard deviation of 0.075, about a quarter of the spread of the fitted average log odds. For the
+posterior event use 0.055 and the same effective size. For one random group use the between-run error in
+`quickstart.json`. The [fixed-parameter tests](../../Axiotypic.Bayesian.Tests/GroupRateTests.cs) check the inner
+integrals separately against adaptive quadrature.
 
 ### The program
 
@@ -119,9 +142,13 @@ Run the programs as described in that baseline to reproduce the following centra
 | Updating after three tests | 30.8 | 28.5 | 32.9 |
 | Updating with a joint refit | 30.8 | 28.3 | 33.0 |
 
-Both fits use four chains with 1,000 warm-up steps and 1,000 draws per chain. GrowthCurve targets 0.97 acceptance
-and Updating targets 0.9. The data and the first fits use seed 1. Each update uses ten proposals per draw and seed 1.
-The refit uses seed 2. The tests need only the published numbers, with no dependency on NetMC.
+Both fits use four chains with 1,000 warm-up steps and 1,000 draws per chain, and target 0.9 acceptance. The data and
+the first fits use seed 1. Each update uses ten proposals per draw and seed 1. The refit uses seed 2. The tests need
+only the published numbers, with no dependency on NetMC.
+
+NetMC's GrowthCurve targets 0.97 acceptance. The target sets the step size of the sampler, not the model, so both
+estimate the same intervals. At 0.9 the fit needs about a third less time. With seeds 1 to 7 it had no divergences, an
+R-hat below 1.01 and an effective sample size of at least 1,700, above the 1,000 that the bounds below assume.
 
 ### Bounds for the published estimates
 

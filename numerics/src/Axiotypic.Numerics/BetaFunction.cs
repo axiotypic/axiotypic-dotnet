@@ -104,6 +104,19 @@ internal readonly struct BetaFunction
 
         var front = Front(x, y, excess, whole);
 
+        // Near the mean of a narrow distribution the fraction can take thousands of steps. Their rounding errors
+        // accumulate. Once the curvature reaches 1,000 the rule in Integral resolves the tail in 32 evaluations.
+        const double SmallestCurvature = 1000.0;
+        var curvature = (_a * y * y) + (_b * x * x);
+        if (curvature >= SmallestCurvature)
+        {
+            // Integrate away from the mean. If the leading factor already rounded to zero, so will the tail.
+            var tail = front == 0.0 ? 0.0
+                : excess <= 0.0 ? front * Integral(_a, _b, x, y, -excess, curvature)
+                : front * Integral(_b, _a, y, x, excess, curvature);
+            return excess <= 0.0 ? (tail, whole - tail) : (whole - tail, tail);
+        }
+
         // The fraction converges quickly for an argument below the mean. Close to an end with a small shape, the
         // fraction for the other tail is quicker.
         var fromBelow = excess <= 0.0 ? !IsCloseToEnd(_b, _a, y) : IsCloseToEnd(_a, _b, x);
@@ -115,38 +128,6 @@ internal readonly struct BetaFunction
         }
 
         var upper = front / Fraction(_b, _a, y, excess);
-        return (whole - upper, upper);
-    }
-
-    /// <summary>
-    /// Gets the same as <see cref="Tails"/>, with an integral in place of the fraction where the shapes are large. Near
-    /// the mean the fraction then takes thousands of steps, and their roundings add up.
-    /// </summary>
-    /// <param name="x">The argument, between 0 and 1.</param>
-    /// <param name="y">1 - <paramref name="x"/>, which the caller can calculate without canceling.</param>
-    /// <param name="excess"><c>b x - a y</c>, which the caller can calculate without canceling.</param>
-    /// <param name="whole">What the two add up to, which is one or a power of two.</param>
-    public (double Lower, double Upper) TailsOfLargeShapes(double x, double y, double excess, double whole)
-    {
-        // Below this the integrand is too far from a normal curve for the rule in Integral.
-        const double SmallestCurvature = 1000.0;
-        var curvature = (_a * y * y) + (_b * x * x);
-
-        if (!(curvature >= SmallestCurvature))
-        {
-            return Tails(x, y, excess, whole);
-        }
-
-        // Integrate away from the mean, so that the tail is the smaller one or close to a half.
-        var front = Front(x, y, excess, whole);
-
-        if (excess <= 0.0)
-        {
-            var lower = front * Integral(_a, _b, x, y, -excess, curvature);
-            return (lower, whole - lower);
-        }
-
-        var upper = front * Integral(_b, _a, y, x, excess, curvature);
         return (whole - upper, upper);
     }
 

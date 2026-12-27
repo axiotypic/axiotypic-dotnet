@@ -11,7 +11,8 @@ namespace Axiotypic.Bayesian;
 /// </summary>
 /// <remarks>
 /// It describes data and predictions. Pass it to
-/// <see cref="Model.Observe(string, CountDistribution, PoissonResponse)"/> with the counts, or to
+/// <see cref="Model.Observe(string, CountDistribution, PoissonResponse)"/> with exact counts,
+/// <see cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/> with counts reported as ranges, or
 /// <see cref="Model.Outcome(string, CountDistribution, int)"/> with the number of rows. It cannot be the prior of a
 /// parameter, because the sampler needs a density that changes smoothly. For counts of successes in a known number of
 /// trials, use a <see cref="SuccessDistribution"/>.
@@ -40,8 +41,9 @@ public abstract class CountDistribution
     internal abstract string InputName { get; }
 
     /// <summary>Returns the log probability of each count, with every constant.</summary>
-    /// <param name="counts">Counts with no missing value.</param>
-    internal abstract Expr LogTerms(PoissonResponse counts);
+    /// <param name="counts">Exact counts or lower limits, with no missing value.</param>
+    /// <param name="upper">Inclusive upper limits, or null if all counts are exact.</param>
+    internal abstract Expr LogTerms(PoissonResponse counts, int[]? upper = null);
 
     /// <summary>Returns whether these finite inputs describe a distribution.</summary>
     internal abstract bool Accepts(ReadOnlySpan<double> inputs);

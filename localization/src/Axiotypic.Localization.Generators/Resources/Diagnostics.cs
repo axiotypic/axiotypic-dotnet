@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Axiotypic.Localization.Generators.Resources;
@@ -80,12 +81,16 @@ internal sealed class Diagnostics(string prefix)
 
     public string InvalidHoleTypeDiagnosticId => GetId(15);
 
+    public string UnsupportedResourceDiagnosticId => GetId(16);
+
+    public string InvalidBaseTypeDiagnosticId => GetId(17);
+
     public Diagnostic FailedToReadFile(string path)
     {
         return Create(
             FailedToReadFileDiagnosticId,
             "Failed to read file",
-            "Failed to read file '{0}'. Are you missing an AdditionalFile in your project file? Some operating systems are case-sensitive.",
+            "Could not read the additional file '{0}'.",
             DiagnosticSeverity.Warning,
             Location.None,
             path);
@@ -96,7 +101,7 @@ internal sealed class Diagnostics(string prefix)
         return Create(
             EmptyHoleDiagnosticId,
             "Empty resource string value hole",
-            "A hole in a resource string value must not be empty.",
+            "A placeholder must not be empty.",
             DiagnosticSeverity.Error,
             CreateLocation(path, line, start, end));
     }
@@ -106,7 +111,7 @@ internal sealed class Diagnostics(string prefix)
         return Create(
             NoNameInHoleDiagnosticId,
             "Resource string value hole is missing an identifier",
-            "All holes in resource string values must have a valid (non-empty and not \":\") identifier.",
+            "Add a placeholder name or index before the colon.",
             DiagnosticSeverity.Error,
             CreateLocation(path, line, start, end));
     }
@@ -116,7 +121,7 @@ internal sealed class Diagnostics(string prefix)
         return Create(
             NoTypeInHoleDiagnosticId,
             "Resource string value hole is missing a type",
-            "Resource string value is missing a type. Either add one, or remove the \":\" delimiter.",
+            "Add a placeholder type or remove the colon.",
             DiagnosticSeverity.Error,
             CreateLocation(path, line, start, end));
     }
@@ -126,10 +131,10 @@ internal sealed class Diagnostics(string prefix)
         return Create(
             DuplicateKeyDiagnosticId,
             "Duplicate resource key",
-            "Duplicate key '{0}' found. Keys that differ only by case are duplicates.",
+            "Key '{0}' duplicates another key ignoring case or generates the same method name.",
             DiagnosticSeverity.Error,
             CreateLocation(path, line, 0, key.Length),
-            key);
+            SymbolDisplay.FormatLiteral(key, quote: false));
     }
 
     public Diagnostic InvalidKey(string path, TextLine line, string key)
@@ -140,7 +145,7 @@ internal sealed class Diagnostics(string prefix)
             "Key '{0}' must be a valid C# identifier distinct from the provider name and its reserved members.",
             DiagnosticSeverity.Error,
             CreateLocation(path, line, 0, key.Length),
-            key);
+            SymbolDisplay.FormatLiteral(key, quote: false));
     }
 
     public Diagnostic ResourceFileNotFound(string path)
@@ -190,10 +195,10 @@ internal sealed class Diagnostics(string prefix)
         return Create(
             InvalidHoleNameDiagnosticId,
             "Invalid resource string value hole identifier",
-            "Hole identifier '{0}' is not a valid C# identifier or non-negative integer index.",
+            "Placeholder name '{0}' must be a C# identifier or a non-negative integer index.",
             DiagnosticSeverity.Error,
             CreateLocation(path, line, start, end),
-            name);
+            SymbolDisplay.FormatLiteral(name, quote: false));
     }
 
     public Diagnostic InvalidHoleType(string path, TextLine line, int start, int end, string type)
@@ -201,10 +206,10 @@ internal sealed class Diagnostics(string prefix)
         return Create(
             InvalidHoleTypeDiagnosticId,
             "Invalid resource string value hole type",
-            "Hole type '{0}' is not a valid C# type name.",
+            "The generator cannot use '{0}' as a placeholder type.",
             DiagnosticSeverity.Error,
             CreateLocation(path, line, start, end),
-            type);
+            SymbolDisplay.FormatLiteral(type, quote: false));
     }
 
     public Diagnostic InvalidDiagnosticPrefix(string prefix)
@@ -215,7 +220,7 @@ internal sealed class Diagnostics(string prefix)
             "The diagnostic prefix '{0}' set by ResourceProviderDiagnosticPrefix is not an ASCII letter followed by letters, digits or underscores. The default prefix is used instead.",
             DiagnosticSeverity.Warning,
             Location.None,
-            prefix);
+            SymbolDisplay.FormatLiteral(prefix, quote: false));
     }
 
     public Diagnostic UnsupportedProvider(Location location, string name)
@@ -223,10 +228,31 @@ internal sealed class Diagnostics(string prefix)
         return Create(
             UnsupportedProviderDiagnosticId,
             "Unsupported resource provider declaration",
-            "Declare '{0}' as a non-generic partial class. Providers cannot be records, abstract, static, file-local or inside a file-local type.",
+            "Declare '{0}' as a non-generic, concrete partial class with a name distinct from its generated members. All containing types must be partial. No type in the chain can be file-local.",
             DiagnosticSeverity.Error,
             location,
             name);
+    }
+
+    public Diagnostic UnsupportedResource(Location location, string name)
+    {
+        return Create(
+            UnsupportedResourceDiagnosticId,
+            "Unsupported resource type",
+            "The resource type '{0}' and its containing types cannot be generic or file-local.",
+            DiagnosticSeverity.Error,
+            location,
+            name);
+    }
+
+    public Diagnostic InvalidBaseType()
+    {
+        return Create(
+            InvalidBaseTypeDiagnosticId,
+            "Invalid resource provider base class",
+            "Set ResourceProviderBase to a type name with '.' between namespaces and '+' before nested types.",
+            DiagnosticSeverity.Error,
+            Location.None);
     }
 
     private static Diagnostic Create(
@@ -241,9 +267,7 @@ internal sealed class Diagnostics(string prefix)
         var clampedStart = Math.Max(0, Math.Min(start, line.Span.Length));
         var clampedEnd = Math.Max(clampedStart, Math.Min(end, line.Span.Length));
         var textSpan = new TextSpan(line.Start + clampedStart, clampedEnd - clampedStart);
-        var startPos = new LinePosition(line.LineNumber, clampedStart);
-        var endPos = new LinePosition(line.LineNumber, clampedEnd);
-        var pos = new LinePositionSpan(startPos, endPos);
-        return Location.Create(path, textSpan, pos);
+        // One resource can span several source lines when a value contains a Unicode line separator.
+        return Location.Create(path, textSpan, line.Text!.Lines.GetLinePositionSpan(textSpan));
     }
 }

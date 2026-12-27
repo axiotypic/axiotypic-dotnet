@@ -22,6 +22,7 @@ public sealed class SavedPosteriorTests
     private static readonly Dictionary<string, Func<ParameterDraws>> s_examples = new()
     {
         ["prior"] = () => Mixed().SamplePrior(60, 11, Token),
+        ["bounded"] = () => Fit(Bounded(-3, 4)),
         ["posterior"] = () => Fit(Mixed()),
         ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
         ["named"] = () => Fit(Named()),
@@ -82,6 +83,17 @@ public sealed class SavedPosteriorTests
 
         // A prediction from the draws alone needs no new evidence.
         AssertSameValues(PredictFrom(draws), PredictFrom(loaded));
+    }
+
+    [Fact]
+    public void AReloadedScaledLogitNeedsTheSameBounds()
+    {
+        var fit = s_examples["bounded"]();
+        var saved = Reload(fit);
+        var means = Bounded(-3, 4).PredictExpectedResponse(saved, Token);
+        Assert.Equal(fit["x"].Draws(), means["y"].Draws());
+        Assert.Throws<ArgumentException>(() => Bounded(-4, 4).PredictExpectedResponse(saved, Token));
+        Assert.Throws<ArgumentException>(() => Bounded(-3, 5).Simulate(saved, 12, Token));
     }
 
     [Fact]
@@ -1000,6 +1012,12 @@ public sealed class SavedPosteriorTests
     [InlineData("posterior", "DimensionMismatch", "parameters.0", "dimension", "9")]
     [InlineData("posterior", "InvalidValue", "parameters.0", "transform", "\"log\"")]
     [InlineData("posterior", "InvalidValue", "parameters.1", "transform", "\"identity\"")]
+    [InlineData("posterior", "InvalidValue", "parameters.0", "lower", "0")]
+    [InlineData("bounded", "MissingField", "parameters.0", "upper", null)]
+    [InlineData("bounded", "InvalidValue", "parameters.0", "upper", "-3")]
+    [InlineData("bounded", "InvalidValue", "parameters.0", "lower", "5")]
+    [InlineData("bounded", "InvalidValue", "parameters.0", "upper", "1e999")]
+    [InlineData("bounded", "InvalidValue", "parameters.0", "transform", "\"logit\"")]
     [InlineData("posterior", "DimensionMismatch", "dimensions.0", "length", "3")]
     [InlineData("posterior", "InvalidValue", "dimensions.0", "trainingRows", "false")]
     [InlineData("posterior", "DimensionMismatch", "variables.0", "parameter", "1")]
@@ -1212,6 +1230,9 @@ public sealed class SavedPosteriorTests
     [InlineData("imported", "import.leapfrogSteps", 0)]
     [InlineData("imported", "import.diverged", 2)]
     [InlineData("imported", "values.0", double.NaN)]
+    [InlineData("bounded", "values.0", -3.1)]
+    [InlineData("bounded", "values.0", 4.1)]
+    [InlineData("bounded", "coordinates.0", double.PositiveInfinity)]
     public void AnArrayWithABadValueFails(string example, string name, object value)
     {
         AssertWord("InvalidValue", Change(Save(s_examples[example]()), (_, arrays) =>
@@ -1282,7 +1303,15 @@ public sealed class SavedPosteriorTests
         return model.SamplePrior(2, 1, Token);
     }
 
-    // A real, a positive and a probability parameter, so that every transform occurs, with a calculation.
+    private static Model Bounded(double lower, double upper)
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(lower, upper));
+        model.Observe("y", new Normal(x, 1), [0.4]);
+        return model;
+    }
+
+    // A real, a positive and a probability parameter, with a calculation.
     private static Model Mixed()
     {
         var model = new Model();

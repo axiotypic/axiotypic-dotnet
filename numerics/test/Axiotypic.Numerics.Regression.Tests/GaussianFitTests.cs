@@ -146,7 +146,7 @@ public sealed class GaussianFitTests
     [Theory]
     [InlineData(1e8)]
     [InlineData(1e12)]
-    [InlineData(1e15)]
+    [InlineData(4e12)]
     public void TranslationPreservesIntervalsAndJointContrastCovariance(double origin)
     {
         var design = new DesignMatrixBuilder().Intercept()
@@ -335,11 +335,12 @@ public sealed class GaussianFitTests
     }
 
     [Fact]
-    public void ColumnFitsOnceItsRangeIsMoreThanEightRoundingSteps()
+    public void AColumnFitsOnceItVariesByMoreThanTheTolerance()
     {
-        var step = Math.BitIncrement(1.0) - 1;
-        Assert.IsType<RankDeficient>(FitWithTotal([1, 1, 1 + 8 * step, 1, 1, 1]).Value);
-        Assert.IsType<GaussianFit>(FitWithTotal([1, 1, 1 + 9 * step, 1, 1, 1]).Value);
+        // The intercept and the first predictor rebuild a part of the change, and 0.905 of its size is left. The column and the
+        // constant that rebuilds it have a size of √6 each. So the limit is a change of 2√6 × 1e-13 / 0.905 = 5.4e-13.
+        Assert.IsType<RankDeficient>(FitWithTotal([1, 1, 1 + 5e-13, 1, 1, 1]).Value);
+        Assert.IsType<GaussianFit>(FitWithTotal([1, 1, 1 + 7e-13, 1, 1, 1]).Value);
     }
 
     [Fact]

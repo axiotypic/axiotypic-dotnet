@@ -181,7 +181,7 @@ it.
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway, and
   the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its version
   1 can change in place, because no stable release has written one. Version 2 of `axiotypic.regression-fit` also changed
-  in place once, before any release had written it. From its first release, it follows the rule.
+  in place twice, before any release had written it. From its first release, it follows the rule.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
@@ -470,7 +470,8 @@ The field `method` marks a mixed fit. With p population coefficients, a block of
 
 | Field | Content |
 | --- | --- |
-| `method` | `maximumLikelihood` or `restrictedMaximumLikelihood` for `gaussian`, and `laplace` for the others |
+| `method` | `maximumLikelihood` or `restrictedMaximumLikelihood` for `gaussian`, and `laplace` or `adaptiveQuadrature` for the others |
+| `quadratureOrder` | The number of nodes, from 1 through 256. Only `adaptiveQuadrature` has it, and always. That method also needs one varying block with one column. |
 | `family`, `link`, `offset`, `observations` | As in a fixed-effect fit |
 | `iterations` and `projectedGradientNorm` | The convergence record |
 | `factorization` | `dense` or `sparse` |
@@ -753,13 +754,17 @@ a dimension and a schema, its labels are the columns of the schema.
 | Item | Fields |
 | --- | --- |
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows neither of the others; `elementNames`, a different name for each element, in order; and `trainingRows`, which is `true` if there is one value for each training row. |
-| Parameter | `name`, `length` and `transform`, which is `identity`, `log` or `logit`. Optional: `dimension`, and `schema` for the columns of a design. |
-| Variable that is a parameter | `parameter`, the position of the parameter, and `values`. For `log` and `logit` also `coordinates`, the values on the scale where the sampler works. |
+| Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit` or `scaledLogit`. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
+| Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
+
+For `scaledLogit`, the bounds must be finite with `lower` less than `upper`. The coordinate is the log odds of
+(x − lower)/(upper − lower). A value can round to either bound. A model that uses the draws for prediction must
+have the same bounds.
 
 **Log likelihoods.** Each item has these fields:
 

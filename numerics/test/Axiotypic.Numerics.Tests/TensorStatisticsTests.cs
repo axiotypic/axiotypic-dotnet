@@ -172,6 +172,29 @@ public sealed class TensorStatisticsTests
         Assert.Equal([1, 2, 3, 4], data);
     }
 
+    [Fact]
+    public void SamplesRejectInvalidLengthsBeforeCopyingBroadcastValues()
+    {
+        double[] data = [1, 2, 3];
+        Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.PearsonCorrelation(Long(), Short()));
+        Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.CorrelationRatio(Short(), Long()));
+        Assert.Throws<NumericsArgumentException>(() => LinearRegression.Fit(Long(), Short()));
+        Assert.Throws<NumericsArgumentException>(() => TTest.Paired(Short(), Long()));
+        Assert.Throws<NumericsArgumentException>(() => ChiSquaredTest.GoodnessOfFit(Long(), Short()));
+        Assert.Throws<NumericsArgumentException>(() =>
+            PermutationTest.Paired(Short(), Long(), (_, _) => 0, 1, new Philox(5)));
+        Assert.Throws<NumericsArgumentException>(() =>
+            PermutationTest.Pairings(Long(), Short(), (_, _) => 0, 1, seed: 5, maxDegreeOfParallelism: 1,
+                cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<OverflowException>(() =>
+            PermutationTest.TwoSample(Long(), Short(), (_, _) => 0, 1, new Philox(5)));
+        Assert.Throws<EmptySequenceException>(() =>
+            PermutationTest.Paired(Long(), Array.Empty<double>().AsReadOnlyTensorSpan(), (_, _) => 0, 1, new Philox(5)));
+
+        ReadOnlyTensorSpan<double> Long() => new(data, [int.MaxValue], [0]);
+        ReadOnlyTensorSpan<double> Short() => data.AsReadOnlyTensorSpan();
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
