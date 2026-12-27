@@ -516,19 +516,7 @@ public sealed partial class Interpolation
         numerator.AddProduct(x, y1);
         numerator.AddProduct(remainder, y1);
         numerator.AddProduct(-x0, y1);
-        return numerator.GetSum(ExactDifference(x1, x0));
-    }
-
-    // Either difference can overflow although the slope fits.
-    private static double ExactSlope(double x0, double x1, double y0, double y1) =>
-        ExactDifference(y1, y0).GetSum(ExactDifference(x1, x0));
-
-    private static ExactProductSum ExactDifference(double left, double right)
-    {
-        var difference = new ExactProductSum();
-        difference.AddProduct(left, 1);
-        difference.AddProduct(right, -1);
-        return difference;
+        return numerator.GetSum(ExactProductSum.Difference(x1, x0));
     }
 
     // Evaluate the fitted polynomial or a derivative in the original interval
@@ -542,7 +530,7 @@ public sealed partial class Interpolation
             return order switch
             {
                 0 => ExactLinear(point, x0 / _xScale, x1 / _xScale, y0 / _yScale, y1 / _yScale, remainder),
-                1 => ExactSlope(x0 / _xScale, x1 / _xScale, y0 / _yScale, y1 / _yScale),
+                1 => ExactProductSum.Slope(x0 / _xScale, x1 / _xScale, y0 / _yScale, y1 / _yScale),
                 _ => 0,
             };
         }
