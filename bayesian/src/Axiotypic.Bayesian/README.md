@@ -88,6 +88,10 @@ saved draws. Replace `QuickStart` in both the folder and file names to run eithe
   after each of three tests. Compare the last prediction with a fit that includes all the children.
 
 The [Mediation example](#simulate-a-mediator-and-an-outcome) follows a change in one input through two responses.
+The [CustomDistribution sample](#define-a-distribution) separates a sensor's bias from the noise in a single reading.
+
+Two samples show how to sum over a small set of possibilities. [ChangeYear][change-year] estimates when the rate
+of coal mining accidents changed. [NormalMixture][normal-mixture] estimates which instrument gave each reading.
 
 ## Compile Gaussian regression
 
@@ -696,7 +700,9 @@ half-normal normalization and the log Jacobian u, once for each value. The rever
 indices and at a scalar used across a vector. For a custom target declare real coordinates with
 `model.FreeParameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
 Jacobian yourself for any transformation you introduce when defining a density on another scale.
-Without such a factor, the prior density of a free parameter is flat.
+Without such a factor, the prior density of a free parameter is flat. One call to `AddLogDensity` prevents prior
+sampling and prior scoring for the whole model. The model cannot tell which factors describe priors and which
+describe data. To keep these operations available, [define a distribution](#define-a-distribution).
 
 Suppose `z` is a free vector of length two and the log density reads only `Functions.Gather(z, [0])`. The density is
 constant along `z[1]`, so its integral diverges. You can compile and evaluate this expression. NUTS refuses to sample
@@ -981,6 +987,104 @@ var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concen
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
+
+## Define a distribution
+
+The [sensor sample][custom-sample] defines a normal distribution for measurement errors and an exponential prior
+for their standard deviation. Run [CustomDistribution.cs][custom-csharp] or [CustomDistribution.fsx][custom-fsharp]
+from the repository root. Compare the spread of expected errors with the spread of simulated errors, then check
+the leave-one-out log score for each of the twelve readings.
+
+```shell
+dotnet run --file bayesian/samples/CustomDistribution/CustomDistribution.cs -c Release --
+dotnet fsi bayesian/samples/CustomDistribution/CustomDistribution.fsx
+```
+
+`CustomDistribution` takes a name, a support, an array of inputs and a formula for the log density of **one value**.
+You can also give it a function to draw that value and an expression for its mean. These shorter examples use the
+sample's normal distribution with a known standard deviation of 1. The draw function uses `NormalDistribution`
+from `Axiotypic.Numerics.Distributions`.
+
+```csharp
+static CustomDistribution Gaussian(Expr mu, Expr sd) =>
+    new("My normal", DistributionSupport.Real, [mu, sd], (x, p) =>
+    {
+        var z = (x - p[0]) / p[1];
+        return -0.5 * z * z - Functions.Log(p[1]) - (0.5 * Math.Log(2 * Math.PI));
+    }, draw: (p, rng) => Math.FusedMultiplyAdd(p[1], NormalDistribution.Standard.Sample(rng), p[0]),
+        mean: mu);
+
+var model = new Model();
+var center = model.Parameter("center", Gaussian(0, 2));
+model.Observe("y", Gaussian(center, 1), [0.2, -0.3, 0.9]);
+```
+
+```fsharp
+let gaussian (mu: Expr) (sd: Expr) =
+    CustomDistribution(
+        "My normal",
+        DistributionSupport.Real,
+        [| mu; sd |],
+        (fun x p ->
+            let z = (x - p[0]) / p[1]
+            -0.5 * z * z - Functions.Log(p[1]) - (0.5 * log (2. * Math.PI))),
+        draw = (fun p rng -> Math.FusedMultiplyAdd(p[1], NormalDistribution.Standard.Sample(rng), p[0])),
+        mean = mu
+    )
+
+let model =
+    bayes {
+        let! center = parameter "center" (gaussian (Expr.FromDouble 0.) (Expr.FromDouble 2.))
+        do! observeValues "y" (gaussian center (Expr.FromDouble 1.)) [| 0.2; -0.3; 0.9 |]
+    }
+    |> build
+```
+
+The constructor calls the formula once with symbolic scalars. Use the entries of `p` for all model inputs in
+the formula. Each input can be one value or a vector with one value per row. The model applies the same arithmetic
+to every row and differentiates it. Include all constants so that `model.LogLikelihood(fit, "y").Loo()` scores
+the normalized density. You are responsible for checking the formula, its input domain and the matching generator.
+For example, supply a positive standard deviation above.
+
+Write both the formula and the draw on the original scale. The model chooses the sampler coordinate and adds its
+log Jacobian once per parameter element. `LogPrior` and `LogLikelihood` report densities on the original scale.
+
+| Support | Observations | Sampler coordinate |
+| --- | --- | --- |
+| `DistributionSupport.Real` | Any finite value | The value |
+| `DistributionSupport.Positive` | Greater than zero | Natural logarithm |
+| `DistributionSupport.Unit` | Strictly between zero and one | Log odds |
+| `DistributionSupport.Between(a, b)` | From a to b, inclusive | Log odds of the fraction along the interval |
+
+The generator receives one number per input, in the same order, and the model's random stream. Use the stream only
+during the call. Return a finite value strictly inside the support. A draw at a bound has no finite coordinate.
+For fixed bounds, allow observed endpoints only if your log density is finite there.
+
+- Fitting, prior scoring and pointwise scoring need only the density.
+- `SamplePrior` needs a generator for each prior, as does `Update` for each new parameter. An observation without a
+  generator leaves prior sampling available.
+- For observed and future outcomes, `Simulate` needs a generator and `PredictExpectedResponse` needs a mean.
+  Each operation reports the distribution and declaration if the required part is missing.
+
+### Supply log likelihoods directly
+
+If you already have an expression for each row, for example after summing over mixture components, give the model
+those terms and the responses they describe. For two tosses, a success and a failure, use the following calls.
+
+```csharp
+var terms = Functions.Concat(Functions.Log(p), Functions.Log(1 - p));
+model.ObserveLogLikelihoods("toss", terms, LikelihoodKind.Probability, [1, 0]);
+```
+
+```fsharp
+let terms = Functions.Concat(Functions.Log p, Functions.Log(1. - p))
+do! observeLogLikelihoods "toss" terms LikelihoodKind.Probability [| 1.; 0. |]
+```
+
+Use `LikelihoodKind.Density` for continuous measurements. The expression includes the data and every constant.
+The model sums the terms for fitting, keeps one per row for scoring and copies the responses for comparison. To
+compare with a binomial model, also pass the trial counts to `ObserveLogLikelihoods`. You can still draw priors.
+Simulation and expected responses fail by name because the expression supplies neither a generator nor a mean.
 
 ## Fit continuous data
 
@@ -1453,28 +1557,77 @@ that size. Use these functions instead:
 | `Functions.LogSumExp(x)` | ln(exp(x₁) + exp(x₂) + …), one value for the whole vector |
 | `Functions.LogAddExp(x, y)` | ln(exp(x) + exp(y)) for each pair of elements. A single value pairs with every element |
 
-Here a measurement comes from a precise instrument with a probability whose log odds are `logit`, and otherwise from a
-coarse one:
+A distribution can return an expression with one term per observation. `LogDensities` gives log densities for real
+values and `LogProbabilities` gives log probabilities for counts, including successes, ranges and category counts.
+For multivariate normal data or category counts, one row gives one joint term. The methods copy the data and include
+the same constants and checks as `Observe`. They add no evidence. Combine the terms, then call `AddLogDensity` once.
+Calling `Observe` as well would count the data twice.
+
+**Which sum comes first?** If all rows share one unknown, add the row log probabilities for each possible value, add
+its log prior probability once, then use `LogSumExp`. If each row makes its own choice, use `LogAddExp` within each row
+before summing the rows. NUTS samples only the continuous parameters in both cases.
+
+### When did the rate change?
+
+The [ChangeYear sample][change-year] fits two accident rates with one change year shared by all observations.
+The [C# model][change-csharp] and [F# script][change-fsharp] use `Poisson.LogProbabilities` twice to score each
+observed year at both rates. A running total gives the log likelihood for each possible split. Add the log prior
+probability of each year to get `joint`, then combine years.
 
 ```csharp
-Expr readings = Expr.Constant([0.1, -0.2, 4.0]);
-var instruments = new Model();
-var logit = instruments.Parameter("logit", new Normal(0, 1.5));
-var constant = 0.5 * Math.Log(2 * Math.PI);
-var precise = Functions.LogLogistic(logit) - 0.5 * readings * readings - constant;
-var coarse = Functions.Log1mLogistic(logit) - readings * readings / 50 - Math.Log(5) - constant;
-instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)));
+var total = Functions.LogSumExp(joint);
+model.AddLogDensity(total);
+model.Deterministic("year", Functions.Exp(joint - total));
 ```
 
 ```fsharp
-let readings = Expr.Constant [| 0.1; -0.2; 4.0 |]
-let instruments = Model()
-let logit = instruments.Parameter("logit", Normal(0., 1.5))
-let constant = 0.5 * log (2. * Math.PI)
-let precise = Functions.LogLogistic logit - 0.5 * readings * readings - constant
-let coarse = Functions.Log1mLogistic logit - readings * readings / 50. - log 5. - constant
-instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
+let total = Functions.LogSumExp joint
+do! addLogDensity total
+let! _ = deterministic "year" (Functions.Exp(joint - total))
 ```
+
+At each draw, subtracting `total` and exponentiating gives the conditional probabilities of all 111 years.
+They sum to one. After fitting, `fit["year"].Summaries()` averages each probability with the draw weights, which
+are equal for NUTS and can differ after reweighting. Normalize within each draw before averaging.
+
+### Which instrument gave each reading?
+
+In [NormalMixture][normal-mixture], a precise instrument and a coarse one both measure a known zero. Each reading
+independently comes from the precise instrument with probability p. The [C# model][mixture-csharp] and
+[F# script][mixture-fsharp] give p a uniform prior. With the functions from `Axiotypic.Bayesian.Functions` in scope,
+combine the two sources within each row.
+
+```csharp
+var precise = Log(p) + new Normal(0, 1).LogDensities(readings);
+var coarse = Log(1 - p) + new Normal(0, 5).LogDensities(readings);
+var rows = LogAddExp(precise, coarse);
+model.AddLogDensity(Sum(rows));
+model.Deterministic("precise", Exp(precise - rows));
+```
+
+```fsharp
+let precise = Log p + Normal(0., 1.).LogDensities(readings)
+let coarse = Log(1. - p) + Normal(0., 5.).LogDensities(readings)
+let rows = LogAddExp(precise, coarse)
+do! addLogDensity (Sum rows)
+let! _ = deterministic "precise" (Exp(precise - rows))
+```
+
+Here `fit["precise"].Summary(i).Mean` is the chance that the precise instrument gave reading `i`. The chance for
+the coarse instrument is one minus that value. Each row has its own denominator. The probabilities across rows need
+not sum to one. [Check convergence](#check-convergence-and-sampling-precision) before using either fit.
+
+`AddLogDensity` supplies a custom factor. It prevents prior sampling and does not register a named observation for
+prediction, simulation or leave-one-out scoring.
+
+[change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/README.md
+[change-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYearModel.cs
+[change-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx
+[normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/README.md
+[mixture-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixtureModel.cs
+[mixture-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixture.fsx
+
+### Limits of sums on the log scale
 
 - **More than two sources.** Add the next one to the result, as in `LogAddExp(LogAddExp(x, y), z)`.
 - **Derivatives.** The derivative for each term is its share of the total. The shares add up to one, and equal terms
@@ -3090,6 +3243,9 @@ exact and published posteriors. The [validation page][validation] says what thes
 [updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
 [mediation-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.cs
 [mediation-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
+[custom-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md
+[custom-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.cs
+[custom-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
 [mediation-scenario]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Scenario.cs
 [mediation-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/MediationTests.cs
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning

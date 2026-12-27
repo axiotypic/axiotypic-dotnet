@@ -56,6 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
 words:
+  - Abril
   - Akima
   - alef
   - Alefeld
@@ -543,6 +544,7 @@ words:
   - shapley
   - shellcheck
   - significands
+  - Silverman
   - skia
   - slnf
   - slnx

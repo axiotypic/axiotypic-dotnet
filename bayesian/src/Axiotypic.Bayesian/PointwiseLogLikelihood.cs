@@ -61,31 +61,7 @@ public sealed partial class PointwiseLogLikelihood
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (kind is not (LikelihoodKind.Probability or LikelihoodKind.Density))
-        {
-            throw new ArgumentOutOfRangeException(nameof(kind));
-        }
-
-        if (observations.IsEmpty || !VectorKernels.AllFinite(observations))
-        {
-            throw new ArgumentException("Supply finite responses in row order.", nameof(observations));
-        }
-
-        if (!trials.IsEmpty)
-        {
-            if (kind != LikelihoodKind.Probability || trials.Length != observations.Length)
-            {
-                throw new ArgumentException("Supply one trial count per observed success count.", nameof(trials));
-            }
-
-            for (var i = 0; i < trials.Length; i++)
-            {
-                if (!double.IsInteger(observations[i]) || observations[i] < 0 || observations[i] > trials[i])
-                {
-                    throw new ArgumentException($"Invalid successes or trials at row {i}.", nameof(trials));
-                }
-            }
-        }
+        CheckObservations(kind, observations, trials);
 
         if (!groups.IsEmpty && groups.Length != observations.Length)
         {
@@ -108,6 +84,36 @@ public sealed partial class PointwiseLogLikelihood
 
         var target = new ScoringTarget(name, kind, observations.ToArray(), trials.IsEmpty ? null : trials.ToArray(), map);
         return new PointwiseLogLikelihood(source, "Custom", terms, target, keys ?? Enumerable.Range(0, units).ToArray());
+    }
+
+    internal static void CheckObservations(LikelihoodKind kind, ReadOnlySpan<double> observations, ReadOnlySpan<int> trials,
+        [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(observations))] string? parameter = null)
+    {
+        if (kind is not (LikelihoodKind.Probability or LikelihoodKind.Density))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+
+        if (observations.IsEmpty || !VectorKernels.AllFinite(observations))
+        {
+            throw new ArgumentException("Supply finite responses in row order.", parameter);
+        }
+
+        if (!trials.IsEmpty)
+        {
+            if (kind != LikelihoodKind.Probability || trials.Length != observations.Length)
+            {
+                throw new ArgumentException("Supply one trial count per observed success count.", nameof(trials));
+            }
+
+            for (var i = 0; i < trials.Length; i++)
+            {
+                if (!double.IsInteger(observations[i]) || observations[i] < 0 || observations[i] > trials[i])
+                {
+                    throw new ArgumentException($"Invalid successes or trials at row {i}.", nameof(trials));
+                }
+            }
+        }
     }
 
     /// <summary>Gets the posterior, including its separate draw weights.</summary>

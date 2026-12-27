@@ -12,7 +12,9 @@ public sealed partial class CompiledModel
     private readonly OutcomeSpec[] _outcomes;
 
     /// <summary>Draws the joint prior and evaluates named outputs, without warm-up or conditioning on observations.</summary>
-    /// <remarks>A free parameter or custom log factor has no known generative law and prevents prior sampling.</remarks>
+    /// <exception cref="InvalidOperationException">
+    /// A parameter lacks a prior or draw function, or the model includes an unclassified log factor.
+    /// </exception>
     public PriorDraws SamplePrior(int draws, ulong seed, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(draws);
@@ -53,6 +55,7 @@ public sealed partial class CompiledModel
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
+    /// <exception cref="InvalidOperationException">An observation or outcome has no mean.</exception>
     public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
@@ -61,6 +64,7 @@ public sealed partial class CompiledModel
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
+    /// <exception cref="InvalidOperationException">An observation or outcome has no mean.</exception>
     public Predictions PredictExpectedResponseWithNewGroups(ParameterDraws source, ulong seed,
         CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken, groupSeed: seed);
@@ -69,6 +73,7 @@ public sealed partial class CompiledModel
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
+    /// <exception cref="InvalidOperationException">An observation or outcome has no draw function.</exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Generate(source, seed, cancellationToken);
 
@@ -452,6 +457,12 @@ public sealed partial class CompiledModel
 
         internal Law(OutcomeSpec spec, bool draws)
         {
+            if (spec.ScoresOnly || spec.Distribution is { } distribution && (draws ? !distribution.CanDraw : spec.Mean is null))
+            {
+                var missing = draws ? "a draw function" : "a mean";
+                throw new InvalidOperationException($"'{spec.Distribution?.Name ?? "Custom"}' for '{spec.Name}' needs {missing}.");
+            }
+
             _spec = spec;
             _inputs = new double[spec.Inputs.Length];
             // A random value needs no mean, which can overflow on its own. The mean of a count must fit an integer.

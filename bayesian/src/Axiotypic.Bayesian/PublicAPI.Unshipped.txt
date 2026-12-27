@@ -1,4 +1,23 @@
 #nullable enable
+Axiotypic.Bayesian.CustomDistribution
+Axiotypic.Bayesian.CustomDistribution.CustomDistribution(string! name, Axiotypic.Bayesian.DistributionSupport! support, Axiotypic.Bayesian.Expr![]! inputs, System.Func<Axiotypic.Bayesian.Expr!, System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.Expr!>!, Axiotypic.Bayesian.Expr!>! logDensity, Axiotypic.Bayesian.DrawFunction? draw = null, Axiotypic.Bayesian.Expr? mean = null) -> void
+Axiotypic.Bayesian.DistributionSupport
+Axiotypic.Bayesian.DrawFunction
+Axiotypic.Bayesian.Model.ObserveLogLikelihoods(string! name, Axiotypic.Bayesian.Expr! logLikelihoods, Axiotypic.Bayesian.LikelihoodKind kind, System.ReadOnlySpan<double> observed, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>)) -> void
+Axiotypic.Bayesian.ModelScope.ObserveLogLikelihoods(string! name, Axiotypic.Bayesian.Expr! logLikelihoods, Axiotypic.Bayesian.LikelihoodKind kind, System.ReadOnlySpan<double> observed, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>)) -> void
+Axiotypic.Bayesian.UpdateModel.ObserveLogLikelihoods(string! name, Axiotypic.Bayesian.Expr! logLikelihoods, Axiotypic.Bayesian.LikelihoodKind kind, System.ReadOnlySpan<double> observed, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>)) -> void
+static Axiotypic.Bayesian.DistributionSupport.Between(double lower, double upper) -> Axiotypic.Bayesian.DistributionSupport!
+static Axiotypic.Bayesian.DistributionSupport.Positive.get -> Axiotypic.Bayesian.DistributionSupport!
+static Axiotypic.Bayesian.DistributionSupport.Real.get -> Axiotypic.Bayesian.DistributionSupport!
+static Axiotypic.Bayesian.DistributionSupport.Unit.get -> Axiotypic.Bayesian.DistributionSupport!
+virtual Axiotypic.Bayesian.DrawFunction.Invoke(System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.IRandomSource! rng) -> double
+Axiotypic.Bayesian.CountDistribution.LogProbabilities(Axiotypic.Modeling.PoissonResponse! counts) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.CountDistribution.LogProbabilities(System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.DirichletMultinomial.LogProbabilities(Axiotypic.Modeling.MultinomialResponse! counts) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.MultivariateNormal.LogDensities(System.Numerics.Tensors.ReadOnlyTensorSpan<double> observed) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.RealDistribution.LogDensities(System.ReadOnlySpan<double> observed) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.RealDistribution.LogDensities<T>(System.ReadOnlySpan<T> observed) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.SuccessDistribution.LogProbabilities(Axiotypic.Modeling.BinomialResponse! counts) -> Axiotypic.Bayesian.Expr!
 *REMOVED*static Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
 *REMOVED*static Axiotypic.Bayesian.Sampling.NutsWarmup.RunAdaptive(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
 Axiotypic.Bayesian.DrawSet.Quantities.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ElementDraws!>!

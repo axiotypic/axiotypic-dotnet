@@ -1,0 +1,189 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Runtime.CompilerServices;
+
+namespace Axiotypic.Causal;
+
+/// <summary>An immutable directed acyclic graph, including isolated and latent variables.</summary>
+/// <remarks>
+/// The graph owns its read-only lists. Queries accept only the original handles from declarations in this snapshot.
+/// All traversals use explicit queues or stacks, including those for long chains.
+/// </remarks>
+public sealed partial class Dag
+{
+    private readonly IReadOnlyList<Variable>[] _parents;
+    private readonly IReadOnlyList<Variable>[] _children;
+
+    internal Dag(IReadOnlyList<Variable> variables, IReadOnlyList<Variable>[] parents,
+        IReadOnlyList<Variable>[] children, IReadOnlyList<Variable> topologicalOrder)
+    {
+        Variables = variables;
+        _parents = parents;
+        _children = children;
+        TopologicalOrder = topologicalOrder;
+    }
+
+    /// <summary>Gets all variables in declaration order.</summary>
+    public IReadOnlyList<Variable> Variables { get; }
+
+    /// <summary>Gets all variables in a stable order with each parent before its children.</summary>
+    public IReadOnlyList<Variable> TopologicalOrder { get; }
+
+    /// <summary>Returns the direct causes of a variable in arrow declaration order.</summary>
+    /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
+    public IReadOnlyList<Variable> Parents(Variable variable) => _parents[IndexOf(variable)];
+
+    /// <summary>Returns the direct effects of a variable in arrow declaration order.</summary>
+    /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
+    public IReadOnlyList<Variable> Children(Variable variable) => _children[IndexOf(variable)];
+
+    /// <summary>Returns all variables that can reach this one by following one or more arrows, nearest first.</summary>
+    /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
+    public IReadOnlyList<Variable> Ancestors(Variable variable)
+    {
+        return [.. Traverse(IndexOf(variable), _parents)];
+    }
+
+    /// <summary>Returns all variables reachable from this one by following one or more arrows, nearest first.</summary>
+    /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
+    public IReadOnlyList<Variable> Descendants(Variable variable)
+    {
+        return [.. Traverse(IndexOf(variable), _children)];
+    }
+
+    /// <summary>Returns whether a directed path leads from the first variable to the second.</summary>
+    /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
+    public bool CanReach(Variable first, Variable second)
+    {
+        CheckEndpoints(first, second);
+        return Traverse(first.Index, _children).Contains(second);
+    }
+
+    /// <summary>
+    /// Enumerates at most <paramref name="limit"/> simple paths from the first variable to the second, including both
+    /// endpoints. A path can follow arrows in either direction and visits no variable twice.
+    /// </summary>
+    /// <remarks>
+    /// Each path is read-only. The search considers parents before children, in arrow declaration order.
+    /// The number of paths can grow exponentially. A limit of zero returns no paths.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
+    public IEnumerable<IReadOnlyList<Variable>> SimplePaths(Variable first, Variable second, int limit)
+    {
+        CheckEndpoints(first, second);
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        return EnumeratePaths(first, second, limit);
+    }
+
+    private int IndexOf(Variable variable, [CallerArgumentExpression(nameof(variable))] string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(variable, name);
+        if (!variable.BelongsTo(Variables))
+        {
+            throw new ArgumentException("The variable does not belong to this graph.", name);
+        }
+
+        return variable.Index;
+    }
+
+    private void CheckEndpoints(Variable first, Variable second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        IndexOf(first);
+        IndexOf(second);
+        if (first == second)
+        {
+            throw new ArgumentException("The endpoints must be distinct.", nameof(second));
+        }
+    }
+
+    private static IEnumerable<Variable> Traverse(int start, IReadOnlyList<Variable>[] neighbors)
+    {
+        var seen = new bool[neighbors.Length];
+        seen[start] = true;
+        Queue<int> pending = new();
+        pending.Enqueue(start);
+        while (pending.TryDequeue(out var current))
+        {
+            foreach (var next in neighbors[current])
+            {
+                if (!seen[next.Index])
+                {
+                    seen[next.Index] = true;
+                    pending.Enqueue(next.Index);
+                    yield return next;
+                }
+            }
+        }
+    }
+
+    private IEnumerable<IReadOnlyList<Variable>> EnumeratePaths(Variable first, Variable second, int limit)
+    {
+        var onPath = new bool[Variables.Count];
+        var next = new int[Variables.Count];
+        List<Variable> path = [first];
+        onPath[first.Index] = true;
+        while (limit > 0 && path.Count > 0)
+        {
+            var index = path[^1].Index;
+            var parents = _parents[index];
+            var children = _children[index];
+            var position = next[index]++;
+            if (position == parents.Count + children.Count)
+            {
+                path.RemoveAt(path.Count - 1);
+                onPath[index] = false;
+                next[index] = 0;
+                continue;
+            }
+
+            var neighbor = position < parents.Count ? parents[position] : children[position - parents.Count];
+            if (neighbor == second)
+            {
+                yield return [.. path, second];
+                limit--;
+            }
+            else if (!onPath[neighbor.Index])
+            {
+                // At a fork, rule out branches cut off by the current path. Otherwise even a limit of one
+                // could visit every permutation of a dense dead end. A chain needs no extra search.
+                if (parents.Count + children.Count > 2 && !CanFinish(neighbor, second, onPath))
+                {
+                    continue;
+                }
+
+                onPath[neighbor.Index] = true;
+                path.Add(neighbor);
+            }
+        }
+    }
+
+    private bool CanFinish(Variable candidate, Variable end, bool[] onPath)
+    {
+        var seen = (bool[])onPath.Clone();
+        Queue<Variable> pending = new();
+        pending.Enqueue(end);
+        seen[end.Index] = true;
+        while (pending.TryDequeue(out var current))
+        {
+            foreach (var neighbor in _parents[current.Index].Concat(_children[current.Index]))
+            {
+                if (neighbor == candidate)
+                {
+                    return true;
+                }
+
+                if (!seen[neighbor.Index])
+                {
+                    seen[neighbor.Index] = true;
+                    pending.Enqueue(neighbor);
+                }
+            }
+        }
+
+        return false;
+    }
+}
