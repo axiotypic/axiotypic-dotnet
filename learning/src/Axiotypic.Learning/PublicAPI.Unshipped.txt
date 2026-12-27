@@ -1,1 +1,78 @@
 #nullable enable
+abstract Axiotypic.Learning.BinaryClassificationModel.PredictLogOddsCore(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+abstract Axiotypic.Learning.BinaryClassifier<TModel>.FitCore(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions! options, System.Threading.CancellationToken cancellationToken) -> TModel
+Axiotypic.Learning.BinaryClassificationModel
+Axiotypic.Learning.BinaryClassificationModel.BinaryClassificationModel(int featureCount, Axiotypic.Learning.LabelRule! labelRule) -> void
+Axiotypic.Learning.BinaryClassificationModel.FeatureCount.get -> int
+Axiotypic.Learning.BinaryClassificationModel.LabelRule.get -> Axiotypic.Learning.LabelRule!
+Axiotypic.Learning.BinaryClassificationModel.PredictLabels(System.Numerics.Tensors.Tensor<double>! features) -> double[]!
+Axiotypic.Learning.BinaryClassificationModel.PredictLabelsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Learning.BinaryClassificationModel.PredictLogOdds(System.Numerics.Tensors.Tensor<double>! features) -> double[]!
+Axiotypic.Learning.BinaryClassificationModel.PredictLogOddsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Learning.BinaryClassificationModel.PredictProbabilities(System.Numerics.Tensors.Tensor<double>! features) -> double[]!
+Axiotypic.Learning.BinaryClassificationModel.PredictProbabilitiesInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Learning.BinaryClassifier<TModel>
+Axiotypic.Learning.BinaryClassifier<TModel>.BinaryClassifier(Axiotypic.Learning.LabelRule? labelRule = null) -> void
+Axiotypic.Learning.BinaryClassifier<TModel>.Fit(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
+Axiotypic.Learning.BinaryClassifier<TModel>.FitNumeric<TFeature, TTarget>(System.Numerics.Tensors.Tensor<TFeature>! features, TTarget[]! targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
+Axiotypic.Learning.BinaryClassifier<TModel>.FitSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
+Axiotypic.Learning.BinaryClassifier<TModel>.LabelRule.get -> Axiotypic.Learning.LabelRule!
+Axiotypic.Learning.Classifiers
+Axiotypic.Learning.IBinaryClassificationModel
+Axiotypic.Learning.IBinaryClassificationModel.AcceptsMissingFeatures.get -> bool
+Axiotypic.Learning.IBinaryClassificationModel.FeatureCount.get -> int
+Axiotypic.Learning.IBinaryClassificationModel.LabelRule.get -> Axiotypic.Learning.LabelRule!
+Axiotypic.Learning.IBinaryClassificationModel.PredictLabels(System.Numerics.Tensors.Tensor<double>! features) -> double[]!
+Axiotypic.Learning.IBinaryClassificationModel.PredictLabelsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Learning.IBinaryClassificationModel.PredictLogOdds(System.Numerics.Tensors.Tensor<double>! features) -> double[]!
+Axiotypic.Learning.IBinaryClassificationModel.PredictLogOddsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Learning.IBinaryClassificationModel.PredictProbabilities(System.Numerics.Tensors.Tensor<double>! features) -> double[]!
+Axiotypic.Learning.IBinaryClassificationModel.PredictProbabilitiesInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Learning.IBinaryClassifier<TModel>
+Axiotypic.Learning.IBinaryClassifier<TModel>.AcceptsMissingFeatures.get -> bool
+Axiotypic.Learning.IBinaryClassifier<TModel>.Fit(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
+Axiotypic.Learning.IBinaryClassifier<TModel>.LabelRule.get -> Axiotypic.Learning.LabelRule!
+Axiotypic.Learning.ISparseBinaryClassificationModel
+Axiotypic.Learning.ISparseBinaryClassificationModel.FeatureCount.get -> int
+Axiotypic.Learning.ISparseBinaryClassificationModel.LabelRule.get -> Axiotypic.Learning.LabelRule!
+Axiotypic.Learning.ISparseBinaryClassificationModel.PredictLabels(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.ISparseBinaryClassificationModel.PredictLabelsInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.ISparseBinaryClassificationModel.PredictLogOdds(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.ISparseBinaryClassificationModel.PredictLogOddsInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.ISparseBinaryClassificationModel.PredictProbabilities(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.ISparseBinaryClassificationModel.PredictProbabilitiesInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.ISparseBinaryClassifier<TModel>
+Axiotypic.Learning.ISparseBinaryClassifier<TModel>.AcceptsMissingFeatures.get -> bool
+Axiotypic.Learning.ISparseBinaryClassifier<TModel>.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
+Axiotypic.Learning.ISparseBinaryClassifier<TModel>.LabelRule.get -> Axiotypic.Learning.LabelRule!
+Axiotypic.Learning.LabelRule
+Axiotypic.Learning.LabelRule.<Clone>$() -> Axiotypic.Learning.LabelRule!
+Axiotypic.Learning.LabelRule.Equals(Axiotypic.Learning.LabelRule? other) -> bool
+Axiotypic.Learning.LabelRule.LabelRule(double positiveLabel = 1, double negativeLabel = 0, double threshold = 0.5, bool tieIsPositive = true) -> void
+Axiotypic.Learning.LabelRule.NegativeLabel.get -> double
+Axiotypic.Learning.LabelRule.PositiveLabel.get -> double
+Axiotypic.Learning.LabelRule.Threshold.get -> double
+Axiotypic.Learning.LabelRule.TieIsPositive.get -> bool
+Axiotypic.Learning.PositiveShareClassificationModel
+Axiotypic.Learning.PositiveShareClassificationModel.PositiveShare.get -> double
+Axiotypic.Learning.PositiveShareClassificationModel.PredictLabels(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.PositiveShareClassificationModel.PredictLabelsInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.PositiveShareClassificationModel.PredictLogOdds(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.PositiveShareClassificationModel.PredictLogOddsInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.PositiveShareClassificationModel.PredictProbabilities(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
+Axiotypic.Learning.PositiveShareClassificationModel.PredictProbabilitiesInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.PositiveShareClassifier
+Axiotypic.Learning.PositiveShareClassifier.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.PositiveShareClassificationModel!
+override Axiotypic.Learning.LabelRule.Equals(object? obj) -> bool
+override Axiotypic.Learning.LabelRule.GetHashCode() -> int
+override Axiotypic.Learning.LabelRule.ToString() -> string!
+static Axiotypic.Learning.Classifiers.PositiveShare(Axiotypic.Learning.LabelRule? labelRule = null) -> Axiotypic.Learning.PositiveShareClassifier!
+static Axiotypic.Learning.LabelRule.operator !=(Axiotypic.Learning.LabelRule? left, Axiotypic.Learning.LabelRule? right) -> bool
+static Axiotypic.Learning.LabelRule.operator ==(Axiotypic.Learning.LabelRule? left, Axiotypic.Learning.LabelRule? right) -> bool
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IBinaryClassifier<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IBinaryClassifier<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseBinaryClassifier<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseBinaryClassifier<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
+virtual Axiotypic.Learning.BinaryClassificationModel.AcceptsMissingFeatures.get -> bool
+virtual Axiotypic.Learning.BinaryClassificationModel.PredictProbabilitiesCore(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+virtual Axiotypic.Learning.BinaryClassifier<TModel>.AcceptsMissingFeatures.get -> bool

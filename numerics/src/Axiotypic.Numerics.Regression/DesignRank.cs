@@ -47,11 +47,11 @@ public sealed class DesignRank
     private readonly int[] _independent;
     private readonly Combination[] _combinations;
 
-    // Column k of R has k + 1 entries, where the independent columns are Q R.
-    private readonly double[][] _triangle;
+    // R by columns, where the independent columns are Q R. See TriangleColumn.
+    private readonly double[] _triangle;
 
     private DesignRank(DesignSchema schema, double tolerance, int[] exponents, double[] sizes, int[] independent,
-        Combination[] combinations, double[][] triangle)
+        Combination[] combinations, double[] triangle)
     {
         Schema = schema;
         Tolerance = tolerance;
@@ -102,49 +102,73 @@ public sealed class DesignRank
 
         var exponents = new int[design.ColumnCount];
         var independent = new List<int>();
-        var basis = new List<double[]>();
         var sizes = new double[exponents.Length];
-        var triangle = new List<double[]>();
         var combinations = new List<Combination>();
+
+        // A design with more columns than rows needs one more place, for the columns after the last independent one.
+        var places = Math.Min(design.RowCount + 1, exponents.Length);
+        var kept = new double[places];
+        var weights = new double[places];
+        var entries = new double[checked(places * (places + 1) / 2)];
+        var basis = new ColumnBasis(design.RowCount, new double[checked(places * design.RowCount)], entries, kept, tolerance);
         for (var j = 0; j < exponents.Length; j++)
         {
-            var column = ReadColumn(design, j, out exponents[j]);
-            var size = sizes[j] = TensorPrimitives.Norm<double>(column);
-            var projection = Project(basis, column);
-            var left = TensorPrimitives.Norm<double>(column);
-
-            // Solve R b = Qᵀx for the coefficients of the combination.
-            var weights = projection.ToArray();
-            SolveUpper(triangle, weights);
-            for (var k = 0; k < weights.Length; k++)
+            ReadColumn(design, j, basis.Next, out exponents[j]);
+            var count = basis.Count;
+            if (basis.TryKeep(weights, out sizes[j], out var size, out var left))
             {
-                size += Math.Abs(weights[k]) * sizes[independent[k]];
+                independent.Add(j);
             }
-
-            if (basis.Count == design.RowCount || left <= tolerance * size)
+            else
             {
-                combinations.Add(new Combination(j, weights, size, projection, left));
-                continue;
+                combinations.Add(new Combination(j, weights[..count], size, TriangleColumn(entries, count)[..count].ToArray(), left));
             }
-
-            independent.Add(j);
-            triangle.Add([.. projection, left]);
-            TensorPrimitives.Divide<double>(column, left, column);
-            basis.Add(column);
         }
 
+        var triangle = entries[..(independent.Count * (independent.Count + 1) / 2)];
         if (combinations.Count != 0)
         {
-            var inverse = InvertUpper(triangle);
-            var kept = independent.ConvertAll(j => sizes[j]);
+            var inverse = InvertUpper(triangle, independent.Count);
             for (var i = 0; i < combinations.Count; i++)
             {
                 combinations[i] = FindNeeded(combinations[i], triangle, inverse, kept, sizes[combinations[i].Column], tolerance);
             }
         }
 
-        return new DesignRank(design.Schema, tolerance, exponents, sizes, [.. independent], [.. combinations],
-            [.. triangle]);
+        return new DesignRank(design.Schema, tolerance, exponents, sizes, [.. independent], [.. combinations], triangle);
+    }
+
+    /// <summary>Finds the first column that is a combination of the columns before it, for the default tolerance.</summary>
+    /// <remarks>
+    /// This applies the rule of <see cref="Find"/> to the factors that the solver already has. For a design A P = Q R, the
+    /// columns of R have the lengths and the angles of the columns of A, but only as many rows as there are columns.
+    /// </remarks>
+    /// <returns>The position of the column, or -1 if every column is independent.</returns>
+    internal static int FindFirst(LeastSquares solver)
+    {
+        // Most designs are far from the limit. The factors show that at almost no cost.
+        if (solver.AreClearlyIndependent(DefaultTolerance))
+        {
+            return -1;
+        }
+
+        var p = solver.ColumnCount;
+        using var vectors = new PooledBuffer<double>(checked(p * p));
+        using var entries = new PooledBuffer<double>(checked(p * (p + 1) / 2));
+        using var pairs = new PooledBuffer<double>(2 * p);
+        solver.CopyColumns(vectors.Values);
+
+        // Until the rule finds a combination, it keeps every column, so each one already has its place among the vectors.
+        var basis = new ColumnBasis(p, vectors.Values, entries.Values, pairs.Values[..p], DefaultTolerance);
+        while (basis.Count < p)
+        {
+            if (!basis.TryKeep(pairs.Values[p..], out _, out _, out _))
+            {
+                return basis.Count;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>Whether the data can estimate every row of a contrast.</summary>
@@ -330,10 +354,10 @@ public sealed class DesignRank
             var sum = entries[_independent[k]];
             for (var i = 0; i < k; i++)
             {
-                sum = Math.FusedMultiplyAdd(-_triangle[k][i], solution[i], sum);
+                sum = Math.FusedMultiplyAdd(-TriangleColumn(_triangle, k)[i], solution[i], sum);
             }
 
-            solution[k] = sum / _triangle[k][k];
+            solution[k] = sum / TriangleColumn(_triangle, k)[k];
         }
 
         var error = solution.Length == 0 ? 0 : TensorPrimitives.Norm<double>(solution);
@@ -372,8 +396,8 @@ public sealed class DesignRank
 
     // Leaves out the independent columns that a combination does not need. Two columns that nearly repeat each other can
     // share a weight in any proportion, or take weights that cancel and are only rounding.
-    private static Combination FindNeeded(Combination full, List<double[]> triangle, double[][] inverse, List<double> sizes,
-        double own, double tolerance)
+    private static Combination FindNeeded(Combination full, double[] triangle, double[][] inverse, double[] sizes, double own,
+        double tolerance)
     {
         // Without column k, what is left grows by its weight divided by the size of row k in the inverse of R. Leaving out
         // more columns only adds to that, so a column that fails here is needed. If every other piece is tiny, they can all
@@ -405,7 +429,7 @@ public sealed class DesignRank
             rows[i] = new double[count];
             for (var k = i; k < count; k++)
             {
-                rows[i][k] = triangle[k][i];
+                rows[i][k] = TriangleColumn(triangle, k)[i];
             }
         }
 
@@ -471,20 +495,24 @@ public sealed class DesignRank
         return values;
     }
 
-    // Solves R b = c in place. Column k of R has k + 1 entries.
-    private static void SolveUpper(List<double[]> triangle, double[] values)
+    // Returns column k of R, which has k + 1 entries.
+    private static Span<double> TriangleColumn(Span<double> triangle, int k) => triangle.Slice(k * (k + 1) / 2, k + 1);
+
+    // Solves R b = c in place, where R is stored by columns.
+    private static void SolveUpper(Span<double> triangle, Span<double> values)
     {
         for (var k = values.Length - 1; k >= 0; k--)
         {
-            values[k] /= triangle[k][k];
-            TensorPrimitives.FusedMultiplyAdd(triangle[k].AsSpan(0, k), -values[k], values.AsSpan(0, k), values.AsSpan(0, k));
+            var column = TriangleColumn(triangle, k);
+            values[k] /= column[k];
+            TensorPrimitives.FusedMultiplyAdd(column[..k], -values[k], values[..k], values[..k]);
         }
     }
 
     // Returns the inverse of R by rows. Row k starts at column k.
-    private static double[][] InvertUpper(List<double[]> triangle)
+    private static double[][] InvertUpper(double[] triangle, int count)
     {
-        var inverse = new double[triangle.Count][];
+        var inverse = new double[count][];
         for (var k = 0; k < inverse.Length; k++)
         {
             inverse[k] = new double[inverse.Length - k];
@@ -495,12 +523,10 @@ public sealed class DesignRank
         {
             column.AsSpan(0, j).Clear();
             column[j] = 1;
-            var values = column.AsSpan(0, j + 1);
-            for (var k = j; k >= 0; k--)
+            SolveUpper(triangle, column.AsSpan(0, j + 1));
+            for (var k = 0; k <= j; k++)
             {
-                values[k] /= triangle[k][k];
-                TensorPrimitives.FusedMultiplyAdd(triangle[k].AsSpan(0, k), -values[k], values[..k], values[..k]);
-                inverse[k][j - k] = values[k];
+                inverse[k][j - k] = column[k];
             }
         }
 
@@ -522,10 +548,9 @@ public sealed class DesignRank
         return largest;
     }
 
-    // Returns the column times 2 to the power of the exponent, with its largest entry between 1 and 2.
-    private static double[] ReadColumn(DesignMatrix design, int index, out int exponent)
+    // Writes the column times 2 to the power of the exponent, with its largest entry between 1 and 2.
+    private static void ReadColumn(DesignMatrix design, int index, Span<double> column, out int exponent)
     {
-        var column = new double[design.RowCount];
         for (var i = 0; i < column.Length; i++)
         {
             column[i] = design[i, index];
@@ -537,28 +562,81 @@ public sealed class DesignRank
         {
             column[i] = Math.ScaleB(column[i], exponent);
         }
-
-        return column;
     }
 
-    // Removes the projection on each basis vector and returns the coefficients. Rounding in the first pass leaves a part
-    // of the basis behind. That part grows with the number of rows, and in a large design it can come close to the tolerance
-    // or exceed it. The second pass removes it.
-    // See Giraud, Langou and Rozloznik (2005), https://doi.org/10.1016/j.camwa.2005.08.009.
-    private static double[] Project(List<double[]> basis, double[] column)
+    /// <summary>The independent columns so far, as Q R, with the rule for the next column.</summary>
+    /// <remarks>The caller supplies the storage, because an ordinary fit rents it.</remarks>
+    /// <param name="rows">The number of entries in a column.</param>
+    /// <param name="vectors">The columns of Q, one after the other, with a place for the next one.</param>
+    /// <param name="triangle">R by columns. See <see cref="TriangleColumn"/>.</param>
+    /// <param name="sizes">The size of each independent column.</param>
+    /// <param name="tolerance">The tolerance of the rule.</param>
+    private ref struct ColumnBasis(int rows, Span<double> vectors, Span<double> triangle, Span<double> sizes, double tolerance)
     {
-        var projection = new double[basis.Count];
-        for (var pass = 0; pass < 2; pass++)
+        private readonly Span<double> _vectors = vectors;
+        private readonly Span<double> _triangle = triangle;
+        private readonly Span<double> _sizes = sizes;
+
+        /// <summary>The number of independent columns.</summary>
+        public int Count { get; private set; }
+
+        /// <summary>The place for the next column.</summary>
+        public readonly Span<double> Next => _vectors.Slice(Count * rows, rows);
+
+        /// <summary>Keeps the column in <see cref="Next"/>, unless it is a combination of the columns already kept.</summary>
+        /// <param name="weights">Receives the coefficients of the combination that comes closest to the column.</param>
+        /// <param name="own">The size of the column.</param>
+        /// <param name="size">The size of the column plus the sizes of the pieces that rebuild it.</param>
+        /// <param name="left">The size of what is left of the column.</param>
+        /// <returns>Whether the column is independent. If not, its entry in the triangle still holds its coordinates.</returns>
+        public bool TryKeep(Span<double> weights, out double own, out double size, out double left)
         {
-            for (var k = 0; k < projection.Length; k++)
+            var column = Next;
+            var entries = TriangleColumn(_triangle, Count);
+            var projection = entries[..Count];
+            own = size = TensorPrimitives.Norm<double>(column);
+            Project(column, projection);
+            left = TensorPrimitives.Norm<double>(column);
+
+            // Solve R b = Qᵀx for the coefficients of the combination.
+            weights = weights[..Count];
+            projection.CopyTo(weights);
+            SolveUpper(_triangle, weights);
+            for (var k = 0; k < weights.Length; k++)
             {
-                var coefficient = TensorPrimitives.Dot<double>(basis[k], column);
-                TensorPrimitives.FusedMultiplyAdd(basis[k], -coefficient, column, column);
-                projection[k] += coefficient;
+                size += Math.Abs(weights[k]) * _sizes[k];
             }
+
+            if (Count == rows || left <= tolerance * size)
+            {
+                return false;
+            }
+
+            entries[Count] = left;
+            _sizes[Count] = own;
+            TensorPrimitives.Divide<double>(column, left, column);
+            Count++;
+            return true;
         }
 
-        return projection;
+        // Removes the projection on each basis vector and writes the coefficients. Rounding in the first pass leaves a part
+        // of the basis behind. That part grows with the number of rows, and in a large design it can come close to the
+        // tolerance or exceed it. The second pass removes it.
+        // See Giraud, Langou and Rozloznik (2005), https://doi.org/10.1016/j.camwa.2005.08.009.
+        private readonly void Project(Span<double> column, Span<double> projection)
+        {
+            projection.Clear();
+            for (var pass = 0; pass < 2; pass++)
+            {
+                for (var k = 0; k < projection.Length; k++)
+                {
+                    var vector = _vectors.Slice(k * rows, rows);
+                    var coefficient = TensorPrimitives.Dot<double>(vector, column);
+                    TensorPrimitives.FusedMultiplyAdd(vector, -coefficient, column, column);
+                    projection[k] += coefficient;
+                }
+            }
+        }
     }
 
     /// <summary>A column that repeats the independent ones.</summary>

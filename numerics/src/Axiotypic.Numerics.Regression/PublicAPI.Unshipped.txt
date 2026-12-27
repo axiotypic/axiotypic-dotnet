@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Numerics.Regression.RankDeficient.AliasedColumn.get -> Axiotypic.Modeling.DesignColumn?
+Axiotypic.Numerics.Regression.RankDeficient.AliasedColumn.init -> void

@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace Axiotypic.Bayesian.Samples;
 
-/// <summary>Runs both versions of QuickStart and compares the numbers they print with NetMC.</summary>
+/// <summary>Checks both QuickStarts against NetMC and numerical integration.</summary>
 /// <remarks>ReferenceValues/README.md says where the reference and the bounds come from.</remarks>
 [Trait("Tier", "Functional")]
 public sealed class QuickStartTests
@@ -39,6 +39,23 @@ public sealed class QuickStartTests
             // The new group comes from an update, which gives no R-hat.
             Assert.True(row.Name == "newRate" ? double.IsNaN(printed[5]) : printed[5] < 1.05, $"{row.Name}: R-hat {printed[5]}");
         }
+    }
+
+    [Theory]
+    [InlineData(CSharp)]
+    [InlineData(FSharp)]
+    public async Task RatesAndPredictiveEventsAgreeWithQuadrature(string sample)
+    {
+        var lines = await SampleProgram.OutputAsync(sample);
+        var zero = Numbers(lines, "zeroRate");
+        var fresh = Numbers(lines, "newRate");
+        var population = Numbers(lines, "populationRate");
+        Assert.Equal(0.442, zero[0], 0.016);
+        Assert.Equal(0.448, population[0], 0.016);
+        Assert.Equal(0.448, fresh[0], 0.017);
+        Assert.True(fresh[2] < population[2] && population[2] < population[3] && population[3] < fresh[3]);
+        Assert.Equal(0.188, Assert.Single(Numbers(lines, "prior")), 0.019);
+        Assert.Equal(0.035, Assert.Single(Numbers(lines, "posterior")), 0.012);
     }
 
     [Theory]

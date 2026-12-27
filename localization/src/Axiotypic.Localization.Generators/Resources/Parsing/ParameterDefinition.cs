@@ -3,9 +3,6 @@
 
 namespace Axiotypic.Localization.Generators.Resources.Parsing;
 
-/// <summary>
-/// Models a parsed parameter definition.
-/// </summary>
 internal readonly record struct ParameterDefinition
 {
     public ParameterDefinition(string name, string type)
@@ -14,14 +11,8 @@ internal readonly record struct ParameterDefinition
         Type = type;
     }
 
-    /// <summary>
-    /// The parameter name.
-    /// </summary>
     public string Name { get; }
 
-    /// <summary>
-    /// The parameter type.
-    /// </summary>
     public string Type { get; }
 
     public override string ToString()
@@ -55,20 +46,25 @@ internal readonly record struct ParameterDefinition
             return new ParameterDefinition(hole.Name, GlobalTypes.ReadOnlySpanChar);
         }
 
-        if (!TypeConstraints.Lookup.TryGetValue(hole.Type, out var type))
+        if (TypeConstraints.Lookup.TryGetValue(hole.Type, out var type))
         {
-            if (hole.Type.EndsWith("?", StringComparison.Ordinal)
-                && TypeConstraints.Lookup.TryGetValue(hole.Type.Substring(0, hole.Type.Length - 1).TrimEnd(), out var underlyingType)
-                && !underlyingType.Contains("Span<", StringComparison.Ordinal))
+            return new ParameterDefinition(hole.Name, type);
+        }
+
+        if (hole.Type.EndsWith("?", StringComparison.Ordinal))
+        {
+            var underlying = hole.Type.Substring(0, hole.Type.Length - 1).TrimEnd();
+            if (underlying == "dynamic")
             {
-                type = $"{underlyingType}?";
+                return new ParameterDefinition(hole.Name, "dynamic?");
             }
-            else
+
+            if (TypeConstraints.Lookup.TryGetValue(underlying, out var alias) && alias != GlobalTypes.ReadOnlySpanChar)
             {
-                type = hole.Type;
+                return new ParameterDefinition(hole.Name, $"{alias}?");
             }
         }
 
-        return new ParameterDefinition(hole.Name, type);
+        return new ParameterDefinition(hole.Name, hole.Type);
     }
 }

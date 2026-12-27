@@ -230,6 +230,8 @@ public sealed class MultivariateNormalTests
         var normal = MultivariateNormal.FromFactors(update.Retain("mu"), [[1], [2]], 1);
         update.Observe("y", normal, new([double.NaN, 2], [1, 2]));
         update.Outcome("next", normal, 2);
+        Assert.Throws<ArgumentException>(() => update.PredictExpectedResponse(prior, token));
+        Assert.Throws<ArgumentException>(() => update.Simulate(prior, 174, token));
         var fit = update.Update(smooth: false, cancellationToken: token);
         var means = update.PredictExpectedResponse(fit, token)["next"];
         Assert.Equal(4, means.Length);

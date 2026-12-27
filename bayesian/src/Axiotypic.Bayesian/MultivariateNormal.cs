@@ -104,7 +104,7 @@ public sealed partial class MultivariateNormal
             }
         }
 
-        return new MultivariateNormal(mean, variances, Model.Pack(entries), loadings.Length, factors);
+        return new MultivariateNormal(mean, variances, Functions.Concat(entries), loadings.Length, factors);
     }
 
     /// <summary>Gets the number of measurements in each row.</summary>
@@ -124,7 +124,7 @@ public sealed partial class MultivariateNormal
         }
 
         var scales = _scale.Length == 1 ? Functions.Gather(_scale, new int[Columns]) : _scale;
-        return new Expr(Operation.Concat, checked(Columns + entries.Length), scales, entries);
+        return Functions.Concat(scales, entries);
     }
 
     internal int Validate(object owner, int rows, string parameter)
