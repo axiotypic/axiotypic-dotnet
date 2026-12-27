@@ -50,6 +50,34 @@ tries iterative refinement first to limit this cost.
 The fitted standardizer stores an optional reference for columns with subnormal spreads,
 which adds eight bytes on x64. Only those fits need the additional scaling arrays.
 
+## Linear SHAP
+
+[LinearShapBenchmarks](Axiotypic.Learning.Benchmarks/LinearShapBenchmarks.cs) fits standardized ridge with penalty 1
+on 16 reference rows. The training matrix repeats eight distinct columns to keep the fit small. Each column has its
+own slope and gets a separate contribution. Philox with seed 42 supplies the training values and new query values.
+
+Each timed call applies the fitted standardizer, scores both matrices, computes the reference means and returns all
+contributions and predictions. Setup fits the model and checks that the starting value plus the contributions matches
+each prediction to within 10⁻¹². All queries in a call share the same reference calculation.
+
+```sh
+dotnet run --project learning/benchmarks/Axiotypic.Learning.Benchmarks -c Release -- \
+  --filter '*LinearShapBenchmarks*' --launchCount 1 --warmupCount 3 --iterationCount 7 --iterationTime 200
+```
+
+The run on 27 December 2026 used an Apple M3 Max on macOS Arm64, .NET SDK 11.0.101 and .NET 11.0.1.
+Each case used one launch, three warmup iterations and seven measured iterations targeting 200 ms each.
+Other work shared the machine. The times and managed allocations are per call.
+
+| Columns | Queries | Mean (µs) | Allocated (KiB) |
+| ---: | ---: | ---: | ---: |
+| 8 | 1 | 10.74 | 2.13 |
+| 8 | 64 | 71.06 | 9.56 |
+| 64 | 1 | 67.60 | 12.41 |
+| 64 | 64 | 334.88 | 68.41 |
+| 512 | 1 | 420.45 | 94.66 |
+| 512 | 64 | 3,503.57 | 539.42 |
+
 ## Sparse ridge
 
 [SparseRidgeBenchmarks](Axiotypic.Learning.Benchmarks/SparseRidgeBenchmarks.cs) fits the same 2,000 rows with

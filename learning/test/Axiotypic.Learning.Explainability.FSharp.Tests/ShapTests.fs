@@ -35,3 +35,30 @@ let GroupedProbabilityUsesThePositiveLabel () =
     Assert.Equal(1. / 3., result.BaseValue, 1e-12)
     Assert.Equal(0., result.GetValues(0)[0])
     Assert.Equal<int>([| 1; 0 |], result.GetColumns(0).ToArray())
+
+[<Fact>]
+let LeastSquaresSplitsTheChangeFromFourToThirteen () =
+    let training = Tensor.Create([| 0.; 0.; 0.; 2.; 2.; 0.; 2.; 2. |], ReadOnlySpan [| 4n; 2n |])
+    let model = Regressors.OrdinaryLeastSquares().Fit(training, [| 5.; -1.; 9.; 3. |])
+    let reference = Tensor.Create([| 0.; 0.; 2.; 2. |], ReadOnlySpan [| 2n; 2n |])
+    let rows = Tensor.Create([| 4.; 0. |], ReadOnlySpan [| 1n; 2n |])
+    let result = Shap.Linear(model, reference, rows)
+    Assert.Equal(ShapMethod.Linear, result.Method)
+    Assert.Equal(4., result.BaseValue, 1e-12)
+    Assert.Equal(6., result.GetValues(0)[0], 1e-12)
+    Assert.Equal(3., result.GetValues(0)[1], 1e-12)
+    Assert.Equal(13., result.Predictions[0], 1e-12)
+
+[<Fact>]
+let LogisticSlopesExplainGroupedLogOdds () =
+    let x = Tensor.Create([| 1.; 0.; 2.; 1.; 4.; 1.; 5.; 0. |], ReadOnlySpan [| 4n; 2n |])
+    let plan = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(1., LabelRule(2., 7.)))
+    let model = plan.Fit(x, [| 2.; 7.; 7.; 7. |])
+    let groups = [| [| 1; 0 |] |]
+    let result = Shap.LinearBinary(model, x, x, ShapOutput.LogOdds, groups = groups)
+    let exact = Shap.ExactBinary(model, x, x, ShapOutput.LogOdds, groups = groups)
+    Assert.Equal(2., result.PositiveLabel.Value)
+    Assert.Equal(ShapMethod.Linear, result.Method)
+
+    for row in 0..3 do
+        Assert.Equal(exact.GetValues(row)[0], result.GetValues(row)[0], 1e-12)
