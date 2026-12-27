@@ -229,6 +229,19 @@ public class SourceTests
     }
 
     [Fact]
+    public void AColumnMustSupplyTheTypeItReports()
+    {
+        var frame = ReadOnlyDataFrame.Create(new MislabeledSeries());
+        var source = Source.FromFrame(frame);
+        AssertError(
+            "Column 0 of the frame, 'dose', holds Double values and not Int32 values.",
+            "name", () => source.Column<int>("dose"));
+        AssertError(
+            "Column 0 of the frame, 'dose', reports Double values but does not supply a typed series for them.",
+            "index", () => source.Column<double>(0));
+    }
+
+    [Fact]
     public void AColumnKeepsItsCategoriesAndLabels()
     {
         var stages = new Series<int>([70, 40])
@@ -311,6 +324,11 @@ public class SourceTests
             var prepared = Assert.Single(Figure.Single(panel).Prepare().Panels);
             Assert.Equal((x, y), (prepared.X.Title, prepared.Y.Title));
         }
+    }
+
+    private sealed class MislabeledSeries() : ReadOnlySeries<int>([1], name: "dose"), IReadOnlySeries
+    {
+        Type IReadOnlySeries.ItemType => typeof(double);
     }
 
     private static DataFrame MakeFrame()
