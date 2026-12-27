@@ -88,6 +88,23 @@ Use `let logs = model.LogPrior(fit)` to get the log densities on the declared sc
 chain, set `let index = System.ReadOnlySpan<nativeint>([| 0n; 0n |])` and read `logs.Total[index]` or `logs["mu"][index]`.
 Omit `priorNames` to scale all priors or select a subset from `logs.Names` to leave group effects unchanged.
 
+## Simulate a mediator and an outcome
+
+In [Mediation][mediation], raising A can change D directly and through M. The fit uses the measured M. For a new
+scenario, take all five coefficients from one `JointDraw`, simulate M once and use it in D. Pass `Some 1.` to set
+M to 1 instead. These calls use the sample's `simulate` function and reuse the same outcome noise.
+
+```fsharp
+let low = simulate fit 0. 2 None
+let high = simulate fit 1. 2 None
+let heldLow = simulate fit 0. 2 (Some 1.)
+let heldHigh = simulate fit 1. 2 (Some 1.)
+let total = meanD high - meanD low
+let direct = meanD heldHigh - meanD heldLow
+```
+
+See the [equations and causal assumptions][core-mediation] for the difference between setting M and observing it.
+
 ## Compose model fragments
 
 ```fsharp
@@ -368,6 +385,8 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
+[mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation.FSharp/Program.fs
+[core-mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#simulate-a-mediator-and-an-outcome
 [core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
 [core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types
 [core-names]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary
