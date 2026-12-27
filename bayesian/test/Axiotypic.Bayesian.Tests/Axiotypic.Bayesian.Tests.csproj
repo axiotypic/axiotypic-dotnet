@@ -9,6 +9,7 @@
     <Using Include="Axiotypic.Testing" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Compile Include="../../samples/Axiotypic.Bayesian.Samples.Mediation/Scenario.cs" Link="Scenario.cs" />
     <!-- One test checks that the compiler refuses a count distribution as a prior. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Content Include="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
