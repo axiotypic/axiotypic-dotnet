@@ -21,6 +21,8 @@
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <ProjectReference Include="../../src/Axiotypic.Analyzers/Axiotypic.Analyzers.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="../../src/Axiotypic.Engineering/Axiotypic.Engineering.csproj" />
     <ProjectReference Include="../../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />

@@ -233,19 +233,3 @@ public readonly ref struct Evaluation<T> where T : struct, IFloatingPointIeee754
     private static TensorSpan<T> MatrixOutput(Span<T> values, Variable node) =>
         new(values, [node.Rows, node.Columns]);
 }
-
-/// <summary>Row-major slot derivatives. Borrow these until the next backward pass or workspace reuse.</summary>
-public readonly ref struct Gradients<T>
-{
-    internal Gradients(ReadOnlySpan<T> inputs, ReadOnlySpan<T> parameters)
-    {
-        Inputs = inputs;
-        Parameters = parameters;
-    }
-
-    /// <summary>Derivatives of the inputs. Each slot starts at its <see cref="Slot.Offset"/>.</summary>
-    public ReadOnlySpan<T> Inputs { get; }
-
-    /// <summary>Derivatives of the parameters. Each slot starts at its <see cref="Slot.Offset"/>.</summary>
-    public ReadOnlySpan<T> Parameters { get; }
-}

@@ -1,0 +1,13 @@
+#nullable enable
+Axiotypic.Drawing.Raster.PngWriter
+Axiotypic.Drawing.Raster.RasterBitmap
+Axiotypic.Drawing.Raster.RasterBitmap.CopyPixelsTo(System.Span<byte> destination, int stride) -> void
+Axiotypic.Drawing.Raster.RasterBitmap.Dispose() -> void
+Axiotypic.Drawing.Raster.RasterBitmap.GetRowSpan(int row) -> System.ReadOnlySpan<byte>
+Axiotypic.Drawing.Raster.RasterBitmap.Height.get -> int
+Axiotypic.Drawing.Raster.RasterBitmap.Width.get -> int
+Axiotypic.Drawing.Raster.Rasterizer
+static Axiotypic.Drawing.Raster.PngWriter.Write(Axiotypic.Drawing.Picture! picture, System.IO.Stream! stream, double scale = 1, Axiotypic.Drawing.Rgba32 background = default(Axiotypic.Drawing.Rgba32), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+static Axiotypic.Drawing.Raster.PngWriter.WriteBitmap(Axiotypic.Drawing.Raster.RasterBitmap! bitmap, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+static Axiotypic.Drawing.Raster.Rasterizer.Render(Axiotypic.Drawing.Picture! picture, double scale = 1, Axiotypic.Drawing.Rgba32 background = default(Axiotypic.Drawing.Rgba32), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Drawing.Raster.RasterBitmap!
+static Axiotypic.Drawing.Raster.Rasterizer.RenderInto(Axiotypic.Drawing.Picture! picture, System.Span<byte> destination, int stride, double scale = 1, Axiotypic.Drawing.Rgba32 background = default(Axiotypic.Drawing.Rgba32), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void

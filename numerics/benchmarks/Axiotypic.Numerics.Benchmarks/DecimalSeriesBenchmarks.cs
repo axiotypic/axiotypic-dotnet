@@ -3,7 +3,6 @@
 
 using System.Numerics;
 using System.Text.Json;
-using Axiotypic.Numerics.FSharp;
 using Axiotypic.Numerics.Serialization;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Engines;
@@ -64,16 +63,4 @@ public class DecimalSeriesBenchmarks<T> where T : struct, INumber<T>
     [Benchmark]
     public DataFrame Deserialize() =>
         JsonSerializer.Deserialize(_json, NumericsJsonSerializationContext.Default.DataFrame)!;
-}
-
-[MemoryDiagnoser]
-public class DecimalMeanBenchmarks
-{
-    private readonly decimal[] _values = Enumerable.Repeat(1.0000000000000001m, 1024).ToArray();
-
-    [Benchmark(Baseline = true)]
-    public decimal Raw() => SpanPrimitives.Mean<decimal>(_values.AsSpan());
-
-    [Benchmark]
-    public decimal WithMeasure() => Measured.meanDecimal(_values);
 }

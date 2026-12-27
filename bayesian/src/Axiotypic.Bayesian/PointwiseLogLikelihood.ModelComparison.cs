@@ -1,0 +1,82 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian;
+
+public sealed partial class PointwiseLogLikelihood
+{
+    /// <summary>Estimates leave-one-unit-out predictive accuracy with Pareto-smoothed importance sampling.</summary>
+    /// <remarks>
+    /// See Vehtari et al. (2024), https://jmlr.org/papers/v25/19-556.html.
+    /// Check each Pareto k. An unfit tail has positive infinity and returns an unsmoothed estimate.
+    /// Constant likelihoods need no smoothing and have negative infinity.
+    /// </remarks>
+    public PredictiveScore Loo(CancellationToken cancellationToken = default)
+        => Score(PredictiveCriterion.PsisLoo, cancellationToken);
+
+    /// <summary>Estimates WAIC with a sample variance penalty and flags unit penalties above 0.4.</summary>
+    /// <remarks>See Vehtari, Gelman and Gabry (2017), https://doi.org/10.1007/s11222-016-9696-4.</remarks>
+    public PredictiveScore Waic(CancellationToken cancellationToken = default)
+        => Score(PredictiveCriterion.Waic, cancellationToken);
+
+    private PredictiveScore Score(PredictiveCriterion criterion, CancellationToken cancellationToken)
+    {
+        var size = ScoringSize(cancellationToken);
+        var threshold = ParetoLeaveOneOut.Threshold(size);
+        var scores = new PointwiseScore[Units.Count];
+        var logMeans = criterion == PredictiveCriterion.PsisLoo ? new double[Units.Count] : null;
+        var column = new double[size];
+        var likelihood = new double[size];
+        for (var i = 0; i < Units.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var largest = PrepareColumn(i, column, likelihood);
+            var lppd = largest + Math.Log(TensorPrimitives.Sum(likelihood) / size);
+            if (logMeans is null)
+            {
+                var penalty = SpanPrimitives.Variance<double>(column);
+                scores[i] = new(Units[i], lppd - penalty, penalty, null, penalty > 0.4);
+            }
+            else
+            {
+                logMeans[i] = lppd;
+                var (elpd, k) = ParetoLeaveOneOut.Estimate(column, RelativeEfficiency(likelihood));
+                scores[i] = new(Units[i], elpd, lppd - elpd, k, k >= threshold);
+            }
+        }
+
+        return new PredictiveScore(_target, criterion, scores, logMeans);
+    }
+
+    private int ScoringSize(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var size = Source.Chains * Source.Draws;
+        return size >= 2 ? size : throw new InvalidOperationException("Predictive scoring requires at least two draws.");
+    }
+
+    private double PrepareColumn(int unit, Span<double> column, Span<double> likelihood)
+    {
+        for (var d = 0; d < column.Length; d++)
+        {
+            column[d] = _values[d * Units.Count + unit];
+        }
+
+        // Scale by the largest likelihood so that no exponential overflows.
+        var largest = TensorPrimitives.Max(column);
+        TensorPrimitives.Subtract(column, largest, likelihood);
+        ExponentialKernels.Exp(likelihood, likelihood);
+        return largest;
+    }
+
+    // Relative efficiency is that of the likelihood, before sorting the column.
+    private double RelativeEfficiency(double[] likelihood)
+    {
+        var ess = ChainDiagnostics.EffectiveSampleSize(
+            new ReadOnlyTensorSpan<double>(likelihood, [Source.Chains, Source.Draws]));
+        return double.IsFinite(ess) && ess > 0 ? ess / likelihood.Length : 1;
+    }
+}

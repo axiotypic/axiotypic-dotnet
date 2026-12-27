@@ -20,6 +20,7 @@ Axiotypic.Globalization.CountryCode.TryFormat(System.Span<char> destination, out
 Axiotypic.Globalization.CountryCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
 Axiotypic.Globalization.CountryCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
 Axiotypic.Globalization.CountryCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Globalization.CountryCode.TryGetValue(out Axiotypic.AsciiChar2 value) -> bool
 Axiotypic.Globalization.CountryCode3
 Axiotypic.Globalization.CountryCode3.CountryCode3() -> void
 Axiotypic.Globalization.CountryCode3.CountryCode3(Axiotypic.AsciiChar3 value) -> void
@@ -34,6 +35,7 @@ Axiotypic.Globalization.CountryCode3.TryFormat(System.Span<char> destination, ou
 Axiotypic.Globalization.CountryCode3.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
 Axiotypic.Globalization.CountryCode3.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
 Axiotypic.Globalization.CountryCode3.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Globalization.CountryCode3.TryGetValue(out Axiotypic.AsciiChar3 value) -> bool
 Axiotypic.Globalization.CurrencyCode
 Axiotypic.Globalization.CurrencyCode.CompareTo(Axiotypic.Globalization.CurrencyCode other) -> int
 Axiotypic.Globalization.CurrencyCode.CurrencyCode() -> void
@@ -49,6 +51,8 @@ Axiotypic.Globalization.CurrencyCode.TryFormatInvariant(System.Span<char> destin
 Axiotypic.Globalization.CurrencyCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
 Axiotypic.Globalization.CurrencyCode.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
 Axiotypic.Globalization.CurrencyCode.TryGetCurrencyInfo() -> Axiotypic.Globalization.CurrencyInfo?
+Axiotypic.Globalization.CurrencyCode.TryGetCurrencyInfo(out Axiotypic.Globalization.CurrencyInfo? info) -> bool
+Axiotypic.Globalization.CurrencyCode.TryGetValue(out Axiotypic.AsciiChar3 value) -> bool
 Axiotypic.Globalization.CurrencyInfo
 Axiotypic.Globalization.CurrencyInfo.Code.get -> Axiotypic.Globalization.CurrencyCode
 Axiotypic.Globalization.CurrencyInfo.DecimalDigits.get -> int
@@ -76,6 +80,7 @@ Axiotypic.Globalization.LanguageCode2.TryFormat(System.Span<char> destination, o
 Axiotypic.Globalization.LanguageCode2.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
 Axiotypic.Globalization.LanguageCode2.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
 Axiotypic.Globalization.LanguageCode2.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Globalization.LanguageCode2.TryGetValue(out Axiotypic.AsciiChar2 value) -> bool
 Axiotypic.Globalization.LanguageTag
 Axiotypic.Globalization.LanguageTag.AsAsciiString() -> Axiotypic.AsciiString
 Axiotypic.Globalization.LanguageTag.CompareTo(Axiotypic.Globalization.LanguageTag other) -> int

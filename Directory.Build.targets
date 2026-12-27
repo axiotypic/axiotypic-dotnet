@@ -1,5 +1,16 @@
 <Project>
 
+  <!-- Keep the repository analyzer out of packages. The publishing tool must restore no packages, and
+       its tests reference the analyzer directly. The sample repositories copy only the build settings. -->
+  <ItemGroup Condition=" '$(MSBuildProjectExtension)' == '.csproj'
+                     and '$(MSBuildProjectName)' != 'Axiotypic.Analyzers'
+                     and '$(MSBuildProjectName)' != 'Axiotypic.Engineering'
+                     and '$(MSBuildProjectName)' != 'Axiotypic.Engineering.Tests'
+                     and Exists('$(MSBuildThisFileDirectory)eng/src/Axiotypic.Analyzers/Axiotypic.Analyzers.csproj') ">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)eng/src/Axiotypic.Analyzers/Axiotypic.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
   <!-- eng/Format.cs sets AxiotypicFormatting. For a direct dotnet format invocation, recognize
        the SDK's formatter host. Editors also request compiler arguments in design-time builds. -->
   <Import Project="eng/Format.targets"
