@@ -31,7 +31,8 @@ public sealed class PlotDiagnostic
     /// <summary>Gets the key of the layer. It is null for a problem with an axis or with the page.</summary>
     public string? Layer { get; }
 
-    /// <summary>Gets the channel, which is <c>x</c> for horizontal positions and <c>y</c> for vertical ones.</summary>
+    /// <summary>Gets the channel, which is <c>x</c> for horizontal positions, <c>y</c> for vertical ones and <c>legend</c> for a
+    /// legend entry.</summary>
     /// <remarks>It is null for a problem with the title of the figure.</remarks>
     public string? Channel { get; }
 

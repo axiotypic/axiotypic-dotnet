@@ -121,11 +121,11 @@ public sealed class PreparedFigure
     /// <summary>Draws the figure as <see cref="Layout(SizeD, TextStyle)"/> does, and returns the problems as values.</summary>
     /// <param name="size">The size of the page, in logical units.</param>
     /// <param name="style">How to set the titles and the labels.</param>
-    /// <param name="layout">The result, or null when the page is too small.</param>
+    /// <param name="layout">The result, or null when a label is unsupported or the page is too small.</param>
     /// <param name="diagnostics">
     /// Every problem that was found. On success it equals <see cref="PlotLayout.Diagnostics"/>.
     /// </param>
-    /// <returns>True when everything fits.</returns>
+    /// <returns>True when every label is supported and everything fits.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="style"/> is null.</exception>
     /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
     public bool TryLayout(

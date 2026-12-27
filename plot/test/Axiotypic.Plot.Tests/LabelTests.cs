@@ -62,6 +62,40 @@ public class LabelTests
     }
 
     [Fact]
+    public void RotatedAndNegativeLabelsProduceTheSameBytesOnEveryRunner()
+    {
+        var panel = Plot.Line([-1.5, 1.5], [-2.5, 2.5])
+            .WithX(Axis.Linear().WithTitle("Dose (mg)"))
+            .WithY(Axis.Linear().WithTitle("Response"));
+        var figure = Figure.Single(panel);
+        var labels = figure.Prepare().Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture).Labels;
+        Assert.Contains(labels, label => label.Role == LabelRole.YTitle);
+        Assert.Contains(labels, label => label.Role == LabelRole.XTick && label.Text == "-1.5");
+        Assert.Contains(labels, label => label.Role == LabelRole.YTick && label.Text.Contains('-', StringComparison.Ordinal));
+
+        using var stream = new MemoryStream();
+        PlotSvg.Write(figure, stream);
+        Assert.Equal("BC0F4AB9FB2BE620A78A7855B93CC2755CD65836E50E8291765681356BAAC2B2", Convert.ToHexString(SHA256.HashData(stream.ToArray())));
+    }
+
+    [Fact]
+    public void AnArabicDecimalSeparatorStopsLayoutOnlyWhenATickHasDecimals()
+    {
+        // Set the separator here, because the data for a named culture can differ between platforms.
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = "\u066B";
+        var style = new TextStyle(DejaVuSans.Regular, 12);
+        var size = new SizeD(640, 480);
+
+        var decimals = Figure.Single(Plot.Points([0, 1], [0, 1])).Prepare();
+        Assert.False(decimals.TryLayout(size, style, culture, out _, out var problems));
+        Assert.All(problems, problem => Assert.Equal(TextDiagnosticCode.UnsupportedScript, problem.Text!.Code));
+
+        var integers = Figure.Single(Plot.Points([0, 100], [0, 100])).Prepare();
+        Assert.True(integers.TryLayout(size, style, culture, out _, out _));
+    }
+
+    [Fact]
     public void OnlyTickLabelsUseTheSelectedCulture()
     {
         var figure = Figure.Single(Plot.Points([0, 1], [0, 1]));
