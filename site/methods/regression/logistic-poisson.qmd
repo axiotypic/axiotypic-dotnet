@@ -169,7 +169,7 @@ Marschner describes `glm` as it was in 2011.
   vary more than the Poisson model says, and its tests then reject a true hypothesis too often
   [@zeileis2008, section 2.1]. [Robust standard errors](robust-standard-errors.qmd) are one remedy.
 - **Standard errors need enough data.** The covariance matrix is an approximation that improves as the data grow
-  [@green1984, section 1.2].
+  [@green1984, section 1.2]. See [the tests](tests.qmd) that use it.
 - **The columns must be independent.** If a column is a combination of others, or if there are more columns than rows,
   the result is `RankDeficient`. The code removes no columns. Some comparisons can still be
   [estimated](estimable-contrasts.qmd). Missing values give `MissingData`. A logistic row without trials throws an
