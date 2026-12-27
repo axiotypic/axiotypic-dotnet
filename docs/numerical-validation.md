@@ -208,6 +208,9 @@ SIMD instructions, each night and before a release.
   the other five the data outweigh the priors. The check misses a prior scale that is wrong by 10%, and an omitted
   Jacobian in `kidiq-kidscore_momiq` and `radon_mn-radon_pooled`.
 
+The [NUTS review](bayesian-nuts/README.md) checks a different risk. On Neal’s funnel we know how often draws should
+reach the narrow end and can compare two parameterizations against that exact probability.
+
 ### 3. The remaining NIST datasets
 
 | Group | Datasets | Certified values | Compare with |
