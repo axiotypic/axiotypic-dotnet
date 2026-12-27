@@ -1,4 +1,11 @@
 #nullable enable
+Axiotypic.Bayesian.CountDistribution.LogProbabilities(Axiotypic.Modeling.PoissonResponse! counts) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.CountDistribution.LogProbabilities(System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.DirichletMultinomial.LogProbabilities(Axiotypic.Modeling.MultinomialResponse! counts) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.MultivariateNormal.LogDensities(System.Numerics.Tensors.ReadOnlyTensorSpan<double> observed) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.RealDistribution.LogDensities(System.ReadOnlySpan<double> observed) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.RealDistribution.LogDensities<T>(System.ReadOnlySpan<T> observed) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.SuccessDistribution.LogProbabilities(Axiotypic.Modeling.BinomialResponse! counts) -> Axiotypic.Bayesian.Expr!
 *REMOVED*static Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
 *REMOVED*static Axiotypic.Bayesian.Sampling.NutsWarmup.RunAdaptive(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
 static Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.9, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 
@@ -26,6 +27,58 @@ public abstract class CountDistribution
     {
         _named = inputs;
         Inputs = Array.ConvertAll(inputs, input => input.Value);
+    }
+
+    /// <summary>Returns one log probability per count, including all constants, without adding evidence.</summary>
+    /// <remarks>
+    /// An impossible count gives minus infinity. Use <see cref="Functions.LogAddExp"/> or
+    /// <see cref="Functions.LogSumExp"/> to combine alternatives before calling <see cref="Model.AddLogDensity"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The counts are null.</exception>
+    /// <exception cref="ArgumentException">A count is missing, or the inputs do not fit the rows or each other.</exception>
+    public Expr LogProbabilities(PoissonResponse counts)
+    {
+        ValidateCounts(counts, null, nameof(counts));
+        return LogTerms(counts);
+    }
+
+    /// <summary>Copies the ranges and returns one log probability per inclusive range without adding evidence.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">There are no rows.</exception>
+    /// <exception cref="ArgumentException">
+    /// The inputs do not fit the rows or each other, or a negative binomial count has different lower and upper limits.
+    /// </exception>
+    [OverloadResolutionPriority(-1)]
+    public Expr LogProbabilities(ReadOnlySpan<CountRange> counts)
+    {
+        var (lower, upper) = Limits(counts, null, nameof(counts));
+        return LogTerms(lower, upper);
+    }
+
+    internal void ValidateCounts(PoissonResponse counts, object? owner, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        DistributionInputs.Validate(owner, counts.Count, null, parameter, _named);
+        var missing = counts.Missing.IndexOf(true);
+        if (missing >= 0)
+        {
+            throw new ArgumentException($"Missing count at row {missing}.", nameof(counts));
+        }
+    }
+
+    internal (PoissonResponse Lower, int[]? Upper) Limits(ReadOnlySpan<CountRange> counts, object? owner, string parameter)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(counts.Length, nameof(counts));
+        DistributionInputs.Validate(owner, counts.Length, null, parameter, _named);
+        var lower = new int[counts.Length];
+        var upper = new int[counts.Length];
+        for (var i = 0; i < counts.Length; i++)
+        {
+            lower[i] = counts[i].Lower;
+            upper[i] = counts[i].Upper;
+        }
+
+        // All singletons have the same graph and scoring target as ordinary counts.
+        return (Response.Poisson(lower), lower.AsSpan().SequenceEqual(upper) ? null : upper);
     }
 
     /// <summary>Gets the expressions that the distribution depends on, in the order that <see cref="Draw"/> reads.</summary>

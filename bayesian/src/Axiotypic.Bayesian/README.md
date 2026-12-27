@@ -1403,28 +1403,128 @@ that size. Use these functions instead:
 | `Functions.LogSumExp(x)` | ln(exp(x₁) + exp(x₂) + …), one value for the whole vector |
 | `Functions.LogAddExp(x, y)` | ln(exp(x) + exp(y)) for each pair of elements. A single value pairs with every element |
 
-Here a measurement comes from a precise instrument with a probability whose log odds are `logit`, and otherwise from a
-coarse one:
+A distribution can return an expression with one term per observation. `LogDensities` gives log densities for real
+values and `LogProbabilities` gives log probabilities for counts, including successes, ranges and category counts.
+For multivariate normal data or category counts, one row gives one joint term. The methods copy the data and include
+the same constants and checks as `Observe`. They add no evidence. Combine the terms, then call `AddLogDensity` once.
+Calling `Observe` as well would count the data twice.
+
+**Which sum comes first?** If all rows share one unknown, add the row log probabilities for each possible value, add
+its log prior probability once, then use `LogSumExp`. If each row makes its own choice, use `LogAddExp` within each row
+before summing the rows. NUTS samples only the continuous parameters in both cases.
+
+### When did the rate change?
+
+Suppose three years have counts 3, 1 and 0. The change year is the first year at the new rate. Give each of the three
+years equal prior probability and each rate an independent exponential prior with mean one.
+
+Start with every year at the late rate. Moving the change one year later replaces one late term with an early term.
+The running total of those differences gives all the adjustments in one pass. Start it at zero, so the first candidate
+has no earlier rows. `earlier[i]` counts the observed rows before candidate `i`. For a missing count, omit the row
+from `observed` and keep the year as a candidate. Two candidates can then use the same adjustment.
 
 ```csharp
-Expr readings = Expr.Constant([0.1, -0.2, 4.0]);
-var instruments = new Model();
-var logit = instruments.Parameter("logit", new Normal(0, 1.5));
-var constant = 0.5 * Math.Log(2 * Math.PI);
-var precise = Functions.LogLogistic(logit) - 0.5 * readings * readings - constant;
-var coarse = Functions.Log1mLogistic(logit) - readings * readings / 50 - Math.Log(5) - constant;
-instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)));
+using Axiotypic.Bayesian;
+using Axiotypic.Modeling;
+using static Axiotypic.Bayesian.Functions;
+
+int[] observed = [3, 1, 0];
+int[] earlier = [0, 1, 2];
+var model = new Model();
+var before = model.Parameter("before", new Exponential(1));
+var after = model.Parameter("after", new Exponential(1));
+var counts = Response.Poisson(observed);
+var early = new Poisson(before).LogProbabilities(counts);
+var late = new Poisson(after).LogProbabilities(counts);
+var changes = CumulativeSum(Concat(0, early - late));
+var joint = Sum(late) + Gather(changes, earlier) - Math.Log(earlier.Length);
+var total = LogSumExp(joint);
+model.AddLogDensity(total);
+model.Deterministic("year", Exp(joint - total));
+
+var fit = model.Sample(new NutsOptions(279));
+var probability = fit["year"].Summaries().Select(s => s.Mean).ToArray();
 ```
 
 ```fsharp
-let readings = Expr.Constant [| 0.1; -0.2; 4.0 |]
-let instruments = Model()
-let logit = instruments.Parameter("logit", Normal(0., 1.5))
-let constant = 0.5 * log (2. * Math.PI)
-let precise = Functions.LogLogistic logit - 0.5 * readings * readings - constant
-let coarse = Functions.Log1mLogistic logit - readings * readings / 50. - log 5. - constant
-instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
+open System
+open Axiotypic.Modeling
+open Axiotypic.Bayesian
+open type Axiotypic.Bayesian.Functions
+
+let observed = [| 3; 1; 0 |]
+let earlier = [| 0; 1; 2 |]
+let model = Model()
+let before = model.Parameter("before", Exponential(1.))
+let after = model.Parameter("after", Exponential(1.))
+let counts = Response.Poisson(ReadOnlySpan<int> observed)
+let early = Poisson(before).LogProbabilities(counts)
+let late = Poisson(after).LogProbabilities(counts)
+let changes = CumulativeSum(Concat(Expr.FromDouble 0., early - late))
+let joint = Sum late + Gather(changes, ReadOnlySpan earlier) - log (float earlier.Length)
+let total = LogSumExp joint
+model.AddLogDensity(total)
+model.Deterministic("year", Exp(joint - total)) |> ignore
+
+let fit = model.Sample(NutsOptions(279UL))
+let probability = fit["year"].Summaries() |> Seq.map _.Mean |> Seq.toArray
 ```
+
+At each draw, subtracting `total` from each joint log probability and exponentiating gives the conditional
+probability of each year. These probabilities sum to one. `Summaries()` averages each element with the draw weights,
+which are equal for NUTS and can differ after reweighting. Normalize within each draw before averaging.
+
+The [C# test][change-csharp] and [F# test][change-fsharp] use all 111 candidate years from the
+[coal mining example](https://doi.org/10.7717/peerj-cs.1516). The counts for 1890 and 1934 are missing. For a given
+change year, a segment with n observed years and s events gives a gamma posterior with shape s + 1 and rate n + 1.
+Integrating out both rates gives an exact check on the fit. The mean change year is 1890.78 with standard deviation
+2.44 years. The mean rates before and after are 3.087 and 0.932 events per year.
+
+### Which instrument gave each reading?
+
+Each reading independently comes from a precise instrument with probability p, otherwise from a coarse one. Both
+measure a known zero. Their standard deviations are 1 and 5. Give p a uniform prior. Fit this example separately,
+with the same imports as above.
+
+```csharp
+double[] readings = [0.1, -0.2, 4.0];
+var model = new Model();
+var p = model.Parameter("p", new Beta(1, 1));
+var precise = Log(p) + new Normal(0, 1).LogDensities(readings);
+var coarse = Log(1 - p) + new Normal(0, 5).LogDensities(readings);
+var rows = LogAddExp(precise, coarse);
+model.AddLogDensity(Sum(rows));
+model.Deterministic("precise", Exp(precise - rows));
+
+var fit = model.Sample(new NutsOptions(279));
+var probability = fit["precise"].Summaries().Select(s => s.Mean).ToArray();
+```
+
+```fsharp
+let readings = [| 0.1; -0.2; 4. |]
+let model = Model()
+let p = model.Parameter("p", Beta(1., 1.))
+let precise = Log p + Normal(0., 1.).LogDensities(readings)
+let coarse = Log(1. - p) + Normal(0., 5.).LogDensities(readings)
+let rows = LogAddExp(precise, coarse)
+model.AddLogDensity(Sum rows)
+model.Deterministic("precise", Exp(precise - rows)) |> ignore
+
+let fit = model.Sample(NutsOptions(279UL))
+let probability = fit["precise"].Summaries() |> Seq.map _.Mean |> Seq.toArray
+```
+
+Here `probability[i]` is the chance that the precise instrument gave reading `i`. The chance for the coarse
+instrument is one minus that value. Each row has its own denominator. The probabilities across rows need not sum to
+one. [Check convergence](#check-convergence-and-sampling-precision) before using either fit.
+
+`AddLogDensity` supplies a custom factor. It prevents prior sampling and does not register a named observation for
+prediction, simulation or leave-one-out scoring.
+
+[change-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/MarginalizationTests.cs
+[change-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/MarginalizationTests.fs
+
+### Limits of sums on the log scale
 
 - **More than two sources.** Add the next one to the result, as in `LogAddExp(LogAddExp(x, y), z)`.
 - **Derivatives.** The derivative for each term is its share of the total. The shares add up to one, and equal terms
