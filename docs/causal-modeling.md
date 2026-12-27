@@ -226,8 +226,8 @@ values in the target population. For a failing set, adjustment can give a wrong 
    of Z is observed, distinct from T and from Y, and outside this set. In the example, practice lies on a causal path
    and reply is a descendant of passing, so both fail this check.
 3. Temporarily hide the **first arrow of each causal path**. Each is an arrow out of T that leads on to Y. Keep the
-   other arrows out of T. Test whether Z d-separates T and Y in that graph, where only non-causal paths remain. Keep
-   latent variables in the traversal.
+   other arrows out of T. Test whether Z d-separates T and Y in this **proper back-door graph**, where only
+   non-causal paths remain. Keep latent variables in the traversal.
 4. On success, return Z, the rule, the graph and the formula for averaging the outcome predictions. On failure, show a
    forbidden variable or an open path with its arrow directions. Explain the original graph separately when a forbidden
    variable also opens a path, as reply does here.
@@ -256,23 +256,23 @@ if (!hidden.IsSupported)
 }
 ```
 
-Start with checking a supplied set. One more test then says whether any set exists. Take the observed ancestors of T and
-Y, and remove T, Y and the forbidden variables. If any observed set is valid,
-[this one is](https://doi.org/10.1016/j.artint.2018.12.006). The answer is exact and takes linear time, so no search has
-to finish before the library can say that adjustment fails.
+To check whether any adjustment set exists, take the observed ancestors of T and Y in the proper back-door graph and
+remove T, Y and the forbidden variables. If any observed set is valid,
+[this one is](https://doi.org/10.1016/j.artint.2018.12.006). One linear-time reachability test gives an exact answer
+without enumerating the minimal sets.
 
-`FindAdjustmentSet()` returns one [minimal separator](https://proceedings.mlr.press/v115/van-der-zander20a.html).
+`FindAdjustmentSet()` returns one [minimal separator](https://proceedings.mlr.press/v115/van-der-zander20a.html)
+of T and Y in the proper back-door graph if one exists among the eligible variables.
 `MinimalAdjustmentSets` uses the same search, branching on which members to exclude from the next separator.
 Declaration order breaks ties. A minimal set has no valid proper subset. Different minimal sets can have different
 sizes, costs and precision. Adding a variable to a valid set can open a path.
 
 Bound both work and output. Distinguish a valid empty set, no valid set, a list that a limit cut short and an
-unsupported query. Only the list can be incomplete, because the test for existence needs no search. Return two facts
-separately with the list of `MinimalAdjustmentSets`: whether any valid set exists, and whether the list is complete. In
-`T <- A -> B -> Y` with `T -> Y`, both {A} and {B} are minimal. A limit of one returns one of them, says that adjustment
-is possible and says that another minimal set exists. Where exactly one minimal set exists, the same limit returns a
-complete list. A graph with no adjustment set can still identify the effect by another rule. Never choose the first set
-silently.
+unsupported query. `MinimalAdjustmentSets` reports separately whether any valid set exists and whether the list is
+complete. In `T <- A -> B -> Y` with `T -> Y`, both {A} and {B} are minimal. A limit of one returns one of them and
+reports that adjustment is possible and the list is incomplete. Where exactly one minimal set exists, the same limit
+returns a complete list. A graph with no adjustment set can still identify the effect by another rule. Never choose
+the first set silently.
 
 Offer the [optimal set](https://doi.org/10.1111/rssb.12451) as a named choice where T reaches Y. It holds the parents of
 the variables on a causal path, other than T, less T itself and the forbidden variables. In the example it is {prior}.
@@ -562,9 +562,9 @@ SvgWriter.Write(picture, stream);
   [Drawing.Text](../drawing/src/Axiotypic.Drawing.Text/README.md) for labels and `SvgWriter` for export. Let the
   caller supply the font. Compose the diagram and the laid-out plot with `PictureBuilder.DrawPicture`.
 - Return a [Plot figure](../plot/src/Axiotypic.Plot/README.md) and the underlying numeric rows for estimates. Start
-  with the two standardized probabilities as points. Plot draws points, lines and axes, and reserves space for text.
-  Full labeled intervals need text and interval marks or a Drawing overlay. Use separate labels for confidence and
-  credible intervals. Show the target, units, direction of subtraction and zero reference for differences.
+  with the two standardized probabilities as points. Layer them over `Mark.RangeY` with `caps: true` to show error
+  bars. Use separate labels for confidence and credible intervals. Show the target, units, direction of subtraction
+  and zero reference for differences.
 
 Later plots can show treatment overlap, differences by subgroup, response curves and sensitivity to a changed arrow.
 Recompute the analysis for each graph. If an alternative has no supported adjustment set, show its diagnostic instead
