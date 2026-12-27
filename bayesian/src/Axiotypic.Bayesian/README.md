@@ -33,7 +33,9 @@ var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000, TargetAcce
 var summary = fit["p"].Summary();
 var expected = model.PredictExpectedResponse(fit)["water"].Draws();
 var after = model.Simulate(fit, 4)["water"].Draws();
-Console.WriteLine($"Divergences {fit.Divergences}, R-hat {summary.RankNormalizedRHat}, mean p {summary.Mean}");
+Console.WriteLine($"Divergences {fit.Divergences}, rank-normalized R-hat {summary.RankNormalizedRHat}");
+Console.WriteLine($"Bulk ESS {summary.BulkEffectiveSampleSize}, tail ESS {summary.TailEffectiveSampleSize}");
+Console.WriteLine($"Mean p {summary.Mean}");
 Console.WriteLine($"Mean hits before observing the data {before.Average():F2}");
 Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicated hits {after.Average():F2}");
 ```
@@ -62,6 +64,15 @@ The multilevel QuickStart estimates a success rate for each of eight groups and 
 dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c Release
 dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp -c Release
 ```
+
+Start with `RankNormalizedRHat`. Look for a finite value close to 1. The classic split statistic, `RHat`, can miss
+differences in spread when the chains have the same mean. In the [unequal-spread test][unequal-spread], every half-chain
+has mean zero. Classic split R-hat is 0.99. Ranking the distances from the median reveals the difference in spread and
+raises rank-normalized R-hat to 1.87.
+
+Effective sample size (ESS) estimates how many independent draws would give similar precision. Check bulk ESS for the
+center of the distribution and tail ESS for the ends of the interval. The last three rows come from an update. They
+report ESS for the mean, but show `NaN` for the [rank diagnostics](#check-convergence-and-sampling-precision).
 
 To see how the choice of prior affects predictions before the model sees the data,
 [compare two priors for the spread](#check-the-prior-for-a-new-group).
@@ -259,9 +270,26 @@ var curve = joint.Sample(new Axiotypic.Numerics.Philox(81));
 ```
 
 This example has mean `[0.5, -0.5]`, latent variances `5/16`, covariance `1/16` and observation variances `13/16`.
-`Predict` computes means only. `PredictLatent` and `PredictObservations` return marginal moments. The joint
-variants construct the full query covariance. Sampling a joint prediction uses pivoted Cholesky to handle repeated
-inputs and noiseless interpolation.
+`Predict` computes means only. `PredictLatent` and `PredictObservations` give a mean and variance at each point.
+Use `PredictJointLatent` for a curve or `PredictJointObservations` for noisy observations when you need the covariance
+between points. Only these joint predictions have `HasCovariance` set to true. Both `Covariance` and `Sample` throw
+`InvalidOperationException` on a marginal prediction.
+
+If you receive a prediction from another function, check it before drawing a curve. Sampling uses pivoted Cholesky to
+handle repeated inputs and noiseless interpolation.
+
+```csharp
+if (prediction.HasCovariance)
+{
+    var values = prediction.Sample(rng);
+}
+```
+
+```fsharp
+if prediction.HasCovariance then
+    let values = prediction.Sample(rng)
+    printfn "%A" values
+```
 
 Exact conditioning requires quadratic training storage and cubic factorization time. No approximation or jitter is
 selected automatically. Repeated training inputs in a marginal model require positive observation noise or explicit
@@ -1580,19 +1608,28 @@ The record contains private unconstrained coordinates, including rejected points
 ```csharp
 var run = NutsSampler.SampleRecorded(compiled, options);
 run.Record.Save(destination);
-if (run.Sample is { } sample)
+if (run.Succeeded)
 {
-    var posterior = sample.ToPosterior();
+    var posterior = run.Sample.ToPosterior();
+}
+else
+{
+    Console.Error.WriteLine(run.Failure.Message);
 }
 ```
 
 ```fsharp
 let run = NutsSampler.SampleRecorded(compiled, options)
 run.Record.Save(destination)
-let posterior = Option.ofObj run.Sample |> Option.map (fun sample -> sample.ToPosterior())
+let result =
+    if run.Succeeded then Ok ((nonNull run.Sample).ToPosterior())
+    else Error (nonNull run.Failure)
 ```
 
-If initialization or a chain fails, inspect `run.Failure`. Cancellation throws without returning partial draws.
+Exactly one of `Sample` and `Failure` is present. The saved flag `run.Record.Succeeded` agrees with `run.Succeeded`.
+Success means all chains finished. Check the diagnostics before you use the draws. Cancellation throws without returning
+partial draws.
+
 `SamplingRecord.Load(source).Replay(compiled)` requires the same target. It regenerates random starts so that warm-up
 continues at the same point in the stream. It copies supplied positions without drawing any random numbers for them.
 Use `first.Streams.Intersect(second.Streams)` on two records to find shared children. Changing the worker limit or the
@@ -2836,6 +2873,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [fsharp-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GlobeTests.cs
 [quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs
+[unequal-spread]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs
 [group-prediction]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/GroupPrediction.cs
 [prior-sensitivity]: https://github.com/axiotypic/axiotypic-dotnet/issues/435
 [held-out-group]: https://github.com/axiotypic/axiotypic-dotnet/issues/437

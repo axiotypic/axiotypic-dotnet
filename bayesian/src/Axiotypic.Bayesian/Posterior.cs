@@ -83,6 +83,10 @@ public sealed partial class Posterior : ParameterDraws
 }
 
 /// <summary>Marginal sample statistics, a central interval and diagnostics for one element.</summary>
+/// <remarks>
+/// <see cref="RHat"/> is the classic split R-hat on the original scale. Start with <see cref="RankNormalizedRHat"/>,
+/// which can detect differences in spread even when chain means agree.
+/// </remarks>
 public sealed record ElementSummary(string Name, double Mean, double StandardDeviation, double Lower,
     double Upper, double EffectiveSampleSize, double RHat)
 {

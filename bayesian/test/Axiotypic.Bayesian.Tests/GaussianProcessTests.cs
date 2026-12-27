@@ -13,6 +13,26 @@ public sealed class GaussianProcessTests
     private static double Scale => 1 / Math.Sqrt(2 * Math.Log(2));
 
     [Fact]
+    public void OnlyJointPredictionsProvideCovarianceAndSamples()
+    {
+        var fit = GaussianProcess.Condition([0, 1], [1, -1], Scale, 1, 0.5);
+        double[] query = [0, 1];
+        foreach (var marginal in new[] { fit.PredictLatent(query), fit.PredictObservations(query) })
+        {
+            Assert.False(marginal.HasCovariance);
+            Assert.Throws<InvalidOperationException>(() => marginal.Covariance[0, 0]);
+            Assert.Throws<InvalidOperationException>(() => marginal.Sample(new Philox(81)));
+        }
+
+        foreach (var joint in new[] { fit.PredictJointLatent(query), fit.PredictJointObservations(query) })
+        {
+            Assert.True(joint.HasCovariance);
+            Assert.Equal(joint.Variance[0], joint.Covariance[0, 0]);
+            Assert.Equal(query.Length, joint.Sample(new Philox(81)).Length);
+        }
+    }
+
+    [Fact]
     public void BothSignsOfZeroReferToTheSameTrainingPoint()
     {
         double[] inputs = [1, -0.0, 0.0, 1];
