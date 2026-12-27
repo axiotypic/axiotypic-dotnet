@@ -10,9 +10,9 @@ dependencies = [
 ]
 
 [dependency-groups]
-# Only pareto_smoothing.py needs ArviZ Stats.
+# Only pareto_smoothing.py and stacking.py need ArviZ Stats. Its compare function needs the xarray extra.
 arviz = [
-    "arviz-stats==1.4.0",
+    "arviz-stats[xarray]==1.4.0",
     "numpy==2.5.5",
 ]
 
