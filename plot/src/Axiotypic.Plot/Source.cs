@@ -25,32 +25,23 @@ public sealed class Source
     // Enough to spot a name that is spelled wrong. A frame can have thousands of columns.
     private const int MaxNamesShown = 10;
 
-    private readonly Entry[] _entries;
-
-    // The first two columns that have each name, so that reading every column of a wide frame by name does not search it each time.
-    // The second is null when only one column has the name.
-    private readonly Dictionary<string, (int First, int? Second)> _positions;
+    private readonly FrameColumnIndex _columns;
+    private readonly object?[] _copies;
     private readonly Lock _lock = new();
 
-    private Source(Entry[] entries)
+    private Source(IReadOnlyDataFrame frame)
     {
-        _entries = entries;
-        _positions = new(entries.Length, StringComparer.Ordinal);
-        for (var i = 0; i < entries.Length; i++)
-        {
-            if (entries[i].Name is { } name && !_positions.TryAdd(name, (i, null)) && _positions[name] is { Second: null } found)
-            {
-                _positions[name] = found with { Second = i };
-            }
-        }
+        _columns = new(frame);
+        _copies = new object?[_columns.Count];
     }
 
     /// <summary>Makes a source from the columns that a frame has now. It copies no values yet.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> is null.</exception>
+    /// <exception cref="ArgumentException">A custom frame has unequal column lengths or an unsupported element type.</exception>
     public static Source FromFrame(IReadOnlyDataFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        return new([.. frame.GetReadOnlySeriesEnumerable().Select(series => new Entry(series.Name, series))]);
+        return new(frame);
     }
 
     /// <summary>Returns the column that has a name, with its categories and value labels.</summary>
@@ -66,7 +57,7 @@ public sealed class Source
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (!_positions.TryGetValue(name, out var found))
+        if (!_columns.TryFind(name, out var found))
         {
             throw new ArgumentException(
                 $"The frame has no column with the name '{Preparation.Shorten(name)}'. {DescribeNames()}", nameof(name));
@@ -92,14 +83,14 @@ public sealed class Source
         where T : IEquatable<T>
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _entries.Length);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _columns.Count);
         return Read<T>(index, nameof(index));
     }
 
     private Column<T> Read<T>(int index, string parameter)
         where T : IEquatable<T>
     {
-        var entry = _entries[index];
+        var entry = _columns[index];
         if (entry.Series is not IReadOnlySeries<T> series)
         {
             var name = entry.Name is null ? "" : $", '{Preparation.Shorten(entry.Name)}',";
@@ -112,11 +103,11 @@ public sealed class Source
         // Two threads that ask at once must get the same copy, because the frame can change after the first one has it.
         lock (_lock)
         {
-            if (entry.Copy is not Column<T> copy)
+            if (_copies[index] is not Column<T> copy)
             {
                 // A series can get another name after the source is made. Keep the one that the caller asks for.
                 copy = Columns.CopySeries(series, entry.Name, parameter);
-                entry.Copy = copy;
+                _copies[index] = copy;
             }
 
             return copy;
@@ -126,24 +117,15 @@ public sealed class Source
     // Stops at the last name that it shows, because a caller can ask a wide frame for many names that it does not have.
     private string DescribeNames()
     {
-        if (_positions.Count == 0)
+        if (_columns.NameCount == 0)
         {
             return "None of its columns has a name.";
         }
 
-        var names = _entries.Select(entry => entry.Name).OfType<string>().Distinct(StringComparer.Ordinal).Take(MaxNamesShown);
+        var names = Enumerable.Range(0, _columns.Count).Select(i => _columns[i].Name)
+            .OfType<string>().Distinct(StringComparer.Ordinal).Take(MaxNamesShown);
         var shown = string.Join(", ", names.Select(name => $"'{Preparation.Shorten(name)}'"));
-        var more = _positions.Count > MaxNamesShown ? $" and {_positions.Count - MaxNamesShown} more" : "";
+        var more = _columns.NameCount > MaxNamesShown ? $" and {_columns.NameCount - MaxNamesShown} more" : "";
         return $"It has {shown}{more}.";
-    }
-
-    private sealed class Entry(string? name, IReadOnlySeries series)
-    {
-        public string? Name { get; } = name;
-
-        public IReadOnlySeries Series { get; } = series;
-
-        /// <summary>Gets or sets the column that callers get, or null when nobody has asked for it.</summary>
-        public object? Copy { get; set; }
     }
 }

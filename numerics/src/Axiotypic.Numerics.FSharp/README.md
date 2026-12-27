@@ -1,6 +1,36 @@
 # Axiotypic.Numerics.FSharp
 
-Use `Measured` with F# arrays whose elements carry units of measure.
+Use `Frame` to find typed columns and `Measured` with F# arrays whose elements carry units of measure.
+
+## Bind columns
+
+Use `Frame.schema` for a list of fields with different types. The functions take the frame last so that
+you can use a pipeline. F# `float` corresponds to C# `double`.
+
+```fsharp
+open Axiotypic.Numerics
+open Axiotypic.Numerics.FSharp
+
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let schema = Frame.schema [ site; hours ]
+let visits =
+    DataFrame.Create(
+        Series.Create([| 0.; 2. |], "hours"),
+        Series.Create([| "A"; "B" |], "site")
+    )
+
+let report = visits |> Frame.checkExact schema
+let columns = visits |> Frame.bind schema
+let secondSite = columns.Column(site)[1] // "B"
+let mean = visits |> Frame.column hours |> fun times -> times.Mean<float>() // 1
+```
+
+`Frame.bind` accepts extra columns. `Frame.bindExact` rejects them. Both require unique, case-sensitive
+matches and share the selected series. Use `Frame.columnAt<float> 0` for a repeated or unnamed column.
+Bind again after replacing a column. For all mismatches, inspect `report.Issues` before binding.
+
+## Arrays with units of measure
 
 ```fsharp
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols

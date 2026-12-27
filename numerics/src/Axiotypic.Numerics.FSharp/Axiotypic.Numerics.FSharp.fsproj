@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Statistical reductions for F# arrays with units of measure.</Description>
+    <Description>Typed data frame columns and statistical reductions for F# arrays with units of measure.</Description>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Measured.fsi" />
     <Compile Include="Measured.fs" />
+    <Compile Include="Frame.fsi" />
+    <Compile Include="Frame.fs" />
     <None Include="README.md" />
   </ItemGroup>
   <ItemGroup>

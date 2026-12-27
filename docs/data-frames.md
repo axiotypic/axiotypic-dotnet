@@ -5,7 +5,8 @@
 
 **Proposal.** Keep the [Numerics frames and series](../numerics/src/Axiotypic.Numerics/README.md#data-frames).
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
-The examples under "Use the current libraries" work today. The other examples show proposed calls.
+The examples under "Use the current libraries" work with the source in this repository. Later sections include
+proposed calls for import, transformation and learning.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
 score. The examples use the same five observations from a database and a [CSV file](data-frames-plan.md#stage-2-import-without-losing-information).
@@ -26,11 +27,10 @@ give 4.00 and understate the mean of the known fees.
 
 ## Use the current libraries
 
-[Modeling](../numerics/src/Axiotypic.Modeling/FrameExtensions.cs) can already find one named series of an exact type.
-[Plot](../plot/src/Axiotypic.Plot/Source.cs) checks the same conditions when it takes a column for a figure.
+Use [Numerics](../numerics/src/Axiotypic.Numerics/README.md#bind-columns-by-name-and-type) to find one named
+series of an exact type or to bind several columns in one pass.
 
 ```csharp
-using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 
 ReadOnlyDataFrame frame =
@@ -38,12 +38,13 @@ ReadOnlyDataFrame frame =
     ReadOnlySeries.Create(["001", "002"], name: "case"),
     ReadOnlySeries.Create([0d, 2d], name: "hours")
 ];
-var times = frame.RequireUniqueSeries<double>("hours");
+var hours = Col.Named<double>("hours");
+var fields = FrameSchema.Create(hours, Col.Named<string>("case"));
+var times = frame.Bind(fields).Column(hours);
 double mean = times.Mean(); // 1
 ```
 
 ```fsharp
-open Axiotypic.Modeling
 open Axiotypic.Numerics
 
 let frame =
@@ -52,19 +53,22 @@ let frame =
         ReadOnlySeries.Create([| 0.; 2. |], name = "hours")
     )
 
-let times = frame.RequireUniqueSeries<float>("hours")
+let hours = Col.Named<float>("hours")
+let fields = FrameSchema.Create(hours, Col.Named<string>("case"))
+let times = frame.Bind(fields).Column(hours)
 let mean = times.Mean<float>() // 1
 ```
 
-The proposed common lookup belongs in Numerics so that a reader need not depend on a modeling library. Keep
-`RequireUniqueSeries` as a forwarding method in Modeling. Adding another extension with that name in Numerics would
-make existing imports ambiguous. Plot can share the name check and keep its own rules for copying columns.
+[Modeling](../numerics/src/Axiotypic.Modeling/FrameExtensions.cs) forwards `RequireUniqueSeries` to `Column`.
+[Plot](../plot/src/Axiotypic.Plot/Source.cs) uses the same name index as `Bind` and still copies each column
+when first asked for its values. A binding itself shares the series. Bind again to see a replacement.
 
 ## Name the data once
 
 Use `frame.Column<double>("hours")` for one calculation. For repeated work, name each requirement once. A column
 reference says what to look for. It holds no data, so another frame can supply the same column in another position.
-The examples below share these declarations. They assume the [proposed packages](data-frames-plan.md#where-the-code-belongs).
+The next examples start afresh and share these declarations. `NullAs` and the import code assume the
+[proposed Data package](data-frames-plan.md#where-the-code-belongs).
 
 ```csharp
 var caseId = Col.Named<string>("case");
@@ -89,13 +93,14 @@ let schema = FrameSchema.Create(caseId, site, hours.NullAs(nan), fee, score)
 Here `NaValue` comes from `Axiotypic`. In F#, `float` is the same type as C# `double`. A case number is text so that
 `"001"` stays distinct from `"1"`. Neither a case number nor a fee becomes a predictor merely because the frame has it.
 
-| Proposed type or call | Contract |
+| Type or call | Contract |
 | --- | --- |
 | `ColumnRef<T>` from `Col.Named<T>` | An immutable name and supported series type. Reject a blank name or an unsupported type at construction. |
 | `frame.Column(reference)` | Return an `IReadOnlySeries<T>`. Check the name with ordinal, case-sensitive equality, then check the type. Never convert. |
 | `frame.Column<T>(index)` | Use a zero-based position for unnamed or repeated columns. Give the result a unique name before saving a recipe. |
-| `FrameSchema.Create(params IFrameField[] fields)` | An ordered set of unique output fields. A reference reads a field of the same name. A mapping can specify another source name, conversion and missing rules. |
-| `frame.DescribeColumns()` | Report names, positions, types, categories and ordering without scanning values. `frame.Profile()` also scans for missing counts and summaries. |
+| `FrameSchema.Create(params IFrameField[] fields)` | Copy the unique field names and element types in declaration order. Source mappings, conversions and missing rules are proposed for import. |
+| `frame.Bind(schema)` | Resolve the fields once. `binding.Column(hours)` returns the original typed series. |
+| `frame.DescribeColumns()` | Report names, positions, types, categories and ordering without scanning values. The proposed `frame.Profile()` also scans for missing counts and summaries. |
 | `frame.Check(schema)` | Check the destination names and element types, without parsing or reading cells. Report all absent, ambiguous and mistyped fields. An explicit exact match also rejects extras. |
 
 Bind all required names in one pass over the frame. On a duplicate, give both positions, even if only one has the

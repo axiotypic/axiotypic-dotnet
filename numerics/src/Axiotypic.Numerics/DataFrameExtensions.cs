@@ -6,7 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Axiotypic.Numerics;
 
 /// <summary>Extensions over <see cref="IReadOnlyDataFrame"/>.</summary>
-public static class DataFrameExtensions
+public static partial class DataFrameExtensions
 {
     /// <summary>
     /// Tries to find the column named <paramref name="name"/> in

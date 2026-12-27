@@ -1,0 +1,327 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections;
+
+namespace Axiotypic.Numerics;
+
+public sealed class FrameBindingTests
+{
+    [Fact]
+    public void TheSameReferencesWorkInEitherOrderWithoutConvertingOrCopying()
+    {
+        var site = Col.Named<string>("site");
+        var hours = Col.Named<double>("hours");
+        var schema = FrameSchema.Create(site, hours);
+        var times = Series.Create([1.0, 3.0], "hours");
+        DataFrame frame = [times, Series.Create(["A", "B"], "site")];
+        ReadOnlyDataFrame other = [ReadOnlySeries.Create(["C"], "site"), ReadOnlySeries.Create([4.0], "hours")];
+
+        var binding = frame.Bind(schema, exact: true);
+        Assert.Equal(2, binding.RowCount);
+        Assert.Same(times, binding.Column(hours));
+        Assert.Same(times, binding.Column(Col.Named<double>("hours")));
+        Assert.Same(times, frame.Column<double>("hours"));
+        Assert.Same(times, frame.Column(hours));
+        Assert.Same(times, frame.Column<double>(0));
+        Assert.Same(other[1], other.Bind(schema).Column(hours));
+        Assert.Equal("C", other.Column(site)[0]);
+
+        times[0] = 9;
+        frame["hours"] = Series.Create([5.0, 6.0]);
+        Assert.Equal(9, binding.Column(hours)[0]);
+        Assert.Equal(5, frame.Column(hours)[0]);
+        Assert.Equal(5, frame.Bind(schema).Column(hours)[0]);
+        frame["hours"] = Series.Create([5, 6]);
+        Assert.False(frame.Check(schema).IsValid);
+        Assert.Throws<ArgumentException>("frame", () => frame.Column(hours));
+        Assert.Throws<ArgumentException>("reference", () => binding.Column(Col.Named<int>("hours")));
+        Assert.Throws<ArgumentException>("reference", () => binding.Column(Col.Named<int>("other")));
+    }
+
+    [Fact]
+    public void APreviouslyBoundNameStillSelectsTheOriginalSeriesAfterARename()
+    {
+        var hours = Col.Named<double>("hours");
+        var schema = FrameSchema.Create(hours);
+        var times = Series.Create([2.0], "hours");
+        var frame = DataFrame.Create(times);
+        var bound = frame.Bind(schema);
+        var description = Assert.Single(frame.DescribeColumns());
+
+        times.Name = "duration";
+        Assert.Equal("hours", description.Name);
+        Assert.Same(times, bound.Column(hours));
+        Assert.Same(times, frame.Column<double>("duration"));
+        Assert.Equal(FrameIssueCode.Missing, Assert.Single(frame.Check(schema).Issues).Code);
+        Assert.Throws<ArgumentException>("frame", () => frame.Bind(schema));
+    }
+
+    [Fact]
+    public void DirectAndBoundLookupsAllocateNothingAfterBinding()
+    {
+        var fee = Col.Named<NaValue<decimal>>("fee");
+        NaValue<decimal>[] values = [0m, default, 12.50m];
+        var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(values, "fee"));
+        var bound = frame.Bind(FrameSchema.Create(fee));
+        _ = frame.Column(fee);
+        _ = bound.Column(fee);
+
+        var before = AllocationCounter.Start();
+        var direct = frame.Column(fee);
+        var selected = bound.Column(fee);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Same(direct, selected);
+        Assert.True(selected[1].IsNa);
+        Assert.Equal(2, selected[2].Value.Scale);
+    }
+
+    [Fact]
+    public void AmbiguityPrecedesTypeAndTheOriginalIndexersStillChooseTheFirst()
+    {
+        var hours = Col.Named<double>("hours");
+        ReadOnlyDataFrame frame =
+        [
+            ReadOnlySeries.Create([1], "hours"),
+            ReadOnlySeries.Create([2.0], "Hours"),
+            ReadOnlySeries.Create([3.0], "hours"),
+            ReadOnlySeries.Create([4.0], "hours"),
+            ReadOnlySeries.Create([5.0]),
+        ];
+        Assert.Same(frame[0], frame["hours"]);
+        Assert.Equal(2, frame.Column<double>("Hours")[0]);
+        var error = Assert.Throws<ArgumentException>("frame", () => frame.Column(hours));
+        Assert.Contains("0 and 2", error.Message, StringComparison.Ordinal);
+        Assert.Contains("hours", error.Message, StringComparison.Ordinal);
+        Assert.Equal(3, frame.Column<double>(2)[0]);
+        Assert.Equal(5, frame.Column<double>(4)[0]);
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => frame.Column<int>(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => frame.Column<int>(frame.Count));
+        Assert.Throws<ArgumentException>("frame", () => frame.Column<double>(0));
+
+        DataFrame mutable = [Series.Create([1], "x"), Series.Create(["a"], "x")];
+        Assert.Same(mutable[0], mutable["x"]);
+        Assert.Throws<ArgumentException>("frame", () => mutable.Column<int>("x"));
+        Assert.Equal("a", mutable.Column<string>(1)[0]);
+    }
+
+    [Fact]
+    public void ACheckReportsAllRequirementsInOrderThenEveryExtraColumn()
+    {
+        var schema = FrameSchema.Create(Col.Named<int>("id"), Col.Named<double>("hours"), Col.Named<NaValue<decimal>>("fee"));
+        ReadOnlyDataFrame frame =
+        [
+            ReadOnlySeries.Create([1.0], "hours"),
+            ReadOnlySeries.Create([12.50m], "fee"),
+            ReadOnlySeries.Create([1], "ID"),
+            ReadOnlySeries.Create([2], "hours"),
+            ReadOnlySeries.Create([3], "hours"),
+            ReadOnlySeries.Create([4]),
+        ];
+        var check = frame.Check(schema);
+        Assert.False(check.IsValid);
+        Assert.Equal([FrameIssueCode.Missing, FrameIssueCode.Ambiguous, FrameIssueCode.WrongType],
+            check.Issues.Select(i => i.Code));
+        Assert.Equal("id", check.Issues[0].Name);
+        Assert.Null(check.Issues[0].Index);
+        Assert.Equal(0, check.Issues[1].Index);
+        Assert.Equal(3, check.Issues[1].SecondIndex);
+        Assert.Equal(typeof(decimal), check.Issues[2].ActualType);
+        Assert.Equal(typeof(NaValue<decimal>), check.Issues[2].ExpectedType);
+        var wrong = Assert.Throws<ArgumentException>("frame", () => frame.Column<NaValue<decimal>>("fee"));
+        Assert.Contains("Decimal", wrong.Message, StringComparison.Ordinal);
+        Assert.Contains("NaValue", wrong.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>("frame", () => frame.Bind(schema));
+
+        var exact = frame.Check(schema, exact: true);
+        Assert.Equal(5, exact.Issues.Count);
+        Assert.All(exact.Issues.Skip(3), issue => Assert.Equal(FrameIssueCode.Unexpected, issue.Code));
+        Assert.Equal("ID", exact.Issues[3].Name);
+        Assert.Equal(2, exact.Issues[3].Index);
+        Assert.Null(exact.Issues[4].Name);
+        Assert.Equal(5, exact.Issues[4].Index);
+        var fee = Col.Named<decimal>("fee");
+        var onlyFee = FrameSchema.Create(fee);
+        Assert.True(frame.Check(onlyFee).IsValid);
+        Assert.Same(frame[1], frame.Bind(onlyFee).Column(fee));
+        Assert.Throws<ArgumentException>("frame", () => frame.Bind(onlyFee, exact: true));
+    }
+
+    [Fact]
+    public void ReferencesAndSchemasValidateNamesTypesAndOwnership()
+    {
+        Assert.Throws<ArgumentNullException>("name", () => Col.Named<int>(null!));
+        Assert.Throws<ArgumentException>("name", () => Col.Named<int>(" \t"));
+        Assert.Throws<ArgumentException>("name", () => ReadOnlyDataFrame.Empty.Column<int>(""));
+        Assert.Throws<ArgumentException>(() => Col.Named<Guid>("id"));
+        Assert.Throws<ArgumentException>(() => ReadOnlyDataFrame.Empty.Column<Guid>("id"));
+        Assert.Throws<ArgumentException>("fields", () => FrameSchema.Create(new Field("id", typeof(Guid))));
+        Assert.Throws<ArgumentException>("fields", () => FrameSchema.Create(new Field(" ", typeof(int))));
+        Assert.Throws<ArgumentException>("fields", () => FrameSchema.Create(Col.Named<string>("id"), Col.Named<int>("id")));
+        Assert.Throws<ArgumentNullException>("fields", () => FrameSchema.Create(null!));
+        Assert.Throws<ArgumentNullException>("fields", () => FrameSchema.Create([null!]));
+        Assert.Throws<ArgumentNullException>("reference", () => ReadOnlyDataFrame.Empty.Column((ColumnRef<int>)null!));
+        Assert.Throws<ArgumentNullException>("schema", () => ReadOnlyDataFrame.Empty.Bind(null!));
+        Assert.Throws<ArgumentNullException>("schema", () => ReadOnlyDataFrame.Empty.Check(null!));
+        Assert.Throws<ArgumentNullException>("frame", () => DataFrameExtensions.Column<int>(null!, "id"));
+        Assert.Throws<ArgumentNullException>("frame", () => DataFrameExtensions.DescribeColumns(null!));
+
+        var id = new Field("id", typeof(int));
+        IFrameField[] fields = [id, Col.Named<int>("ID")];
+        var schema = FrameSchema.Create(fields);
+        id.Name = "changed";
+        id.ItemType = typeof(double);
+        fields[1] = id;
+        Assert.Equal(["id", "ID"], schema.Fields.Select(f => f.Name));
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([1], "ID"), ReadOnlySeries.Create([2], "id")];
+        Assert.Equal(2, frame.Bind(schema).Column(Col.Named<int>("id"))[0]);
+    }
+
+    [Fact]
+    public void AnEmptyFrameDiffersFromAFrameWithAnEmptyColumn()
+    {
+        var empty = ReadOnlyDataFrame.Empty;
+        var none = FrameSchema.Create();
+        Assert.True(empty.Check(none, exact: true).IsValid);
+        Assert.Equal(0, empty.Bind(none).RowCount);
+        Assert.Empty(empty.DescribeColumns());
+        var schema = FrameSchema.Create(Col.Named<double>("hours"));
+        Assert.Equal(FrameIssueCode.Missing, Assert.Single(empty.Check(schema).Issues).Code);
+        Assert.Throws<ArgumentException>("frame", () => empty.Column<double>("hours"));
+        var named = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(Array.Empty<double>(), "hours"));
+        Assert.True(named.Check(schema, exact: true).IsValid);
+        Assert.Empty(named.Column<double>("hours"));
+        Assert.False(named.Check(none, exact: true).IsValid);
+    }
+
+    [Fact]
+    public void InspectionAndBindingReadEachColumnOnceAndNeverReadACell()
+    {
+        var levels = ReadOnlyCategorySet.CreateOrdered("low", "high");
+        var site = new ReadOnlySeries<string>(["high"], name: "site", categories: levels);
+        var hours = new MetadataOnly();
+        var frame = new CountingFrame(hours, site);
+        var time = Col.Named<double>("hours");
+        var place = Col.Named<string>("site");
+        var schema = FrameSchema.Create(place, time);
+
+        var description = frame.DescribeColumns();
+        Assert.Equal(2, frame.Reads);
+        Assert.Equal(1, description[1].Index);
+        Assert.Equal("site", description[1].Name);
+        Assert.Equal(typeof(string), description[1].ItemType);
+        Assert.Equal(1, description[1].Length);
+        Assert.True(description[1].IsCategorical);
+        Assert.True(description[1].IsOrdinal);
+        Assert.Same(levels, description[1].Categories);
+        Assert.False(description[0].IsCategorical);
+        Assert.True(frame.Check(schema, exact: true).IsValid);
+        Assert.Equal(4, frame.Reads);
+        var binding = frame.Bind(schema);
+        Assert.Same(hours, binding.Column(time));
+        Assert.Same(site, binding.Column(place));
+        Assert.Equal(6, frame.Reads);
+        Assert.Same(hours, frame.Column(time));
+        Assert.Equal(8, frame.Reads);
+        Assert.Same(site, frame.Column<string>(1));
+        Assert.Equal(10, frame.Reads);
+    }
+
+    [Fact]
+    public void CustomFieldsSupportEverySeriesTypeIncludingThe128BitIntegers()
+    {
+        foreach (var tag in Enum.GetValues<SeriesDataType>())
+        {
+            var type = Series.GetType(tag);
+            var schema = FrameSchema.Create(new Field("value", type));
+            var reference = Assert.Single(schema.Fields);
+            Assert.Equal("value", reference.Name);
+            Assert.Equal(type, reference.ItemType);
+        }
+    }
+
+    [Fact]
+    public void ACustomFieldRequiresTheSameTypedSeriesAsANamedReference()
+    {
+        // The metadata promises integers but this implementation supplies only IReadOnlySeries<double>.
+        var frame = new CountingFrame(new MetadataOnly { ItemType = typeof(int) });
+        var hours = Col.Named<int>("hours");
+        foreach (var schema in new[] { FrameSchema.Create(hours), FrameSchema.Create(new Field("hours", typeof(int))) })
+        {
+            var issue = Assert.Single(frame.Check(schema).Issues);
+            Assert.Equal(FrameIssueCode.WrongType, issue.Code);
+            Assert.Throws<ArgumentException>("frame", () => frame.Bind(schema));
+        }
+    }
+
+    [Fact]
+    public void AnUnsupportedCustomElementTypeIsRejectedBeforeBinding()
+    {
+        var frame = new CountingFrame(new MetadataOnly { ItemType = typeof(Guid) });
+        Assert.Throws<ArgumentException>("frame", () => frame.Column<double>("hours"));
+        Assert.Throws<ArgumentException>("frame", () => frame.Bind(FrameSchema.Create(Col.Named<double>("hours"))));
+    }
+
+    [Fact]
+    public void AShortUnrequestedColumnAlsoInvalidatesACustomFrame()
+    {
+        var frame = new CountingFrame(ReadOnlySeries.Create([1, 2], "id"), ReadOnlySeries.Create([3], "other"));
+        var schema = FrameSchema.Create(Col.Named<int>("id"));
+        Assert.Throws<ArgumentException>("frame", () => frame.Bind(schema));
+        Assert.Throws<ArgumentException>("frame", () => frame.Check(schema));
+        Assert.Throws<ArgumentException>("frame", () => frame.DescribeColumns());
+        Assert.Throws<ArgumentException>("frame", () => frame.Column<int>("id"));
+        Assert.Throws<ArgumentException>("frame", () => frame.Column<int>(0));
+    }
+
+    private sealed class Field(string name, Type type) : IFrameField
+    {
+        public string Name { get; set; } = name;
+        public Type ItemType { get; set; } = type;
+    }
+
+    private sealed class CountingFrame(params IReadOnlySeries[] columns) : IReadOnlyDataFrame
+    {
+        public int Reads { get; private set; }
+        public string? Name => null;
+        public int Count => columns.Length;
+
+        public IReadOnlySeries this[int index]
+        {
+            get
+            {
+                Reads++;
+                return columns[index];
+            }
+        }
+
+        public IReadOnlySeries? this[string name] => throw new NotSupportedException();
+        public IEnumerable<IReadOnlySeries> GetReadOnlySeriesEnumerable() => throw new NotSupportedException();
+    }
+
+    private sealed class MetadataOnly : IReadOnlySeries<double>
+    {
+        public string Name => "hours";
+        public int Length => 1;
+        public int Count => Length;
+        public bool IsEmpty => false;
+        public bool IsCategorical => false;
+        public bool IsNullable => false;
+        public bool IsNumeric => true;
+        public bool HasValueLabels => false;
+        public SeriesDataType DataType => SeriesDataType.Float64;
+        public Type ItemType { get; init; } = typeof(double);
+        public IReadOnlyCategorySet Categories { get; } = new ReadOnlyCategorySet<double>();
+        public IReadOnlyValueLabelCollection<double> ValueLabels => throw new NotSupportedException();
+        IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => ValueLabels;
+        public double this[int index] => throw new NotSupportedException();
+        public SeriesValue GetValue(int index) => throw new NotSupportedException();
+        public ReadOnlySpan<double> AsReadOnlySpan() => throw new NotSupportedException();
+        public IReadOnlySeries<double> Slice(int start, int length) => throw new NotSupportedException();
+        public IEnumerator<double> GetEnumerator() => throw new NotSupportedException();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        public bool Equals(IReadOnlySeries<double>? other) => ReferenceEquals(this, other);
+    }
+}
