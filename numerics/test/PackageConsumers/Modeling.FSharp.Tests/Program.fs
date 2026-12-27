@@ -126,6 +126,13 @@ let bound = observations.Bind(inputs)
 require (obj.ReferenceEquals(bound.Column(ageColumn), age)) "The binding must retain the age series."
 require (obj.ReferenceEquals(bound.Column(groupColumn), group)) "The binding must retain the group series."
 require (observations.Check(inputs, exact = true).Issues.Count = 2) "Both response columns are extra."
+let selected =
+    observations
+        .SelectColumns(groupColumn, ageColumn)
+        .WithColumn(successes)
+        .WithColumn(trials)
+        .TakeRows(observations.SelectRows(ageColumn.IsPresent()))
+counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(selected) |> checkCrossed "selected frame"
 
 counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(observations) |> checkCrossed "frame formula"
 counts.On(Formula.Intercept + ageTerm + groupTerm, Link.Logit).Bind(observations)

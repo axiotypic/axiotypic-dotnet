@@ -332,6 +332,35 @@ public sealed class FrameBindingTests
         public Type ItemType { get; set; } = type;
     }
 
+    [Fact]
+    public void RowOperationsValidateAllPositionsAndTypesBeforeReadingCells()
+    {
+        var frame = new CountingFrame(new MetadataOnly());
+        Assert.Throws<ArgumentOutOfRangeException>(() => frame.TakeRows([0, 0, 1]));
+        Assert.Throws<ArgumentException>(() => frame.FilterRows([true, true]));
+        Assert.Throws<ArgumentException>(() => frame.TakeRows(RowSelection.Create(2, [0])));
+        Assert.Throws<ArgumentException>(() => new CountingFrame(new MetadataOnly(),
+            new MetadataOnly { ItemType = typeof(Guid) }).Snapshot());
+        Assert.Throws<ArgumentException>(() => new CountingFrame(new MetadataOnly(),
+            new MetadataOnly { ItemType = typeof(int) }).TakeRows([0]));
+    }
+
+    [Fact]
+    public void ACustomSeriesSuppliesItsSpanAndAFilterIndexesEachColumnOnce()
+    {
+        double[] values = [2];
+        var frame = new CountingFrame(new MetadataOnly { Values = values }, Series.Create([1], "id"));
+        var hours = Col.Named<double>("hours");
+        var result = frame.FilterRows(hours.Matches(value => value > 0));
+        Assert.Equal(2, frame.Reads);
+        var projection = frame.SelectColumns(hours);
+        values[0] = 5;
+        Assert.Equal(2, result.Column(hours)[0]);
+        Assert.Equal(2, projection.Column(hours)[0]);
+        Assert.Equal(5, frame.SliceRows(0, 1).Column(hours)[0]);
+        Assert.Throws<ArgumentException>(() => new CountingFrame(new MetadataOnly { Values = [] }).Snapshot());
+    }
+
     private sealed class CountingFrame(params IReadOnlySeries[] columns) : IReadOnlyDataFrame
     {
         public int Reads { get; private set; }
@@ -368,7 +397,8 @@ public sealed class FrameBindingTests
         IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => ValueLabels;
         public double this[int index] => throw new NotSupportedException();
         public SeriesValue GetValue(int index) => throw new NotSupportedException();
-        public ReadOnlySpan<double> AsReadOnlySpan() => throw new NotSupportedException();
+        internal double[]? Values { get; init; }
+        public ReadOnlySpan<double> AsReadOnlySpan() => Values ?? throw new NotSupportedException();
         public IReadOnlySeries<double> Slice(int start, int length) => throw new NotSupportedException();
         public IEnumerator<double> GetEnumerator() => throw new NotSupportedException();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();

@@ -30,6 +30,32 @@ let mean = visits |> Frame.column hours |> fun times -> times.Mean<float>() // 1
 matches and share the selected series. Use `Frame.columnAt<float> 0` for a repeated or unnamed column.
 Bind again after replacing a column. For all mismatches, inspect `report.Issues` before binding.
 
+## Select rows and columns
+
+Use the visits above to keep positive durations and the corresponding weights.
+
+```fsharp
+let kept = visits |> Frame.selectRows (hours.Matches(fun h -> h > 0.))
+let weights = kept.Apply([| 1.; 3. |]) // [| 3. |]
+let durations =
+    visits
+    |> Frame.selectColumns [ site; hours ]
+    |> Frame.takeRows kept
+    |> Frame.withColumn (hours.Map("minutes", fun h -> 60. * h))
+    |> Frame.dropColumns [ hours ]
+    |> Frame.renameColumn site "clinic"
+    |> Frame.withSeries (Series.Create(weights, "weight"))
+// One row with clinic "B", 120 minutes and weight 3.
+```
+
+`Frame.withSeries` accepts a named series. `Frame.withColumn` computes a column from the current input.
+Both replace a matching name in place or append a new name. Use `Frame.selectMask` with a Boolean array
+or `Frame.takeIndices [| 1; 0; 1 |]` to repeat and reorder rows. `Frame.filterRows` and `Frame.filterMask`
+copy the matching rows in input order.
+
+A projection or `Frame.sliceRows` can share values with the original series. Use `Frame.snapshot` to copy
+the values, categories and labels before changing the source.
+
 ## Arrays with units of measure
 
 ```fsharp

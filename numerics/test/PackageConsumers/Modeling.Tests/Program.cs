@@ -47,6 +47,10 @@ var bound = observations.Bind(inputs);
 Require(ReferenceEquals(bound.Column(ageColumn), age) && ReferenceEquals(bound.Column(groupColumn), group),
     "The schema must select the original series in either order.");
 Require(observations.Check(inputs, exact: true).Issues.Count == 2, "Both response columns are extra.");
+var selected = observations.SelectColumns(groupColumn, ageColumn).WithColumn(successes).WithColumn(trials)
+    .TakeRows(observations.SelectRows(ageColumn.IsPresent()));
+Check("selected frame", counts.On(Formula.Intercept + (ageTerm * groupTerm), Link.Logit).Bind(selected),
+    6, crossedBeta, crossedLogOdds);
 
 var crossed = Binomial(successes, trials).On(Intercept + (age * group), Link.Logit);
 Check("series operators", crossed, 6, crossedBeta, crossedLogOdds);

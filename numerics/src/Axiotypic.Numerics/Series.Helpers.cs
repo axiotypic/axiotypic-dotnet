@@ -60,15 +60,18 @@ public partial class Series
     private static readonly FrozenDictionary<Type, SeriesDataType> s_dataTypeByType =
         s_elementTypes.ToFrozenDictionary(entry => entry.Value.Type, entry => entry.Key);
 
-    private readonly record struct ElementTypeInfo(Type Type, string Label, bool IsNumeric, Func<string, ColumnRef> Reference);
+    private readonly record struct ElementTypeInfo(Type Type, string Label, bool IsNumeric, FrameSeries Operations);
 
-    // Keep the typed check for a field known only by its runtime type in the same table as all supported types.
+    // Keep typed binding and copying in the same table as all supported types.
     // This also works under Native AOT without constructing a generic type at run time.
     private static ElementTypeInfo Element<T>(string label, bool isNumeric) where T : IEquatable<T> =>
-        new(typeof(T), label, isNumeric, static name => new ColumnRef<T>(name));
+        new(typeof(T), label, isNumeric, new FrameSeries<T>());
 
     internal static ColumnRef CreateColumnReference(string name, SeriesDataType dataType) =>
-        s_elementTypes[dataType].Reference(name);
+        s_elementTypes[dataType].Operations.Reference(name);
+
+    internal static FrameSeries OperationsFor(IReadOnlySeries series) =>
+        s_elementTypes[GetDataType(series.ItemType)].Operations;
 
     /// <summary>Gets the label of every data type.</summary>
     internal static ImmutableArray<string> DataTypeLabels => s_dataTypeByLabel.Keys;

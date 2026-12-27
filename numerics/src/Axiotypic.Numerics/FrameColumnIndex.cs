@@ -23,6 +23,7 @@ internal sealed class FrameColumnIndex
             if (name is not null && !_positions.TryAdd(name, (i, null)) && _positions[name] is { Second: null } found)
             {
                 _positions[name] = (found.First, i);
+                HasDuplicateNames = true;
             }
         }
 
@@ -33,8 +34,42 @@ internal sealed class FrameColumnIndex
     internal int RowCount { get; }
     internal int NameCount => _positions.Count;
     internal IEnumerable<string> Names => _positions.Keys;
+    internal bool HasDuplicateNames { get; }
     internal (string? Name, IReadOnlySeries Series) this[int index] => _columns[index];
     internal bool TryFind(string name, out (int First, int? Second) match) => _positions.TryGetValue(name, out match);
+
+    internal FrameIssue? Find(ColumnRef field, out int position)
+    {
+        if (!TryFind(field.Name, out var match))
+        {
+            position = -1;
+            return new(FrameIssueCode.Missing, field.Name, field.ItemType);
+        }
+
+        position = match.First;
+        if (match.Second is not null)
+        {
+            return new(FrameIssueCode.Ambiguous, field.Name, field.ItemType, position, match.Second);
+        }
+
+        var series = _columns[position].Series;
+        return series.ItemType == field.ItemType && field.Accepts(series)
+            ? null
+            : new(FrameIssueCode.WrongType, field.Name, field.ItemType, position, actualType: series.ItemType);
+    }
+
+    internal int Require(ColumnRef field)
+    {
+        if (Find(field, out var position) is { } issue)
+        {
+            throw new ArgumentException(issue.ToString());
+        }
+
+        return position;
+    }
+
+    internal ReadOnlySpan<T> Values<T>(ColumnRef<T> field) where T : IEquatable<T> =>
+        FrameSeries<T>.Values((IReadOnlySeries<T>)_columns[Require(field)].Series);
 
     internal static int GetColumnCount(IReadOnlyDataFrame frame)
     {
