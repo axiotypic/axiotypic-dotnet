@@ -19,7 +19,7 @@ public enum ModelDifferenceRule
     ColumnType,
 
     /// <summary>
-    /// The lengths of a string or binary column differ. A model that declares no length has <c>(max)</c>.
+    /// The lengths of a string or binary column differ.
     /// </summary>
     Length,
 
@@ -70,8 +70,8 @@ public enum ModelDifferenceRule
     FixedLength,
 
     /// <summary>
-    /// A mapped table has a required column without a default that the model does not map, so an insert fails. By
-    /// default this is only reported.
+    /// A writable table mapping omits a required column without a default, so an insert fails. By default this is
+    /// only reported.
     /// </summary>
     UnmappedRequiredColumn,
 }

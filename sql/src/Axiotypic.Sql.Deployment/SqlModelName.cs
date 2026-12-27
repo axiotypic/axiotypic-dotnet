@@ -11,14 +11,19 @@ namespace Axiotypic.Sql.Deployment;
 /// </summary>
 internal static class SqlModelName
 {
-    public static IReadOnlyList<string> SplitParts(string name) => SplitParts(name, out _);
+    public static IReadOnlyList<string> SplitParts(string name) => SplitParts(name, out _, out _);
 
     public static string[] SplitStrictParts(string name, string description)
     {
-        var parts = SplitParts(name, out var unterminatedQuote);
+        var parts = SplitParts(name, out var unterminatedQuote, out var misplacedBracket);
         if (unterminatedQuote)
         {
             throw new FormatException($"{description} '{name}', which has an unterminated [ identifier quote.");
+        }
+
+        if (misplacedBracket)
+        {
+            throw new FormatException($"{description} '{name}', where brackets do not enclose a whole name part.");
         }
 
         return parts.Any(part => part.Length is 0)
@@ -31,8 +36,9 @@ internal static class SqlModelName
 
     public static string Bracket(string identifier) => $"[{identifier.Replace("]", "]]", StringComparison.Ordinal)}]";
 
-    private static List<string> SplitParts(string name, out bool unterminatedQuote)
+    private static List<string> SplitParts(string name, out bool unterminatedQuote, out bool misplacedBracket)
     {
+        misplacedBracket = false;
         var parts = new List<string>();
         var current = new StringBuilder();
         var quoted = false;
@@ -50,6 +56,7 @@ internal static class SqlModelName
                         continue;
                     }
 
+                    misplacedBracket |= index + 1 < name.Length && name[index + 1] != '.';
                     quoted = false;
                 }
                 else
@@ -59,6 +66,7 @@ internal static class SqlModelName
             }
             else if (character == '[')
             {
+                misplacedBracket |= current.Length > 0;
                 quoted = true;
             }
             else if (character == '.')
@@ -68,6 +76,7 @@ internal static class SqlModelName
             }
             else
             {
+                misplacedBracket |= character == ']';
                 _ = current.Append(character);
             }
         }
