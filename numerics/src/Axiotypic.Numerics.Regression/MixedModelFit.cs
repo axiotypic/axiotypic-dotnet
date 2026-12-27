@@ -24,7 +24,7 @@ public sealed class FittedGroupEffects
     internal ReadOnlyMemory<double> ModeMemory { get; }
 
     /// <summary>Gets the training design, group lookup and covariance structure.</summary>
-    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows.</exception>
+    /// <exception cref="InvalidOperationException"><see cref="MixedModelFit.HasTrainingRows"/> is false for the fit.</exception>
     public VaryingBlock Block => _block ?? throw FitSummary.TrainingDataRequired();
     /// <summary>Gets the encoding of the local columns. Use it to transform new rows for <see cref="ForRows"/>.</summary>
     public DesignSchema Schema { get; }
@@ -161,15 +161,22 @@ public sealed partial class MixedModelFit
 
     internal FitSummary Summary { get; }
     internal ModelSchema ModelSchema => _modelSchema ?? ModelSchema.From(Specification);
-    internal bool IsLoaded => _specification is null;
     internal ReadOnlySpan<double> Factors => _factors ?? throw FitSummary.TrainingDataRequired();
     internal ReadOnlyMemory<double> CovarianceMemory => Estimates.Covariance;
     internal ReadOnlyMemory<double> CovarianceFactor => Estimates.CovarianceFactor;
     internal CoefficientFactor CoefficientFactor => new(Coefficients, CovarianceFactor);
     private MixedEstimates Estimates { get; }
 
+    /// <summary>Gets whether this fit still has the rows that it was fitted to. It is false after a reload.</summary>
+    /// <remarks>
+    /// These need the rows: <see cref="Specification"/>, <see cref="FittedValues"/>, <see cref="Residuals"/>,
+    /// <see cref="FittedGroupEffects.Block"/> and <see cref="ParametricBootstrapTest"/>. So does <see cref="KenwardRoger"/>,
+    /// unless the file was saved with it. Without the rows, encode new ones with <see cref="Schema"/> to predict, or fit
+    /// the original data again. <see cref="TrainingData"/> does not answer this question, because it describes the file.
+    /// </remarks>
+    public bool HasTrainingRows => _specification is not null;
     /// <summary>Gets the fitted specification, including the original group lookups.</summary>
-    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows.</exception>
+    /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
     public RegressionSpec Specification => _specification ?? throw FitSummary.TrainingDataRequired();
     /// <summary>Gets the fitted population encoding.</summary>
     public DesignSchema Schema => Summary.Schema;
@@ -252,15 +259,18 @@ public sealed partial class MixedModelFit
     }
 
     /// <summary>Gets conditional fitted means, probabilities per trial for binomial data.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> FittedValues => _fitted ?? throw FitSummary.TrainingDataRequired();
     /// <summary>Gets observed means less conditional fitted means.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> Residuals => _residuals ?? throw FitSummary.TrainingDataRequired();
     /// <summary>Gets what a saved file of this fit keeps from the training rows.</summary>
     /// <remarks>
     /// This is <see cref="SavedTrainingData.Derived"/> for a Gaussian fit, whose file has matrices for small-sample tests,
     /// and <see cref="SavedTrainingData.None"/> for counts. Neither means that the rows are private. A group mode describes
     /// one group, and a group key can name a person. If each group of a count fit has only one row, the file and the
-    /// other inputs (predictors, offsets and trial counts) give back every response.
+    /// other inputs (predictors, offsets and trial counts) give back every response. The value is the same before a save
+    /// and after a reload. Use <see cref="HasTrainingRows"/> to check whether this fit has its rows.
     /// </remarks>
     public SavedTrainingData TrainingData => QuadratureOrder == 0 ? SavedTrainingData.Derived : SavedTrainingData.None;
 

@@ -41,9 +41,11 @@ public sealed class GaussianSeries
 
     /// <summary>Snapshots responses and predictors, including the training transformations.</summary>
     /// <remarks>
-    /// Without <see cref="SeriesFormula.Intercept"/>, each category needs a chosen <see cref="Coding"/>, unless one
-    /// category uses <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the
-    /// reference level at zero, and sum coding makes the level effects add to zero.
+    /// The model has an intercept only if the terms include <see cref="SeriesFormula.Intercept"/>. R and Patsy add one to
+    /// <c>y ~ x</c>, so write that model as <c>Intercept + x</c>.
+    /// Without an intercept, each category needs a chosen <see cref="Coding"/>, unless one category uses
+    /// <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the reference level at zero,
+    /// and sum coding makes the level effects add to zero.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The terms are not valid together, or there is no intercept and a category has no chosen coding.
@@ -56,6 +58,7 @@ public sealed class GaussianSeries
 
     /// <summary>Binds a single predictor without an intercept.</summary>
     /// <remarks>
+    /// This is <c>y ~ 0 + x</c> in R and Patsy. For their <c>y ~ x</c>, add <see cref="SeriesFormula.Intercept"/>.
     /// Use this for a numeric series. A categorical series is an error here, because it has no intercept and no chosen
     /// coding. Add <see cref="SeriesFormula.Intercept"/>, or choose a coding with
     /// <see cref="SeriesFormula.Categorical{T}"/>. To add an offset, wrap the series in
@@ -75,9 +78,11 @@ public sealed class BinomialSeries
 
     /// <summary>Snapshots the counts, design and optional log-odds offsets.</summary>
     /// <remarks>
-    /// Without <see cref="SeriesFormula.Intercept"/>, each category needs a chosen <see cref="Coding"/>, unless one
-    /// category uses <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the
-    /// reference level at zero, and sum coding makes the level effects add to zero.
+    /// The model has an intercept only if the terms include <see cref="SeriesFormula.Intercept"/>. R and Patsy add one to
+    /// <c>y ~ x</c>, so write that model as <c>Intercept + x</c>.
+    /// Without an intercept, each category needs a chosen <see cref="Coding"/>, unless one category uses
+    /// <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the reference level at zero,
+    /// and sum coding makes the level effects add to zero.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The terms are not valid together, or there is no intercept and a category has no chosen coding.
@@ -90,6 +95,7 @@ public sealed class BinomialSeries
 
     /// <summary>Binds a single predictor without an intercept.</summary>
     /// <remarks>
+    /// This is <c>y ~ 0 + x</c> in R and Patsy. For their <c>y ~ x</c>, add <see cref="SeriesFormula.Intercept"/>.
     /// Use this for a numeric series. A categorical series is an error here, because it has no intercept and no chosen
     /// coding. Add <see cref="SeriesFormula.Intercept"/>, or choose a coding with
     /// <see cref="SeriesFormula.Categorical{T}"/>. To add an offset, wrap the series in
@@ -109,9 +115,11 @@ public sealed class PoissonSeries
 
     /// <summary>Snapshots the counts, design and optional log offsets.</summary>
     /// <remarks>
-    /// Without <see cref="SeriesFormula.Intercept"/>, each category needs a chosen <see cref="Coding"/>, unless one
-    /// category uses <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the
-    /// reference level at zero, and sum coding makes the level effects add to zero.
+    /// The model has an intercept only if the terms include <see cref="SeriesFormula.Intercept"/>. R and Patsy add one to
+    /// <c>y ~ x</c>, so write that model as <c>Intercept + x</c>.
+    /// Without an intercept, each category needs a chosen <see cref="Coding"/>, unless one category uses
+    /// <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the reference level at zero,
+    /// and sum coding makes the level effects add to zero.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The terms are not valid together, or there is no intercept and a category has no chosen coding.
@@ -124,6 +132,7 @@ public sealed class PoissonSeries
 
     /// <summary>Binds a single predictor without an intercept.</summary>
     /// <remarks>
+    /// This is <c>y ~ 0 + x</c> in R and Patsy. For their <c>y ~ x</c>, add <see cref="SeriesFormula.Intercept"/>.
     /// Use this for a numeric series. A categorical series is an error here, because it has no intercept and no chosen
     /// coding. Add <see cref="SeriesFormula.Intercept"/>, or choose a coding with
     /// <see cref="SeriesFormula.Categorical{T}"/>. To add an offset, wrap the series in

@@ -54,12 +54,44 @@ recover its meaning. Keep column objects and coefficients with the schema that p
 
 ## Specify a Gaussian model with a formula
 
-For named series, import the opt-in operators in the file that declares the model. This example uses
-the `age` and `group` series above.
+For named series, import the opt-in operators in the file that declares the model. A formula has an intercept only if you
+write one.
 
 ```csharp
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
+var x = Series.Create([1d, 2, 3], name: "x");
+var y = Series.Create([3d, 4, 5], name: "y");
+
+var line = Gaussian(y).On(Intercept + x); // y = a + b x. The fit has a = 2 and b = 1.
+var throughZero = Gaussian(y).On(x);      // y = b x. The fit has b = 13/7, about 1.86.
+```
+
+```fsharp
+open type Axiotypic.Modeling.Formulas.SeriesFormula
+
+let line = Gaussian(y).On(Intercept + Effect x)
+let throughZero = Gaussian(y).On x
+```
+
+**R and Patsy add an intercept that you do not write.** A formula copied from them without `Intercept` gives other
+estimates, and no error if its predictors are numeric. Adding an intercept to a model that you already use changes its
+estimates too, so first check which model you meant. `LinearRegression.Fit` in Numerics has an intercept unless you pass
+`includeIntercept: false`.
+
+| R or Patsy | Here |
+| --- | --- |
+| `y ~ x` | `Intercept + x` |
+| `y ~ 0 + x` or `y ~ x - 1` | `x` |
+| `y ~ x + g` | `Intercept + x + g` |
+| `y ~ x * g` | `Intercept + x * g` |
+| `y ~ 0 + g` | `Categorical(g, Coding.Indicators())` |
+
+In the table, `g` is a category. [Its reference level](#choose-the-reference-level) decides what its coefficients mean.
+
+The next example uses the `age` and `group` series above.
+
+```csharp
 var scores = Series.Create([2d, 3, 4, 3, 5, 7, 4, 6, 8], name: "score");
 var direct = Gaussian(scores).On(Intercept + age * group);
 var centered = Gaussian(scores).On(Intercept + Continuous(age, Center.Mean) * Effect(group));
@@ -97,6 +129,37 @@ different training rules.
 See the [formula tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/FormulaTests.cs)
 and the [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/design-graph.fsx)
 for examples that also check the compiled graph.
+
+### Choose the reference level
+
+A category with three levels and an intercept has two coefficients. The coding decides what they compare. Here the mean
+number of points is 3 in team A, 6 in B and 9 in C.
+
+```csharp
+var points = Series.Create([2d, 4, 5, 7, 8, 10], name: "points");
+var team = Series.Create(["A", "A", "B", "B", "C", "C"], name: "team",
+    categories: new CategorySet<string>(["A", "B", "C"]));
+
+var fromA = Gaussian(points).On(Intercept + team);
+var fromB = Gaussian(points).On(Intercept + Categorical(team, Coding.Treatment("B")));
+var fromMean = Gaussian(points).On(Intercept + Categorical(team, Coding.Sum()));
+var each = Gaussian(points).On(Categorical(team, Coding.Indicators()));
+```
+
+| Specification | Coefficients | Meaning |
+| --- | --- | --- |
+| `fromA` | 3, 3, 6 | The mean of A, then B less A and C less A |
+| `fromB` | 6, −3, 3 | The mean of B, then A less B and C less B |
+| `fromMean` | 6, −3, 0 | The mean of the three team means, then A and B less that mean |
+| `each` | 3, 6, 9 | The mean of each team |
+
+All four give the same fitted values. The test of a coefficient against zero asks a different question in each.
+
+**The default reference is the first level.** If a set of text or integers has no declared order, its levels are sorted,
+whatever order you list them in. Text is sorted by character code, so `B` comes before `a`. R sorts by the rules of the
+language, and in English its reference is then `a`. Name the reference with `Coding.Treatment` if you compare
+coefficients with R. To choose the whole order, use `new CategorySet<string>(["C", "A", "B"], ordered: true)`, or pass
+`levels:` to `Categorical`. Keys of other types need one of these.
 
 ## Vary intercepts and slopes by group
 

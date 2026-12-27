@@ -164,6 +164,8 @@ public sealed class GaussianColumn
     internal GaussianColumn(string name, Func<IReadOnlyDataFrame, GaussianResponse> read) => (_name, _read) = (name, read);
 
     /// <summary>Validates the term hierarchy and returns a reusable, unbound formula.</summary>
+    /// <remarks>The model has an intercept only if the terms include <see cref="Formula.Intercept"/>. R and Patsy add one
+    /// to <c>y ~ x</c>.</remarks>
     public RegressionFormula On(TermSet terms, Link link = Link.Identity, OffsetColumn? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
@@ -186,6 +188,8 @@ public sealed class PoissonColumn
     internal PoissonColumn(string name, Func<IReadOnlyDataFrame, PoissonResponse> read) => (_name, _read) = (name, read);
 
     /// <summary>Validates the term hierarchy and returns a reusable, unbound formula.</summary>
+    /// <remarks>The model has an intercept only if the terms include <see cref="Formula.Intercept"/>. R and Patsy add one
+    /// to <c>y ~ x</c>.</remarks>
     public RegressionFormula On(TermSet terms, Link link = Link.Log, OffsetColumn? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
@@ -216,6 +220,8 @@ public sealed class BinomialColumn
     }
 
     /// <summary>Validates names, link and terms before any frame is read.</summary>
+    /// <remarks>The model has an intercept only if the terms include <see cref="Formula.Intercept"/>. R and Patsy add one
+    /// to <c>y ~ x</c>.</remarks>
     public RegressionFormula On(TermSet terms, Link link = Link.Logit, OffsetColumn? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
