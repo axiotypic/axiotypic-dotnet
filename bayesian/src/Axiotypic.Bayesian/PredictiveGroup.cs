@@ -199,7 +199,7 @@ public sealed partial class Model
 
     /// <summary>Draws deviations for new groups and returns conditional means without observation noise.</summary>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
     public Predictions PredictExpectedResponseWithNewGroups(ParameterDraws source, ulong seed,
         CancellationToken cancellationToken = default)

@@ -23,7 +23,8 @@ line <- function(data, y) {
 wald <- function(data) {
   y <- c(data$A, data$B, data$C)
   x <- rep(data$age - 10, 3)
-  group <- factor(rep(c("A", "B", "C"), each = 3))
+  groups <- c("A", "B", "C")
+  group <- factor(rep(groups, each = 3), levels = groups)
   fit <- glm(cbind(y, data$trials - y) ~ x * group, family = binomial(), control = glm.control(epsilon = 1e-13))
   stopifnot(fit$converged)
   design <- model.matrix(fit)
@@ -122,14 +123,32 @@ grid <- function(n, width) {
 first <- wald(original)
 second <- wald(replication)
 change <- c(second[1] - first[1], second[2] + first[2])
-values <- rbind(interval(first), interval(second), interval(change), grid(1024, 12), grid(512, 12), grid(1024, 15))
-stopifnot(abs(values[4, 2] - 0.879621553) < 5e-10, abs(values[5, 3] - 0.278744512) < 5e-10)
+main <- grid(1024, 12)
+coarse <- grid(512, 12)
+wide <- grid(1024, 15)
+
+# Check the published table and both refinements before writing a new reference.
+published <- rbind(
+  c(0.916897163, 0.879621553, -0.603784498, 2.488215560),
+  c(1.018959532, 0.996712708, 0.278744512, 1.788526405),
+  c(0.102062369, 0.549334335, -1.635376432, 1.804361301)
+)
+limits <- c(mean = 1e-10, positive = 0.0000071, lower = 0.000054, upper = 0.000054)
+shifts <- apply(pmax(abs(main - coarse), abs(main - wide)), 2, max)
+names(shifts) <- names(limits)
+stopifnot(max(abs(main - published)) < 5e-10, shifts < limits)
+
+values <- rbind(interval(first), interval(second), interval(change), main, coarse, wide)
 keys <- paste(rep(c("wald", "main", "coarse", "wide"), each = 3), c("original", "replication", "change"), sep = "-")
 path <- "replication.csv"
 print(sessionInfo())
+print(shifts)
 if (identical(commandArgs(trailingOnly = TRUE), "--check")) {
   saved <- read.csv(path, row.names = 1)
-  stopifnot(identical(rownames(saved), keys), max(abs(as.matrix(saved) - values)) < 1e-10)
+  stopifnot(identical(rownames(saved), keys), identical(dim(saved), dim(values)))
+  discrepancy <- max(abs(as.matrix(saved) - values))
+  stopifnot(discrepancy < 1e-10)
+  cat(sprintf("Checked %d values. Maximum absolute difference %.9g\n", length(values), discrepancy))
 } else {
   stopifnot(length(commandArgs(trailingOnly = TRUE)) == 0)
   rows <- apply(values, 1, function(row) paste(sprintf("%.17g", row), collapse = ","))
