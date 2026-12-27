@@ -372,6 +372,23 @@ public sealed class BacktestTests
     }
 
     [Fact]
+    public void TheReportCountsComparableTotalsForEachSimpleForecast()
+    {
+        // The first total and the upper ends of both simple ranges overflow. The second total fits.
+        var method = new FunctionForecaster("Zero", (_, horizon) => new Forecast(
+            Enumerable.Repeat(ForecastValue.FromPoint(0), horizon), ForecastValue.FromStudentT(0, 1, 5)));
+        var report = Backtest.Run(method, Series.Create([1e308, 0, 6e307, 1.3e308, 0]), 2, 2, season: 1);
+
+        Assert.Equal(2, report.Method.Total.CoverageCount);
+        Assert.Equal(1, report.LastValue.Total.CoverageCount);
+        Assert.Equal(1, report.LastSeason.Total.CoverageCount);
+        var text = report.ToString(CultureInfo.InvariantCulture);
+        Assert.Contains("The share held for Last value uses 1 of 2 totals", text, StringComparison.Ordinal);
+        Assert.Contains("The share held for Last season (1) uses 1 of 2 totals", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("The share held for Zero", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnInfiniteOutcomeOutsideAFiniteRangeIsAMiss()
     {
         var method = new FunctionForecaster("Zero", (_, horizon) => new Forecast(
