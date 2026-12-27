@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.Distributions;
 
@@ -146,6 +147,31 @@ public sealed class KernelDensityTests
         Assert.True(KernelDensity.Estimate(sample, [2.0, 3.0, 5.0]).Bandwidth > 0);
     }
 
+    [Theory]
+    [InlineData(2.0)]
+    [InlineData(2.1)]
+    [InlineData(4.2)]
+    public void QuartilesOnOneValueAreEqualWhateverItsWeight(double weight)
+    {
+        // Both quartiles are 1, so Silverman's rule uses the standard deviation. The squared deviations add up to 1.
+        var total = weight + 1;
+        var curve = KernelDensity.Estimate([0.0, 1, 2], [0.5, weight, 0.5]);
+
+        Assert.Equal(0.9 * Math.Sqrt(1 / (total - 1)) * Math.Pow(total, -0.2), curve.Bandwidth, 1e-14);
+    }
+
+    [Theory]
+    [InlineData(1e3)]
+    [InlineData(1e17)] // Neighboring doubles near the total are more than 1 apart.
+    public void ARuleKeepsTheQuartilesOfAnyTotalWeight(double weight)
+    {
+        // Of eleven equal weights, a quarter of the total ends in the third and three quarters in the ninth.
+        double[] sample = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1000];
+        var curve = KernelDensity.Estimate(sample, [.. sample.Select(_ => weight)]);
+
+        Assert.Equal(0.9 * (8 - 2) / 1.34, curve.Bandwidth * Math.Pow(11 * weight, 0.2), 1e-12);
+    }
+
     [Fact]
     public void AWeightOfZeroLeavesTheValueOut()
     {
@@ -189,6 +215,34 @@ public sealed class KernelDensityTests
     }
 
     [Fact]
+    public void ValuesThatDifferOnlyAfterTheDigitsOfADoubleAreRefused()
+    {
+        const long Large = 1L << 60;
+
+        Assert.Throws<NumericsArgumentException>(() => KernelDensity.Estimate([Large, Large + 1, Large + 2]));
+        Assert.Throws<NumericsArgumentException>(() => KernelDensity.Estimate([1m, 1.00000000000000000001m]));
+        AssertUndefined(KernelDensity.Estimate([Large, Large, Large]));
+        AssertUndefined(KernelDensity.Estimate([Large, Large + 1, Large], [1.0, 0, 1])); // The second is left out.
+    }
+
+    [Fact]
+    public void AFiniteValueTooLargeForADoubleIsRefused()
+    {
+        var large = BigInteger.Pow(10, 400);
+        var decimalLarge = Decimal128.Parse("1e400", CultureInfo.InvariantCulture);
+        var limited = new KernelDensityOptions { Bandwidth = 1, Upper = 5 };
+
+        Assert.Throws<NumericsArgumentException>(() => KernelDensity.Estimate([1, 2, large]));
+        Assert.Throws<NumericsArgumentException>(() => KernelDensity.Estimate([1, 2, -large]));
+        Assert.Throws<NumericsArgumentException>(() => KernelDensity.Estimate([1, 2, large], limited));
+        Assert.Throws<NumericsArgumentException>(() => KernelDensity.Estimate([1, 2, decimalLarge]));
+
+        // A missing or infinite value makes the curve undefined, wherever it is in the sample.
+        AssertUndefined(KernelDensity.Estimate([decimalLarge, 1, Decimal128.NaN]));
+        AssertUndefined(KernelDensity.Estimate([Decimal128.PositiveInfinity, 1, decimalLarge]));
+    }
+
+    [Fact]
     public void ASampleThatIsMostlyOneValueStillHasABandwidth()
     {
         // Both quartiles are 0, so Silverman's rule uses the standard deviation, which is 2.
@@ -205,6 +259,41 @@ public sealed class KernelDensityTests
 
         Assert.Equal(1e6, curve.Bandwidth);
         Assert.All(curve.Heights.ToArray(), height => Assert.Equal(0.25, height, 1e-14));
+    }
+
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.24)]
+    [InlineData(0.26)] // From a quarter of the space between the limits on, the curve comes from a cosine series.
+    [InlineData(0.5)]
+    [InlineData(1)]
+    [InlineData(2.9)]
+    public void HeightsBetweenTwoLimitsMatchADirectSumOfTheReflections(double ratio)
+    {
+        const double Lower = -3;
+        const double Upper = 1;
+        var bandwidth = ratio * (Upper - Lower);
+        double[] sample = [-3, -2.9, -2.5, -1, 0.75];
+        double[] weights = [1, 2, 0.5, 1, 1.5];
+        var curve = KernelDensity.Estimate(sample, weights, new KernelDensityOptions
+        {
+            Bandwidth = bandwidth,
+            Lower = Lower,
+            Upper = Upper,
+            PointCount = 40,
+        });
+
+        // Each kernel of the direct sum is below 1e-18 beyond the last of these reflections.
+        var expected = curve.Points.ToArray().Select(x => Enumerable.Range(-20, 41).Sum(i =>
+        {
+            var shift = 2 * i * (Upper - Lower);
+            return Kernels(x + shift) + Kernels((2 * Lower) - x + shift);
+        }));
+
+        Assert.Equal(expected, curve.Heights.ToArray(), (x, y) => Math.Abs(x - y) <= 1e-14);
+
+        double Kernels(double x) => sample.Zip(weights).Sum(
+            pair => pair.Second * NormalPdf((x - pair.First) / bandwidth)) / (weights.Sum() * bandwidth);
     }
 
     [Fact]
@@ -330,6 +419,13 @@ public sealed class KernelDensityTests
     {
         Assert.Throws<NumericsArgumentException>(
             () => KernelDensity.Estimate([first, second], new KernelDensityOptions { Bandwidth = bandwidth }));
+    }
+
+    [Fact]
+    public void LimitsTooCloseForADoubleToHoldTheHeightsAreRefused()
+    {
+        Assert.Throws<NumericsArgumentException>(() => KernelDensity.Estimate(
+            [0, 1e-310], new KernelDensityOptions { Bandwidth = 1, Lower = 0, Upper = 1e-310 }));
     }
 
     private static void AssertSame(DensityCurve expected, DensityCurve actual)

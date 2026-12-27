@@ -62,17 +62,15 @@ public static partial class KernelDensity
         ReadOnlySpan<double> values, ReadOnlySpan<double> weights, double total, double range, double probability)
     {
         var start = (total - 1) * probability;
-        var (quantile, left) = (0.0, 0.0);
-        for (var i = 0; i < values.Length && left < start + 1; i++)
+        var (quantile, end, covered) = (0.0, 0.0, 0.0);
+        for (var i = 0; i < values.Length && covered < 1; i++)
         {
-            var right = left + weights[i];
-            var overlap = Math.Min(right, start + 1) - Math.Max(left, start);
-            if (overlap > 0)
-            {
-                quantile += overlap * ((values[i] - values[0]) / range);
-            }
-
-            left = right;
+            // Measure from the start of the stretch, because start + 1 can round. The parts then add up to exactly one,
+            // so two quantiles inside the same value are equal.
+            end += weights[i];
+            var next = Math.Clamp(end - start, 0, 1);
+            quantile += (next - covered) * ((values[i] - values[0]) / range);
+            covered = next;
         }
 
         return quantile;

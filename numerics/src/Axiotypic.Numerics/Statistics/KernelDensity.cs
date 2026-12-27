@@ -23,6 +23,13 @@ public static partial class KernelDensity
     // On this grid, the trapezoid rule integrates a normal curve almost to the last digit.
     private const double StepsPerBandwidth = 2;
 
+    // A kernel between two limits is wide from this fraction of the space between them on. Reflecting it takes more and
+    // more sums over the sample as it gets wider, and a cosine series needs at most twelve.
+    private const double WideKernel = 0.25;
+
+    // A term of the cosine series is left out if it cannot change the height by more than this fraction of the average.
+    private const double SmallestTerm = 1e-18;
+
     // Points this many units in the last place apart are evenly spaced to within a thousandth.
     private const double MinimumStepInUlps = 1024;
 
@@ -60,8 +67,9 @@ public static partial class KernelDensity
     /// <exception cref="EmptySequenceException">The sample is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The bandwidth is not positive and finite, the rule is unknown, the
     /// lower limit is not below the upper one, or there are fewer than two points.</exception>
-    /// <exception cref="NumericsArgumentException">A value lies outside the limits. Or the bandwidth is so small beside
-    /// the values, or the numbers are so large or small, that a <see cref="double"/> cannot hold the curve.</exception>
+    /// <exception cref="NumericsArgumentException">A value lies outside the limits. Or a <see cref="double"/> cannot hold
+    /// the curve, because the numbers are too large or small, the bandwidth is too small beside the values, or the values
+    /// differ only in digits that a <see cref="double"/> leaves out.</exception>
     public static DensityCurve Estimate<T>(ReadOnlySpan<T> sample, KernelDensityOptions? options = null)
         where T : struct, INumberBase<T>
     {
@@ -111,9 +119,9 @@ public static partial class KernelDensity
     /// to more than a <see cref="double"/> can hold. Or the bandwidth is not positive and finite, the rule is unknown, the
     /// lower limit is not below the upper one, or there are fewer than two points.</exception>
     /// <exception cref="NumericsArgumentException">The sample and the weights differ in length. A value lies outside the
-    /// limits. A rule must choose the bandwidth for values that differ, and the weights add up to less than 2. Or the
-    /// bandwidth is so small beside the values, or the numbers are so large or small, that a <see cref="double"/> cannot
-    /// hold the curve.</exception>
+    /// limits. A rule must choose the bandwidth for values that differ, and the weights add up to less than 2. Or a
+    /// <see cref="double"/> cannot hold the curve, because the numbers are too large or small, the bandwidth is too small
+    /// beside the values, or the values differ only in digits that a <see cref="double"/> leaves out.</exception>
     public static DensityCurve Estimate<T>(
         ReadOnlySpan<T> sample, ReadOnlySpan<double> weights, KernelDensityOptions? options = null)
         where T : struct, INumberBase<T>
@@ -162,6 +170,7 @@ public static partial class KernelDensity
         var values = valueBuffer.Values;
         var counts = weightBuffer.Values;
         var used = 0;
+        var isTooLarge = false;
         for (var i = 0; i < sample.Length; i++)
         {
             if (isWeighted && weights[i] == 0)
@@ -169,14 +178,22 @@ public static partial class KernelDensity
                 continue;
             }
 
-            var value = NumericsNumberHelper.ConvertInputChecked<T, double>(sample[i]);
-            if (!double.IsFinite(value))
+            if (T.IsNaN(sample[i]) || T.IsInfinity(sample[i]))
             {
                 return DensityCurve.Undefined;
             }
 
+            var value = NumericsNumberHelper.ConvertInputChecked<T, double>(sample[i]);
+            isTooLarge |= !double.IsFinite(value);
             values[used] = value;
             counts[used++] = isWeighted ? weights[i] : 1;
+        }
+
+        // Wait for the end of the loop, so that a missing value later in the sample gives the same result as an earlier one.
+        if (isTooLarge)
+        {
+            throw new NumericsArgumentException(
+                "A value is too large for a double. Change the unit of the values.", nameof(sample));
         }
 
         values = values[..used];
@@ -193,6 +210,7 @@ public static partial class KernelDensity
         counts = counts[..used];
         if (options.Bandwidth is null && used == 1)
         {
+            ThrowIfAnyDiffer(sample, weights, isWeighted);
             return DensityCurve.Undefined;
         }
 
@@ -209,6 +227,28 @@ public static partial class KernelDensity
         }
 
         return Draw(values, counts, bandwidth, options);
+    }
+
+    /// <summary>Throws if values that are equal as a <see cref="double"/> differ in their own type.</summary>
+    private static void ThrowIfAnyDiffer<T>(ReadOnlySpan<T> sample, ReadOnlySpan<double> weights, bool isWeighted)
+        where T : struct, INumberBase<T>
+    {
+        T? first = null;
+        for (var i = 0; i < sample.Length; i++)
+        {
+            if (isWeighted && weights[i] == 0)
+            {
+                continue;
+            }
+
+            first ??= sample[i];
+            if (sample[i] != first.Value)
+            {
+                throw new NumericsArgumentException(
+                    "The values differ only in digits that a double leaves out. Subtract a constant from them first.",
+                    nameof(sample));
+            }
+        }
     }
 
     private static void ValidateWeights(ReadOnlySpan<double> weights, int length)
@@ -263,22 +303,59 @@ public static partial class KernelDensity
     {
         var (lower, upper) = (options.Lower, options.Upper);
 
-        // Between two limits, the reflections of a kernel at least three times as wide as the space between them add up to a
-        // constant. The first term of their Fourier series is 2 exp(-(π bandwidth / width)² / 2), or 1e-19. A narrower
-        // kernel gives the same curve with fewer reflections.
-        var spread = Math.Min(bandwidth, 3 * (upper - lower));
-        var start = Math.Max(lower, values[0] - (Margin * spread));
-        var end = Math.Min(upper, values[^1] + (Margin * spread));
-        var points = GetPoints(values, start, end, spread, options.PointCount);
+        var start = Math.Max(lower, values[0] - (Margin * bandwidth));
+        var end = Math.Min(upper, values[^1] + (Margin * bandwidth));
+        var points = GetPoints(values, start, end, bandwidth, options.PointCount);
         var heights = new double[points.Length];
-        Span<double> scratch = stackalloc double[Chunk];
-        var kernels = new KernelSum(values, shares, spread, scratch);
-        for (var i = 0; i < points.Length; i++)
+        if (bandwidth >= WideKernel * (upper - lower))
         {
-            heights[i] = kernels.Within(points[i], lower, upper);
+            SumCosines(values, shares, bandwidth, lower, upper - lower, points, heights);
+        }
+        else
+        {
+            Span<double> scratch = stackalloc double[Chunk];
+            var kernels = new KernelSum(values, shares, bandwidth, scratch);
+            for (var i = 0; i < points.Length; i++)
+            {
+                heights[i] = kernels.Within(points[i], lower, upper);
+            }
         }
 
         return new DensityCurve(points, heights, bandwidth, GetMode(points, heights));
+    }
+
+    /// <summary>Gets the heights between two limits from the Fourier series of the reflected kernels.</summary>
+    /// <remarks>
+    /// With all its reflections, a kernel repeats every two widths and is even about each limit, so its series has only
+    /// cosines. The term with <c>k</c> half waves between the limits has the factor
+    /// <c>exp(-(k π bandwidth / width)² / 2)</c>, which is the Fourier transform of the normal curve.
+    /// </remarks>
+    private static void SumCosines(ReadOnlySpan<double> values, ReadOnlySpan<double> shares, double bandwidth,
+        double lower, double width, ReadOnlySpan<double> points, Span<double> heights)
+    {
+        // The first term is the average height.
+        heights.Fill(1 / width);
+        for (var k = 1; ; k++)
+        {
+            var phase = k * Math.PI;
+            var exponent = phase * (bandwidth / width);
+            var factor = 2 * Math.Exp(-0.5 * exponent * exponent);
+            if (factor < SmallestTerm)
+            {
+                return;
+            }
+
+            var sum = 0.0;
+            for (var i = 0; i < values.Length; i++)
+            {
+                sum += shares[i] * Math.Cos(phase * ((values[i] - lower) / width));
+            }
+
+            for (var i = 0; i < points.Length; i++)
+            {
+                heights[i] += factor * sum * Math.Cos(phase * ((points[i] - lower) / width)) / width;
+            }
+        }
     }
 
     private static double[] GetPoints(
@@ -289,8 +366,9 @@ public static partial class KernelDensity
         var step = (end - start) / steps;
         var largest = Math.Max(Math.Abs(start), Math.Abs(end));
 
-        // A range that overflows gives an infinite or undefined step, and a very small bandwidth an infinite height.
-        if (!double.IsFinite(step) || !double.IsFinite(1 / bandwidth) ||
+        // A range that overflows gives an infinite or undefined step. A very small bandwidth, or very small space between
+        // two limits, gives an infinite height.
+        if (!double.IsFinite(step) || !double.IsFinite(1 / bandwidth) || !double.IsFinite(1 / (end - start)) ||
             step < MinimumStepInUlps * (Math.BitIncrement(largest) - largest))
         {
             throw new NumericsArgumentException(
@@ -394,11 +472,12 @@ public static partial class KernelDensity
                 height += At(aboveUpper);
             }
 
-            // Two limits also reflect each reflection. Together, the reflections repeat every two widths.
+            // Two limits also reflect each reflection. Together, the reflections repeat every two widths. Only those of a
+            // wide kernel reach further than the first repeat.
             var width = upper - lower;
-            for (var i = 1; ((2 * i) - 1) * width <= Reach * bandwidth; i++)
+            if (width <= Reach * bandwidth)
             {
-                var shift = 2 * i * width;
+                var shift = 2 * width;
                 height += At(x - shift) + At(x + shift) + At(belowLower - shift) + At(aboveUpper + shift);
             }
 
