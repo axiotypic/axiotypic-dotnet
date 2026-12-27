@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// Each sample loads Build.fs first so these assemblies exist even on the first run.
+// Each sample loads Build.fsx first so these assemblies exist even on the first run.
 #I "bin"
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"

@@ -4,10 +4,11 @@
 computational graph and inference engine. The [shared API design](statistical-modelling.md#design-goals)
 covers the builder, formulas and a Bayesian computation expression. The [runnable consumer](design-graph.fsx)
 checks the builder, formulas, contrasts, graph, custom log density, NUTS, named posterior draws,
-prediction and model comparison. The [Gaussian regression consumer](gaussian-regression.fsx) fits a
-formula with offsets and checks nested tests and prediction intervals. The [logistic consumer](logistic-regression.fsx)
-checks grouped counts, Wald and likelihood ratio tests and fitted probabilities through all three
-specification routes. The [Poisson consumer](poisson-regression.fsx) checks unequal exposures the same way.
+prediction and model comparison. The [Gaussian regression sample](../numerics/samples/GaussianRegression/)
+fits a formula with offsets and computes nested tests and prediction intervals. The
+[logistic sample](../numerics/samples/LogisticRegression/) uses three ways to specify a model for grouped counts.
+It compares slopes and predicts probabilities. The [Poisson sample](../numerics/samples/PoissonRegression/)
+accounts for unequal observation times. Each folder has a C# app, an F# script and instructions for both.
 The [Bayesian computation expression](bayesian-fsharp-api.md) is available from source.
 
 Use the builder or a formula for a regression specification. Call the graph API directly or use

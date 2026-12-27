@@ -49,20 +49,39 @@ let precise () =
     |> Panel.withX (Axis.linear |> Axis.reverse)
     |> Figure.single
 
+let readPositions (layout: PlotLayout) =
+    let panel = Seq.exactlyOne layout.Panels
+    let area = panel.PlotArea
+
+    match panel.X, panel.Y with
+    | NonNull x, NonNull y ->
+        let middle = y.FromPosition<decimal>((area.Y + area.Bottom) / 2.)
+        struct (x.FromPosition<int64> area.X, x.FromPosition<int64> area.Right, middle)
+    | _ -> failwith "Both axes have limits."
+
 let gap () =
     let readings = Column.ofOptions [| Some 3.; None; Some 5. |]
     Plots.lineColumns (Column.ofArray [| 1; 2; 3 |]) readings |> Figure.single
+
+let records () = [| 1., 3.; nan, 40.; 50., nan; 4., 6. |] |> Plots.pointsBy fst snd |> Figure.single
+
+let unequal () = Plots.points [| 1; 2 |] [| 3 |]
+
+let invalidData () =
+    Plots.points [| "low"; "high" |] [| 1.; infinity |] |> Panel.withX Axis.linear |> Figure.single |> Figure.tryPrepare
+
+let smallPage size style = gap () |> Figure.prepare |> Figure.tryLayout size style
 
 let empty () =
     Plots.pointsColumns (Column.ofArray [| 1 |]) (Column.ofValueOptions [| (ValueNone: float voption) |])
     |> Figure.single
 
-let measured () =
-    MeasuredPlot.line [| 0.<s>; 1.<s> |] [| 1.<m>; 3.<m> |]
-    |> MeasuredPlot.withTitles "Time (s)" "Distance (m)"
-    |> MeasuredPlot.withYLimits 0.<m> 4.<m>
-    |> MeasuredPlot.toPanel
-    |> Figure.single
+let measured limitsFirst =
+    let line = MeasuredPlot.line [| 0.<s>; 1.<s> |] [| 1.<m>; 3.<m> |]
+    let titles = MeasuredPlot.withTitles "Time (s)" "Distance (m)"
+    let limits = MeasuredPlot.withYLimits 0.<m> 4.<m>
+    let panel = if limitsFirst then line |> limits |> titles else line |> titles |> limits
+    panel |> MeasuredPlot.toPanel |> Figure.single
 
 let frame () =
     let frame = DataFrame()

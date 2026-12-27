@@ -1,8 +1,9 @@
 {
   "baseline": "v0.24.0",
-  "releaseOrder": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text"],
+  "releaseOrder": ["Axiotypic.Drawing", "Axiotypic.Drawing.Raster", "Axiotypic.Drawing.Text"],
   "packages": {
     "Axiotypic.Drawing": [],
+    "Axiotypic.Drawing.Raster": ["Axiotypic.Drawing", "System.IO.Hashing"],
     "Axiotypic.Drawing.Text": ["Axiotypic.Drawing", "Axiotypic.Typography", "Meziantou.Framework.Unicode"]
   },
   "families": {
@@ -11,6 +12,7 @@
   "commonGraph": ["Axiotypic.Drawing"],
   "consumers": {
     "Picture.Tests": [],
+    "Raster.Tests": ["Axiotypic.Drawing.Raster", "System.IO.Hashing"],
     "Caption.Tests": [
       "Axiotypic.Drawing.Text",
       "Axiotypic.Typography",
@@ -18,6 +20,6 @@
       "Meziantou.Framework.Unicode"
     ]
   },
-  "trimmedConsumers": ["Picture.Tests", "Caption.Tests"],
-  "browserConsumers": ["Picture.Tests", "Caption.Tests"]
+  "trimmedConsumers": ["Picture.Tests", "Raster.Tests", "Caption.Tests"],
+  "browserConsumers": ["Picture.Tests", "Raster.Tests", "Caption.Tests"]
 }

@@ -3,7 +3,7 @@
 This library composes figures from F# with pipelines over [Axiotypic.Plot][plot]. See the [paired gallery][gallery]
 for examples of figures, statistics and SVG export in both languages.
 
-Use the pipelines for measured columns, panels, statistics and figures. Export writes SVG. Labels use the same
+Plot writes SVG. Add `Axiotypic.Drawing.Raster` to [export the same picture as PNG][png]. Labels use the same
 single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are outside the preview.
 Load only trusted fonts when supplying a text style.
 
@@ -62,6 +62,7 @@ See the [API design][plotting-api] for the proposed calls in both languages.
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [check-a-figure-before-drawing-it]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it
 [draw-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-figure
+[png]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#export-a-png
 [hold-the-data-in-columns]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#hold-the-data-in-columns
 [leave-out-missing-values]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#leave-out-missing-values
 [take-columns-from-a-data-frame]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#take-columns-from-a-data-frame

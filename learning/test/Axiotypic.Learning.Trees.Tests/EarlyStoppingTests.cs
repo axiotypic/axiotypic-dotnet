@@ -207,6 +207,73 @@ public sealed class EarlyStoppingTests
             Splits.KFold(4), s_options, Token));
     }
 
+    [Theory]
+    [InlineData("groups")]
+    [InlineData("classes")]
+    [InlineData("fixed")]
+    public void NestedSearchRestrictsTheStoppingHoldoutToEachFit(string kind)
+    {
+        // Twelve children have two visits each. The target is the source row, so we can see which visits
+        // the stopping metric received before the first tree and after it.
+        int[] all = [.. Enumerable.Range(0, 24)];
+        double[] y = [.. all.Select(i => (double)i)];
+        ValidationSplit Holdout(int[] rows) => kind switch
+        {
+            "groups" => Splits.GroupHoldout(0.25, Array.ConvertAll(rows, i => i % 12)),
+            "classes" => Splits.StratifiedHoldout(0.25, Array.ConvertAll(rows, i => i / 12)),
+            _ => Splits.FromAssignments(Array.ConvertAll(rows, i => i < 12 ? 0 : -1)),
+        };
+
+        var seen = new Queue<double[]>();
+        var trees = TreeRegressors.BoostedTrees(trees: 1);
+        var plan = Pipeline.Start(Transforms.Standardize()).Then(trees.StopEarly(Holdout(all), metrics: [Record]));
+        var result = Validation.EvaluateSelection([plan], Column(y), y,
+            Splits.FromAssignments(Array.ConvertAll(all, i => i % 3)),
+            rows => Splits.FromAssignments([.. rows.Select(i => i / 3 % 2)]),
+            Metrics.MeanAbsoluteError, BestScore.Smallest, options: s_options, cancellationToken: Token);
+        for (var fold = 0; fold < 3; fold++)
+        {
+            var settings = new FitOptions { Seed = result.Selections[fold].Seed };
+            int[] training = [.. all.Where(i => i % 3 != fold)];
+            Check([.. training.Where(i => i / 3 % 2 == 1)], settings);
+            Check([.. training.Where(i => i / 3 % 2 == 0)], settings);
+            Check(training, settings);
+        }
+
+        Assert.Empty(seen);
+
+        double Record(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions, ReadOnlySpan<double> weights)
+        {
+            seen.Enqueue(targets.ToArray());
+            return Metrics.MeanAbsoluteError(targets, predictions);
+        }
+
+        void Check(int[] rows, FitOptions settings)
+        {
+            var targets = Array.ConvertAll(rows, i => y[i]);
+            var model = trees.StopEarly(Holdout(rows)).Fit(Column(targets), targets, settings, Token);
+            double[] expected = [.. model.EarlyStopping!.HeldOutRows.Select(i => targets[i])];
+            Assert.Equal(expected, seen.Dequeue());
+            Assert.Equal(expected, seen.Dequeue());
+        }
+    }
+
+    [Fact]
+    public void AClassTooSmallForEarlyStoppingIdentifiesItsSourceRow()
+    {
+        // The outer split removes row 0. The inner split removes rows 1 and 4.
+        // Row 3 is now the only "wet" visit, at position 1 in the fit.
+        string[] classes = ["wet", "dry", "dry", "wet", "wet", "dry"];
+        var plan = Plan.StopEarly(Splits.StratifiedHoldout(0.5, classes));
+        double[] targets = [1, 2, 3, 4, 5, 6];
+        var error = Assert.Throws<InvalidOperationException>(() => Validation.EvaluateSelection([plan], Column(targets),
+            targets, Splits.FromAssignments([0, -1, -1, -1, -1, -1]), _ => Splits.FromAssignments([0, -1, -1, 0, -1]),
+            Metrics.MeanAbsoluteError, BestScore.Smallest, options: s_options, cancellationToken: Token));
+        Assert.Contains("outer fold 0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("plan at index 0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("source row 3", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void InvalidRequestsAreRefused()
     {

@@ -2994,8 +2994,71 @@ example, you can compare a binomial and a beta-binomial model of the same counts
 or both must give densities. `Kind` on the log likelihood says which. A comparison of a probability with a density is
 refused, because a density depends on the unit of measurement. `Distribution` names the distribution for display. Labels
 may differ if they group the same rows together. For example, `[0, 0, 1, 1]` and `[5, 5, 7, 7]` give the same two units.
-Each model retains its own keys for display. Keep both data sets in identical unit order. The comparison checks values,
-so it cannot detect swapped units with identical responses and denominators.
+Each model retains its own keys for display. Keep both data sets in identical unit order. Without observation keys,
+the comparison cannot detect swapped units with identical responses and denominators.
+
+### Explain a score difference by unit
+
+Declare an `ObservationTarget` on each model after `Observe` and before fitting. Use one distinct nonblank key per
+original row in observation order, even for several measurements on a row. Include the scale, what is known at
+prediction time and, for a forecast, the horizon with units. Use the same descriptions on both sides. Comparisons
+use ordinal equality. These declarations cannot prove that two fits came from the same study.
+
+In C#, for a response named `y` with three visits, declare the target before sampling either model.
+
+```csharp
+var target = new ObservationTarget("y", ["v1", "v2", "v3"], "height in cm", "new participant");
+first.IdentifyObservations(target);
+second.IdentifyObservations(target);
+```
+
+In F#, call the same method on the model returned by `build`.
+
+```fsharp
+let keys = [| "v1"; "v2"; "v3" |]
+let target = ObservationTarget("y", ReadOnlySpan keys, "height in cm", "new participant")
+first.IdentifyObservations target
+second.IdentifyObservations target
+```
+
+For independent rows, compare the `Loo()` or `Waic()` scores directly. To hold out whole participants, group each
+likelihood before scoring. Labels 7 and 34 both refer to visits v1 and v3. Use a model that scores the required
+[joint prediction](#score-an-entire-new-group).
+
+```csharp
+var reference = first.LogLikelihood(firstFit, "y").ByGroup([7, 9, 7]).Loo();
+var candidate = second.LogLikelihood(secondFit, "y").ByGroup([34, 22, 34]).Loo();
+var comparison = ModelComparison.Compare(reference, candidate);
+var ages = new Dictionary<string, double> { ["v3"] = 12, ["v1"] = 8, ["v2"] = 10 };
+foreach (var (pair, age) in comparison.ByUnit(ages, values => values.Min()))
+    Console.WriteLine($"{pair.Reference.Unit} {pair.Candidate.Unit} {age} {pair.ElpdDifference}");
+```
+
+```fsharp
+let reference = first.LogLikelihood(firstFit, "y").ByGroup(ReadOnlySpan [| 7; 9; 7 |]).Loo()
+let candidate = second.LogLikelihood(secondFit, "y").ByGroup(ReadOnlySpan [| 34; 22; 34 |]).Loo()
+let comparison = ModelComparison.Compare(reference, candidate)
+let ages = readOnlyDict [ "v3", 12.; "v1", 8.; "v2", 10. ]
+for struct (pair, age) in comparison.ByUnit(ages, fun values -> Seq.min values) do
+    printfn "%d %d %g %g" pair.Reference.Unit pair.Candidate.Unit age pair.ElpdDifference
+```
+
+`ByUnit()` gives each pair in first-appearance order with its member keys and both `PointwiseScore` values.
+The difference is candidate minus reference. The original unit keys identify which score to refit on each side.
+Check `IsExactRefit` and `HasWarning` separately. A WAIC warning concerns variance. Only a PSIS estimate has
+Pareto k. A single unit has no paired standard error.
+
+A predictor dictionary can be in any order and must contain exactly the observation keys. For several rows in
+a unit, choose a summary explicitly. Here it is the earliest age. For one row the original value is used.
+Predictors can differ between models. The
+[batch examples](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Workflow/README.md)
+explain a change in predictive accuracy with a predictor one model ignores.
+
+For terms computed outside the graph, use `PointwiseLogLikelihood.FromValues(fit, kind, target, values, observations)`.
+For groups, append their labels. For successes out of known trials, use
+`PointwiseLogLikelihood.FromValues(fit, target, values, counts, groups)` with a `BinomialResponse` and an empty
+span for ungrouped rows. Bind the keys to the original rows when computing the terms. Both models must supply
+keys or neither may. A reloaded file lacks the original observations. Verify the inputs and recompute before pairing.
 
 ### Rank several models
 

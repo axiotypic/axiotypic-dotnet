@@ -19,6 +19,7 @@ prerequisite for every estimator would delay the most useful early releases.
 | [Model selection and evaluation](#model-selection-and-evaluation) | How to choose a model and test the choice on new data |
 | [CPU execution and integration](machine-learning-execution.md) | What to optimize, how to share derivatives and how ML.NET and ONNX fit |
 | [Gaussian processes](gaussian-processes.md) | How to go from exact regression to Bayesian curves and scalable approximations |
+| [Explaining predictions with SHAP](shap-plan.md) | How much each input contributes to a prediction and how uncertain that contribution is |
 | [Feature priorities](#feature-priorities) | Which parts of the reference libraries to implement first |
 | [Parallel workstreams](#parallel-workstreams) | Which changes can start now and what must be agreed first |
 
