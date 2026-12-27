@@ -13,7 +13,7 @@ public enum PlotDiagnosticCode
     /// axis.</summary>
     AxisTypeMismatch,
 
-    /// <summary>The page is too small for a title, or for a plot area with at least two labels on each axis.</summary>
+    /// <summary>The page is too small for the titles, axis labels, legend or plot area.</summary>
     NotEnoughSpace,
 
     /// <summary>Typography declined or replaced part of a label.</summary>

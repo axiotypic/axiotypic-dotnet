@@ -156,7 +156,7 @@ Test the code of a diagnostic and never its message. Rows count from zero.
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
 | An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
 | Text, dates, `char`, `bool` or categories on a linear axis | Reports `AxisTypeMismatch`. A series with declared categories gets a category axis by default. |
-| No rows, no layers or only missing values | Succeeds. An axis with no limits of its own then has none. |
+| No complete rows to draw | Keeps any declared categories and fixed limits. A linear axis with no limits of its own then has none. |
 | One distinct value | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
 | Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
 | A fixed axis that starts and ends at one value | Reports `InvalidData`. |
@@ -305,8 +305,11 @@ fraction text, or with `Values<double>` for an approximation. `SourceRows` lists
 appearance of each value. Counts and histograms reject missing values. To omit them, pass a column and
 `MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists them in `OmittedRows`.
 
-Use `Mark.Bars` for one height per category, `Mark.Rectangles` for two opposite corners, and `Mark.RuleX` or
-`Mark.RuleY` for a line across the panel. Layers with the same nonblank title share a color and one legend entry.
+Use `Mark.Bars` for one numeric height per category. Heights need a linear axis and start at zero. If a nonzero
+height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
+two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
+
+Layers with the same nonblank title share a color and one legend entry.
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `PlotSvg.Write` supplies the SVG title and description. Give the
 figure a description with `WithDescription` or let it use `PreparedFigure.Summary`.
 

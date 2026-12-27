@@ -78,11 +78,13 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         var runs = FindRuns(data.X, data.Y);
         var bars = data.Kind == MarkKind.Bars;
         var horizontal = _x.Bind(layer.Key!, data.X, runs, bars);
-        var vertical = _y.Bind(layer.Key!, data.Y, runs);
+        // Bar heights are distances from zero. A category index cannot supply a height.
+        var vertical = bars ? _y.BindLinear(layer.Key!, data.Y, runs) : _y.Bind(layer.Key!, data.Y, runs);
         if (bars && !runs.IsEmpty)
         {
             _y.Include(ExactNumber.FromInteger(0));
         }
+
         return new(
             layer.Key!,
             data.Kind,

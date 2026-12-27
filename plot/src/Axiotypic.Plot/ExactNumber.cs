@@ -128,7 +128,7 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
         return Round(_numerator, _denominator);
     }
 
-    /// <summary>Finds the short forms of this number.</summary>
+    /// <summary>Rounds to the nearest integer, with ties to even.</summary>
     public BigInteger RoundToInteger()
     {
         var whole = BigInteger.DivRem(_numerator, _denominator, out var fraction);
@@ -156,6 +156,7 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
         throw new OverflowException("The value is too large for a Decimal.");
     }
 
+    /// <summary>Finds the short forms of this number.</summary>
     public ShortNumber ToShort()
     {
         var rounded = ToDouble();

@@ -111,6 +111,10 @@ public sealed class PlotScale
         return T.IsFinite(result) ? result : throw new OverflowException("The position maps outside the requested type.");
     }
 
+    /// <summary>Gets the position of zero, or null when the limits exclude it.</summary>
+    internal double? ZeroPosition =>
+        _domain.Start.Sign <= 0 && _domain.End.Sign >= 0 ? ToPosition(ExactNumber.FromInteger(0)) : null;
+
     /// <summary>Returns the position, which is infinite or NaN for a value that is too far outside the domain.</summary>
     internal double ToPosition(ExactNumber value)
     {

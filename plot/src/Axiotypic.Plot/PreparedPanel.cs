@@ -45,7 +45,7 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End);
 /// <param name="Key">The key of the layer within its panel.</param>
 /// <param name="Kind">What the layer draws.</param>
 /// <param name="Title">The caller's title, or null.</param>
-/// <param name="Channels">The positions, as one column called <c>x</c> and one called <c>y</c>. They have equal lengths.</param>
+/// <param name="Channels">Position columns in paint order. A rule has one, a rectangle has four and other marks have two.</param>
 /// <param name="Runs">
 /// The rows to draw, in order. A row with a missing value in either channel is in none of them. A line joins the rows of one
 /// run and leaves a gap before the next.
@@ -67,7 +67,7 @@ internal sealed record PreparedLayer(
 /// <summary>Neighboring rows of a layer.</summary>
 internal readonly record struct RowRun(int Start, int Length);
 
-/// <summary>A named column. It is always a <see cref="PreparedColumn{T}"/>.</summary>
+/// <summary>A named column of typed values or exact fractions.</summary>
 internal abstract record PreparedColumn(string Name)
 {
     public abstract bool IsNumeric { get; }

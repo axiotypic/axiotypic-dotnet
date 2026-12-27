@@ -64,12 +64,18 @@ internal sealed partial class ScalePreparation
     {
         if (!bars && axis?.Categorical != true && !(axis is null && column.Categories is not null))
         {
-            Add(layer, column, runs);
-            return new PreparedColumn<T>(name, column);
+            return BindLinear(layer, column, runs);
         }
 
         var (indices, _) = Categorize(layer, column, runs, bars);
         return new PreparedColumn<int>(name, Column.Copy(indices));
+    }
+
+    public PreparedColumn BindLinear<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+        where T : notnull
+    {
+        Add(layer, column, runs);
+        return new PreparedColumn<T>(name, column);
     }
 
     public (int[] Indices, ImmutableArray<T> Keys) Categorize<T>(
@@ -113,6 +119,17 @@ internal sealed partial class ScalePreparation
         }
 
         var keys = levels.Keys.ToImmutableArray();
+        // A layer with no observations and no declared levels supplies no order for the other layers.
+        if (keys.IsEmpty && column.Categories is null)
+        {
+            if (_keys is null)
+            {
+                _kind = ScaleKind.Category;
+            }
+
+            return (indices, keys);
+        }
+
         var labels = ImmutableArray.CreateRange(keys, levels.Label);
         var kind = column.Categories?.IsOrdered == true ? ScaleKind.Ordinal : ScaleKind.Category;
         if (_keys is null)

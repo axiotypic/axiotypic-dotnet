@@ -161,14 +161,12 @@ internal sealed class FigureLayout
 
         AxisFit FitY(ImmutableArray<Tick> ticks)
         {
-            var (start, length) = Stretch(HalvesY(ticks), top, top, bottom, below);
-            return new(ticks, start, length, RoomY(ticks));
+            return Stretch(ticks, HalvesY(ticks), RoomY(ticks), top, top, bottom, below);
         }
 
         AxisFit FitX(ImmutableArray<Tick> ticks, double left)
         {
-            var (start, length) = Stretch(HalvesX(ticks), first, left, right, 0);
-            return new(ticks, start, length, RoomX(ticks));
+            return Stretch(ticks, HalvesX(ticks), RoomX(ticks), first, left, right, 0);
         }
 
         double StartX(AxisFit axis)
@@ -274,14 +272,23 @@ internal sealed class FigureLayout
     /// between two fixed places, and so must the axis. Each pair of these conditions, one for each side, leaves no a when n is too
     /// long, and the result is the smallest of those lengths. It is negative when there is no room at all.
     /// </remarks>
+    /// <param name="ticks">The ticks to place.</param>
     /// <param name="labels">The share and the half length of each label.</param>
+    /// <param name="required">The shortest axis that separates the labels.</param>
     /// <param name="first">Where a label can start.</param>
     /// <param name="start">Where the axis can start. It is not before <paramref name="first"/>.</param>
     /// <param name="end">Where a label must end.</param>
     /// <param name="after">How far before that the axis must end.</param>
-    private static (double Start, double Length) Stretch(
-        (double Share, double Half)[] labels, double first, double start, double end, double after)
+    private static AxisFit Stretch(
+        ImmutableArray<Tick> ticks, (double Share, double Half)[] labels, double required,
+        double first, double start, double end, double after)
     {
+        // A single category has no neighbor to constrain the span of its label.
+        if (labels.Length == 1 && (2 * labels[0].Half) > end - first + Slack)
+        {
+            return new(ticks, first, end - first, 2 * labels[0].Half);
+        }
+
         var length = end - after - start;
         foreach (var (share, half) in labels)
         {
@@ -295,7 +302,7 @@ internal sealed class FigureLayout
             Limit(end - first - labels[0].Half - labels[^1].Half, Math.Abs(labels[0].Share - labels[^1].Share));
         }
 
-        return (FindStart(labels, first, start, length), length);
+        return new(ticks, FindStart(labels, first, start, length), length, required);
 
         // The product of the length and the share can be at most this room. A share of zero sets no limit, and needs none. Labels that
         // keep their distance and fit in pairs also fit one at a time.
@@ -394,7 +401,7 @@ internal sealed class FigureLayout
         (Padding + _yTitleStrip, _size.Width - (2 * Padding) - _yTitleStrip);
 
     private (double Start, double Length) YTitleColumn =>
-        (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip);
+        (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip - _legendStrip);
 
     private PlotLayout Draw(Margins margins, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
     {
@@ -442,7 +449,11 @@ internal sealed class FigureLayout
             }
 
             var length = panel.Layers.Sum(layer => layer.Runs.Sum(run => run.Length) * (layer.Kind == MarkKind.Rectangles ? 2 : 1));
-            if (length < 2)
+            // Even a single bar has two y values. Its zero baseline is implicit in the mark.
+            var baseline = name == "y" && panel.Layers.Any(layer => layer.Kind == MarkKind.Bars && !layer.Runs.IsEmpty)
+                ? scale.ZeroPosition
+                : null;
+            if (length < 2 && baseline is null)
             {
                 return;
             }
@@ -469,6 +480,13 @@ internal sealed class FigureLayout
                             {
                                 if (scale.Place(column, row, out var position) == 0)
                                 {
+                                    if (layer.Kind == MarkKind.Bars && position == baseline && !column.ReadExact(row).IsZero)
+                                    {
+                                        problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "A nonzero bar rounds to its baseline.",
+                                            panel.Key, layer.Key, name, row));
+                                        return;
+                                    }
+
                                     buffer[count++] = new(position, column, row, layer.Key);
                                 }
                             }

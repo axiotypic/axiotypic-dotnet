@@ -96,8 +96,8 @@ public sealed class PreparedFigure
     /// <summary>Chooses the ticks and margins for a page, and draws the figure on it.</summary>
     /// <remarks>
     /// <para>
-    /// Ticks are 1, 2, 2.5 or 5 times a power of ten apart. An axis gets at least two and at most eleven, and fewer on a small
-    /// page. An axis with no limits gets none.
+    /// Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits gets two to eleven ticks.
+    /// A category axis gets one tick per level. An axis with no limits gets none.
     /// </para>
     /// <para>
     /// Points and lines stop at the limits of the axes. A point on a limit is drawn whole, and a line is cut where it leaves.

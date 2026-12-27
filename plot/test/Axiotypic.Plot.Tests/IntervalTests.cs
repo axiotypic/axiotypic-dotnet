@@ -140,6 +140,51 @@ public class IntervalTests
     }
 
     [Fact]
+    public void ABarThatRoundsToItsBaselineReportsTheLostHeight()
+    {
+        var tiny = Plot.Bars(["A"], [double.Epsilon]);
+        var axis = Axis.Linear(new Range<double>(0, 1));
+        var prepared = Figure.Single(tiny.WithY(axis)).Prepare();
+        var layout = prepared.Layout(_size, _style, CultureInfo.InvariantCulture);
+        var warning = Assert.Single(layout.Diagnostics);
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
+        Assert.Equal("y", warning.Channel);
+        Assert.Equal(0, warning.Row);
+
+        var zero = Figure.Single(Plot.Bars(["A"], [0]).WithY(axis)).Prepare();
+        Assert.Empty(zero.Layout(_size, _style, CultureInfo.InvariantCulture).Diagnostics);
+        var clipped = Figure.Single(tiny.WithY(Axis.Linear(new Range<double>(0.1, 1)))).Prepare();
+        Assert.Empty(clipped.Layout(_size, _style, CultureInfo.InvariantCulture).Diagnostics);
+    }
+
+    [Fact]
+    public void BarsRequireNumericHeightsOnALinearAxis()
+    {
+        var stages = new Series<int>([40, 70]).WithCategories(CategorySet.CreateOrdered(40, 70));
+        var categoricalHeights = Mark.Bars(Column.Copy(["A", "B"]), Column.FromSeries(stages));
+        var categoricalAxis = Plot.Bars(["A", "B"], [40, 70]).WithY(Axis.Category());
+        foreach (var panel in new[] { Panel.Create(categoricalHeights), categoricalAxis })
+        {
+            Assert.False(Figure.Single(panel).TryPrepare(out _, out var faults));
+            var fault = Assert.Single(faults);
+            Assert.Equal(PlotDiagnosticCode.AxisTypeMismatch, fault.Code);
+            Assert.Equal("y", fault.Channel);
+        }
+    }
+
+    [Fact]
+    public void ALayerWithNoCompleteRowsDoesNotSetTheSharedCategoryOrder()
+    {
+        var empty = Mark.Bars(Column.Copy(["A"]), Column.FromNullable<int>([null]));
+        var observed = Mark.Bars(["B", "C"], [1, 2]);
+        foreach (var panel in new[] { Panel.Create(empty, observed), Panel.Create(observed, empty) })
+        {
+            var layout = Figure.Single(panel).Prepare().Layout(_size, _style, CultureInfo.InvariantCulture);
+            Assert.Equal(["B", "C"], layout.Labels.Where(l => l.Role == LabelRole.XTick).Select(l => l.Text));
+        }
+    }
+
+    [Fact]
     public void ARepeatedBarIsAnErrorUnlessOneHeightIsMissing()
     {
         var categories = Column.Copy(["A", "A"]);

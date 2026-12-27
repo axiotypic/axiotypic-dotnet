@@ -30,6 +30,40 @@ public class PlotLayoutTests
     private static readonly SizeD _page = new(357, 263);
 
     [Fact]
+    public void ACategoryLabelMustFitEvenWhenItHasNoNeighbors()
+    {
+        var prepared = Figure.Single(Plot.Bars(["A single category"], [1])).Prepare();
+
+        // The 102-unit label needs a page of at least 118 units including the margins.
+        Assert.Null(FigureLayout.Create(prepared, new(117, 200), _text, out var faults));
+        var fault = Assert.Single(faults);
+        Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
+        Assert.Equal("x", fault.Channel);
+        var page = new SizeD(118, 200);
+        var layout = FigureLayout.Create(prepared, page, _text, out _);
+        Assert.NotNull(layout);
+        CheckLabels(layout, page);
+    }
+
+    [Fact]
+    public void TheVerticalTitleLeavesRoomForTheLegendSample()
+    {
+        var panel = Panel.Create(Mark.RuleY(1).WithTitle("Target")).WithY(Axis.Linear().WithTitle("A long title"));
+        var prepared = Figure.Single(panel).Prepare();
+
+        // The vertical title needs 72 units, the two margins 16 and the legend 14.
+        Assert.Null(FigureLayout.Create(prepared, new(200, 101), _text, out var faults));
+        var fault = Assert.Single(faults);
+        Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
+        Assert.Equal("y", fault.Channel);
+        var layout = FigureLayout.Create(prepared, new(200, 102), _text, out _);
+        Assert.NotNull(layout);
+        var title = Assert.Single(layout.Labels, label => label.Role == LabelRole.YTitle);
+        var legend = Assert.Single(layout.Labels, label => label.Role == LabelRole.Legend);
+        Assert.True(title.Box.Bottom < legend.Box.Y);
+    }
+
+    [Fact]
     public void ThePointAtOneSitsThirtyUnitsIntoAPlotAreaOfThreeHundred()
     {
         var layout = Layout(Fit(), _page);
