@@ -138,9 +138,9 @@ let ``weighted scores give the values worked out by hand`` () =
     Assert.Equal(0.75, ranking.AveragePrecision, 1e-14)
     Assert.Equal(0.479995, Metrics.LogLoss(labels, probabilities, weights), 5e-7)
     Assert.Equal(0.1585, Metrics.BrierScore(labels, probabilities, weights), 1e-14)
-    // The first two units of weight are the last row and half of the second one.
-    Assert.Equal(0.5, ranking.Top(2).Precision, 1e-14)
-    Assert.Equal(1, ranking.Top(2).TiedRows)
+    // The first two rows have weights 1 and 2, and the first two units of weight are one row and half of the other.
+    Assert.Equal(1. / 3., ranking.Top(2).Precision, 1e-14)
+    Assert.Equal(0.5, ranking.TopWeight(2.).Precision, 1e-14)
 
 [<Fact>]
 let ``a Gaussian process refuses weights`` () =

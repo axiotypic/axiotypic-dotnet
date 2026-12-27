@@ -195,8 +195,8 @@ public static partial class Metrics
     /// <summary>
     /// Sorts the rows by score once, for results in which some rows count for more or less than others.
     /// </summary>
-    /// <remarks>A row with weight 2 has the same effect as two copies of that row. The ranking leaves out every row with
-    /// weight 0.</remarks>
+    /// <remarks>A row with weight 2 has the same effect as two copies of that row, except in <see cref="ScoreRanking.Top"/>,
+    /// which counts rows. The ranking leaves out every row with weight 0.</remarks>
     /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
     /// <param name="scores">Finite scores, such as probabilities. Rows that are more likely to be positive have higher
     /// ones.</param>

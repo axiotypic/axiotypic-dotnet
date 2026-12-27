@@ -508,9 +508,10 @@ To support weights in your own regressor, derive it from `Regressor<TModel>` and
 not change the folds. If every held-out row of a fold has weight 0, the score of that fold is `NaN`, and so is
 `MeanFoldScore`. If every training row of a fold has weight 0, the run fails and names the fold.
 
-**In a ranking.** Every metric takes the weights as its last argument, and so does `Rank`. `Top(100)` then selects a
-total weight of 100, and `TopShare` a share of the total weight. `Divide` makes groups of equal weight. A cut can take a
-part of one row. `TiedRows` is then at least 1, and `Weight` gives the total weight of the selected rows.
+**In a ranking.** Every metric takes the weights as its last argument, and so does `Rank`. `Top(100)` still selects 100
+rows, and its precision and recall use their weights. `TopWeight(100)` selects the first rows with a total weight of
+100. `TopShare` takes a share of the total weight, and `Divide` makes groups of equal weight. Those three can take a
+part of one row, and `TiedRows` is then at least 1. `Weight` gives the total weight of the selected rows.
 
 ## Save and load a pipeline
 

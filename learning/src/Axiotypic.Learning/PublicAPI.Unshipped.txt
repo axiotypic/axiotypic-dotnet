@@ -85,6 +85,7 @@ Axiotypic.Learning.ScoreRanking.PositiveWeight.get -> double
 Axiotypic.Learning.ScoreRanking.RowCount.get -> int
 Axiotypic.Learning.ScoreRanking.Top(int count) -> Axiotypic.Learning.RankedRows
 Axiotypic.Learning.ScoreRanking.TopShare(double share) -> Axiotypic.Learning.RankedRows
+Axiotypic.Learning.ScoreRanking.TopWeight(double weight) -> Axiotypic.Learning.RankedRows
 Axiotypic.Learning.ScoreRanking.TotalWeight.get -> double
 Axiotypic.Learning.SparsePipeline
 Axiotypic.Learning.SparsePipeline.Then<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! regressor) -> Axiotypic.Learning.SparseRegressionPipeline<TModel>!

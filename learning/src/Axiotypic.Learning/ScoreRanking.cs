@@ -13,8 +13,8 @@ namespace Axiotypic.Learning;
 /// first 100 rows falls among equal scores, each place that they fill counts as the positive share of those rows. This
 /// is the average over every order of those rows.</para>
 /// <para>In a ranking with weights, a row with weight 3 has the same effect as three copies of that row. The rates, areas
-/// and shares then divide one weight by another, and a cut can take a part of one row. The ranking leaves out the rows
-/// with weight 0.</para>
+/// and shares then divide one weight by another, and a cut can take a part of one row. Only <see cref="Top"/> selects a
+/// number of rows, whatever their weights. The ranking leaves out the rows with weight 0.</para>
 /// </remarks>
 public sealed class ScoreRanking
 {
@@ -163,15 +163,42 @@ public sealed class ScoreRanking
     }
 
     /// <summary>Describes the rows with the highest scores, such as the first 100 that a person would review.</summary>
-    /// <remarks>With weights, the selected rows have this total weight. The cut can then take only a part of the last
-    /// row.</remarks>
-    /// <param name="count">The number of rows, from 1 to <see cref="TotalWeight"/>.</param>
+    /// <remarks>This always counts rows. With weights, the rates still use the weights of the selected rows. If the last
+    /// place falls among equal scores, the selected weight and its positive part are averages over every order of those
+    /// rows, and the precision divides one by the other. To select a total weight, use <see cref="TopWeight"/>.</remarks>
+    /// <param name="count">The number of rows, from 1 to <see cref="RowCount"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">The count is out of range.</exception>
     public RankedRows Top(int count)
     {
-        var end = _loads is null ? count : Snap(Math.ScaleB(count, -_exponent));
-        return count >= 1 && end <= _total ? Describe(0, end) : throw new ArgumentOutOfRangeException(nameof(count), count,
-            $"The number must be between 1 and {(_loads is null ? "the number of rows" : "the total weight")}, {TotalWeight}.");
+        if (count < 1 || count > RowCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(count), count,
+                $"The number must be between 1 and the number of rows, {RowCount}.");
+        }
+
+        if (_loads is null)
+        {
+            return Describe(0, count);
+        }
+
+        // Select by the counts and not by a weight, because light rows beside heavy ones can round away in a sum.
+        var last = Array.FindIndex(_thresholds, threshold => threshold.Rows >= count);
+        var rows = RowsAt(last);
+        var places = count - (_thresholds[last].Rows - rows);
+        double? part = places == rows ? null : (_loads[last].Positives + _loads[last].Negatives) * places / rows;
+        return Describe(0, last, null, part, count);
+    }
+
+    /// <summary>Describes the rows with the highest scores that together have a given weight.</summary>
+    /// <remarks>The cut can take only a part of the last row. Without weights, every row has weight 1.</remarks>
+    /// <param name="weight">The total weight of the rows, above 0 and at most <see cref="TotalWeight"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The weight is out of range.</exception>
+    public RankedRows TopWeight(double weight)
+    {
+        // The comparison is false for NaN. Snap accepts a total that the caller added up with some rounding.
+        var end = weight > 0 ? Snap(Math.ScaleB(weight, -_exponent)) : double.NaN;
+        return end <= _total ? Describe(0, end) : throw new ArgumentOutOfRangeException(nameof(weight), weight,
+            $"The weight must be above 0 and at most the total weight, {TotalWeight}.");
     }
 
     /// <summary>Describes a share of the rows, those with the highest scores.</summary>
@@ -337,6 +364,9 @@ public sealed class ScoreRanking
     // not take a tiny part of a row.
     private double Snap(double place)
     {
+        // A tiny share or weight can round to 0, but a run needs some weight. The total is at least 1/2, so this is far too
+        // small to matter, and it still leaves room to multiply by a rate.
+        place = Math.Max(place, Math.ScaleB(1, -900));
         var tolerance = Math.ScaleB(_total, -40);
         var edge = EndOf(FindIndex(place - tolerance));
         return Math.Abs(edge - place) <= tolerance ? edge : place;
@@ -353,6 +383,21 @@ public sealed class ScoreRanking
             last--;
         }
 
+        // Places are whole numbers of rows without weights, unless the caller asks for a part of one.
+        var count = _loads is null ? (int)Math.Ceiling(end - start)
+            : _thresholds[last].Rows - _thresholds[first].Rows + RowsAt(first);
+        return Describe(first, last, Part(first), Part(last), count);
+
+        double? Part(int index)
+        {
+            var (from, to) = (LoadAt(index).Start, EndOf(index));
+            return start <= from && to <= end ? null : Math.Min(end, to) - Math.Max(start, from);
+        }
+    }
+
+    // Describes the rows from one threshold to another. A cut can take only a part of the weight at the first or the last.
+    private RankedRows Describe(int first, int last, double? firstPart, double? lastPart, int count)
+    {
         var (highest, lowest) = (_thresholds[first].Score, _thresholds[last].Score);
 
         // Scale the scores down if their sum could overflow. There are fewer than 2³¹ rows.
@@ -365,18 +410,16 @@ public sealed class ScoreRanking
         for (var i = first; i <= last; i++)
         {
             var load = LoadAt(i);
-            var after = EndOf(i);
             var weight = load.Positives + load.Negatives;
-            if (start <= load.Start && after <= end)
+            if ((i == last ? lastPart : i == first ? firstPart : null) is { } part)
             {
-                positives += load.Positives;
+                positives += part * load.Positives / weight;
+                weight = part;
+                tied += RowsAt(i);
             }
             else
             {
-                var selected = Math.Min(end, after) - Math.Max(start, load.Start);
-                positives += selected * load.Positives / weight;
-                weight = selected;
-                tied += RowsAt(i);
+                positives += load.Positives;
             }
 
             weights.Add(weight);
@@ -386,7 +429,6 @@ public sealed class ScoreRanking
         // Rounding can move the mean of nearly equal scores just outside their range, and a share just above 1.
         var total = weights.GetSum();
         var mean = Math.Clamp(scores.GetSum() / total / scale, lowest, highest);
-        var count = _loads is null ? (int)total : _thresholds[last].Rows - _thresholds[first].Rows + RowsAt(first);
         return new(count, highest, lowest, mean, Math.ScaleB(positives, _exponent), Math.Min(1, positives / total),
             Math.Min(1, positives / _positiveTotal), tied)
         {
@@ -436,7 +478,7 @@ public readonly record struct RocPoint(double Threshold, double FalsePositiveRat
 public readonly record struct PrecisionRecallPoint(double Threshold, double Precision, double Recall);
 
 /// <summary>A run of neighboring rows in a ranking, such as the first 100.</summary>
-/// <param name="Count">The number of rows. In a ranking with weights, this includes every row that a cut
+/// <param name="Count">The number of rows. If the run has a given weight or share, this includes every row that a cut
 /// divides.</param>
 /// <param name="HighestScore">The highest score among the rows.</param>
 /// <param name="LowestScore">The lowest score among the rows.</param>
@@ -447,11 +489,12 @@ public readonly record struct PrecisionRecallPoint(double Threshold, double Prec
 /// <param name="Precision">The share of these rows that are positive, which is also the observed rate.</param>
 /// <param name="Recall">The share of all positive rows that are among these rows, or NaN if no row is positive.</param>
 /// <param name="TiedRows">The number of rows, inside and outside this run, whose equal scores the start or end of the
-/// run divides. It is 0 if neither falls among equal scores. In a ranking with weights, a cut can also divide one row,
+/// run divides. It is 0 if neither falls among equal scores. A cut at a given weight or share can also divide one row,
 /// and then this is 1.</param>
 public readonly record struct RankedRows(int Count, double HighestScore, double LowestScore, double MeanScore,
     double Positives, double Precision, double Recall, int TiedRows)
 {
-    /// <summary>Gets the total weight of the rows. Without weights, this is <see cref="Count"/>.</summary>
+    /// <summary>Gets the total weight of the rows. Without weights, this is <see cref="Count"/>, unless
+    /// <see cref="ScoreRanking.TopWeight"/> took only a part of a row.</summary>
     public double Weight { get; init; } = Count;
 }
