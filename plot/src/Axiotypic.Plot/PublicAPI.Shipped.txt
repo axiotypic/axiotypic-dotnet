@@ -46,6 +46,7 @@ Axiotypic.Plot.PlotDiagnostic.Row.get -> int?
 Axiotypic.Plot.PlotDiagnostic.Text.get -> Axiotypic.Typography.TextDiagnostic?
 Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PlotDiagnosticCode.AxisTypeMismatch = 1 -> Axiotypic.Plot.PlotDiagnosticCode
+Axiotypic.Plot.PlotDiagnosticCode.IndistinctSeries = 5 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PlotDiagnosticCode.InvalidData = 0 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PlotDiagnosticCode.NotEnoughSpace = 2 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PlotDiagnosticCode.PrecisionLoss = 4 -> Axiotypic.Plot.PlotDiagnosticCode
