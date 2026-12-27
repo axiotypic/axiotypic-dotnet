@@ -206,6 +206,36 @@ public sealed class MixedQuadratureTests
     }
 
     [Fact]
+    public void RecordedRefitsKeepTheObservedQuadratureOrder()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var spec = Schools(Family.Binomial);
+        var smaller = spec.Without(spec.Design.Schema.Term("x"));
+        var options = new MixedFitOptions { Method = MixedModelMethod.AdaptiveQuadrature, QuadratureOrder = 9 };
+        var reduced = GeneralizedLinearMixedModel.Fit(smaller, options).GetFitOrThrow();
+        var full = GeneralizedLinearMixedModel.Fit(spec, options).GetFitOrThrow();
+        using var file = new MemoryStream();
+        full.Record!.Save(file);
+        file.Position = 0;
+        var saved = FitRecord.Load(file);
+        Assert.Equal(options, saved.Mixed);
+        Assert.Equal(9, saved.EffectiveQuadratureOrder);
+        Assert.Equal(full.QuadratureOrder, saved.EffectiveQuadratureOrder);
+
+        var expected = ParametricBootstrapTest.Compare(reduced, full, 1, 5, cancellationToken: token);
+        foreach (var policy in new[] { RefitPolicy.LibraryDefaults, RefitPolicy.InheritObserved })
+        {
+            var recorded = ParametricBootstrapTest.CompareMixedRecorded(reduced, full, 1, 5, policy, cancellationToken: token);
+            Assert.Equal(expected.Replicates[0], recorded.Replicates[0]);
+            Assert.Equal(9, recorded.ReducedRefits!.Replicates[0]!.EffectiveQuadratureOrder);
+            Assert.Equal(9, recorded.FullRefits!.Replicates[0]!.EffectiveQuadratureOrder);
+        }
+
+        Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.CompareMixedRecorded(reduced, full, 1, 5,
+            RefitPolicy.Explicit, options, options with { QuadratureOrder = 8 }, cancellationToken: token));
+    }
+
+    [Fact]
     public void BootstrapRefitsUseTheSameMethodAndOrder()
     {
         var spec = Schools(Family.Binomial);

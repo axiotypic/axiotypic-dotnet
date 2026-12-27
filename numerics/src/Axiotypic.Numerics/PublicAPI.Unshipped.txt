@@ -1,1 +1,21 @@
 #nullable enable
+Axiotypic.Numerics.PhiloxStreamRange
+Axiotypic.Numerics.PhiloxStreamRange.<Clone>$() -> Axiotypic.Numerics.PhiloxStreamRange!
+Axiotypic.Numerics.PhiloxStreamRange.Count.get -> long
+Axiotypic.Numerics.PhiloxStreamRange.Equals(Axiotypic.Numerics.PhiloxStreamRange? other) -> bool
+Axiotypic.Numerics.PhiloxStreamRange.First.get -> long
+Axiotypic.Numerics.PhiloxStreamRange.Intersect(Axiotypic.Numerics.PhiloxStreamRange! other) -> Axiotypic.Numerics.PhiloxStreamRange?
+Axiotypic.Numerics.PhiloxStreamRange.Operation.get -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.PhiloxStreamRange.PhiloxStreamRange(ulong seed, Axiotypic.Numerics.RandomStreamOperation operation, long count, long run = 0, long first = 0) -> void
+Axiotypic.Numerics.PhiloxStreamRange.Run.get -> long
+Axiotypic.Numerics.PhiloxStreamRange.Scheme.get -> string!
+Axiotypic.Numerics.PhiloxStreamRange.Seed.get -> ulong
+Axiotypic.Numerics.RandomStreamOperation.RegressionMixedBootstrap = 1296652354 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionPairsBootstrap = 1346455890 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionParametricBootstrap = 1112757328 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionPermutation = 1346720333 -> Axiotypic.Numerics.RandomStreamOperation
+override Axiotypic.Numerics.PhiloxStreamRange.Equals(object? obj) -> bool
+override Axiotypic.Numerics.PhiloxStreamRange.GetHashCode() -> int
+override Axiotypic.Numerics.PhiloxStreamRange.ToString() -> string!
+static Axiotypic.Numerics.PhiloxStreamRange.operator !=(Axiotypic.Numerics.PhiloxStreamRange? left, Axiotypic.Numerics.PhiloxStreamRange? right) -> bool
+static Axiotypic.Numerics.PhiloxStreamRange.operator ==(Axiotypic.Numerics.PhiloxStreamRange? left, Axiotypic.Numerics.PhiloxStreamRange? right) -> bool

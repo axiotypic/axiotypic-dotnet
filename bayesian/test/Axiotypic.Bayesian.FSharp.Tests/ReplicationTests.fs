@@ -10,6 +10,7 @@ open Axiotypic.Numerics
 open Axiotypic.Modeling
 open Axiotypic.Numerics.Regression
 open Axiotypic.Bayesian
+open Axiotypic.Bayesian.Sampling
 open Xunit
 
 type private Cell = { Id: string; Group: string; Age: float; Successes: int; Trials: int }
@@ -163,6 +164,24 @@ let ``Estimability and support are distinct`` () =
     verify [ 10. ] ((=) 10.) 3 false false
     verify [ 8.; 10. ] (fun age -> age <= 10.) 6 true false
     verify [ 8.; 10.; 12. ] (fun _ -> true) 6 true true
+
+[<Fact>]
+let ``A private record preserves the controls and the chain assignment`` () =
+    let token = TestContext.Current.CancellationToken
+    let spec, _ = bind (expected false) (observed false)
+    let controls = CountFitOptions(MaxIterations = 80, Tolerance = 1e-10)
+    let fit = GeneralizedLinearModel.FitBinomial(spec, controls)
+    Assert.Same(fit.Record, fit.GetFitOrThrow().Record)
+    Assert.Equal<CountFitOptions>(controls, fit.Record.Count)
+    let model = Model()
+    let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
+    model.Observe("successes", spec, beta)
+    let options = NutsOptions(4101UL, Chains = 2, Warmup = 10, Draws = 4)
+    let run = NutsSampler.SampleRecorded(model.Compile(), options, cancellationToken = token)
+    let sample = Assert.IsType<NutsSample>(run.Sample)
+    let posterior = sample.ToPosterior(token)
+    Assert.Same(run.Record, posterior.Record)
+    Assert.Equal(2L, run.Record.Streams.Count)
 
 [<Fact>]
 let ``The product uses adjacent order statistics and includes zero in the denominator`` () =
