@@ -4,8 +4,10 @@
 module Axiotypic.Values.FSharp.Tests.GeneratedValueTests
 
 open System
+open System.Numerics
 open System.Text.Json
 open Axiotypic
+open Axiotypic.Values
 open Axiotypic.Values.TestValues
 open Xunit
 
@@ -29,3 +31,14 @@ let ``guarded reads return the same code as either conversion`` () =
     Assert.False(valid)
     Assert.False(fst (invalid.TryGetValue()))
     Assert.Throws<InvalidOperationException>(fun () -> JsonSerializer.Serialize(invalid) |> ignore) |> ignore
+
+let inline private add<'T when 'T :> IAdditionOperators<'T, 'T, 'T>> (left: 'T) (right: 'T) = left + right
+
+let inline private negate<'T when 'T :> INegatableValue<'T>> (value: 'T) = -value
+
+[<Fact>]
+let ``addition works for either sign and negation works for a signed change`` () =
+    let five = AddableInt32Value.FromValue(5)
+    Assert.Equal<AddableInt32Value>(AddableInt32Value.FromValue(-5), negate five)
+    Assert.Equal<AddableInt32Value>(AddableInt32Value.FromValue(0), add five (negate five))
+    Assert.Equal<UInt16Value>(UInt16Value.FromValue(7us), add (UInt16Value.FromValue(5us)) (UInt16Value.FromValue(2us)))

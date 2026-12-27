@@ -144,7 +144,13 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
 
         var utf8 = FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.IUtf8SpanSerializable`1"));
         var spec = GetValueTypeSpec(
-            syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null, out var jsonDiagnostic, ct);
+            syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null, out var diagnostic, ct);
+        if (spec is AddableValueTypeSpec { SupportsUnaryNegation: false }
+            && FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.Values.INegatableValue`1")) is not null)
+        {
+            diagnostic ??= EquatableDiagnostic.Create(Diagnostics.UnsupportedNegation, syntax.Identifier.GetLocation(), type.Name);
+        }
+
         var valueContract = compilation.GetTypeByMetadataName("Axiotypic.Values.IValue`2")?.Construct(type, valueInterface.TypeArguments[1]);
         spec.UseExplicitValidation = valueContract?.GetMembers("IsValidValue").FirstOrDefault() is { } validation
             && type.FindImplementationForInterfaceMember(validation) is IMethodSymbol { ExplicitInterfaceImplementations.IsEmpty: false };
@@ -152,7 +158,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         EquatableDiagnostic? jsonContextWarning = spec.JsonConverterTypeName is null ? null : EquatableDiagnostic.Create(
             Diagnostics.JsonSourceGenerationCannotSeeConverter, syntax.Identifier.GetLocation(), type.Name);
 
-        return (spec, jsonDiagnostic, jsonContextWarning);
+        return (spec, diagnostic, jsonContextWarning);
     }
 
     internal static INamedTypeSymbol? FindSelfInterface(ITypeSymbol type, INamedTypeSymbol? definition)

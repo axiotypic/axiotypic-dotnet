@@ -11,6 +11,11 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <typeparam name="TSelf">The type that implements the interface.</typeparam>
 /// <typeparam name="T">The underlying value type being wrapped.</typeparam>
+/// <remarks>
+/// This interface retains unary minus for compatibility. Generated unsigned values throw
+/// <see cref="NotImplementedException"/> on negation. For addition alone, constrain the wrapper to
+/// <see cref="IAdditionOperators{TSelf, TOther, TResult}"/>. For negation, require <see cref="INegatableValue{TSelf}"/>.
+/// </remarks>
 public interface IAddableValue<TSelf, T>
     : IComparableValue<TSelf, T>,
       IAdditionOperators<TSelf, TSelf, TSelf>,
