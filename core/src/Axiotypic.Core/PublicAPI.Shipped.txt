@@ -271,12 +271,14 @@ Axiotypic.DateTime64.DateTime64() -> void
 Axiotypic.DateTime64.DateTime64(long millisecondsSinceUnixEpoch) -> void
 Axiotypic.DateTime64.DateTime64(System.DateTimeOffset dateTime) -> void
 Axiotypic.DateTime64.Equals(Axiotypic.DateTime64 other) -> bool
+Axiotypic.DateTime64.LocalDateTime.get -> System.DateTime
 Axiotypic.DateTime64.Subtract(Axiotypic.DateTime64 value) -> System.TimeSpan
 Axiotypic.DateTime64.Subtract(System.TimeSpan value) -> Axiotypic.DateTime64
 Axiotypic.DateTime64.ToDateTimeOffset() -> System.DateTimeOffset
 Axiotypic.DateTime64.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Axiotypic.DateTime64.TotalMilliseconds.get -> long
 Axiotypic.DateTime64.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.DateTime64.UtcDate.get -> System.DateTime
 Axiotypic.DateTime64.UtcDateTime.get -> System.DateTime
 Axiotypic.Hashing.IRepeatableHash64
 Axiotypic.Hashing.IRepeatableHash64.GetRepeatableHashCode() -> ulong
@@ -385,6 +387,7 @@ Axiotypic.Range<T>.ToString(string? format, System.IFormatProvider? formatProvid
 Axiotypic.Range<T>.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
 Axiotypic.Range<T>.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
 Axiotypic.Range<T>.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Range<T>.TryGetBounds(out T start, out T end) -> bool
 Axiotypic.Runtime.Helpers.MemoryThresholds
 Axiotypic.Ternary
 Axiotypic.Text.Json.Serialization.ByteWritingJsonConverter<TValue>
@@ -733,6 +736,8 @@ static Axiotypic.NaValue<T>.Parse(string! s, System.IFormatProvider? provider) -
 static Axiotypic.NaValue<T>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.NaValue<T>
 static Axiotypic.NaValue<T>.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.NaValue<T> result) -> bool
 static Axiotypic.NaValue<T>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.NaValue<T> result) -> bool
+static Axiotypic.NaValue<T>.TryParsePresent(string? s, System.IFormatProvider? provider, out Axiotypic.NaValue<T> result) -> bool
+static Axiotypic.NaValue<T>.TryParsePresent(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.NaValue<T> result) -> bool
 static Axiotypic.NaValueException.ThrowIfNa(Axiotypic.INaValue! value, string? message = null) -> void
 static Axiotypic.NaValueException.ThrowIfUnknown(Axiotypic.Trilean value, string? message = null) -> void
 static Axiotypic.Range<T>.implicit operator (T start, T end)(Axiotypic.Range<T> range) -> (T start, T end)

@@ -6,9 +6,6 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Modeling;
 
-/// <summary>A missing source value, identified before applying the training transformations.</summary>
-public readonly record struct MissingObservation(string Input, int Row);
-
 /// <summary>Owned, immutable design values in observation by coefficient order.</summary>
 public sealed class DesignMatrix
 {

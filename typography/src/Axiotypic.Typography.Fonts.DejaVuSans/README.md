@@ -1,11 +1,11 @@
 # Axiotypic.Typography.Fonts.DejaVuSans
 
 This library holds one font, DejaVu Sans, for a program that has no font of its own to supply. The same bytes give the
-same text on every computer. The project is in development and has packaging disabled.
+same text on every computer. It works without installed fonts.
 
 ## Use the font
 
-`DejaVuSans.Regular` is a `FontFace`, as [Axiotypic.Typography](../Axiotypic.Typography/README.md) loads from a file.
+`DejaVuSans.Regular` is a `FontFace`, as [Axiotypic.Typography][typography] loads from a file.
 
 ```csharp
 using Axiotypic.Typography.Fonts;
@@ -40,10 +40,15 @@ program that never uses `DejaVuSans` does not carry it.
 ## Licenses
 
 The code is under the MIT License. The font is version 2.35 of DejaVu Sans, unchanged, under the license of the DejaVu
-fonts. That license allows you to pass the font on inside a program, but not to sell it by itself. A changed copy needs
-another name. [LICENSE.txt](LICENSE.txt) holds both licenses.
+fonts. That license allows you to pass the font on inside a program, but not to sell it by itself. A changed copy
+needs another name. [LICENSE.txt][license] holds both licenses.
 
 ## Scope
 
-The library has the regular weight only. To use another font, load its file with `FontFace.Load`. See
-[a default face](../../../docs/typography.md#a-default-face) for why the library has this font.
+The library supplies the regular weight only. It does not find system fonts or synthesize bold or italic faces. Load
+only trusted fonts when supplying a different face to `FontFace.Load`. See [a default face][a-default-face] for why
+the library has this font.
+
+[typography]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/README.md
+[license]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography.Fonts.DejaVuSans/LICENSE.txt
+[a-default-face]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/typography.md#a-default-face

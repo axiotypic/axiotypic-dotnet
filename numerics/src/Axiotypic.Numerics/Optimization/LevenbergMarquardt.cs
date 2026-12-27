@@ -6,20 +6,6 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.Optimization;
 
-/// <summary>Writes all residuals and their first derivatives at the supplied point.</summary>
-/// <param name="point">Current parameter vector.</param>
-/// <param name="residuals">Destination for one residual per observation.</param>
-/// <param name="jacobian">
-/// Row-major derivatives. Write the derivative of residual i with respect to parameter j
-/// at <c>i * point.Length + j</c>.
-/// </param>
-public delegate void ResidualJacobian(ReadOnlySpan<double> point, Span<double> residuals, Span<double> jacobian);
-
-/// <summary>Writes all residuals at the supplied point for a fit with numerical derivatives.</summary>
-/// <param name="point">Current parameter vector.</param>
-/// <param name="residuals">Destination for one residual per observation.</param>
-public delegate void ResidualFunction(ReadOnlySpan<double> point, Span<double> residuals);
-
 /// <summary>Unconstrained nonlinear least squares with adaptive Levenberg–Marquardt damping.</summary>
 public static partial class LevenbergMarquardt
 {

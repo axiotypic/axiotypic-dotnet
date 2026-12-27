@@ -6,27 +6,6 @@ using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Bayesian.Sampling;
 
-/// <summary>Why a No-U-Turn trajectory stopped expanding.</summary>
-public enum NutsTermination
-{
-    /// <summary>A balanced subtree or the full trajectory turned back.</summary>
-    Turning,
-    /// <summary>A leapfrog step failed or the Hamiltonian increased beyond the threshold.</summary>
-    Divergence,
-    /// <summary>The configured number of doublings completed without another stopping condition.</summary>
-    MaximumDepth,
-}
-
-/// <summary>A selected endpoint and diagnostics for one trajectory.</summary>
-/// <param name="State">An independent state with a cached density and gradient at the selected position.</param>
-/// <param name="Termination">The reason expansion stopped.</param>
-/// <param name="Depth">Number of complete doublings admitted, including one that turns the full trajectory.</param>
-/// <param name="LeapfrogSteps">All attempted steps, including those in discarded subtrees.</param>
-/// <param name="MeanAcceptance">Mean of min(1, exp(H₀ − H)) over attempts. Invalid steps contribute zero.</param>
-/// <param name="MaximumEnergyIncrease">Largest positive H − H₀, zero if none, or infinity for a failed step.</param>
-public sealed record NutsTransition(LeapfrogState State, NutsTermination Termination, int Depth,
-    int LeapfrogSteps, double MeanAcceptance, double MaximumEnergyIncrease);
-
 /// <summary>Builds one multinomial No-U-Turn trajectory with a fixed step size and diagonal mass.</summary>
 /// <remarks>
 /// Doubling and recursive stopping follow Hoffman and Gelman (2014), Algorithm 3,

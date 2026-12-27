@@ -3,47 +3,6 @@
 
 namespace Axiotypic.Modeling;
 
-/// <summary>Specifies what to subtract before scaling a continuous predictor.</summary>
-public readonly record struct Center
-{
-    private Center(double value, bool learn) => (Value, Learn) = (value, learn);
-    internal double Value { get; }
-    internal bool Learn { get; }
-
-    /// <summary>Subtract the training mean.</summary>
-    public static Center Mean => new(0, true);
-
-    /// <summary>Subtract a fixed finite value.</summary>
-    public static Center At(double value) => double.IsFinite(value)
-        ? new(value, false) : throw new ArgumentOutOfRangeException(nameof(value));
-}
-
-/// <summary>Specifies the divisor applied after centering. The default leaves the units unchanged.</summary>
-public readonly record struct Scale
-{
-    private Scale(double divisor, bool learn) => (Value, Learn) = (divisor, learn);
-    internal double Value { get; }
-    internal bool Learn { get; }
-
-    /// <summary>Divide by the training sample standard deviation.</summary>
-    public static Scale SampleStandardDeviation => new(0, true);
-
-    /// <summary>Divide by a fixed finite positive value.</summary>
-    public static Scale By(double divisor) => double.IsFinite(divisor) && divisor > 0
-        ? new(divisor, false) : throw new ArgumentOutOfRangeException(nameof(divisor));
-}
-
-/// <summary>How the levels of a factor determine the columns of its main effect.</summary>
-public enum CodingKind
-{
-    /// <summary>One column per non-reference level.</summary>
-    Treatment,
-    /// <summary>The last level has value minus one in every column.</summary>
-    Sum,
-    /// <summary>One column per level, without an intercept.</summary>
-    Indicators,
-}
-
 /// <summary>Chooses the encoding for a categorical predictor.</summary>
 /// <remarks>
 /// A category with no chosen coding uses its first level as the reference. A design with no intercept needs a chosen

@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Globalization.OpenApi.GlobalizationOpenApiExtensions
+static Axiotypic.Globalization.OpenApi.GlobalizationOpenApiExtensions.AddGlobalizationSchemas(this Microsoft.AspNetCore.OpenApi.OpenApiOptions! options, System.Action<Axiotypic.OpenApi.ValueTypeSchemaOptions!>? configure = null) -> Microsoft.AspNetCore.OpenApi.OpenApiOptions!

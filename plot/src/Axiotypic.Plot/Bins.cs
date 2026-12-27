@@ -5,26 +5,6 @@ using System.Collections.Immutable;
 
 namespace Axiotypic.Plot;
 
-/// <summary>How high to draw a histogram bar.</summary>
-public enum HistogramScale
-{
-    /// <summary>Number of observations in the interval.</summary>
-    Count,
-
-    /// <summary>Count divided by the number inside the edges and by the width of the interval.</summary>
-    Density,
-}
-
-/// <summary>How a statistic handles missing observations. Infinities are always errors.</summary>
-public enum MissingValues
-{
-    /// <summary>Report each missing row during preparation.</summary>
-    Reject,
-
-    /// <summary>Leave the row out and record its index in the table.</summary>
-    Omit,
-}
-
 /// <summary>Explicit histogram intervals. Each includes its left edge. Only the last includes its right edge.</summary>
 public sealed class Bins
 {

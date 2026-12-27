@@ -1,0 +1,57 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Independent Gaussian values with a common or elementwise mean and standard deviation.</summary>
+public sealed class Normal : RealDistribution
+{
+    private readonly Expr _mean;
+    private readonly Expr _standardDeviation;
+
+    /// <summary>Specifies a mean and a positive standard deviation.</summary>
+    /// <param name="mean">The mean, as a number or an expression.</param>
+    /// <param name="standardDeviation">The standard deviation, as a number or an expression.</param>
+    /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite or the constant standard deviation is not positive.
+    /// </exception>
+    public Normal(DistributionInput mean, DistributionInput standardDeviation)
+        : base(mean.Named(nameof(mean)), standardDeviation.Named(nameof(standardDeviation)))
+    {
+        _mean = Inputs[0];
+        _standardDeviation = Inputs[1];
+        DistributionInputs.CheckPositive(_standardDeviation, nameof(standardDeviation));
+    }
+
+    internal override string Name => "Normal";
+    internal override Support Support => Support.Real;
+    internal override string Range => "finite";
+    internal override Expr Mean => _mean;
+    internal override string InputName => "scale";
+
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
+    {
+        var density = Functions.Sum(LogTerms(values));
+        return (density, density);
+    }
+
+    internal override bool Contains(double value) => true;
+
+    internal override Expr ObservedTerms(Expr observed) => LogTerms(observed);
+
+    internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[1] > 0;
+
+    internal override double Draw(ReadOnlySpan<double> inputs, IRandomSource rng) =>
+        Math.FusedMultiplyAdd(inputs[1], NormalDistribution.Standard.Sample(rng), inputs[0]);
+
+    internal Expr LogTerms(Expr values)
+    {
+        var z = (values - _mean) / _standardDeviation;
+        // Halve before squaring, because a density that fits can have a square that overflows.
+        return ((-0.5 * z) * z) - Functions.Log(_standardDeviation) - (0.5 * Math.Log(2 * Math.PI));
+    }
+}

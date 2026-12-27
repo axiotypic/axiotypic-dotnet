@@ -1,0 +1,330 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Drawing.Raster;
+
+/// <summary>Expands a stroke in path coordinates, before any shear or nonuniform scale.</summary>
+internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit limit)
+{
+    private readonly List<Vertex> _vertices = [];
+    private readonly double _radius = pen.Width / 2;
+    // A short segment can still be visible after a large or nonuniform scale.
+    private readonly double _sliver = Math.Min(pen.Width * 1e-9, Shape.Tolerance / Stretch(transform));
+    private readonly double _cycle = pen.Dashes.Sum() * (pen.Dashes.Length % 2 == 0 ? 1 : 2);
+
+    // The sagitta of a chord is at most radius * angle² / 8. Bound the device radius for any direction.
+    private readonly double _angle = MaximumAngle(transform, pen.Width);
+
+    internal int Count => _vertices.Count;
+
+    internal void Start(PointD start)
+    {
+        _vertices.Clear();
+        _vertices.Add(new(start, true));
+    }
+
+    internal void Line(PointD end, bool corner)
+    {
+        limit.Step();
+        if ((end - _vertices[^1].Point).Length > _sliver)
+        {
+            if (Count >= 500_000)
+            {
+                throw new InvalidOperationException("A stroke has more than 500,000 vertices in one contour.");
+            }
+
+            _vertices.Add(new(end, corner));
+        }
+    }
+
+    internal void Tangents(int first, PointD a, PointD b, PointD c, PointD d)
+    {
+        if (Count > first)
+        {
+            _vertices[first - 1] = _vertices[first - 1] with { After = Unit((a != b ? b : a != c ? c : d) - a) };
+            _vertices[^1] = _vertices[^1] with { Before = Unit(d - (d != c ? c : d != b ? b : a)) };
+        }
+    }
+
+    internal void Finish(bool closed)
+    {
+        if (closed && Count > 1 && (_vertices[0].Point - _vertices[^1].Point).Length <= _sliver)
+        {
+            _vertices[0] = _vertices[0] with { Before = _vertices[^1].Before };
+            _vertices.RemoveAt(Count - 1);
+        }
+
+        if (pen.Dashes.IsEmpty)
+        {
+            Draw(_vertices, closed, new(1, 0));
+        }
+        else
+        {
+            Dash(closed);
+        }
+    }
+
+    private static double Stretch(Affine2D transform)
+    {
+        return transform.Transform(new VectorD(1, 0)).Length + transform.Transform(new VectorD(0, 1)).Length;
+    }
+
+    private static double MaximumAngle(Affine2D transform, double width)
+    {
+        return Math.Min(Math.PI / 4, Math.Sqrt(16 * Shape.Tolerance / (width * Stretch(transform))));
+    }
+
+    private static VectorD Unit(VectorD delta)
+    {
+        var length = delta.Length;
+        return new(delta.X / length, delta.Y / length);
+    }
+
+    private VectorD Normal(VectorD direction)
+    {
+        return new(-direction.Y * _radius, direction.X * _radius);
+    }
+
+    private void Draw(List<Vertex> vertices, bool closed, VectorD direction)
+    {
+        if (vertices.Count == 1)
+        {
+            Cap(vertices[0].Point, -direction);
+            Cap(vertices[0].Point, direction);
+            return;
+        }
+
+        var last = vertices.Count - 1;
+        var previous = closed ? Unit(vertices[0].Point - vertices[last].Point) : default;
+        for (var i = 0; i <= last; i++)
+        {
+            var vertex = vertices[i];
+            var point = vertex.Point;
+            var next = vertices[i == last ? 0 : i + 1].Point;
+            var arriving = vertex.Before ?? previous;
+            if (i > 0 || closed)
+            {
+                Join(point, previous, arriving, LineJoin.Round);
+            }
+
+            if (i == last && !closed)
+            {
+                Cap(point, arriving);
+                break;
+            }
+
+            var along = Unit(next - point);
+            var leaving = vertex.After ?? along;
+            if (i == 0 && !closed)
+            {
+                Cap(point, -leaving);
+            }
+            else
+            {
+                Join(point, arriving, leaving, vertex.Corner ? pen.Join : LineJoin.Round);
+            }
+
+            Join(point, leaving, along, LineJoin.Round);
+            Bar(point, next, Normal(along));
+            previous = along;
+        }
+    }
+
+    private void Bar(PointD a, PointD b, VectorD normal)
+    {
+        shape.Polygon([a - normal, b - normal, b, b + normal, a + normal, a]);
+    }
+
+    private void Cap(PointD center, VectorD outward)
+    {
+        var normal = Normal(outward);
+        if (pen.Cap == LineCap.Round)
+        {
+            Fan(center, -normal, normal, Math.PI);
+        }
+        else if (pen.Cap == LineCap.Square)
+        {
+            Bar(center, center + (outward * _radius), normal);
+        }
+    }
+
+    private void Join(PointD center, VectorD before, VectorD after, LineJoin join)
+    {
+        if (before == after)
+        {
+            return;
+        }
+
+        var cross = (before.X * after.Y) - (before.Y * after.X);
+        var dot = (before.X * after.X) + (before.Y * after.Y);
+        var (a, b) = cross >= 0 ? (-Normal(before), -Normal(after)) : (Normal(after), Normal(before));
+        if (join == LineJoin.Round)
+        {
+            Fan(center, a, b, Math.Atan2(Math.Abs(cross), dot));
+        }
+        else if (join == LineJoin.Miter && 1 / Math.Sqrt(Math.Max(0, (1 + dot) / 2)) <= pen.MiterLimit)
+        {
+            shape.Polygon([center, center + a, center + ((a + b) * (1 / (1 + dot))), center + b]);
+        }
+        else
+        {
+            shape.Polygon([center, center + a, center + b]);
+        }
+    }
+
+    private void Fan(PointD center, VectorD start, VectorD end, double angle)
+    {
+        var steps = Math.Ceiling(angle / _angle);
+        if (!(steps <= 65_536))
+        {
+            throw new InvalidOperationException("A rounded corner needs too many edges.");
+        }
+
+        var last = center + start;
+        shape.Add(center, last);
+        for (var i = 1; i < steps; i++)
+        {
+            var (sin, cos) = Math.SinCos(angle * i / steps);
+            var next = center + new VectorD((start.X * cos) - (start.Y * sin), (start.X * sin) + (start.Y * cos));
+            shape.Add(last, next);
+            last = next;
+        }
+
+        shape.Add(last, center + end);
+        shape.Add(center + end, center);
+    }
+
+    private void Dash(bool closed)
+    {
+        // The dash index alternates even for odd-length patterns. Only the lookup wraps at the pattern length.
+        var pattern = pen.Dashes;
+        if (!double.IsFinite(_cycle))
+        {
+            throw new InvalidOperationException("The dash cycle is too long.");
+        }
+
+        var phase = pen.DashPhase % _cycle;
+        if (phase < 0)
+        {
+            phase += _cycle;
+        }
+
+        var index = 0;
+        var left = pattern[0];
+        while (phase > 0 && phase >= left)
+        {
+            phase -= left;
+            Advance();
+        }
+
+        left -= phase;
+        if (Count == 1)
+        {
+            if (index % 2 == 0)
+            {
+                Draw(_vertices, false, new(1, 0));
+            }
+
+            return;
+        }
+
+        // Delay the first dash of a closed contour until we know whether it runs through the closing join.
+        List<Vertex>? first = null;
+        var atStart = index % 2 == 0;
+        var run = new List<Vertex> { _vertices[0] };
+        var sides = closed ? Count : Count - 1;
+        for (var i = 0; i < sides; i++)
+        {
+            var start = _vertices[i].Point;
+            var end = _vertices[(i + 1) % Count];
+            var delta = end.Point - start;
+            var length = delta.Length;
+            var along = Unit(delta);
+            var done = 0.0;
+            while (done < length)
+            {
+                var remaining = length - done;
+                if (left > 0 && left < remaining && done + left == done)
+                {
+                    throw new InvalidOperationException("The dash is too short to advance along the path.");
+                }
+
+                var boundary = left <= remaining;
+                var atEnd = left >= remaining;
+                var at = atEnd ? end : new Vertex(start + (along * (done + left)), true);
+                if (index % 2 == 0 && at.Point != run[^1].Point)
+                {
+                    run.Add(at);
+                }
+
+                var final = atEnd && i + 1 == sides;
+                if ((boundary || final) && index % 2 == 0)
+                {
+                    var connects = final && closed && (!boundary || pattern[(index + 1) % pattern.Length] > 0);
+                    if (connects && first is not null)
+                    {
+                        run[^1] = _vertices[0];
+                        for (var j = 1; j < first.Count; j++)
+                        {
+                            run.Add(first[j]);
+                        }
+                    }
+
+                    if (!final && closed && atStart)
+                    {
+                        first = run;
+                        run = [];
+                    }
+                    else
+                    {
+                        if (connects && atStart)
+                        {
+                            Draw(_vertices, true, along);
+                        }
+                        else
+                        {
+                            Draw(run, false, along);
+                        }
+
+                        if (connects)
+                        {
+                            first = null;
+                        }
+                    }
+                }
+
+                if (boundary)
+                {
+                    done = atEnd ? length : done + left;
+                    Advance();
+                    atStart = false;
+                    run.Clear();
+                    run.Add(at);
+                }
+                else
+                {
+                    left -= remaining;
+                    break;
+                }
+            }
+        }
+
+        if (first is not null)
+        {
+            Draw(first, false, Unit(_vertices[1].Point - _vertices[0].Point));
+        }
+
+        void Advance()
+        {
+            limit.Step();
+            if (++index > 1_000_000)
+            {
+                throw new InvalidOperationException("A contour has more than one million dash boundaries.");
+            }
+
+            left = pattern[index % pattern.Length];
+        }
+    }
+
+    private readonly record struct Vertex(PointD Point, bool Corner, VectorD? Before = null, VectorD? After = null);
+}

@@ -31,7 +31,8 @@ internal static class SolutionFormatter
 
         // dotnet format loads the Debug assemblies. Without them it can add throwing implementations of
         // generated members. Leave style checks to the formatter so it can fix the generators themselves.
-        foreach (var project in generators.Concat(FSharpReferences(root, projects)))
+        var analyzers = projects.Where(path => path.EndsWith(".Analyzers.csproj", StringComparison.Ordinal));
+        foreach (var project in analyzers.Concat(generators).Concat(FSharpReferences(root, projects)))
         {
             var result = dotnet(["build", project, "--configuration", "Debug", "-p:RunAnalyzers=false"]);
             if (result != 0)
@@ -40,8 +41,7 @@ internal static class SolutionFormatter
             }
         }
 
-        // If an F# project is in the workspace, Roslyn replaces the assembly reference with the project.
-        // Keep the workspace to C# so both analyzer passes can run on callers of F# code.
+        // Leave F# to Fantomas so dotnet format does not report each F# project as unsupported.
         var directory = Directory.CreateTempSubdirectory();
         try
         {

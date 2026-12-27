@@ -5,21 +5,6 @@ using System.Text.RegularExpressions;
 
 namespace Axiotypic.Sql.Deployment;
 
-/// <summary>Whether the script a publish would run is the one that was reviewed.</summary>
-/// <param name="Equal">Whether they are the same.</param>
-/// <param name="RefreshRunsSorted">
-/// Whether a run of module refreshes was out of name order in either script, so that both were compared with each
-/// run sorted.
-/// </param>
-/// <param name="FirstDifference">Where they first differ.</param>
-public sealed record ScriptComparison(bool Equal, bool RefreshRunsSorted, ScriptDifference? FirstDifference);
-
-/// <summary>The first line at which two scripts differ.</summary>
-/// <param name="Line">The line's number.</param>
-/// <param name="Reviewed">The line in the reviewed script, or <see langword="null"/> past its end.</param>
-/// <param name="Fresh">The line in the fresh script, or <see langword="null"/> past its end.</param>
-public sealed record ScriptDifference(int Line, string? Reviewed, string? Fresh);
-
 /// <summary>
 /// Compares the script a publish would run with the one that was reviewed. sqlpackage plans again when it publishes,
 /// and an approval can wait for hours, so a change to the database in between would otherwise be published unseen.

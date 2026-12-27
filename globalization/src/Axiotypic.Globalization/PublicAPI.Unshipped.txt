@@ -1,6 +1,1 @@
 #nullable enable
-Axiotypic.Globalization.CountryCode.TryGetValue(out Axiotypic.AsciiChar2 value) -> bool
-Axiotypic.Globalization.CountryCode3.TryGetValue(out Axiotypic.AsciiChar3 value) -> bool
-Axiotypic.Globalization.CurrencyCode.TryGetCurrencyInfo(out Axiotypic.Globalization.CurrencyInfo? info) -> bool
-Axiotypic.Globalization.CurrencyCode.TryGetValue(out Axiotypic.AsciiChar3 value) -> bool
-Axiotypic.Globalization.LanguageCode2.TryGetValue(out Axiotypic.AsciiChar2 value) -> bool
