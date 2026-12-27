@@ -1781,6 +1781,39 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 - If a calculation has the same names as a parameter or a named calculation in it, or the same group keys, they must be
   in the same order. Another order gives an error. To change the order of the values, use `Functions.Gather`.
 
+### Choose quantities
+
+`Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
+in F#. This example uses the model above.
+
+```csharp
+var prior = labeled.SamplePrior(draws: 100, seed: 7);
+var chosen = prior.Quantities.Where(q => q.Variable.Name is "rate" or "effect").ToArray();
+var south = prior.Quantities.Single(q => q.Name == "rate[South]");
+double firstDraw = south.ChainValues(0)[0];
+double average = south.Draws().Average();
+```
+
+```fsharp
+let prior = labeled.SamplePrior(draws = 100, seed = 7UL)
+
+let chosen =
+    prior.Quantities
+    |> Seq.filter (fun q -> List.contains q.Variable.Name [ "rate"; "effect" ])
+    |> Seq.toArray
+
+let south = prior.Quantities |> Seq.find (fun q -> q.Name = "rate[South]")
+let firstDraw = south.ChainValues(0)[ReadOnlySpan [| 0n |]]
+let average = south.Draws() |> Array.average
+```
+
+Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
+took it from. Prior draws, posteriors, updated draws and predictions all have the list.
+
+`ChainValues(chain)` borrows the draws of one chain and never copies them. `Draws()` copies those of every chain. The
+average above counts each draw equally. After an update, use the weights from `Source.Weights()`, which are in the same
+order as `Draws()`.
+
 ## Check convergence and sampling precision
 
 ```csharp

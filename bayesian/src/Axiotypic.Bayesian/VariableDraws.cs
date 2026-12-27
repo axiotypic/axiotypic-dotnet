@@ -184,6 +184,16 @@ public sealed partial class VariableDraws
         return new(_values[chain], [DrawsPerChain, Length]);
     }
 
+    // Each step along the view skips the other elements of a draw. A tensor refuses a step that would leave the buffer, even
+    // when there is only one draw and so no step to take.
+    internal ReadOnlyTensorSpan<double> ChainValues(int chain, int element)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chain);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, Chains);
+        CheckElement(element);
+        return new(_values[chain].AsSpan(element), [DrawsPerChain], [DrawsPerChain == 1 ? 0 : Length]);
+    }
+
     internal ReadOnlySpan<double> Row(int chain, int draw) => _values[chain].AsSpan(draw * Length, Length);
 
     /// <summary>Copies every element to [chain, draw, element], including strided destinations.</summary>
@@ -418,6 +428,8 @@ public sealed partial class VariableDraws
     internal string? ElementLabel(int element) => Schema is not null ? Schema.Columns[element].DisplayName
         : Length == 1 && Dimension is null ? null
         : Dimension?.ElementLabel(element) ?? $"{element}";
+
+    internal string ElementName(int element) => ElementLabel(element) is { } label ? $"{Name}[{label}]" : Name;
 
     private ElementSummary Summary(int element, double level, double[]? knownScores)
     {
