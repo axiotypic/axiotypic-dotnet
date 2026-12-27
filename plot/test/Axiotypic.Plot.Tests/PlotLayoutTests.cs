@@ -46,6 +46,30 @@ public class PlotLayoutTests
     }
 
     [Fact]
+    public void SmallTextLeavesRoomForAdjacentLegendSamples()
+    {
+        var first = Mark.RuleY(0).WithTitle("Low").WithLineWidth(8);
+        var second = Mark.RuleY(1).WithTitle("High").WithLineWidth(8);
+        var prepared = Figure.Single(Panel.Create(first, second)).Prepare();
+        var layout = FigureLayout.Create(prepared, _page, new FixedTextMeasurer(1, 1, 1), out _);
+        Assert.NotNull(layout);
+        var labels = layout.Labels.Where(label => label.Role == LabelRole.Legend).ToArray();
+        Assert.Equal(2, labels.Length);
+        // The strokes are centered on their labels. Each reaches four units into the gap.
+        Assert.True(labels[1].Box.Y - labels[0].Box.Y > 8);
+        CheckLabels(layout, _page);
+
+        // The fifth marker is a downward triangle. Its outlined tip lies just under six
+        // units below the center, and the page has eight units of padding.
+        var point = Mark.Points(Column.Copy([0]), Column.Copy([1]));
+        var points = Panel.Create(point, point, point, point, point.WithTitle("Point"));
+        var markers = FigureLayout.Create(Figure.Single(points).Prepare(), _page, new FixedTextMeasurer(1, 1, 1), out _);
+        Assert.NotNull(markers);
+        var box = Assert.Single(markers.Labels, label => label.Role == LabelRole.Legend).Box;
+        Assert.True(box.Y + (box.Height / 2) + 6 <= _page.Height - 8);
+    }
+
+    [Fact]
     public void TheVerticalTitleLeavesRoomForTheLegendSample()
     {
         var panel = Panel.Create(Mark.RuleY(1).WithTitle("Target")).WithY(Axis.Linear().WithTitle("A long title"));
@@ -245,6 +269,29 @@ public class PlotLayoutTests
 
         Assert.Equal(
             expected, string.Join(' ', Labels(Layout(Figure.Single(Plots.Points(x, [0, 5])), new(width, 300)), LabelRole.XTick)));
+    }
+
+    [Fact]
+    public void CategoryTicksCanShareANarrowPageWithShorterVerticalLabels()
+    {
+        var figure = Figure.Single(Plots.Bars(["A", "B"], [0, 5]));
+
+        // At this height the vertical axis starts with halves. Dropping the decimals frees
+        // 12 units, enough to set the two category labels 11 units apart.
+        var narrow = Layout(figure, new(64, 200));
+        var tall = Layout(figure, new(64, 700));
+        Assert.Equal(Labels(narrow, LabelRole.XTick), Labels(tall, LabelRole.XTick));
+        Assert.Equal(["0", "1", "2", "3", "4", "5"], Labels(tall, LabelRole.YTick));
+        CheckLabels(tall, new(64, 700));
+    }
+
+    [Fact]
+    public void AnAxisWithoutTicksStillLeavesRoomForShorterVerticalLabels()
+    {
+        var figure = Figure.Single(Panel.Create(Mark.RuleY(0), Mark.RuleY(5)));
+        var layout = Layout(figure, new(40, 700));
+        Assert.Null(layout.Panels[0].X);
+        CheckLabels(layout, new(40, 700));
     }
 
     [Fact]

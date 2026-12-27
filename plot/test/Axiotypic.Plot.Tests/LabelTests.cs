@@ -122,6 +122,27 @@ public class LabelTests
     }
 
     [Fact]
+    public void ACustomSignAndDecimalSeparatorAreEachInsertedOnce()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "neg.";
+        culture.NumberFormat.NumberDecimalSeparator = "-";
+        var text = new LabelMeasurer(new(DejaVuSans.Regular, 12), culture.NumberFormat);
+        Assert.Equal("neg.1-25eneg.10", text.Format("-1.25e-10"));
+    }
+
+    [Fact]
+    public void EachDistinctLegendSampleReportsItsReplacedLabel()
+    {
+        var rule = Mark.RuleY(1).WithTitle("Value 漢");
+        var panel = Panel.Create(rule, rule, rule.WithLineWidth(4));
+        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
+        var layout = Figure.Single(panel).Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture);
+        Assert.Equal(2, layout.Labels.Count(label => label.Role == LabelRole.Legend));
+        Assert.Equal(["legend", "legend"], layout.Diagnostics.Select(problem => problem.Channel));
+    }
+
+    [Fact]
     public void OnlyTickLabelsUseTheSelectedCulture()
     {
         var figure = Figure.Single(Plots.Points([0, 1], [0, 1]));

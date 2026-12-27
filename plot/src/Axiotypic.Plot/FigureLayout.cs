@@ -43,7 +43,8 @@ internal sealed class FigureLayout
     private readonly SizeD _size;
     private readonly TextMeasurer _text;
     private readonly double _lineHeight;
-    private readonly ImmutableArray<IGrouping<(int Series, LayerStyle Style), PreparedLayer>> _legend;
+    private readonly ImmutableArray<LegendEntry> _legend;
+    private readonly double _legendHeight;
     private readonly double _legendStrip;
     private const double SampleWidth = 24;
 
@@ -52,15 +53,16 @@ internal sealed class FigureLayout
     private readonly double _xTitleStrip;
     private readonly double _yTitleStrip;
 
-    private FigureLayout(string? title, PreparedPanel panel, SizeD size, TextMeasurer text)
+    private FigureLayout(string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend)
     {
         _title = title;
         _panel = panel;
         _size = size;
         _text = text;
-        _legend = [.. panel.Layers.Where(layer => !string.IsNullOrWhiteSpace(layer.Title)).GroupBy(layer => (layer.Series, layer.Style))];
+        _legend = legend;
         _lineHeight = text.Ascent + text.Descent;
-        _legendStrip = _legend.Length * (_lineHeight + Gap);
+        _legendHeight = legend.IsEmpty ? 0 : Math.Max(_lineHeight, legend.Max(entry => entry.MinimumHeight));
+        _legendStrip = legend.Length * (_legendHeight + Gap);
         _titleStrip = Strip(title);
         _xTitleStrip = Strip(panel.X.Title);
         _yTitleStrip = Strip(panel.Y.Title);
@@ -71,7 +73,7 @@ internal sealed class FigureLayout
         }
     }
 
-    /// <summary>Returns the layout, or null when <paramref name="faults"/> has an item.</summary>
+    /// <summary>Returns the layout with any warnings, or null if a problem prevents drawing.</summary>
     public static PlotLayout? Create(
         PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults)
     {
@@ -81,17 +83,18 @@ internal sealed class FigureLayout
         var valid = Check(figure.Title, null);
         valid &= Check(panel.X.Title, "x");
         valid &= Check(panel.Y.Title, "y");
-        foreach (var layer in panel.Layers.DistinctBy(layer => layer.Series))
+        var legend = LegendEntry.Group(panel.Layers);
+        foreach (var entry in legend)
         {
-            valid &= Check(layer.Title, "legend");
+            valid &= Check(entry.Layer.Title, "legend");
         }
 
         // The first pass measures the tick labels. A font can put ink outside its usual line height.
-        var layout = new FigureLayout(figure.Title, panel, size, text);
+        var layout = new FigureLayout(figure.Title, panel, size, text, legend);
         var margins = layout.ChooseMargins();
         if (layout._lineHeight != text.Ascent + text.Descent)
         {
-            layout = new FigureLayout(figure.Title, panel, size, text);
+            layout = new FigureLayout(figure.Title, panel, size, text, legend);
             margins = layout.ChooseMargins();
         }
 
@@ -138,22 +141,18 @@ internal sealed class FigureLayout
 
         var right = _size.Width - Padding;
         var first = Padding + _yTitleStrip;
-        var x = Fit(
-            _panel.X,
-            right - StartX(y),
-            ticks => FitX(ticks, StartX(y)),
-            domain =>
-            {
-                var ticks = ChooseLeastX(domain, StartX(y));
-                if (!(NeedX(ticks, StartX(y)) <= right + Slack))
-                {
-                    // Shorter labels on the vertical axis leave more room beside them.
-                    y = FindNarrowest(y);
-                    ticks = ChooseLeastX(domain, StartX(y));
-                }
-
-                return ticks;
-            });
+        var left = StartX(y);
+        var x = Fit(_panel.X, right - left, ticks => FitX(ticks, left), domain => ChooseLeastX(domain, left));
+        if (!x.Fits)
+        {
+            // Shorter vertical labels also help category axes and axes without ticks.
+            y = FindNarrowest(y);
+            left = StartX(y);
+            var ticks = _panel.X.Domain is { } domain && _panel.X.Categories.IsEmpty
+                ? ChooseLeastX(domain, left)
+                : x.Ticks;
+            x = FitX(ticks, left);
+        }
 
         // A low label of the vertical axis can reach past the plot area. The horizontal labels go below it.
         var reach = y.Ticks.IsEmpty ? 0 : (_lineHeight / 2) - ((_panel.Y.Reversed ? 1 - y.Ticks[^1].Fraction : y.Ticks[0].Fraction) * y.Length);
@@ -350,7 +349,7 @@ internal sealed class FigureLayout
         CheckTitle($"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, _panel.Y.HasColumnTitle, "y", "height", YTitleColumn.Length);
         foreach (var entry in _legend)
         {
-            CheckTitle("legend entry", entry.First().Title, false, "legend", "width", TitleRow.Length - SampleWidth - Gap);
+            CheckTitle("legend entry", entry.Layer.Title, false, "legend", "width", TitleRow.Length - SampleWidth - Gap);
         }
 
         CheckAxis("x", "width", margins.X);
@@ -442,12 +441,8 @@ internal sealed class FigureLayout
         var seen = new Dictionary<(int Style, bool Fills, bool Lines, bool Points), PreparedLayer>();
         foreach (var entry in _legend)
         {
-            var layer = entry.First();
-            var look = (
-                PanelPainter.Style(layer.Series),
-                entry.Any(item => item.Kind is MarkKind.Bars or MarkKind.Rectangles),
-                entry.Any(item => item.UsesStroke),
-                entry.Any(item => item.Kind == MarkKind.Points));
+            var layer = entry.Layer;
+            var look = (PanelPainter.Style(layer.Series), entry.Fills, entry.Lines, entry.Points);
             if (!seen.TryAdd(look, layer) && seen[look].Series != layer.Series)
             {
                 problems.Add(new(
@@ -589,8 +584,9 @@ internal sealed class FigureLayout
 
         for (var i = 0; i < _legend.Length; i++)
         {
-            var top = _size.Height - Padding - _legendStrip + Gap + (i * (_lineHeight + Gap));
-            AddLevel(LabelRole.Legend, _legend[i].First().Title!, Padding + SampleWidth + Gap, top);
+            var row = _size.Height - Padding - _legendStrip + Gap + (i * (_legendHeight + Gap));
+            var top = row + ((_legendHeight - _lineHeight) / 2);
+            AddLevel(LabelRole.Legend, _legend[i].Layer.Title!, Padding + SampleWidth + Gap, top);
         }
 
         return labels.DrainToImmutable();
