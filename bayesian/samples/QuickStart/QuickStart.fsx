@@ -123,10 +123,12 @@ printfn "Draw weights 3 and 1 across draws %.4f" (example.Summary().Mean)
 
 // Summary takes the weighted mean across draws after predict has averaged over groups within each draw.
 let before = (predict prior).["allOrNone"].Summary().Mean
-let after = prediction["allOrNone"].Summary().Mean
+let after = prediction["allOrNone"].Summaries(SummaryOptions(interval = SummaryInterval.Shortest))
 printfn "Probability of zero or ten successes in ten trials in one new group"
 printfn "prior %.4f" before
-printfn "posterior %.4f" after
+printfn "posterior %.4f" after[0].Mean
+printfn "Uncertainty about this probability after fitting"
+printfn "%O" after
 
 // Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
 let loaded =
