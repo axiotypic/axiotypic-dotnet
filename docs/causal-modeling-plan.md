@@ -18,9 +18,10 @@ lists of separate increments, and each increment ships when its own reference pa
 | [5](#stage-5-check-and-simulate-structural-models) | Whole systems, simulation, interventions and tests against data | 2, and 3 for the comparison with estimates | Large, in increments |
 | [6](#stage-6-extend-beyond-adjustment) | Other identification rules, other estimators and a text format | 3 | Large, in increments |
 
-Use [the workplan](workplan.md) for ownership and the rules for shared files. The causal family needs a stream there and
-in the tracking issue before work starts. Sizes express relative engineering effort. Split larger stages into focused
-pull requests, and track progress and agreed acceptance checks in the issues.
+The [causal stream](https://github.com/axiotypic/axiotypic-dotnet/issues/577) holds the tasks and shows what is built.
+Use [the workplan](workplan.md) for ownership and the rules for shared files. Sizes express relative engineering effort.
+The tasks divide the larger stages into focused pull requests, and the issues hold progress and the agreed acceptance
+checks.
 
 ## Stage 0. Fix the reference answers
 
