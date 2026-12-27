@@ -50,6 +50,7 @@
   <Folder Name="/Globalization/">
     <Project Path="globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj" />
     <Project Path="globalization/src/Axiotypic.Globalization.EntityFrameworkCore/Axiotypic.Globalization.EntityFrameworkCore.csproj" />
+    <Project Path="globalization/src/Axiotypic.Globalization.OpenApi/Axiotypic.Globalization.OpenApi.csproj" />
     <Project Path="globalization/test/Axiotypic.Globalization.Tests/Axiotypic.Globalization.Tests.csproj" />
     <Project Path="globalization/test/Axiotypic.Globalization.EntityFrameworkCore.Tests/Axiotypic.Globalization.EntityFrameworkCore.Tests.csproj" />
   </Folder>
@@ -114,10 +115,12 @@
   </Folder>
   <Folder Name="/OpenAPI/">
     <Project Path="openapi/src/Axiotypic.OpenApi/Axiotypic.OpenApi.csproj" />
+    <Project Path="openapi/src/Axiotypic.OpenApi.Core/Axiotypic.OpenApi.Core.csproj" />
     <Project Path="openapi/test/Axiotypic.OpenApi.Tests/Axiotypic.OpenApi.Tests.csproj" />
   </Folder>
   <Folder Name="/Outcomes/">
     <Project Path="outcomes/src/Axiotypic.Notifications/Axiotypic.Notifications.csproj" />
+    <Project Path="outcomes/src/Axiotypic.Notifications.OpenApi/Axiotypic.Notifications.OpenApi.csproj" />
     <Project Path="outcomes/src/Axiotypic.Outcomes.Generators/Axiotypic.Outcomes.Generators.csproj" />
     <Project Path="outcomes/src/Axiotypic.Outcomes/Axiotypic.Outcomes.csproj" />
     <Project Path="outcomes/test/Axiotypic.Notifications.Tests/Axiotypic.Notifications.Tests.csproj" />
@@ -148,6 +151,7 @@
     <Project Path="values/src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj" />
     <Project Path="values/src/Axiotypic.Values/Axiotypic.Values.csproj" />
     <Project Path="values/src/Axiotypic.Values.EntityFrameworkCore/Axiotypic.Values.EntityFrameworkCore.csproj" />
+    <Project Path="values/src/Axiotypic.Values.OpenApi/Axiotypic.Values.OpenApi.csproj" />
     <Project Path="values/test/Axiotypic.Values.Generators.Tests/Axiotypic.Values.Generators.Tests.csproj" />
     <Project Path="values/test/Axiotypic.Values.FSharp.Tests/Axiotypic.Values.FSharp.Tests.fsproj" />
     <Project Path="values/test/Axiotypic.Values.Tests/Axiotypic.Values.Tests.csproj" />
