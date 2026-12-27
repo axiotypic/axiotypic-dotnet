@@ -48,12 +48,16 @@ public sealed class PreparedFigure
             {
                 var count = layer.Runs.Sum(run => run.Length);
                 var name = layer.Title ?? layer.Key;
-                if (layer.IsRange)
+                if (layer.IsRange || layer.Kind == MarkKind.Band)
                 {
-                    var direction = layer.Kind == MarkKind.RangeX ? "horizontal" : "vertical";
-                    var kind = layer.Caps ? "error bars" : "ranges";
+                    var kind = layer.Kind switch
+                    {
+                        MarkKind.Band => "band",
+                        MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
+                        _ => layer.Caps ? "vertical error bars" : "vertical ranges",
+                    };
                     var unit = count == 1 ? "interval" : "intervals";
-                    return string.Create(CultureInfo.InvariantCulture, $"{name} ({direction} {kind}), {count} {unit}.");
+                    return string.Create(CultureInfo.InvariantCulture, $"{name} ({kind}), {count} {unit}.");
                 }
 
                 return string.Create(CultureInfo.InvariantCulture, $"{name} ({layer.Kind}), {count} rows.");
@@ -78,7 +82,7 @@ public sealed class PreparedFigure
     internal ImmutableArray<PreparedPanel> Panels { get; }
 
     /// <summary>Returns the table of the layer that has a key.</summary>
-    /// <param name="key">The key of a layer that draws a statistic or a range.</param>
+    /// <param name="key">The key of a layer that draws a statistic, range or band.</param>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// No layer has the key, or the layer has no table.

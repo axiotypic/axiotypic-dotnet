@@ -57,6 +57,18 @@ let ranges () =
     |> Figure.single
     |> Figure.withTitle "Estimates by stage"
 
+let band () =
+    let x = Column.ofArray [| 0; 1; 2; 3; 4 |]
+    let lower = Column.ofOptions [| Some 1; Some 2; None; Some 2; Some 1 |]
+    let upper = Column.ofArray [| 5; 6; 99; 6; 5 |]
+    Mark.bandColumns x lower upper
+    |> Mark.withKey "limits"
+    |> Mark.withOpacity 0.5
+    |> Panel.single
+    |> Panel.add (Mark.lineColumns x (Column.ofArray [| 3; 4; 5; 4; 3 |]))
+    |> Figure.single
+    |> Figure.withTitle "Range over time"
+
 let precise () =
     Plots.line [| 9007199254740992L; 9007199254740993L |] [| 1M; 1.0000000000000001M |]
     |> Panel.withX (Axis.linear |> Axis.reverse)

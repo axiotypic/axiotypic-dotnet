@@ -8,7 +8,7 @@ using Axiotypic.Drawing;
 namespace Axiotypic.Plot;
 
 /// <summary>Draws a prepared panel once its place on the page is known.</summary>
-internal static class PanelPainter
+internal static partial class PanelPainter
 {
     private const double PointRadius = 3;
     private const double AxisWidth = 1;
@@ -113,13 +113,13 @@ internal static class PanelPainter
         var first = layers.First();
         var color = Color(first, theme);
         var (left, width, y) = (row.X, row.Width, row.Y + (row.Height / 2));
-        if (layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles))
+        if (layers.Any(layer => layer.UsesFill))
         {
             // Small text has rows that are lower than the usual sample.
             var height = Math.Min(SampleHeight, row.Height);
             var box = new RectD(left, y - (height / 2), width, height);
             builder.FillRectangle(box, color);
-            if (MakePattern(first, box, theme, color) is { } pattern)
+            if (layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles) && MakePattern(first, box, theme, color) is { } pattern)
             {
                 builder.DrawPicture(pattern, Affine2D.Identity, box);
             }
@@ -279,6 +279,9 @@ internal static class PanelPainter
             case MarkKind.RangeX:
             case MarkKind.RangeY:
                 PaintRanges(builder, layer, x, y, Stroke(layer, color));
+                break;
+            case MarkKind.Band:
+                builder.FillPath(MakeBand(layer, x, y), color);
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:

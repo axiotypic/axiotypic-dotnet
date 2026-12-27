@@ -68,6 +68,13 @@ module Mark =
     val rectangles:
         x0: 'X array -> x1: 'X array -> y0: 'Y array -> y1: 'Y array -> Layer when 'X: not null and 'Y: not null
 
+    /// Fills between ordered bounds at strictly increasing horizontal positions. Missing values break the band.
+    val bandColumns:
+        positions: Column<'P> -> lower: Column<'T> -> upper: Column<'T> -> Layer when 'P: not null and 'T: not null
+
+    /// Copies the arrays and fills between ordered bounds at strictly increasing horizontal positions.
+    val band: positions: 'P array -> lower: 'T array -> upper: 'T array -> Layer when 'P: not null and 'T: not null
+
     /// Draws a horizontal interval per complete row, with optional end caps.
     val rangeXColumns:
         caps: bool -> positions: Column<'P> -> lower: Column<'T> -> upper: Column<'T> -> Layer

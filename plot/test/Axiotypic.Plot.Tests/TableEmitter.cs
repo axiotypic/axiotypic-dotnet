@@ -50,6 +50,7 @@ internal static class TableEmitter
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",
             MarkKind.Rectangles => "rectangles",
+            MarkKind.Band => "band",
             MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
             MarkKind.RangeY => layer.Caps ? "vertical error bars" : "vertical ranges",
             _ => throw new NotSupportedException($"{layer.Kind}"),

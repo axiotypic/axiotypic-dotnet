@@ -49,6 +49,11 @@ module Mark =
 
     let rectangles (x0: 'X array) (x1: 'X array) (y0: 'Y array) (y1: 'Y array) : Layer = Mark.Rectangles(x0, x1, y0, y1)
 
+    let bandColumns (positions: Column<'P>) (lower: Column<'T>) (upper: Column<'T>) : Layer =
+        Mark.Band(positions, lower, upper)
+
+    let band (positions: 'P array) (lower: 'T array) (upper: 'T array) : Layer = Mark.Band(positions, lower, upper)
+
     let rangeXColumns (caps: bool) (positions: Column<'P>) (lower: Column<'T>) (upper: Column<'T>) : Layer =
         Mark.RangeX(positions, lower, upper, caps)
 
