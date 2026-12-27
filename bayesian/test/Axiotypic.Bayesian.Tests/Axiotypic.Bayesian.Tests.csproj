@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../benchmarks/NutsComparison/*.cs" Exclude="../../benchmarks/NutsComparison/Run.cs"
+             LinkBase="NutsComparison" />
     <Compile Include="../../samples/Axiotypic.Bayesian.Samples.QuickStart/GroupPrediction.cs" Link="GroupPrediction.cs" />
     <Using Include="Axiotypic.Testing" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
