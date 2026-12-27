@@ -10,6 +10,7 @@ Axiotypic.Measurements.Numerics.ColumnProjection.SourceCount.get -> int
 Axiotypic.Measurements.Numerics.ColumnProjection.SourceDefinition.get -> Axiotypic.Measurements.IVariableDefinition!
 Axiotypic.Measurements.Numerics.ColumnProjection.SourceIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.Measurements.Numerics.ColumnProjection<T>
+Axiotypic.Measurements.Numerics.ColumnProjection<T>.PresentValues() -> Axiotypic.Numerics.IReadOnlySeries<T>!
 Axiotypic.Measurements.Numerics.ColumnProjection<T>.Values.get -> Axiotypic.Numerics.IReadOnlySeries<T>!
 Axiotypic.Measurements.Numerics.ExclusionReason
 Axiotypic.Measurements.Numerics.ExclusionReason.Missing = 1 -> Axiotypic.Measurements.Numerics.ExclusionReason
@@ -48,7 +49,9 @@ static Axiotypic.Measurements.Numerics.MeasuredColumn.Project<T>(Axiotypic.Measu
 static Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.IMeasuredValues<decimal>! source, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy, bool[]? selection = null) -> Axiotypic.Measurements.Numerics.ColumnProjection<double>!
 static Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.VariableDefinition<decimal>! definition, decimal[]! values, bool[]! present, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy) -> Axiotypic.Measurements.Numerics.ColumnProjection<double>!
 static Axiotypic.Measurements.Numerics.MeasuredFrame.Create(params Axiotypic.Measurements.Numerics.ColumnProjection![]! columns) -> Axiotypic.Measurements.Numerics.MeasuredFrame!
+static Axiotypic.Measurements.Numerics.MeasuredFrame.CreateCompleteCases(params Axiotypic.Measurements.Numerics.ColumnProjection![]! columns) -> Axiotypic.Measurements.Numerics.MeasuredFrame!
 static Axiotypic.Measurements.Numerics.ProjectedStatistics.CategoryCounts<T>(this Axiotypic.Measurements.Numerics.ColumnProjection<T>! column) -> int[]!
+static Axiotypic.Measurements.Numerics.ProjectedStatistics.TryObservedQuantile<T>(this Axiotypic.Measurements.Numerics.ColumnProjection<T>! column, double probability, out T value) -> bool
 static Axiotypic.Measurements.Numerics.ProjectedStatistics.TryQuantile<T>(this Axiotypic.Measurements.Numerics.ColumnProjection<T>! column, double probability, out T value) -> bool
 static Axiotypic.Measurements.Numerics.ProjectionExclusion.operator !=(Axiotypic.Measurements.Numerics.ProjectionExclusion left, Axiotypic.Measurements.Numerics.ProjectionExclusion right) -> bool
 static Axiotypic.Measurements.Numerics.ProjectionExclusion.operator ==(Axiotypic.Measurements.Numerics.ProjectionExclusion left, Axiotypic.Measurements.Numerics.ProjectionExclusion right) -> bool
