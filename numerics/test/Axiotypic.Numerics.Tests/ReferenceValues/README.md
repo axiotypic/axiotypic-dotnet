@@ -1,8 +1,8 @@
 # Reference values
 
 The Numerics tests compare their results with the JSON files in this directory. Python scripts write all of them
-except `nist.json` and [`intervals.json`](#values-from-r). The .NET build and tests only read the files, so they do not
-need Python or R.
+except `nist.json` and the two [from R](#values-from-r), `intervals.json` and `spread.json`. The .NET build and tests
+only read the files, so they do not need Python or R.
 
 ## Update the values
 
@@ -73,11 +73,16 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 `intervals.R` writes `intervals.json`. It holds a bias-corrected and accelerated bootstrap interval from R's `quantile`,
 and a paired t test from `t.test` on the sleep data of [Student (1908)](https://doi.org/10.2307/2331554).
 
+`spread.R` writes `spread.json`. It holds median absolute deviations from `mad`, with a `constant` of 1 and of
+`1 / qnorm(0.75)`, and interquartile ranges from `IQR` with each of its nine types. The samples are the same sleep data,
+one with ties and one with a single value.
+
 The [Regression guide](../../Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how to
-install R and the locked packages. Its commands work in this directory too. To check the file, run:
+install R and the locked packages. Its commands work in this directory too. To check the files, run:
 
 ```shell
 Rscript intervals.R --check
+Rscript spread.R --check
 ```
 
 The check allows a difference of 5e-14. To lock newer packages, name `jsonlite` and `renv` in `renv::snapshot`.

@@ -51,7 +51,7 @@ public static partial class Validation
             keepModels: false, cancellationToken);
 
         (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
-            FitOptions fitOptions)
+            FitOptions fitOptions, FoldMeasurements? measurements)
         {
             var training = SelectRows(features, trainRows, cancellationToken);
             TModel model;

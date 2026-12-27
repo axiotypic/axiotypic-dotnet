@@ -116,6 +116,8 @@
 *REMOVED*static Axiotypic.Numerics.SpanPrimitives.Variance<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
 *REMOVED*static Axiotypic.Numerics.SpanPrimitives.Variance<T>(System.ReadOnlySpan<T> span, T? mean = null) -> T
 *REMOVED*static Axiotypic.Numerics.SpanPrimitives.VarianceAsDouble<T>(System.ReadOnlySpan<T> span, double? mean = null) -> double
+Axiotypic.Numerics.SeriesDataType.NaDecimal = 39 -> Axiotypic.Numerics.SeriesDataType
+Axiotypic.Numerics.SeriesValue.ToNaDecimal() -> Axiotypic.NaValue<decimal>
 Axiotypic.Numerics.Statistics.BandwidthRule
 Axiotypic.Numerics.Statistics.BandwidthRule.NormalReference = 1 -> Axiotypic.Numerics.Statistics.BandwidthRule
 Axiotypic.Numerics.Statistics.BandwidthRule.Silverman = 0 -> Axiotypic.Numerics.Statistics.BandwidthRule
@@ -124,6 +126,10 @@ Axiotypic.Numerics.Statistics.DensityCurve.Bandwidth.get -> double
 Axiotypic.Numerics.Statistics.DensityCurve.Heights.get -> System.ReadOnlyMemory<double>
 Axiotypic.Numerics.Statistics.DensityCurve.Mode.get -> double
 Axiotypic.Numerics.Statistics.DensityCurve.Points.get -> System.ReadOnlyMemory<double>
+Axiotypic.Numerics.Statistics.EmpiricalDistribution
+Axiotypic.Numerics.Statistics.EmpiricalDistribution.CumulativeProbability(double x) -> double
+Axiotypic.Numerics.Statistics.EmpiricalDistribution.Points.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Statistics.EmpiricalDistribution.Probabilities.get -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.Statistics.KernelDensity
 Axiotypic.Numerics.Statistics.KernelDensityOptions
 Axiotypic.Numerics.Statistics.KernelDensityOptions.<Clone>$() -> Axiotypic.Numerics.Statistics.KernelDensityOptions!
@@ -152,15 +158,26 @@ Axiotypic.Numerics.Statistics.RankCurves.AreInside.get -> bool
 Axiotypic.Numerics.Statistics.RankCurves.Band.get -> Axiotypic.Numerics.Statistics.RankBand!
 Axiotypic.Numerics.Statistics.RankCurves.GetCurve(int sample) -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.Statistics.RankCurves.IsInside(int sample) -> bool
+Axiotypic.Numerics.Statistics.SampleShape
 Axiotypic.Numerics.Statistics.UniformityTest
 Axiotypic.Numerics.Statistics.UniformityTestResult
 Axiotypic.Numerics.Statistics.UniformityTestResult.Contributions.get -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.Statistics.UniformityTestResult.PValue.get -> double
 Axiotypic.Numerics.Statistics.UniformityTestResult.Statistic.get -> double
 Axiotypic.Numerics.Stats
+const Axiotypic.Numerics.SeriesDataTypeLabel.NaDecimal = "na_decimal" -> string!
 override Axiotypic.Numerics.Statistics.KernelDensityOptions.Equals(object? obj) -> bool
 override Axiotypic.Numerics.Statistics.KernelDensityOptions.GetHashCode() -> int
 override Axiotypic.Numerics.Statistics.KernelDensityOptions.ToString() -> string!
+static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadNaDecimalValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.Numerics.Serialization.SeriesJsonFormat format = Axiotypic.Numerics.Serialization.SeriesJsonFormat.Default) -> Axiotypic.Numerics.Series<Axiotypic.NaValue<decimal>>!
+static Axiotypic.Numerics.SeriesValue.FromNaDecimal(Axiotypic.NaValue<decimal> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.SeriesValue.implicit operator Axiotypic.Numerics.SeriesValue(Axiotypic.NaValue<decimal> value) -> Axiotypic.Numerics.SeriesValue
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.IReadOnlySeries<double>! weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, System.Numerics.Tensors.ReadOnlyTensorSpan<double> weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.ReadOnlySpan<T> sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.ReadOnlySpan<T> sample, System.ReadOnlySpan<double> weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
 static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.IReadOnlySeries<double>! weights, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Numerics.Statistics.DensityCurve!
 static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Numerics.Statistics.DensityCurve!
 static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Numerics.Statistics.DensityCurve!
@@ -170,6 +187,18 @@ static Axiotypic.Numerics.Statistics.KernelDensity.Estimate<T>(System.ReadOnlySp
 static Axiotypic.Numerics.Statistics.KernelDensityOptions.operator !=(Axiotypic.Numerics.Statistics.KernelDensityOptions? left, Axiotypic.Numerics.Statistics.KernelDensityOptions? right) -> bool
 static Axiotypic.Numerics.Statistics.KernelDensityOptions.operator ==(Axiotypic.Numerics.Statistics.KernelDensityOptions? left, Axiotypic.Numerics.Statistics.KernelDensityOptions? right) -> bool
 static Axiotypic.Numerics.Statistics.RankBand.Create(int sampleCount, int sampleSize, Axiotypic.Numerics.IRandomSource! rng, double level = 0.95, int? pointCount = null, int iterations = 10000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Statistics.RankBand!
+static Axiotypic.Numerics.Statistics.SampleShape.BinEdges<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.BinEdges<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.BinEdges<T>(System.ReadOnlySpan<T> sample) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.InterquartileRange<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.InterquartileRange<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.InterquartileRange<T>(System.ReadOnlySpan<T> sample, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.MedianAbsoluteDeviation<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, bool matchNormal = false) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.MedianAbsoluteDeviation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, bool matchNormal = false) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.MedianAbsoluteDeviation<T>(System.ReadOnlySpan<T> sample, bool matchNormal = false) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.QuantileDots<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, int count, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.QuantileDots<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, int count, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.QuantileDots<T>(System.ReadOnlySpan<T> sample, int count, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double[]!
 static Axiotypic.Numerics.Statistics.UniformityTest.PitValues(Axiotypic.Numerics.IReadOnlySeries<double>! values) -> Axiotypic.Numerics.Statistics.UniformityTestResult!
 static Axiotypic.Numerics.Statistics.UniformityTest.PitValues(System.Numerics.Tensors.ReadOnlyTensorSpan<double> values) -> Axiotypic.Numerics.Statistics.UniformityTestResult!
 static Axiotypic.Numerics.Statistics.UniformityTest.PitValues(System.ReadOnlySpan<double> values) -> Axiotypic.Numerics.Statistics.UniformityTestResult!
@@ -290,3 +319,6 @@ static Axiotypic.Numerics.Stats.Variance<T, TResult>(this System.ReadOnlySpan<T>
 static Axiotypic.Numerics.Stats.Variance<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
 static Axiotypic.Numerics.Stats.Variance<T>(this System.ReadOnlySpan<T> span, T? mean = null) -> T
 static Axiotypic.Numerics.Stats.VarianceAsDouble<T>(this System.ReadOnlySpan<T> span, double? mean = null) -> double
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.NaValueDecimal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<decimal>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.ReadOnlySeriesNaValueDecimal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.ReadOnlySeries<Axiotypic.NaValue<decimal>>>
+~Axiotypic.Numerics.Serialization.NumericsJsonSerializationContext.SeriesNaValueDecimal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Numerics.Series<Axiotypic.NaValue<decimal>>>

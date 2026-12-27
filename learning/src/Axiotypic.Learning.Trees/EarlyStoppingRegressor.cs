@@ -11,11 +11,14 @@ namespace Axiotypic.Learning.Trees;
 /// <see cref="BoostedTreesRegressionModel.EarlyStopping"/>.</para>
 /// <para>In cross-validation, each fit holds out part of its own training rows. A split with labels, such as
 /// <see cref="Splits.GroupHoldout"/>, has one label for each row that it was made for, so it cannot divide the smaller number
-/// of rows in a fold. Use <see cref="Splits.Holdout"/> there, or fit each fold yourself.</para>
+/// of rows in a fold. Use <see cref="Splits.Holdout"/> there, or fit each fold yourself.
+/// In nested validation, <c>Validation.EvaluateSelection</c> selects the corresponding labels for each fit from
+/// a holdout made for the original rows.</para>
 /// <para>A pipeline leaves out the rows of weight 0 before it calls this plan, so a split with labels fails there too. Leave
 /// out those rows and their labels yourself.</para>
 /// </remarks>
-public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegressionModel>
+public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegressionModel>,
+    IRowSubsetRegressor<BoostedTreesRegressionModel>
 {
     private readonly WeightedRegressionMetric[] _metrics;
 
@@ -43,6 +46,10 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
 
     /// <inheritdoc/>
     public bool AcceptsMissingFeatures => true;
+
+    IRegressor<BoostedTreesRegressionModel> IRowSubsetRegressor<BoostedTreesRegressionModel>.ForRows(int sourceCount,
+        int[] rows) => Holdout.RowCount is null ? this
+        : new EarlyStoppingRegressor(Plan, Holdout.HoldoutForRows(sourceCount, rows), Patience, _metrics, HigherIsBetter);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The data have the wrong shape, the split is for another number of rows, or a value is

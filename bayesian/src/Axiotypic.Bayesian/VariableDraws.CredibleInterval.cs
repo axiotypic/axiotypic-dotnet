@@ -26,13 +26,18 @@ public sealed partial class VariableDraws
             throw new ArgumentOutOfRangeException(nameof(level));
         }
 
-        var values = Draws(element);
+        return FindShortestInterval(Draws(element), level, null);
+    }
+
+    // Both the standalone interval and the table can sort their private draw buffers in place.
+    private CredibleInterval FindShortestInterval(double[] values, double level, double[]? scratch)
+    {
         var count = values.Length;
         double[]? weights = null;
         if (_weights is not null)
         {
             // Excluded predictions can have no value. Keep only the support and sort private copies.
-            weights = new double[count];
+            weights = scratch ?? new double[count];
             count = 0;
             for (var i = 0; i < values.Length; i++)
             {

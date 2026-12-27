@@ -6,7 +6,8 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Learning;
 
 /// <summary>Fits standardization and a regressor together on the same training rows.</summary>
-public sealed class RegressionPipeline<TModel> : Regressor<FittedPipeline<TModel>> where TModel : IRegressionModel
+public sealed class RegressionPipeline<TModel> : Regressor<FittedPipeline<TModel>>,
+    IRowSubsetRegressor<FittedPipeline<TModel>> where TModel : IRegressionModel
 {
     private readonly Standardizer _standardizer;
     private readonly IRegressor<TModel> _regressor;
@@ -29,6 +30,11 @@ public sealed class RegressionPipeline<TModel> : Regressor<FittedPipeline<TModel
     }
 
     internal override object Last => _regressor is Regressor<TModel> estimator ? estimator.Last : _regressor;
+
+    IRegressor<FittedPipeline<TModel>> IRowSubsetRegressor<FittedPipeline<TModel>>.ForRows(int sourceCount, int[] rows) =>
+        _regressor is IRowSubsetRegressor<TModel> subset
+            ? new RegressionPipeline<TModel>(_standardizer, subset.ForRows(sourceCount, rows))
+            : this;
 
     /// <summary>Whether the final regressor can use row weights. Standardization always can.</summary>
     public override bool AcceptsWeights => _regressor is IWeightedRegressor<TModel> { AcceptsWeights: true };

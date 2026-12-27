@@ -20,7 +20,10 @@ public sealed class DecimalSeriesTests
         Assert.Equal(37, (byte)SeriesDataType.NaUInt128);
         Assert.Equal(38, (byte)SeriesDataType.Decimal);
         Assert.Equal("\"decimal\"", JsonSerializer.Serialize(SeriesDataType.Decimal));
-        Assert.False(Series<NaValue<decimal>>.IsSupported);
+        Assert.Equal(39, (byte)SeriesDataType.NaDecimal);
+        Assert.Equal("\"na_decimal\"", JsonSerializer.Serialize(SeriesDataType.NaDecimal));
+        Assert.True(Series<NaValue<decimal>>.IsSupported);
+        Assert.True(ReadOnlySeries<NaValue<decimal>>.IsSupported);
         Assert.Empty(ReadOnlySeries<decimal>.Empty);
         Assert.Equal(0m, Series.CreateZeroes<decimal>(1)[0]);
         Assert.Equal(1m, ReadOnlySeries.CreateOnes<decimal>(1)[0]);
@@ -195,6 +198,24 @@ public sealed class DecimalSeriesTests
         Assert.True(reader.Read());
         Assert.True(reader.HasValueSequence);
         Assert.Equal(Next, SeriesJsonScalar.ReadNumber<decimal>(ref reader));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADecimalSplitAcrossBuffersMustStillBeExact(bool generated)
+    {
+        var options = generated ? NumericsJsonSharedOptions.SourceGenerated : NumericsJsonSharedOptions.Reflected;
+        Assert.Equal(Next, Read("000000000000001"));
+        _ = Assert.Throws<JsonException>(() => Read("0000000000000000000000000001"));
+
+        decimal Read(string tail)
+        {
+            var first = new Segment("""{"vec":{"d":"na_decimal","l":1,"v":[1.0"""u8.ToArray());
+            var last = first.Append(System.Text.Encoding.UTF8.GetBytes(tail + "]}}"));
+            var reader = new Utf8JsonReader(new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length));
+            return JsonSerializer.Deserialize<Series<NaValue<decimal>>>(ref reader, options)![0].Value;
+        }
     }
 
     private sealed class Segment : ReadOnlySequenceSegment<byte>

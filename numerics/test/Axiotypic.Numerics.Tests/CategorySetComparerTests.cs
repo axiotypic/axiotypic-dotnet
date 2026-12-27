@@ -52,6 +52,8 @@ public sealed class CategorySetComparerTests
         Check<NaFloat<Half>, bool>(Half.Zero, Half.NegativeOne, Half.NegativeZero, x => Half.IsNegative(x));
         Check(0m, -1m, decimal.Negate(0m), decimal.IsNegative);
         Check(1.0m, 2.00m, 1.00m, x => x.Scale);
+        Check<NaValue<decimal>, byte>(1.0m, 2.00m, 1.00m, x => x.Value.Scale);
+        Check<NaValue<decimal>, bool>(0m, -1m, decimal.Negate(0m), x => decimal.IsNegative(x.Value));
         Check(date, local.AddDays(1), local, x => x.Kind);
         Check<NaValue<DateTime>, DateTimeKind>(date, local.AddDays(1), local, x => x.Value.Kind);
         Check(instant, moved.AddDays(1), moved, x => x.Offset);
@@ -68,6 +70,16 @@ public sealed class CategorySetComparerTests
             Assert.Equal(first, value);
             AssertCounts([1, 2], [first, value, second], [first, second], comparer);
         }
+    }
+
+    [Fact]
+    public void HiddenComparer_CountsMissingDecimalsAndUsesDefaultEqualityAcrossScales()
+    {
+        AssertCounts<NaValue<decimal>>(
+            [2, 1, 2],
+            [1m, 1.00m, decimal.Negate(0m), default, default],
+            [1.0m, 0m, NaValue<decimal>.Na],
+            EqualityComparer<NaValue<decimal>>.Default);
     }
 
     [Fact]

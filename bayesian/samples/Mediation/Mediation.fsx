@@ -2,7 +2,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-#load "../Build.fs"
+#load "../Build.fsx"
 #load "../References.fsx"
 
 // What changes when we raise A by one unit? Compare letting M respond with setting M ourselves.

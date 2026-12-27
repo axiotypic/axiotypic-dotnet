@@ -17,3 +17,9 @@ public interface IRegressor<out TModel> where TModel : IRegressionModel
     TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
         CancellationToken cancellationToken = default);
 }
+
+// A plan may carry a holdout with one label per original row. A nested fit needs only its own labels.
+internal interface IRowSubsetRegressor<out TModel> where TModel : IRegressionModel
+{
+    IRegressor<TModel> ForRows(int sourceCount, int[] rows);
+}

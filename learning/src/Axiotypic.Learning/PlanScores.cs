@@ -11,7 +11,15 @@ public sealed class PlanScores
         FoldScores = report.FoldScores;
         MeanFoldScore = report.MeanFoldScore;
         PooledScore = report.PooledScore;
+        Metrics = report.Metrics;
+        Timings = report.Timings;
     }
+
+    /// <summary>Gets the named measures, primary first, or an empty list for a single-metric delegate call.</summary>
+    public IReadOnlyList<MetricScores> Metrics { get; }
+
+    /// <summary>Gets timings in fold order, or an empty list if not requested.</summary>
+    public IReadOnlyList<FoldTiming> Timings { get; }
 
     /// <summary>Gets the score on each held-out partition in fold order.</summary>
     public IReadOnlyList<double> FoldScores { get; }
