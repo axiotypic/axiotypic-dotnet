@@ -2408,6 +2408,52 @@ twice, for fitting and for checking, so the model can look better calibrated tha
 [`LooPit`](#check-calibration-with-loo) to check held-out predictions. A [saved file](#save-and-reload-draws)
 omits the observations. Rebuild the model after a reload and verify the responses and row order yourself.
 
+### Read the calibration report
+
+Use `CheckCalibration` for a short report on the PIT values. Give it a seed independent of the simulations.
+
+```csharp
+var report = check.CheckCalibration(seed: 93);
+Console.WriteLine(report);
+foreach (var row in report.LeadingObservations)
+{
+    Console.WriteLine($"Position {row.Position}, PIT {row.Pit}, contribution {row.Contribution}");
+}
+```
+
+```fsharp
+let report = check.CheckCalibration(93UL)
+printfn "%O" report
+for row in report.LeadingObservations do
+    printfn "Position %d, PIT %g, contribution %g" row.Position row.Pit row.Contribution
+```
+
+The [PIT test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#pit-values)
+asks whether the percentiles spread evenly. `RejectsUniformity` means that `PValue` is below `Level`, by default 0.05.
+The approximate p-value cannot exceed 0.5. A larger p-value does not prove calibration. The report lists up to three
+positive contributions to the test statistic, largest first. Positions start at zero. Inspect these observations in
+context before drawing conclusions about them.
+
+When the test rejects, `Direction` describes a pattern only if both outer quarters of the PIT values support it.
+
+| PIT values below 0.25 | PIT values above 0.75 | Predictions look |
+| --- | --- | --- |
+| Too few | Too few | Too wide |
+| Too many | Too many | Too narrow |
+| Too many | Too few | Too high |
+| Too few | Too many | Too low |
+
+For each count, the reference is a binomial distribution with one trial per observation and probability 0.25.
+Each of the four one-sided comparisons uses a quarter of the chosen level. This is a guide to describing the pattern.
+If either count is inconclusive or the test does not reject, the direction is `Unclear`. Strong positive dependence
+between observations can cause false alarms.
+
+With `S` simulations, a raw share `s` can be zero or one by chance. The report tests `(S × s + u) / (S + 1)`, with
+one uniform draw `u` per observation. For counts the same draw also places the observation within the ties. The
+correction is exact for independent draws from the right continuous distribution and approximate for weighted or
+dependent draws. `Pit` still gives the original shares. With a posterior fit, use
+[leave-one-out predictions](#check-calibration-with-loo) to avoid checking the fit on the data that trained it.
+
 ### Check a statistic within and across groups
 
 Can a model reproduce the overall spread and still miss a difference between processes? Give the observed rows
@@ -3506,6 +3552,24 @@ so its result can differ when a prediction equals the observation.
 Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too
 narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same importance weights as `Loo` and needs
 the observed values. A refitted log score alone cannot correct a percentile.
+
+To check the PIT values together, pass the total number of simulated responses **per observation**. For continuous
+data, give a fresh seed for the [finite simulation correction](#read-the-calibration-report).
+
+```csharp
+var report = pit.CheckCalibration(fit.Chains * fit.Draws, seed: 38);
+Console.WriteLine(report);
+```
+
+```fsharp
+let report = pit.CheckCalibration(fit.Chains * fit.Draws, 38UL)
+printfn "%O" report
+```
+
+For counts, call `pit.CheckCalibration(fit.Chains * fit.Draws, uniforms)` with the same uniforms you passed to
+`LooPit`. The report preserves every row with a Pareto k warning in `ParetoWarnings`, including rows outside the
+leading three. Check these warnings even when the test does not reject. To repair a suspect percentile, use actual
+predictions for the omitted observation from the refitted model.
 
 [arviz-pit]: https://github.com/arviz-devs/arviz-stats/blob/v1.4.0/src/arviz_stats/base/diagnostics.py#L508-L553
 
