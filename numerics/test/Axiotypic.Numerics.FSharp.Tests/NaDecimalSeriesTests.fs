@@ -84,6 +84,8 @@ let ``frames and tagged cells round trip both decimal limits and NA`` generated 
         Assert.Equal<NaValue<decimal>>(data[i], value.ToNaDecimal())
         Assert.Equal<NaValue<decimal>>(data[i], fees[i])
 
+        if data[i].HasValue then Assert.Equal(data[i].Value.Scale, value.ToNaDecimal().Value.Scale)
+
 [<Theory>]
 [<InlineData(false)>]
 [<InlineData(true)>]

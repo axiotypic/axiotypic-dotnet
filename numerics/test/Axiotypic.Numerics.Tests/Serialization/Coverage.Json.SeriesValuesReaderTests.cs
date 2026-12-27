@@ -474,6 +474,15 @@ public class CoverageJsonSeriesValuesReaderTests
     }
 
     [Fact]
+    public void DecimalArrayReaderRejectsRoundingAndWrongLengths()
+    {
+        _ = Assert.Throws<JsonException>(
+            () => CoverageJson.Read("[null,1e-29]", (ref reader) => SeriesValuesJsonReader.ReadNaDecimalValues(ref reader, 2)));
+        _ = Assert.Throws<JsonException>(
+            () => CoverageJson.Read("[null,0]", (ref reader) => SeriesValuesJsonReader.ReadNaDecimalValues(ref reader, 1)));
+    }
+
+    [Fact]
     public void TypedReaders_FormatOtherThanDefault_ThrowsNotSupportedException()
     {
         const SeriesJsonFormat unknown = (SeriesJsonFormat)1;

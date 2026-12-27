@@ -40,10 +40,9 @@ methods. This keeps Numerics independent of both consumers and avoids implicit c
 | 9. Save the fitted predictor | 8 | Versioned prediction file and load method | Reload in another process and language with identical predictions. |
 | 10. Combine and reshape frames | 3, 6 | Checked joins, append, pivots and row mappings | A repeated lookup key fails before multiplying visits. |
 
-Changes 1 and 2 can proceed independently. Build 3 and 4 against the same field definitions. A basic reader can ship
-without 2 if it refuses unsupported nullable decimals explicitly. Changes 1 to 6 together cover the first release.
-Changes 7 to 9 cover the second. Schedule 10 according to demand from analyses. Split any row of this table into
-smaller pull requests when its tests can stand alone.
+Changes 1 and 2 are independent. Build 3 and 4 against the same field definitions. Changes 1 to 6 cover the first
+release and 7 to 9 cover the second. Schedule 10 according to demand from analyses. Split any row of this table
+into smaller pull requests when its tests can stand alone.
 
 ## Stage 1. Bind and select data
 
@@ -57,10 +56,10 @@ Build a name index once per multi-column operation. Record the first two positio
 columns to typed series before entering a row loop. Reject unknown types before allocating a destination. Test blank
 names, unnamed columns, case differences, empty frames and a changed column between calls.
 
-**2. Add decimal storage.** [Issue #742](https://github.com/axiotypic/axiotypic-dotnet/issues/742) covers the
-[changes and tests](data-frames-decimal.md#changes-in-numerics). Add the type, cell and codec together. Check the
-generated public API entries. Keep ordinary decimal conversions and files unchanged. A generic mean over the
-wrapper and a mask for every series are separate decisions.
+**2. Use decimal storage.** For a field that can be missing, use the [`NaValue<decimal>` series and JSON
+format](data-frames-decimal.md#changes-in-numerics) from [issue #742](https://github.com/axiotypic/axiotypic-dotnet/issues/742).
+Keep ordinary decimal conversions and files unchanged. A generic mean over the wrapper and a mask for every
+series are separate decisions.
 
 **3. Select rows and columns.** Represent a selection by its input length and an owned array of source positions.
 Validate the entire array before copying anything. For two selections `a` then `b`, compose with `a[b[i]]`. Verify

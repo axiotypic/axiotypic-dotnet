@@ -33,11 +33,14 @@ public sealed class NaDecimalSeriesTests
     {
         SeriesValue missing = NaValue<decimal>.Na;
         SeriesValue zero = SeriesValue.FromNaDecimal(0m);
+        var negativeZero = SeriesValue.FromNaDecimal(decimal.Negate(0.00m));
         SeriesValue one = SeriesValue.FromNaDecimal(1m);
         var scaled = SeriesValue.FromValue<NaValue<decimal>>(1.00m);
 
         Assert.NotEqual(missing, zero);
-        Assert.Equal(zero, SeriesValue.FromNaDecimal(-0.00m));
+        Assert.Equal(zero, negativeZero);
+        Assert.True(decimal.IsNegative(negativeZero.ToNaDecimal().Value));
+        Assert.Equal(2, negativeZero.ToNaDecimal().Value.Scale);
         Assert.NotEqual(one, SeriesValue.FromDecimal(1m));
         Assert.Equal(one, scaled);
         Assert.Equal(one.GetHashCode(), scaled.GetHashCode());
@@ -82,7 +85,8 @@ public sealed class NaDecimalSeriesTests
     {
         var options = generated ? NumericsJsonSharedOptions.SourceGenerated : NumericsJsonSharedOptions.Reflected;
         NaValue<decimal>[] data = [decimal.MinValue, default, 0m, 1.00m, decimal.MaxValue];
-        var levels = CategorySet.CreateOrdered<NaValue<decimal>>(decimal.MinValue, 0m, 1m, decimal.MaxValue);
+        // The category, label and observation compare equal but have different scales.
+        var levels = CategorySet.CreateOrdered<NaValue<decimal>>(decimal.MinValue, 0m, 1.000m, decimal.MaxValue);
         var column = Series.Create(data, "amount", levels);
         column.ValueLabels.Add(1.0m, "one");
         DataFrame frame = [column];
@@ -93,8 +97,11 @@ public sealed class NaDecimalSeriesTests
         var restored = Assert.IsType<Series<NaValue<decimal>>>(mutable[0]);
         Assert.True(restored.Categories.IsOrdered);
         Assert.Equal<NaValue<decimal>>(levels, restored.Categories);
+        Assert.Equal(3, restored.Categories[2].Value.Scale);
         Assert.Contains((NaValue<decimal>)1.00m, (ISet<NaValue<decimal>>)restored.Categories);
         Assert.Equal("one", restored.ValueLabels[1.00m]);
+        Assert.True(restored.ValueLabels.TryGetValue("one", out var labeled));
+        Assert.Equal(1, labeled.Value.Scale);
         Assert.Equal(2, readOnly.Rows[3][0].ToNaDecimal().Value.Scale);
         for (int i = 0; i < data.Length; i++)
         {
