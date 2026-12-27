@@ -96,7 +96,7 @@ public sealed class ValueConverterTests
     }
 
     [Fact]
-    public void SentenceSnapshotCopiesNestedValuesAndIgnoresTheWordsCache()
+    public void SentenceSnapshotCopiesEditableCollectionsAndIgnoresTheWordsCache()
     {
         var sentence = new Sentence
         {
@@ -110,14 +110,20 @@ public sealed class ValueConverterTests
 
         Assert.True(comparer.Equals(sentence, snapshot));
         Assert.Equal(comparer.GetHashCode(sentence), comparer.GetHashCode(snapshot));
-        Assert.NotSame(sentence.Comments, snapshot.Comments);
-        Assert.NotSame(sentence.Tokens[0].Attributes.Single().Values, snapshot.Tokens[0].Attributes.Single().Values);
-        Assert.NotSame(originalWord.Attributes.Single().Values, snapshot.Words[0].Attributes.Single().Values);
-        Assert.NotSame(originalWord.Features.Single().Values, snapshot.Words[0].Features.Single().Values);
+        Assert.Same(Assert.Single(sentence.Tokens[0].Attributes), Assert.Single(snapshot.Tokens[0].Attributes));
+        Assert.Same(Assert.Single(originalWord.Attributes), Assert.Single(snapshot.Words[0].Attributes));
+        Assert.Same(Assert.Single(originalWord.Features), Assert.Single(snapshot.Words[0].Features));
 
         ((ICollection<string>)sentence.Comments).Add("# extra comment");
         Assert.False(comparer.Equals(sentence, snapshot));
         Assert.Single(snapshot.Comments);
+
+        // A single CoNLL-U row gives the token and its word the same attribute collection.
+        ((ICollection<AttributeValue>)sentence.Tokens[0].Attributes).Clear();
+        ((ICollection<WordFeature>)originalWord.Features).Clear();
+        Assert.Equal("SpaceAfter=No", snapshot.Tokens[0].Attributes.ToString());
+        Assert.Equal("SpaceAfter=No", snapshot.Words[0].Attributes.ToString());
+        Assert.Equal("Number[psor]=Plur", snapshot.Words[0].Features.ToString());
     }
 
     [Fact]

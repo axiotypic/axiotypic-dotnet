@@ -19,6 +19,7 @@ internal static class MixedFitFormat
         (MixedModelMethod.MaximumLikelihood, "maximumLikelihood"),
         (MixedModelMethod.RestrictedMaximumLikelihood, "restrictedMaximumLikelihood"),
         (MixedModelMethod.Laplace, "laplace"),
+        (MixedModelMethod.AdaptiveQuadrature, "adaptiveQuadrature"),
     ];
 
     private static readonly (MixedModelFactorization Factorization, string Name)[] s_factorizations =
@@ -35,7 +36,7 @@ internal static class MixedFitFormat
     ];
 
     private static readonly string[] s_fields =
-        ["format", "version", "method", "family", "link", "offset", "observations", "iterations", "projectedGradientNorm",
+        ["format", "version", "method", "quadratureOrder", "family", "link", "offset", "observations", "iterations", "projectedGradientNorm",
             "factorization", "dispersion", "logLikelihood", "coefficients", "covariance", "covarianceFactor", "varying",
             "satterthwaite", "kenwardRoger", "schema"];
 
@@ -60,6 +61,11 @@ internal static class MixedFitFormat
             var json = writer.Json;
             var p = fit.Rank;
             json.WriteString("method", s_methods.Single(item => item.Method == fit.Method).Name);
+            if (fit.Method == MixedModelMethod.AdaptiveQuadrature)
+            {
+                json.WriteNumber("quadratureOrder", fit.QuadratureOrder);
+            }
+
             FitFormat.WriteSummary(json, fit.Summary);
             SavedJson.WriteFiniteNumber(json, "projectedGradientNorm", fit.ProjectedGradientNorm);
             json.WriteString("factorization", s_factorizations.Single(item => item.Factorization == fit.Factorization).Name);
@@ -125,9 +131,29 @@ internal static class MixedFitFormat
         var method = FitFormat.ReadWord(methodField, s_methods, item => item.Name).Method;
         var (summary, schema) = FitFormat.ReadSummary(content, limits);
         var gaussian = summary.Link == Link.Identity;
-        if (gaussian == (method == MixedModelMethod.Laplace))
+        if (gaussian == (method is MixedModelMethod.Laplace or MixedModelMethod.AdaptiveQuadrature))
         {
             throw methodField.Invalid("a method for the family");
+        }
+
+        var order = gaussian ? 0 : 1;
+        if (method == MixedModelMethod.AdaptiveQuadrature)
+        {
+            var orderField = content.Required("quadratureOrder");
+            order = orderField.Integer<int>();
+            if (order is < 1 or > 256)
+            {
+                throw orderField.Invalid("a number from 1 through 256");
+            }
+
+            if (schema.Varying is not [{ Design.ColumnCount: 1 }])
+            {
+                throw methodField.Invalid("a method for the varying blocks");
+            }
+        }
+        else if (content.Optional("quadratureOrder") is { } unexpectedOrder)
+        {
+            throw unexpectedOrder.Invalid("no order, because the method is not adaptiveQuadrature");
         }
 
         // Only the summaries for small-sample tests are more than results, and only Gaussian fits have them.
@@ -210,7 +236,7 @@ internal static class MixedFitFormat
         var estimates = new MixedEstimates(summary.Schema.BindCoefficients(coefficients.Span), covariance, factor, dispersion,
             content.Required("logLikelihood").FiniteNumber(), varying,
             FitFormat.ReadWord(content.Required("factorization"), s_factorizations, item => item.Name).Factorization);
-        return new MixedModelFit(summary, schema, method, gradient, estimates, satterthwaite, kenwardRoger);
+        return new MixedModelFit(summary, schema, method, order, gradient, estimates, satterthwaite, kenwardRoger);
     }
 
     private static void WriteOutcome<T>(Utf8JsonWriter json, string name, SmallSampleOutcome<T> outcome, Action<T> write)

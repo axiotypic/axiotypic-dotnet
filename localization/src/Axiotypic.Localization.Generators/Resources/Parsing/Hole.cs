@@ -3,21 +3,24 @@
 
 namespace Axiotypic.Localization.Generators.Resources.Parsing;
 
-/// <summary>
-/// Represents a formatting hole in a resource string.
-/// </summary>
-internal sealed record Hole
+// One entry per C# parameter, in order of first use. Translations can use any spelling in the neutral text.
+internal sealed class Hole(string name, string tokenName, string? type)
 {
-    /// <summary>
-    /// The name of the hole.
-    /// </summary>
-    public string Name { get; set; } = null!;
+    private List<string>? _aliases;
 
-    /// <summary>The resource token name before parameter-name normalization.</summary>
-    public string? TokenName { get; set; }
+    public string Name { get; } = name;
 
-    /// <summary>
-    /// The type of the hole, if constrained to a type.
-    /// </summary>
-    public string? Type { get; set; }
+    public string TokenName { get; } = tokenName;
+
+    public string? Type { get; } = type;
+
+    public IEnumerable<string> Aliases => _aliases?.Distinct(StringComparer.Ordinal) ?? [];
+
+    public void AddAlias(string alias)
+    {
+        if (alias != TokenName)
+        {
+            (_aliases ??= []).Add(alias);
+        }
+    }
 }

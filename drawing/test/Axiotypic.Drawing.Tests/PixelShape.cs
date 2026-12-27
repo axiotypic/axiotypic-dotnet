@@ -266,9 +266,16 @@ internal abstract class PixelShape
         {
             // A polygon with no area covers nothing, such as the join of two lines that go straight on.
             // Most polygons are nowhere near the point, so look at their bounds first.
-            return _polygons.Exists(polygon => point.X >= polygon.Bounds.X && point.X <= polygon.Bounds.Right
-                && point.Y >= polygon.Bounds.Y && point.Y <= polygon.Bounds.Bottom
-                && CountCrossings(polygon.Corners, point).Turns != 0);
+            foreach (var (corners, bounds) in _polygons)
+            {
+                if (point.X >= bounds.X && point.X <= bounds.Right && point.Y >= bounds.Y && point.Y <= bounds.Bottom
+                    && CountCrossings(corners, point).Turns != 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static double Cross(VectorD a, VectorD b)

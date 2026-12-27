@@ -20,9 +20,6 @@ public readonly record struct Affine2D
     // transforms adds to the error, so an angle below this is probably nothing but rounding.
     private const double SmallestSine = 1e-10;
 
-    // Below this, a double holds fewer digits.
-    private const double SmallestNormal = 2.2250738585072014e-308;
-
     /// <summary>Creates a transform from its six numbers.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A number is not finite.</exception>
     public Affine2D(double m11, double m12, double m21, double m22, double offsetX, double offsetY)
@@ -138,10 +135,10 @@ public readonly record struct Affine2D
 
         // The X axis lands on (M11, M12) and the Y axis on (M21, M22). The determinant is the product of their lengths
         // and the sine of the angle between them. Comparing with the lengths, and not with the largest element, keeps
-        // transforms that only scale one axis far more than the other. NaN and infinity fail both tests.
+        // transforms that only scale one axis far more than the other. A subnormal determinant can lose too many
+        // digits to give a useful inverse.
         var lengths = double.Hypot(M11, M12) * double.Hypot(M21, M22);
-        if (Math.Abs(determinant) is not (>= SmallestNormal and <= double.MaxValue)
-            || !(Math.Abs(determinant) > SmallestSine * lengths))
+        if (!double.IsNormal(determinant) || !(Math.Abs(determinant) > SmallestSine * lengths))
         {
             return false;
         }

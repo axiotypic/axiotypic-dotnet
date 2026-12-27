@@ -14,8 +14,9 @@ public static class AttributeValueSerializer
     /// Writes <paramref name="features"/> to <paramref name="destination"/>
     /// as a pipe-delimited sequence.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="features"/>
-    /// is <see langword="null"/>.</exception>
+    /// <returns><see langword="false"/> with zero characters reported if the buffer is too small.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="features"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">An item is <see langword="null"/>.</exception>
     public static bool TrySerialize(
         Span<char> destination,
         IEnumerable<AttributeValue> features,
@@ -29,12 +30,7 @@ public static class AttributeValueSerializer
         return isWritten;
     }
 
-    /// <summary>
-    /// Writes <paramref name="features"/> to <paramref name="destination"/>
-    /// as a pipe-delimited sequence.
-    /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="features"/>
-    /// is <see langword="null"/>.</exception>
+    /// <inheritdoc cref="TrySerialize(Span{char}, IEnumerable{AttributeValue}, out int)"/>
     public static bool TrySerialize(
         Span<char> destination,
         IReadOnlyList<AttributeValue> features,
@@ -46,8 +42,8 @@ public static class AttributeValueSerializer
     /// <summary>
     /// Serializes <paramref name="features"/> to a pipe-delimited string.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="features"/>
-    /// is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="features"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">An item is <see langword="null"/>.</exception>
     public static string SerializeToString(IEnumerable<AttributeValue> features)
     {
         ArgumentNullException.ThrowIfNull(features);

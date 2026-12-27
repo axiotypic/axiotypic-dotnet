@@ -43,7 +43,7 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
         writer.WriteRawValue(text[..length]);
     }
 
-    // Generic, so that the compiled code for a value type does not box the value.
+    // Typed batches pass the value directly. Catalog descriptions already hold boxed codes and bounds.
     internal static void WriteValue<T>(Utf8JsonWriter writer, string name, T value) where T : notnull
     {
         switch (value)

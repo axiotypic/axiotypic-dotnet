@@ -17,8 +17,11 @@ public abstract class UnitOfMeasure<T> : IUnitOfMeasure<T>, IEquatable<UnitOfMea
     /// <param name="units">The number of base units represented by one of these units.</param>
     /// <param name="name">The full name of the unit (for example, "kilometer").</param>
     /// <param name="abbreviation">The abbreviation for the unit (for example, "km").</param>
+    /// <exception cref="ArgumentNullException">The scale, name or abbreviation is null.</exception>
+    /// <exception cref="ArgumentException">The name or abbreviation is empty.</exception>
     protected UnitOfMeasure(T units, string name, string abbreviation)
     {
+        ArgumentNullException.ThrowIfNull(units);
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentException.ThrowIfNullOrEmpty(abbreviation);
 

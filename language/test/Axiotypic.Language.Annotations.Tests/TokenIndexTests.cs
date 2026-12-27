@@ -39,14 +39,9 @@ public class TokenIndexTests
     [Fact]
     public void TryParse_WithString()
     {
-        // Arrange
         var expected = new TokenIndex(1, 2);
-        var indexStr = expected.ToString();
+        var result = TokenIndex.TryParse("1-2", null, out var actual);
 
-        // Act
-        var result = TokenIndex.TryParse(indexStr, null, out var actual);
-
-        // Assert
         Assert.True(result);
         Assert.Equal(expected, actual);
     }
@@ -93,20 +88,16 @@ public class TokenIndexTests
     [Fact]
     public void New_WithEndBeforeStart_ShouldThrowArgumentOutOfRangeException()
     {
-        // Act
         static void Act() => _ = new TokenIndex(2, 1);
 
-        // Assert
         _ = Assert.Throws<ArgumentOutOfRangeException>(Act);
     }
 
     [Fact]
     public void New_WithNegativeEmptyId_ShouldThrowArgumentOutOfRangeException()
     {
-        // Act
         static void Act() => _ = new TokenIndex(1, emptyId: -1);
 
-        // Assert
         _ = Assert.Throws<ArgumentOutOfRangeException>(Act);
     }
 
@@ -169,16 +160,23 @@ public class TokenIndexTests
     }
 
     [Theory]
-    [InlineData(0, null, null)]
-    [InlineData(-1, null, null)]
-    [InlineData(-1, null, 1)]
-    [InlineData(2, 0, null)]
-    [InlineData(2, -1, null)]
-    [InlineData(2, null, 0)]
-    [InlineData(2, null, -1)]
-    public void ConstructorRejectsNonPositiveParts(int start, int? end, int? emptyId)
+    [InlineData(0, null, null, "start")]
+    [InlineData(-1, null, null, "start")]
+    [InlineData(-1, null, 1, "start")]
+    [InlineData(2, 0, null, "end")]
+    [InlineData(2, -1, null, "end")]
+    [InlineData(2, null, 0, "emptyId")]
+    [InlineData(2, null, -1, "emptyId")]
+    public void ConstructorNamesTheInvalidPart(int start, int? end, int? emptyId, string parameter)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new TokenIndex(start, end, emptyId));
+        Assert.Throws<ArgumentOutOfRangeException>(parameter, () => new TokenIndex(start, end, emptyId));
+    }
+
+    [Fact]
+    public void ConversionsNameTheInvalidIndex()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => TokenIndex.FromInt32(0));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => (TokenIndex)(-1));
     }
 
     [Fact]

@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
 
@@ -16,14 +16,14 @@ public sealed class ProcessCommand
 
     /// <summary>Initializes a command.</summary>
     /// <param name="program">A name to look for in <c>PATH</c>, or a full path.</param>
-    /// <param name="arguments">The arguments. Each reaches the program unchanged, and no shell reads them.</param>
-    /// <exception cref="ArgumentException"><paramref name="program"/> is empty or a relative path, or an argument has a
-    /// null character, which would end it early.</exception>
+    /// <param name="arguments">The command copies the arguments. The runner passes them without a shell.</param>
+    /// <exception cref="ArgumentException"><paramref name="program"/> is blank or a relative path, an argument is null,
+    /// or the program or an argument contains a null character.</exception>
     public ProcessCommand(string program, IEnumerable<string>? arguments = null)
     {
         ProgramPath.Check(program, nameof(program));
-        string[] all = [.. arguments ?? []];
-        for (var i = 0; i < all.Length; i++)
+        IReadOnlyList<string> all = [.. arguments ?? []];
+        for (var i = 0; i < all.Count; i++)
         {
             // The message leaves out the argument, which can be a secret.
             if (all[i] is not { } argument || argument.Contains('\0', StringComparison.Ordinal))
@@ -33,7 +33,7 @@ public sealed class ProcessCommand
         }
 
         Program = program;
-        Arguments = Array.AsReadOnly(all);
+        Arguments = all;
     }
 
     /// <summary>The name to look for in <c>PATH</c>, or the full path.</summary>
@@ -49,26 +49,35 @@ public sealed class ProcessCommand
     /// The environment variables to add or replace for this run. A <see langword="null"/> value removes the variable. The
     /// program gets every other variable that this one has.
     /// </summary>
-    /// <remarks>A <c>PATH</c> here is for the program to use. <see cref="Program"/> is found in this program's own.</remarks>
-    /// <exception cref="ArgumentException">A name is empty, or a name or value has a character that would change what it
-    /// means.</exception>
+    /// <remarks>
+    /// The command copies the dictionary. The runner uses its own <c>PATH</c> to find <see cref="Program"/>. A
+    /// <c>PATH</c> here applies only to the program it starts. On Windows, if names differ only in case, the last
+    /// entry supplies the value.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A name is null, empty or contains <c>=</c>, or a name or value
+    /// contains a null character.</exception>
     public IReadOnlyDictionary<string, string?> Environment
     {
         get;
         init
         {
             ArgumentNullException.ThrowIfNull(value);
+            // Copy each entry as we check it. A second pass could read different values.
+            var copy = ImmutableDictionary.CreateBuilder<string, string?>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (var (name, text) in value)
             {
-                if (name.Length is 0 || name.AsSpan().ContainsAny('=', '\0') || text?.Contains('\0', StringComparison.Ordinal) is true)
+                if (string.IsNullOrEmpty(name) || name.AsSpan().ContainsAny('=', '\0') || text?.Contains('\0', StringComparison.Ordinal) is true)
                 {
-                    throw new ArgumentException($"The environment variable '{name}' has a name or a value that is not valid.", nameof(value));
+                    // Even the name can hold a secret if the caller passed NAME=value.
+                    throw new ArgumentException($"Environment variable {copy.Count} has an invalid name or value.", nameof(value));
                 }
+
+                copy[name] = text;
             }
 
-            field = new ReadOnlyDictionary<string, string?>(value.ToDictionary(StringComparer.Ordinal));
+            field = copy.ToImmutable();
         }
-    } = ReadOnlyDictionary<string, string?>.Empty;
+    } = ImmutableDictionary<string, string?>.Empty;
 
     /// <summary>
     /// The text that the program reads as its standard input. Without one, the input ends at once, so that a program that
@@ -77,7 +86,10 @@ public sealed class ProcessCommand
     public string? Input { get; init; }
 
     /// <summary>The encoding of the program's input and output. The default is UTF-8.</summary>
-    /// <remarks>Some Windows programs write in the console's code page. For those, use <see cref="Console.OutputEncoding"/>.</remarks>
+    /// <remarks>
+    /// Some Windows programs use <see cref="Console.OutputEncoding"/>. When reading lines, .NET can switch encodings
+    /// if a stream starts with a byte order mark. <see cref="IProcessRunner.RunForBytesAsync"/> preserves the bytes.
+    /// </remarks>
     public Encoding Encoding
     {
         get;
@@ -101,7 +113,7 @@ public sealed class ProcessCommand
     /// </remarks>
     public Func<string, string>? Redact { get; init; }
 
-    /// <summary>Gets each line as it arrives. The program waits if this takes long, and no two calls overlap.</summary>
+    /// <summary>Gets each line as it arrives. Calls within a run take turns. Calls from different runs can overlap.</summary>
     /// <remarks>
     /// <para>
     /// If it throws, the program is stopped and the run throws the same exception. If something could not be stopped, the run
@@ -115,10 +127,10 @@ public sealed class ProcessCommand
     public Action<ProcessOutputLine>? OnLine { get; init; }
 
     /// <summary>
-    /// How long the run can take, which includes the wait for something that the program left behind and that holds its output
-    /// open. The default is <see cref="Timeout.InfiniteTimeSpan"/>.
+    /// How long to wait after startup, including the wait for other programs that hold the output open. The default is
+    /// <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>. Stopping the program can take additional time.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not positive, or is longer than about 49.7 days.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A finite timeout is not positive or exceeds 4,294,967,294 milliseconds.</exception>
     public TimeSpan Timeout
     {
         get;

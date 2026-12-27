@@ -143,6 +143,11 @@ Axiotypic.Modeling.MissingObservation.MissingObservation() -> void
 Axiotypic.Modeling.MissingObservation.MissingObservation(string! Input, int Row) -> void
 Axiotypic.Modeling.MissingObservation.Row.get -> int
 Axiotypic.Modeling.MissingObservation.Row.init -> void
+Axiotypic.Modeling.MultinomialResponse
+Axiotypic.Modeling.MultinomialResponse.CategoryCount.get -> int
+Axiotypic.Modeling.MultinomialResponse.Count.get -> int
+Axiotypic.Modeling.MultinomialResponse.Counts.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.MultinomialResponse.Trials.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.Offset
 Axiotypic.Modeling.Offset.Count.get -> int
 Axiotypic.Modeling.Offset.IsLogExposure.get -> bool
@@ -161,6 +166,9 @@ Axiotypic.Modeling.RegressionFormula.Bind(Axiotypic.Numerics.IReadOnlyDataFrame!
 Axiotypic.Modeling.RegressionSpec
 Axiotypic.Modeling.RegressionSpec.Design.get -> Axiotypic.Modeling.DesignMatrix!
 Axiotypic.Modeling.RegressionSpec.FullColumnIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Modeling.RegressionSpec.InverseLink(double linearPredictor) -> double
+Axiotypic.Modeling.RegressionSpec.LinearPredictor(Axiotypic.Modeling.CoefficientVector! coefficients) -> double[]!
+Axiotypic.Modeling.RegressionSpec.LinearPredictor(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.CoefficientVector! coefficients, Axiotypic.Modeling.Offset? offset = null) -> double[]!
 Axiotypic.Modeling.RegressionSpec.Link.get -> Axiotypic.Modeling.Link
 Axiotypic.Modeling.RegressionSpec.Missing.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.MissingObservation>!
 Axiotypic.Modeling.RegressionSpec.Offset.get -> Axiotypic.Modeling.Offset?
@@ -305,6 +313,7 @@ static Axiotypic.Modeling.Response.Binomial<T>(System.ReadOnlySpan<T> successes,
 static Axiotypic.Modeling.Response.Gaussian(System.ReadOnlySpan<double> values) -> Axiotypic.Modeling.GaussianResponse!
 static Axiotypic.Modeling.Response.Gaussian<T>(Axiotypic.Numerics.IReadOnlySeries<T>! series) -> Axiotypic.Modeling.GaussianResponse!
 static Axiotypic.Modeling.Response.Gaussian<T>(System.ReadOnlySpan<T> values) -> Axiotypic.Modeling.GaussianResponse!
+static Axiotypic.Modeling.Response.Multinomial(System.ReadOnlySpan<int[]!> counts) -> Axiotypic.Modeling.MultinomialResponse!
 static Axiotypic.Modeling.Response.Poisson(System.ReadOnlySpan<int> counts) -> Axiotypic.Modeling.PoissonResponse!
 static Axiotypic.Modeling.Response.Poisson<T>(Axiotypic.Numerics.IReadOnlySeries<T>! counts) -> Axiotypic.Modeling.PoissonResponse!
 static Axiotypic.Modeling.Response.Poisson<T>(System.ReadOnlySpan<T> counts) -> Axiotypic.Modeling.PoissonResponse!

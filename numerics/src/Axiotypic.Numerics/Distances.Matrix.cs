@@ -28,8 +28,7 @@ public static partial class Distances
         where T : struct, INumberBase<T>
     {
         ValidateMetric(metric);
-        MatrixLanes<T>.Validate(observations);
-        var result = new double[CondensedLength(checked((int)observations.Lengths[0]))];
+        var result = new double[CondensedLength(MatrixLanes<T>.Dimensions(observations).Rows)];
         Pairwise(observations, result, metric);
         return result;
     }
@@ -68,16 +67,15 @@ public static partial class Distances
         where T : struct, INumberBase<T>
     {
         ValidateMetric(metric);
-        // The angle metrics prepare each row once. The others read a row of y for each row of x.
-        var isAngle = metric is DistanceMetric.Cosine or DistanceMetric.Correlation;
-        using var a = new MatrixLanes<T>(x, reread: false, name);
-        using var b = new MatrixLanes<T>(y, reread: !isAngle);
-        if (a.Length != b.Length)
+        // A single value can occupy a whole broadcast row. Check that we need a copy before renting space for it.
+        var first = MatrixLanes<T>.Dimensions(x, name);
+        var second = triangular ? first : MatrixLanes<T>.Dimensions(y);
+        if (first.Columns != second.Columns)
         {
             throw new NumericsArgumentException("The matrices must have the same number of columns.", nameof(y));
         }
 
-        var required = triangular ? CondensedLength(a.Count) : checked(a.Count * b.Count);
+        var required = triangular ? CondensedLength(first.Rows) : checked(first.Rows * second.Rows);
         ValidateLength(destination, required);
         if (required == 0)
         {
@@ -90,6 +88,10 @@ public static partial class Distances
             GuardMatrix.EnsureNoOverlap(y, destination[..required]);
         }
 
+        // The angle metrics prepare each row once. The others read a row of y for each row of x.
+        var isAngle = metric is DistanceMetric.Cosine or DistanceMetric.Correlation;
+        using var a = new MatrixLanes<T>(x, reread: false, name);
+        using var b = new MatrixLanes<T>(y, reread: !isAngle);
         if (isAngle && required > 1 && TryComputeAngles(a, b, destination, required, metric, triangular))
         {
             return;
@@ -219,9 +221,8 @@ public static partial class Distances
     /// <exception cref="OverflowException">There are more than 65,536 rows.</exception>
     public static void ToCondensed(in ReadOnlyTensorSpan<double> square, Span<double> destination)
     {
-        MatrixLanes<double>.Validate(square);
-        var n = checked((int)square.Lengths[0]);
-        if (square.Lengths[1] != n)
+        var (n, columns) = MatrixLanes<double>.Dimensions(square);
+        if (columns != n)
         {
             throw new NumericsArgumentException("The matrix must be square.", nameof(square));
         }

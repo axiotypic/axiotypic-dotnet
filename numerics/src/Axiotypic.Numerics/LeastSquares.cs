@@ -66,12 +66,23 @@ public sealed class LeastSquares
         bool includeIntercept, [CallerArgumentExpression(nameof(design))] string? name = null)
         where TX : struct, INumberBase<TX>
     {
-        if (TensorViews.Dimensions(design, name).Rows != response.Length)
-        {
-            throw new NumericsArgumentException(ResponseLength, nameof(response));
-        }
-
+        CheckResponseLength(response.Length, TensorViews.Dimensions(design, name).Rows, nameof(response));
         return CreateCore(design, includeIntercept, [], name);
+    }
+
+    // A broadcast response can describe more values than fit in a row buffer.
+    internal static TensorSample<T> ReadResponse<T>(ReadOnlyTensorSpan<T> response, int rows)
+    {
+        CheckResponseLength(TensorViews.VectorLength(response), rows, nameof(response));
+        return new TensorSample<T>(response);
+    }
+
+    private static void CheckResponseLength(int length, int rows, string name)
+    {
+        if (length != rows)
+        {
+            throw new NumericsArgumentException(ResponseLength, name);
+        }
     }
 
     private static LeastSquares CreateCore<T>(in ReadOnlyTensorSpan<T> design, bool includeIntercept,
@@ -155,7 +166,7 @@ public sealed class LeastSquares
         in ReadOnlyTensorSpan<TY> response)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
     {
-        using var sample = new TensorSample<TY>(response);
+        using var sample = ReadResponse(response, TensorViews.Dimensions(design).Rows);
         return Solve(design, sample.Values);
     }
 
@@ -174,10 +185,7 @@ public sealed class LeastSquares
     {
         SvdFactorization.ValidateTolerance(relativeTolerance);
         var (m, n) = DenseMatrix.Shape(design);
-        if (response.Length != m)
-        {
-            throw new NumericsArgumentException(ResponseLength, nameof(response));
-        }
+        CheckResponseLength(response.Length, m, nameof(response));
 
         var fitted = new double[m];
         for (var i = 0; i < m; i++)
@@ -218,7 +226,7 @@ public sealed class LeastSquares
         in ReadOnlyTensorSpan<TY> response, double? relativeTolerance = null)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
     {
-        using var sample = new TensorSample<TY>(response);
+        using var sample = ReadResponse(response, TensorViews.Dimensions(design).Rows);
         return SolveMinimumNorm(design, sample.Values, relativeTolerance);
     }
 
@@ -234,7 +242,7 @@ public sealed class LeastSquares
     /// <inheritdoc cref="Solve{T}(ReadOnlySpan{T})"/>
     public LeastSquaresResult Solve<T>(in ReadOnlyTensorSpan<T> response) where T : struct, INumberBase<T>
     {
-        using var sample = new TensorSample<T>(response);
+        using var sample = ReadResponse(response, _observations);
         return Solve(sample.Values);
     }
 
@@ -520,10 +528,7 @@ public sealed class LeastSquares
     private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
         ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
     {
-        if (response.Length != _observations)
-        {
-            throw new NumericsArgumentException(ResponseLength, nameof(response));
-        }
+        CheckResponseLength(response.Length, _observations, nameof(response));
 
         var fitted = new double[RowCount];
         var smallest = double.PositiveInfinity;

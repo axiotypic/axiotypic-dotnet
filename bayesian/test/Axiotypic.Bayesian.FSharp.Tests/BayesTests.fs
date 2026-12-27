@@ -687,6 +687,31 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
     Assert.True(Double.IsFinite(updated["scale"].Summary().Mean))
 
 [<Fact>]
+let ``Category counts keep rows together for fitting and prediction`` () =
+    let rows = [| [| 3; 4; 3 |]; [| 0; 0; 0 |] |]
+    let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+    let program =
+        bayes {
+            let! size = parameter "size" (LogNormal(1., 0.5))
+            let law = dirichletMultinomial [| 0.3 * size; 0.4 * size; 0.3 * size |]
+            do! observeCategories "words" law counts
+            do! outcomeCategories "next" law [| 0; 20 |]
+        }
+    let model = build program
+    let expected = Model()
+    let size = expected.Parameter("size", LogNormal(1., 0.5))
+    let shapes = [| 0.3 * size; 0.4 * size; 0.3 * size |] |> Array.map DistributionInput.FromExpr
+    expected.Observe("words", DirichletMultinomial(shapes), counts)
+    let density, gradient = evaluate model [| 0.4 |]
+    let coreDensity, coreGradient = evaluate expected [| 0.4 |]
+    Assert.Equal(coreDensity, density)
+    Assert.Equal<float>(coreGradient, gradient)
+    let draws = model.SamplePrior(10, 42UL)
+    let future = model.PredictExpectedResponse(draws)["next"]
+    Assert.All(future.Draws(1), fun x -> Assert.Equal(0., x))
+    Assert.All(future.Draws(4), fun x -> Assert.Equal(8., x, 1e-13))
+
+[<Fact>]
 let ``A row without trials adds nothing to a density or a gradient`` () =
     let density (hits: int[]) (trials: int[]) =
         let counts = Response.Binomial(ReadOnlySpan<int> hits, ReadOnlySpan<int> trials)

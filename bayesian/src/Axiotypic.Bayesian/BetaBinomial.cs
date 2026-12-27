@@ -33,25 +33,56 @@ public sealed class BetaBinomial : SuccessDistribution
     internal override Expr Probability { get; }
     internal override string InputName => "shape";
 
-    internal override Expr LogTerms(BinomialResponse counts)
+    internal override Expr LogTerms(BinomialResponse counts) =>
+        LogTerms(Inputs[0], Inputs[1], counts.Successes, counts.Trials);
+
+    internal static Expr LogTerms(Expr alpha, Expr beta, ReadOnlySpan<int> successes, ReadOnlySpan<int> trials)
     {
         // Successes, failures and the part of the log probability that depends on neither shape, each in row order.
-        var rows = counts.Count;
+        var rows = trials.Length;
         var data = new double[checked(3 * rows)];
         for (var i = 0; i < rows; i++)
         {
-            data[i] = counts.Successes[i];
-            data[rows + i] = counts.Trials[i] - counts.Successes[i];
+            data[i] = successes[i];
+            data[rows + i] = trials[i] - successes[i];
             data[(2 * rows) + i] = BetaKernels.CountTerm(data[i], data[rows + i]);
         }
 
-        return new Expr(Operation.BetaBinomial, rows, Inputs[0], Inputs[1], data: data);
+        return new Expr(Operation.BetaBinomial, rows, alpha, beta, data: data);
     }
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] > 0 && inputs[1] > 0;
 
     internal override int Draw(ReadOnlySpan<double> inputs, int trials, IRandomSource rng) =>
-        trials == 0 ? 0 : rng.NextBinomial(trials, VariableDraws.Logistic(rng.NextBetaLogit(inputs[0], inputs[1])));
+        Draw(inputs[0], inputs[1], trials, rng);
+
+    internal static int Draw(double alpha, double beta, int trials, IRandomSource rng)
+    {
+        if (trials == 0)
+        {
+            return 0;
+        }
+
+        // The smallest open uniform is 2^-53, so |log(U)| < 37. If both log(U) / shape terms
+        // can overflow, their difference can be NaN. Draw the first trial from the mean and
+        // condition on it. One of the two posterior shapes is then at least one.
+        const double SmallShape = 37 / double.MaxValue;
+        var first = 0;
+        if (alpha < SmallShape && beta < SmallShape)
+        {
+            first = rng.NextBinomial(1, alpha / (alpha + beta));
+            if (trials == 1)
+            {
+                return first;
+            }
+
+            alpha += first;
+            beta += 1 - first;
+            trials--;
+        }
+
+        return first + rng.NextBinomial(trials, VariableDraws.Logistic(rng.NextBetaLogit(alpha, beta)));
+    }
 }
 
 /// <summary>Checks shared by every distribution. They run before a name is reserved.</summary>
