@@ -32,6 +32,10 @@ public enum RandomStreamOperation
     BayesianGaussianProcess = 10,
     /// <summary>Partitioning observations into training and validation sets.</summary>
     LearningSplit = 256,
+    /// <summary>Drawing the training rows of a boosted tree. The job is the zero-based tree.</summary>
+    LearningBoostingRows = 257,
+    /// <summary>Drawing the columns of a boosted tree. The job is the zero-based tree.</summary>
+    LearningBoostingColumns = 258,
     /// <summary>Drawing bootstrap samples. The job is the zero-based replicate.</summary>
     NumericsBootstrap = 512,
     /// <summary>Drawing the assignments of a permutation test. The job is the zero-based permutation.</summary>

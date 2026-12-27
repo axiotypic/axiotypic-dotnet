@@ -37,13 +37,14 @@ allows 10⁻⁹.
 
 ## Logistic regression
 
-[`LogisticClassifierTests`](../LogisticClassifierTests.cs) compares our logistic regression with `logistic.json`. The
-script finds each fit by Newton's method in 60-digit arithmetic, until a step is smaller than 10⁻⁴⁰. It then checks the
-results against scikit-learn's
-[`LogisticRegression`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html).
-The two agree to 10⁻⁷ on every probability, so the penalty and the intercept mean the same in both.
+[`LogisticClassifierTests`](../LogisticClassifierTests.cs) and [`SparseLogisticTests`](../SparseLogisticTests.cs)
+compare our logistic regression with `logistic.json`. The script finds each fit by Newton's method in 60-digit
+arithmetic, until a step is smaller than 10⁻⁴⁰. It then checks the results against scikit-learn's
+[`LogisticRegression`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html),
+with the features in a dense and in a sparse matrix. The two agree to 10⁻⁷ on every probability, so the penalty and the
+intercept mean the same in both.
 
-The example data is made up, from a fixed seed. The seven problems have:
+The example data is made up, from a fixed seed. The eight problems have:
 
 - more rows than columns;
 - more columns than rows;
@@ -51,10 +52,12 @@ The example data is made up, from a fixed seed. The seven problems have:
 - a column of years, which vary little beside their size;
 - a constant column and a column that is a multiple of another;
 - labels that a plane separates perfectly, with a small penalty;
-- few positive rows.
+- few positive rows;
+- counts that are mostly zero, with more columns than rows and some empty columns.
 
 The script also runs cross-validation with four folds of neighboring rows, with and without standardized columns.
-`cross_val_predict` agrees with it to 10⁻⁷ again.
+`cross_val_predict` agrees with it to 10⁻⁷ again. For a sparse matrix, scikit-learn scales the columns without
+subtracting the means. That gives the same probabilities, because the intercept has no penalty.
 
 As for ridge, the test of a single fit checks that the error is within the bound that the fit reports, for tolerances
 from 0.1 to 10⁻¹². It allows 10⁻¹⁴ for rounding in the probabilities. The test of cross-validation allows 10⁻⁸.
@@ -88,6 +91,20 @@ scikit-learn's `sample_weight`. The one exception is the median absolute error, 
 
 The example data is made up, from a fixed seed. It has 60 rows and 3 features. Some rows have weight 0.
 
+## Word counts
+
+[`WordCounterTests`](../WordCounterTests.cs) and [`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts,
+and predictions from them, with `word_counts.json`.
+
+The script counts words with scikit-learn's
+[`CountVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.CountVectorizer.html).
+It splits each document with its own version of the rule for a word, which uses the Unicode data of Python.
+
+The documents are made up, from a fixed seed. They contain accents in both encodings, several scripts, and digits.
+
+The script then fits ridge regression to the counts with five folds. Each fold learns its own words, and keeps those that
+at least four of its documents contain. The tests allow 10⁻⁹ for the predictions, because our fit stops at a tolerance.
+
 ## Update the values
 
 Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directory:
@@ -97,6 +114,7 @@ uv run --locked sparse_ridge.py
 uv run --locked logistic.py
 uv run --locked classification.py
 uv run --locked weights.py
+uv run --locked word_counts.py
 ```
 
 With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and

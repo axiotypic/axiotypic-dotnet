@@ -93,6 +93,7 @@ internal sealed class LookupRunner
         var digest = lookup.Digest;
         for (var i = 0; i < buffer.Length;)
         {
+            buffer.Spend(1);
             // Digest before Skips: a cheap 3-word membership test that rejects most positions
             // (their glyph isn't in any subtable's coverage), skipping the GDEF class lookup in
             // Skips and the coverage binary search in ApplyLookup for those.
@@ -117,6 +118,7 @@ internal sealed class LookupRunner
         var digest = lookup.Digest;
         for (var i = buffer.Length - 1; i >= 0; i--)
         {
+            buffer.Spend(1);
             if ((buffer.MasksMutable[i] & mask) == 0
                 || !digest.MayContain(buffer.GlyphsMutable[i])
                 || Skips(lookup, buffer, i))

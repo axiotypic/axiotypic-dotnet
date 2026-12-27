@@ -1,9 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Data.Common;
 using System.IO.Compression;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Axiotypic.Sql.EntityFrameworkCore.Testing.Tests;
 
@@ -23,6 +25,60 @@ public class SqlProjectComparisonTests
 
         Assert.True(comparison.Matches, comparison.ToString());
         comparison.ThrowIfDifferent();
+    }
+
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(10, false)]
+    public void A_stream_a_path_and_explicit_options_give_the_same_comparison(int length, bool matches)
+    {
+        var connections = new ConnectionCounter();
+        using var context = new DbContext(new DbContextOptionsBuilder()
+            .UseSqlServer("Server=nowhere.invalid;Database=shop")
+            .UseModel(ShopModel.Ef().Model)
+            .AddInterceptors(connections)
+            .Options);
+        // Its delete action differs too, which is only reported.
+        using var dacpac = ShopModel.Sql(reference: new TestColumn("reference", "varchar") { Length = length }, customerDeleteAction: 0).ToDacpac();
+        var path = Path.Combine(Path.GetTempPath(), $"axiotypic-sql-test-{Guid.NewGuid():N}.dacpac");
+        File.WriteAllBytes(path, dacpac.ToArray());
+        try
+        {
+            var fromStream = SqlProjectComparison.CreateFromStream(context, dacpac);
+
+            Assert.True(dacpac.CanRead);
+            Assert.Equal(matches, fromStream.Matches);
+            Assert.Equal(matches ? [] : [ModelDifferenceRule.Length], fromStream.Unexpected.Select(difference => difference.Rule));
+            Assert.Equal([ModelDifferenceRule.DeleteBehavior], fromStream.Reported.Select(difference => difference.Rule));
+            foreach (var other in (SqlProjectComparison[])
+                [
+                    SqlProjectComparison.Create(context, path),
+                    SqlProjectComparison.Create(context, path, null),
+                    SqlProjectComparison.Create(context, dacpac, null),
+                    SqlProjectComparison.Create(context, dacpac, new SqlProjectComparisonOptions()),
+                ])
+            {
+                Assert.Equal(fromStream.Unexpected, other.Unexpected);
+                Assert.Equal(fromStream.Reported, other.Reported);
+                Assert.Equal(fromStream.ToString(), other.ToString());
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        Assert.Equal(0, connections.Opened);
+    }
+
+    [Fact]
+    public void A_null_literal_is_a_path()
+    {
+        using var context = ShopModel.Context();
+
+        // A second overload with two parameters that took a stream would make the first call ambiguous.
+        Assert.Throws<ArgumentNullException>("dacpacPath", () => SqlProjectComparison.Create(context, null!));
+        Assert.Throws<ArgumentNullException>("dacpac", () => SqlProjectComparison.CreateFromStream(context, null!));
     }
 
     [Fact]
@@ -181,4 +237,22 @@ public class SqlProjectComparisonTests
 
     private static SqlProjectComparison Create(IReadOnlyList<ModelDifference> differences, params KnownDifference[] known) =>
         SqlProjectComparison.Create("ShopContext", differences, new SqlProjectComparisonOptions { KnownDifferences = known });
+
+    private sealed class ConnectionCounter : DbConnectionInterceptor
+    {
+        public int Opened { get; private set; }
+
+        public override InterceptionResult ConnectionOpening(DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
+        {
+            Opened++;
+            return result;
+        }
+
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+            DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            Opened++;
+            return ValueTask.FromResult(result);
+        }
+    }
 }

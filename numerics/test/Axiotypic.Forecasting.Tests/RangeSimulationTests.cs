@@ -118,7 +118,7 @@ public sealed class RangeSimulationTests
             var forecast = method.Fit(values.AsSpan(0, length)).Forecast(horizon);
             Check(forecast.Periods[0], values[length], ref first);
             Check(forecast.Periods[^1], values[^1], ref last);
-            Check(forecast.Total(), values[length..].Sum(), ref total);
+            Check(forecast.Total, values[length..].Sum(), ref total);
         });
 
         return ((double)first / Runs, (double)last / Runs, (double)total / Runs);

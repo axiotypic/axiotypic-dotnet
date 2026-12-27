@@ -1,0 +1,164 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+/// Uses boosted trees from F#. It also has the F# half of a check that boosted trees saved in one language predict the same
+/// in the other. BoostedTreesExchangeTests.cs in the C# test project is the other half and describes the files.
+module Axiotypic.Learning.FSharp.Tests.BoostedTreesTests
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Numerics.Tensors
+open Axiotypic.Learning
+open Axiotypic.Learning.Trees
+open Axiotypic.Numerics
+open Xunit
+
+[<Literal>]
+let private FolderVariable = "AXIOTYPIC_TREES_EXCHANGE"
+
+let private names = [ "squared"; "huber"; "absolute" ]
+
+let private matrix columns (values: double[]) =
+    Tensor.Create(values, ReadOnlySpan [| nativeint (values.Length / columns); nativeint columns |])
+
+/// The C# half makes the same 1,000 rows. Every seventh value is missing.
+let private newRows () =
+    let mutable random = Philox 5UL
+
+    matrix
+        3
+        [|
+            for i in 0..2999 do
+                let value = random.NextDouble()
+                if i % 7 = 0 then nan else value
+        |]
+
+let private bits (values: double[]) = values |> Array.collect (fun value -> BitConverter.GetBytes value)
+
+let private data rows =
+    let mutable random = Philox 450UL
+    let x = Array.init (rows * 3) (fun _ -> random.NextDouble())
+    let step row = if x[3 * row + 1] > 0.4 then 2. else 0.
+    let y = Array.init rows (fun row -> 3. * x[3 * row] + step row + 0.3 * random.NextDouble())
+    matrix 3 x, y
+
+let private saveAll folder =
+    let x, y = data 200
+
+    for name in names do
+        let loss =
+            match name with
+            | "huber" -> RegressionLoss.Huber 0.5
+            | "absolute" -> RegressionLoss.Absolute
+            | _ -> RegressionLoss.Squared
+
+        let model = TreeRegressors.BoostedTrees(50, 0.07, loss, rowShare = 0.8, columnShare = 0.7).Fit(x, y)
+        using (File.Create(Path.Combine(folder, name + ".trees"))) model.Save
+        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (model.Predict(newRows ())))
+
+let private sharedFolder () = Option.ofObj (Environment.GetEnvironmentVariable FolderVariable)
+
+let private inTemporaryFolder test =
+    let folder = Directory.CreateTempSubdirectory "axiotypic-trees-"
+
+    try
+        test folder.FullName
+    finally
+        folder.Delete true
+
+let private inFolder test =
+    match sharedFolder () with
+    | Some folder -> test folder
+    | None -> inTemporaryFolder test
+
+[<Fact>]
+let Save () =
+    inFolder (fun folder ->
+        saveAll folder
+        Assert.Equal(6, Directory.GetFiles(folder).Length))
+
+[<Fact>]
+let Load () =
+    inFolder (fun folder ->
+        if (sharedFolder ()).IsNone then saveAll folder
+
+        for name in names do
+            use file = File.OpenRead(Path.Combine(folder, name + ".trees"))
+            let model = BoostedTreesRegressionModel.Load file
+            Assert.True(model.TreeCount > 1)
+            Assert.Equal<byte>(
+                File.ReadAllBytes(Path.Combine(folder, name + ".bits")),
+                bits (model.Predict(newRows ()))
+            ))
+
+/// Runs one test above, or its C# twin, in a new process.
+let private run (project: string) (tests: string) (folder: string) =
+    task {
+        // Both projects have the same layout below their own folders.
+        let assembly =
+            Path.Combine(
+                AppContext.BaseDirectory.Replace("Axiotypic.Learning.FSharp.Tests", project, StringComparison.Ordinal),
+                project + ".dll"
+            )
+
+        let start =
+            ProcessStartInfo(
+                "dotnet",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        start.Environment[FolderVariable] <- folder
+        start.ArgumentList.Add assembly
+        start.ArgumentList.Add "--filter-method"
+        start.ArgumentList.Add tests
+        use child = nonNull (Process.Start start)
+        let errors = child.StandardError.ReadToEndAsync()
+        let! output = child.StandardOutput.ReadToEndAsync()
+        let! errors = errors
+        do! child.WaitForExitAsync()
+        // The code is not 0 if the filter finds no test.
+        Assert.True((child.ExitCode = 0), $"{project} {tests}:\n{output}\n{errors}")
+    }
+
+[<Theory>]
+[<Trait("Tier", "Functional")>]
+[<InlineData(true)>]
+[<InlineData(false)>]
+let ``boosted trees saved in one language predict the same in a new process of the other`` (fromCSharp: bool) =
+    task {
+        let folder = Directory.CreateTempSubdirectory "axiotypic-trees-"
+        let csharp test = run "Axiotypic.Learning.Trees.Tests" $"*.BoostedTreesExchangeTests.{test}" folder.FullName
+        let fsharp test = run "Axiotypic.Learning.FSharp.Tests" $"*.BoostedTreesTests.{test}" folder.FullName
+        let writer, reader = if fromCSharp then csharp, fsharp else fsharp, csharp
+
+        try
+            do! writer "Save"
+            do! reader "Load"
+        finally
+            folder.Delete true
+    }
+
+[<Fact>]
+let ``early stopping from F# holds out whole groups and keeps the best number of trees`` () =
+    let x, y = data 120
+    let groups = Array.init 120 (fun row -> row / 4)
+
+    let plan =
+        TreeRegressors
+            .BoostedTrees(
+                trees = 200,
+                loss = RegressionLoss.Huber(RegressionLoss.GetHuberThreshold(ReadOnlySpan y).Value),
+                tree = TreeRegressors.RegressionTree(maxLeaves = 8, minRowsPerLeaf = 5)
+            )
+            .StopEarly(Splits.GroupHoldout(0.25, groups), patience = 20)
+
+    let model = plan.Fit(x, y)
+    let report = nonNull model.EarlyStopping
+    let scores = report.Scores[0]
+    Assert.Equal(Seq.min scores, scores[model.TreeCount])
+    let heldOut = report.HeldOutRows |> Seq.countBy (fun row -> groups[row]) |> Seq.map snd
+    Assert.All(heldOut, fun rows -> Assert.Equal(4, rows))
+    Assert.Equal(3, model.TotalGains.Length)

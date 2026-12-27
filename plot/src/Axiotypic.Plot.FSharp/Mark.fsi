@@ -9,6 +9,12 @@ open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 
+/// Makes explicit histogram intervals.
+[<RequireQualifiedAccess>]
+module Bins =
+    /// Copies at least two finite edges in increasing order.
+    val edges: edges: 'T array -> Bins when 'T: not null
+
 /// Makes and changes the layers of a panel.
 [<RequireQualifiedAccess>]
 module Mark =
@@ -28,3 +34,26 @@ module Mark =
 
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.
     val withKey: key: string -> layer: Layer -> Layer
+
+    /// Groups observations by the supplied edges. Missing rows fail preparation.
+    val histogram: bins: Bins -> scale: HistogramScale -> values: 'T array -> Layer when 'T: not null
+
+    /// Groups a column by exact edges, optionally omitting missing rows.
+    val histogramColumn:
+        bins: Bins -> scale: HistogramScale -> missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+
+    /// Counts the levels of a column, including unused categories.
+    val counts: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+
+    /// Draws one bar per category from zero.
+    val bars: categories: 'T array -> heights: 'Y array -> Layer when 'T: not null and 'Y: not null
+
+    /// Draws a vertical rule.
+    val ruleX: value: 'T -> Layer when 'T: not null
+
+    /// Draws a horizontal rule.
+    val ruleY: value: 'T -> Layer when 'T: not null
+
+    /// Copies opposite corners and draws each complete rectangle.
+    val rectangles:
+        x0: 'X array -> x1: 'X array -> y0: 'Y array -> y1: 'Y array -> Layer when 'X: not null and 'Y: not null

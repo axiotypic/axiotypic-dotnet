@@ -56,6 +56,42 @@ public class CountryCodeTests
     }
 
     [Fact]
+    public void APresentCountryFieldPreservesNamibia()
+    {
+        Assert.True(NaValue<CountryCode>.Parse("NA", null).IsNa);
+        var country = ReadCountry("NA");
+
+        Assert.Equal("NA", country.Value.ToString());
+        var json = JsonSerializer.Serialize(country);
+        Assert.Equal("\"NA\"", json);
+        Assert.Equal(country, JsonSerializer.Deserialize<NaValue<CountryCode>>(json));
+    }
+
+    [Fact]
+    public void AMissingCountryFieldRoundTripsAsJsonNull()
+    {
+        var country = ReadCountry(null);
+
+        Assert.True(country.IsNa);
+        var json = JsonSerializer.Serialize(country);
+        Assert.Equal("null", json);
+        Assert.True(JsonSerializer.Deserialize<NaValue<CountryCode>>(json).IsNa);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("N1")]
+    public void AMalformedCountryFieldThrows(string text)
+    {
+        Assert.Throws<FormatException>(() => ReadCountry(text));
+    }
+
+    private static NaValue<CountryCode> ReadCountry(string? text)
+    {
+        return text is null ? NaValue<CountryCode>.Na : CountryCode.Parse(text, CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
     public void CanBeAJsonPropertyName()
     {
         var names = new Dictionary<CountryCode, string> { [CountryCode.UnitedKingdom] = "United Kingdom" };

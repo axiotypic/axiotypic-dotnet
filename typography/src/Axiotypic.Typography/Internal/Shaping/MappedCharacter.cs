@@ -17,4 +17,7 @@ namespace Axiotypic.Typography.Internal.Shaping;
 /// The smallest range that holds the characters that it came from. A mark that moved keeps its original place. When a
 /// letter joins with a mark that is not next to it, the range also holds the marks between them.
 /// </param>
-internal readonly record struct MappedCharacter(uint Scalar, int Cluster, SourceRange Source);
+internal readonly record struct MappedCharacter(uint Scalar, int Cluster, SourceRange Source)
+{
+    public uint Variant { get; init; }
+}

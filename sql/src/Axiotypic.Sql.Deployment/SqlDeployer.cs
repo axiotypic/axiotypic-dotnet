@@ -81,6 +81,30 @@ public sealed class SqlDeployer
     /// journal. A canceled publish returns a failed verdict that says how far it got. When the verdict cannot be written
     /// to the output directory, it is returned all the same.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Read the verdict's <see cref="DeploymentVerdict.Outcome"/>, then the <see cref="PublishSection.Phase"/> of its
+    /// <see cref="DeploymentVerdict.Publish"/> section. With no section, or in <see cref="PublishPhase.Checking"/>, the
+    /// publish has not changed the database. In <see cref="PublishPhase.Publishing"/>, the database can hold part of the
+    /// change. In a later phase, sqlpackage has finished, and <see cref="DeploymentVerdict.Failure"/> says what is left to do.
+    /// </para>
+    /// <para>
+    /// Canceling a publish does not undo the changes that it has already made. If sqlpackage could have started, check that
+    /// it has ended and inspect the database before you publish again.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// DeploymentVerdict verdict = await deployer.PublishAsync(request, cancellationToken);
+    /// Console.WriteLine($"Outcome: {verdict.Outcome}. Phase: {verdict.Publish?.Phase.ToString() ?? "none"}.");
+    /// if (verdict.Outcome is not DeploymentOutcome.Permitted)
+    /// {
+    ///     Console.WriteLine(verdict.Publish?.Phase is null or PublishPhase.Checking
+    ///         ? "The publish did not change the database."
+    ///         : "Inspect the database before you publish again.");
+    /// }
+    /// </code>
+    /// </example>
     /// <param name="request">The publish to make.</param>
     /// <param name="cancellationToken">
     /// Cancels the publish. Once sqlpackage has finished, the publish is confirmed and recorded regardless.

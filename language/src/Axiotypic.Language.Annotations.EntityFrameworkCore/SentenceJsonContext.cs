@@ -7,4 +7,6 @@ namespace Axiotypic.Language.Annotations.EntityFrameworkCore;
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(Sentence))]
+[JsonSerializable(typeof(Token))]
+[JsonSerializable(typeof(Word))]
 internal sealed partial class SentenceJsonContext : JsonSerializerContext;

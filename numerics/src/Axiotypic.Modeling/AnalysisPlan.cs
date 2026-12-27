@@ -1,0 +1,211 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Modeling;
+
+/// <summary>A scientific question as data: a model, its units, what each study must supply, and what to estimate.</summary>
+/// <remarks>
+/// <para>
+/// Write the plan once and save it. Each study then loads the same file and binds its own rows, in C# or F#. The plan holds
+/// no data from a study and no estimates.
+/// </para>
+/// <para>
+/// A plan never changes. Each <c>With</c> method returns a copy with one more part, and refuses to replace a part that the
+/// plan already has. Version 1 holds a binomial formula with named columns of successes and trials, a logit link, numeric
+/// and categorical predictors and their interactions. It cannot hold an offset or effects that vary by group.
+/// </para>
+/// </remarks>
+public sealed class AnalysisPlan
+{
+    private readonly ImmutableSortedDictionary<string, string> _units;
+    private readonly ImmutableArray<Estimand> _estimands;
+
+    private AnalysisPlan(string id, RegressionFormula formula, PlanFormula description, ImmutableSortedDictionary<string, string> units,
+        SampleRule? sample, ImmutableArray<Estimand> estimands)
+    {
+        Id = id;
+        Formula = formula;
+        Description = description;
+        Sample = sample;
+        _units = units;
+        _estimands = estimands;
+    }
+
+    /// <summary>Gets the name of the plan. Give a changed plan a new name.</summary>
+    public string Id { get; }
+
+    /// <summary>Gets the formula. Use <see cref="Bind"/> to apply it, so that the study is checked first.</summary>
+    public RegressionFormula Formula { get; }
+
+    /// <summary>Gets the unit of each numeric input that has one, in ordinal order of the names.</summary>
+    public IReadOnlyDictionary<string, string> Units => _units;
+
+    /// <summary>Gets what each study must supply, or null if the plan does not say yet.</summary>
+    public SampleRule? Sample { get; }
+
+    /// <summary>Gets the estimands in the order in which they were added.</summary>
+    public IReadOnlyList<Estimand> Estimands => _estimands;
+
+    internal PlanFormula Description { get; }
+
+    /// <summary>Starts a plan from a formula over named columns.</summary>
+    /// <param name="id">The name of the plan.</param>
+    /// <param name="formula">A formula from <see cref="Modeling.Formula.Binomial(string, string)"/>. Each category needs its own
+    /// levels, so that every study uses the same ones.</param>
+    /// <exception cref="ArgumentException">The name is blank or is not valid text, or a category has no levels of its own or
+    /// has levels that do not suit its coding.</exception>
+    /// <exception cref="NotSupportedException">The formula has a part that a plan cannot hold.</exception>
+    public static AnalysisPlan Create(string id, RegressionFormula formula)
+    {
+        PlanText.Require(id, nameof(id));
+        ArgumentNullException.ThrowIfNull(formula);
+        var description = formula.Describe();
+        PlanFormat.CheckNames(description);
+        return new AnalysisPlan(id, formula, description,
+            ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal), null, []);
+    }
+
+    /// <summary>Copies the plan with the unit of one numeric input.</summary>
+    /// <param name="column">A numeric input of the formula, with no unit yet.</param>
+    /// <param name="unit">The unit, such as <c>year</c>. Each study must declare the same text. Use <c>1</c> for a number with
+    /// no unit.</param>
+    /// <exception cref="ArgumentException">The formula has no such numeric input, the input has a unit already, or the unit is
+    /// blank or is not valid text.</exception>
+    public AnalysisPlan WithUnit(string column, string unit)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+        PlanText.Require(unit, nameof(unit));
+        if (Description.Find(column) is not PlanNumber)
+        {
+            throw new ArgumentException($"The formula has no numeric input '{column}'.", nameof(column));
+        }
+
+        return _units.ContainsKey(column)
+            ? throw new ArgumentException($"The input '{column}' has a unit already.", nameof(column))
+            : new AnalysisPlan(Id, Formula, Description, _units.Add(column, unit), Sample, _estimands);
+    }
+
+    /// <summary>Copies the plan with the rule for what each study must supply.</summary>
+    /// <exception cref="ArgumentException">The formula uses the key column, or it does not use a column of the grid in the way
+    /// that the rule needs.</exception>
+    /// <exception cref="InvalidOperationException">The plan has a rule already.</exception>
+    public AnalysisPlan WithSample(SampleRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        if (Sample is not null)
+        {
+            throw new InvalidOperationException("The plan has a sample rule already.");
+        }
+
+        if (Description.Uses(rule.KeyColumn))
+        {
+            throw new ArgumentException($"The formula uses '{rule.KeyColumn}', so it cannot be the key of a row.", nameof(rule));
+        }
+
+        if (rule.GroupColumn is { } group && Description.Find(group) is not PlanCategory { HasTextKeys: true })
+        {
+            throw new ArgumentException($"The grid needs a categorical input with text keys, and '{group}' is not one.", nameof(rule));
+        }
+
+        if (rule.ValueColumn is { } value && Description.Find(value) is not PlanNumber)
+        {
+            throw new ArgumentException($"The grid needs a numeric input, and '{value}' is not one.", nameof(rule));
+        }
+
+        return rule.TrialsColumn is { } trials && trials != Description.Response.Trials.Name
+            ? throw new ArgumentException($"The formula does not read its trials from '{trials}'.", nameof(rule))
+            : new AnalysisPlan(Id, Formula, Description, _units, rule, _estimands);
+    }
+
+    /// <summary>Copies the plan with one more quantity to estimate.</summary>
+    /// <exception cref="ArgumentException">The plan has an estimand with this name, a profile does not give one suitable value to
+    /// each input of the formula, or the two profiles are the same.</exception>
+    public AnalysisPlan WithEstimand(Estimand quantity)
+    {
+        ArgumentNullException.ThrowIfNull(quantity);
+        return WithChecked([CheckEstimand(quantity, isNew: !_estimands.Any(estimand => estimand.Id == quantity.Id))]);
+    }
+
+    /// <summary>Copies the plan with estimands that <see cref="CheckEstimand"/> accepted.</summary>
+    internal AnalysisPlan WithChecked(Estimand[] quantities) =>
+        new(Id, Formula, Description, _units, Sample, _estimands.AddRange(quantities));
+
+    /// <summary>Checks an estimand and returns it.</summary>
+    /// <param name="quantity">The estimand.</param>
+    /// <param name="isNew">Whether its name is new. A file can have many estimands, so its reader keeps a set of the names.</param>
+    internal Estimand CheckEstimand(Estimand quantity, bool isNew)
+    {
+        if (!isNew)
+        {
+            throw new ArgumentException($"The plan has an estimand '{quantity.Id}' already.", nameof(quantity));
+        }
+
+        CheckProfile(quantity.First, "first");
+        CheckProfile(quantity.Second, "second");
+        return quantity.First.Matches(quantity.Second)
+            ? throw new ArgumentException($"The two profiles of '{quantity.Id}' are the same.", nameof(quantity))
+            : quantity;
+
+        void CheckProfile(Profile profile, string position)
+        {
+            foreach (var input in Description.Inputs)
+            {
+                var problem = profile.Find(input.Name) is { } value ? input.FindProblem(value) : "needs a value";
+                if (problem is not null)
+                {
+                    throw new ArgumentException($"The input '{input.Name}' {problem} in the {position} profile of '{quantity.Id}'.",
+                        nameof(quantity));
+                }
+            }
+
+            if (profile.Names.FirstOrDefault(name => Description.Find(name) is null) is { } extra)
+            {
+                throw new ArgumentException($"The formula has no input '{extra}', which the {position} profile of '{quantity.Id}' has.",
+                    nameof(quantity));
+            }
+        }
+    }
+
+    /// <summary>Checks the rows of a study, and fits nothing.</summary>
+    /// <remarks>
+    /// The check compares the study with its planned grid before it looks at the design. If it finds a blocking issue by then, it
+    /// stops, because the later answers would depend on rows that need correction. Otherwise it also decides whether the rows
+    /// determine each estimand and whether each profile lies within the values observed. A method can need more than this, such
+    /// as a design of full rank.
+    /// </remarks>
+    /// <param name="data">The rows and units of the study.</param>
+    /// <param name="request">The seed, and the grid if the plan needs one.</param>
+    public PlanCheck Check(StudyData data, RunRequest request) => PlanBinder.Evaluate(this, data, request).Check;
+
+    /// <summary>Makes the same check, and gives the design and the counts of the study to fit.</summary>
+    /// <param name="data">The rows and units of the study.</param>
+    /// <param name="request">The seed, and the grid if the plan needs one.</param>
+    /// <exception cref="InvalidOperationException">The check found a blocking issue. The message can quote the study.</exception>
+    public BoundAnalysis Bind(StudyData data, RunRequest request)
+    {
+        var (check, bound) = PlanBinder.Evaluate(this, data, request);
+        check.ThrowIfInvalid();
+        return bound!;
+    }
+
+    /// <summary>Writes the plan as readable JSON in UTF-8, and leaves the stream open.</summary>
+    /// <remarks>The same plan gives the same bytes from any language, in any culture and on any system.</remarks>
+    /// <param name="destination">Receives nothing if the plan cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults. The limits on the manifest and on
+    /// columns apply.</param>
+    /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        PlanFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one plan to the end of a stream, checks all of it, and leaves the stream open.</summary>
+    /// <remarks>A plan is data. Loading one runs no code from the file and opens no other file.</remarks>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown format, version or field, does not describe a valid
+    /// plan, or exceeds a limit.</exception>
+    public static AnalysisPlan Load(Stream source, SavedFileLimits? limits = null) =>
+        PlanFormat.Load(source, limits ?? SavedFileLimits.Default);
+}

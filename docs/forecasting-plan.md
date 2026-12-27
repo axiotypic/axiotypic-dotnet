@@ -97,15 +97,17 @@ and a default of 12 would be wrong for quarters.
 ```csharp
 var method = Forecasters.Structural(Trend.Damped, season: 12);
 var report = Backtest.Run(method, income, horizon: 12, origins: 24, season: 12);
+var totalError = report.Method.Total.MeanAbsoluteError;
 var forecast = method.Fit(income).Forecast(horizon: 12, paths: 10_000, seed: 42);
-var (low, high) = forecast.Total().GetInterval(level: 0.90);
+var (low, high) = forecast.Total.GetInterval(level: 0.90);
 ```
 
 ```fsharp
 let method = Forecasters.Structural(Trend.Damped, season = 12)
 let report = Backtest.Run(method, income, horizon = 12, origins = 24, season = 12)
+let totalError = report.Method.Total.MeanAbsoluteError
 let forecast = method.Fit(income).Forecast(horizon = 12, paths = 10_000, seed = 42UL)
-let struct (low, high) = forecast.Total().GetInterval(level = 0.90)
+let struct (low, high) = forecast.Total.GetInterval(level = 0.90)
 ```
 
 ## Where each part goes

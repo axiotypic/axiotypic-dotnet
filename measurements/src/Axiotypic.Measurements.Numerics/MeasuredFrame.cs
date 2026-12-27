@@ -21,6 +21,53 @@ public sealed class MeasuredFrame
     /// <summary>Value series, each followed by its validity series when present.</summary>
     public ReadOnlyDataFrame Data { get; }
 
+    /// <summary>Combines aligned projections, keeping only source rows present in every column.</summary>
+    /// <remarks>
+    /// Match cases and attempts before projecting. Equal source lengths cannot establish identity.
+    /// A row excluded or missing in any input is unselected in every output. The new projections use
+    /// <see cref="MissingPolicy.Reject"/> and retain original source indices. Complete series can share storage.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The array is null.</exception>
+    /// <exception cref="ArgumentException">A column is null, a name repeats or the source lengths differ.</exception>
+    public static MeasuredFrame CreateCompleteCases(params ColumnProjection[] columns)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        if (columns.Length == 0) return Create();
+
+        ColumnProjection[] snapshot = [.. columns];
+        int count = snapshot[0]?.SourceCount ?? 0;
+        var selected = new bool[count];
+        Array.Fill(selected, true);
+        foreach (var column in snapshot)
+        {
+            if (column is null || column.SourceCount != count)
+            {
+                throw new ArgumentException("Provide columns of the same source length.", nameof(columns));
+            }
+
+            foreach (var exclusion in column.Exclusions) selected[exclusion.SourceIndex] = false;
+            if (column.Present is not { } present || column.MissingCount == 0) continue;
+            for (int i = 0; i < present.Length; i++)
+            {
+                if (!present[i]) selected[column.SourceIndices[i]] = false;
+            }
+        }
+
+        var excluded = new List<ProjectionExclusion>();
+        for (int i = 0; i < selected.Length; i++)
+        {
+            if (!selected[i]) excluded.Add(new(i, ExclusionReason.NotSelected));
+        }
+
+        var rows = new ProjectionRows(excluded, null, MissingPolicy.Reject, 0);
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            snapshot[i] = snapshot[i].SelectCompleteCases(selected, rows);
+        }
+
+        return Create(snapshot);
+    }
+
     /// <summary>Combines projections of an already aligned source population.</summary>
     /// <remarks>Establish matching cases and attempts before projecting. Equal indices alone cannot establish identity.</remarks>
     /// <exception cref="ArgumentException">A column is null, a name repeats or the row maps differ.</exception>

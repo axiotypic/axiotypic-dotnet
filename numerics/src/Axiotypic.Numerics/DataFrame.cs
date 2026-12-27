@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
@@ -83,13 +84,14 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     /// <remarks>
     /// Both search the columns in order, because a name can change outside the frame.
     /// Set keeps the assigned series itself and renames it to <paramref name="name"/>, wherever else it
-    /// is used. To add a column again under another name, assign <see cref="Series{T}.WithName"/>.
+    /// is used. To give the column an independent name, use <see cref="SetSharedColumn{T}"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or the assigned value is <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">
     /// The assigned value's length does not match the frame's other columns, or the frame already holds
     /// that series under another name.
     /// </exception>
+    [DisallowNull]
     public Series? this[string name]
     {
         get
@@ -167,6 +169,27 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     /// Gets the number of columns in the data frame.
     /// </summary>
     public int Count => _columns.Count;
+
+    /// <summary>Gets the number of columns, the same as <see cref="Count"/>.</summary>
+    public int ColumnCount => Count;
+
+    /// <summary>Gets the number of rows, or zero if the frame has no columns.</summary>
+    public int RowCount => Rows.Count;
+
+    /// <summary>
+    /// Replaces the first column named <paramref name="name"/> or appends one if there is no match.
+    /// The new column has its own name and shares the elements and existing metadata of <paramref name="column"/>
+    /// as <see cref="Series{T}.WithName"/> does. The source keeps its name.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The name or column is <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">The length differs from the other columns, or a categorical
+    /// column contains a value outside its categories.</exception>
+    public void SetSharedColumn<T>(string name, Series<T> column) where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(column);
+        this[name] = column.WithName(name);
+    }
 
     /// <summary>
     /// Returns a row-wise view of the frame. <c>frame.Rows[i]</c> exposes the

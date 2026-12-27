@@ -67,8 +67,9 @@ throw `InsufficientExecutionStackException`.
 `Set<T>.AsReadOnly()` and `new ReadOnlyKeyedCollection<TKey, TItem>(source)` give live views.
 Use the keyed view's `SyncRoot` only for locking. It can be the underlying list, and editing it bypasses the key index.
 
-`ListCollection<T>.AsReadOnly()` and `ValueDictionary<TKey, TValue>.AsReadOnly()` make shallow copies. Changes to the
-source collection leave the copy intact. Both collections still refer to the same objects if the items are references.
+Use `ListCollection<T>.CreateSnapshot()` or `ValueDictionary<TKey, TValue>.CreateSnapshot()` for a shallow copy.
+The existing `AsReadOnly()` methods on these two types do the same thing. Adding, removing or replacing an entry in
+the source leaves the snapshot intact. If an item is a reference, both collections still refer to the same object.
 
 `ListCollection<T>.InsertRange` and `AddRange` can read from the list they change. They use pooled storage to
 finish queries such as `list.Where(x => x > 0)` before changing the list. Inserting a view can also rent a buffer.
@@ -78,11 +79,81 @@ The argument's declared type selects the constructor. `Set<T>` wraps an `ISet<T>
 an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
 copies a `ReadOnlyValueSet<T>` and keeps its comparer.
 
+## Migrate writes to a mutable collection
+
+Move `Add`, `Clear`, `TryAdd` and indexer assignments to a mutable collection before publishing the result. This also
+applies to custom deserializers. These writes now throw `NotSupportedException` on a read-only value collection.
+Previously, they could change its hash while it was a dictionary key.
+
+```csharp
+// Old code wrote to the published dictionary.
+var old = new ValueDictionary<string, int>().AsReadOnly();
+old.TryAdd("a", 1);
+
+// Fill the mutable dictionary first. Use a fresh copy for later edits.
+var counts = new ValueDictionary<string, int> { ["a"] = 1 };
+var first = counts.CreateSnapshot();
+var edits = new ValueDictionary<string, int>(first) { ["a"] = 2 };
+var second = edits.CreateSnapshot(); // first["a"] is still 1
+
+ListCollection<int> numbers = [1, 2];
+var saved = numbers.CreateSnapshot();
+```
+
+```fsharp
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+// Old code wrote to the published dictionary.
+let old = ValueDictionary<string, int>().AsReadOnly()
+old.TryAdd("a", 1) |> ignore
+
+// Fill the mutable dictionary first. Use a fresh copy for later edits.
+let counts = ValueDictionary<string, int>()
+counts["a"] <- 1
+let first = counts.CreateSnapshot()
+let edits = ValueDictionary<string, int>(source = first)
+edits["a"] <- 2
+let second = edits.CreateSnapshot() // first["a"] is still 1
+
+let numbers = ListCollection<int>([ 1; 2 ])
+let saved = numbers.CreateSnapshot()
+```
+
+For a live set view, keep the original `Set<T>` and edit it. For a fixed set of items, pass the completed sequence
+to the `ReadOnlyValueSet<T>` constructor. Likewise, pass a completed sequence to a read-only value list, sorted
+dictionary or keyed collection.
+
+### Read existing JSON for a keyed collection
+
+If your class derives from `ReadOnlyKeyedValueCollection<TKey, TValue>` and relies on System.Text.Json to add
+items, register a converter for the concrete type before upgrading. Keep the public parameterless constructor.
+The converter reads the same JSON arrays and uses your key selector. For example, given a `Products` collection of
+`Product` items with string keys, pass these options to `JsonSerializer.Deserialize`.
+
+```csharp
+var options = new JsonSerializerOptions();
+options.Converters.Add(new JsonKeyedValueCollectionConverter<Products, string, Product>());
+```
+
+```fsharp
+let options = System.Text.Json.JsonSerializerOptions()
+options.Converters.Add(JsonKeyedValueCollectionConverter<Products, string, Product>())
+```
+
+Alternatively, put `[JsonConverter(typeof(JsonKeyedValueCollectionConverter<Products, string, Product>))]` on the
+concrete class in C#. A custom converter that already builds the collection from a sequence needs no change.
+
 ## Read-only types and `Empty`
 
-Read-only value collections support deserialization through `ICollection<T>`, `ISet<T>` or `IDictionary<TKey, TValue>`.
-Callers can use those interfaces to add items or clear the collection. The dictionary indexer can replace a value,
-and the `TryAdd` extension method can add an entry without a cast. `Remove` throws `NotSupportedException`.
+Read-only value collections report `IsReadOnly` through `ICollection<T>`. Attempts to change them through that
+interface, `IList`, `ISet<T>` or `IDictionary<TKey, TValue>` throw `NotSupportedException`. The dictionary extension
+`TryAdd` returns `false` for an existing key and throws for a new one.
+
+System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects.
+The converters build the collection before returning it. For a keyed collection, register the converter described
+above or supply your own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for
+each custom key or item type. A converter on a collection hides those types from the source generator.
 
 With the default System.Text.Json options, a dictionary keeps the last value for a repeated key. A
 `ReadOnlyKeyedValueCollection<TKey, TValue>` throws `ArgumentException`. Constructors that copy entries also throw it
@@ -92,8 +163,8 @@ System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappe
 `ReadOnlyKeyedCollection<TKey, TItem>`.
 
 Each `Empty` field holds a shared instance that rejects every change. For a read-only list or set with an `Empty`
-field, `[]` returns that instance. Use `new()` to create a read-only value collection that a deserializer can fill.
-For dictionaries and mutable types, `[]` and `new()` both create a new instance.
+field, `[]` returns that instance. For dictionaries and mutable types, `[]` and `new()` both create a new instance.
+An empty read-only collection rejects writes regardless of how you created it.
 
 ## Sorted dictionaries
 

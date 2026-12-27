@@ -1,16 +1,15 @@
 # Axiotypic.Plot
 
 This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data and
-draws them for SVG.
-The project is in development and has packaging disabled. It can draw points, lines and axes, but no text yet. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add the rest, in order.
+draws them for SVG. The project is in development and has packaging disabled. See the [paired gallery](../../README.md)
+for working examples of figures, statistics and SVG export in both languages.
 
 See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
 [API design](../../../docs/plotting-api.md) for the proposed C# and F# calls.
 
 ## Compose a figure
 
-`Plot` makes a panel with one layer. Add more layers, set the axes, then put the panel in a figure.
+`Plots` makes a panel with one layer. Add more layers, set the axes, then put the panel in a figure.
 
 ```csharp
 using Axiotypic;
@@ -22,7 +21,7 @@ double[] y = [10, -7, 22];
 var domain = new Range<int>(0, 10);
 var line = Mark.FittedLine(LinearRegression.Fit(x, y), domain).WithTitle("Least squares").WithKey("fit");
 
-var panel = Plot.Points(x, y)
+var panel = Plots.Points(x, y)
     .Add(line)
     .WithX(Axis.Linear(domain).WithTitle("Dose"))
     .WithY(Axis.Linear().WithTitle("Response"));
@@ -30,7 +29,7 @@ var figure = Figure.Single(panel).WithTitle("Response by dose");
 
 // The same layers, without the short call.
 var points = Mark.Points(Column.Copy(x), Column.Copy(y));
-var same = Panel.Create(points, line).Equals(Plot.Points(x, y).Add(line)); // true
+var same = Panel.Create(points, line).Equals(Plots.Points(x, y).Add(line)); // true
 ```
 
 ```fsharp
@@ -47,7 +46,7 @@ let fit = LinearRegression.Fit(ReadOnlySpan<int>(x), ReadOnlySpan<float>(y))
 let line = Mark.fittedLine fit domain |> Mark.withTitle "Least squares" |> Mark.withKey "fit"
 
 let figure =
-    Plot.points x y
+    Plots.points x y
     |> Panel.add line
     |> Panel.withX (Axis.linearBetween domain |> Axis.withTitle "Dose")
     |> Panel.withY (Axis.linear |> Axis.withTitle "Response")
@@ -56,7 +55,7 @@ let figure =
 
 // The same layers, without the short call.
 let points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
-let same = Panel.create [ points; line ] = (Plot.points x y |> Panel.add line) // true
+let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) // true
 ```
 
 Both languages use the same types, so either can change a figure that the other made. Two figures are equal when they
@@ -65,11 +64,9 @@ have the same titles, axes, layers and keys, and equal data.
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
 
-### Where to put `using`
-
-`Plot` names both a class and its namespace. C# code inside another `Axiotypic` namespace, such as `Axiotypic.Learning`,
-should put `using Axiotypic.Plot;` after its namespace declaration. Otherwise `Plot` means the namespace there. Code
-outside the `Axiotypic` namespaces can put it at the top of the file as usual.
+Import `Axiotypic.Plot` at the top of the file, including in another `Axiotypic` namespace. The factory is called
+`Plots` in both languages. To migrate from the draft API, rename `Plot.Points` to `Plots.Points`, update the other
+factory calls the same way and replace `prepared.Table(key)` with `prepared.GetTable(key)`. Rebuild the caller.
 
 ## Replace a layer by its key
 
@@ -79,7 +76,7 @@ A figure never changes. Every method returns a new one that shares the data it k
 using Axiotypic.Plot;
 
 var line = Mark.Line(Column.Copy([0, 10]), Column.Copy([1.0, 21.0])).WithKey("fit");
-var first = Figure.Single(Plot.Points([0, 1, 10], [10.0, -7.0, 22.0]).Add(line));
+var first = Figure.Single(Plots.Points([0, 1, 10], [10.0, -7.0, 22.0]).Add(line));
 
 // The first figure keeps its line.
 var second = first.ReplaceLayer("fit", Mark.Line(Column.Copy([0, 10]), Column.Copy([0.0, 20.0])));
@@ -91,7 +88,7 @@ open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
 let line = Mark.lineColumns (Column.ofArray [| 0; 10 |]) (Column.ofArray [| 1.; 21. |]) |> Mark.withKey "fit"
-let first = Plot.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Panel.add line |> Figure.single
+let first = Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Panel.add line |> Figure.single
 
 // The first figure keeps its line.
 let byEye = Mark.lineColumns (Column.ofArray [| 0; 10 |]) (Column.ofArray [| 0.; 20. |])
@@ -156,8 +153,8 @@ Test the code of a diagnostic and never its message. Rows count from zero.
 | --- | --- |
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
 | An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
-| Text, dates, `char`, `bool` or categories | Reports `AxisTypeMismatch`. An axis that is not set is linear, because there is no other kind yet. |
-| No rows, no layers or only missing values | Succeeds. An axis with no limits of its own then has none. |
+| Text, dates, `char`, `bool` or categories on a linear axis | Reports `AxisTypeMismatch`. A series with declared categories gets a category axis by default. |
+| No complete rows to draw | Keeps any declared categories and fixed limits. A linear axis with no limits of its own then has none. |
 | One distinct value | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
 | Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
 | A fixed axis that starts and ends at one value | Reports `InvalidData`. |
@@ -171,8 +168,10 @@ the height of a fitted line is rounded, once, to the nearest `double`. A fit is 
 line has a limit that a `double` cannot hold, the height is calculated at the exact limit. `Predict` would round the limit
 first.
 
-`PreparedFigure.Table` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
-slope, but has no public members to read them with yet.
+`PreparedFigure.GetTable` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
+slope. Read them with `table.Values<double>("intercept")` and `table.Values<double>("slope")`. For an unknown key
+or a layer without a statistic, `GetTable` throws `ArgumentException`. Use `TryGetTable` to get false and a null table
+instead. Both methods reject a null key.
 
 ## Draw a figure
 
@@ -186,7 +185,7 @@ using Axiotypic.Plot;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
-var panel = Plot.Points([0, 1, 10], [10.0, -7.0, 22.0]).WithX(Axis.Linear(new Range<int>(0, 10)).WithTitle("Dose"));
+var panel = Plots.Points([0, 1, 10], [10.0, -7.0, 22.0]).WithX(Axis.Linear(new Range<int>(0, 10)).WithTitle("Dose"));
 var prepared = Figure.Single(panel).Prepare();
 var style = new TextStyle(DejaVuSans.Regular, 12);
 
@@ -218,7 +217,7 @@ open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 
 let prepared =
-    Plot.points [| 0; 1; 10 |] [| 10.; -7.; 22. |]
+    Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |]
     |> Panel.withX (Axis.linearBetween (Range<int>(0, 10)) |> Axis.withTitle "Dose")
     |> Figure.single
     |> Figure.prepare
@@ -243,9 +242,14 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 
 `Layout` returns the same result, or throws a `PlotException` that lists every problem.
 
-- **Text.** The picture has room for the titles and the tick labels but does not show them yet. The room is an estimate
-  from the size of the style, so the font makes no difference yet.
-- **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. An axis has 2 to 11 of them. Each one is calculated
+- **Text.** Typography measures the outlines that Drawing paints. If it declines a label, `UnsupportedLabel` gives the
+  text in `Label` and the reason and range in `Text`. With `UnsupportedText.Replace`, check `layout.Diagnostics` for
+  replacements. Pass a culture after the style to localize numeric tick labels. SVG coordinates always use a point.
+- **Arabic and Persian numbers.** Persian and most Arabic cultures write decimals with U+066B, which Typography
+  declines as Arabic script. It also declines the negative sign of many of them. `Layout` then reports `UnsupportedLabel`
+  for each such tick. Pass `CultureInfo.InvariantCulture`, or a copy of the culture with its `NumberDecimalSeparator` and
+  `NegativeSign` replaced.
+- **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11. Each one is calculated
   without rounding, so every platform gets the same ticks.
 - **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
   when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
@@ -256,8 +260,62 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
 - **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is without
   rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
-  position, and nothing reports that yet. There is no way yet to turn a position back into a value.
+  position. The layout reports `PrecisionLoss` once per affected axis. `FromPosition<T>` maps a page coordinate back
+  to a value. It rounds integer results to the nearest whole number, with ties to even. `Axis.Reverse()` reverses the
+  direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
+
+## Count observations and draw intervals
+
+A histogram takes explicit edges. An observation on an edge belongs to the interval that starts there, except that
+the last interval includes both ends. Here the bins have widths 1 and 3. Their densities are 1/5 and 4/15, so the
+total area is one.
+
+```csharp
+using Axiotypic.Plot;
+using Axiotypic.Plot.Svg;
+
+double[] values = [0, 1, 1, 2, 4];
+double[] edges = [0, 1, 4];
+var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).WithKey("heights");
+var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
+var counts = figure.Prepare().GetTable("heights").Values<int>("count");
+PlotSvg.Write(figure, output);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Axiotypic.Plot.Svg
+
+let bins = Bins.edges [| 0.; 1.; 4. |]
+let figure =
+    [| 0.; 1.; 1.; 2.; 4. |]
+    |> Mark.histogram bins HistogramScale.Density
+    |> Mark.withKey "heights"
+    |> Panel.single
+    |> Figure.single
+    |> Figure.withTitle "Heights"
+
+let counts = (Figure.prepare figure).GetTable("heights").Values<int>("count")
+PlotSvg.Write(figure, output)
+```
+
+Read the original edges with `Values<T>` on "lower" and "upper". Read "density" with `ExactValues` for decimal or
+fraction text, or with `Values<double>` for an approximation. `SourceRows` lists the observations in each interval.
+`UnderflowRows` and `OverflowRows` list the rows outside the edges. They do not contribute to density.
+
+`Plots.Counts` keeps the declared order and includes zero counts. With no declared categories it uses the first
+appearance of each value. Counts and histograms reject missing values. To omit them, pass a column and
+`MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists them in `OmittedRows`.
+
+Use `Mark.Bars` for one numeric height per category. Heights need a linear axis and start at zero. If a nonzero
+height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
+two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
+
+Layers with the same nonblank title share a color and one legend entry.
+Use `WithTheme(PlotTheme.Dark)` for a dark page. `PlotSvg.Write` supplies the SVG title and description. Give the
+figure a description with `WithDescription` or let it use `PreparedFigure.Summary`.
 
 ## Hold the data in columns
 
@@ -277,7 +335,7 @@ var x = Column.Copy(days);
 var lastTwo = Column.Copy(days.AsSpan(1, 2));
 var y = Column.FromSeries(prices);
 var shared = Column.Share(readings); // no copy
-var panel = Plot.Line(x, y);
+var panel = Plots.Line(x, y);
 ```
 
 ```fsharp
@@ -295,11 +353,11 @@ let x = Column.ofArray days
 let lastTwo = Column.ofArray days[1..2]
 let y = Column.FromSeries prices
 let shared = Column.ofImmutableArray readings // no copy
-let panel = Plot.lineColumns x y
+let panel = Plots.lineColumns x y
 ```
 
-In C#, `Plot.Points` and `Plot.Line` each take two arrays, two columns or two series. F# has a function for each, such as
-`Plot.line`, `Plot.lineColumns` and `Plot.lineSeries`.
+In C#, `Plots.Points` and `Plots.Line` each take two arrays, two columns or two series. F# has a function for each,
+such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`.
 
 `Share` is the only method that keeps the caller's storage. It takes an `ImmutableArray<T>`, which has no members that
 change it. To avoid copying a large array, wrap it with `ImmutableCollectionsMarshal.AsImmutableArray` and never write
@@ -350,7 +408,7 @@ let prepared = Mark.lineColumns day fromOptions |> Panel.single |> Figure.single
 let empty = prepared.IsEmpty // false
 ```
 
-`Plot.Points` and `Plot.Line` do not take an array of nullable values or of options. Make a column first, as above.
+`Plots.Points` and `Plots.Line` do not take an array of nullable values or of options. Make a column first, as above.
 
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.
@@ -378,7 +436,7 @@ var table = new DataFrame(
 ]);
 
 var columns = Source.FromFrame(table);
-var figure = Figure.Single(Plot.Points(columns.Column<double>("dose"), columns.Column<double>("response")));
+var figure = Figure.Single(Plots.Points(columns.Column<double>("dose"), columns.Column<double>("response")));
 ```
 
 ```fsharp
@@ -393,7 +451,7 @@ table.Add(Series<float>([| 10.; -7.; 22. |], name = "response"))
 let columns = Source.ofFrame table
 let dose = Source.column<float> "dose" columns
 let response = Source.column<float> "response" columns
-let figure = Plot.pointsColumns dose response |> Figure.single
+let figure = Plots.pointsColumns dose response |> Figure.single
 ```
 
 `Column` throws an `ArgumentException` if no column has the name, if several have it, or if the column holds another type.
@@ -424,7 +482,7 @@ using Axiotypic.Plot;
 var matrix = new ReadOnlyTensorSpan<double>([0, 10, 1, -7, 10, 22], [3, 2]);
 var x = Column.FromTensor(matrix.Slice([NRange.All, new NRange(0, 1)]).Squeeze());
 var y = Column.FromTensor(matrix.Slice([NRange.All, new NRange(1, 2)]).Squeeze());
-var panel = Plot.Points(x, y);
+var panel = Plots.Points(x, y);
 ```
 
 ```fsharp
@@ -441,6 +499,6 @@ let evenRows () =
 
 ## Related libraries
 
-Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and will measure labels with
+Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and measures labels with
 [Typography](../../../typography/src/Axiotypic.Typography/README.md). F# callers can add
 [Axiotypic.Plot.FSharp](../Axiotypic.Plot.FSharp/README.md). C# callers need no F# runtime.

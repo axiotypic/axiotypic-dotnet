@@ -7,6 +7,15 @@ namespace Axiotypic.Numerics;
 
 public static partial class SpanPrimitives
 {
+    /// <summary>Returns the arithmetic mean as a <see cref="double"/>.</summary>
+    /// <exception cref="EmptySequenceException">The input is empty.</exception>
+    /// <exception cref="OverflowException">An input overflows during conversion.</exception>
+    public static double MeanAsDouble<T>(ReadOnlySpan<T> span)
+        where T : struct, INumberBase<T>
+    {
+        return Mean<T, double>(span);
+    }
+
     /// <summary>
     /// Calculates the sample arithmetic mean of a sequence. If the sequence is empty,
     /// an <see cref="EmptySequenceException"/> is thrown.

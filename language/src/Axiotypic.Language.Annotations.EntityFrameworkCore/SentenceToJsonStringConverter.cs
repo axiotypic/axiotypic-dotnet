@@ -25,7 +25,7 @@ public sealed class SentenceToJsonStringConverter : ValueConverter<Sentence, str
     public static readonly SentenceToJsonStringConverter Default = new();
 
     /// <summary>
-    /// Pass this comparer with <see cref="Default"/> to <c>HasConversion</c> to track in-place edits.
+    /// Pass this comparer with <see cref="Default"/> to <c>HasConversion</c> to track changes by value.
     /// </summary>
     public static ValueComparer<Sentence> Comparer { get; } = new(
         (left, right) => object.Equals(left, right),

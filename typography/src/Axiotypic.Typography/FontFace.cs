@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.Concurrent;
 using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.Layout;
 using Axiotypic.Typography.Internal.Shaping;
@@ -27,8 +26,9 @@ public sealed class FontFace
 
     private readonly Lazy<FaceShapingFont> _shapingFont;
 
-    // Every line needs the edges of its glyphs, and most lines use the same few. There is at most one entry for each glyph.
-    private readonly ConcurrentDictionary<int, Ink?> _ink = new(concurrencyLevel: 1, capacity: 31);
+    // Collisions evict only a derived measurement. Lines never retain a cache entry.
+    private readonly InkEntry?[] _ink;
+    private sealed record InkEntry(int Id, Ink? Bounds);
 
     private FontFace(byte[] data, FontLimits limits)
     {
@@ -59,6 +59,7 @@ public sealed class FontFace
 
         _tables.Read("hmtx").Require((4 * _advanceCount) + (2 * (GlyphCount - _advanceCount)));
         _characters = new CharacterMap(_tables, GlyphCount);
+        _ink = new InkEntry[Math.Min(limits.InkSlots, GlyphCount)];
         _outlines = new OutlineReader(_tables, limits, GlyphCount, _advanceCount);
         _shapingFont = new(() => new FaceShapingFont(this));
     }
@@ -131,8 +132,19 @@ public sealed class FontFace
     /// <exception cref="TypographyException">The glyph is damaged or too complex.</exception>
     internal Ink? GetInk(int glyphId)
     {
-        return _ink.TryGetValue(glyphId, out var ink) ? ink : _ink.GetOrAdd(glyphId, Ink.Of(GetOutline(glyphId)));
+        CheckGlyph(glyphId);
+        ref var slot = ref _ink[glyphId % _ink.Length];
+        if (Volatile.Read(ref slot) is { } cached && cached.Id == glyphId)
+        {
+            return cached.Bounds;
+        }
+
+        var ink = Ink.Of(GetOutline(glyphId));
+        Volatile.Write(ref slot, new InkEntry(glyphId, ink));
+        return ink;
     }
+
+    internal uint Variant(uint scalar, uint selector) => _characters.Variant(scalar, selector);
 
     /// <summary>Gets the glyph for a Unicode scalar value, or zero if the font has none.</summary>
     internal int GetGlyphId(int scalar)

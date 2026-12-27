@@ -1,0 +1,71 @@
+{
+  "baseline": "v0.23.0",
+  "releaseOrder": ["Axiotypic.Plot", "Axiotypic.Plot.FSharp"],
+  "packages": {
+    "Axiotypic.Plot": [
+      "Axiotypic.Numerics",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors",
+      "Meziantou.Framework.Unicode"
+    ],
+    "Axiotypic.Plot.FSharp": [
+      "Axiotypic.Plot",
+      "FSharp.Core",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors",
+      "Meziantou.Framework.Unicode"
+    ]
+  },
+  "families": {
+    "collections": ["Axiotypic.Collections"],
+    "core": ["Axiotypic.Core"],
+    "numerics": ["Axiotypic.Numerics"],
+    "typography": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans"],
+    "drawing": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text"]
+  },
+  "consumers": {
+    "Empty.Tests": [],
+    "Styled.Tests": [
+      "Axiotypic.Plot",
+      "Axiotypic.Numerics",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors",
+      "Meziantou.Framework.Unicode"
+    ],
+    "Default.FSharp.Tests": [
+      "Axiotypic.Plot.FSharp",
+      "FSharp.Core",
+      "Axiotypic.Plot",
+      "Axiotypic.Numerics",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors",
+      "Meziantou.Framework.Unicode"
+    ]
+  },
+  "trimmedConsumers": ["Empty.Tests", "Styled.Tests", "Default.FSharp.Tests"],
+  "browserConsumers": ["Empty.Tests", "Styled.Tests", "Default.FSharp.Tests"]
+}

@@ -34,7 +34,7 @@ public class FigureTests
     [Fact]
     public void ATitleDoesNotChangeTheFirstFigure()
     {
-        var first = Figure.Single(Plot.Points(_x, _y));
+        var first = Figure.Single(Plots.Points(_x, _y));
 
         var second = first.WithTitle("Response");
 
@@ -59,10 +59,10 @@ public class FigureTests
     public void AFigureFromFSharpWorksInCSharp()
     {
         // The F# functions return the C# types, so nothing converts the figure.
-        Figure figure = FSharp.Figure.single(FSharp.Plot.points(_x, _y));
+        Figure figure = FSharp.Figure.single(FSharp.Plots.points(_x, _y));
 
-        Assert.Equal(Figure.Single(Plot.Points(_x, _y)), figure);
-        Assert.Equal(Figure.Single(Plot.Points(_x, _y)).WithTitle("Response"), figure.WithTitle("Response"));
+        Assert.Equal(Figure.Single(Plots.Points(_x, _y)), figure);
+        Assert.Equal(Figure.Single(Plots.Points(_x, _y)).WithTitle("Response"), figure.WithTitle("Response"));
 
         var named = figure.ReplaceLayer("layer-1", figure.Panels[0].Layers[0].WithKey("observations"));
         Assert.Equal("observations", named.Panels[0].Layers[0].Key);
@@ -86,7 +86,7 @@ public class FigureTests
     {
         var domain = new Range<int>(0, 10);
         var fit = LinearRegression.Fit<int, double>(_x, _y);
-        var panel = Plot.Points(_x, _y)
+        var panel = Plots.Points(_x, _y)
             .Add(Mark.FittedLine(fit, domain).WithTitle("Least squares").WithKey("fit"))
             .WithX(Axis.Linear(domain).WithTitle("Dose"))
             .WithY(Axis.Linear().WithTitle("Response"));

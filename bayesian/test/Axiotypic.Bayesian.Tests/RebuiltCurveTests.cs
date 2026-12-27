@@ -205,7 +205,7 @@ public sealed class RebuiltCurveTests
         update.Deterministic("own.coefficients", update.Fitted("trend.coefficients"), new Dimension("wave", 5));
         var updated = update.Update(cancellationToken: Token);
         ParameterDraws[] all = [updated, updated.Resample(cancellationToken: Token), updated.Keep([.. updated.Variables.Select(v => v.Name)])];
-        foreach (var source in all)
+        foreach (var source in all.Concat([.. all.Select(SavedPosteriorTests.Reload)]))
         {
             foreach (var name in new[] { "raw", "borrowed", "scaled", "new" })
             {
@@ -223,9 +223,6 @@ public sealed class RebuiltCurveTests
                 AssertSameBits(source["values"], source.PredictCurve(name, [0.0, 1], Token)[name]);
                 Assert.Equal(2, source.BeginUpdate().FittedCurve(name, [0.0, 1]).Values.Length);
             }
-
-            // Every variable with a basis still refuses to be saved.
-            Assert.Throws<NotSupportedException>(() => source.Save(new MemoryStream()));
         }
     }
 

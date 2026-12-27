@@ -122,7 +122,7 @@ public class TextDrawingTests
             Assert.Equal(text.Length, glyphs.Length);
             foreach (var (letter, glyph) in text.Zip(glyphs))
             {
-                var line = TextLayout.SingleLine($"{letter}", new TextStyle(DejaVuSans.Regular, 16));
+                var line = TextLayout.SingleLine($"{letter}", new TextStyle(DejaVuSans.Regular, 16), TestContext.Current.CancellationToken);
                 var outline = DejaVuSans.Regular.GetOutline(line.Runs[0].Glyphs[0].GlyphId);
                 var path = new PathBuilder();
                 foreach (var step in outline.Segments)
@@ -349,7 +349,7 @@ public class TextDrawingTests
         var style = new TextStyle(DejaVuSans.Regular, 20.48) { UnsupportedText = UnsupportedText.Replace };
         Glyph[] expected = [new(0, 0, 16, 1493, 1368, 1493), new(1401, 0, 102, 1444, 1024, 1806), new(2630, 0, 16, 1493, 1368, 1493)];
 
-        var marks = Read(builder => builder.DrawText(TextLayout.SingleLine("A\tA", style), new(5, 30), Colors.Black));
+        var marks = Read(builder => builder.DrawText(TextLayout.SingleLine("A\tA", style, TestContext.Current.CancellationToken), new(5, 30), Colors.Black));
 
         AssertBoxes(expected.Select(glyph => glyph.At(5, 30, 0.01)), marks);
     }
@@ -358,6 +358,8 @@ public class TextDrawingTests
     [InlineData("")]
     [InlineData(" ")]
     [InlineData("   ")]
+    [InlineData("\u00ad")]
+    [InlineData("\u200b\u200c\u200d")]
     public void ATextWithNoInkRecordsNothing(string text)
     {
         var line = Line(text, DejaVuSans.Regular, 16);
@@ -866,8 +868,8 @@ public class TextDrawingTests
     /// <summary>The label in docs/drawing.md.</summary>
     private static Picture ReportLabel(TextStyle style)
     {
-        var left = TextLayout.SingleLine("Température", style);
-        var right = TextLayout.SingleLine("−12.5 °C", style);
+        var left = TextLayout.SingleLine("Température", style, TestContext.Current.CancellationToken);
+        var right = TextLayout.SingleLine("−12.5 °C", style, TestContext.Current.CancellationToken);
         return Build(builder =>
         {
             builder.FillRectangle(new(0, 0, 300, 44), Colors.White);
@@ -939,7 +941,7 @@ public class TextDrawingTests
         double size,
         UnsupportedText unsupported = UnsupportedText.Reject)
     {
-        return TextLayout.SingleLine(text, new TextStyle(face, size) { UnsupportedText = unsupported });
+        return TextLayout.SingleLine(text, new TextStyle(face, size) { UnsupportedText = unsupported }, TestContext.Current.CancellationToken);
     }
 
     private static FontFace LoadNoto()

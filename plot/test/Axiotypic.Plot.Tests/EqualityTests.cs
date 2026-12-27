@@ -19,7 +19,7 @@ public class EqualityTests
     {
         var domain = new Range<int>(0, 10);
         var brief = Figure
-            .Single(Plot.Points(_x, _y).Add(Mark.FittedLine(_fit, domain)).WithX(Axis.Linear(domain).WithTitle("Dose")))
+            .Single(Plots.Points(_x, _y).Add(Mark.FittedLine(_fit, domain)).WithX(Axis.Linear(domain).WithTitle("Dose")))
             .WithTitle("Response");
 
         var points = Mark.Points(Column.Copy(_x), Column.Copy(_y));
@@ -37,33 +37,33 @@ public class EqualityTests
         var points = Panel.Create(Mark.Points(Column.Copy(x), Column.Copy(y)));
         var line = Panel.Create(Mark.Line(Column.Copy(x), Column.Copy(y)));
 
-        AssertEqual(points, Plot.Points(x, y));
-        AssertEqual(points, Plot.Points(Column.Copy(x), Column.Copy(y)));
-        AssertEqual(points, Plot.Points<double>([new(1, 3), new(2, 5), new(4, 8)]));
-        AssertEqual(points, Plot.Points(x.Zip(y), pair => pair.First, pair => pair.Second));
-        AssertEqual(line, Plot.Line(x, y));
-        AssertEqual(line, Plot.Line(new Series<double>(x), new Series<double>(y)));
+        AssertEqual(points, Plots.Points(x, y));
+        AssertEqual(points, Plots.Points(Column.Copy(x), Column.Copy(y)));
+        AssertEqual(points, Plots.Points<double>([new(1, 3), new(2, 5), new(4, 8)]));
+        AssertEqual(points, Plots.Points(x.Zip(y), pair => pair.First, pair => pair.Second));
+        AssertEqual(line, Plots.Line(x, y));
+        AssertEqual(line, Plots.Line(new Series<double>(x), new Series<double>(y)));
 
         var (dose, response) = (new Series<double>(x).WithName("dose"), new Series<double>(y).WithName("response"));
         AssertEqual(
-            Panel.Create(Mark.Line(Column.FromSeries(dose), Column.FromSeries(response))), Plot.Line(dose, response));
-        Assert.NotEqual(line, Plot.Line(dose, response));
+            Panel.Create(Mark.Line(Column.FromSeries(dose), Column.FromSeries(response))), Plots.Line(dose, response));
+        Assert.NotEqual(line, Plots.Line(dose, response));
     }
 
     [Fact]
     public void AnyDifferenceMakesFiguresUnequal()
     {
-        var panel = Plot.Points(_x, _y);
+        var panel = Plots.Points(_x, _y);
         var line = Mark.FittedLine(_fit, new Range<int>(0, 10));
         var figure = Figure.Single(panel);
         Figure[] others =
         [
             figure.WithTitle("Response"),
-            Figure.Single(Plot.Line(_x, _y)),
-            Figure.Single(Plot.Points([0, 1, 11], _y)),
-            Figure.Single(Plot.Points([0.0, 1, 10], _y)),
-            Figure.Single(Plot.Points(_x, [10, double.NaN, -7])),
-            Figure.Single(Plot.Points([0, 1], [10.0, -7])),
+            Figure.Single(Plots.Line(_x, _y)),
+            Figure.Single(Plots.Points([0, 1, 11], _y)),
+            Figure.Single(Plots.Points([0.0, 1, 10], _y)),
+            Figure.Single(Plots.Points(_x, [10, double.NaN, -7])),
+            Figure.Single(Plots.Points([0, 1], [10.0, -7])),
             Figure.Single(Panel.Create()),
             Figure.Single(panel.Add(line)),
             Figure.Single(panel.Add(line.WithTitle("Least squares"))),
@@ -121,7 +121,7 @@ public class EqualityTests
         ];
 
         Assert.Equal(columns.Length, columns.Distinct().Count());
-        Assert.NotEqual(Plot.Points(columns[0], columns[0]), Plot.Points(columns[0], columns[1]));
+        Assert.NotEqual(Plots.Points(columns[0], columns[0]), Plots.Points(columns[0], columns[1]));
         AssertEqual(columns[1], WithCategories([-0.0], 0.0, -0.0));
         AssertEqual(columns[3], WithCategories([double.NaN], 0.0, -0.0));
 
@@ -178,7 +178,7 @@ public class EqualityTests
         var hashes = Enumerable.Range(0, 200).Select(value =>
         {
             y[^1] = value;
-            return Figure.Single(Plot.Points(x, y)).GetHashCode();
+            return Figure.Single(Plots.Points(x, y)).GetHashCode();
         });
 
         Assert.InRange(hashes.Distinct().Count(), 199, 200);

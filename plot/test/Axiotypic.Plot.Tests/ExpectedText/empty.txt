@@ -1,0 +1,9 @@
+figure
+panel panel-1
+  x: linear with no limits
+  y: linear with no limits
+  layer layer-1: points
+    source: the caller's rows
+    no rows
+    x (Int32): 1
+    y (Double): missing

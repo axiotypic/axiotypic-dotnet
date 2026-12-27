@@ -126,25 +126,24 @@ internal static class ConlluText
     /// items have the same key.
     /// </summary>
     public static bool TryReadKeyedItems<TCollection, TKey, T>(
-        ReadOnlySpan<char> text, bool trimEnd, Func<T, TKey> getKey, [MaybeNullWhen(false)] out TCollection result)
-        where TCollection : ReadOnlyKeyedValueCollection<TKey, T>, new()
+        ReadOnlySpan<char> text, bool trimEnd, Func<T, TKey> getKey, Func<IEnumerable<T>, TCollection> create,
+        [MaybeNullWhen(false)] out TCollection result)
+        where TCollection : ReadOnlyKeyedValueCollection<TKey, T>
         where TKey : notnull
         where T : ISpanParsable<T>
     {
-        result = new();
-        ICollection<T> items = result;
+        var items = new Dictionary<TKey, T>();
 
         while (TryReadItem(ref text, trimEnd, out var item))
         {
-            if (!T.TryParse(item, CultureInfo.InvariantCulture, out var value) || result.ContainsKey(getKey(value)))
+            if (!T.TryParse(item, CultureInfo.InvariantCulture, out var value) || !items.TryAdd(getKey(value), value))
             {
                 result = null;
                 return false;
             }
-
-            items.Add(value);
         }
 
+        result = create(items.Values);
         return true;
     }
 

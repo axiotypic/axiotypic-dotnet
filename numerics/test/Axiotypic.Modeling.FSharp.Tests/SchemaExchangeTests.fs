@@ -7,7 +7,6 @@ module Axiotypic.Modeling.FSharp.Tests.SchemaExchangeTests
 
 open System
 open System.Collections.Generic
-open System.Diagnostics
 open System.IO
 open Axiotypic.Modeling
 open Axiotypic.Numerics
@@ -141,37 +140,6 @@ let Load () =
         let model = SchemaFormat.Load(file, SavedFileLimits.Default)
         Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, "varying.bits")), modelBits model))
 
-/// Runs one test above, or its C# twin, in a new process.
-let private run (project: string) (test: string) (folder: string) =
-    task {
-        // Both projects have the same layout below their own folders.
-        let assembly =
-            Path.Combine(
-                AppContext.BaseDirectory.Replace("Axiotypic.Modeling.FSharp.Tests", project, StringComparison.Ordinal),
-                project + ".dll"
-            )
-
-        let start =
-            ProcessStartInfo(
-                "dotnet",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
-
-        start.Environment[FolderVariable] <- folder
-        start.ArgumentList.Add assembly
-        start.ArgumentList.Add "--filter-method"
-        start.ArgumentList.Add $"*.SchemaExchangeTests.{test}"
-        use child = nonNull (Process.Start start)
-        let errors = child.StandardError.ReadToEndAsync()
-        let! output = child.StandardOutput.ReadToEndAsync()
-        let! errors = errors
-        do! child.WaitForExitAsync()
-        // The code is not 0 if the filter finds no test.
-        Assert.True((child.ExitCode = 0), $"{project} {test}:\n{output}\n{errors}")
-    }
-
 [<Theory>]
 [<Trait("Tier", "Functional")>]
 [<InlineData("Axiotypic.Modeling.Tests", "Axiotypic.Modeling.FSharp.Tests")>]
@@ -181,8 +149,8 @@ let ``a schema saved in one language loads in a new process of the other`` (writ
         let folder = Directory.CreateTempSubdirectory "axiotypic-schema-"
 
         try
-            do! run writer "Save" folder.FullName
-            do! run reader "Load" folder.FullName
+            do! ExchangeProcess.run writer "SchemaExchangeTests.Save" FolderVariable folder.FullName
+            do! ExchangeProcess.run reader "SchemaExchangeTests.Load" FolderVariable folder.FullName
         finally
             folder.Delete true
     }

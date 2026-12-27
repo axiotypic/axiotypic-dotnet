@@ -16,15 +16,24 @@ let private income = Series.Create([| for month in 0..59 -> 1000.0 + 5.0 * float
 let ``a forecast gives a value for each month and a range for the total`` () =
     let method = Forecasters.LastSeason(season = 12)
     let forecast = method.Fit(income).Forecast(horizon = 12)
-    let struct (low, high) = forecast.Total().GetInterval(level = 0.90)
+    let total = forecast.Total
+    let hasRange, struct (low, high) = total.TryGetInterval(0.90)
 
     Assert.Equal(income[48], forecast.Periods[0].Point)
-    Assert.True(low < forecast.Total().Point && forecast.Total().Point < high)
+    Assert.True hasRange
+    Assert.Equal(total.GetInterval(0.90), struct (low, high))
+    Assert.True(low < total.Point && total.Point < high)
+
+[<Fact>]
+let ``last season forecasts 11, 15 and 11 for a total of 37`` () =
+    let forecast = Forecasters.LastSeason(2).Fit([| 10.0; 12.0; 11.0; 15.0 |]).Forecast(3)
+
+    Assert.Equal(37.0, forecast.Total.Point)
 
 [<Fact>]
 let ``a method can be fitted to a series, an array or a span`` () =
     let values = income.AsReadOnlySpan().ToArray()
-    let total (model: ForecastModel) = model.Forecast(12).Total().Point
+    let total (model: ForecastModel) = model.Forecast(12).Total.Point
     let expected = Forecasters.LastValue().Fit income |> total
 
     Assert.Equal(expected, Forecasters.LastValue().Fit values |> total)
@@ -46,7 +55,10 @@ type private Drift() =
 [<Fact>]
 let ``a method written in F# can be tested on past data`` () =
     let report = Backtest.Run(Drift(), income, horizon = 12, origins = 24, season = 12)
+    let totalError = report.LastSeason.Total.MeanAbsoluteError
 
+    // Each month earns 60 more than the same month last year.
+    Assert.Equal(720.0, totalError)
     Assert.Equal("Drift", report.Method.Name)
     Assert.Equal(2, report.SeparateOrigins)
     Assert.True report.BeatsSimpleForecasts

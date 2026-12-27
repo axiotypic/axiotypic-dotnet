@@ -74,7 +74,7 @@ let ``A missing array or flag is rejected`` () =
 [<Fact>]
 let ``A figure with only missing values is empty`` () =
     let figure = Column.ofOptions [| None; None; None; None |]: Column<float>
-    let prepared = Plot.pointsColumns figure figure |> Figure.single |> Figure.prepare
+    let prepared = Plots.pointsColumns figure figure |> Figure.single |> Figure.prepare
 
     Assert.True prepared.IsEmpty
-    Assert.False (Plot.points [| 1 |] [| 1 |] |> Figure.single |> Figure.prepare).IsEmpty
+    Assert.False (Plots.points [| 1 |] [| 1 |] |> Figure.single |> Figure.prepare).IsEmpty

@@ -144,7 +144,13 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
 
         var utf8 = FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.IUtf8SpanSerializable`1"));
         var spec = GetValueTypeSpec(
-            syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null, out var jsonDiagnostic, ct);
+            syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null, out var diagnostic, ct);
+        if (spec is AddableValueTypeSpec { SupportsUnaryNegation: false }
+            && FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.Values.INegatableValue`1")) is not null)
+        {
+            diagnostic ??= EquatableDiagnostic.Create(Diagnostics.UnsupportedNegation, syntax.Identifier.GetLocation(), type.Name);
+        }
+
         var valueContract = compilation.GetTypeByMetadataName("Axiotypic.Values.IValue`2")?.Construct(type, valueInterface.TypeArguments[1]);
         spec.UseExplicitValidation = valueContract?.GetMembers("IsValidValue").FirstOrDefault() is { } validation
             && type.FindImplementationForInterfaceMember(validation) is IMethodSymbol { ExplicitInterfaceImplementations.IsEmpty: false };
@@ -152,7 +158,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         EquatableDiagnostic? jsonContextWarning = spec.JsonConverterTypeName is null ? null : EquatableDiagnostic.Create(
             Diagnostics.JsonSourceGenerationCannotSeeConverter, syntax.Identifier.GetLocation(), type.Name);
 
-        return (spec, jsonDiagnostic, jsonContextWarning);
+        return (spec, diagnostic, jsonContextWarning);
     }
 
     internal static INamedTypeSymbol? FindSelfInterface(ITypeSymbol type, INamedTypeSymbol? definition)
@@ -412,6 +418,11 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         spec.EmitImplicitConversionToContainedTypeMethod = emitImplicitDowncast;
         spec.EmitAsciiStringConversion = emitAsciiStringConversion;
         spec.RejectDefault = rejectDefault;
+        // C# cannot overload on ref versus out, return type or static versus instance.
+        spec.EmitTryGetValue = rejectDefault && namedTypeSymbol.Name != "TryGetValue"
+            && !namedTypeSymbol.GetMembers("TryGetValue").Any(member => member is not IMethodSymbol method
+                || (method.Arity == 0 && method.Parameters.Length == 1 && method.Parameters[0].RefKind != RefKind.None
+                    && SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, containedTypeSymbol)));
 
         jsonDiagnostic = jsonForm == JsonForm.None ? null : SetJsonConverter(
             spec, jsonForm, namedTypeSymbol, containedTypeSymbol, supportsUtf8, parent, syntax.Identifier.GetLocation());
