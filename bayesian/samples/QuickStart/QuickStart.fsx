@@ -2,7 +2,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-#load "../Build.fs"
+#load "../Build.fsx"
 #load "../References.fsx"
 
 // How much do success rates differ between groups, and what is each group's rate?

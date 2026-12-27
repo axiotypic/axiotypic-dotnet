@@ -1,35 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <!-- CA2007: xUnit limits how many tests run at once through the synchronization context, so a test keeps it. -->
-    <NoWarn>$(NoWarn);CA2007</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Each sample has a .cs app and an .fsx script with the same name. Only the scripts need References.fsx. -->
     <Sample Include="../../samples/*/*.fsx" />
-    <Content Include="@(Sample)" Link="programs/%(Filename)/%(Filename).fsx" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../samples/Build.fs;../../samples/References.fsx"
-             Link="programs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <FSharpLibrary Include="../../src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
-    <ProjectReference Include="@(FSharpLibrary)" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <ProjectReference Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <Compile Include="../../../commandline/test/Axiotypic.Processes.Tests/TestProgram.cs" Link="TestProgram.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-
-  <!-- Use Release even for Debug tests. GrowthCurve takes about five times as long with Debug libraries.
-       The last two properties keep a solution build from switching the library dependencies back to Debug. -->
-  <Target Name="StagePrograms" AfterTargets="Build">
-    <PropertyGroup>
-      <FromRelease>Configuration=Release;CurrentSolutionConfigurationContents=;ShouldUnsetParentConfigurationAndPlatform=false</FromRelease>
-    </PropertyGroup>
-    <!-- The Debug build has already run the analyzers. -->
-    <MSBuild Condition=" '$(Configuration)' != 'Release' " Projects="@(FSharpLibrary)"
-             Properties="$(FromRelease);RunAnalyzers=false" />
-    <MSBuild Projects="@(FSharpLibrary)" Targets="Publish"
-             Properties="$(FromRelease);NoBuild=true;PublishDir=$(TargetDir)programs/bin/" />
-    <!-- The CLI reads file-based apps. Publish for the same runtime as dotnet run. -->
-    <Exec Command='dotnet publish "%(Sample.RelativeDir)%(Sample.Filename).cs" -c Release -p:PublishAot=false -p:RunAnalyzers=$(RunAnalyzers) -o "$(TargetDir)programs/%(Sample.Filename)"' />
-  </Target>
+  <Import Project="../../../eng/samples/SampleTests.targets" />
 </Project>

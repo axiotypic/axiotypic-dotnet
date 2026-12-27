@@ -4,7 +4,7 @@
 using System.Collections.Concurrent;
 using Axiotypic.Processes;
 
-namespace Axiotypic.Bayesian.Samples;
+namespace Axiotypic.Testing;
 
 /// <summary>Runs the programs that the build puts beside the tests.</summary>
 internal static class SampleProgram
@@ -18,15 +18,26 @@ internal static class SampleProgram
     public static Task<string[]> OutputAsync(string name, TimeSpan? limit = null) =>
         s_outputs.GetOrAdd(name, static (name, timeout) => new Lazy<Task<string[]>>(async () =>
         {
-            var sample = Path.GetFileNameWithoutExtension(name);
-            var directory = Path.Combine(AppContext.BaseDirectory, "programs", sample);
-            var token = TestContext.Current.CancellationToken;
-            var result = name.EndsWith(".fsx", StringComparison.Ordinal)
-                ? await RunAsync("dotnet", timeout, token, "fsi", "--warnaserror+", "--exec", Path.Combine(directory, name))
-                : await RunAsync(Path.Combine(directory, OperatingSystem.IsWindows() ? sample + ".exe" : sample), timeout, token);
+            var result = await RunSampleAsync(name, timeout);
             result.EnsureSuccess();
             return result.StandardOutput.Split('\n');
         }), limit ?? s_defaultLimit).Value;
+
+    /// <summary>Run a sample with arguments and let the test check the exit code.</summary>
+    public static Task<ProcessTextResult> RunSampleAsync(string name, TimeSpan limit, params string[] arguments)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var sample = Path.GetFileNameWithoutExtension(name);
+        var directory = Path.Combine(AppContext.BaseDirectory, "programs", "samples", sample);
+        var token = TestContext.Current.CancellationToken;
+        if (name.EndsWith(".fsx", StringComparison.Ordinal))
+        {
+            return RunAsync("dotnet", limit, token, ["fsi", "--warnaserror+", "--exec", Path.Combine(directory, name), .. arguments]);
+        }
+
+        var program = Path.Combine(directory, OperatingSystem.IsWindows() ? sample + ".exe" : sample);
+        return RunAsync(program, limit, token, arguments);
+    }
 
     /// <summary>
     /// Runs a program and reads both its streams. At the limit or a cancellation, it throws after it has stopped the program
