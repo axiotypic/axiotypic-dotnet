@@ -54,6 +54,13 @@ public closed partial class ParameterDraws : DrawSet
     /// </remarks>
     public SamplerDiagnostics? Sampler { get; private protected init; }
 
+    /// <summary>Checks retained transitions and the rank diagnostics of every quantity. Null selects the default limits.</summary>
+    /// <remarks>
+    /// Missing records appear in <see cref="SamplingCheck.Unavailable"/>. For weighted or importance-selected draws,
+    /// all checks are unavailable. Check the original fit before updating or resampling it.
+    /// </remarks>
+    public SamplingCheck CheckSampling(SamplingCheckOptions? options = null) => new(this, options ?? new SamplingCheckOptions());
+
     /// <summary>Gets the cumulative number of MCMC sweeps per particle across updates.</summary>
     /// <remarks>It includes <see cref="ImportedRun.MoveCount"/>, and no moves that an import does not know about.</remarks>
     public int MoveCount { get; }

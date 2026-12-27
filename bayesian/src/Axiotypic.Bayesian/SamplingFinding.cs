@@ -1,0 +1,62 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>One diagnostic outside its limit or undefined despite having the required records.</summary>
+public sealed class SamplingFinding
+{
+    internal SamplingFinding(SamplingDiagnostic diagnostic, double value, double limit, ElementDraws? quantity, int? chain) =>
+        (Diagnostic, Value, Limit, Quantity, Chain) = (diagnostic, value, limit, quantity, chain);
+
+    /// <summary>Gets the measure that raised the warning.</summary>
+    public SamplingDiagnostic Diagnostic { get; }
+
+    /// <summary>Gets the quantity for R-hat and ESS, or null for a chain diagnostic.</summary>
+    public ElementDraws? Quantity { get; }
+
+    /// <summary>Gets the zero-based chain index, or null for a quantity diagnostic.</summary>
+    public int? Chain { get; }
+
+    /// <summary>Gets the measured value, NaN if undefined. R-hat can be positive infinity.</summary>
+    public double Value { get; }
+
+    /// <summary>Gets the limit applied to the value. For ESS this is the total over all chains.</summary>
+    public double Limit { get; }
+
+    /// <summary>Gets a suggested next step.</summary>
+    public string Advice => Diagnostic switch
+    {
+        SamplingDiagnostic.Divergences => "Increase target acceptance and check the model parameterization.",
+        SamplingDiagnostic.MaximumDepthHits => "Inspect the chain for slow movement before increasing the depth limit.",
+        SamplingDiagnostic.Ebfmi when double.IsNaN(Value) => "Check whether the energy changes between draws.",
+        SamplingDiagnostic.Ebfmi => "Check for heavy tails or try a non-centered parameterization.",
+        _ when double.IsNaN(Value) => "Check for constant or non-finite draws and chains that do not move.",
+        SamplingDiagnostic.RankNormalizedRHat => "Run longer first. If R-hat stays high, compare the chains and their starting points.",
+        _ => "Run longer and inspect the chains for slow movement.",
+    };
+
+    /// <summary>Shows the subject, diagnostic, value, limit and advice using the invariant culture.</summary>
+    public override string ToString()
+    {
+        var subject = Quantity is null ? string.Create(CultureInfo.InvariantCulture, $"Chain {Chain}") : PlanText.Escape(Quantity.Name);
+        var value = double.IsNaN(Value) ? "undefined" : Value.ToString(CultureInfo.InvariantCulture);
+        var bound = Diagnostic is SamplingDiagnostic.Divergences or SamplingDiagnostic.MaximumDepthHits
+            or SamplingDiagnostic.RankNormalizedRHat ? "maximum" : "minimum";
+        return string.Create(CultureInfo.InvariantCulture, $"{subject}  {Name(Diagnostic)} {value} ({bound} {Limit}). {Advice}");
+    }
+
+    internal static string Name(SamplingDiagnostic diagnostic) => diagnostic switch
+    {
+        SamplingDiagnostic.Divergences => "divergences",
+        SamplingDiagnostic.MaximumDepthHits => "depth limit hits",
+        SamplingDiagnostic.RankNormalizedRHat => "rank R-hat",
+        SamplingDiagnostic.BulkEffectiveSampleSize => "bulk ESS",
+        SamplingDiagnostic.TailEffectiveSampleSize => "tail ESS",
+        SamplingDiagnostic.Ebfmi => "E-BFMI",
+        _ => throw new ArgumentOutOfRangeException(nameof(diagnostic)),
+    };
+}

@@ -2068,6 +2068,80 @@ and that would make the whole sum NaN.
 
 ## Check convergence and sampling precision
 
+Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up. Print both lists so that a
+missing record does not look like a clean run.
+
+```csharp
+var check = posterior.CheckSampling();
+foreach (var finding in check.Findings)
+{
+    Console.WriteLine(finding);
+}
+foreach (var missing in check.Unavailable)
+{
+    Console.WriteLine(missing);
+}
+```
+
+```fsharp
+let check = posterior.CheckSampling()
+check.Findings |> Seq.iter (printfn "%O")
+check.Unavailable |> Seq.iter (printfn "%O")
+```
+
+`Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
+every region.** For example, all the chains can miss the same mode. Use several chains with different starting points.
+
+| For each | The default check warns when |
+| --- | --- |
+| Chain | Any transition diverges or stops at the depth limit |
+| Chain | [E-BFMI](#check-that-the-chains-reach-the-edges) is below 0.3 |
+| Quantity | Rank-normalized split R-hat is above 1.01 |
+| Quantity | Bulk or tail ESS is below 100 times the number of chains, so below 400 for four chains |
+
+A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. Each
+element of a vector counts as a quantity, including deterministic outputs. An undefined estimate also gives a finding.
+For example, constant energy gives an E-BFMI of `NaN`. To change a limit for one call, use
+`posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.005))` in C# or
+`posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.005))` in F#.
+
+Each check that lacks data appears in `Unavailable` with its `Reason`. For example, a NetMC file records divergences
+but omits energies and the reason each trajectory stopped. Reloading those draws cannot restore the missing checks.
+Check the original fit before an importance update. Weights change the target, and selection by importance loses the
+time order of the draws. Both make the checks unavailable.
+
+### How often good chains raise a warning
+
+If R-hat is high, **run longer first**. If it stays high, compare the chains and where they started. Even chains
+sampling the right distribution can raise a warning, especially when you check many quantities.
+
+The [seeded simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/SamplingWarnings.cs)
+starts four chains of 1,000 draws in the standard normal distribution. Each draw has correlation `r` with the previous
+one in a Gaussian AR(1) process. The first column is the approximate ESS of the mean, `4000 × (1 − r) / (1 + r)`.
+The first row uses independent draws. The last reaches the default minimum ESS.
+
+| Mean ESS | Warnings in 20,000 trials | 1 quantity | Any of 100 | Any of 1,000 |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,000 | 0 | 0% | 0% | 0% |
+| 1,333 | 12 | 0.060% | 5.83% | 45.13% |
+| 1,000 | 184 | 0.920% | 60.32% | 99.99% |
+| 706 | 1,119 | 5.595% | 99.68% | >99.99% |
+| 444 | 7,610 | 38.050% | >99.99% | >99.99% |
+| 400 | 11,919 | 59.595% | >99.99% | >99.99% |
+
+Each trial counts once if rank R-hat, bulk ESS or tail ESS warns. The simulation has no NUTS transitions or energies.
+For a measured rate `p`, the chance of at least one warning among `m` independent quantities is estimated by
+`1 − (1 − p)^m`. Zero means none observed. Rare warnings are hard to estimate, and quantities in a model often move
+together. The last two columns illustrate the effect of checking many quantities under independence.
+
+Run the simulation from the repository root.
+
+```shell
+dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release --
+```
+
+### Inspect one quantity
+
 ```csharp
 var values = new double[posterior.Chains * posterior.Draws];
 var chains = new System.Numerics.Tensors.TensorSpan<double>(
@@ -2132,9 +2206,9 @@ for (var chain = 0; chain < posterior.Chains; chain++)
 
 It is the sum of squared changes in energy between consecutive draws, divided by the sum of squared distances from the
 mean energy. The method is from [Betancourt (2016)](https://arxiv.org/abs/1604.00695). Independent normal parameters give
-about 1. [ArviZ](https://python.arviz.org/) gives a rule of thumb that a value below 0.3 points to poor sampling. The
-library applies no limit and gives no warning. The value is `NaN` for a chain with one draw, or with the same energy at
-every draw.
+about 1. Following the rule of thumb from [ArviZ](https://python.arviz.org/), `CheckSampling()` warns by default if
+E-BFMI is below 0.3. With only one draw the check is unavailable. With constant energy it reports an undefined value.
+In both cases `Ebfmi(chain)` returns `NaN`.
 
 If a value is low:
 
