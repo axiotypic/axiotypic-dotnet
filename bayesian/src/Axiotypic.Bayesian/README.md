@@ -54,9 +54,9 @@ See the [F# version][fsharp-globe] and the [checks against exact results][globe-
 
 ## Start with a complete program
 
-The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary. It predicts
-the rate of a new group, then saves the draws and loads them again. Read it in [C#][quickstart-csharp] or
-[F#][quickstart-fsharp], and run it from the root of the repository:
+The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary. It compares
+[four rates](#which-group-does-the-rate-describe), then saves the draws and loads them again. Read it in
+[C#][quickstart-csharp] or [F#][quickstart-fsharp], and run it from the root of the repository:
 
 ```shell
 dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c Release
@@ -530,6 +530,44 @@ Missing keys remain invalid and the fitted comparer determines which keys are eq
 Prediction adds no parameters or evidence. To learn from observed counts at D, use
 [an update model](#update-a-posterior-with-new-evidence) or refit. The [F# test][fsharp-tests] registers the same kind
 of outcome in a named scope using `Step.ofFunc`.
+
+### Which group does the rate describe?
+
+In QuickStart, each draw gives a pair of population parameters, the average log odds `m` and the spread `s`. A group
+with deviation `z` has success probability `p = logistic(m + s z)`. Compare these rows in the [C#][quickstart-csharp]
+and [F#][quickstart-fsharp] output. The intervals describe rates before any observation noise.
+
+| Row | What happens to z in each draw? | What does the 90% interval describe? |
+| --- | --- | --- |
+| `rate[0]` | Use the first group's fitted deviation, informed by 3 successes in 12 trials. | The rate in that same group. |
+| `zeroRate` | Set z to zero. | The rate at the average log odds. |
+| `newRate` | Draw one fresh standard normal z. | The rate in one new group, including variation between groups. |
+| `populationRate` | Average p over the standard normal distribution of z. | The population mean rate, giving each group equal weight. |
+
+Even if we knew that `m = 1` and `s = 1`, the central 90% of new group rates would range from about 0.344 to 0.934.
+The population mean would be known exactly, about 0.697. The rate at zero deviation would be higher, about 0.731,
+because the inverse link is nonlinear. At `s = 0` all groups have the same rate.
+
+The [C# calculation][group-prediction] and its F# counterpart average over a grid from −8 to 8 in steps of 0.1.
+Within each draw, keep `m` and `s` together and weight each probability by the standard normal density at its grid
+point. Divide by the sum of the densities. This gives one population mean per draw. Check the grid again if you
+change the model, especially if the spread can be much larger.
+
+Across draws, `Summary()` uses the draw weights, equal here. Averaging `newRate` this way also estimates the overall
+mean for a new group, with extra sampling error. Its quantiles still describe single groups. To get an interval for
+the population mean, take the quantiles of `populationRate` instead. With these data the posterior means are about
+0.442 at zero deviation and 0.448 averaged over groups.
+
+How likely are zero or ten successes in ten trials in **one** new group? All ten trials share the same p. Average
+`p^10 + (1-p)^10` over z first, then over the model draws. Using the population mean in the powers would give each
+trial a fresh group. With `Normal(0, 1.5)` for m and `HalfNormal(1)` for s, the probability falls from about 0.188
+under the prior to 0.035 after fitting. See [prior sensitivity][prior-sensitivity] and
+[prediction for a held-out group][held-out-group] for related checks.
+
+In [brms][brms-groups], `re_formula = NA` omits group effects. Allowing new levels and choosing
+`sample_new_levels = "gaussian"` draws fresh effects from the fitted population. [Stan's mixed predictive
+replication][stan-mixed] also keeps each draw's population parameters, draws new group effects and simulates
+observations, as `Simulate` does for school D above.
 
 ## Compose a varying intercept
 
@@ -2097,6 +2135,11 @@ exact and published posteriors. The [validation page][validation] says what thes
 [fsharp-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GlobeTests.cs
 [quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs
+[group-prediction]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/GroupPrediction.cs
+[prior-sensitivity]: https://github.com/axiotypic/axiotypic-dotnet/issues/435
+[held-out-group]: https://github.com/axiotypic/axiotypic-dotnet/issues/437
+[brms-groups]: https://github.com/paul-buerkner/brms/blob/79e84a3b592f01d541d4f735d11228fadf7f002a/man/prepare_predictions.Rd#L44-L63
+[stan-mixed]: https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/stan-users-guide/posterior-predictive-checks.qmd#L425-L469
 [quickstart-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs
 [growth-curve-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve/Program.cs
 [growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs

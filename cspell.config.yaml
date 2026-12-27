@@ -96,6 +96,7 @@ words:
   - bobyqa
   - bogacki
   - brentq
+  - brms
   - broyden
   - bvls
   - byref
