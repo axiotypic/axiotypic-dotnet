@@ -16,7 +16,7 @@ namespace Axiotypic.Learning;
 /// and shares then divide one weight by another, and a cut can take a part of one row. Only <see cref="Top"/> selects a
 /// number of rows, whatever their weights. The ranking leaves out the rows with weight 0.</para>
 /// </remarks>
-public sealed class ScoreRanking
+public sealed partial class ScoreRanking
 {
     // One for each different score, from the highest. The counts include every row with this score or a higher one.
     private readonly Threshold[] _thresholds;
@@ -29,6 +29,7 @@ public sealed class ScoreRanking
     private readonly int _exponent;
     private readonly double _total;
     private readonly double _positiveTotal;
+    private readonly ExactRanking? _exact;
 
     internal ScoreRanking(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores, bool hasWeights)
     {
@@ -60,12 +61,11 @@ public sealed class ScoreRanking
         _hasWeights = true;
         var sorted = new double[scores.Length];
         var ordered = new double[scores.Length];
-        var scaled = RowWeights.Scale(weights, out _exponent);
         var (positiveCount, negativeStart) = (0, sorted.Length);
         for (var i = 0; i < scores.Length; i++)
         {
             var place = labels[i] == 1 ? positiveCount++ : --negativeStart;
-            (sorted[place], ordered[place]) = (scores[i], scaled[i]);
+            (sorted[place], ordered[place]) = (scores[i], weights[i]);
         }
 
         PositiveCount = positiveCount;
@@ -75,6 +75,16 @@ public sealed class ScoreRanking
         negatives.Sort(ordered.AsSpan(positiveCount));
         _thresholds = new Threshold[Merge(positives, negatives, [])];
         Merge(positives, negatives, _thresholds);
+
+        var scaled = RowWeights.Scale(ordered, out _exponent);
+        // A pair multiplies two weights. A precision term also divides by a sum of fewer than 2^31 weights.
+        // Below 2^-495 those products can be subnormal, or an entire class can round to zero on the common scale.
+        if (scaled.AsSpan().ContainsAnyInRange(0.0, Math.ScaleB(1, -495)))
+        {
+            _exact = new ExactRanking(_thresholds, ordered);
+            (AreaUnderRocCurve, AveragePrecision) = _exact.Areas();
+            return;
+        }
 
         _loads = new Load[_thresholds.Length];
         var total = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
@@ -86,8 +96,8 @@ public sealed class ScoreRanking
             var current = _thresholds[i];
             var positiveRows = current.Positives - previous.Positives;
             var negativeRows = current.Rows - previous.Rows - positiveRows;
-            var positive = Sum(ordered.AsSpan(positiveCount - current.Positives, positiveRows));
-            var negative = Sum(ordered.AsSpan(ordered.Length - (current.Rows - current.Positives), negativeRows));
+            var positive = Sum(scaled.AsSpan(positiveCount - current.Positives, positiveRows));
+            var negative = Sum(scaled.AsSpan(scaled.Length - (current.Rows - current.Positives), negativeRows));
             _loads[i] = new(total.GetSum(), positive, negative);
             total.Add(positive);
             total.Add(negative);
@@ -119,11 +129,11 @@ public sealed class ScoreRanking
     public int PositiveCount { get; }
 
     /// <summary>Gets the sum of the weights. Without weights, this is <see cref="RowCount"/>.</summary>
-    public double TotalWeight => Math.ScaleB(_total, _exponent);
+    public double TotalWeight => _exact?.TotalWeight ?? Math.ScaleB(_total, _exponent);
 
     /// <summary>Gets the sum of the weights of the positive rows. Without weights, this is
     /// <see cref="PositiveCount"/>.</summary>
-    public double PositiveWeight => Math.ScaleB(_positiveTotal, _exponent);
+    public double PositiveWeight => _exact?.PositiveWeight ?? Math.ScaleB(_positiveTotal, _exponent);
 
     /// <summary>Gets the area under the ROC curve, or NaN if all the labels are the same.</summary>
     public double AreaUnderRocCurve { get; }
@@ -139,6 +149,11 @@ public sealed class ScoreRanking
     /// </remarks>
     public RocPoint[] GetRocCurve()
     {
+        if (_exact is not null)
+        {
+            return _exact.GetRocCurve();
+        }
+
         var (positives, negatives) = Accumulate();
         var points = new RocPoint[_thresholds.Length + 1];
         points[0] = new(double.PositiveInfinity, 0 / negatives[^1], 0 / positives[^1]);
@@ -157,6 +172,11 @@ public sealed class ScoreRanking
     /// </remarks>
     public PrecisionRecallPoint[] GetPrecisionRecallCurve()
     {
+        if (_exact is not null)
+        {
+            return _exact.GetPrecisionRecallCurve();
+        }
+
         var (positives, negatives) = Accumulate();
         var points = new PrecisionRecallPoint[_thresholds.Length];
         for (var i = 0; i < points.Length; i++)
@@ -181,6 +201,11 @@ public sealed class ScoreRanking
                 $"The number must be between 1 and the number of rows, {RowCount}.");
         }
 
+        if (_exact is not null)
+        {
+            return _exact.Top(count);
+        }
+
         if (_loads is null)
         {
             return Describe(0, count, byWeight: false);
@@ -200,6 +225,11 @@ public sealed class ScoreRanking
     /// <exception cref="ArgumentOutOfRangeException">The weight is out of range.</exception>
     public RankedRows TopWeight(double weight)
     {
+        if (_exact is not null)
+        {
+            return _exact.TopWeight(weight);
+        }
+
         // The comparison is false for NaN. Snap accepts a total that the caller added up with some rounding.
         var end = weight > 0 ? Snap(Math.ScaleB(weight, -_exponent)) : double.NaN;
         return end <= _total ? Describe(0, end, _hasWeights) : throw new ArgumentOutOfRangeException(nameof(weight), weight,
@@ -217,6 +247,11 @@ public sealed class ScoreRanking
         if (!(share is > 0 and <= 1))
         {
             throw new ArgumentOutOfRangeException(nameof(share), share, "The share must be above 0 and at most 1.");
+        }
+
+        if (_exact is not null)
+        {
+            return _exact.TopShare(share);
         }
 
         var end = _hasWeights ? Snap(share * _total) : Math.Max(1, FoldAssignment.RoundShare(share, RowCount));
@@ -238,6 +273,11 @@ public sealed class ScoreRanking
         {
             throw new ArgumentOutOfRangeException(nameof(groups), groups,
                 $"The number must be between 1 and the number of rows, {RowCount}.");
+        }
+
+        if (_exact is not null)
+        {
+            return _exact.Divide(groups);
         }
 
         var (size, larger) = Math.DivRem(RowCount, groups);

@@ -240,3 +240,86 @@ let ``one search scores four measures of the same probabilities in nine fits`` (
     for selection in nested.Selections do
         Assert.Equal(0, selection.BestIndex)
         Assert.Equal(4, selection.Scores[0].Metrics.Count)
+
+[<Fact>]
+let ``scoring weights change the selected penalty but leave the split alone`` () =
+    let x = column [| 0.; 1.; 0.; 1. |]
+    let y = [| 0.; 4.; 0.; 2. |]
+    let weights = [| 1.; 1.; 1.; 7. |]
+    let plans: IRegressor<_> list = [ Regressors.Ridge 0.5; Regressors.Ridge 1.5 ]
+    let split = Splits.FromAssignments [| -1; -1; 0; 0 |]
+    let scores = ValidationScores(ValidationScore.RootMeanSquaredError)
+    let usual = Validation.SelectBest(scores, plans, x, y, split)
+    let weighted = scores.WithWeights(weights, WeightUse.ScoreOnly)
+    let choice = Validation.SelectBest(weighted, plans, x, y, split)
+    Assert.Equal(0, usual.BestIndex)
+    Assert.Equal(1, choice.BestIndex)
+    Assert.Equal<int>(Seq.toList usual.FoldAssignments, choice.FoldAssignments)
+    Assert.Equal(sqrt 0.5, choice.Scores[1].PooledScore, 12)
+
+[<Theory>]
+[<InlineData(WeightUse.FitOnly)>]
+[<InlineData(WeightUse.ScoreOnly)>]
+[<InlineData(WeightUse.FitAndScore)>]
+let ``weighted metrics and the final fit use the requested rows`` (useWeights: WeightUse) =
+    let x = column [| 2.; 4.; 1.; 7. |]
+    let y = [| 0.; 2.; 5.; 1. |]
+    let weights = [| 3.; 1.; 2.; 4. |]
+    let split = Splits.FromAssignments [| 1; 0; 1; 0 |]
+    let weighted = WeightedRegressionMetric(fun y p w -> Metrics.RootMeanSquaredError(y, p, w))
+    let primary = ValidationScore.FromMetrics("error", rootMeanSquaredError, weighted, BestScore.Smallest)
+    let scores = ValidationScores(primary).WithWeights(weights, useWeights)
+    let plan = Regressors.Mean()
+    let plans: IRegressor<_> list = [ plan ]
+    let expected = Validation.CrossValidateWeighted(plan, x, y, weights, split, weighted, useWeights)
+    let result = Validation.SelectBest(scores, plans, x, y, split)
+    Assert.True(primary.AcceptsWeights)
+    Assert.Equal<double>(expected.FoldScores, result.Scores[0].FoldScores)
+    Assert.Equal(expected.PooledScore, result.Scores[0].PooledScore)
+    Assert.Equal((if useWeights = WeightUse.ScoreOnly then 2. else 1.6), result.Model.Mean)
+
+[<Fact>]
+let ``the original dense fit still infers its argument types`` () =
+    let fit x y weights = Classifiers.PositiveShare().FitWeighted(x, y, weights)
+    let model = fit (column [| 1.; 2. |]) [| 0.; 1. |] [| 1.; 3. |]
+    Assert.Equal(0.75, model.PredictProbabilities(column [| 1. |])[0])
+
+[<Fact>]
+let ``nested sparse fits keep original labels and row weights`` () =
+    let x = ones 8 [| 1; 2; 5 |]
+    let y = [| 0.; 7.; 7.; 0.; 7.; 0.; 0.; 7. |]
+    let weights = [| 2.; 5.; 1.; 2.; 4.; 7.; 3.; 8. |]
+    let scores = ValidationScores(ValidationScore.BrierScore).WithWeights(weights)
+    let plan = Classifiers.PositiveShare(LabelRule(0., 7.))
+    let weighted: IWeightedSparseBinaryClassifier<_> = plan
+    let plans: ISparseBinaryClassifier<_> list = [ plan ]
+    let split = Splits.KFold(2, shuffle = false)
+    let choice = Validation.SelectBest(scores, plans, x, y, split)
+    let model = weighted.FitWeighted(x, ReadOnlySpan y, ReadOnlySpan weights)
+    Assert.Equal<double>(model.PredictProbabilities(x), choice.Model.PredictProbabilities(x))
+    let nested = Validation.EvaluateSelection(scores, plans, x, y, split, (fun _ -> split :> ValidationSplit))
+    Assert.Equal<double>(choice.Predictions, nested.Outer.Predictions)
+    Assert.Equal(10. / 22., nested.Outer.Predictions[0])
+    let regressors: ISparseRegressor<_> list = [ Regressors.SparseRidge 2. ]
+    let onlyScores = ValidationScores(ValidationScore.MeanAbsoluteError).WithWeights(weights, WeightUse.ScoreOnly)
+    let result = Validation.SelectBest(onlyScores, regressors, x, y, split)
+    let predictions = Seq.toArray result.Predictions
+    Assert.Equal(Metrics.MeanAbsoluteError(y, ReadOnlySpan predictions, weights), result.Scores[0].PooledScore)
+
+[<Fact>]
+let ``zero totals report the training fold or the undefined primary score`` () =
+    let x = column [| 1.; 3.; 5.; 2. |]
+    let y = [| 4.; 2.; 5.; 1. |]
+    let weights = [| 0.; 1.; 0.; 1. |]
+    let split = Splits.FromAssignments [| 0; 1; 0; 1 |]
+    let plans: IRegressor<_> list = [ Regressors.Mean() ]
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let training =
+        Assert.Throws<ArgumentException>(fun () ->
+            Validation.SelectBest(scores.WithWeights(weights), plans, x, y, split) |> ignore)
+    Assert.Contains("fold 1", training.Message)
+    let test =
+        Assert.Throws<InvalidOperationException>(fun () ->
+            Validation.SelectBest(scores.WithWeights(weights, WeightUse.ScoreOnly), plans, x, y, split) |> ignore)
+    Assert.Contains("fold 0", test.Message)
+    Assert.Contains("MeanAbsoluteError", test.Message)

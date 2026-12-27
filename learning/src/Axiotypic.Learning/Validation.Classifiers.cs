@@ -125,11 +125,9 @@ public static partial class Validation
         {
             var labels = RowWeights.Select(targets, trainRows);
             var training = SelectRows(features, trainRows, cancellationToken);
+            var weights = fitWeights is null ? null : RowWeights.Select(fitWeights, trainRows);
             measurements?.StartFit();
-            var model = fitWeights is null
-                ? plan.Fit(training, labels, fitOptions, cancellationToken)
-                : ((IWeightedBinaryClassifier<TModel>)plan).FitWeighted(training, labels,
-                    RowWeights.Select(fitWeights, trainRows), fitOptions, cancellationToken);
+            var model = FitPlan(plan, training, labels, weights, fitOptions, cancellationToken);
             measurements?.StartPrediction();
             cancellationToken.ThrowIfCancellationRequested();
             var probabilities = new double[testRows.Length];
@@ -147,14 +145,15 @@ public static partial class Validation
         };
 
     private static FoldFit<TModel> FoldFitOf<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
-        double[] targets, CancellationToken cancellationToken)
+        double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : ISparseBinaryClassificationModel
         => (_, trainRows, _, testRows, fitOptions, measurements) =>
         {
             var labels = Array.ConvertAll(trainRows, row => targets[row]);
             var training = SelectRows(features, trainRows, cancellationToken);
+            var weights = fitWeights is null ? null : RowWeights.Select(fitWeights, trainRows);
             measurements?.StartFit();
-            var model = plan.Fit(training, labels, fitOptions, cancellationToken);
+            var model = FitPlan(plan, training, labels, weights, fitOptions, cancellationToken);
             measurements?.StartPrediction();
             cancellationToken.ThrowIfCancellationRequested();
             var probabilities = new double[testRows.Length];

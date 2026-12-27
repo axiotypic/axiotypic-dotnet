@@ -21,9 +21,6 @@ public abstract class BinaryClassifier<TModel> : IWeightedBinaryClassifier<TMode
     /// <remarks>To support them, override this and <see cref="FitWeightedCore"/>.</remarks>
     public virtual bool AcceptsWeights => false;
 
-    // A pipeline names its last step when it refuses weights.
-    internal virtual object Last => this;
-
     /// <inheritdoc/>
     public LabelRule LabelRule { get; }
 
@@ -72,7 +69,7 @@ public abstract class BinaryClassifier<TModel> : IWeightedBinaryClassifier<TMode
         cancellationToken.ThrowIfCancellationRequested();
         if (!AcceptsWeights)
         {
-            throw RowWeights.ClassifierNotSupported(Last);
+            throw RowWeights.ClassifierNotSupported(this);
         }
 
         var run = FitOptions.Resolve(options);

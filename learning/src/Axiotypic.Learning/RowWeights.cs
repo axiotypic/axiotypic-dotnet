@@ -11,12 +11,12 @@ internal static class RowWeights
     /// <summary>Checks that there is one finite weight of 0 or more for each row, and that one is above 0.</summary>
     internal static void Check(ReadOnlySpan<double> weights, int rows)
     {
-        if (weights.Length != rows)
-        {
-            var detail = weights.Length < rows ? $" Row {weights.Length} has no weight." : $" Row {rows} does not exist.";
-            throw new ArgumentException("Supply one weight for each row." + detail, nameof(weights));
-        }
+        CheckLength(weights, rows);
+        CheckValues(weights);
+    }
 
+    internal static void CheckValues(ReadOnlySpan<double> weights)
+    {
         var largest = 0.0;
         for (var i = 0; i < weights.Length; i++)
         {
@@ -31,16 +31,39 @@ internal static class RowWeights
 
         if (largest == 0)
         {
-            throw new ArgumentException($"At least one weight must be above 0. Rows 0 through {rows - 1} all have weight 0.",
-                nameof(weights));
+            throw new ArgumentException($"At least one weight must be above 0. Rows 0 through {weights.Length - 1} "
+                + "all have weight 0.", nameof(weights));
+        }
+    }
+
+    internal static void CheckLength(ReadOnlySpan<double> weights, int rows)
+    {
+        if (weights.Length != rows)
+        {
+            var detail = weights.Length < rows ? $" Row {weights.Length} has no weight." : $" Row {rows} does not exist.";
+            throw new ArgumentException("Supply one weight for each row." + detail, nameof(weights));
         }
     }
 
     internal static NotSupportedException NotSupported(object regressor) =>
-        new($"The regressor '{regressor.GetType().Name}' does not support row weights.");
+        new($"The regressor '{StepName(regressor)}' does not support row weights.");
 
     internal static NotSupportedException ClassifierNotSupported(object classifier) =>
-        new($"The classifier '{classifier.GetType().Name}' does not support row weights.");
+        new($"The classifier '{StepName(classifier)}' does not support row weights.");
+
+    internal static NotSupportedException SparseNotSupported(object plan) =>
+        new($"The sparse step '{StepName(plan)}' does not support row weights.");
+
+    // Candidate lists can widen the model type. Follow the steps without casting back to a specific model.
+    private static string StepName(object plan)
+    {
+        while (plan is IWeightCheck pipeline)
+        {
+            plan = pipeline.Step;
+        }
+
+        return plan.GetType().Name;
+    }
 
     /// <summary>Returns the positions of the rows with a weight above 0, or null if that is every row.</summary>
     internal static int[]? FindPositive(ReadOnlySpan<double> weights)

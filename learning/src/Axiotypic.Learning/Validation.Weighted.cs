@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
@@ -41,37 +42,18 @@ public static partial class Validation
         where TModel : IRegressionModel
     {
         CheckWeightedInputs(plan, features, targets, weights, split, weightUse, cancellationToken);
-        var weighted = weightUse == WeightUse.ScoreOnly ? null
-            : plan is IWeightedRegressor<TModel> { AcceptsWeights: true } supported ? supported
-            : throw RowWeights.NotSupported(plan is Regressor<TModel> regressor ? regressor.Last : plan);
+        var fitWeights = weightUse == WeightUse.ScoreOnly ? null : weights;
+        if (fitWeights is not null)
+        {
+            RequireWeightedFit(plan);
+        }
+
         var run = FitOptions.Resolve(options);
         var (rows, _) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
         RowWeights.Check(weights, rows);
-        return Run<TModel>(rows, targets, split, WeightedScore(metric, weights, weightUse), run, FitAndPredict,
-            keepModels: false, cancellationToken);
-
-        (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
-            FitOptions fitOptions, FoldMeasurements? measurements)
-        {
-            var training = SelectRows(features, trainRows, cancellationToken);
-            TModel model;
-            if (weighted is null)
-            {
-                model = plan.Fit(training, trainTargets, fitOptions, cancellationToken);
-            }
-            else
-            {
-                var trainWeights = RowWeights.Select(weights, trainRows);
-                if (!trainWeights.AsSpan().ContainsAnyExcept(0))
-                {
-                    throw new ArgumentException($"Every training row of fold {fold} has weight 0.", nameof(weights));
-                }
-
-                model = weighted.FitWeighted(training, trainTargets, trainWeights, fitOptions, cancellationToken);
-            }
-
-            return (model, Predict(model, features, testRows, cancellationToken));
-        }
+        return Run(rows, targets, split, WeightedScore(metric, weights, weightUse), run,
+            FoldFitOf(plan, features, cancellationToken, fitWeights: fitWeights), keepModels: false, cancellationToken,
+            assignments => CheckFoldWeights(fitWeights, assignments, split.Folds));
     }
 
     /// <summary>Fits a classifier on each fold and scores its held-out probabilities with row weights.</summary>
@@ -92,9 +74,9 @@ public static partial class Validation
     {
         CheckWeightedInputs(plan, features, targets, weights, split, weightUse, cancellationToken);
         var fitWeights = weightUse == WeightUse.ScoreOnly ? null : weights;
-        if (fitWeights is not null && plan is not IWeightedBinaryClassifier<TModel> { AcceptsWeights: true })
+        if (fitWeights is not null)
         {
-            throw RowWeights.ClassifierNotSupported(plan is BinaryClassifier<TModel> classifier ? classifier.Last : plan);
+            RequireWeightedFit(plan);
         }
 
         var run = FitOptions.Resolve(options);
@@ -123,6 +105,101 @@ public static partial class Validation
 
         cancellationToken.ThrowIfCancellationRequested();
     }
+
+    private static void RequireWeightedFit<TModel>(IRegressor<TModel> plan)
+        where TModel : IRegressionModel
+    {
+        if (plan is not IWeightedRegressor<TModel> { AcceptsWeights: true })
+        {
+            throw RowWeights.NotSupported(plan);
+        }
+    }
+
+    private static void RequireWeightedFit<TModel>(IBinaryClassifier<TModel> plan)
+        where TModel : IBinaryClassificationModel
+    {
+        if (plan is not IWeightedBinaryClassifier<TModel> { AcceptsWeights: true })
+        {
+            throw RowWeights.ClassifierNotSupported(plan);
+        }
+    }
+
+    private static void RequireWeightedFit<TModel>(ISparseRegressor<TModel> plan)
+        where TModel : ISparseRegressionModel
+    {
+        if (plan is not IWeightedSparseRegressor<TModel> { AcceptsWeights: true })
+        {
+            throw RowWeights.SparseNotSupported(plan);
+        }
+    }
+
+    private static void RequireWeightedFit<TModel>(ISparseBinaryClassifier<TModel> plan)
+        where TModel : ISparseBinaryClassificationModel
+    {
+        if (plan is not IWeightedSparseBinaryClassifier<TModel> { AcceptsWeights: true })
+        {
+            throw RowWeights.SparseNotSupported(plan);
+        }
+    }
+
+    // Count positive rows instead of summing weights. Even a finite set of weights can overflow a sum.
+    private static void CheckFoldWeights(double[]? weights, int[] assignments, int folds)
+    {
+        if (weights is null)
+        {
+            return;
+        }
+
+        var positive = 0;
+        var heldOut = new int[folds];
+        for (var row = 0; row < weights.Length; row++)
+        {
+            if (weights[row] > 0)
+            {
+                positive++;
+                if (assignments[row] is var fold and not FoldAssignment.NotHeldOut)
+                {
+                    heldOut[fold]++;
+                }
+            }
+        }
+
+        for (var fold = 0; fold < folds; fold++)
+        {
+            if (heldOut[fold] == positive)
+            {
+                throw new ArgumentException($"Every training row of fold {fold} has weight 0.", nameof(weights));
+            }
+        }
+    }
+
+    private static TModel FitPlan<TModel>(IRegressor<TModel> plan, Tensor<double> features,
+        double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
+        where TModel : IRegressionModel
+        => weights is null ? plan.Fit(features, targets, options, cancellationToken)
+            : ((IWeightedRegressor<TModel>)plan).FitWeighted(
+                features, targets, weights, options, cancellationToken);
+
+    private static TModel FitPlan<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
+        double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
+        where TModel : IBinaryClassificationModel
+        => weights is null ? plan.Fit(features, targets, options, cancellationToken)
+            : ((IWeightedBinaryClassifier<TModel>)plan).FitWeighted(
+                features, targets, weights, options, cancellationToken);
+
+    private static TModel FitPlan<TModel>(ISparseRegressor<TModel> plan, SparseMatrix<double> features,
+        double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
+        where TModel : ISparseRegressionModel
+        => weights is null ? plan.Fit(features, targets, options, cancellationToken)
+            : ((IWeightedSparseRegressor<TModel>)plan).FitWeighted(
+                features, targets, weights, options, cancellationToken);
+
+    private static TModel FitPlan<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
+        double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
+        where TModel : ISparseBinaryClassificationModel
+        => weights is null ? plan.Fit(features, targets, options, cancellationToken)
+            : ((IWeightedSparseBinaryClassifier<TModel>)plan).FitWeighted(
+                features, targets, weights, options, cancellationToken);
 
     private static RowMetric WeightedScore(WeightedRegressionMetric? metric, double[] weights, WeightUse weightUse)
     {
