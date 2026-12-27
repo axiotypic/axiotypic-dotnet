@@ -1,0 +1,67 @@
+#!/usr/bin/env -S dotnet fsi
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+#load "../Build.fsx"
+#load "../References.fsx"
+
+open Axiotypic.Causal
+open Axiotypic.Causal.Modeling
+open Axiotypic.Modeling
+open Axiotypic.Numerics
+
+let builder = DagBuilder()
+let prior = builder.Observed "prior"
+let tutoring = builder.Observed "tutoring"
+let practice = builder.Observed "practice"
+let passed = builder.Observed "passed"
+let reply = builder.Observed "reply"
+
+let graph =
+    builder
+        .Arrow(prior, tutoring)
+        .Arrow(prior, passed)
+        .Arrow(tutoring, practice)
+        .Arrow(practice, passed)
+        .Arrow(tutoring, passed)
+        .Arrow(tutoring, reply)
+        .Arrow(passed, reply)
+        .Build()
+
+let students = DataFrame()
+students.Add(Series.Create([| 0; 1; 0; 1 |], name = "tutoring"))
+students.Add(Series.Create([| 0; 0; 1; 1 |], name = "prior"))
+students.Add(Series.Create([| 0; 1; 1; 1 |], name = "practice"))
+students.Add(Series.Create([| 1; 0; 1; 0 |], name = "reply"))
+students.Add(Series.Create([| 0; 1; 0; 1 |], name = "passed"))
+
+let question = graph.TotalEffect(tutoring, passed)
+let t = Formula.Continuous<int> "tutoring"
+let s = Formula.Continuous<int> "prior"
+let m = Formula.Continuous<int> "practice"
+let r = Formula.Continuous<int> "reply"
+
+// The table shows decisions. Coefficient advisories stay available on the report.
+let verdict (check: ModelCheck) =
+    if check.Report.Passed then
+        "Pass"
+    else
+        check.Report.Diagnostics
+        |> Seq.filter (fun d -> d.Severity <> ModelSeverity.Advisory)
+        |> Seq.map (fun d ->
+            match d.Code with
+            | ModelCode.OmittedParent
+            | ModelCode.UnexpectedInput -> $"{d.Code}({d.Variables[0].Id})"
+            | _ -> string d.Code)
+        |> String.concat ", "
+
+printfn "Inputs | Total effect | Mechanism"
+
+let models: TermSet list = [ t; t + s; t + s + m; t + s + r; s + m ]
+
+for terms in models do
+    let spec = Formula.Bernoulli("passed").On(Formula.Intercept + terms).Bind students
+    let inputs = spec.Design.Schema.Inputs |> Seq.map _.Name |> String.concat ", "
+    let outcome = question.CheckOutcome spec
+    let mechanism = graph.CheckMechanism(passed, spec)
+    printfn "%s | %s | %s" inputs (verdict outcome) (verdict mechanism)

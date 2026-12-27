@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Checks of regression specifications against causal graphs.</Description>
+    <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Causal/Axiotypic.Causal.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
+  </ItemGroup>
+</Project>
