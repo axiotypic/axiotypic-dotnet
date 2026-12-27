@@ -111,7 +111,9 @@ public class SourceTests
         var frame = MakeFrame();
         var source = Source.FromFrame(frame);
 
-        _ = new DataFrame { ["amount"] = frame["dose"] };
+        var dose = frame["dose"];
+        Assert.NotNull(dose);
+        _ = new DataFrame { ["amount"] = dose };
 
         Assert.Equal("dose", source.Column<double>("dose").Name);
         Assert.Throws<ArgumentException>("name", () => source.Column<double>("amount"));

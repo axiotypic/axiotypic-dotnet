@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>
@@ -29,6 +31,11 @@ public interface IReadOnlyValueLabelCollection<T> : IReadOnlyValueLabelCollectio
     /// <summary>Tries to find the label for <paramref name="value"/>.</summary>
     bool TryGetLabel(T value, out string label);
 
-    /// <summary>Tries to find the value registered with <paramref name="label"/>.</summary>
-    bool TryGetValue(string label, out T value);
+    /// <summary>
+    /// Returns <see langword="true"/> and the registered value if <paramref name="label"/> is found.
+    /// Otherwise returns <see langword="false"/> and sets <paramref name="value"/> to the default of
+    /// <typeparamref name="T"/>, which is <see langword="null"/> for a reference type.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="label"/> is <see langword="null"/>.</exception>
+    bool TryGetValue(string label, [MaybeNullWhen(false)] out T value);
 }

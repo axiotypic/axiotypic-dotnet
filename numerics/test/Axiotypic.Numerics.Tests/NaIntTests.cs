@@ -160,6 +160,26 @@ public class NaIntTests
     }
 
     [Fact]
+    public void TryFromValue_RejectsOnlyTheReservedInteger()
+    {
+        Assert.True(NaInt<int>.TryFromValue(int.MaxValue - 1, out var value));
+        Assert.Equal(int.MaxValue - 1, (int)value);
+        Assert.False(NaInt<int>.TryFromValue(int.MaxValue, out var rejected));
+        Assert.Equal(default, rejected);
+        Assert.True(NaInt<byte>.TryFromValue(0, out var zero));
+        Assert.Equal((byte)0, (byte)zero);
+        Assert.False(NaInt<byte>.TryFromValue(byte.MaxValue, out _));
+    }
+
+    [Fact]
+    public void ImplicitConversion_WithSentinel_ThrowsForBothInputs()
+    {
+        int? reserved = int.MaxValue;
+        Assert.Throws<ArgumentOutOfRangeException>(() => (NaInt<int>)int.MaxValue);
+        Assert.Throws<ArgumentOutOfRangeException>(() => (NaInt<int>)reserved);
+    }
+
+    [Fact]
     public void ImplicitConversion_FromT_CreatesNaInt()
     {
         NaInt<int> naInt = 42;

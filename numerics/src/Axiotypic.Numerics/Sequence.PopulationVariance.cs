@@ -7,6 +7,20 @@ namespace Axiotypic.Numerics;
 
 public static partial class Sequence
 {
+    /// <summary>Returns the population variance as a <see cref="double"/>, dividing by <c>n</c>.</summary>
+    /// <param name="sequence">The numbers.</param>
+    /// <param name="mean">The center for the squared deviations. Omit it to compute the mean in
+    /// <see cref="double"/>. A supplied fraction is kept even for integer inputs.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
+    /// <exception cref="EmptySequenceException">The input is empty.</exception>
+    /// <exception cref="OverflowException">An input overflows during conversion.</exception>
+    public static double PopulationVarianceAsDouble<T>(IEnumerable<T> sequence, double? mean = null)
+        where T : struct, INumberBase<T>
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        return SpanPrimitives.PopulationVarianceAsDouble(AsSpanOrCopy(sequence), mean);
+    }
+
     /// <summary>
     /// Returns the population variance of <paramref name="sequence"/>. A supplied <paramref name="mean"/> is the center
     /// of the squared deviations, and saves the pass that computes it.

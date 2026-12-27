@@ -13,13 +13,53 @@ to a caller's span or returns a value. Median, quantiles, `Describe`, the correl
 except Pearson's rent scratch buffers. Mode builds a frequency table, and the correlation ratio builds a table of
 groups. For element-wise math over spans, call `TensorPrimitives` directly.
 
-`SeriesPrimitives` adds the series forms of those statistics, and element-wise operations that allocate a
-new series for the result, carry the name across and drop categories and value labels. `Sum`, `Max` and `Min`
-call `TensorPrimitives`. Integer sums can wrap, and NaN propagates through both extrema. Use `SumChecked` to
-detect integer overflow. To write into an existing buffer or to work in place, call `TensorPrimitives` with
-`AsSpan()` and `AsReadOnlySpan()`. Choose the result type explicitly when the input's type cannot represent the
-calculation, such as `Sequence.Variance<int, double>(values)`. Input conversions use `CreateChecked`. An integer
-result truncates fractional division.
+`SeriesPrimitives` accepts series for those statistics. Its element-wise operations create a new series, keep the name
+and drop categories and value labels. To write into an existing buffer or to work in place, call `TensorPrimitives`
+with `AsSpan()` and `AsReadOnlySpan()`.
+
+## Statistics on integers
+
+Use `MeanAsDouble`, `VarianceAsDouble` and `PopulationVarianceAsDouble` to keep fractions. The same names work on
+series, on spans through `SpanPrimitives` and on sequences through `Sequence`.
+
+```csharp
+using Axiotypic.Numerics;
+
+var x = Series.Wrap([1, 2]);
+double mean = x.MeanAsDouble();                     // 1.5
+double sample = x.VarianceAsDouble(mean);           // 0.5
+double population = x.PopulationVarianceAsDouble(); // 0.25
+double lower = x.Quantile<int, double>(0.25);       // 1.25
+double same = x.Variance<int, double>();            // 0.5
+int truncated = x.Mean();                           // 1
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let x = Series.Wrap [| 1; 2 |]
+let mean = x.MeanAsDouble()                           // 1.5
+let sample = x.VarianceAsDouble(System.Nullable mean) // 0.5
+let population = x.PopulationVarianceAsDouble()       // 0.25
+let lower = x.Quantile<int, float>(0.25)              // 1.25
+let same = x.Variance<int, float>()                   // 0.5
+let truncated = x.Mean<int>()                         // 1
+```
+
+| Statistic | Divisor or rule | NumPy | R |
+| --- | --- | --- | --- |
+| Sample variance | `n - 1` | `np.var(x, ddof=1)` | `var(x)` |
+| Population variance | `n` | `np.var(x, ddof=0)` | `mean((x - mean(x))^2)` |
+| Lower quartile | Linear interpolation | `np.quantile(x, 0.25, method="linear")` | `quantile(x, 0.25, type = 7)` |
+
+Omit the mean to have variance compute it. A supplied mean sets the center of the squared deviations. For these
+integers, `x.Mean()` truncates to 1, so passing it gives a sample variance of 1. The generic calls
+`x.Mean<int, double>()` and `x.Variance<int, double>()` also keep fractions, but the latter accepts only an integer
+center. For F# arrays with units, use `Measured.mean` and `Measured.variance` in `Axiotypic.Numerics.FSharp`.
+
+With LINQ in scope, `series.Sum()` still uses series arithmetic. For `[int.MaxValue, 1]` it wraps to `int.MinValue`.
+Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `OverflowException`. For
+`[1.0, double.NaN, 3.0]`, both series extrema return NaN. LINQ's `Max()` returns 3 and its `Min()` returns NaN.
 
 ## Namespaces
 
@@ -1518,9 +1558,24 @@ types that are not numbers, such as `string` and `bool`. `NaValue<T>`, `Trilean`
 [Axiotypic.Core](https://github.com/axiotypic/axiotypic-dotnet/blob/main/core/src/Axiotypic.Core/README.md),
 in the `Axiotypic` namespace.
 
-`NaInt<T>` reserves `T.MaxValue` for NA, so it cannot hold that value. The constructor and `Parse` reject it with
-`ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`. A
-saturating or truncating conversion gives `T.MaxValue - 1` instead. Division and remainder by zero give NA.
+`NaInt<T>` reserves `T.MaxValue` for NA. The constructor, `FromValue`, `Parse` and both implicit inputs (`T` and
+`T?`) reject that integer with `ArgumentOutOfRangeException`. A nullable input with no value becomes NA. Use
+`TryFromValue` to check an integer before storing it. If the maximum is real data, choose a representation that can
+hold it, such as `NaInt<long>` for an `int`.
+
+```csharp
+bool accepted = NaInt<int>.TryFromValue(int.MaxValue, out var value); // false
+int? input = null;
+NaInt<int> missing = input; // NA
+```
+
+```fsharp
+let accepted, value = NaInt<int>.TryFromValue System.Int32.MaxValue // false
+let missing: NaInt<int> = NaInt<int>.op_Implicit (System.Nullable<int>()) // NA
+```
+
+Arithmetic or a checked conversion that reaches the reserved integer throws `OverflowException`. A saturating or
+truncating conversion gives `T.MaxValue - 1` instead. Division and remainder by zero give NA.
 
 `default` is 0 for `NaInt<T>` and `NaFloat<T>`, and NA for `NaValue<T>`.
 
@@ -1634,11 +1689,42 @@ require an explicit binary floating-point result such as `amounts.Quantile<decim
 distinct decimals to the same value. The same rules apply to tensor reductions. For F# arrays with units of measure, use
 `Axiotypic.Numerics.FSharp` and `Measured.meanDecimal`.
 
-Constructors, `Create` and implicit conversions wrap an array or `Memory<T>`. A span, tensor, collection
-expression, length, scalar or JSON input gives the series its own array. `AsReadOnly`, all slices
-and the `With` methods share element storage. For a slice, `copy: true` copies only categories and
-value labels. Use `ToSeries` or `ToArray` for an independent copy of the elements. Writes through
-shared storage bypass the indexer's category check and remain visible to read-only views.
+Choose what to share when creating a series or taking a slice. Both mutable and read-only series offer these slices.
+
+| Call | Elements | Categories and value labels |
+| --- | --- | --- |
+| `Series.Wrap(array)` or `Series.Wrap(memory)` | Shared | Shared if supplied with the array |
+| `Series.Copy(array)` or `Series.Copy(span)` | Copied | Copied if supplied with the array |
+| `x.Slice(start, length)` | Shared | Shared if already present |
+| `x.SliceWithCopiedMetadata(start, length)` or `x.Slice(start, length, copy: true)` | Shared | Copied |
+| `x.CopySlice(start, length)` | Copied | Copied |
+
+```csharp
+int[] values = [1, 2];
+var shared = Series.Wrap(values);
+var copy = Series.Copy(values);
+var view = shared.SliceWithCopiedMetadata(0, 1);
+var snapshot = shared.CopySlice(0, 1);
+values[0] = 3; // shared[0] and view[0] are 3. Both copies still hold 1.
+var colors = Series.Repeat("red", 2);
+```
+
+```fsharp
+let values = [| 1; 2 |]
+let shared = Series.Wrap values
+let copy = Series.Copy values
+let view = shared.SliceWithCopiedMetadata(0, 1)
+let snapshot = shared.CopySlice(0, 1)
+values[0] <- 3
+let colors = Series.Repeat("red", 2)
+```
+
+`Series.Repeat("red", 2)` fills both slots. `Series.Create<string>(2, name: "red")` names two empty slots. Fill null
+string slots before writing JSON.
+
+Constructors, `Create` and implicit conversions wrap an array or `Memory<T>`. A span, tensor, collection expression,
+length, scalar or JSON input gives a series its own array. `AsReadOnly` and the `With` methods share storage.
+Writes through the array bypass the indexer's category check and remain visible to read-only views.
 
 Equality compares the name and the elements. The hash uses only the element type and the length, so a
 series used as a key stays findable after its name or elements change.
@@ -1647,7 +1733,35 @@ series used as a key stays findable after its name or elements change.
 
 A data frame holds series of equal length as its columns. A `DataFrame` can gain, lose and replace columns. It names each
 unnamed column with its position, or with the next free number. A `ReadOnlyDataFrame` keeps the columns and names that
-it was given.
+it was given. On both frames, `RowCount` equals `Rows.Count` and `ColumnCount` equals `Count`.
+
+Assigning `frame["new"] = column` renames the series wherever it is used. Use `SetSharedColumn` to give the frame its
+own name for the same values. It replaces the first matching column or appends a new one. The name indexer returns
+null for a missing column and rejects null on assignment. Check `TryGetValue` before using a label lookup result.
+A failed lookup returns the type's default, which can be null or a valid value such as zero.
+
+```csharp
+var column = Series.Repeat("red", 2).WithName("color");
+column.ValueLabels.Add("red", "Red");
+var first = DataFrame.Create(column);
+var second = new DataFrame();
+second.SetSharedColumn("shade", column); // first still has "color"
+var size = (second.RowCount, second.ColumnCount); // (2, 1)
+if (column.ValueLabels.TryGetValue("Red", out var color))
+    Console.WriteLine(color.Length);
+```
+
+```fsharp
+let column = Series.Repeat("red", 2).WithName("color")
+column.ValueLabels.Add("red", "Red")
+let first = DataFrame.Create column
+let second = DataFrame()
+second.SetSharedColumn("shade", column)
+let size = second.RowCount, second.ColumnCount // (2, 1)
+match column.ValueLabels.TryGetValue "Red" with
+| true, color -> printfn "%s" color
+| _ -> ()
+```
 
 `Create` takes the columns in order. C# can also use a collection expression.
 

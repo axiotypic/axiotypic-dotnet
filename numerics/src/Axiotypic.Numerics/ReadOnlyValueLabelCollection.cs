@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
@@ -151,16 +152,11 @@ public sealed class ReadOnlyValueLabelCollection<T>
         return false;
     }
 
-    /// <summary>
-    /// Tries to find the value registered with <paramref name="label"/>. Returns
-    /// <see langword="true"/> on hit (with <paramref name="value"/> set) and
-    /// <see langword="false"/> on miss.
-    /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="label"/> is <see langword="null"/>.</exception>
-    public bool TryGetValue(string label, out T value)
+    /// <inheritdoc />
+    public bool TryGetValue(string label, [MaybeNullWhen(false)] out T value)
     {
         ArgumentNullException.ThrowIfNull(label);
-        return _values.TryGetValue(label, out value!);
+        return _values.TryGetValue(label, out value);
     }
 
     /// <summary>
