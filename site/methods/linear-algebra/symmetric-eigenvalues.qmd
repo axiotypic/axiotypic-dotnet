@@ -1,0 +1,182 @@
+---
+title: Symmetric eigenvalues
+description: Find the eigenvalues and eigenvectors of a symmetric matrix, such as a covariance matrix.
+apis:
+  - Axiotypic.Numerics.SymmetricEigenDecomposition
+---
+
+## Definition
+
+A symmetric $n \times n$ matrix $A$ is written as
+
+$$ A = Q \Lambda Q^\top , $$ {#eq-eigen-factors}
+
+in which the columns of $Q$ have length 1 and are at right angles to each other. The matrix $\Lambda$ has the
+*eigenvalues* $\lambda_1 \le \dots \le \lambda_n$ on its diagonal, and zeros elsewhere. The columns of $Q$ are the
+*eigenvectors*. Multiplying column $i$ by $A$ is the same as multiplying it by the number $\lambda_i$.
+
+For a covariance matrix, the eigenvectors are the directions of the principal components, and the eigenvalues are their
+variances.
+
+## Algorithm
+
+There are two methods:
+
+- *Jacobi rotations* clear one pair of entries at a time. The code uses them if $n < 16$.
+- For a larger matrix, the code first tries a faster method. It reduces the matrix to *tridiagonal* form, in which the
+  only nonzero entries are on the diagonal or next to it. *QL sweeps* then find the eigenvalues. If the reduction could
+  lose too many digits, the code starts again with Jacobi rotations.
+
+We read three of the sources below as reports, and their numbers of sections, equations and algorithms are those of the
+reports. They are [LAPACK Working Note 15](https://www.netlib.org/lapack/lawnspdf/lawn15.pdf) for @demmel1992,
+[LAPACK Working Note 2](https://www.netlib.org/lapack/lawnspdf/lawn02.pdf) for @dongarra1989 and
+[the authors' version](https://www.cs.utexas.edu/~flame/pubs/RestructuredQRTOMS.pdf) of @vanzee2014.
+
+### Jacobi rotations
+
+@rutishauser1966 traces this method to @jacobi1846. We did not read Jacobi. The code follows Rutishauser, and goes
+through the entries above the diagonal row by row. For the entry $a_{pq}$, it applies the rotation of
+[the page on singular values](svd.qmd) to rows $p$ and $q$, and then to columns $p$ and $q$. The entry becomes zero if
+
+$$ t^2 + 2 \theta t - 1 = 0 , \qquad \theta = \frac{a_{qq} - a_{pp}}{2 a_{pq}} , $$ {#eq-eigen-tangent}
+
+and the code uses the smaller root [@rutishauser1966, p. 6]. The entries on the diagonal become $a_{pp} - t\, a_{pq}$
+and $a_{qq} + t\, a_{pq}$. The same rotation of the columns of $Q$, which starts as the identity matrix, gives the
+eigenvectors.
+
+A rotation can make an entry nonzero again, so the code repeats the sweep through all the entries. It leaves out an
+entry if
+
+$$ \lvert a_{pq} \rvert \le 2^{-52} \sqrt{\lvert a_{pp}\, a_{qq} \rvert} , $$ {#eq-eigen-negligible}
+
+and stops after a sweep that leaves out every entry. This test is from @demmel1992 [Algorithm 3.1]. They show that it
+keeps the small eigenvalues of a positive definite matrix accurate.
+
+### Reduction to tridiagonal form
+
+The code follows @martin1968 [equations 1 to 7], who improve on an earlier program for the method of Householder. It
+starts with the last row. For row $k$, let $a$ hold the $k - 1$ entries to the left of the diagonal. The code finds a
+reflection $H = I - \tau v v^\top$, as on [the page on QR](qr.qmd), that clears all of $a$ but its last entry. It
+applies $H$ to the rows and the columns before $k$:
+
+$$ H A H = A - v w^\top - w v^\top , $$ {#eq-eigen-reduction}
+
+$$ w = \tau A v - \tfrac{1}{2} \tau^2 (v^\top A v)\, v . $$ {#eq-eigen-reduction-vector}
+
+This leaves the later rows as they are. In the end, $A = Q T Q^\top$, in which $T$ is tridiagonal and $Q$ is the product
+of the reflections.
+
+The code works on 32 rows at a time. Within a block, only the row that is next takes the updates of the rows before it.
+At the end of the block, one matrix product subtracts all the updates from the rest of the matrix. This is the block
+method of @dongarra1989 [section 2, equation 2.1 and Algorithm 1], who start with the first row.
+
+The product $Q$ also takes 32 reflections at a time. The product of $H_1, H_2, \dots$ is $I - V^\top S V$, in which the
+rows of $V$ are the vectors $v$ and $S$ has zeros below its diagonal. The code finds $S$ one column at a time
+[@joffrain2006, theorem 1]. Joffrain et al. name @schreiber1989 as the source of this form. We did not read that paper.
+
+### QL sweeps
+
+The sweeps follow @bowdler1968 [equations 12 and 13]. Let $d_i$ be the entries on the diagonal of $T$, and $e_i$ the
+entry between $d_i$ and $d_{i+1}$. A sweep changes rows $l$ to $m$, if none of the entries $e_l, \dots, e_{m-1}$ is
+negligible. It uses a *shift* $\kappa$, a number close to an eigenvalue of $T$. The code takes the eigenvalue of the
+$2 \times 2$ block of rows $l$ and $l + 1$ that is nearer to $d_l$.
+
+The sweep starts with $c = 1$, $s = 0$ and $p = d_m - \kappa$. For $i = m - 1$ down to $l$, it calculates in this order
+
+$$ g = c\, e_i , \qquad h = c\, p , \qquad q = \sqrt{p^2 + e_i^2} , $$ {#eq-eigen-sweep-1}
+
+$$ e_{i+1} \leftarrow s\, q , \qquad c \leftarrow p / q , \qquad s \leftarrow e_i / q , $$ {#eq-eigen-sweep-2}
+
+$$ p \leftarrow c\, (d_i - \kappa) - s\, g , \qquad d_{i+1} \leftarrow h + d_i - c\, p . $$ {#eq-eigen-sweep-3}
+
+It ends with $e_l = s\, p$ and $d_l = c\, p + \kappa$. LAPACK's
+[`dsterf`](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dsterf.f) uses this form too, and calls it the
+Pal–Walker–Kahan variant. The usual form, as in
+[`dsteqr`](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dsteqr.f), gets $p$ as the difference of two
+larger numbers. That can lose the digits of a small eigenvalue.
+
+After a few sweeps, $e_l$ is negligible and $d_l$ is an eigenvalue. The average is often less than two sweeps for each
+one [@bowdler1968, p. 296]. The test of a negligible entry is @eq-eigen-negligible, as in @vanzee2014 [section 3.1].
+
+Each pair $(c, s)$ is a rotation of two rows of $Q^\top$. The code keeps the rotations of up to 48 sweeps, and then
+applies them to 32 columns at a time. Each sweep follows the one before it, one row behind. The processor then reads
+each part of the matrix from memory once for all of the sweeps. The method is from @vanzee2014
+[sections 4.1, 4.3 and 4.4].
+
+### Variables with different scales
+
+The rounding errors of a reduction are small next to the largest eigenvalue. If the variables have very different
+scales, as in a covariance matrix in mixed units, the errors can be larger than the smallest eigenvalue. @martin1968
+[p. 190] and @bowdler1968 [section 5] therefore advise the user to put the largest entries in the bottom right corner,
+because both methods start there. The code does this itself. Its scale for variable $i$ is
+
+$$ s_i = \max \Bigl( \sqrt{\lvert a_{ii} \rvert} , \; \max_j \lvert a_{ij} \rvert / \sqrt{\alpha} \Bigr) , $$ {#eq-eigen-scale}
+
+where $\alpha$ is the largest absolute value in $A$. For a covariance matrix, $s_i$ is the standard deviation. The code
+sorts the variables by $s_i$, from the smallest.
+
+The order is not always enough. For each reflection, the code also finds how far it can enlarge an error, relative to
+the scales:
+
+$$ \gamma = s_{k-1} \max_{i < k-1} \frac{\lvert v_i \rvert}{s_i} . $$ {#eq-eigen-growth}
+
+If $\gamma > 16$, the code leaves the matrix to Jacobi rotations. It does the same if a scale is not zero and is less
+than about $10^{-50}$ of the largest. The source code names no published source for this test. Its limit comes from
+measurements on random covariance matrices.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The rotations use the test in @eq-eigen-negligible for every symmetric matrix. @demmel1992 prove its accuracy for a positive definite one. | Not recorded in the source code. |
+| @rutishauser1966 [pp. 5 and 7] leaves out small entries in the first three sweeps, and adds up the changes to the diagonal until the end of a sweep. The code does neither. The same is true of @demmel1992 [Algorithm 3.1]. | Not recorded in the source code. |
+| In a matrix of independent blocks, a block whose entries are all below $10^{-150}$ gets its own power of two. | Rounding could otherwise change its eigenvalues. |
+| The code measures $\gamma$ and can refuse the reduction. The papers do not. | It keeps most of the digits of a small eigenvalue. |
+| The code treats a row as zero if $\lvert a_i \rvert \le 8 \times 2^{-52} s_i s_k$ for each entry. The limit of @martin1968 [equation 12] depends only on the number format of the computer. | Each entry is a sum of earlier updates, with a few rounding errors. In a matrix of low rank, this leaves out most of the rows. |
+| The code adds the shift to the new diagonal in each sweep. @bowdler1968 [equation 12] do not, and keep the sum of the shifts. | Not recorded in the source code. `dsterf` does the same as the code. |
+| `dsterf` keeps the squares of $e_i$, $c$ and $s$. The code does not. | The eigenvectors need $c$ and $s$. |
+| `dsterf` compares the entries at the two ends of the diagonal, and starts each sweep from the end with the larger one. The code always starts from the bottom. | The variables are already in order. |
+| @vanzee2014 [sections 6.2 and 9.3] apply 32 sweeps to 512 entries of each vector at a time, and combine rotations of two sweeps. The code combines only rotations of one sweep. | The part of the matrix that is in use fits in the first-level cache. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The error of the faster method is small next to the largest eigenvalue.** @martin1968 [equation 19] and @bowdler1968
+  [section 6] give bounds of this kind for the two parts. The bounds allow an error larger than the smallest eigenvalue.
+- **Jacobi rotations can do better.** For a positive definite matrix, the bound on the error of each eigenvalue is a
+  fraction of that eigenvalue, however small it is [@demmel1992, corollary 3.4]. The bound grows with the *condition
+  number* of the matrix after each variable is divided by $\sqrt{a_{ii}}$. That is the ratio of the largest eigenvalue
+  to the smallest. The units of the variables therefore do not matter. The result does not cover a matrix with negative
+  eigenvalues.
+- **The limit on $\gamma$ is not a guarantee.** In random covariance matrices at the limit, the error of a small
+  eigenvalue was usually less than $10^4$ times that of Jacobi rotations, and at most about $10^5$ times.
+- **Eigenvectors are not unique.** Other software can return the opposite sign. If two eigenvalues are nearly equal, a
+  small change in $A$ can turn their eigenvectors a long way. The plane that the two span changes little, if the other
+  eigenvalues are far away.
+- **Convergence.** `Create` throws if Jacobi rotations need more than 100 sweeps. If the QL sweeps need more than 30 for
+  each eigenvalue on average, the code uses Jacobi rotations instead.
+
+## Validation
+
+The tests compare the results with SciPy 1.18.1, NumPy 2.5.5 and mpmath 1.4.1. The first two use LAPACK. The last
+calculates with as many digits as the script asks for.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 15 matrices of order 1 to 32: the eigenvalues, and the product $Q \Lambda Q^\top$ | NumPy's `eigh`, and the matrix itself | $2 \times 10^{-13}$ of the largest entry |
+| The same matrices: the space that the eigenvectors span for each eigenvalue | NumPy's `eigh` | $2 \times 10^{-12}$, or $10^{-9}$ for one matrix with eigenvalues close together |
+| Four matrices of order 32 with scales too far apart for the reduction | mpmath | $10^{-14}$ times the condition number at equal scales, relative to each eigenvalue |
+| Six matrices of order 16 or 32 that the code reduces, some with different scales | mpmath | $2 \times 10^{-11}$ times the same condition number, relative to each eigenvalue |
+| Four kinds of matrix with known eigenvalues, each of 12 orders from 16 to 150 | The formulas | $10^{-13}$ of the largest eigenvalue |
+| Random matrices of the same orders | Jacobi rotations | The same |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/SpectralReferenceTests.cs),
+the [tests of the reduction](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/TridiagonalEigenTests.cs),
+and the scripts that write the reference values with
+[NumPy and SciPy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/spectral.py)
+and with [mpmath](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/scaled_eigen.py).
+
+## References {.unnumbered}

@@ -59,7 +59,7 @@ solves a triangular system.
 | The code goes on if the remaining part of a column is zero. The paper stops with an error. It also needs $m \ge n$, and the code does not. | Not recorded in the source code. Wide matrices and matrices with dependent columns can then be factored, but `Solve` rejects them. |
 | If only the first entry of $a$ is not zero, the code makes no reflection, and $r_{kk}$ keeps its sign. | Not recorded in the source code. LAPACK's `dlarfg` does the same. |
 | `Solve` throws if the smallest absolute value on the diagonal of $R$ is at most $m \times 2^{-52}$ of the largest. The paper decides from the size of the first correction. | Not recorded in the source code. |
-| `Solve` does not improve the solution afterward. The paper repeats the solution with the residual $b - A x$ until the correction is small. | Not recorded in the source code. The [least-squares solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md) makes such a correction. |
+| `Solve` does not improve the solution afterward. The paper repeats the solution with the residual $b - A x$ until the correction is small. | Not recorded in the source code. The [least-squares solver](least-squares.qmd) makes a correction. |
 | The code divides $a$ by a power of two before it finds $\sigma$. | The squares, or $a_1 - \beta$, can be too large or too small for a `double` when $r_{kk}$ is not. |
 | Sums of products carry their rounding error along. The paper asks for sums in double the working precision. | In a long column that repeats a value, every rounding can go the same way, so the error would grow with the number of rows. |
 
@@ -71,7 +71,7 @@ solves a triangular system.
   factorization. It holds with and without the choice of columns.
 - **The diagonal of $R$ can hide dependent columns.** For a matrix of order $n$ found by Kahan, the last diagonal entry
   can be about $2^{n-1}$ times the distance to the nearest singular matrix, even with the choice of columns
-  [@drmac2006, section 2]. Use the singular value decomposition if the rank matters.
+  [@drmac2006, section 2]. Use the [singular value decomposition](svd.qmd) if the rank matters.
 - **The rank rule depends on units.** Columns with very different units can fail it when they are not dependent. The
   least-squares solver scales the columns first.
 - **Signs.** Other software can return a column of $Q$ and the matching row of $R$ with the opposite sign.

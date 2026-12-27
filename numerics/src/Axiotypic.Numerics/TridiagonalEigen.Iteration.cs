@@ -48,10 +48,11 @@ internal static partial class TridiagonalEigen
         => off[i] * off[i] <= DoubleConstants.MachineEpsilon * DoubleConstants.MachineEpsilon * Math.Abs(diagonal[i])
             * Math.Abs(diagonal[i + 1]);
 
-    // One sweep of rotations from the row at stop to the row at current, where an eigenvalue converges. This is the
-    // Pal-Walker-Kahan form, as in LAPACK's dsterf, but with cosines and sines in place of their squares. The common
-    // form of an implicit sweep, as in dsteqr, gets the pivot from two larger terms that nearly cancel. That can lose
-    // every digit of a small eigenvalue if the scales differ.
+    // One sweep of rotations from the row at stop to the row at current, where an eigenvalue converges. This is
+    // equation 12 of Bowdler et al. (1968), with the shift added back to each entry of the new diagonal. LAPACK's
+    // dsterf has the same form, which it calls Pal-Walker-Kahan, but with the squares of the cosines and sines. The
+    // common form of an implicit sweep, as in dsteqr, gets the pivot from two larger terms that nearly cancel. That can
+    // lose every digit of a small eigenvalue if the scales differ.
     private static void Sweep(Span<double> diagonal, Span<double> off, int current, int stop, ref Rotations rotations)
     {
         // The shift is the eigenvalue of the first two rows that is closer to diagonal[current].
