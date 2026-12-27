@@ -133,18 +133,21 @@ shows the group keys. See [Name the elements in a summary][core-names].
 
 ## Log-normal and beta priors
 
-`LogNormal` takes the mean and standard deviation of the logarithm. `Beta` takes the shapes α and β. In this example
-`observeSuccesses` fits counts of successes that vary more than a binomial allows.
+`LogNormal` takes the mean and standard deviation of the logarithm. `Beta` and `BetaBinomial` take shapes α and β.
+Their `FromMeanAndConcentration` methods take a mean probability m strictly between 0 and 1 and a positive concentration
+k = α + β. The shapes are m k and (1 − m) k, so `Beta.FromMeanAndConcentration(0.25, 8.)` gives `Beta(2., 6.)`.
+
+In this example `observeSuccesses` fits counts of successes that vary more than a binomial allows. The response holds
+the number of trials in each row.
 
 ```fsharp
 open Axiotypic.Modeling
 
 let passes (counts: BinomialResponse) =
     bayes {
-        let! rate = parameter "rate" (Beta(2., 2.))
+        let! rate = parameter "rate" (Beta.FromMeanAndConcentration(0.25, 8.))
         let! size = parameter "size" (LogNormal(1., 1.))
-        let alpha, beta = rate * size, (1. - rate) * size
-        do! observeSuccesses "passes" (BetaBinomial(alpha, beta)) counts
+        do! observeSuccesses "passes" (BetaBinomial.FromMeanAndConcentration(rate, size)) counts
     }
 ```
 

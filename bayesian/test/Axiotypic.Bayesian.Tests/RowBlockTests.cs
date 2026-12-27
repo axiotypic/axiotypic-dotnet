@@ -70,6 +70,8 @@ public sealed class RowBlockTests
     [InlineData("counts, one expression for both shapes")]
     [InlineData("counts, fixed first shape")]
     [InlineData("counts, fixed second shape")]
+    [InlineData("counts, mean by row")]
+    [InlineData("counts, concentration by row")]
     [InlineData("events, rate by row")]
     [InlineData("events, common rate")]
     [InlineData("events, logarithm by row")]
@@ -109,6 +111,8 @@ public sealed class RowBlockTests
                 "counts, one expression for both shapes" => new BetaBinomial(positive, positive).LogTerms(counts),
                 "counts, fixed first shape" => new BetaBinomial(2, positive).LogTerms(counts),
                 "counts, fixed second shape" => new BetaBinomial(positive, 2).LogTerms(counts),
+                "counts, mean by row" => BetaBinomial.FromMeanAndConcentration(Logistic(row), Exp(a)).LogTerms(counts),
+                "counts, concentration by row" => BetaBinomial.FromMeanAndConcentration(Logistic(a), positive).LogTerms(counts),
                 // A sum hides the exponential, which would otherwise give its logarithm.
                 "events, rate by row" => new Poisson(positive + 1).LogTerms(events),
                 "events, common rate" => new Poisson(Exp(a) + 1).LogTerms(events),

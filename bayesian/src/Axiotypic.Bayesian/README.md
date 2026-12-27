@@ -695,7 +695,7 @@ var clinics = new Model();
 var clinic = new Dimension("clinic", 3);
 var mean = clinics.Parameter("mean", new Beta(2, 2));
 var concentration = clinics.Parameter("concentration", new LogNormal(logMean: 2, logStandardDeviation: 1));
-var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) * concentration), clinic);
+var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concentration), clinic);
 ```
 
 | Prior | Inputs | Mean | Variance | Coordinate |
@@ -704,8 +704,10 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
 | `Beta` | Shapes α = `alpha` and β = `beta` | α/(α + β) | αβ/((α + β)²(α + β + 1)) | Log odds, ln(x/(1 − x)) |
 
 - The median of a log-normal value is exp(μ). `logMean` is not the logarithm of the mean.
-- To set the mean m and the concentration k = α + β of a beta prior, pass m k and (1 − m) k, as above. With known
-  counts, a Beta(α, β) prior becomes Beta(α + successes, β + failures).
+- `Beta.FromMeanAndConcentration(m, k)` takes a mean strictly between 0 and 1 and a positive concentration k = α + β.
+  It gives shapes m k and (1 − m) k. For example, `Beta.FromMeanAndConcentration(0.25, 8)` gives `new Beta(2, 6)`.
+  The constructor `new Beta(0.25, 8)` takes two shapes and gives a mean of 1/33.
+- With known counts, a Beta(α, β) prior becomes Beta(α + successes, β + failures).
 - Each log density includes every constant and the change of variables to the coordinate in the table.
 - Each input can have one value for all elements or one per element, and it can depend on earlier parameters.
 - σ, α and β must be positive and finite. A constant that is not throws `ArgumentException` or a subclass before the
@@ -715,9 +717,10 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
   stay finite for a beta parameter, including one read with `batch.Fitted("rate")`. You can take the logarithm
   before or after a lookup with `Functions.Gather` or `Functions.ByRow`. For example, use
   `Functions.Log(1 - Functions.ByRow(groups, p))` for the log probability of failure in each row.
-- `1 - p` rounds to 0 where the log odds of p are above about 36.7. The density then rejects a shape such as
-  `(1 - p) * k`, so the fit leaves out those values of p, and an update throws. If your data or prior favor values that
-  close to 1, write `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
+- `1 - p` rounds to 0 for log odds above about 36.7. Both `FromMeanAndConcentration` methods use the log odds of a
+  beta parameter or a `Functions.Logistic` expression to compute each shape directly. This also works through a
+  complement or a lookup. If a shape itself rounds to zero, constant inputs throw `ArgumentOutOfRangeException`.
+  For expressions, the fit rejects the position and a draw or update throws `ArithmeticException`.
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
@@ -741,7 +744,7 @@ density up to an additive constant. At log odds zero the uniform prior has densi
 var clicks = new Model();
 var center = clicks.Parameter("center", new Beta(2, 2));
 var strength = clicks.Parameter("strength", new LogNormal(2, 1));
-var shares = new Beta(center * strength, (1 - center) * strength);
+var shares = Beta.FromMeanAndConcentration(center, strength);
 clicks.Observe("share", shares, [0.12, 0.31, 0.22, 0.18]);
 clicks.Outcome("next", shares, count: 2);
 ```
@@ -751,8 +754,7 @@ let clicks =
     bayes {
         let! center = parameter "center" (Beta(2., 2.))
         let! strength = parameter "strength" (LogNormal(2., 1.))
-        let alpha, beta = center * strength, (1. - center) * strength
-        let shares = Beta(alpha, beta)
+        let shares = Beta.FromMeanAndConcentration(center, strength)
         do! observeValues "share" shares [| 0.12; 0.31; 0.22; 0.18 |]
     }
     |> build
@@ -863,10 +865,11 @@ the model by integration. No parameter per row is needed.
 ```csharp
 var tests = Response.Binomial([1, 9, 5, 2, 8, 10, 0, 6], 10);
 var overdispersed = new Model();
-var rate = overdispersed.Parameter("rate", new Beta(2, 2));
+var rate = overdispersed.Parameter("rate", Beta.FromMeanAndConcentration(0.25, 8));
 var size = overdispersed.Parameter("size", new LogNormal(1, 1));
-overdispersed.Observe("passes", new BetaBinomial(rate * size, (1 - rate) * size), tests);
-overdispersed.Outcome("next", new BetaBinomial(rate * size, (1 - rate) * size), trials: [20]);
+var passes = BetaBinomial.FromMeanAndConcentration(rate, size);
+overdispersed.Observe("passes", passes, tests);
+overdispersed.Outcome("next", passes, trials: [20]);
 ```
 
 For n trials the mean count is nα/(α + β). With p = α/(α + β), the variance is
@@ -879,11 +882,10 @@ row the two models are the same, so the data cannot tell you α + β.
 - `Observe` takes a `BinomialResponse` from Modeling, so a binomial regression can use the same counts. A missing count
   is an error.
 - `PredictExpectedResponse` returns nα/(α + β). `Simulate` draws a probability for each row and then a count.
-- To use a design matrix, pass its probabilities: `spec.PredictMean(beta) * size` and
-  `(1 - spec.PredictMean(beta)) * size`. A probability that rounds to 0 or 1 gives a shape of 0, which the density
-  rejects.
-- If the rate can be very close to 1, replace `1 - rate` with `Functions.Exp(Functions.Log(1 - rate))`, as
-  [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
+- `BetaBinomial.FromMeanAndConcentration(0.25, 8)` gives `new BetaBinomial(2, 6)`. In 10 trials the mean count is 2.5
+  and the variance is 3.75. Each input can be common to all rows or have one value per row.
+- To use a design matrix, pass `BetaBinomial.FromMeanAndConcentration(spec.PredictMean(beta), size)`. With a logit
+  link this keeps the [log odds](#use-log-normal-and-beta-priors) even where the probability rounds to 0 or 1.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
 
 ## Fit counts with any rate

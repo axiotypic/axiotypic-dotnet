@@ -606,6 +606,27 @@ let ``A scoped prediction draws one deviation per new school in the same graph``
     Assert.Equal<float>(means["y"].Draws(1), means["future.counts"].Draws(2))
 
 [<Fact>]
+let ``Mean and concentration give the same beta prior and counts as two shapes`` () =
+    let counts = Response.Binomial(ReadOnlySpan<int>([| 1; 9 |]), 10)
+    let actual =
+        bayes {
+            let! rate = parameter "rate" (Beta.FromMeanAndConcentration(0.25, 8.))
+            do! observeSuccesses "hits" (BetaBinomial.FromMeanAndConcentration(rate, 8.)) counts
+        }
+        |> build
+    let expected = Model()
+    let rate = expected.Parameter("rate", Beta(2., 6.))
+    let alpha, beta = rate * 8., (1. - rate) * 8.
+    expected.Observe("hits", BetaBinomial(alpha, beta), counts)
+    let density, gradient = evaluate actual [| 0. |]
+    let reference, slopes = evaluate expected [| 0. |]
+    Assert.Equal(reference, density)
+    Assert.Equal<float>(slopes, gradient)
+    let prior = actual.SamplePrior(20, 7UL)
+    let corePrior = expected.SamplePrior(20, 7UL)
+    Assert.Equal<float>(corePrior["rate"].Draws(), prior["rate"].Draws())
+
+[<Fact>]
 let ``Log-normal, beta and beta-binomial steps match the core for a fit and an update`` () =
     let groups = Dimension("clinic", 2)
     let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)

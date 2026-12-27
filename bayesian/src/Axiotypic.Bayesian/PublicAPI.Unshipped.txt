@@ -678,6 +678,8 @@ override Axiotypic.Bayesian.UpdateDiagnostics.ToString() -> string!
 override Axiotypic.Bayesian.WeightCheck.Equals(object? obj) -> bool
 override Axiotypic.Bayesian.WeightCheck.GetHashCode() -> int
 override Axiotypic.Bayesian.WeightCheck.ToString() -> string!
+static Axiotypic.Bayesian.Beta.FromMeanAndConcentration(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput concentration) -> Axiotypic.Bayesian.Beta!
+static Axiotypic.Bayesian.BetaBinomial.FromMeanAndConcentration(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput concentration) -> Axiotypic.Bayesian.BetaBinomial!
 static Axiotypic.Bayesian.ChainDiagnostics.BulkEffectiveSampleSize(System.Collections.Generic.IReadOnlyList<double[]!>! chains) -> double
 static Axiotypic.Bayesian.ChainDiagnostics.BulkEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains) -> double
 static Axiotypic.Bayesian.ChainDiagnostics.EffectiveSampleSize(System.Collections.Generic.IReadOnlyList<double[]!>! chains) -> double

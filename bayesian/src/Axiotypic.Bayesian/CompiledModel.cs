@@ -627,6 +627,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Logistic:
                     VectorFunctions.Logistic(x, output);
                     return;
+                case Operation.ScaledLogistic:
+                    BetaShapes.ScaledLogistic(x, y, output);
+                    return;
                 case Operation.LogLogistic:
                     VectorFunctions.LogLogistic(x, output);
                     return;
@@ -805,6 +808,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.LogAddExp:
                     LogSumKernels.AccumulateLogAddExpDerivatives(upstream, x, y, dx, dy);
+                    return;
+                case Operation.ScaledLogistic:
+                    BetaShapes.AccumulateDerivatives(upstream, x, output, dx, dy);
                     return;
                 case Operation.BetaLogit:
                     var split = node.Right!.Left!.Length;
