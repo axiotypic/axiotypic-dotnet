@@ -101,11 +101,11 @@ public static class MovingAverage
         {
             var value = values[i];
             var difference = value - mean;
-            // Form a small correction to the observation with greater weight.
-            // For opposite extremes the difference itself may overflow.
-            if (!double.IsFinite(difference))
+            // Opposite signs can cancel down to the rounding error in the difference. Use the same
+            // correction as a quantile between these two values, including when the difference overflows.
+            if (double.IsNegative(value) != double.IsNegative(mean) || !double.IsFinite(difference))
             {
-                mean = (1 - alpha) * mean + alpha * value;
+                mean = SpanPrimitives.WeightedMean(mean, value, alpha);
             }
             else
             {

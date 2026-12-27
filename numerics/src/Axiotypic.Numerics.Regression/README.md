@@ -363,13 +363,15 @@ predictions by fresh denominators for expected counts. The estimated probability
 predicted probabilities for their difference. Exponentiating a contrast gives an odds ratio for equal offsets.
 
 The [solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs)
-uses iteratively reweighted least squares. It scales columns by their maximum absolute entries, factors
-the design by SVD and iterates on coefficients of the orthonormal left factor. This preserves precision when
-predictors have large origins, such as calendar years, or are strongly correlated. The start is a projection of
-finite empirical logits after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
-for a change in coefficients and halves the step if deviance increases by more than rounding can explain. The default
-relative rank threshold is the larger matrix dimension times machine epsilon. A singular original design fails
-before iteration. Loss of numerical rank during iteration prevents inference.
+uses iteratively reweighted least squares. It divides each nonzero column by a power of two so its largest absolute
+entry is at least 1 and less than 2. It then factors the design by SVD and works in the coordinates of the left
+singular vectors. This preserves precision when predictors have large origins, such as calendar years, or are
+strongly correlated. The start is a projection of finite empirical logits after subtracting offsets.
+
+Each iteration factors the square-root weighted design by SVD, solves for a change in coefficients and halves the step
+if deviance increases by more than rounding can explain. The default relative rank threshold is the larger matrix
+dimension times machine epsilon. A singular original design fails before iteration. Loss of numerical rank during
+iteration prevents inference.
 
 The time of each iteration grows with the number of rows and the square of the number of coefficients. For a design with
 many rows, each SVD [rotates the columns in blocks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#singular-value-decomposition)
