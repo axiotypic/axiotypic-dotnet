@@ -74,7 +74,7 @@ let predict (draws: Posterior) =
 let print label (row: ElementSummary) =
     printfn "%-12s %9.4f %9.4f %9.4f %9.4f" label row.Mean row.StandardDeviation row.Lower row.Upper
 
-let fit = model.Sample(NutsOptions(1UL, Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.97))
+let fit = model.Sample(NutsOptions(1UL, Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.9))
 let summaries = fit.Summary()
 let highest = summaries |> Seq.map _.RHat |> Seq.max
 let lowest = summaries |> Seq.map _.EffectiveSampleSize |> Seq.min

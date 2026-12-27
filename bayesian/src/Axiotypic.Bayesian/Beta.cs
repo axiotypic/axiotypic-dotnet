@@ -38,11 +38,21 @@ public sealed class Beta : RealDistribution
     internal override Expr Mean => _alpha / (_alpha + _beta);
     internal override string InputName => "shape";
 
-    internal override Expr LogDensity(Expr coordinates, Expr values)
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
     {
         // One operation holds the density and the change of variables, because their large parts cancel.
         var shapes = new Expr(Operation.Concat, checked(_alpha.Length + _beta.Length), _alpha, _beta);
-        return Functions.Sum(new Expr(Operation.BetaLogit, coordinates.Length, coordinates, shapes));
+        var terms = new Expr(Operation.BetaLogit, coordinates.Length, coordinates, shapes);
+        // A uniform prior must give exactly equal weights, even in the far tails.
+        if (_alpha is { Operation: Operation.Constant, Data: [1] } &&
+            _beta is { Operation: Operation.Constant, Data: [1] })
+        {
+            return (Functions.Sum(terms), Expr.Constant(0));
+        }
+
+        // Recover log(p (1 - p)) from the log odds even if p rounded to an endpoint.
+        var jacobian = Functions.LogLogistic(coordinates) + Functions.Log1mLogistic(coordinates);
+        return (Functions.Sum(terms), Functions.Sum(terms - jacobian));
     }
 
     internal override bool Contains(double value) => value is > 0 and < 1;

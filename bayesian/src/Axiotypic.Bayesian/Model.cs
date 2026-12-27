@@ -194,7 +194,11 @@ public sealed class Normal : RealDistribution
     internal override Expr Mean => _mean;
     internal override string InputName => "scale";
 
-    internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(LogTerms(values));
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
+    {
+        var density = Functions.Sum(LogTerms(values));
+        return (density, density);
+    }
 
     internal override bool Contains(double value) => true;
 
@@ -244,8 +248,12 @@ public sealed partial class Model
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The name is blank or in use.</exception>
-    public Expr FreeParameter(string name, Dimension? dimension = null) =>
-        Declare(name, dimension, default);
+    public Expr FreeParameter(string name, Dimension? dimension = null)
+    {
+        var parameter = Declare(name, dimension, Support.Real);
+        _priors.Add(default);
+        return parameter;
+    }
 
     /// <summary>Declares independent values with any continuous prior.</summary>
     /// <param name="name">The name of the parameter.</param>
@@ -268,9 +276,11 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(prior);
         prior.Validate(_owner, dimension?.Length ?? 1, nameof(prior), dimension);
-        var coordinates = Declare(name, dimension, new ParameterPrior(prior), schema);
+        var coordinates = Declare(name, dimension, prior.Support, schema);
         var values = prior.Support.Values(coordinates);
-        AddFactor(prior.LogDensity(coordinates, values));
+        var (target, density) = prior.PriorTerms(coordinates, values);
+        _priors.Add(new(density, prior));
+        AddFactor(target);
         return values;
     }
 
@@ -627,15 +637,13 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors);
     }
 
-    private Expr Declare(string name, Dimension? dimension, ParameterPrior prior, DesignSchema? schema = null)
+    private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null)
     {
         var length = dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
         dimension = Dimension.ForOtherValues(dimension);
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
-        _priors.Add(prior);
-        var support = prior.Distribution?.Support ?? Support.Real;
         _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema) { Bounds = support.Bounds });
         _count = next;
         return node;
@@ -651,8 +659,9 @@ public sealed partial class Model
     }
 }
 
-/// <summary>How to draw a block. Neither value is set for a parameter without a prior.</summary>
-internal readonly record struct ParameterPrior(RealDistribution? Distribution = null, double[]? PartialShapes = null);
+/// <summary>How to score and draw a block. A flat prior has no entries.</summary>
+internal readonly record struct ParameterPrior(Expr? Density, RealDistribution? Distribution = null,
+    double[]? PartialShapes = null, string? CorrelationName = null);
 
 internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension)
 {

@@ -36,8 +36,11 @@ public sealed class HalfNormal : RealDistribution
     internal override string InputName => "scale";
 
     // Each value has its own factor of two and its own change of variables, d exp(u) / du = exp(u).
-    internal override Expr LogDensity(Expr coordinates, Expr values) =>
-        Functions.Sum(_normal.LogTerms(values)) + (coordinates.Length * Math.Log(2)) + Functions.Sum(coordinates);
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
+    {
+        var density = Functions.Sum(_normal.LogTerms(values)) + (coordinates.Length * Math.Log(2));
+        return (density + Functions.Sum(coordinates), density);
+    }
 
     // The density at 0 is finite, because it is twice that of the normal distribution.
     internal override bool Contains(double value) => value >= 0;

@@ -40,7 +40,11 @@ public sealed class LogNormal : RealDistribution
     internal override string InputName => "scale";
 
     // The density of x has a factor 1 / x, and the change of variables d exp(u) / du = exp(u) cancels it.
-    internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(_normal.LogTerms(coordinates));
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
+    {
+        var terms = _normal.LogTerms(coordinates);
+        return (Functions.Sum(terms), Functions.Sum(terms - coordinates));
+    }
 
     internal override bool Contains(double value) => value > 0;
 
