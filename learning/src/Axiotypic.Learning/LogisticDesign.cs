@@ -50,7 +50,7 @@ internal abstract class LogisticDesign
 
     // Sets kⱼ, ρⱼ and 1 / √ρⱼ. `squares` has the sum of the squared deviations in each column, after multiplying by its unit.
     private protected void SetFactors(ReadOnlySpan<double> smallest, ReadOnlySpan<double> largest,
-        ReadOnlySpan<double> units, ReadOnlySpan<double> squares, double penaltyRoot, double curvatureRoot)
+        ReadOnlySpan<double> units, ReadOnlySpan<double> squares, double penaltyRoot, double curvatureRoot, double total)
     {
         // n rows cannot determine more than n slopes, and they determine fewer once some probabilities are close to 0 or 1.
         // The penalty alone determines the other directions. Factors that differ would separate those directions, and each
@@ -68,7 +68,7 @@ internal abstract class LogisticDesign
             {
                 // Rounding can leave a sum above zero for a constant column.
                 spreads[j] = smallest[j] < largest[j]
-                    ? Math.Min(Math.Sqrt(squares[j] / Rows) / units[j], double.MaxValue) : 0;
+                    ? Math.Min(Math.Sqrt(squares[j] / total) / units[j], double.MaxValue) : 0;
             }
 
             Array.Sort(spreads);
@@ -85,7 +85,7 @@ internal abstract class LogisticDesign
             {
                 // The limit keeps the scaled values and their squares far above the smallest double. If they rounded to
                 // zero, the fit and its error bound would leave out this column.
-                var own = Math.Sqrt(squares[j] / Rows);
+                var own = Math.Sqrt(squares[j] / total);
                 var spread = Math.Max(own, Math.Min(shared * units[j], own * 1e100));
                 var size = double.Hypot(curvatureRoot * spread, weight);
                 Factors[j] = 1 / size;
@@ -133,7 +133,8 @@ internal sealed class DenseLogisticDesign : LogisticDesign
     private readonly double[] _values;
 
     internal DenseLogisticDesign(in ReadOnlyTensorSpan<double> features, double penaltyRoot, double curvatureRoot,
-        CancellationToken cancellationToken) : base((int)features.Lengths[0], (int)features.Lengths[1])
+        CancellationToken cancellationToken, ReadOnlySpan<double> weights = default)
+        : base((int)features.Lengths[0], (int)features.Lengths[1])
     {
         if (features.FlattenedLength > Array.MaxLength)
         {
@@ -160,30 +161,52 @@ internal sealed class DenseLogisticDesign : LogisticDesign
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        var total = weights.IsEmpty ? Rows : SpanPrimitives.SumChecked(weights, SummationCompensation.KahanBabushkaNeumaier);
         var sums = new double[Columns];
         for (var i = 0; i < Rows; i++)
         {
-            TensorPrimitives.MultiplyAdd(DenseData.ReadRow(features, i, ref buffer), units, sums, sums);
+            var row = DenseData.ReadRow(features, i, ref buffer);
+            if (weights.IsEmpty)
+            {
+                TensorPrimitives.MultiplyAdd(row, units, sums, sums);
+            }
+            else
+            {
+                // Apply the units before the weight so that even the largest feature remains in range.
+                var scaled = _values.AsSpan(i * Columns, Columns);
+                TensorPrimitives.Multiply(row, units, scaled);
+                TensorPrimitives.MultiplyAdd(scaled, weights[i], sums, sums);
+            }
         }
 
         // Any center gives the same fit, so rounding does no harm here.
         var shifts = sums;
         for (var j = 0; j < Columns; j++)
         {
-            Centers[j] = sums[j] / Rows / units[j];
+            Centers[j] = Math.Clamp(sums[j] / total / units[j], smallest[j], largest[j]);
             shifts[j] = -Centers[j] * units[j];
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         var squares = new double[Columns];
+        var scratch = weights.IsEmpty ? [] : new double[Columns];
         for (var i = 0; i < Rows; i++)
         {
             var row = _values.AsSpan(i * Columns, Columns);
-            TensorPrimitives.MultiplyAdd(DenseData.ReadRow(features, i, ref buffer), units, shifts, row);
-            TensorPrimitives.MultiplyAdd(row, row, squares, squares);
+            if (weights.IsEmpty)
+            {
+                TensorPrimitives.MultiplyAdd(DenseData.ReadRow(features, i, ref buffer), units, shifts, row);
+                TensorPrimitives.MultiplyAdd(row, row, squares, squares);
+            }
+            else
+            {
+                TensorPrimitives.Add(row, shifts, row);
+                TensorPrimitives.Multiply(row, row, scratch);
+                TensorPrimitives.MultiplyAdd(scratch, weights[i], squares, squares);
+            }
         }
 
-        SetFactors(smallest, largest, units, squares, penaltyRoot, curvatureRoot);
+        SetFactors(smallest, largest, units, squares, penaltyRoot, curvatureRoot, total);
         ScaleColumns(Factors);
 
         // From here on, the factors turn a scaled slope into one for the original column.
@@ -280,7 +303,7 @@ internal sealed class SparseLogisticDesign : LogisticDesign
             squares[j] += (Rows - counts[j]) * _offsets[j] * _offsets[j];
         }
 
-        SetFactors(smallest, largest, units, squares, penaltyRoot, curvatureRoot);
+        SetFactors(smallest, largest, units, squares, penaltyRoot, curvatureRoot, Rows);
 
         // What the values of each column lose at the start, and the columns that get zeros filled in.
         var shifts = new double[Columns];
