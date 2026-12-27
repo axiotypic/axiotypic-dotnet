@@ -267,6 +267,7 @@ words:
   - interpolants
   - interpolators
   - interquartile
+  - interventional
   - intraclass
   - irank
   - irfft
@@ -528,6 +529,7 @@ words:
   - shadda
   - shampine
   - shanno
+  - Shapley
   - shellcheck
   - significands
   - skia
