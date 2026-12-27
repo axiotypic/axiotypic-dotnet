@@ -135,6 +135,31 @@ public sealed class PlanDifferenceTests
     }
 
     [Fact]
+    public void ADescriptionShowsWhereLongListsDiffer()
+    {
+        // Both lists have the same first 60 characters.
+        string[] levels = [.. Enumerable.Range(1, 12).Select(i => $"school-{i:00}")];
+        Assert.Equal(["""input 'school', keys: changed from ...hool-11","school-12"] to ...hool-11","school-12","school-13"]"""],
+            Show(Schools(levels), Schools([.. levels, "school-13"])));
+
+        static AnalysisPlan Schools(string[] levels) => AnalysisPlan.Create("p", Modeling.Formula.Binomial("s", "n")
+            .On(Modeling.Formula.Intercept + Modeling.Formula.Categorical("school", Coding.Treatment(levels[0]), levels)));
+    }
+
+    [Theory]
+    [InlineData(57, "\"", 57)]
+    [InlineData(58, "...", 20)]
+    [InlineData(500, "...", 20)]
+    public void ADescriptionKeepsTheStartIfItShowsTheDifference(int same, string start, int shown)
+    {
+        var (first, second) = (Named(new string('x', same)), Named(new string('x', same) + new string('y', 100)));
+        var (context, rest) = (start + new string('x', shown), 60 - shown - (start == "\"" ? 1 : 0));
+        Assert.Equal([$"id: changed from {context}\" to {context}{new string('y', rest)}..."], Show(first, second));
+
+        static AnalysisPlan Named(string name) => AnalysisPlan.Create(name, Formula(Center.At(10)));
+    }
+
+    [Fact]
     public void BothPlansAreNeeded()
     {
         Assert.Throws<ArgumentNullException>("earlier", () => PlanDifference.Find(null!, Plan()));
