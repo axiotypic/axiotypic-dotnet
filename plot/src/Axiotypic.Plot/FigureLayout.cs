@@ -409,6 +409,7 @@ internal sealed class FigureLayout
         var x = Scale(_panel.X, area.X, area.Right);
         var y = Scale(_panel.Y, area.Bottom, area.Y);
         CheckPositions(_panel, x, y, diagnostics);
+        CheckStyles(diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
         var builder = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, theme);
         foreach (var label in labels)
@@ -419,7 +420,7 @@ internal sealed class FigureLayout
         for (var i = 0; i < _legend.Length; i++)
         {
             var box = labels[labels.Length - _legend.Length + i].Box;
-            PanelPainter.Sample(builder, _legend[i], theme, Padding, box.Y + (box.Height / 2), SampleWidth);
+            PanelPainter.Sample(builder, _legend[i], theme, new(Padding, box.Y, SampleWidth, box.Height));
         }
 
         return new(builder.Build(), [new(_panel.Key, area, x, y)], labels, diagnostics.DrainToImmutable());
@@ -432,6 +433,32 @@ internal sealed class FigureLayout
             }
 
             return scale.Domain is { } domain ? new(domain, start, end) : null;
+        }
+    }
+
+    // Two series look alike without color when they have the same style and the same kinds of marks. Report the first such pair.
+    private void CheckStyles(ImmutableArray<PlotDiagnostic>.Builder problems)
+    {
+        var seen = new Dictionary<(int Style, bool Fills, bool Lines, bool Points), PreparedLayer>();
+        foreach (var entry in _legend)
+        {
+            var layer = entry.First();
+            var look = (
+                PanelPainter.Style(entry.Key),
+                entry.Any(item => item.Kind is MarkKind.Bars or MarkKind.Rectangles),
+                entry.Any(item => item.Kind is MarkKind.Line or MarkKind.RuleX or MarkKind.RuleY),
+                entry.Any(item => item.Kind == MarkKind.Points));
+            if (!seen.TryAdd(look, layer))
+            {
+                problems.Add(new(
+                    PlotDiagnosticCode.IndistinctSeries,
+                    $"The series '{Preparation.Shorten(layer.Title!)}' looks like '{Preparation.Shorten(seen[look].Title!)}' without color. "
+                        + "Only the first six series of a panel have styles of their own.",
+                    _panel.Key,
+                    layer.Key,
+                    "legend"));
+                return;
+            }
         }
     }
 

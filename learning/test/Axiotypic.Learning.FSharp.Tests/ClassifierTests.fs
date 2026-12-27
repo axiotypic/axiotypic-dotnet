@@ -173,3 +173,55 @@ let ``cross validation fits logistic regression without the held out rows`` () =
     Assert.Equal(0.1624674485, report.Predictions[0], 1e-8)
     Assert.Equal(0.4213296827, report.PooledScore, 1e-8)
     Assert.Equal(0.6, plan.LabelRule.Threshold)
+
+// Again, neither helper states a type for its argument.
+let private scaleAndRegress regressor = SparsePipeline.Start(Transforms.ScaleSparse()).Then(regressor)
+
+let private scaleAndClassify (classifier: ISparseBinaryClassifier<_>) =
+    SparsePipeline.Start(Transforms.ScaleSparse()).Then(classifier)
+
+[<Fact>]
+let ``logistic regression fits a sparse matrix, also after a scaler`` () =
+    // The column is one and zero, so its standard deviation is 1/2 and the scaled values are two and zero. A slope of ln 3
+    // then gives 3/4 and 1/4, and this penalty makes it the best. Without the scaler, a quarter of the penalty gives twice
+    // the slope and the same probabilities.
+    let penalty = 0.5 / log 3.
+    let word = ones 2 [| 0 |]
+    let spam = [| 1.; 0. |]
+
+    let check slope (probabilities: float array) =
+        Assert.Equal(log 3., slope, 1e-7)
+        Assert.Equal(0.75, probabilities[0], 1.5e-8)
+        Assert.Equal(0.25, probabilities[1], 1.5e-8)
+
+    let alone = Classifiers.Logistic(penalty / 4.).Fit(word, ReadOnlySpan spam)
+    check (alone.Slopes[0] / 2.) (alone.PredictProbabilities word)
+    check (alone.Slopes[0] / 2.) (alone.PredictProbabilities(column [| 1.; 0. |]))
+
+    for plan in
+        [
+            SparsePipeline.Start(Transforms.ScaleSparse()).Then(Classifiers.Logistic(penalty = penalty))
+            scaleAndClassify (Classifiers.Logistic penalty)
+        ] do
+        let model = plan.Fit(word, ReadOnlySpan spam)
+        check model.Model.Slopes[0] (model.PredictProbabilities word)
+        Assert.Equal<float>([| 0.5 |], model.Scaler.Scales.ToArray())
+        Assert.Equal<float>([| 1.; 0. |], model.PredictLabels word)
+
+    let regression = (scaleAndRegress (Regressors.SparseRidge 2.)).Fit(word, ReadOnlySpan spam)
+    Assert.Equal(0.75, regression.Predict(word)[0], 12)
+
+[<Fact>]
+let ``cross validation accepts logistic regression with a sparse matrix`` () =
+    let plan = scaleAndClassify (Classifiers.Logistic(1., LabelRule(threshold = 0.6)))
+    let word = ones 8 [| 0; 3; 4; 6; 7 |]
+    let spam = [| 1.; 0.; 0.; 1.; 0.; 1.; 1.; 1. |]
+    let split = Splits.KFold(8, shuffle = false)
+    let report = Validation.CrossValidate(plan, word, spam, split)
+    // From scikit-learn 1.10.0, with StandardScaler(with_mean=False) and LogisticRegression(alpha=1).
+    Assert.Equal(0.6835641379, report.Predictions[0], 1e-8)
+    Assert.Equal(0.5550340100, report.PooledScore, 1e-8)
+    Assert.Equal(0.6, plan.LabelRule.Threshold)
+
+    let alone = Validation.CrossValidate(Classifiers.Logistic 1., word, spam, split)
+    Assert.Equal(0.5481527609, alone.PooledScore, 1e-8)

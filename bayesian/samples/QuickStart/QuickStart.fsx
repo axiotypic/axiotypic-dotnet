@@ -1,0 +1,113 @@
+#!/usr/bin/env -S dotnet fsi
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+#load "../Build.fs"
+#load "../References.fsx"
+
+// How much do success rates differ between groups, and what is each group's rate?
+//
+// A small group's own rate is a noisy estimate. This model also learns how far groups vary, and uses that to pull
+// each estimate toward the average: a long way for small groups, hardly at all for large ones.
+
+open System
+open System.IO
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open Axiotypic.Modeling
+
+let trials = [| 12; 45; 8; 110; 30; 22; 64; 5 |]
+let successes = [| 3; 21; 1; 62; 9; 14; 25; 4 |]
+
+let model =
+    bayes {
+        // The average is on the log odds scale, where 0 means a rate of one half. The spread says how far groups vary.
+        let! average = parameter "average" (Normal(0., 1.5))
+        let! spread = parameter "spread" (HalfNormal 1.)
+
+        // Each group gets a standard normal deviation. Multiplying by the shared spread gives its effect on the log
+        // odds. The sampler finds this form easier than a prior on the effect itself when the spread is small.
+        let! deviation = parameterOn "deviation" (Dimension("group", trials.Length)) (Normal(0., 1.))
+        let! rate = deterministic "rate" (Functions.Logistic(average + spread * deviation))
+        let counts = Response.Binomial(ReadOnlySpan<int> successes, ReadOnlySpan<int> trials)
+        do! observeSuccesses "successes" (Binomial rate) counts
+    }
+    |> build
+
+// Use the same calculation before and after fitting. No new observations change the weights of the draws.
+let predict (draws: ParameterDraws) =
+    let next = draws.BeginUpdate()
+    let average = next.Fitted "average"
+    let spread = next.Fitted "spread"
+    next.Deterministic("zeroRate", Functions.Logistic average) |> ignore
+
+    // One fresh deviation per joint draw. The interval includes the variation between groups.
+    let deviation = next.Parameter("newDeviation", Normal(0., 1.))
+    next.Deterministic("newRate", Functions.Logistic(average + spread * deviation)) |> ignore
+
+    // Integrate within each draw. On this evenly spaced grid the weights are proportional to the normal
+    // density. The interval for the resulting mean reflects uncertainty about the population alone.
+    let grid = [| for i in -80 .. 80 -> float i / 10. |]
+    let z = Expr.Constant(ReadOnlySpan<float> grid)
+    let density = Functions.Exp(-0.5 * z * z)
+    let weights = density / Functions.Sum density
+    let p = Functions.Logistic(average + spread * z)
+    next.Deterministic("populationRate", Functions.Sum(weights * p)) |> ignore
+
+    // All ten trials share one group. Compute p^10 + (1-p)^10 before averaging over groups.
+    let all = Functions.Exp(10. * Functions.Log p)
+    let none = Functions.Exp(10. * Functions.Log(1. - p))
+    next.Deterministic("allOrNone", Functions.Sum(weights * (all + none))) |> ignore
+    next.Update()
+
+let rows (draws: DrawSet) = List.ofSeq (draws.Summary())
+
+// SamplePrior ignores the observed counts.
+let prior = model.SamplePrior(20_000, seed = 2UL)
+
+// A higher target acceptance makes the sampler take smaller steps, which can prevent divergences.
+let fit = model.Sample(NutsOptions(1UL, Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.95))
+
+// Compare rate[0], which uses the first group's fitted deviation, with three rates based on average and spread.
+let prediction = predict fit
+let rates =
+    [ prediction["zeroRate"].Summary(); prediction["newRate"].Summary(); prediction["populationRate"].Summary() ]
+
+// RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
+// RHat is the classic split statistic on the original scale.
+printfn "variable           mean       sd       5%%      95%% rank-normalized R-hat  bulk ESS  tail ESS  mean ESS"
+
+for row in rows fit @ rates do
+    printfn
+        "%-14s %8.4f %8.4f %8.4f %8.4f %21.3f %9.0f %9.0f %9.0f"
+        row.Name
+        row.Mean
+        row.StandardDeviation
+        row.Lower
+        row.Upper
+        row.RankNormalizedRHat
+        row.BulkEffectiveSampleSize
+        row.TailEffectiveSampleSize
+        row.EffectiveSampleSize
+
+printfn "NaN means the update has no rank diagnostics. ESS is effective sample size."
+printfn $"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences"
+
+// Summary takes the weighted mean across draws after predict has averaged over groups within each draw.
+let before = (predict prior).["allOrNone"].Summary().Mean
+let after = prediction["allOrNone"].Summary().Mean
+printfn "Probability of zero or ten successes in ten trials in one new group"
+printfn "prior %.4f" before
+printfn "posterior %.4f" after
+
+// Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
+let loaded =
+    let path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
+    use file =
+        new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose)
+    fit.Save file
+    file.Position <- 0L
+    ParameterDraws.Load<Posterior> file
+
+let same = rows loaded = rows fit && rows (predict loaded) = rows prediction
+printfn $"Same answers from the saved file: {same}"

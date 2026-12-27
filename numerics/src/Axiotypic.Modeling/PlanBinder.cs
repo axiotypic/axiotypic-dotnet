@@ -415,8 +415,9 @@ internal sealed class PlanBinder
                 : !number.Center.Learn ? $"divisor of '{number.Name}' from each study, and this one gives {PlanText.Show(divisor)}"
                 : $"center and divisor of '{number.Name}' from each study, and this one gives {PlanText.Show(center)} and {PlanText.Show(divisor)}";
             Add(new RunIssue(RunIssueCode.TransformLearned,
-                $"The plan learns the {learned}. A coefficient can mean something else in another study, and so can a prior on it. " +
-                "The estimands keep their meaning.", isBlocking: false)
+                $"The plan learns the {learned}. A coefficient can mean something else in another study. The estimands keep their " +
+                "meaning, but the same prior on the coefficients can be another prior on them. Compare their UnitPriorVariance.",
+                isBlocking: false)
             { Column = number.Name });
         }
     }

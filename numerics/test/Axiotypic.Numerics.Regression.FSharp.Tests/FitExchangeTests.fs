@@ -180,6 +180,7 @@ let private saveAll folder =
 let private checkMixed folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".fit"))
     let fit = GeneralizedLinearMixedModel.Load file
+    Assert.False fit.HasTrainingRows
     Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), mixedBits fit)
 
     let error =
@@ -191,6 +192,7 @@ let private checkMixed folder name =
 let private check<'Fit when 'Fit :> RegressionFit and 'Fit: not null> folder name (bits: 'Fit -> byte array) =
     use file = File.OpenRead(Path.Combine(folder, name + ".fit"))
     let fit = GeneralizedLinearModel.Load<'Fit> file
+    Assert.False fit.HasTrainingRows
     Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits fit)
 
     let error =

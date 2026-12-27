@@ -11,8 +11,8 @@ namespace Axiotypic.Bayesian.Samples;
 [Trait("Tier", "Functional")]
 public sealed class QuickStartTests
 {
-    private const string CSharp = "Axiotypic.Bayesian.Samples.QuickStart";
-    private const string FSharp = "Axiotypic.Bayesian.Samples.QuickStart.FSharp";
+    private const string CSharp = "QuickStart.cs";
+    private const string FSharp = "QuickStart.fsx";
 
     [Theory]
     [InlineData(CSharp)]

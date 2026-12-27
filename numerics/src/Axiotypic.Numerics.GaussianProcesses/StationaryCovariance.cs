@@ -5,17 +5,6 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.GaussianProcesses;
 
-/// <summary>Stationary covariance functions for a real-valued input.</summary>
-public enum GaussianProcessKernel
-{
-    /// <summary>Squared exponential (radial basis function).</summary>
-    SquaredExponential,
-    /// <summary>Matérn with smoothness 3/2.</summary>
-    Matern32,
-    /// <summary>Matérn with smoothness 5/2.</summary>
-    Matern52,
-}
-
 /// <summary>A one-dimensional stationary kernel parameterized by length scale and marginal variance.</summary>
 /// <remarks>Rasmussen and Williams (2006), Gaussian Processes for Machine Learning, chapter 4.</remarks>
 public sealed class StationaryCovariance

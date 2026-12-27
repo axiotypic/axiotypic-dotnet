@@ -319,6 +319,9 @@ A file holds no training data unless the model needs it. The `trainingData` fiel
 The documentation of each format says what it keeps and why. A caller can read the value before saving, and a loaded
 object reports it.
 
+The value describes a file, and not an object in memory. A regression fit has the same value before a save and after a
+reload. Use `HasTrainingRows` to check whether a fit still has its rows.
+
 `none` does not mean anonymous. Category keys can be names or student numbers, and a group effect describes one group.
 The documentation must say so. With few rows, `derived` values can reveal the rows themselves.
 
@@ -1039,6 +1042,9 @@ interval give another curve. The dimension of the coefficients therefore has a `
 The length of the dimension is the number of functions. Element j, counted from 1, belongs to the function
 φⱼ(x) = sin(πj (x − `center` + `halfWidth`) / (2 `halfWidth`)) / √`halfWidth`, so the slowest wave comes first. The curve
 at x is the sum of the coefficients times φⱼ(x). It needs neither the length scale nor the variance.
+
+A parameter cannot have a dimension with `holdsCoefficients` set to `true`, because a model calculates the coefficients
+and never samples them. Such a file fails with `InvalidValue`.
 
 A model that is declared again must have the same interval and number of functions. It also calculates the coefficients
 again and compares them with the file, because a changed formula for the length scale or the variance gives other

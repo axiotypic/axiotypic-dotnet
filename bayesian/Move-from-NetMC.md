@@ -414,9 +414,9 @@ All three NetMC programs are here in C# and F#. Each fits the same data as the o
 
 | Program | C# | F# |
 | --- | --- | --- |
-| QuickStart | [Program.cs](samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs) | [Program.fs](samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs) |
-| GrowthCurve | [Program.cs](samples/Axiotypic.Bayesian.Samples.GrowthCurve/Program.cs) | [Program.fs](samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs) |
-| Updating | [Program.cs](samples/Axiotypic.Bayesian.Samples.Updating/Program.cs) | [Program.fs](samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs) |
+| [QuickStart](samples/QuickStart/README.md) | [QuickStart.cs](samples/QuickStart/QuickStart.cs) | [QuickStart.fsx](samples/QuickStart/QuickStart.fsx) |
+| [GrowthCurve](samples/GrowthCurve/README.md) | [GrowthCurve.cs](samples/GrowthCurve/GrowthCurve.cs) | [GrowthCurve.fsx](samples/GrowthCurve/GrowthCurve.fsx) |
+| [Updating](samples/Updating/README.md) | [Updating.cs](samples/Updating/Updating.cs) | [Updating.fsx](samples/Updating/Updating.fsx) |
 
 ## What was checked
 

@@ -20,3 +20,11 @@ AXVG0006 | Axiotypic.Values | Error | EF Core value converter cannot be generate
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 AXVG0007 | Axiotypic.Values | Error | Value type is a record struct, generic or file-local
+
+## Release 0.24.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+AXVG0008 | Axiotypic.Values | Error | Generated unsigned value declares support for negation

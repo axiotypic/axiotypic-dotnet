@@ -2,9 +2,7 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Statistical figures over Axiotypic numerical data, with SVG output.</Description>
-    <!-- Hold the first release until Typography, Drawing and Plot can ship together. See docs/plotting-implementation-plan.md. -->
-    <IsPackable>false</IsPackable>
-    <RequireDocumentation>true</RequireDocumentation>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <!-- What a column holds is not public. The tests check it. -->

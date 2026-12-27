@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -64,61 +63,4 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
         NotConverged stopped => stopped,
         _ => default,
     };
-}
-
-/// <summary>The specification has missing inputs, so no model was fitted.</summary>
-/// <param name="Observations">The missing inputs, by name and row.</param>
-public sealed record MissingData(IReadOnlyList<MissingObservation> Observations);
-
-/// <summary>The design has more columns than observations or failed a numerical rank check.</summary>
-public sealed record RankDeficient
-{
-    /// <summary>Gets the first column that is a combination of the columns before it, apart from rounding.</summary>
-    /// <remarks>
-    /// <para>
-    /// This is the first of <see cref="DesignRank.AliasedColumns"/> at the default tolerance. If it repeats the columns before
-    /// it, remove it. A real predictor can also be refused, if its values or those of an earlier column are too close together
-    /// for their size. An example is time stamps within a few milliseconds. Then subtract the first value from each. Beside a
-    /// start time, use a duration instead of an end time.
-    /// </para>
-    /// <para>
-    /// It is null for a design with more columns than observations, for one that only the solver refuses, for a count model,
-    /// for the varying columns of a mixed model and for <see cref="GeneralizedLinearModel.FitEstimable"/>.
-    /// </para>
-    /// </remarks>
-    public DesignColumn? AliasedColumn { get; init; }
-}
-
-/// <summary>A separating direction precludes a finite maximum, including a Poisson rate driven to zero.</summary>
-/// <remarks>An observation that opposes the direction by no more than the possible rounding error counts as none.</remarks>
-/// <param name="Iterations">The number of reweighting iterations before the solver found the direction.</param>
-public sealed record Separated(int Iterations);
-
-/// <summary>The iteration limit or numerical precision prevented a reliable fit.</summary>
-/// <param name="Iterations">
-/// The number of iterations before the solver stopped. A mixed model starts from a fixed-effects fit. If that fit
-/// does not converge, this counts its iterations.
-/// </param>
-public sealed record NotConverged(int Iterations)
-{
-    /// <summary>
-    /// Gets the projected gradient infinity norm in predictor-scaled coordinates where a mixed-model search stopped,
-    /// or null if there was no such search.
-    /// </summary>
-    public double? ProjectedGradientNorm { get; init; }
-}
-
-/// <summary>The outcome of one refit in a bootstrap.</summary>
-public enum FitStatus
-{
-    /// <summary>All coefficients have unique estimates. Residual degrees of freedom may be zero.</summary>
-    Success,
-    /// <summary>The specification has missing inputs.</summary>
-    MissingData,
-    /// <summary>The design has more columns than observations or failed the numerical rank check.</summary>
-    RankDeficient,
-    /// <summary>A separating direction precludes a finite maximum, including a Poisson rate driven to zero.</summary>
-    Separated,
-    /// <summary>The iteration limit or numerical precision prevented a reliable fit.</summary>
-    NotConverged,
 }

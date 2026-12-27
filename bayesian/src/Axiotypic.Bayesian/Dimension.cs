@@ -1,0 +1,129 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>A named positive vector length, with an optional name for each element.</summary>
+public sealed partial class Dimension
+{
+    // The text of each group key, or an empty array if two keys give the same text. Null until a summary needs it.
+    private string[]? _keyTexts;
+
+    /// <summary>Creates a named dimension.</summary>
+    public Dimension(string name, int length)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+        Name = name;
+        Length = length;
+    }
+
+    /// <summary>Creates a named dimension with a name for each element, in order. A summary shows these names.</summary>
+    /// <remarks>The constructor copies the names. They are compared exactly, so <c>North</c> and <c>north</c> differ.</remarks>
+    /// <exception cref="ArgumentException">There are no names, or one is null, blank or repeated.</exception>
+    public Dimension(string name, IReadOnlyList<string> elementNames)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(elementNames);
+        string[] names = [.. elementNames];
+        if (names.Length == 0)
+        {
+            throw new ArgumentException("Supply at least one element name.", nameof(elementNames));
+        }
+
+        var seen = new HashSet<string>(names.Length, StringComparer.Ordinal);
+        for (var i = 0; i < names.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(names[i]))
+            {
+                throw new ArgumentException($"The element name at position {i} is missing.", nameof(elementNames));
+            }
+
+            if (!seen.Add(names[i]))
+            {
+                throw new ArgumentException($"The element name '{names[i]}' is repeated.", nameof(elementNames));
+            }
+        }
+
+        Name = name;
+        Length = names.Length;
+        ElementNames = Array.AsReadOnly(names);
+    }
+
+    private Dimension(Dimension names, Dimension origin)
+    {
+        (Name, Length, ElementNames) = (names.Name, names.Length, names.ElementNames);
+        (HasTrainingRows, Basis, Kernel) = (origin.HasTrainingRows, origin.Basis, origin.Kernel);
+        HoldsCoefficients = origin.HoldsCoefficients;
+        RowLength = names.RowLength;
+    }
+
+    /// <summary>Creates a named dimension tied to the exact lookup used by the supplied groups.</summary>
+    /// <remarks>
+    /// A summary shows each group key as text that does not depend on the current culture. Dates have their ISO 8601
+    /// form. Two keys of your own type can give the same text. The summary then shows positions for all of them.
+    /// </remarks>
+    public static Dimension ForGroups(GroupIndex groups)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        return new Dimension(groups.Name, groups.Count) { Groups = groups };
+    }
+
+    /// <summary>Gets the fitted membership for group dimensions.</summary>
+    public GroupIndex? Groups { get; private init; }
+
+    // A saved file must say that it holds a value for each training row.
+    internal bool HasTrainingRows { get; init; }
+
+    // The number of values in each row, such as one count per category. The values of a row are side by side.
+    internal int RowLength { get; init; } = 1;
+
+    // What a file must know about recorded values stays with them under any name and dimension.
+    // A caller can take the dimension of a curve's coefficients and give it to other values. Those are not coefficients.
+    internal static Dimension? ForOtherValues(Dimension? chosen) =>
+        chosen is { HoldsCoefficients: true } ? new Dimension(chosen, chosen) { HoldsCoefficients = false } : chosen;
+
+    internal static Dimension? ForRecord(Dimension? chosen, Dimension? origin) =>
+        origin is not ({ HasTrainingRows: true } or { Basis: not null }) ? ForOtherValues(chosen)
+            : chosen is null || chosen == origin ? origin : new Dimension(chosen, origin);
+
+    /// <summary>Gets the dimension name.</summary>
+    public string Name { get; }
+    /// <summary>Gets the number of elements.</summary>
+    public int Length { get; }
+    /// <summary>Gets the element names that the caller supplied, or null. For groups, see the keys in <see cref="Groups"/>.</summary>
+    public IReadOnlyList<string>? ElementNames { get; }
+
+    /// <summary>Gets the text that identifies an element, or null if only its position does.</summary>
+    internal string? ElementLabel(int element)
+    {
+        if (Groups is null)
+        {
+            return RowLength == 1 ? ElementNames?[element] : $"{element / RowLength}, {element % RowLength}";
+        }
+
+        var texts = _keyTexts ??= KeyTexts(Groups);
+        return texts.Length == 0 ? null : texts[element];
+    }
+
+    /// <summary>Gets whether something other than a position identifies each element.</summary>
+    internal bool HasLabels => ElementNames is not null || Groups is not null;
+
+    private static string[] KeyTexts(GroupIndex groups)
+    {
+        var texts = new string[groups.Count];
+        var seen = new HashSet<string>(texts.Length, StringComparer.Ordinal);
+        for (var i = 0; i < texts.Length; i++)
+        {
+            texts[i] = groups.KeyText(i);
+            if (!seen.Add(texts[i]))
+            {
+                return [];
+            }
+        }
+
+        return texts;
+    }
+}

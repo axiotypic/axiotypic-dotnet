@@ -310,10 +310,21 @@ public sealed class ModelComparisonTests
     public void ShortRunsFlagFiniteTailShapesBelowTheLargeSampleThreshold()
     {
         var token = TestContext.Current.CancellationToken;
-        var settings = s_settings with { Chains = 1, Draws = 21 };
-        // Whether a run this short has tails on both sides of the limit depends on its draws. A fixed start keeps them.
-        var score = Gaussian([1d, -1, 2, 0], 0.6, token, settings, [[0]]).Loo(token);
-        var threshold = 1 - 1 / Math.Log10(settings.Draws);
+        const int draws = 40;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(s_settings with { Chains = 1, Draws = draws }, cancellationToken: token);
+        // Fix the two sets of likelihoods so that the tails fall on opposite sides of the warning threshold.
+        var values = new double[2 * draws];
+        for (var i = 0; i < draws; i++)
+        {
+            var logRatio = Math.Log((i + 0.5) / draws);
+            values[2 * i] = 0.5 * logRatio;
+            values[2 * i + 1] = -0.25 * logRatio;
+        }
+
+        var score = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density, values, 2, null).Loo(token);
+        var threshold = 1 - 1 / Math.Log10(draws);
         Assert.Contains(score.Pointwise, p => p.HasWarning && p.ParetoK < 0.7);
         Assert.Contains(score.Pointwise, p => !p.HasWarning && double.IsFinite(p.ParetoK!.Value));
         Assert.All(score.Pointwise, p => Assert.Equal(p.ParetoK >= threshold, p.HasWarning));
@@ -399,11 +410,11 @@ public sealed class ModelComparisonTests
     }
 
     private static PointwiseLogLikelihood Gaussian(double[] y, double priorScale, CancellationToken token,
-        NutsOptions? settings = null, double[][]? starts = null)
+        NutsOptions? settings = null)
     {
         var model = new Model();
         var mu = model.Parameter("mean", new Normal(0, priorScale));
         model.Observe("value", new Normal(mu, 1), y);
-        return model.LogLikelihood(model.Sample(settings ?? s_settings, starts, token), "value", token);
+        return model.LogLikelihood(model.Sample(settings ?? s_settings, cancellationToken: token), "value", token);
     }
 }

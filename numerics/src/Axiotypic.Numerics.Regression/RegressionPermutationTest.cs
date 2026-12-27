@@ -7,19 +7,6 @@ using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
-/// <summary>What moves between rows in a regression permutation test.</summary>
-public enum PermutationScheme
-{
-    /// <summary>Shuffle outcomes within sets of identical null predictors, offsets and trial counts.</summary>
-    ExchangeableResponses,
-    /// <summary>Shuffle Gaussian residuals from the reduced fit and restore the reduced means.</summary>
-    /// <remarks>
-    /// If the means or the offsets are so large that rounding could change the test, it does not restore them. The F statistic
-    /// does not depend on the means of the reduced model.
-    /// </remarks>
-    FreedmanLane,
-}
-
 /// <summary>Upper-tail permutation test of the terms omitted from a nested model.</summary>
 /// <remarks>
 /// Uses the partial F for Gaussian responses and Rao's score for counts. Blocking restricts

@@ -3,11 +3,6 @@
 
 namespace Axiotypic.Sql.Deployment;
 
-/// <summary>Something wrong with a SQL project's files.</summary>
-/// <param name="File">The file, relative to the project's directory.</param>
-/// <param name="Message">What is wrong, and how to put it right.</param>
-public sealed record SqlProjectProblem(string File, string Message);
-
 /// <summary>
 /// Checks the once-only steps and the refactor log beside a SQL project, and writes step files. Each mistake it looks
 /// for builds without a warning and then does nothing, or the wrong thing, in a publish.

@@ -113,6 +113,12 @@ let ``An optional property has no value until the plan sets it`` () =
     Assert.True found
     Assert.Equal(12.0, value)
 
+[<Fact>]
+let ``A fixed center gives an estimand the same prior in each study`` () =
+    for data, request in studies () do
+        let effect = createPlan().Bind(data, request).Resolve "B-A-at-12"
+        Assert.Equal(5.0, effect.UnitPriorVariance)
+
 let private inFolder test =
     match Option.ofObj (Environment.GetEnvironmentVariable FolderVariable) with
     | Some folder -> test folder true

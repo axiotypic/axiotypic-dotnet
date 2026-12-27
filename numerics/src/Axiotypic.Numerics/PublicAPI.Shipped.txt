@@ -65,6 +65,7 @@ Axiotypic.Numerics.DataFrame
 Axiotypic.Numerics.DataFrame.Add(Axiotypic.Numerics.Series! item) -> void
 Axiotypic.Numerics.DataFrame.AsReadOnly() -> Axiotypic.Numerics.ReadOnlyDataFrame!
 Axiotypic.Numerics.DataFrame.Clear() -> void
+Axiotypic.Numerics.DataFrame.ColumnCount.get -> int
 Axiotypic.Numerics.DataFrame.Contains(Axiotypic.Numerics.Series! item) -> bool
 Axiotypic.Numerics.DataFrame.CopyTo(Axiotypic.Numerics.Series![]! array, int arrayIndex) -> void
 Axiotypic.Numerics.DataFrame.Count.get -> int
@@ -79,7 +80,9 @@ Axiotypic.Numerics.DataFrame.Name.get -> string?
 Axiotypic.Numerics.DataFrame.Name.set -> void
 Axiotypic.Numerics.DataFrame.Remove(Axiotypic.Numerics.Series! item) -> bool
 Axiotypic.Numerics.DataFrame.RemoveAt(int index) -> void
+Axiotypic.Numerics.DataFrame.RowCount.get -> int
 Axiotypic.Numerics.DataFrame.Rows.get -> Axiotypic.Numerics.DataFrameRowCollection
+Axiotypic.Numerics.DataFrame.SetSharedColumn<T>(string! name, Axiotypic.Numerics.Series<T>! column) -> void
 Axiotypic.Numerics.DataFrame.this[int index].get -> Axiotypic.Numerics.Series!
 Axiotypic.Numerics.DataFrame.this[int index].set -> void
 Axiotypic.Numerics.DataFrame.this[string! name].get -> Axiotypic.Numerics.Series?
@@ -757,6 +760,17 @@ Axiotypic.Numerics.Philox.Philox(int seed, uint? stream = null) -> void
 Axiotypic.Numerics.Philox.Philox(System.UInt128 seed, uint? stream = null) -> void
 Axiotypic.Numerics.Philox.Seed.get -> System.UInt128
 Axiotypic.Numerics.Philox.Stream.get -> uint?
+Axiotypic.Numerics.PhiloxStreamRange
+Axiotypic.Numerics.PhiloxStreamRange.<Clone>$() -> Axiotypic.Numerics.PhiloxStreamRange!
+Axiotypic.Numerics.PhiloxStreamRange.Count.get -> long
+Axiotypic.Numerics.PhiloxStreamRange.Equals(Axiotypic.Numerics.PhiloxStreamRange? other) -> bool
+Axiotypic.Numerics.PhiloxStreamRange.First.get -> long
+Axiotypic.Numerics.PhiloxStreamRange.Intersect(Axiotypic.Numerics.PhiloxStreamRange! other) -> Axiotypic.Numerics.PhiloxStreamRange?
+Axiotypic.Numerics.PhiloxStreamRange.Operation.get -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.PhiloxStreamRange.PhiloxStreamRange(ulong seed, Axiotypic.Numerics.RandomStreamOperation operation, long count, long run = 0, long first = 0) -> void
+Axiotypic.Numerics.PhiloxStreamRange.Run.get -> long
+Axiotypic.Numerics.PhiloxStreamRange.Scheme.get -> string!
+Axiotypic.Numerics.PhiloxStreamRange.Seed.get -> ulong
 Axiotypic.Numerics.PhiloxStreams
 Axiotypic.Numerics.QrFactorization
 Axiotypic.Numerics.QrFactorization.ApplyQ(System.ReadOnlySpan<double> vector, System.Span<double> destination, bool transpose = false) -> void
@@ -794,10 +808,16 @@ Axiotypic.Numerics.RandomStreamOperation.BayesianPrior = 4 -> Axiotypic.Numerics
 Axiotypic.Numerics.RandomStreamOperation.BayesianResample = 6 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.BayesianUpdate = 2 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.BayesianUpdatePredict = 7 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.LearningBoostingColumns = 258 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.LearningBoostingRows = 257 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.LearningSplit = 256 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.None = 0 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.NumericsPermutation = 513 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionMixedBootstrap = 1296652354 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionPairsBootstrap = 1346455890 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionParametricBootstrap = 1112757328 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionPermutation = 1346720333 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.ReadOnlyCategorySet
 Axiotypic.Numerics.ReadOnlyCategorySet<T>
 Axiotypic.Numerics.ReadOnlyCategorySet<T>.Compare(T x, T y) -> int
@@ -811,12 +831,14 @@ Axiotypic.Numerics.ReadOnlyCategorySet<T>.ReadOnlyCategorySet(System.Collections
 Axiotypic.Numerics.ReadOnlyCategorySet<T>.this[int index].get -> T
 Axiotypic.Numerics.ReadOnlyCategorySet<T>.ToCategorySet() -> Axiotypic.Numerics.CategorySet<T>!
 Axiotypic.Numerics.ReadOnlyDataFrame
+Axiotypic.Numerics.ReadOnlyDataFrame.ColumnCount.get -> int
 Axiotypic.Numerics.ReadOnlyDataFrame.Count.get -> int
 Axiotypic.Numerics.ReadOnlyDataFrame.FlattenedLength.get -> int
 Axiotypic.Numerics.ReadOnlyDataFrame.GetEnumerator() -> System.Collections.Generic.IEnumerator<Axiotypic.Numerics.ReadOnlySeries!>!
 Axiotypic.Numerics.ReadOnlyDataFrame.Name.get -> string?
 Axiotypic.Numerics.ReadOnlyDataFrame.ReadOnlyDataFrame(Axiotypic.Collections.Generic.ReadOnlyListCollection<Axiotypic.Numerics.ReadOnlySeries!>! columns) -> void
 Axiotypic.Numerics.ReadOnlyDataFrame.ReadOnlyDataFrame(Axiotypic.Collections.Generic.ReadOnlyListCollection<Axiotypic.Numerics.ReadOnlySeries!>! columns, string? name) -> void
+Axiotypic.Numerics.ReadOnlyDataFrame.RowCount.get -> int
 Axiotypic.Numerics.ReadOnlyDataFrame.Rows.get -> Axiotypic.Numerics.ReadOnlyDataFrameRowCollection
 Axiotypic.Numerics.ReadOnlyDataFrame.this[int index].get -> Axiotypic.Numerics.ReadOnlySeries!
 Axiotypic.Numerics.ReadOnlyDataFrame.this[string! name].get -> Axiotypic.Numerics.ReadOnlySeries?
@@ -879,6 +901,7 @@ Axiotypic.Numerics.ReadOnlySeries<T>
 Axiotypic.Numerics.ReadOnlySeries<T>.AsReadOnlyMemory() -> System.ReadOnlyMemory<T>
 Axiotypic.Numerics.ReadOnlySeries<T>.AsReadOnlySpan() -> System.ReadOnlySpan<T>
 Axiotypic.Numerics.ReadOnlySeries<T>.Categories.get -> Axiotypic.Numerics.ReadOnlyCategorySet<T>!
+Axiotypic.Numerics.ReadOnlySeries<T>.CopySlice(int start, int length) -> Axiotypic.Numerics.ReadOnlySeries<T>!
 Axiotypic.Numerics.ReadOnlySeries<T>.Equals(Axiotypic.Numerics.IReadOnlySeries<T>? other) -> bool
 Axiotypic.Numerics.ReadOnlySeries<T>.Equals(Axiotypic.Numerics.ReadOnlySeries<T>? other) -> bool
 Axiotypic.Numerics.ReadOnlySeries<T>.Equals(Axiotypic.Numerics.Series<T>? other) -> bool
@@ -889,6 +912,7 @@ Axiotypic.Numerics.ReadOnlySeries<T>.ReadOnlySeries(T[]! array, string? name = n
 Axiotypic.Numerics.ReadOnlySeries<T>.Slice(int start) -> Axiotypic.Numerics.ReadOnlySeries<T>!
 Axiotypic.Numerics.ReadOnlySeries<T>.Slice(int start, int length) -> Axiotypic.Numerics.ReadOnlySeries<T>!
 Axiotypic.Numerics.ReadOnlySeries<T>.Slice(int start, int length, bool copy) -> Axiotypic.Numerics.ReadOnlySeries<T>!
+Axiotypic.Numerics.ReadOnlySeries<T>.SliceWithCopiedMetadata(int start, int length) -> Axiotypic.Numerics.ReadOnlySeries<T>!
 Axiotypic.Numerics.ReadOnlySeries<T>.this[int index].get -> T
 Axiotypic.Numerics.ReadOnlySeries<T>.ToSeries() -> Axiotypic.Numerics.Series<T>!
 Axiotypic.Numerics.ReadOnlySeries<T>.ValueLabels.get -> Axiotypic.Numerics.ReadOnlyValueLabelCollection<T>!
@@ -1024,6 +1048,7 @@ Axiotypic.Numerics.Series<T>.AsReadOnly() -> Axiotypic.Numerics.ReadOnlySeries<T
 Axiotypic.Numerics.Series<T>.AsReadOnlySpan() -> System.ReadOnlySpan<T>
 Axiotypic.Numerics.Series<T>.AsSpan() -> System.Span<T>
 Axiotypic.Numerics.Series<T>.Categories.get -> Axiotypic.Numerics.CategorySet<T>!
+Axiotypic.Numerics.Series<T>.CopySlice(int start, int length) -> Axiotypic.Numerics.Series<T>!
 Axiotypic.Numerics.Series<T>.Equals(Axiotypic.Numerics.ReadOnlySeries<T>? other) -> bool
 Axiotypic.Numerics.Series<T>.Equals(Axiotypic.Numerics.Series<T>? other) -> bool
 Axiotypic.Numerics.Series<T>.GetEnumerator() -> Axiotypic.Numerics.MemoryEnumerator<T>
@@ -1034,6 +1059,7 @@ Axiotypic.Numerics.Series<T>.Series(T[]! array, string? name = null, Axiotypic.N
 Axiotypic.Numerics.Series<T>.Slice(int start) -> Axiotypic.Numerics.Series<T>!
 Axiotypic.Numerics.Series<T>.Slice(int start, int length) -> Axiotypic.Numerics.Series<T>!
 Axiotypic.Numerics.Series<T>.Slice(int start, int length, bool copy) -> Axiotypic.Numerics.Series<T>!
+Axiotypic.Numerics.Series<T>.SliceWithCopiedMetadata(int start, int length) -> Axiotypic.Numerics.Series<T>!
 Axiotypic.Numerics.Series<T>.this[int index].get -> T
 Axiotypic.Numerics.Series<T>.this[int index].set -> void
 Axiotypic.Numerics.Series<T>.ToArray() -> T[]!
@@ -1535,6 +1561,9 @@ override Axiotypic.Numerics.Optimization.ScalarSolverOptions.ToString() -> strin
 override Axiotypic.Numerics.Optimization.ScalarSolverResult.GetHashCode() -> int
 override Axiotypic.Numerics.Pcg64Dxsm.NextUInt64() -> ulong
 override Axiotypic.Numerics.Philox.NextUInt64() -> ulong
+override Axiotypic.Numerics.PhiloxStreamRange.Equals(object? obj) -> bool
+override Axiotypic.Numerics.PhiloxStreamRange.GetHashCode() -> int
+override Axiotypic.Numerics.PhiloxStreamRange.ToString() -> string!
 override Axiotypic.Numerics.ReadOnlyDataFrameRow.GetHashCode() -> int
 override Axiotypic.Numerics.ReadOnlyDataFrameRowCollection.GetHashCode() -> int
 override Axiotypic.Numerics.ReadOnlyNumericMatrix<T>.Equals(object? obj) -> bool
@@ -1865,6 +1894,7 @@ static Axiotypic.Numerics.NaInt<T>.TryConvertFromTruncating<TOther>(TOther value
 static Axiotypic.Numerics.NaInt<T>.TryConvertToChecked<TOther>(Axiotypic.Numerics.NaInt<T> value, out TOther result) -> bool
 static Axiotypic.Numerics.NaInt<T>.TryConvertToSaturating<TOther>(Axiotypic.Numerics.NaInt<T> value, out TOther result) -> bool
 static Axiotypic.Numerics.NaInt<T>.TryConvertToTruncating<TOther>(Axiotypic.Numerics.NaInt<T> value, out TOther result) -> bool
+static Axiotypic.Numerics.NaInt<T>.TryFromValue(T value, out Axiotypic.Numerics.NaInt<T> result) -> bool
 static Axiotypic.Numerics.NaInt<T>.TryParse(string? s, System.Globalization.NumberStyles style, System.IFormatProvider? provider, out Axiotypic.Numerics.NaInt<T> result) -> bool
 static Axiotypic.Numerics.NaInt<T>.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Numerics.NaInt<T> result) -> bool
 static Axiotypic.Numerics.NaInt<T>.TryParse(System.ReadOnlySpan<char> s, System.Globalization.NumberStyles style, System.IFormatProvider? provider, out Axiotypic.Numerics.NaInt<T> result) -> bool
@@ -1934,6 +1964,8 @@ static Axiotypic.Numerics.Optimization.ScalarSolverOptions.operator !=(Axiotypic
 static Axiotypic.Numerics.Optimization.ScalarSolverOptions.operator ==(Axiotypic.Numerics.Optimization.ScalarSolverOptions? left, Axiotypic.Numerics.Optimization.ScalarSolverOptions? right) -> bool
 static Axiotypic.Numerics.Optimization.ScalarSolverResult.operator !=(Axiotypic.Numerics.Optimization.ScalarSolverResult left, Axiotypic.Numerics.Optimization.ScalarSolverResult right) -> bool
 static Axiotypic.Numerics.Optimization.ScalarSolverResult.operator ==(Axiotypic.Numerics.Optimization.ScalarSolverResult left, Axiotypic.Numerics.Optimization.ScalarSolverResult right) -> bool
+static Axiotypic.Numerics.PhiloxStreamRange.operator !=(Axiotypic.Numerics.PhiloxStreamRange? left, Axiotypic.Numerics.PhiloxStreamRange? right) -> bool
+static Axiotypic.Numerics.PhiloxStreamRange.operator ==(Axiotypic.Numerics.PhiloxStreamRange? left, Axiotypic.Numerics.PhiloxStreamRange? right) -> bool
 static Axiotypic.Numerics.PhiloxStreams.Create(ulong seed, Axiotypic.Numerics.RandomStreamOperation operation, long run = 0, long job = 0) -> Axiotypic.Numerics.Philox!
 static Axiotypic.Numerics.QrFactorization.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, bool pivotColumns = false) -> Axiotypic.Numerics.QrFactorization!
 static Axiotypic.Numerics.RandomSource.FromRandom(System.Random! random) -> Axiotypic.Numerics.RandomSource!
@@ -2015,6 +2047,7 @@ static Axiotypic.Numerics.Sequence.Max<T>(System.Collections.Generic.IEnumerable
 static Axiotypic.Numerics.Sequence.MaxFloatingPoint<T>(this System.Collections.Generic.IEnumerable<T>! values) -> T
 static Axiotypic.Numerics.Sequence.Mean<T, TResult>(System.Collections.Generic.IEnumerable<T>! sequence) -> TResult
 static Axiotypic.Numerics.Sequence.Mean<T>(System.Collections.Generic.IEnumerable<T>! sequence) -> T
+static Axiotypic.Numerics.Sequence.MeanAsDouble<T>(System.Collections.Generic.IEnumerable<T>! sequence) -> double
 static Axiotypic.Numerics.Sequence.Min<T>(System.Collections.Generic.IEnumerable<T>! values) -> T
 static Axiotypic.Numerics.Sequence.MinFloatingPoint<T>(this System.Collections.Generic.IEnumerable<T>! values) -> T
 static Axiotypic.Numerics.Sequence.Mode<T, TResult>(System.Collections.Generic.IEnumerable<T>! sequence) -> TResult
@@ -2023,6 +2056,7 @@ static Axiotypic.Numerics.Sequence.PopulationStandardDeviation<T, TResult>(Syste
 static Axiotypic.Numerics.Sequence.PopulationStandardDeviation<T>(System.Collections.Generic.IEnumerable<T>! sequence) -> T
 static Axiotypic.Numerics.Sequence.PopulationVariance<T, TResult>(System.Collections.Generic.IEnumerable<T>! sequence, T? mean = null) -> TResult
 static Axiotypic.Numerics.Sequence.PopulationVariance<T>(System.Collections.Generic.IEnumerable<T>! sequence, T? mean = null) -> T
+static Axiotypic.Numerics.Sequence.PopulationVarianceAsDouble<T>(System.Collections.Generic.IEnumerable<T>! sequence, double? mean = null) -> double
 static Axiotypic.Numerics.Sequence.StandardDeviation<T, TResult>(System.Collections.Generic.IEnumerable<T>! sequence) -> TResult
 static Axiotypic.Numerics.Sequence.StandardDeviation<T>(System.Collections.Generic.IEnumerable<T>! sequence) -> T
 static Axiotypic.Numerics.Sequence.SumChecked<T, TResult>(System.Collections.Generic.IEnumerable<T>! sequence) -> TResult
@@ -2033,6 +2067,7 @@ static Axiotypic.Numerics.Sequence.SumChecked<T>(System.Collections.Generic.IEnu
 static Axiotypic.Numerics.Sequence.SumChecked<T>(System.Collections.Generic.IEnumerable<T>! sequence, out long size) -> T
 static Axiotypic.Numerics.Sequence.Variance<T, TResult>(System.Collections.Generic.IEnumerable<T>! sequence, T? mean = null) -> TResult
 static Axiotypic.Numerics.Sequence.Variance<T>(System.Collections.Generic.IEnumerable<T>! sequence, T? mean = null) -> T
+static Axiotypic.Numerics.Sequence.VarianceAsDouble<T>(System.Collections.Generic.IEnumerable<T>! sequence, double? mean = null) -> double
 static Axiotypic.Numerics.Serialization.CategorySetJsonReader.Read(ref System.Text.Json.Utf8JsonReader reader) -> Axiotypic.Numerics.ICategorySet?
 static Axiotypic.Numerics.Serialization.CategorySetJsonReader.Read<T>(ref System.Text.Json.Utf8JsonReader reader) -> Axiotypic.Numerics.CategorySet<T>?
 static Axiotypic.Numerics.Serialization.CategorySetJsonWriter.WriteCategorySet(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Numerics.IReadOnlyCategorySet! categorySet, System.Text.Json.JsonSerializerOptions! options) -> void
@@ -2063,6 +2098,8 @@ static Axiotypic.Numerics.Serialization.SeriesValuesJsonReader.ReadValues(ref Sy
 static Axiotypic.Numerics.Serialization.SeriesValuesJsonWriter.WriteValue<T>(System.Text.Json.Utf8JsonWriter! writer, T value, System.Text.Json.JsonSerializerOptions! options) -> void
 static Axiotypic.Numerics.Serialization.SeriesValuesJsonWriter.WriteValues(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Numerics.IReadOnlySeries! series, System.Text.Json.JsonSerializerOptions! options) -> void
 static Axiotypic.Numerics.Serialization.SeriesValuesJsonWriter.WriteValues<T>(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Numerics.IReadOnlySeries<T>! series, System.Text.Json.JsonSerializerOptions! options) -> void
+static Axiotypic.Numerics.Series.Copy<T>(System.ReadOnlySpan<T> values) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.Series.Copy<T>(T[]! values, string? name = null, Axiotypic.Numerics.CategorySet<T>? categories = null, Axiotypic.Numerics.ValueLabelCollection<T>? valueLabels = null) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.Series.Create<T>(int length, string? name = null, Axiotypic.Numerics.CategorySet<T>? categories = null, Axiotypic.Numerics.ValueLabelCollection<T>? valueLabels = null) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.Series.Create<T>(int length, T scalar, string? name = null, Axiotypic.Numerics.CategorySet<T>? categories = null, Axiotypic.Numerics.ValueLabelCollection<T>? valueLabels = null) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.Series.Create<T>(System.Memory<T> values, string? name = null, Axiotypic.Numerics.CategorySet<T>? categories = null, Axiotypic.Numerics.ValueLabelCollection<T>? valueLabels = null) -> Axiotypic.Numerics.Series<T>!
@@ -2083,8 +2120,11 @@ static Axiotypic.Numerics.Series.IsNullableType(Axiotypic.Numerics.SeriesDataTyp
 static Axiotypic.Numerics.Series.IsNumericType(Axiotypic.Numerics.SeriesDataType dataType) -> bool
 static Axiotypic.Numerics.Series.IsNumericType(System.Type! type) -> bool
 static Axiotypic.Numerics.Series.IsNumericType<T>() -> bool
+static Axiotypic.Numerics.Series.Repeat<T>(T value, int count) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.Series.TryGetDataType(System.Type! type, out Axiotypic.Numerics.SeriesDataType dataType) -> bool
 static Axiotypic.Numerics.Series.TryGetType(Axiotypic.Numerics.SeriesDataType dataType, out System.Type? type) -> bool
+static Axiotypic.Numerics.Series.Wrap<T>(System.Memory<T> values) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.Series.Wrap<T>(T[]! values, string? name = null, Axiotypic.Numerics.CategorySet<T>? categories = null, Axiotypic.Numerics.ValueLabelCollection<T>? valueLabels = null) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.Series<T>.implicit operator Axiotypic.Numerics.ReadOnlySeries<T>!(Axiotypic.Numerics.Series<T>! series) -> Axiotypic.Numerics.ReadOnlySeries<T>!
 static Axiotypic.Numerics.Series<T>.implicit operator Axiotypic.Numerics.Series<T>!(System.Memory<T> memory) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.Series<T>.implicit operator Axiotypic.Numerics.Series<T>!(T[]! array) -> Axiotypic.Numerics.Series<T>!
@@ -2173,6 +2213,7 @@ static Axiotypic.Numerics.SeriesPrimitives.Log<T>(this Axiotypic.Numerics.IReadO
 static Axiotypic.Numerics.SeriesPrimitives.Max<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> T
 static Axiotypic.Numerics.SeriesPrimitives.Mean<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.Mean<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> T
+static Axiotypic.Numerics.SeriesPrimitives.MeanAsDouble<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> double
 static Axiotypic.Numerics.SeriesPrimitives.Median<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.Median<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> T
 static Axiotypic.Numerics.SeriesPrimitives.Min<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> T
@@ -2191,6 +2232,7 @@ static Axiotypic.Numerics.SeriesPrimitives.PopulationStandardDeviation<T, TResul
 static Axiotypic.Numerics.SeriesPrimitives.PopulationStandardDeviation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> T
 static Axiotypic.Numerics.SeriesPrimitives.PopulationVariance<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, T? mean = null) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.PopulationVariance<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, T? mean = null) -> T
+static Axiotypic.Numerics.SeriesPrimitives.PopulationVarianceAsDouble<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, double? mean = null) -> double
 static Axiotypic.Numerics.SeriesPrimitives.Pow<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Pow<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, T y) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Quantile<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> TResult
@@ -2230,6 +2272,7 @@ static Axiotypic.Numerics.SeriesPrimitives.Tanh<T>(this Axiotypic.Numerics.IRead
 static Axiotypic.Numerics.SeriesPrimitives.Truncate<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Variance<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, T? mean = null) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.Variance<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, T? mean = null) -> T
+static Axiotypic.Numerics.SeriesPrimitives.VarianceAsDouble<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, double? mean = null) -> double
 static Axiotypic.Numerics.SeriesValue.explicit operator bool(Axiotypic.Numerics.SeriesValue value) -> bool
 static Axiotypic.Numerics.SeriesValue.explicit operator byte(Axiotypic.Numerics.SeriesValue value) -> byte
 static Axiotypic.Numerics.SeriesValue.explicit operator char(Axiotypic.Numerics.SeriesValue value) -> char
@@ -2402,6 +2445,7 @@ static Axiotypic.Numerics.SpanPrimitives.Mean<T, TResult>(System.Numerics.Tensor
 static Axiotypic.Numerics.SpanPrimitives.Mean<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Mean<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
 static Axiotypic.Numerics.SpanPrimitives.Mean<T>(System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.SpanPrimitives.MeanAsDouble<T>(System.ReadOnlySpan<T> span) -> double
 static Axiotypic.Numerics.SpanPrimitives.Median<T, TResult, TComparer>(System.Numerics.Tensors.TensorSpan<T> span, TComparer comparer, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Median<T, TResult, TComparer>(System.Span<T> span, TComparer comparer, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Median<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
@@ -2432,6 +2476,7 @@ static Axiotypic.Numerics.SpanPrimitives.PopulationVariance<T, TResult>(System.N
 static Axiotypic.Numerics.SpanPrimitives.PopulationVariance<T, TResult>(System.ReadOnlySpan<T> span, T? mean = null) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.PopulationVariance<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
 static Axiotypic.Numerics.SpanPrimitives.PopulationVariance<T>(System.ReadOnlySpan<T> span, T? mean = null) -> T
+static Axiotypic.Numerics.SpanPrimitives.PopulationVarianceAsDouble<T>(System.ReadOnlySpan<T> span, double? mean = null) -> double
 static Axiotypic.Numerics.SpanPrimitives.Quantile<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Quantile<T, TResult>(System.ReadOnlySpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Quantile<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> T
@@ -2476,6 +2521,7 @@ static Axiotypic.Numerics.SpanPrimitives.Variance<T, TResult>(System.Numerics.Te
 static Axiotypic.Numerics.SpanPrimitives.Variance<T, TResult>(System.ReadOnlySpan<T> span, T? mean = null) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Variance<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
 static Axiotypic.Numerics.SpanPrimitives.Variance<T>(System.ReadOnlySpan<T> span, T? mean = null) -> T
+static Axiotypic.Numerics.SpanPrimitives.VarianceAsDouble<T>(System.ReadOnlySpan<T> span, double? mean = null) -> double
 static Axiotypic.Numerics.SparseMatrix.FromCompressedRows<T>(int rowCount, int columnCount, System.ReadOnlySpan<int> rowOffsets, System.ReadOnlySpan<int> columnIndices, System.ReadOnlySpan<T> values) -> Axiotypic.Numerics.SparseMatrix<T>!
 static Axiotypic.Numerics.SparseMatrix.FromCoordinates<T>(int rowCount, int columnCount, System.ReadOnlySpan<int> rows, System.ReadOnlySpan<int> columns, System.ReadOnlySpan<T> values) -> Axiotypic.Numerics.SparseMatrix<T>!
 static Axiotypic.Numerics.SparseMatrix.FromDense<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix) -> Axiotypic.Numerics.SparseMatrix<T>!

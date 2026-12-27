@@ -1,7 +1,7 @@
 # Axiotypic.Drawing.Text
 
 This library draws a line of text as glyph outlines. Anyone can view the SVG file without installing the font.
-The project is in development and has packaging disabled.
+The bridge takes a finished single line. It does not wrap paragraphs, find fonts or emit selectable SVG text.
 
 [Typography](https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/README.md)
 places each glyph on the line.

@@ -1,3 +1,1 @@
 #nullable enable
-Axiotypic.Values.OpenApi.ValuesOpenApiExtensions
-static Axiotypic.Values.OpenApi.ValuesOpenApiExtensions.AddValuesSchemas(this Microsoft.AspNetCore.OpenApi.OpenApiOptions! options, System.Action<Axiotypic.OpenApi.ValueTypeSchemaOptions!>? configure = null) -> Microsoft.AspNetCore.OpenApi.OpenApiOptions!

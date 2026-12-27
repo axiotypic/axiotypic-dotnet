@@ -51,8 +51,10 @@ public sealed partial class GaussianFit : RegressionFit
     /// <summary>Gets the number of identifiable columns in the full-rank fit.</summary>
     public override int Rank => State.Coefficients.Length;
     /// <summary>Gets the fitted means including the known offsets.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
     public override ReadOnlySpan<double> FittedValues => _restored is null ? Solution.FittedValues : _restored;
     /// <summary>Gets the solver residuals before rounding the restored means.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
     public override ReadOnlySpan<double> Residuals => Solution.Residuals;
     /// <summary>Gets the sum of squared residuals, also the Gaussian residual deviance.</summary>
     public double ResidualSumOfSquares => State.ResidualSumOfSquares;

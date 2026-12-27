@@ -58,11 +58,12 @@ See the [F# version][fsharp-globe] and the [checks against exact results][globe-
 
 The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary. It compares
 [four rates](#which-group-does-the-rate-describe), then saves the draws and loads them again. Read it in
-[C#][quickstart-csharp] or [F#][quickstart-fsharp], and run it from the root of the repository:
+[C#][quickstart-csharp] or [F#][quickstart-fsharp]. Run either version from the root of the repository. Both commands
+use the .NET SDK to build the local libraries as needed.
 
 ```shell
-dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c Release
-dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp -c Release
+dotnet run --file bayesian/samples/QuickStart/QuickStart.cs -c Release --
+dotnet fsi bayesian/samples/QuickStart/QuickStart.fsx
 ```
 
 Start with `RankNormalizedRHat`. Look for a finite value close to 1. The classic split statistic, `RHat`, can miss
@@ -78,7 +79,7 @@ To see how the choice of prior affects predictions before the model sees the dat
 [compare two priors for the spread](#check-the-prior-for-a-new-group).
 
 Two more programs follow children's scores on a test. Both use synthetic data and repeat their predictions from
-saved draws. Run either as above, replacing `QuickStart` with the name of the sample.
+saved draws. Replace `QuickStart` in both the folder and file names to run either sample.
 
 - **GrowthCurve** ([C#][growth-curve-csharp], [F#][growth-curve-fsharp]) fits a straight line plus a smooth
   departure. Compare the log odds, the expected score and one child's score at each age. The file keeps the curve
@@ -2402,6 +2403,8 @@ or positive infinity on a live draw raises an exception.
 updates add their contribution to these values even when a normalized weight underflowed to zero.
 `Weights()` and `CopyWeightsTo` export normalized weights for estimation across all chains. By default
 [Pareto smoothing](https://jmlr.org/papers/v25/19-556.html) stabilizes the largest ratios when the tail can be fitted.
+As in [leave-one-out scoring](#compare-predictive-accuracy), the fit rounds the tail length down. With fewer than
+25 distinct sources, the tail cannot supply the five ratios needed for smoothing.
 Use `smooth: false` for ordinary self-normalized importance sampling. The tail diagnostic is still computed.
 
 Inspect `UpdateDiagnostics.WeightCheck` after each batch. `OriginalDraws` counts the original draws per chain, even
@@ -2669,12 +2672,9 @@ weight check can look better than it should.
 file does not hold either one if it was a constant in the model.
 
 **Compare the summaries.** Without weights, the mean, standard deviation, interval, R-hat and effective sample size are
-the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, two rules differ:
-
-- **Standard deviation.** NetMC divides the weighted variance by 1 − Σw², where w are the normalized weights. This
-  corrects the bias of a small sample. Axiotypic does not divide, so its value is lower.
-- **Smoothing.** Both fit a Pareto tail to the largest weights, up to a fifth of them. NetMC rounds the number of weights
-  down and Axiotypic rounds it up. The smoothed weights and Pareto k can therefore differ.
+the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, both libraries
+round the Pareto tail length down. NetMC divides the weighted variance by 1 − Σw², where w are the normalized
+weights. This corrects the bias of a small sample. Axiotypic omits that correction, so its standard deviation is lower.
 
 **What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
 fixed words as for [other saved files][saved-errors]. The largest file is 256 MiB unless you pass
@@ -2719,6 +2719,11 @@ likelihoods within each draw before scoring. Group keys follow first appearance.
   A warning means k is at least min(0.7, 1 − 1/log10(S)) for S retained draws across chains. An unestimable tail gives
   positive infinity and an unsmoothed estimate. A constant likelihood gives negative infinity. Check sampler diagnostics
   and refit without influential units when estimates are unreliable.
+  For S draws and relative efficiency R, the fit rounds the smaller of S/5 and 3√(S/R) down, as in
+  [Appendix H](https://jmlr.org/papers/volume25/19-556/19-556.pdf#page=52). The
+  [R package loo 2.10.1](https://github.com/stan-dev/loo/blob/v2.10.1/R/psis.R#L294) rounds up. A different cutoff
+  can change the score, Pareto k and the warning. At least five ratios must exceed the cutoff, so fewer than
+  25 draws always give a warning for a varying likelihood.
 - [WAIC](https://mc-stan.org/loo/reference/waic.html) uses the log posterior mean likelihood minus the sample variance
   of the log likelihood for each unit. Call `observed.Waic()` on each model. Variances above 0.4 trigger a warning.
 - Larger expected log predictive density (`Elpd`) is better. `InformationCriterion` is −2 × ELPD.
@@ -2832,14 +2837,14 @@ For continuous data the value is the weighted fraction of predictions at or belo
 one independent uniform draw per row as the second argument. The result is the weighted fraction strictly below the
 observation plus that draw times the fraction tied. For a reported count range, the tied fraction includes both
 endpoints and every count between them. This [randomization](https://doi.org/10.1080/10618600.1996.10474708) fills
-each step of the distribution. [ArviZ 0.23.4][arviz-pit] smooths integer data instead. For continuous data its
-calculation agrees given the same weights. Its default relative efficiency can differ from the one used here.
+each step of the distribution. [ArviZ Stats 1.4.0][arviz-pit] also randomizes ties for continuous predictions,
+so its result can differ when a prediction equals the observation.
 
 Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too
 narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same importance weights as `Loo` and needs
 the observed values. A refitted log score alone cannot correct a percentile.
 
-[arviz-pit]: https://python.arviz.org/en/v0.23.4/_modules/arviz/stats/stats.html#loo_pit
+[arviz-pit]: https://github.com/arviz-devs/arviz-stats/blob/v1.4.0/src/arviz_stats/base/diagnostics.py#L508-L553
 
 ## Random streams
 
@@ -2903,21 +2908,21 @@ exact and published posteriors. The [validation page][validation] says what thes
 [fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md
 [fsharp-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GlobeTests.cs
-[quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs
+[quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.cs
 [unequal-spread]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs
-[group-prediction]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/GroupPrediction.cs
+[group-prediction]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/GroupPrediction.cs
 [prior-sensitivity]: https://github.com/axiotypic/axiotypic-dotnet/issues/435
 [held-out-group]: https://github.com/axiotypic/axiotypic-dotnet/issues/437
 [brms-groups]: https://github.com/paul-buerkner/brms/blob/79e84a3b592f01d541d4f735d11228fadf7f002a/man/prepare_predictions.Rd#L44-L63
 [stan-mixed]: https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/stan-users-guide/posterior-predictive-checks.qmd#L425-L469
-[quickstart-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs
-[growth-curve-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve/Program.cs
-[growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
-[updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating/Program.cs
-[updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
-[mediation-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Program.cs
-[mediation-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation.FSharp/Program.fs
-[mediation-scenario]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Scenario.cs
+[quickstart-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx
+[growth-curve-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.cs
+[growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
+[updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.cs
+[updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
+[mediation-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.cs
+[mediation-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
+[mediation-scenario]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Scenario.cs
 [mediation-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/MediationTests.cs
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
 [curve-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs
@@ -2930,7 +2935,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [log-density]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/ILogDensity.cs
 [trajectory]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
 [warmup]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
-[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSample.cs
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsChain.cs
 [sampler]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
 [posterior]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Posterior.cs
 [chain-diagnostics]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/ChainDiagnostics.cs

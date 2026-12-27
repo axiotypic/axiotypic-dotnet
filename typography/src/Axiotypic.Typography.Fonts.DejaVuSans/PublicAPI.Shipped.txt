@@ -1,0 +1,3 @@
+#nullable enable
+Axiotypic.Typography.Fonts.DejaVuSans
+static Axiotypic.Typography.Fonts.DejaVuSans.Regular.get -> Axiotypic.Typography.FontFace!

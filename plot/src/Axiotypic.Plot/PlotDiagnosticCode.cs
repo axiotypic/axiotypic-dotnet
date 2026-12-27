@@ -21,4 +21,7 @@ public enum PlotDiagnosticCode
 
     /// <summary>Different values on an axis have rounded to the same position.</summary>
     PrecisionLoss,
+
+    /// <summary>Two titled series have the same dashes, markers or fill pattern, so at most their color differs.</summary>
+    IndistinctSeries,
 }

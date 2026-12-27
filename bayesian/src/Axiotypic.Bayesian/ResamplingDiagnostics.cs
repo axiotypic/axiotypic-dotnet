@@ -1,0 +1,10 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Global systematic resampling of the unsmoothed joint weights.</summary>
+/// <param name="Seed">Seed used for selection and any subsequent moves.</param>
+/// <param name="Particles">Total number of equally weighted particles across all chains.</param>
+/// <param name="DistinctAncestors">Number of different weighted proposal rows selected.</param>
+public sealed record ResamplingDiagnostics(ulong Seed, int Particles, int DistinctAncestors);

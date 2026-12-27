@@ -13,6 +13,13 @@ internal static class PanelPainter
     private const double PointRadius = 3;
     private const double LineWidth = 2;
     private const double AxisWidth = 1;
+    private const double SampleHeight = 10;
+    private const double PatternWidth = 1;
+    private const double PatternGap = 6;
+    private const double MaxPatternLines = 1000;
+
+    // The number of ways to draw a series that do not depend on its color.
+    private const int StyleCount = 6;
 
     // Okabe and Ito chose these colors so that people with any common type of color vision can tell them apart. See
     // https://doi.org/10.1038/nmeth.1618. Their yellow is left out, because it is hard to see on white.
@@ -22,7 +29,19 @@ internal static class PanelPainter
         new(204, 121, 167, 255), new(230, 159, 0, 255), new(86, 180, 233, 255),
     ];
 
-    private static readonly Path2D _disc = MakeDisc();
+    private static readonly ImmutableArray<Path2D> _symbols =
+    [
+        MakeDisc(),
+        MakePolygon([new(-3, -3), new(3, -3), new(3, 3), new(-3, 3)]),
+        MakePolygon([new(0, -4), new(3, 3), new(-3, 3)]),
+        MakePolygon([new(0, -4.5), new(4.5, 0), new(0, 4.5), new(-4.5, 0)]),
+        MakePolygon([new(-3, -3), new(3, -3), new(0, 4)]),
+        MakePolygon(
+        [
+            new(-1.5, -4.5), new(1.5, -4.5), new(1.5, -1.5), new(4.5, -1.5), new(4.5, 1.5), new(1.5, 1.5),
+            new(1.5, 4.5), new(-1.5, 4.5), new(-1.5, 1.5), new(-4.5, 1.5), new(-4.5, -1.5), new(-1.5, -1.5),
+        ]),
+    ];
 
     public static PictureBuilder Paint(
         PreparedPanel panel,
@@ -55,12 +74,19 @@ internal static class PanelPainter
             }
             else if (x is not null && y is not null)
             {
-                Paint(builder, layer, x, y, color, theme);
+                Paint(builder, layer, area, x, y, color, theme);
             }
         }
 
         return builder;
     }
+
+    /// <summary>Returns the number of the dashes, the marker and the fill pattern of a series. All of its marks share it.</summary>
+    /// <remarks>
+    /// The colors start again after six series. The style then moves on by one, so that 36 series differ in color or in style.
+    /// Only the first six differ in style alone.
+    /// </remarks>
+    public static int Style(int series) => ((series % StyleCount) + (series / StyleCount)) % StyleCount;
 
     private static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
 
@@ -73,12 +99,20 @@ internal static class PanelPainter
     }
 
     public static void Sample(
-        PictureBuilder builder, IGrouping<int, PreparedLayer> layers, PlotTheme theme, double left, double y, double width)
+        PictureBuilder builder, IGrouping<int, PreparedLayer> layers, PlotTheme theme, RectD row)
     {
         var color = Color(layers.Key, theme);
+        var (left, width, y) = (row.X, row.Width, row.Y + (row.Height / 2));
         if (layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles))
         {
-            builder.FillRectangle(new(left, y - 3, width, 6), color);
+            // Small text has rows that are lower than the usual sample.
+            var height = Math.Min(SampleHeight, row.Height);
+            var box = new RectD(left, y - (height / 2), width, height);
+            builder.FillRectangle(box, color);
+            if (MakePattern(layers.Key, box, theme) is { } pattern)
+            {
+                builder.DrawPicture(pattern, Affine2D.Identity, box);
+            }
         }
 
         if (layers.Any(layer => layer.Kind is MarkKind.Line or MarkKind.RuleX or MarkKind.RuleY))
@@ -98,37 +132,81 @@ internal static class PanelPainter
         {
             Cap = LineCap.Round,
             Join = LineJoin.Round,
-            Dashes = (series % 3) switch
+            Dashes = Style(series) switch
             {
                 1 => [6, 4],
                 2 => [1, 4],
+                3 => [14, 5],
+                4 => [8, 4, 1, 4],
+                5 => [8, 4, 1, 4, 1, 4],
                 _ => [],
             },
         };
     }
 
-    private static Path2D Symbol(int series)
+    private static Path2D Symbol(int series) => _symbols[Style(series)];
+
+    /// <summary>
+    /// Draws the pattern that tells the filled marks of a series from those of another without their color. The first style has
+    /// none, so a figure with one series has plain bars.
+    /// </summary>
+    /// <remarks>The lines run across the whole area. Clip them to each mark, so that they continue from one bin to the next.</remarks>
+    private static Picture? MakePattern(int series, RectD area, PlotTheme theme)
     {
-        if (series % 3 == 0)
+        var style = Style(series);
+        if (style == 0)
         {
-            return _disc;
+            return null;
         }
 
+        var (width, height) = (area.Width, area.Height);
+
+        // A page can be so large that lines at the usual distance would never end.
+        var gap = Math.Max(PatternGap, (width + height) / MaxPatternLines);
         var path = new PathBuilder();
-        if (series % 3 == 1)
+        if (style is 1 or 4)
         {
-            path.MoveTo(new(-3, -3));
-            path.LineTo(new(3, -3));
-        }
-        else
-        {
-            path.MoveTo(new(0, -4));
+            AddDiagonals(false);
         }
 
-        path.LineTo(new(3, 3));
-        path.LineTo(new(-3, 3));
-        path.Close();
-        return path.Build();
+        if (style is 2 or 4)
+        {
+            AddDiagonals(true);
+        }
+
+        if (style is 3 or 5)
+        {
+            for (var y = gap / 2; y < height; y += gap)
+            {
+                AddLine(0, y, width, y);
+            }
+        }
+
+        // The fills are light in the dark theme, so the color of the page is the dark ink there. Black in the light theme and this
+        // ink in the dark one both have a contrast of at least 4 to 1 with every fill.
+        var ink = theme == PlotTheme.Light ? Colors.Black : Background(theme);
+        var pen = style == 3
+            ? new Pen(ink, 2 * PatternWidth) { Cap = LineCap.Round, Dashes = [0, gap] }
+            : new Pen(ink, PatternWidth);
+        var builder = new PictureBuilder(default);
+        builder.DrawPath(path.Build(), pen);
+        return builder.Build();
+
+        void AddDiagonals(bool falling)
+        {
+            for (var along = gap / 2; along < width + height; along += gap)
+            {
+                var (left, bottom) = (Math.Max(0, along - height), Math.Min(along, height));
+                var (right, top) = (Math.Min(along, width), Math.Max(0, along - width));
+                AddLine(falling ? width - left : left, bottom, falling ? width - right : right, top);
+            }
+        }
+
+        void AddLine(double x1, double y1, double x2, double y2)
+        {
+            path.MoveTo(new(area.X + x1, area.Y + y1));
+            path.LineTo(new(area.X + x2, area.Y + y2));
+        }
     }
 
     private static Path2D MakeAxes(
@@ -155,7 +233,8 @@ internal static class PanelPainter
         return path.Build();
     }
 
-    private static void Paint(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme)
+    private static void Paint(
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme)
     {
         switch (layer.Kind)
         {
@@ -179,17 +258,26 @@ internal static class PanelPainter
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
-                builder.FillPath(Rectangles(layer, x, y), color);
+                var boxes = FindRectangles(layer, x, y);
+                builder.FillPath(MakeRectangles(boxes), color);
+                if (boxes.Count > 0 && MakePattern(layer.Series, area, theme) is { } pattern)
+                {
+                    foreach (var (first, last) in boxes)
+                    {
+                        builder.DrawPicture(pattern, Affine2D.Identity, RectD.FromCorners(first, last));
+                    }
+                }
+
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
         }
     }
 
-    // All contours have the same winding. One fill avoids seams between adjacent bins.
-    private static Path2D Rectangles(PreparedLayer layer, PlotScale x, PlotScale y)
+    /// <summary>Finds the top-left and the bottom-right corner of each rectangle that has an area on the page.</summary>
+    private static List<(PointD First, PointD Last)> FindRectangles(PreparedLayer layer, PlotScale x, PlotScale y)
     {
-        var path = new PathBuilder();
+        var boxes = new List<(PointD First, PointD Last)>();
         var halfWidth = ExactNumber.FromDecimal(0.4m);
         var channels = layer.Channels;
         foreach (var run in layer.Runs)
@@ -209,12 +297,24 @@ internal static class PanelPainter
 
                 var (left, right) = (Math.Min(a, b), Math.Max(a, b));
                 var (top, bottom) = (Math.Min(c, d), Math.Max(c, d));
-                path.MoveTo(new(left, bottom));
-                path.LineTo(new(left, top));
-                path.LineTo(new(right, top));
-                path.LineTo(new(right, bottom));
-                path.Close();
+                boxes.Add((new(left, top), new(right, bottom)));
             }
+        }
+
+        return boxes;
+    }
+
+    // All contours have the same winding. One fill avoids seams between adjacent bins.
+    private static Path2D MakeRectangles(List<(PointD First, PointD Last)> boxes)
+    {
+        var path = new PathBuilder();
+        foreach (var (first, last) in boxes)
+        {
+            path.MoveTo(new(first.X, last.Y));
+            path.LineTo(first);
+            path.LineTo(new(last.X, first.Y));
+            path.LineTo(last);
+            path.Close();
         }
 
         return path.Build();
@@ -331,6 +431,19 @@ internal static class PanelPainter
     {
         // Preparation puts x first and y second.
         return new(layer.Channels[0].ReadExact(row), layer.Channels[1].ReadExact(row));
+    }
+
+    private static Path2D MakePolygon(ReadOnlySpan<PointD> corners)
+    {
+        var path = new PathBuilder();
+        path.MoveTo(corners[0]);
+        foreach (var corner in corners[1..])
+        {
+            path.LineTo(corner);
+        }
+
+        path.Close();
+        return path.Build();
     }
 
     private static Path2D MakeDisc()

@@ -589,6 +589,12 @@ internal static partial class PosteriorFormat
                     throw item.Invalid("bounds only for the transform 'scaledLogit'");
                 }
 
+                // A model calculates the coefficients of a curve, and never samples them.
+                if (block.Dimension is { HoldsCoefficients: true })
+                {
+                    throw item.Required("dimension").Invalid("a dimension that does not hold the coefficients of a curve");
+                }
+
                 if (item.Optional("schema") is { } reference)
                 {
                     var schema = Position(reference, schemas).Population ?? throw reference.Invalid("the position of a design");

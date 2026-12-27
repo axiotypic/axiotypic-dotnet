@@ -1,0 +1,22 @@
+# Estimate success rates for eight groups
+
+One group has four successes in five trials. Another has 62 in 110 trials. The model uses all eight groups to estimate
+how much their rates differ. Compare `rate[7]` with 4/5 and `rate[3]` with 62/110. The smaller group borrows more
+information from the others.
+
+The last three rows answer different questions. `zeroRate` describes a group with an average effect on the log odds.
+`newRate` predicts the rate for one new group. `populationRate` averages over many possible groups. See
+[GroupPrediction.cs](GroupPrediction.cs) for the C# calculation.
+
+## Run the sample
+
+From the repository root, run [QuickStart.cs](QuickStart.cs) or [QuickStart.fsx](QuickStart.fsx) with the .NET SDK.
+Both commands build the local libraries as needed.
+
+```shell
+dotnet run --file bayesian/samples/QuickStart/QuickStart.cs -c Release --
+dotnet fsi bayesian/samples/QuickStart/QuickStart.fsx
+```
+
+On macOS and Linux, you can also run `./bayesian/samples/QuickStart/QuickStart.cs` or
+`./bayesian/samples/QuickStart/QuickStart.fsx` directly.

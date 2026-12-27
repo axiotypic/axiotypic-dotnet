@@ -3,13 +3,6 @@
 
 namespace Axiotypic.Numerics;
 
-/// <summary>One row of a linkage matrix. The two child identifiers are in ascending order.</summary>
-/// <param name="Left">The first child.</param>
-/// <param name="Right">The second child.</param>
-/// <param name="Distance">The height at which the children merge.</param>
-/// <param name="Count">The number of observations in the joined cluster.</param>
-public readonly record struct ClusterMerge(int Left, int Right, double Distance, int Count);
-
 /// <summary>An immutable binary hierarchy of observations, with the same node numbering as SciPy linkage.</summary>
 public sealed class Dendrogram
 {

@@ -1,0 +1,74 @@
+#!/usr/bin/env -S dotnet --
+#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:include GroupPrediction.cs
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+// How much do success rates differ between groups, and what is each group's rate?
+//
+// A small group's own rate is a noisy estimate. This model also learns how far groups vary, and uses that to pull
+// each estimate toward the average: a long way for small groups, hardly at all for large ones.
+
+using System.Globalization;
+using Axiotypic.Bayesian;
+using Axiotypic.Bayesian.Samples;
+using Axiotypic.Modeling;
+
+int[] trials = [12, 45, 8, 110, 30, 22, 64, 5];
+int[] successes = [3, 21, 1, 62, 9, 14, 25, 4];
+
+// The average is on the log odds scale, where 0 means a rate of one half. The spread says how far groups vary.
+var model = new Model();
+var average = model.Parameter("average", new Normal(0, 1.5));
+var spread = model.Parameter("spread", new HalfNormal(1));
+
+// Each group gets a standard normal deviation. Multiplying by the shared spread gives its effect on the log odds.
+// The sampler finds this form easier than a prior on the effect itself when the spread is small.
+var deviation = model.Parameter("deviation", new Normal(0, 1), new Dimension("group", trials.Length));
+var rate = model.Deterministic("rate", Functions.Logistic(average + (spread * deviation)));
+model.Observe("successes", new Binomial(rate), Response.Binomial(successes, trials));
+
+// SamplePrior ignores the observed counts.
+var prior = model.SamplePrior(20_000, seed: 2);
+// A higher target acceptance makes the sampler take smaller steps, which can prevent divergences.
+var fit = model.Sample(new NutsOptions(Seed: 1) { Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.95 });
+
+// Compare rate[0], which uses the first group's fitted deviation, with three rates based on average and spread.
+var prediction = GroupPrediction.Predict(fit);
+Print([.. fit.Summary(), prediction["zeroRate"].Summary(), prediction["newRate"].Summary(),
+    prediction["populationRate"].Summary()]);
+Console.WriteLine($"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences");
+
+// Summary takes the weighted mean across draws after GroupPrediction has averaged over groups within each draw.
+var before = GroupPrediction.Predict(prior)["allOrNone"].Summary().Mean;
+var after = prediction["allOrNone"].Summary().Mean;
+Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+    $"Probability of zero or ten successes in ten trials in one new group{Environment.NewLine}" +
+    $"prior {before:F4}{Environment.NewLine}posterior {after:F4}"));
+
+// Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
+var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose))
+{
+    fit.Save(file);
+    file.Position = 0;
+    var loaded = ParameterDraws.Load<Posterior>(file);
+    var same = loaded.Summary().SequenceEqual(fit.Summary())
+        && GroupPrediction.Predict(loaded).Summary().SequenceEqual(prediction.Summary());
+    Console.WriteLine($"Same answers from the saved file: {same}");
+}
+
+// RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
+// RHat is the classic split statistic on the original scale.
+static void Print(IEnumerable<ElementSummary> rows)
+{
+    Console.WriteLine("variable           mean       sd       5%      95% rank-normalized R-hat  bulk ESS  tail ESS  mean ESS");
+    foreach (var row in rows)
+    {
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"{row.Name,-14} {row.Mean,8:F4} {row.StandardDeviation,8:F4} {row.Lower,8:F4} {row.Upper,8:F4} " +
+            $"{row.RankNormalizedRHat,21:F3} {row.BulkEffectiveSampleSize,9:F0} {row.TailEffectiveSampleSize,9:F0} {row.EffectiveSampleSize,9:F0}"));
+    }
+
+    Console.WriteLine("NaN means the update has no rank diagnostics. ESS is effective sample size.");
+}
