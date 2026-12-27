@@ -2242,6 +2242,82 @@ draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memo
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
 
+### Check a statistic within and across groups
+
+Can a model reproduce the overall spread and still miss a difference between processes? Give the observed rows
+their keys before compiling the model. A label column can describe a predictor the model ignores. Its keys must
+match the observation keys in order, even when two responses are equal. Group names may repeat. Keys and names
+use ordinal equality. Both constructors copy their inputs.
+
+For a response named `y`, start after `Observe`. Here each process has two rows. Use the same statistic on the
+observations and on each whole simulated dataset.
+
+```csharp
+string[] keys = ["01", "02", "03", "04"];
+model.IdentifyObservations(new ObservationTarget("y", keys, "successes", "known process"));
+var groups = new PredictionGroups(keys, ["B", "A", "B", "A"]);
+var compiled = model.Compile();
+var prior = compiled.SamplePrior(1000, 91);
+var check = compiled.CheckPredictions(prior, "y", 92, groups);
+var direct = check.Statistic(x => (x[0] + x[2] - x[1] - x[3]) / 2);
+var means = check.ByGroup(x => (x[0] + x[1]) / 2);
+var gap = means.Contrast("B", "A", (b, a) => b - a);
+Console.WriteLine($"{gap.Observed} {gap.AtLeastObserved} {gap.AtMostObserved}");
+```
+
+```fsharp
+let keys = [| "01"; "02"; "03"; "04" |]
+model.IdentifyObservations(ObservationTarget("y", ReadOnlySpan keys, "successes", "known process"))
+let groups = PredictionGroups(ReadOnlySpan keys, ReadOnlySpan [| "B"; "A"; "B"; "A" |])
+let compiled = model.Compile()
+let prior = compiled.SamplePrior(1000, 91UL)
+let check = compiled.CheckPredictions(prior, "y", 92UL, groups)
+let direct = check.Statistic(fun x -> (x[0] + x[2] - x[1] - x[3]) / 2.)
+let means = check.ByGroup(fun x -> (x[0] + x[1]) / 2.)
+let gap = means.Contrast("B", "A", fun b a -> b - a)
+printfn "%g %g %g" gap.Observed gap.AtLeastObserved gap.AtMostObserved
+```
+
+`direct` and `gap` give the same signed difference. For unequal groups, sum the values in each slice and divide
+by its length. `means.Names` follows first appearance. `means["A"]` gives the check for A alone. Each contrast pairs
+the two group statistics from the same chain and draw. A statistic must be finite, including for a singleton group.
+
+`gap.Replicated.ByChain()` gives the replicated differences. Its summaries and probabilities use the weights in
+`check.Simulations.Weights()`. The check skips zero-weight draws before reading a value. `AtLeastObserved` and
+`AtMostObserved` each include ties. Use `AboveObserved` and `BelowObserved` to exclude them. With discrete outcomes,
+subtracting one inclusive tail from one gives the opposite **strict** tail.
+
+Repeat with a fit in place of the prior. The posterior check uses the observations twice, for fitting and for
+checking. For calibration on held-out observations, see [LOO PIT](#check-calibration-with-loo). A saved file
+omits the observed data. Rebuild the model with the verified responses and row keys before checking.
+
+#### What was simulated?
+
+`CheckPredictions` uses `Simulate` with the original trial counts, offsets and fitted group structure. Inspect
+`Trials`, `Offset`, `Target` and `Simulations.Source` on the check. Slicing by a label never adds a group effect.
+A pooled statistic sees every cell of a joint response in row order. Grouping requires one scalar per row.
+For counts reported in ranges, the limits alone do not specify how to report each new count. Apply the reporting
+rule to the simulations before comparing them with those data.
+
+A prediction-only `Outcome` has no observations. If you have measured responses for its rows, declare their
+`ObservationTarget` with the outcome name and use the keys from the simulation design separately. For example,
+a caller with a custom likelihood can supply simulations from a separate model with an explicit draw function.
+
+```csharp
+var simulations = simulator.Simulate(source, 94);
+var supplied = PredictiveCheck.FromSimulations(target, measured, simulations, simulationKeys, groups);
+```
+
+```fsharp
+let simulations = simulator.Simulate(source, 94UL)
+let supplied = PredictiveCheck.FromSimulations(target, ReadOnlySpan measured, simulations, ReadOnlySpan simulationKeys, groups)
+```
+
+The caller verifies that the simulation design and measurement rule match the observations. `IsSupplied` records
+this pairing. For [new groups](#predict-for-previously-unseen-groups), declare `OutcomeWithNewGroups` first.
+`UsesNewGroups` records whether that outcome drew fresh effects. Rows for one new group share its effect within a
+draw and receive separate observation noise. A seeded conditional mean still lacks that noise, so the check refuses it.
+
 ### Simulate a mediator and an outcome
 
 If we increase A by one unit, how much does D change? A can affect D directly and through a mediator M. The

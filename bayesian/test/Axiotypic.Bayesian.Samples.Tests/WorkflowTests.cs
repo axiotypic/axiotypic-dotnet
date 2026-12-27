@@ -68,8 +68,13 @@ public sealed class WorkflowTests
             Assert.InRange(Numbers(separate[6])[0], 0, 0.002);
             foreach (var row in new[] { common, varying, separate })
             {
-                Assert.Equal(1, Numbers(row[4])[1]);
-                Assert.Equal(1, Numbers(row[6])[1]);
+                foreach (var field in new[] { row[4], row[6] })
+                {
+                    var tails = Numbers(field);
+                    Assert.Equal(1, tails[1]);
+                    // With a zero observed gap, the lower tail is exactly the mass of ties.
+                    Assert.InRange(tails[2], 0.00001, 0.25);
+                }
             }
         }
         else

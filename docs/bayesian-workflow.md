@@ -70,7 +70,8 @@ specifies no probability.
 Each now averages five. The varying model sees exactly the same counts and still reproduces the spread. The separate
 model now misses it in all 8,000 posterior simulations. Its advantage over the varying model reverses to −11.00
 (paired SE 4.64). With a gap of zero, every simulation meets the threshold. This upper-tail check cannot tell us whether
-zero is unusually small. Keep the simulated distribution so the analyst can see both tails.
+zero is unusually small. The lower tail counts exact ties at zero. The varying-rate model gives a tie in 3.3% of
+posterior simulations in this run. Both tails include ties, so they can sum to more than one.
 
 **Check the calculations.** Across both runs there were no divergences, depth hits or Pareto warnings. The largest
 rank-normalized R-hat was 1.0022, the smallest bulk and tail effective sample sizes were 3,206 and 3,177, and the lowest
@@ -105,25 +106,24 @@ The middle column describes code in the repository. The last column gives recomm
 
 ### 1. Let one check explain several fits
 
-Extend the planned [predictive check](bayesian-exploration-plan.md#stage-3-predictions-against-data) with an example
-like the one above before adding a specialized test. Its proposed `Statistic` can already use a function that captures
-the labels. The missing pieces are a way to check their alignment and a result that can be reused for comparisons.
+Use the [grouped check](../bayesian/src/Axiotypic.Bayesian/README.md#check-a-statistic-within-and-across-groups)
+with the same batch keys on every fit. Each example calls `CheckPredictions` once on prior draws and once on
+posterior draws that passed the sampling checks. The two statistics use the same replications.
 
-- Accept labels from outside the design. Keep the observation keys and ordering with the check, and reject a missing or
-  repeated key. Use [`BoundAnalysis.RowKeys`][bound] where available. A model can omit a predictor precisely because
-  the analyst has yet to discover its importance.
-- Return the observed value, the statistic at each joint draw and the tail convention. For a difference, compute both
-  group means in the same draw before subtracting. Preserve chain, draw and weight information. For large data, let the
-  caller retain the statistics without storing every simulated response.
-- Distinguish a conditional mean from a simulated observation. Show the trials, exposure and treatment of group effects
-  in the result. A check on new groups needs [fresh effects][groups] shared by rows of the same new group. A count
-  reported as a range needs the same reporting rule on simulated counts, or a clear reason to skip the check.
-- Give the planned `Axiotypic.Bayesian.Plot` adapter the same numbers as the text table. Start with a distribution of
-  the replicated statistic and a marker at the observation. Keep Plot optional. C# and F# should use the same result.
+- `Statistic` measures pooled spread. The programs use an integer multiple of sample variance to preserve ties.
+- `ByGroup` sums successes for each process. `Contrast` takes the absolute difference of those sums within each
+  draw. Both groups have ten rows, so comparing sums gives exactly the same tails as comparing means. For unequal
+  group sizes, compute the mean within each group first.
+- The model can omit the process label. Match the label column to the response by ordered observation keys before
+  simulation. Use [`BoundAnalysis.RowKeys`][bound] where available. A swap on the four batches with five successes
+  can change the interpretation without changing the observed values.
+- The target here is a new batch of ten trials from a known process. For a new process with a population model,
+  use [fresh effects][groups] shared by rows of that process. For a count reported as a range, the same reporting
+  rule must apply to the simulations.
 
-**Test.** Match `Predictions.Probability` for the example and a reweighted fit. Permuting rows and their keys together
-must preserve the statistic on fixed draws. Swapping two rows of the label table, keys included, must trigger a mismatch
-even when the two counts are identical. Changing the assignment as above must change the gap.
+Keep the joint draws, weights and both tail probabilities for further comparisons. A figure can mark the observed
+value on the distribution of its replications. A large-data implementation that retains only the statistics during
+generation would need separate measurements of memory use.
 
 ### 2. Show where the answer changed
 

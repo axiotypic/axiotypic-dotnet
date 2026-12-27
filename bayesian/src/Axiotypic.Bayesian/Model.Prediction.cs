@@ -10,7 +10,7 @@ namespace Axiotypic.Bayesian;
 internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
     RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
     CountDistribution? Counts = null, DirichletMultinomial? Categories = null, MultivariateNormal? Multivariate = null,
-    bool ScoresOnly = false)
+    bool ScoresOnly = false, Offset? Offset = null)
 {
     internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs ?? [];
 
@@ -187,15 +187,12 @@ public sealed partial class Model
         {
             CheckScale(standardDeviation);
             ContinuousOutcome(name, RegressionResponse(mean, standardDeviation, rows.RowCount), rows.RowCount, useDrawStream);
-            return;
         }
-
-        if (standardDeviation is not null)
+        else if (standardDeviation is not null)
         {
             throw new ArgumentException("Only Gaussian outcomes use a standard deviation.", nameof(standardDeviation));
         }
-
-        if (spec.Response is BinomialResponse)
+        else if (spec.Response is BinomialResponse)
         {
             SuccessOutcome(name, new Binomial(mean), trials, useDrawStream);
         }
@@ -203,5 +200,7 @@ public sealed partial class Model
         {
             CountOutcome(name, new Poisson(mean), rows.RowCount, useDrawStream);
         }
+
+        _outcomes[^1] = _outcomes[^1] with { Offset = offset };
     }
 }

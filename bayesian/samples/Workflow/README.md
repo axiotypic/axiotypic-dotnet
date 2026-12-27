@@ -17,9 +17,10 @@ the label column changes. If you publish the C# program separately, put `Batches
    that limit. The program keeps the failed attempt visible and withholds its predictions and score. The next
    fit uses a fresh model, a larger depth limit and a different seed.
 2. **Check the predictions.** The first share counts simulated datasets with at least the observed spread.
-   The second counts those with at least the observed absolute gap between group means. With the original labels,
-   the varying and separate rates both reproduce the spread. Only separate rates routinely reproduce the gap
-   of 4.4. With balanced labels the gap is zero, so every simulated gap counts.
+   The next two count absolute gaps at least as large and at most as large as the observed gap. Both include
+   ties. With the original labels, the varying and separate rates both reproduce the spread. Only separate rates
+   routinely reproduce the gap of 4.4. With balanced labels every gap reaches zero, but only about 3% of posterior
+   simulations from the varying model tie at zero. The lower tail counts those ties.
 3. **Estimate the difference.** The last prediction column gives the posterior mean of the signed difference
    in expected successes, B minus A. The two models that ignore the labels give zero by construction. The
    separate rates give about 4.23 with the original labels and about zero with the balanced labels.
