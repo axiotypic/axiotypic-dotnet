@@ -23,7 +23,7 @@ public class LayoutSourceTests
         Type[] layout =
         [
             typeof(FigureLayout), typeof(PanelPainter), typeof(Ticks), typeof(TickStep), typeof(PlotScale),
-            typeof(EstimatedTextMeasurer), typeof(PlotLayout), typeof(PanelLayout),
+            typeof(LabelMeasurer), typeof(PlotLayout), typeof(PanelLayout),
         ];
         Type[] description = [typeof(Figure), typeof(Panel), typeof(Layer), typeof(Axis), typeof(MarkData), typeof(Domain)];
 

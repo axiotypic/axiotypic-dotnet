@@ -14,6 +14,60 @@ public sealed class PreparedTable
         Columns = columns;
     }
 
+    /// <summary>Gets the names in column order. Lower and upper retain the edge type. Count is an Int32.</summary>
+    public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
+
+    /// <summary>Gets the original zero-based row indices contributing to each category or bin.</summary>
+    public ImmutableArray<ImmutableArray<int>> SourceRows { get; internal init; } = [];
+
+    /// <summary>Gets the indices of missing observations deliberately left out.</summary>
+    public ImmutableArray<int> OmittedRows { get; internal init; } = [];
+
+    /// <summary>Gets the indices of observations below the first edge.</summary>
+    public ImmutableArray<int> UnderflowRows { get; internal init; } = [];
+
+    /// <summary>Gets the indices of observations above the last edge.</summary>
+    public ImmutableArray<int> OverflowRows { get; internal init; } = [];
+
+    /// <summary>Gets the values of a column by name. Ask for density as double, or use ExactValues for its exact ratio.</summary>
+    /// <exception cref="ArgumentException">The table has no such column of this type.</exception>
+    public ImmutableArray<T> Values<T>(string name)
+        where T : notnull
+    {
+        var column = Find(name);
+        if (column is PreparedColumn<T> typed)
+        {
+            return typed.Values.Values;
+        }
+
+        if (column is FractionColumn fractions && typeof(T) == typeof(double))
+        {
+            return (ImmutableArray<T>)(object)ImmutableArray.CreateRange(fractions.Values, value => value.ToDouble());
+        }
+
+        throw new ArgumentException($"Column '{name}' does not contain {typeof(T).Name} values.", nameof(name));
+    }
+
+    /// <summary>Gets the exact numeric values as invariant decimals or fractions.</summary>
+    /// <exception cref="ArgumentException">The name is unknown or the column is not numeric.</exception>
+    public ImmutableArray<string> ExactValues(string name)
+    {
+        var column = Find(name);
+        if (!column.IsNumeric)
+        {
+            throw new ArgumentException("Choose a numeric column.", nameof(name));
+        }
+
+        return [.. Enumerable.Range(0, column.Length).Select(row => column.ReadExact(row).ToString())];
+    }
+
+    private PreparedColumn Find(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return Columns.FirstOrDefault(column => column.Name == name)
+            ?? throw new ArgumentException($"The table has no column named '{name}'.", nameof(name));
+    }
+
     /// <summary>Gets the columns. They have equal lengths.</summary>
     internal ImmutableArray<PreparedColumn> Columns { get; }
 }

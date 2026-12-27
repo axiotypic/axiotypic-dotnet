@@ -67,6 +67,19 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
             : list.ToDictionary(GetKeyForItem);
     }
 
+    // A derived key selector can depend on fields initialized by its parameterless constructor.
+    internal static TCollection FromItems<TCollection>(IEnumerable<TValue> items)
+        where TCollection : ReadOnlyKeyedValueCollection<TKey, TValue>, new()
+    {
+        var collection = new TCollection();
+        foreach (var item in items)
+        {
+            collection._dictionary.Add(collection.GetKeyForItem(item), item);
+        }
+
+        return collection;
+    }
+
     /// <inheritdoc/>
     public int Count => _dictionary.Count;
 

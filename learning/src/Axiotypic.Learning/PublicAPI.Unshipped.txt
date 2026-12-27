@@ -14,6 +14,7 @@ Axiotypic.Learning.BinaryClassificationModel.PredictLogOdds(System.Numerics.Tens
 Axiotypic.Learning.BinaryClassificationModel.PredictLogOddsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
 Axiotypic.Learning.BinaryClassificationModel.PredictProbabilities(System.Numerics.Tensors.Tensor<double>! features) -> double[]!
 Axiotypic.Learning.BinaryClassificationModel.PredictProbabilitiesInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Learning.BinaryClassificationModelExtensions
 Axiotypic.Learning.BinaryClassifier<TModel>
 Axiotypic.Learning.BinaryClassifier<TModel>.BinaryClassifier(Axiotypic.Learning.LabelRule? labelRule = null) -> void
 Axiotypic.Learning.BinaryClassifier<TModel>.Fit(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
@@ -29,6 +30,19 @@ Axiotypic.Learning.ComparedScore.Pooled = 0 -> Axiotypic.Learning.ComparedScore
 Axiotypic.Learning.FittedClassificationPipeline<TModel>
 Axiotypic.Learning.FittedClassificationPipeline<TModel>.Model.get -> TModel
 Axiotypic.Learning.FittedClassificationPipeline<TModel>.Standardizer.get -> Axiotypic.Learning.FittedStandardizer!
+Axiotypic.Learning.FittedTextPipeline<TModel>
+Axiotypic.Learning.FittedTextPipeline<TModel>.Model.get -> TModel
+Axiotypic.Learning.FittedTextPipeline<TModel>.Predict(System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
+Axiotypic.Learning.FittedTextPipeline<TModel>.PredictInto(System.Collections.Generic.IReadOnlyList<string!>! documents, System.Span<double> destination) -> void
+Axiotypic.Learning.FittedTextPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Learning.FittedTextPipeline<TModel>.Scaler.get -> Axiotypic.Learning.FittedSparseScaler?
+Axiotypic.Learning.FittedTextPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Learning.FittedTextPipeline<TModel>.WordCounter.get -> Axiotypic.Learning.FittedWordCounter!
+Axiotypic.Learning.FittedWordCounter
+Axiotypic.Learning.FittedWordCounter.FeatureCount.get -> int
+Axiotypic.Learning.FittedWordCounter.Transform(System.Collections.Generic.IReadOnlyList<string!>! documents) -> Axiotypic.Numerics.SparseMatrix<double>!
+Axiotypic.Learning.FittedWordCounter.UnicodeVersion.get -> System.Version!
+Axiotypic.Learning.FittedWordCounter.Words.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Learning.IBinaryClassificationModel
 Axiotypic.Learning.IBinaryClassificationModel.AcceptsMissingFeatures.get -> bool
 Axiotypic.Learning.IBinaryClassificationModel.FeatureCount.get -> int
@@ -61,6 +75,8 @@ Axiotypic.Learning.IWeightedRegressor<TModel>.AcceptsWeights.get -> bool
 Axiotypic.Learning.IWeightedRegressor<TModel>.FitWeighted(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, double[]! weights, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
 Axiotypic.Learning.LabelRule
 Axiotypic.Learning.LabelRule.<Clone>$() -> Axiotypic.Learning.LabelRule!
+Axiotypic.Learning.LabelRule.EncodeTargets(System.ReadOnlySpan<double> targets) -> double[]!
+Axiotypic.Learning.LabelRule.EncodeTargets<T>(System.ReadOnlySpan<T> targets) -> double[]!
 Axiotypic.Learning.LabelRule.Equals(Axiotypic.Learning.LabelRule? other) -> bool
 Axiotypic.Learning.LabelRule.LabelRule(double positiveLabel = 1, double negativeLabel = 0, double threshold = 0.5, bool tieIsPositive = true) -> void
 Axiotypic.Learning.LabelRule.NegativeLabel.get -> double
@@ -160,11 +176,19 @@ Axiotypic.Learning.ScoreRanking.TopWeight(double weight) -> Axiotypic.Learning.R
 Axiotypic.Learning.ScoreRanking.TotalWeight.get -> double
 Axiotypic.Learning.Standardizer.FitWeighted(System.Numerics.Tensors.Tensor<double>! features, double[]! weights) -> Axiotypic.Learning.FittedStandardizer!
 Axiotypic.Learning.Standardizer.FitWeightedSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.ReadOnlySpan<double> weights) -> Axiotypic.Learning.FittedStandardizer!
+Axiotypic.Learning.TextPipeline
+Axiotypic.Learning.TextPipeline.Then(Axiotypic.Learning.SparseScaler! transform) -> Axiotypic.Learning.TextPipeline!
+Axiotypic.Learning.TextPipeline.Then<TModel>(Axiotypic.Learning.ISparseRegressor<TModel>! regressor) -> Axiotypic.Learning.TextRegressionPipeline<TModel>!
+Axiotypic.Learning.TextRegressionPipeline<TModel>
+Axiotypic.Learning.TextRegressionPipeline<TModel>.Fit(System.Collections.Generic.IReadOnlyList<string!>! documents, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.FittedTextPipeline<TModel>!
 Axiotypic.Learning.WeightedRegressionMetric
 Axiotypic.Learning.WeightUse
 Axiotypic.Learning.WeightUse.FitAndScore = 0 -> Axiotypic.Learning.WeightUse
 Axiotypic.Learning.WeightUse.FitOnly = 1 -> Axiotypic.Learning.WeightUse
 Axiotypic.Learning.WeightUse.ScoreOnly = 2 -> Axiotypic.Learning.WeightUse
+Axiotypic.Learning.WordCounter
+Axiotypic.Learning.WordCounter.Fit(System.Collections.Generic.IReadOnlyList<string!>! documents) -> Axiotypic.Learning.FittedWordCounter!
+Axiotypic.Learning.WordCounter.MinDocuments.get -> int
 override Axiotypic.Learning.LabelRule.Equals(object? obj) -> bool
 override Axiotypic.Learning.LabelRule.GetHashCode() -> int
 override Axiotypic.Learning.LabelRule.ToString() -> string!
@@ -175,6 +199,12 @@ override Axiotypic.Learning.RankedRows.GetHashCode() -> int
 override Axiotypic.Learning.RegressionPipeline<TModel>.AcceptsWeights.get -> bool
 override Axiotypic.Learning.RidgeRegressor.AcceptsWeights.get -> bool
 override Axiotypic.Learning.RocPoint.GetHashCode() -> int
+static Axiotypic.Learning.BinaryClassificationModelExtensions.PredictLabels<T>(this Axiotypic.Learning.IBinaryClassificationModel! model, System.Numerics.Tensors.Tensor<T>! features) -> double[]!
+static Axiotypic.Learning.BinaryClassificationModelExtensions.PredictLabelsInto<T>(this Axiotypic.Learning.IBinaryClassificationModel! model, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> features, System.Span<double> destination) -> void
+static Axiotypic.Learning.BinaryClassificationModelExtensions.PredictLogOdds<T>(this Axiotypic.Learning.IBinaryClassificationModel! model, System.Numerics.Tensors.Tensor<T>! features) -> double[]!
+static Axiotypic.Learning.BinaryClassificationModelExtensions.PredictLogOddsInto<T>(this Axiotypic.Learning.IBinaryClassificationModel! model, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> features, System.Span<double> destination) -> void
+static Axiotypic.Learning.BinaryClassificationModelExtensions.PredictProbabilities<T>(this Axiotypic.Learning.IBinaryClassificationModel! model, System.Numerics.Tensors.Tensor<T>! features) -> double[]!
+static Axiotypic.Learning.BinaryClassificationModelExtensions.PredictProbabilitiesInto<T>(this Axiotypic.Learning.IBinaryClassificationModel! model, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> features, System.Span<double> destination) -> void
 static Axiotypic.Learning.ClassificationPipelineExtensions.Then<TModel>(this Axiotypic.Learning.Pipeline! pipeline, Axiotypic.Learning.IBinaryClassifier<TModel>! classifier) -> Axiotypic.Learning.ClassificationPipeline<TModel>!
 static Axiotypic.Learning.Classifiers.Logistic(double penalty, Axiotypic.Learning.LabelRule? labelRule = null, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.Learning.LogisticClassifier!
 static Axiotypic.Learning.Classifiers.PositiveShare(Axiotypic.Learning.LabelRule? labelRule = null) -> Axiotypic.Learning.PositiveShareClassifier!
@@ -201,15 +231,21 @@ static Axiotypic.Learning.RankedRows.operator !=(Axiotypic.Learning.RankedRows l
 static Axiotypic.Learning.RankedRows.operator ==(Axiotypic.Learning.RankedRows left, Axiotypic.Learning.RankedRows right) -> bool
 static Axiotypic.Learning.RocPoint.operator !=(Axiotypic.Learning.RocPoint left, Axiotypic.Learning.RocPoint right) -> bool
 static Axiotypic.Learning.RocPoint.operator ==(Axiotypic.Learning.RocPoint left, Axiotypic.Learning.RocPoint right) -> bool
+static Axiotypic.Learning.TextPipeline.Load<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedTextPipeline<TModel>!
+static Axiotypic.Learning.TextPipeline.Start(Axiotypic.Learning.WordCounter! transform) -> Axiotypic.Learning.TextPipeline!
+static Axiotypic.Learning.Transforms.CountWords(int minDocuments = 1) -> Axiotypic.Learning.WordCounter!
 static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IBinaryClassifier<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
 static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.IBinaryClassifier<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
 static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseBinaryClassifier<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
 static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ISparseBinaryClassifier<TModel>! plan, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.TextRegressionPipeline<TModel>! plan, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
+static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.TextRegressionPipeline<TModel>! plan, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
 static Axiotypic.Learning.Validation.CrossValidateWeighted<TModel>(Axiotypic.Learning.IRegressor<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, double[]! weights, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.WeightedRegressionMetric? metric = null, Axiotypic.Learning.WeightUse weightUse = Axiotypic.Learning.WeightUse.FitAndScore, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult!
 static Axiotypic.Learning.Validation.SelectBest<TModel>(System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.IBinaryClassifier<TModel>!>! plans, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.BestScore best, Axiotypic.Learning.ComparedScore compared = Axiotypic.Learning.ComparedScore.Pooled, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.PlanSelection<TModel>!
 static Axiotypic.Learning.Validation.SelectBest<TModel>(System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.IRegressor<TModel>!>! plans, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.BestScore best, Axiotypic.Learning.ComparedScore compared = Axiotypic.Learning.ComparedScore.Pooled, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.PlanSelection<TModel>!
 static Axiotypic.Learning.Validation.SelectBest<TModel>(System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.ISparseBinaryClassifier<TModel>!>! plans, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.BestScore best, Axiotypic.Learning.ComparedScore compared = Axiotypic.Learning.ComparedScore.Pooled, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.PlanSelection<TModel>!
 static Axiotypic.Learning.Validation.SelectBest<TModel>(System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.ISparseRegressor<TModel>!>! plans, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.BestScore best, Axiotypic.Learning.ComparedScore compared = Axiotypic.Learning.ComparedScore.Pooled, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.PlanSelection<TModel>!
+static Axiotypic.Learning.WordCounter.CurrentUnicodeVersion.get -> System.Version!
 virtual Axiotypic.Learning.BinaryClassificationModel.AcceptsMissingFeatures.get -> bool
 virtual Axiotypic.Learning.BinaryClassificationModel.PredictProbabilitiesCore(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
 virtual Axiotypic.Learning.BinaryClassifier<TModel>.AcceptsMissingFeatures.get -> bool

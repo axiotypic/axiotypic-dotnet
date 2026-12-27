@@ -24,7 +24,7 @@ internal static class Preparation
         }
 
         faults = found.DrainToImmutable();
-        return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable()) : null;
+        return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable(), figure.Description, figure.Theme) : null;
     }
 
     /// <summary>Shortens a long key or title for a message. A fault can repeat in every row, and each has its own message.</summary>
@@ -42,7 +42,7 @@ internal static class Preparation
 }
 
 /// <summary>Prepares one panel. When it reports a fault, the panel that it returns is not complete.</summary>
-internal sealed class PanelPreparation(string key, Panel panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+internal sealed partial class PanelPreparation(string key, Panel panel, ImmutableArray<PlotDiagnostic>.Builder faults)
 {
     private readonly ScalePreparation _x = new("x", panel.X, key, faults);
     private readonly ScalePreparation _y = new("y", panel.Y, key, faults);
@@ -52,7 +52,22 @@ internal sealed class PanelPreparation(string key, Panel panel, ImmutableArray<P
         // The limits of an axis come before the layers, so that the faults follow the order of the figure.
         _x.CheckLimits();
         _y.CheckLimits();
-        var layers = ImmutableArray.CreateRange(panel.Layers, layer => layer.Data.Prepare(layer, this));
+        // A title identifies a series across marks. Untitled layers keep their own paint but have no guide.
+        var series = new Dictionary<string, int>(StringComparer.Ordinal);
+        var next = 0;
+        var layers = ImmutableArray.CreateRange(panel.Layers, layer =>
+        {
+            if (string.IsNullOrWhiteSpace(layer.Title) || !series.TryGetValue(layer.Title, out var index))
+            {
+                index = next++;
+                if (!string.IsNullOrWhiteSpace(layer.Title))
+                {
+                    series.Add(layer.Title, index);
+                }
+            }
+
+            return layer.Data.Prepare(layer, this) with { Series = index };
+        });
         return new(key, _x.Finish(), _y.Finish(), layers);
     }
 
@@ -61,13 +76,20 @@ internal sealed class PanelPreparation(string key, Panel panel, ImmutableArray<P
         where TY : notnull
     {
         var runs = FindRuns(data.X, data.Y);
-        _x.Add(layer.Key!, data.X, runs);
-        _y.Add(layer.Key!, data.Y, runs);
+        var bars = data.Kind == MarkKind.Bars;
+        var horizontal = _x.Bind(layer.Key!, data.X, runs, bars);
+        // Bar heights are distances from zero. A category index cannot supply a height.
+        var vertical = bars ? _y.BindLinear(layer.Key!, data.Y, runs) : _y.Bind(layer.Key!, data.Y, runs);
+        if (bars && !runs.IsEmpty)
+        {
+            _y.Include(ExactNumber.FromInteger(0));
+        }
+
         return new(
             layer.Key!,
             data.Kind,
             layer.Title,
-            [new PreparedColumn<TX>("x", data.X), new PreparedColumn<TY>("y", data.Y)],
+            [horizontal, vertical],
             runs,
             new RowSource(),
             null);
@@ -125,11 +147,16 @@ internal sealed class PanelPreparation(string key, Panel panel, ImmutableArray<P
         where TX : notnull
         where TY : notnull
     {
+        return FindRuns(x.Values.Length, row => x.IsValid(row) && y.IsValid(row));
+    }
+
+    private static ImmutableArray<RowRun> FindRuns(int length, Func<int, bool> valid)
+    {
         var runs = ImmutableArray.CreateBuilder<RowRun>();
         var start = 0;
-        for (var row = 0; row <= x.Values.Length; row++)
+        for (var row = 0; row <= length; row++)
         {
-            if (row < x.Values.Length && x.IsValid(row) && y.IsValid(row))
+            if (row < length && valid(row))
             {
                 continue;
             }
@@ -147,7 +174,7 @@ internal sealed class PanelPreparation(string key, Panel panel, ImmutableArray<P
 }
 
 /// <summary>Checks the values that the layers put on one axis, and finds its limits.</summary>
-internal sealed class ScalePreparation(
+internal sealed partial class ScalePreparation(
     string name, Axis? axis, string panel, ImmutableArray<PlotDiagnostic>.Builder faults)
 {
     private const string NumbersOnly = "A linear axis takes only number types, such as Int32, Double and Decimal.";
@@ -188,6 +215,7 @@ internal sealed class ScalePreparation(
     public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
         where T : notnull
     {
+        RequireLinear(layer);
         AddName(column.Name);
         var reader = NumberReader.Find<T>();
         if (reader is null || column.Categories is not null)
@@ -239,9 +267,17 @@ internal sealed class ScalePreparation(
     public PreparedScale Finish()
     {
         var columnTitle = axis?.Title is null && !_hasSeveralNames ? _columnName : null;
-        return new(ScaleKind.Linear, axis?.Title ?? columnTitle, _limits ?? FindLimits())
+        var domain = _limits ?? FindLimits();
+        if (_categories.Length > 0)
+        {
+            domain = new(ExactNumber.FromDecimal(-0.5m), ExactNumber.FromDecimal(_categories.Length - 0.5m));
+        }
+
+        return new(_kind, axis?.Title ?? columnTitle, domain)
         {
             HasColumnTitle = columnTitle is not null,
+            Reversed = axis?.Reversed ?? false,
+            Categories = _categories,
         };
     }
 

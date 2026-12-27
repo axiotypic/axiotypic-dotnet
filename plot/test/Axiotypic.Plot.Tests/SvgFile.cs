@@ -25,7 +25,8 @@ internal sealed record SvgFile(string[] Layers, string[] Colors, PointD[] Points
     public static SvgFile Read(Picture picture)
     {
         // The page and the axes come first.
-        var layers = XDocument.Parse(Write(picture)).Root!.Elements().Where(element => element.Name.LocalName != "defs").Skip(2).ToArray();
+        var layers = XDocument.Parse(Write(picture)).Root!.Elements().Where(element => element.Name.LocalName != "defs").Skip(2)
+            .TakeWhile(element => element.Attribute("fill") is not null || element.Attribute("stroke") is not null).ToArray();
         var lines = layers.Where(IsLine).ToArray();
         return new(
             [.. layers.Select(layer => IsLine(layer) ? "line" : "points")],

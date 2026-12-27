@@ -73,7 +73,7 @@ The top level has exactly two fields:
   embedded in a fit.
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
-`axiotypic.pipeline`, `axiotypic.sparse-pipeline` and `axiotypic.boosted-trees`.
+`axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline` and `axiotypic.boosted-trees`.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -179,16 +179,15 @@ a whole number that starts at 1. An embedded schema keeps its own, so it can cha
 it.
 
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway, and
-  the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its version
-  1 can change in place, because no stable release has written one. Version 2 of `axiotypic.regression-fit` also changed
-  in place twice, before any release had written it. From its first release, it follows the rule.
+  the version gives a clearer error. A version that no stable release has written yet can still change in place. Version
+  2 of `axiotypic.regression-fit` changed twice in this way.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed.
-- **A newer library must read every version that a stable release has written.** Previews carry no promise.
-- **`axiotypic.posterior` can change before its first stable release.** Version 1 can change in place until then. A
-  file from an earlier build may not load, and the error may name a field and not the version.
+- **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
+  promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
+  version.
 
 | Option for older versions | Result |
 | --- | --- |
@@ -700,6 +699,68 @@ pipeline fail with `UnknownStep` before the first byte.
 **Loading.** `SparsePipeline.Load<TModel>` reads a file with a scaler, and `SparseRidgeRegressionModel.Load` reads one
 without. Each fails with `UnsupportedContent` for the other kind.
 
+## The fields of a text pipeline
+
+Learning also owns `axiotypic.text-pipeline`, for models that take documents. Version 1 has the same three fields as a
+sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
+[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present.
+
+```json
+{
+  "format": "axiotypic.text-pipeline",
+  "version": 1,
+  "features": 2,
+  "elementType": "float64",
+  "steps": [
+    { "kind": "wordCounter", "unicodeVersion": "18.0.0", "words": ["café", "the"] },
+    { "kind": "sparseScaler", "scales": { "array": "scales" } },
+    {
+      "kind": "sparseRidge",
+      "penalty": 3,
+      "intercept": 2.5,
+      "interceptExponent": 0,
+      "slopes": { "array": "slopes" },
+      "slopeExponent": 0,
+      "iterations": 4,
+      "errorBound": 1E-09
+    }
+  ]
+}
+```
+
+**Words.** `words` lists the words in column order. The model counts them in each document. A word is a run of letters,
+the marks that follow them, and decimal digits. It is in lower case, and each accent is combined with its letter where
+one character exists for both (Unicode normalization form C). Everything else in a document ends a word.
+
+**Checks.** There is one word for each feature. Each word is in the form above, and comes after the previous one in the
+order of UTF-16 codes, so none is there twice. The error for a wrong word gives its place and not the word. The words count
+toward the [limit on the manifest](#limits). In 16 MiB there is room for about 1.5 million words of eight letters.
+
+**Unicode versions.** Learning gets its character rules from the package `Meziantou.Framework.Unicode`, so they do not
+depend on the machine. A later version of the package can use a later version of Unicode, which adds characters and can
+change the class of an old one. `unicodeVersion` is the version whose rules gave the words, always with three numbers. If
+a loaded model is saved again, the field stays the same. Two things can happen to a file from another version:
+
+- **A saved word is no longer valid.** It is not one word any more, or has another lower case. The load fails, and the
+  error names both versions.
+- **Every saved word is still valid.** The load succeeds. A new document that contains such a character can then split in
+  another place, so its counts and its prediction can change without an error. For example, U+1AE0 is an accent in newer
+  versions of Unicode and belongs to the word around it. In older versions it has no class, so it ends a word.
+
+A document without such a character keeps its words. That is why another version alone does not stop a load. A program can
+compare `FittedWordCounter.UnicodeVersion`, which comes from the file, with `WordCounter.CurrentUnicodeVersion`.
+
+**Why a separate format.** Version 0.23.0 of Learning reads version 1 of `axiotypic.sparse-pipeline`. A new step there
+would have needed a new version, and version 0.23.0 could then have read no new sparse file.
+
+**Training data.** The file always says `none`, because it holds no document. It does hold the words, which come from the
+training documents and can include names.
+
+**What cannot be saved.** The rules are those of a sparse pipeline.
+
+**Loading.** `TextPipeline.Load<TModel>` reads a file with or without a scaler. The other `Load` methods fail with
+`UnknownFormat`.
+
 ## The fields of boosted trees
 
 Learning also owns `axiotypic.boosted-trees`, for a sequence of regression trees. `Axiotypic.Learning.Trees` writes
@@ -751,7 +812,9 @@ rows of early stopping. A loaded model can predict but not continue training.
 
 ## The fields of a posterior
 
-Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 1 has these fields:
+Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
+with its bounds, and an array of transforms for a block whose columns differ. It changes nothing else. The library writes
+version 2 and reads both. Version 0.23.0 reads only version 1. The format has these fields:
 
 | Field | Content |
 | --- | --- |
@@ -771,7 +834,7 @@ This small fit has one positive parameter:
 ```json
 {
   "format": "axiotypic.posterior",
-  "version": 1,
+  "version": 2,
   "kind": "posterior",
   "chains": 4,
   "draws": 1000,
@@ -958,23 +1021,23 @@ training row, leave it out with `Keep` before saving. Draws from the prior have 
 of the model that makes them.
 
 **Curves later.** A curve built from basis functions needs its interval, number of functions, kernel and order of
-coefficients. That change adds fields. Until the first stable release, it can change version 1 in place.
+coefficients. That change adds fields. It can change version 2 in place until a stable release has written that version.
 
 ## The rules in each format
 
 | Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning (L2, L11b) |
 | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.sparse-pipeline` and `axiotypic.boosted-trees` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, intervals of imported curves | Steps in order, feature count, element type, single values. For trees, their number and the starting value. |
+| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, intervals of imported curves | Steps in order, feature count, element type, single values, words. For trees, their number and the starting value. |
 | In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Nodes in each array of the trees. |
-| Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
+| Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | Words of a text pipeline, compared by UTF-16 code. Other features are positions until the schema adapter exists. |
 | NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge |
+| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 
 Every format can follow every rule. Three need care:

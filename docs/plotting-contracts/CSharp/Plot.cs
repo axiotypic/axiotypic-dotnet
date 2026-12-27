@@ -1,26 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Drawing;
-using Axiotypic.Numerics;
-using Axiotypic.Typography;
-
 namespace Axiotypic.Plot
 {
     /// <summary>The factories that the real types do not have yet.</summary>
     public static class FactoryStubs
     {
-        extension(Mark)
-        {
-            public static Layer Histogram(ReadOnlySpan<double> values, Bins bins, HistogramScale scale) => throw null!;
-        }
-
-        extension(Plot)
-        {
-            public static Panel Counts<T>(IReadOnlySeries<T> values)
-                where T : IEquatable<T> => throw null!;
-        }
-
         extension(Figure)
         {
             public static Figure FacetColumns<T>(Panel panel, Column<T> by, SharedScale shared)
@@ -39,33 +24,6 @@ namespace Axiotypic.Plot
             public Layer ColorBy<T>(Column<T> column)
                 where T : notnull => throw null!;
         }
-
-        extension(PlotDiagnostic diagnostic)
-        {
-            /// <summary>The whole text of the label behind an <c>UnsupportedLabel</c>.</summary>
-            public string? Label => throw null!;
-
-            /// <summary>The Typography diagnostic for that label. Its range counts from the start of the label.</summary>
-            public TextDiagnostic? Text => throw null!;
-        }
-
-        extension(PlotDiagnosticCode)
-        {
-            public static PlotDiagnosticCode UnsupportedLabel => throw null!;
-        }
-    }
-
-    public sealed class Bins
-    {
-        private Bins() { }
-
-        public static Bins Edges(ReadOnlySpan<double> edges) => throw null!;
-    }
-
-    public enum HistogramScale
-    {
-        Count,
-        Density,
     }
 
     public enum SharedScale
@@ -74,19 +32,5 @@ namespace Axiotypic.Plot
         X,
         Y,
         Both,
-    }
-}
-
-namespace Axiotypic.Plot.Svg
-{
-    public static class PlotSvg
-    {
-        public static void Write(Panel panel, Stream stream) => throw null!;
-
-        public static void Write(Panel panel, Stream stream, SizeD size, TextStyle style) => throw null!;
-
-        public static void Write(Figure figure, Stream stream) => throw null!;
-
-        public static void Write(Figure figure, Stream stream, SizeD size, TextStyle style) => throw null!;
     }
 }

@@ -217,6 +217,37 @@ public class MeasuredColumnTests
     }
 
     [Fact]
+    public void PresentValuesExcludePlaceholdersButKeepObservedZeros()
+    {
+        var missing = MeasuredColumn.Project(Counts, [10, 0], [true, false], "x", MissingPolicy.Preserve);
+        var zero = MeasuredColumn.Project(Counts, [10, 0], [true, true], "x", MissingPolicy.Preserve);
+
+        Assert.Equal(10, missing.PresentValues().Mean());
+        Assert.Equal(5, zero.PresentValues().Mean());
+        Assert.Equal<int>([10, 0], missing.Values);
+        Assert.Same(zero.Values, zero.PresentValues());
+    }
+
+    [Theory]
+    [InlineData(MissingPolicy.Omit)]
+    [InlineData(MissingPolicy.Preserve)]
+    public void NoPresentValuesGiveAnEmptySeries(MissingPolicy policy)
+    {
+        var empty = MeasuredColumn.Project(Counts, [], [], "empty", policy);
+        var missing = MeasuredColumn.Project(Counts, [10, 0], [false, false], "missing", policy);
+
+        foreach (var column in new[] { empty, missing })
+        {
+            var present = column.PresentValues();
+            Assert.Empty(present);
+            Assert.Throws<EmptySequenceException>(() => present.Mean());
+            Assert.False(column.TryObservedQuantile(0.5, out var value));
+            Assert.Equal(0, value);
+            Assert.False(column.TryQuantile(0.5, out _));
+        }
+    }
+
+    [Fact]
     public void PreservedValidityDistinguishesZeroAndCountsOnlyPresentCategories()
     {
         var definition = Frequency(0, 10, 70);
@@ -230,6 +261,12 @@ public class MeasuredColumnTests
         Assert.Equal(2, result.MissingCount);
         Assert.Empty(result.Exclusions);
         Assert.Equal<int>([1, 0, 1], result.CategoryCounts());
+        var observed = result.PresentValues();
+        Assert.Equal<byte>([0, 70], observed);
+        Assert.Equal("rating", observed.Name);
+        Assert.Equal("Sometimes", observed.ValueLabels[10]);
+        Assert.Equal<int>([1, 0, 1], observed.CategoryCounts());
+        Assert.False(result.TryObservedQuantile(0.5, out _));
         Assert.False(result.TryQuantile(0.5, out _));
         Assert.Equal("rating.present", result.Present!.Name);
         var frame = MeasuredFrame.Create(result);
@@ -288,6 +325,8 @@ public class MeasuredColumnTests
         var masked = MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingPolicy.Preserve);
         Assert.Equal<double>([0.25, 0, 0.5, 1.0], masked.Values);
         Assert.Equal(present, masked.Present);
+        Assert.Equal<double>(dense.Values, masked.PresentValues());
+        Assert.Same(dense.Values, dense.PresentValues());
 
         present[1] = true;
         Assert.Equal(1, Assert.Throws<ProjectionException>(() =>

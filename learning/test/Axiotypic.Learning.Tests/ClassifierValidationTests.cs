@@ -16,6 +16,29 @@ public sealed class ClassifierValidationTests
 
     [Theory]
     [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    [InlineData(2, 7)]
+    public void DirectScoringAgreesWithEachHeldOutFold(double positive, double negative)
+    {
+        double[] y = [positive, negative, negative, negative, positive, positive, negative, negative];
+        var plan = Classifiers.PositiveShare(new(positive, negative));
+        var x = Column([1, 2, 3, 4, 5, 6, 7, 8]);
+        var split = Splits.FromAssignments([0, 0, 0, 0, 1, 1, 1, 1]);
+        var observed = plan.LabelRule.EncodeTargets(y);
+        RegressionMetric[] metrics = [Metrics.BrierScore, Metrics.LogLoss, Metrics.AreaUnderRocCurve, Metrics.AveragePrecision];
+        foreach (var metric in metrics)
+        {
+            var report = Validation.CrossValidate(plan, x, y, split, metric, cancellationToken: Token);
+            var probabilities = report.Predictions.ToArray();
+            Assert.Equal([0.5, 0.5, 0.5, 0.5, 0.25, 0.25, 0.25, 0.25], probabilities);
+            Assert.Equal(metric(observed.AsSpan(0, 4), probabilities.AsSpan(0, 4)), report.FoldScores[0]);
+            Assert.Equal(metric(observed.AsSpan(4), probabilities.AsSpan(4)), report.FoldScores[1]);
+            Assert.Equal(metric(observed, probabilities), report.PooledScore);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
     [InlineData(2, 1)]
     [InlineData(-1, 1)]
     public void HeldOutRowsGetTheShareOfPositiveTrainingRows(double positive, double negative)

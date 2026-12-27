@@ -17,6 +17,8 @@ public delegate double WeightedRegressionMetric(ReadOnlySpan<double> targets, Re
 /// <summary>Scores for predictions of a number, and for predictions of a yes-or-no outcome.</summary>
 /// <remarks>
 /// <para>Every sample needs at least one row, one prediction for each row, and finite values.</para>
+/// <para>For a classifier, call <see cref="LabelRule.EncodeTargets(ReadOnlySpan{double})"/> on its label rule to
+/// give the positive label the value 1, as the classification metrics expect.</para>
 /// <para>Each score has a second form that also takes one weight for each row. A row with weight 2 has the same effect
 /// as two copies of that row, and a row with weight 0 has none. The weights must be finite and not negative, with at least
 /// one above 0. Multiplying every weight by the same number does not change a score.</para>

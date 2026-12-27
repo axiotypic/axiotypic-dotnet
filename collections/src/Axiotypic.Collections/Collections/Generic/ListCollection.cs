@@ -135,9 +135,18 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     }
 
     /// <summary>
-    /// Returns a snapshot of the current contents as a new <see cref="ReadOnlyListCollection{T}"/>.
+    /// Makes a shallow copy of the current items, just like <see cref="CreateSnapshot"/>.
     /// </summary>
     public ReadOnlyListCollection<T> AsReadOnly()
+    {
+        return CreateSnapshot();
+    }
+
+    /// <summary>
+    /// Makes a shallow copy of the current items. Changes to the list leave the snapshot intact.
+    /// Items of reference types are shared.
+    /// </summary>
+    public ReadOnlyListCollection<T> CreateSnapshot()
     {
         return ReadOnlyListCollection.Create(AsSpan());
     }

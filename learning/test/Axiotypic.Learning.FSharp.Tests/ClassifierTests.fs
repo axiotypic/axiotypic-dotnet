@@ -38,6 +38,49 @@ let ``the constant classifier gives the share of positive rows`` () =
     Assert.Equal<float>([| 0.25 |], output)
 
 [<Fact>]
+let ``zero as the positive label is the event scored by the metrics`` () =
+    let ages = Tensor.Create([| 5; 6; 7; 8 |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+    let passed = [| 0.; 0.; 0.; 1. |]
+    let rule = LabelRule(positiveLabel = 0., negativeLabel = 1.)
+    let model = Classifiers.PositiveShare(rule).FitNumeric(ages, passed)
+    let probabilities = model.PredictProbabilities ages
+    let observed = model.LabelRule.EncodeTargets passed
+    Assert.Equal<float>([| 1.; 1.; 1.; 0. |], observed)
+    Assert.Equal(0.1875, Metrics.BrierScore(observed, probabilities))
+    Assert.Equal(0.4375, Metrics.BrierScore(passed, probabilities))
+    Assert.Equal(0.75, Metrics.Rank(observed, probabilities).AveragePrecision)
+
+[<Fact>]
+let ``a classifier predicts on the same integer features it fitted`` () =
+    let x = Tensor.Create([| 1; 2; 3; 4 |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+    let y = [| 2; 7; 7; 7 |]
+    let model = Classifiers.Logistic(1., LabelRule(2., 7.)).FitNumeric(x, y)
+    let converted = column [| 1.; 2.; 3.; 4. |]
+    Assert.Equal<float>([| 1.; 0.; 0.; 0. |], model.LabelRule.EncodeTargets(ReadOnlySpan y))
+    Assert.Equal<float>(model.PredictLabels converted, model.PredictLabels x)
+    Assert.Equal<float>(model.PredictLogOdds converted, model.PredictLogOdds x)
+    Assert.Equal<float>(model.PredictProbabilities converted, model.PredictProbabilities x)
+    let view = x.AsReadOnlyTensorSpan()
+    let output = Array.zeroCreate<float> 4
+    model.PredictLabelsInto(&view, output)
+    Assert.Equal<float>(model.PredictLabels converted, output)
+    model.PredictLogOddsInto(&view, output)
+    Assert.Equal<float>(model.PredictLogOdds converted, output)
+    model.PredictProbabilitiesInto(&view, output)
+    Assert.Equal<float>(model.PredictProbabilities converted, output)
+
+[<Fact>]
+let ``weights of one allow a cut within a row`` () =
+    let labels = [| 1.; 0.; 0. |]
+    let scores = [| 3.; 2.; 1. |]
+    let weights = [| 1.; 1.; 1. |]
+    let weighted = Metrics.Rank(labels, scores, weights)
+    Assert.Equal(0.5, Metrics.Rank(labels, scores).TopShare(0.5).Precision)
+    Assert.Equal(2. / 3., weighted.TopShare(0.5).Precision)
+    let halves = weighted.Divide(2)
+    Assert.Equal(1.5, halves[0].Weight)
+
+[<Fact>]
 let ``cross validation accepts a classifier with dense and with sparse features`` () =
     let y = [| 1.; 0.; 0.; 1.; 0.; 1. |]
     let plan = Classifiers.PositiveShare()

@@ -63,6 +63,19 @@ public class ListCollectionTests
     }
 
     [Fact]
+    public void CreateSnapshot_CopiesTheListAndSharesItems()
+    {
+        var item = new List<int> { 1 };
+        ListCollection<List<int>> list = [item];
+        var snapshot = list.CreateSnapshot();
+        list.Clear();
+        item.Add(2);
+
+        Assert.Same(item, Assert.Single(snapshot));
+        Assert.Equal([1, 2], snapshot[0]);
+    }
+
+    [Fact]
     public void AsReadOnly_ReturnsAnIndependentSnapshot()
     {
         ListCollection<int> collection = [1, 2, 3];

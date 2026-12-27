@@ -30,15 +30,23 @@ public static class ProjectedStatistics
         return counts;
     }
 
+    /// <summary>Equivalent to <see cref="TryObservedQuantile{T}"/>.</summary>
+    /// <inheritdoc cref="TryObservedQuantile{T}"/>
+    public static bool TryQuantile<T>(this ColumnProjection<T> column, double probability,
+        [MaybeNullWhen(false)] out T value) where T : notnull, IEquatable<T> =>
+        column.TryObservedQuantile(probability, out value);
+
     /// <summary>Gets an observed order statistic without interpolation. At 0.5 this gives the lower median.</summary>
     /// <remarks>
     /// Its rank, counted from 1 for the lowest value, is the probability times the number of values, rounded up. A
-    /// probability of 0 gives the lowest value.
+    /// probability of 0 gives the lowest value. This is the rank rule of <see cref="QuantileMethod.InvertedCdf"/>
+    /// on complete numeric data. Ordered categories use their declared order, regardless of their codes.
     /// </remarks>
     /// <returns>False for an empty input or any retained missing row. Omitted rows do not contribute.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The probability is not from 0 to 1.</exception>
     /// <exception cref="InvalidOperationException">The definition does not declare an applicable order.</exception>
-    public static bool TryQuantile<T>(this ColumnProjection<T> column, double probability,
+    /// <exception cref="ArgumentNullException">The column is null.</exception>
+    public static bool TryObservedQuantile<T>(this ColumnProjection<T> column, double probability,
         [MaybeNullWhen(false)] out T value) where T : notnull, IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(column);

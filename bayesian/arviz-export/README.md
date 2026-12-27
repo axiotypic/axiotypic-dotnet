@@ -201,8 +201,8 @@ of each array, and the name and version of the format. Only then does it read th
 name a type or run code. An error starts with one of the words in
 [Rules for saved files](../../docs/saved-files.md#errors).
 
-A preview of the library that did not save energies wrote files that this script refuses with `MissingField`. The .NET
-reader refuses them too. The format can still change in this way until its first stable release.
+It reads versions 1 and 2 of `axiotypic.posterior`. A preview of the library that did not save energies wrote files that
+this script refuses with `MissingField`. The .NET reader refuses them too.
 
 The script checks every part that it uses, with the same ranges as the .NET reader. For example, a transition must end
 with a divergence exactly when its energy increase is above the limit. It does not repeat the checks of parts that the
@@ -215,14 +215,17 @@ uv run --locked pytest
 ```
 
 [`tests/WriteTestFiles.cs`](tests/WriteTestFiles.cs) writes the files in `tests/files`. It also writes `expected.json`,
-with the hashes, names, summaries and LOO scores that .NET has for the same draws in memory. Run it again when the
-format changes:
+with the hashes, names, summaries and LOO scores that .NET has for the same draws in memory.
+
+`bounded.axiotypic` has version 2 of the format. The others have version 1, and show that the script still reads it. If
+you add a file, or change version 2 before a release writes it, write only the files that need it:
 
 ```shell
-dotnet run --file tests/WriteTestFiles.cs
+dotnet run --file tests/WriteTestFiles.cs -- tests/files bounded
 ```
 
-With nothing changed, it writes the same bytes on the same platform. Another processor can give other draws.
+Without names, the program writes every file again, in the newest version. With nothing changed, it writes the same bytes
+on the same platform. Another processor can give other draws.
 
 uv uses the Python version in `.python-version`, here and in CI. Any release of Python 3.14 should also work.
 

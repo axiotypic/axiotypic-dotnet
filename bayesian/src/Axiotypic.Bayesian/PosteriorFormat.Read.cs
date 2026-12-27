@@ -19,7 +19,7 @@ internal static partial class PosteriorFormat
     public static ParameterDraws Load(Stream source, SavedFileLimits limits)
     {
         var file = SavedFile.Read(source, s_format, limits);
-        var draws = new Reader(file, limits).Read();
+        var draws = new Reader(file, s_format.Check(file.Content), limits).Read();
         return file.TrainingData == draws.TrainingData
             ? draws
             : throw SavedFileError.Load(SavedFileError.InvalidValue,
@@ -40,7 +40,7 @@ internal static partial class PosteriorFormat
         }
     }
 
-    private sealed class Reader(SavedFile file, SavedFileLimits limits)
+    private sealed class Reader(SavedFile file, int version, SavedFileLimits limits)
     {
         private readonly SavedField _content = file.Content;
         private readonly HashSet<object> _used = new(ReferenceEqualityComparer.Instance);
@@ -548,10 +548,17 @@ internal static partial class PosteriorFormat
             var field = _content.Required("parameters");
             var blocks = ReadItems(field, item =>
             {
-                item.CheckObject("name", "length", "dimension", "schema", "transform", "lower", "upper");
+                // Version 1 has no bounds, and one transform for each parameter.
+                string[] added = version >= 2 ? ["lower", "upper"] : [];
+                item.CheckObject(["name", "length", "dimension", "schema", "transform", .. added]);
                 var transform = item.Required("transform");
-                var mixed = transform.Value.ValueKind == JsonValueKind.Array;
+                var mixed = version >= 2 && transform.Value.ValueKind == JsonValueKind.Array;
                 var block = ReadShape(item, dimensions, mixed ? ParameterTransform.Mixed : ReadTransform(transform));
+                if (version < 2 && block.Transform == ParameterTransform.ScaledLogit)
+                {
+                    throw Unknown(transform, "transform");
+                }
+
                 if (block.Transform == ParameterTransform.ScaledLogit)
                 {
                     block = block with { Bounds = ReadBounds(item) };

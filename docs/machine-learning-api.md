@@ -101,6 +101,16 @@ regressor. It has its own name, because F# 11 cannot choose between two overload
 passes on a parameter without a type. A sparse regressor can also opt in through `AcceptsMissingFeatures`. A stored NaN
 means a missing value. An unstored entry is zero. `ScaleSparse` requires finite values.
 
+Documents are a list of strings. `Transforms.CountWords()` learns a list of words and returns a `SparseMatrix<double>` of
+counts. `TextPipeline` joins it to an optional `ScaleSparse()` and a sparse regressor, so the fitted model takes
+documents. It is a third class, for the same reason as `SparsePipeline`: an overload of `SparsePipeline.Start` would break
+F# 11 code that passes on a parameter without a type. A plan for documents has no interface yet, because there is only
+one. `Validation.CrossValidate` accepts the plan and learns the words inside each fold.
+
+* **Fixed rule.** The caller cannot supply a function that splits text, because a saved file cannot hold one.
+* **Same words on every machine.** .NET takes its rules for case and equal characters from the operating system, and has
+  few of them with invariant globalization. The counter uses `Meziantou.Framework.Unicode`, which has its own data.
+
 Row weights are a capability that a plan declares through `IWeightedRegressor<TModel>`. This is a second interface,
 because applications already implement `IRegressor<TModel>`.
 
@@ -179,6 +189,12 @@ public interface IBinaryClassificationModel
 
 * **Labels.** They are two different finite doubles, 1 and 0 by default. `LabelRule` holds both, says which one is
   positive, and gives the threshold and what happens at a tie. The plan and the fitted model expose the same rule.
+  `EncodeTargets` returns a new array of 1 for the positive label and 0 for the negative one. It accepts a sample
+  with just one label for scoring and reports the row of any unknown label. Numeric targets convert to doubles as
+  in `FitNumeric`.
+* **Numeric prediction.** The dense prediction methods and their span forms accept the numeric features used for
+  `FitNumeric`. Extension methods on `IBinaryClassificationModel` share the regression checks for shape, conversion,
+  missing values and overlap. A matrix of doubles needs no copy.
 * **Raw score.** It is always the log odds of the positive label, so a score has one meaning for every classifier. It can
   be infinite, because a tree can give a probability of exactly 0 or 1. A model whose score is something else, such as
   the distance to a boundary, needs a step that turns its score into a probability before it can use these contracts.
@@ -365,8 +381,9 @@ folds that a seed gives.
 
 ### Score yes-or-no predictions
 
-[The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers, not a fitted
-classifier. They can score the output of any program, and did not have to wait for the contracts of a classifier.
+[The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers and can score
+the output of any program. For a fitted classifier, use `model.LabelRule.EncodeTargets(targets)` once and reuse the
+result for every metric. Give `CrossValidate` the original labels. It applies the same rule before scoring each fold.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
@@ -376,7 +393,7 @@ classifier. They can score the output of any program, and did not have to wait f
 | Area under the ROC curve | Count pairs of rows with integers, and divide once. | No rounding builds up, however many rows there are. |
 | Average precision | Add precision times the increase in recall. Do not join the points with straight lines. | [Straight lines between the points are too optimistic](https://doi.org/10.1145/1143844.1143874). |
 | Log loss | Return infinity if an outcome with probability 0 happened. | Moving the probability would hide the fault, and the size of the loss would depend on how far it moved. |
-| Calibration groups | Give every group the same number of rows, and divide equal scores between groups by the rule above. | The groups are the first rows, then the next, so one method describes both. |
+| Shares and calibration groups | Without weights, `TopShare` rounds to whole rows and `Divide` gives the first groups any extra rows. With weights, both cut by total weight, even for weights of 1. Leave out rows of weight 0. | Rescaling all weights must preserve precision and recall. Use `Top(count)` for a fixed number of rows. |
 
 `double.LogP1` rounds 1 + x before it takes the logarithm. At a probability of 10⁻¹² the result is wrong in the fifth
 digit, so the log loss uses the function in Numerics instead.
@@ -394,7 +411,7 @@ Each one introduces an implementation requirement that ridge alone would miss.
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
 | PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
-| Sparse text | Fit a training-only vocabulary or deterministic hashing recipe. Compute document frequency inside each fold, then scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
+| Sparse text | [Word counts](../learning/src/Axiotypic.Learning/README.md#turn-documents-into-word-counts) learn their words from the training documents of each fold. Next, add a deterministic hashing recipe, or factors from the document frequency in each fold. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
 

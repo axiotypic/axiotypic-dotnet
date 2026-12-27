@@ -22,6 +22,18 @@ public sealed class ForecastTests
 
         Assert.Equal(3.0, value.Point);
         Assert.Equal((double.NaN, double.NaN), value.GetInterval(0.9));
+        Assert.False(value.TryGetInterval(0.9, out var interval));
+        Assert.Equal((double.NaN, double.NaN), interval);
+    }
+
+    [Fact]
+    public void AZeroStandardErrorGivesARangeOfNoWidth()
+    {
+        var value = ForecastValue.FromStudentT(3, 0, 5);
+
+        Assert.True(value.TryGetInterval(0.9, out var interval));
+        Assert.Equal((3.0, 3.0), interval);
+        Assert.Equal(value.GetInterval(0.9), interval);
     }
 
     [Theory]
@@ -31,7 +43,12 @@ public sealed class ForecastTests
     [InlineData(double.NaN)]
     public void ALevelMustBeBetweenZeroAndOne(double level)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(nameof(level), () => ForecastValue.FromPoint(3).GetInterval(level));
+        ForecastValue[] values = [ForecastValue.FromPoint(3), ForecastValue.FromStudentT(3, 1, 5)];
+        foreach (var value in values)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(nameof(level), () => value.GetInterval(level));
+            Assert.Throws<ArgumentOutOfRangeException>(nameof(level), () => value.TryGetInterval(level, out _));
+        }
     }
 
     [Fact]
@@ -65,15 +82,16 @@ public sealed class ForecastTests
     }
 
     [Fact]
-    public void AForecastCopiesItsPeriods()
+    public void AForecastCopiesItsPeriodsAndKeepsItsTotal()
     {
         ForecastValue[] periods = [ForecastValue.FromPoint(1), ForecastValue.FromPoint(2)];
-        var forecast = new Forecast(periods, ForecastValue.FromPoint(3));
+        var total = ForecastValue.FromPoint(3);
+        var forecast = new Forecast(periods, total);
         periods[0] = ForecastValue.FromPoint(9);
 
         Assert.Equal(1.0, forecast.Periods[0].Point);
         Assert.Equal(2, forecast.Horizon);
-        Assert.Equal(3.0, forecast.Total().Point);
+        Assert.Same(total, forecast.Total);
     }
 
     [Fact]

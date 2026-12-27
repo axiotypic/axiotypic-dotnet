@@ -153,8 +153,6 @@ public class PreparationTests
         // The last row has no y, so nothing reads its x.
         AssertFaults(
             Panel.Create(Mark.Points(Column.FromSeries(x), Column.Copy([0, 1, double.NaN]))),
-            new Fault(PlotDiagnosticCode.AxisTypeMismatch, "layer-1", "x", null,
-                "The x axis of panel 'panel-1' is not set, so it is linear, but layer 'layer-1' has categories of type Double"),
             new Fault(PlotDiagnosticCode.InvalidData, "layer-1", "x", 1,
                 "Layer 'layer-1' has an infinite value in row 1 of its x channel."));
     }

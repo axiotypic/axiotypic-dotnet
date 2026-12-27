@@ -186,7 +186,7 @@ def _read_format(manifest):
     manifest = _parse(manifest, "manifest")
     _fields(manifest, "the manifest", {"trainingData", "content"})
     content = manifest["content"]
-    _check_format(content, "axiotypic.posterior")
+    _check_format(content, "axiotypic.posterior", newest=2)
     if manifest["trainingData"] not in ("none", "derived", "rows"):
         raise SavedDrawsError("UnknownType", "The value of trainingData is unknown.")
     kind = content.get("kind")
@@ -209,13 +209,16 @@ def _read_format(manifest):
     return content, manifest["trainingData"]
 
 
-def _check_format(value, name):
+def _check_format(value, name, newest=1):
+    """Checks the name and the version, and returns the version."""
     if not isinstance(value, dict) or value.get("format") != name:
         saved = value.get("format") if isinstance(value, dict) else None
         raise SavedDrawsError("UnknownFormat", f"Expected the format {name}, and the file has {_shorten(saved)}.")
-    if not _is_integer(value.get("version")) or value["version"] != 1:
+    if not _is_integer(value.get("version")) or not 1 <= value["version"] <= newest:
         saved = _shorten(value.get("version"))
-        raise SavedDrawsError("UnknownVersion", f"This script reads version 1 of {name}, and the file has {saved}.")
+        known = "version 1" if newest == 1 else f"versions 1 to {newest}"
+        raise SavedDrawsError("UnknownVersion", f"This script reads {known} of {name}, and the file has {saved}.")
+    return value["version"]
 
 
 class _Labels(NamedTuple):
@@ -234,6 +237,33 @@ class _Dimension(NamedTuple):
     saved_labels: list | None
     # Variables whose dimensions have equal identities share one dimension in the tree.
     identity: tuple
+
+
+class _Range(NamedTuple):
+    """The transform of a value, and its bounds if both ends are finite."""
+
+    transform: str
+    lower: float | None = None
+    upper: float | None = None
+
+
+IDENTITY = _Range("identity")
+
+
+def _range(transform, bounds, version, where):
+    if transform == "scaledLogit" and version >= 2:
+        for key in ("lower", "upper"):
+            if key not in bounds:
+                raise SavedDrawsError("MissingField", f"{where} has no {key}.")
+        lower, upper = (_number(bounds[key], where) for key in ("lower", "upper"))
+        if not lower < upper:
+            raise SavedDrawsError("InvalidValue", f"The upper bound of {where} is not above the lower one.")
+        return _Range(transform, lower, upper)
+    if transform not in ("identity", "log", "logit"):
+        raise SavedDrawsError("UnknownType", f"The transform of {where} is unknown.")
+    if bounds:
+        raise SavedDrawsError("InvalidValue", f"Only the transform scaledLogit of {where} takes bounds.")
+    return _Range(transform, 0, 1) if transform == "logit" else _Range(transform)
 
 
 class _Posterior:
@@ -412,9 +442,10 @@ class _Posterior:
 
     def _parameter(self, item, index):
         where = f"parameters[{index}]"
-        _fields(item, where, {"name", "length", "transform"}, {"dimension", "schema"})
-        if item["transform"] not in ("identity", "log", "logit"):
-            raise SavedDrawsError("UnknownType", f"The transform of {where} is unknown.")
+        # Version 1 has no bounds, and one transform for each parameter.
+        added = {"lower", "upper"} if self._content["version"] >= 2 else set()
+        _fields(item, where, {"name", "length", "transform"}, {"dimension", "schema"} | added)
+        ranges = self._ranges(item, where)
         dimension = self._dimension_of(item, where)
         if "schema" in item:
             labels = _at(self._schemas, item["schema"], where)["labels"]
@@ -422,19 +453,40 @@ class _Posterior:
                 raise SavedDrawsError("DimensionMismatch", f"{where} and its schema have different lengths.")
             dimension = _labeled(dimension.name if dimension else "coefficient", labels)
         return {"name": _text(item["name"], where), "dimension": dimension, "length": item["length"],
-                "column": None, "transform": item["transform"], "calculated": False}  # fmt: skip
+                "column": None, "ranges": ranges, "calculated": False}  # fmt: skip
+
+    def _ranges(self, item, where):
+        """Returns the range of each column, or one range for all of them."""
+        transform = item["transform"]
+        bounds = {key: item[key] for key in ("lower", "upper") if key in item}
+        if self._content["version"] < 2 or not isinstance(transform, list):
+            return [_range(transform, bounds, self._content["version"], where)]
+        if "schema" not in item or len(transform) != item["length"]:
+            raise SavedDrawsError("InvalidValue", f"{where} needs one transform for each column of its schema.")
+        if bounds:
+            raise SavedDrawsError("InvalidValue", f"The bounds of {where} belong to its columns.")
+        ranges = []
+        for column in transform:
+            if isinstance(column, dict):
+                _fields(column, where, {"transform", "lower", "upper"}, set())
+                ranges.append(_range(column["transform"], {key: column[key] for key in ("lower", "upper")}, 2, where))
+            else:
+                ranges.append(_range(column, {}, 2, where))
+        if all(item == ranges[0] for item in ranges):
+            raise SavedDrawsError("InvalidValue", f"The columns of {where} have one transform, so it is not a list.")
+        return ranges
 
     def _variable(self, item, index, parameters):
         where = f"variables[{index}]"
         if isinstance(item, dict) and "parameter" in item:
             _fields(item, where, {"parameter", "values"}, {"coordinates"})
             variable = dict(_at(parameters, item["parameter"], where))
-            if ("coordinates" in item) != (variable["transform"] != "identity"):
+            if ("coordinates" in item) != (variable["ranges"] != [IDENTITY]):
                 raise SavedDrawsError("InvalidValue", f"{where} and its transform disagree on coordinates.")
         else:
             _fields(item, where, {"name", "length", "values"}, {"dimension", "schema", "column"})
             variable = {"name": _text(item["name"], where), "dimension": self._dimension_of(item, where),
-                        "length": item["length"], "column": None, "transform": "identity",
+                        "length": item["length"], "column": None, "ranges": [IDENTITY],
                         "calculated": True}  # fmt: skip
             if ("schema" in item) != ("column" in item):
                 raise SavedDrawsError("MissingField", f"{where} needs both a schema and a column, or neither.")
@@ -443,10 +495,12 @@ class _Posterior:
                 variable["column"] = _at(columns, item["column"], where)
         shape = (self._chains, self._draws, variable["length"])
         values = variable["values"] = self._finite(item["values"], shape, where)
-        if variable["transform"] == "log":
-            _require(values > 0, where, "numbers above 0")
-        elif variable["transform"] == "logit":
-            _require((values >= 0) & (values <= 1), where, "numbers from 0 to 1")
+        for column, (transform, lower, upper) in enumerate(variable["ranges"]):
+            part = values if len(variable["ranges"]) == 1 else values[..., column]
+            if transform == "log":
+                _require(part > 0, where, "numbers above 0")
+            elif transform != "identity":
+                _require((part >= lower) & (part <= upper), where, f"numbers from {lower} to {upper}")
         return variable
 
     def _dimension_of(self, item, where):
@@ -627,11 +681,8 @@ def _check_settings(sampler):
         raise SavedDrawsError("InvalidValue", "sampler.adaptMass must be true or false.")
     for name in ("targetAcceptance", "initialStepSize", "maxEnergyIncrease"):
         if name in sampler:
-            value = sampler[name]
             limit = 1 if name == "targetAcceptance" else math.inf
-            # An integer in the file can be too large for a float64.
-            valid = isinstance(value, (int, float)) and not isinstance(value, bool) and value <= sys.float_info.max
-            if not valid or not 0 < value < limit:
+            if not 0 < _number(sampler[name], f"sampler.{name}") < limit:
                 raise SavedDrawsError("InvalidValue", f"sampler.{name} is not in its range.")
 
 
@@ -841,6 +892,13 @@ def _integer(value, where, minimum=0, maximum=(1 << 64) - 1):
     if not _is_integer(value, minimum) or value > maximum:
         raise SavedDrawsError("InvalidValue", f"{where} needs a whole number from {minimum} to {maximum}.")
     return value
+
+
+def _number(value, where):
+    # An integer in the file can be too large for a float64.
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not abs(value) <= sys.float_info.max:
+        raise SavedDrawsError("InvalidValue", f"{where} needs a finite number.")
+    return float(value)
 
 
 def _text(value, where):

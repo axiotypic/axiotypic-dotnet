@@ -19,6 +19,33 @@ public class ProjectedQuantileTests
 
     public static TheoryData<int> Lengths => [.. Enumerable.Range(1, 40), 63, 100, 257, 1_000];
 
+    [Fact]
+    public void ObservedAndLinearMediansDifferForTwoNumbers()
+    {
+        var definition = Variable.Numeric(Id, MeasurementScale.Interval, new NumericDomain<double>(0, 2));
+        var column = MeasuredColumn.Project(definition, [1.0, 2.0, 0.0], [true, true, false], "x", MissingPolicy.Omit);
+        Assert.True(column.TryObservedQuantile(probability: 0.5, out var observed));
+        Assert.Equal(1.0, observed);
+        Assert.True(column.TryQuantile(0.5, out var original));
+        Assert.Equal(original, observed);
+        Assert.Equal(column.Values.Quantile(0.5, QuantileMethod.InvertedCdf), observed);
+        Assert.Equal(1.5, column.Values.Quantile(0.5, QuantileMethod.Linear));
+        Assert.Throws<ArgumentOutOfRangeException>("probability", () => column.TryObservedQuantile(double.NaN, out _));
+        Assert.Throws<ArgumentNullException>("column", () => ProjectedStatistics.TryObservedQuantile<int>(null!, 0.5, out _));
+    }
+
+    [Fact]
+    public void ObservedMedianUsesDeclaredCategoryOrderEvenWhenCodesRunBackwards()
+    {
+        var definition = Variable.Categorical(Id, MeasurementScale.Ordinal,
+            new Category<int>("low", 40, "Low"), new Category<int>("high", 10, "High"));
+        var column = MeasuredColumn.Bind(definition, [10, 40], "rating");
+        Assert.True(column.TryObservedQuantile(0.5, out var observed));
+        Assert.Equal(40, observed);
+        Assert.True(column.TryQuantile(0.5, out var original));
+        Assert.Equal(original, observed);
+    }
+
     [Theory]
     [MemberData(nameof(Lengths))]
     public void IntegerQuantilesMatchASortedCopy(int length)

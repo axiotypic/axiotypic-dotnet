@@ -597,10 +597,10 @@ def test_the_checksum_comes_before_everything_else(path):
 
 def test_the_versions_come_before_the_other_fields(path):
     file = SavedFile("weighted")
-    file.content["version"] = 2
+    file.content["version"] = 3
     del file.content["draws"]
     file.content["unknown"] = 1
-    assert "has 2" in assert_refused(file.write(path), "UnknownVersion")
+    assert "has 3" in assert_refused(file.write(path), "UnknownVersion")
     file.content["format"] = "axiotypic.regression-fit"
     assert "axiotypic.regression-fit" in assert_refused(file.write(path), "UnknownFormat")
     file.metadata = {"axiotypic": "2"}
@@ -609,11 +609,58 @@ def test_the_versions_come_before_the_other_fields(path):
     assert_refused(file.write(path), "UnknownFormat")
 
 
-@pytest.mark.parametrize("version", [True, 1.0, "1", 0, [1]])
-def test_only_the_number_1_is_version_1(path, version):
+@pytest.mark.parametrize("version", [True, 1.0, 2.0, "1", 0, 3, [1]])
+def test_only_the_numbers_1_and_2_are_versions(path, version):
     file = SavedFile("prior")
     file.content["version"] = version
     assert_refused(file.write(path), "UnknownVersion")
+
+
+# Version 2 only adds bounds and blocks with several transforms.
+@pytest.mark.parametrize("name", [name for name in ACCEPTED if name != "bounded"])
+def test_a_file_without_the_new_fields_reads_the_same_in_both_versions(path, name):
+    file = SavedFile(name)
+    assert file.content["version"] == 1
+    file.content["version"] = 2
+    assert_same_bits(read_draws(FILES / f"{name}.axiotypic"), read_draws(file.write(path)))
+
+
+def test_version_1_has_no_bounds_and_one_transform_for_each_parameter(path):
+    file = SavedFile("bounded")
+    file.content["version"] = 1
+    assert_refused(file.write(path), "UnknownType")
+    file.content["parameters"][0]["transform"] = "log"
+    assert_refused(file.write(path), "UnknownField")
+    del file.content["parameters"][1]["lower"], file.content["parameters"][1]["upper"]
+    assert_refused(file.write(path), "UnknownType")
+
+
+# The columns are real, between -0.5 and 3, positive, and from 0 to 1.
+@pytest.mark.parametrize(
+    ("array", "element", "value", "word"),
+    [
+        ("values.0", 0, -1e9, None),
+        ("values.0", 1, -0.5, None),
+        ("values.0", 1, 3.0, None),
+        ("values.0", 1, -0.51, "InvalidValue"),
+        ("values.0", 1, 3.01, "InvalidValue"),
+        ("values.0", 2, 1e9, None),
+        ("values.0", 2, 0.0, "InvalidValue"),
+        ("values.0", 3, 1.0, None),
+        ("values.0", 3, 1.01, "InvalidValue"),
+        ("values.1", 0, 2.0, None),
+        ("values.1", 0, 0.09, "InvalidValue"),
+    ],
+)
+def test_each_column_has_its_own_range(path, array, element, value, word):
+    file = SavedFile("bounded")
+    values = file.values(array)
+    values[element] = value
+    file.arrays[array][2] = values.tobytes()
+    if word is None:
+        read_draws(file.write(path))
+    else:
+        assert_refused(file.write(path), word)
 
 
 def header_with(name, field, value):
@@ -781,6 +828,25 @@ def remove_energy(content):
         ("prior", set_field("schemas", 0, "columns", 0, value=" "), "InvalidText"),
         ("prior", set_field("parameters", 0, "transform", value="exp"), "UnknownType"),
         ("prior", set_field("parameters", 0, "name", value="scale"), "RepeatedKey"),
+        ("prior", set_field("parameters", 0, "lower", value=0), "UnknownField"),
+        ("bounded", set_field("parameters", 1, "transform", value="logit"), "InvalidValue"),
+        ("bounded", set_field("parameters", 1, "transform", value="other"), "UnknownType"),
+        ("bounded", set_field("parameters", 1, "transform", value=["scaledLogit"]), "InvalidValue"),
+        ("bounded", lambda content: content["parameters"][1].pop("upper"), "MissingField"),
+        ("bounded", set_field("parameters", 1, "upper", value=0.1), "InvalidValue"),
+        ("bounded", set_field("parameters", 1, "upper", value="2"), "InvalidValue"),
+        ("bounded", set_field("parameters", 1, "upper", value=True), "InvalidValue"),
+        ("bounded", set_field("parameters", 1, "upper", value=10**399), "InvalidValue"),
+        ("bounded", set_field("parameters", 0, "lower", value=0), "InvalidValue"),
+        ("bounded", set_field("parameters", 0, "transform", value=["identity", "log"]), "InvalidValue"),
+        ("bounded", set_field("parameters", 0, "transform", value=["log"] * 4), "InvalidValue"),
+        ("bounded", set_field("parameters", 0, "transform", value=[]), "InvalidValue"),
+        ("bounded", set_field("parameters", 0, "transform", 0, value="other"), "UnknownType"),
+        ("bounded", set_field("parameters", 0, "transform", 0, value="scaledLogit"), "MissingField"),
+        ("bounded", set_field("parameters", 0, "transform", 1, "extra", value=1), "UnknownField"),
+        ("bounded", set_field("parameters", 0, "transform", 1, "transform", value="log"), "InvalidValue"),
+        ("bounded", set_field("parameters", 0, "transform", 1, "lower", value=3), "InvalidValue"),
+        ("bounded", lambda content: content["parameters"][0]["transform"][1].pop("lower"), "MissingField"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B"]), "DimensionMismatch"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", "A"]), "RepeatedKey"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", 1]), "InvalidValue"),

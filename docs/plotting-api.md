@@ -3,7 +3,8 @@
 **API proposal for the [plotting plan](plotting-plan.md).** The `Axiotypic.Plot` library can
 [describe a figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure),
 [check it](../plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it) and
-[draw it without text](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The
+[draw it with outlined labels](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The
+[paired gallery](../plot/README.md) runs the C# and F# examples for the first release. The
 [contract signatures](plotting-contracts/README.md) hold the approved types that it still lacks. The
 [C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference programs run today and use
 only existing numerical operations.
@@ -68,14 +69,12 @@ PlotSvg.Write(figure, output)
 PlotSvg.Write(figure, report, SizeD(1200., 800.), style)
 ```
 
-`LinearRegression.Fit` and `Range<int>` already exist. The proposed `FittedLine` evaluates
-`LinearRegressionResult.Predict` at the two ends of a straight line on linear axes. The fit is
-explicit, so changing the viewport or hiding the points cannot refit it. For transformed axes,
-sample the fitted function in data space to the requested tolerance or decline the combination.
+`FittedLine` evaluates the fit at both ends of the domain, keeping the limits exact and rounding each height once.
+Changing the viewport or hiding the points cannot refit the line. For transformed axes, sample the fitted function
+in data space to the requested tolerance or decline the combination.
 
-The short path should be short even when no statistics are involved. A writer overload accepting a
-single `Panel` can wrap it in `Figure.Single`. The following two calls should produce identical output
-for the same inputs, size, culture, theme and text provider.
+The writer wraps a single `Panel` in `Figure.Single`. The following two calls produce identical output for the same
+inputs, size, culture, theme and text provider.
 
 ```csharp
 PlotSvg.Write(Plot.Line(x, y), output);
@@ -258,7 +257,7 @@ let figure =
     |> Figure.withTitle "Responses by stage"
 ```
 
-`Counts` uses `CategoryCounts()` and the complete category domain. A raw `Bars(categories, heights)`
+`Counts` uses the complete category domain and records the source rows for each count. A raw `Bars(categories, heights)`
 call accepts already aggregated heights. Repeated categories in that call need an explicit policy
 such as grouping or stacking. Use the series' value labels when available, otherwise format the codes.
 A display mapping 40 → Started, 10 → Practicing, 70 → Complete changes the labels only. Selecting

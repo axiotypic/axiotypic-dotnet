@@ -14,13 +14,13 @@ public sealed class PackageFamiliesTests : IDisposable
     public PackageFamiliesTests()
     {
         _checkout = new(_directory.Path);
-        AddProject("first", @"..\..\..\second\src\Second\Second.csproj");
-        AddProject("second", "../../../third/src/Third/Third.csproj");
-        AddProject("third", "../Other/Other.csproj");
-        AddProject("fourth", "../Other/Other.csproj");
-        AddProject("fifth", "../Other/Other.csproj");
+        AddProject("first", @"..\..\..\second\src\second\second.csproj");
+        AddProject("second", "../../../third/src/third/third.csproj");
+        AddProject("third");
+        AddProject("fourth");
+        AddProject("fifth");
         AddContract("first", "");
-        AddContract("fourth", """, "families": { "fifth": ["Fifth"] }""");
+        AddContract("fourth", """, "families": { "fifth": ["fifth"] }""");
     }
 
     public void Dispose()
@@ -85,6 +85,20 @@ public sealed class PackageFamiliesTests : IDisposable
     }
 
     [Fact]
+    public void AnUnusedAdapterDoesNotBringItsDependenciesIntoTheChecks()
+    {
+        foreach (var family in new[] { "second", "fifth" })
+        {
+            _directory.Write(
+                $"{family}/src/Adapter/Adapter.csproj",
+                """<Project><ItemGroup><ProjectReference Include="../../../other/src/Shared/Shared.csproj" /></ItemGroup></Project>""");
+        }
+
+        _directory.Write("other/src/Shared/Shared.csproj", "<Project />");
+        Assert.Empty(PackageFamilies.SelectChanged(_checkout, ["other/src/Shared/Shared.cs"]));
+    }
+
+    [Fact]
     public void FindsTheFamiliesThatMeasurementsBuildsFrom()
     {
         Assert.Equal(
@@ -92,11 +106,13 @@ public sealed class PackageFamiliesTests : IDisposable
             PackageFamilies.FindDependencies(TemporaryDirectory.Source, "measurements"));
     }
 
-    private void AddProject(string family, string reference)
+    private void AddProject(string family, string? reference = null)
     {
         _directory.Write(
             $"{family}/src/{family}/{family}.csproj",
-            $"""<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="{reference}" /></ItemGroup></Project>""");
+            reference is null
+                ? "<Project />"
+                : $"""<Project><ItemGroup><ProjectReference Include="{reference}" /></ItemGroup></Project>""");
     }
 
     private void AddContract(string family, string settings)
