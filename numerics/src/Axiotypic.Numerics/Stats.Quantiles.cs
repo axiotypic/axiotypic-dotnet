@@ -190,11 +190,19 @@ public static partial class Stats
         }
     }
 
+    /// <summary>Writes the quantile at the midpoint of each equal probability interval.</summary>
+    internal static void WriteQuantileDots<T>(ReadOnlySpan<T> span, Span<double> destination, QuantileMethod method)
+        where T : struct, INumberBase<T>
+    {
+        WriteQuantiles<T, double, double>(span, [], destination, method, dots: true);
+    }
+
     private static void WriteQuantiles<T, TWork, TResult>(
         ReadOnlySpan<T> span,
         ReadOnlySpan<double> probabilities,
         Span<TResult> destination,
-        QuantileMethod method)
+        QuantileMethod method,
+        bool dots = false)
         where T : struct, INumberBase<T>
         where TWork : struct, IFloatingPointIeee754<TWork>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -219,11 +227,14 @@ public static partial class Stats
             values.Sort();
         }
 
+        // Dots use the middle of each of n intervals. Cuts separate n + 1 intervals.
+        var first = dots ? 0.5 : 1.0;
+        var intervals = dots ? (double)destination.Length : destination.Length + 1.0;
         for (var i = 0; i < destination.Length; i++)
         {
-            // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
+            // Keep the probability as a fraction so a point that falls on a value is exact.
             var index = probabilities.IsEmpty
-                ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
+                ? QuantileIndex(values.Length, i + first, intervals, method)
                 : method == QuantileMethod.Linear
                     ? probabilities[i] * (values.Length - 1)
                     : QuantileIndex(values.Length, probabilities[i], 1.0, method);
