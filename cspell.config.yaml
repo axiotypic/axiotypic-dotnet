@@ -92,11 +92,14 @@ words:
   - bitgen
   - bitstream
   - bivariate
+  - bjorck
+  - Björck
   - blas
   - blazor
   - bluestein
   - bobyqa
   - bogacki
+  - Bowdler
   - brentq
   - brms
   - broyden
@@ -148,6 +151,7 @@ words:
   - dismissable
   - docfx
   - dois
+  - Dongarra
   - dormand
   - doublings
   - dpocon
@@ -234,6 +238,7 @@ words:
   - hbopen
   - hermitenorm
   - Hernán
+  - Hestenes
   - Higham
   - Hillstrom
   - hinkley
@@ -265,6 +270,7 @@ words:
   - isposinf
   - itemsize
   - jacobians
+  - Joffrain
   - jsonlite
   - kahan
   - Kallioinen
@@ -295,6 +301,7 @@ words:
   - linalg
   - linearization
   - linearizations
+  - LINPACK
   - linq
   - linregress
   - lmer
@@ -383,6 +390,7 @@ words:
   - nonuniform
   - nonzeros
   - noto
+  - novakovic
   - npdf
   - nrank
   - nstr
@@ -475,9 +483,11 @@ words:
   - roundoff
   - rowvar
   - royston
+  - rozloznik
   - Rscript
   - rstv
   - rtol
+  - Rutishauser
   - rvalue
   - samp
   - satterthwaite
@@ -486,6 +496,7 @@ words:
   - sblrc
   - scanline
   - Schittkowski
+  - Schreiber
   - sdcb
   - Sealy
   - semidefinite
@@ -561,6 +572,7 @@ words:
   - upem
   - uplo
   - vander
+  - vanzee
   - vehtari
   - Veselić
   - volterra

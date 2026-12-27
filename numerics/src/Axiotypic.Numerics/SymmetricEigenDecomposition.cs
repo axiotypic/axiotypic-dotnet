@@ -7,6 +7,14 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Numerics;
 
 /// <summary>Real eigendecomposition of a finite symmetric matrix, A = Q diag(λ) Qᵀ.</summary>
+/// <remarks>
+/// A matrix of order 16 or more is first reduced to tridiagonal form, and QL sweeps then find the eigenvalues. See
+/// <see href="https://doi.org/10.1007/BF02161841">Martin, Reinsch and Wilkinson (1968)</see> and
+/// <see href="https://doi.org/10.1007/BF02166681">Bowdler, Martin, Reinsch and Wilkinson (1968)</see>. A smaller
+/// matrix, or one whose variables have very different scales, uses Jacobi rotations. See
+/// <see href="https://doi.org/10.1007/BF02165223">Rutishauser (1966)</see> and
+/// <see href="https://doi.org/10.1137/0613074">Demmel and Veselić (1992)</see>.
+/// </remarks>
 public sealed class SymmetricEigenDecomposition
 {
     private readonly double[] _values;
@@ -122,7 +130,9 @@ public sealed class SymmetricEigenDecomposition
         return values;
     }
 
-    // The Jacobi method, for a small matrix and for variables whose scales differ too much for the other method.
+    // The Jacobi method, for a small matrix and for variables whose scales differ too much for the other method. See
+    // Rutishauser (1966), The Jacobi Method for Real Symmetric Matrices, https://doi.org/10.1007/BF02165223. The test
+    // of a negligible entry is that of Demmel and Veselić (1992), Algorithm 3.1, https://doi.org/10.1137/0613074.
     internal static void DecomposeByRotations(double[] matrix, int n, double[] values, double[]? vectors)
     {
         if (vectors is not null)

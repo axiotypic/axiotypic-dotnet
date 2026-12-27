@@ -186,6 +186,7 @@ public sealed class QrFactorization
     // For a scaled design that passed the rank check, estimate the 1-norm condition
     // number in one pass over R. Solve Rᵀx = s, choosing each sign sᵢ to maximize
     // |xᵢ|. Then ‖x‖∞ ≤ ‖R⁻¹‖₁, and |xᵢ| is at least 1/|Rᵢᵢ| even without growth.
+    // See Higham (1987), section 3, https://doi.org/10.1137/1029112.
     internal double EstimateRCondition()
     {
         Span<double> x = ColumnCount <= 128 ? stackalloc double[ColumnCount] : new double[ColumnCount];
