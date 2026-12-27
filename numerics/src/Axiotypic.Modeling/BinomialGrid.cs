@@ -5,43 +5,43 @@ using System.Runtime.InteropServices;
 
 namespace Axiotypic.Modeling;
 
-/// <summary>The rows that a study planned to have: every group at every age, with the same number of trials in each.</summary>
+/// <summary>The rows that a study planned to have: every group at every value of a number, with the same number of trials in each.</summary>
 /// <remarks>
 /// Write the grid from the protocol, before you look at the data. A grid that is made from the data under test cannot
 /// show that a row is absent. A grid never changes.
 /// </remarks>
 public sealed class BinomialGrid
 {
-    private BinomialGrid(string[] groups, double[] ages, int trialsPerCell)
+    private BinomialGrid(string[] groups, double[] values, int trialsPerCell)
     {
         Groups = ImmutableCollectionsMarshal.AsImmutableArray(groups);
-        Ages = ImmutableCollectionsMarshal.AsImmutableArray(ages);
+        Values = ImmutableCollectionsMarshal.AsImmutableArray(values);
         TrialsPerCell = trialsPerCell;
     }
 
     /// <summary>Gets the groups in the order given.</summary>
     public IReadOnlyList<string> Groups { get; }
 
-    /// <summary>Gets the ages in the order given.</summary>
-    public IReadOnlyList<double> Ages { get; }
+    /// <summary>Gets the values of the number in the order given, such as ages or doses.</summary>
+    public IReadOnlyList<double> Values { get; }
 
     /// <summary>Gets the number of trials in every cell.</summary>
     public int TrialsPerCell { get; }
 
-    /// <summary>Copies the groups and ages of a planned grid.</summary>
+    /// <summary>Copies the groups and values of a planned grid.</summary>
     /// <param name="groups">One or more different groups. Case matters.</param>
-    /// <param name="ages">One or more different finite ages, in the unit that the plan declares.</param>
+    /// <param name="values">One or more different finite numbers, such as ages or doses, in the unit that the plan declares.</param>
     /// <param name="trialsPerCell">The number of trials planned for each pair, which is more than zero.</param>
     /// <exception cref="ArgumentException">A list is empty or has a repeated value, a group is blank or is not valid text,
-    /// or an age is not finite.</exception>
+    /// or a value is not finite.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of trials is not positive.</exception>
-    public static BinomialGrid Create(string[] groups, double[] ages, int trialsPerCell)
+    public static BinomialGrid Create(string[] groups, double[] values, int trialsPerCell)
     {
         ArgumentNullException.ThrowIfNull(groups);
-        ArgumentNullException.ThrowIfNull(ages);
+        ArgumentNullException.ThrowIfNull(values);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(trialsPerCell);
         var ownGroups = groups.ToArray();
-        var ownAges = ages.ToArray();
+        var ownValues = values.ToArray();
         foreach (var group in ownGroups)
         {
             PlanText.Require(group, nameof(groups));
@@ -52,11 +52,11 @@ public sealed class BinomialGrid
             throw new ArgumentException("Supply one or more different groups.", nameof(groups));
         }
 
-        if (ownAges.Length == 0 || !ownAges.All(double.IsFinite) || ownAges.Distinct().Count() != ownAges.Length)
+        if (ownValues.Length == 0 || !ownValues.All(double.IsFinite) || ownValues.Distinct().Count() != ownValues.Length)
         {
-            throw new ArgumentException("Supply one or more different finite ages.", nameof(ages));
+            throw new ArgumentException("Supply one or more different finite values.", nameof(values));
         }
 
-        return new BinomialGrid(ownGroups, ownAges, trialsPerCell);
+        return new BinomialGrid(ownGroups, ownValues, trialsPerCell);
     }
 }

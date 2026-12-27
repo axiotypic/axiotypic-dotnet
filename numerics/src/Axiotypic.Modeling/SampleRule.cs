@@ -14,8 +14,8 @@ public sealed class SampleRule
     /// <summary>Gets the column of the groups in the grid, or null if the rule needs no grid.</summary>
     public string? GroupColumn { get; private init; }
 
-    /// <summary>Gets the column of the ages in the grid, or null if the rule needs no grid.</summary>
-    public string? AgeColumn { get; private init; }
+    /// <summary>Gets the column of the number in the grid, such as an age or a dose, or null if the rule needs no grid.</summary>
+    public string? ValueColumn { get; private init; }
 
     /// <summary>Gets the column of the trials in the grid, or null if the rule needs no grid.</summary>
     public string? TrialsColumn { get; private init; }
@@ -29,22 +29,22 @@ public sealed class SampleRule
     /// <exception cref="ArgumentException">The name is blank or is not valid text.</exception>
     public static SampleRule RequireComplete(string keyColumn) => new(PlanText.Require(keyColumn, nameof(keyColumn)));
 
-    /// <summary>Copies the rule and also requires one row for each pair of a group and an age in a planned grid.</summary>
+    /// <summary>Copies the rule and also requires one row for each pair of a group and a value in a planned grid.</summary>
     /// <remarks>Each study has its own grid. Supply it with <see cref="RunRequest.WithExpectedGrid"/>.</remarks>
     /// <param name="groupColumn">A categorical input of the formula with text keys.</param>
-    /// <param name="ageColumn">A numeric input of the formula. It does not need to be an age.</param>
+    /// <param name="valueColumn">A numeric input of the formula, such as an age or a dose.</param>
     /// <param name="trialsColumn">The column of trials in the formula.</param>
     /// <exception cref="ArgumentException">A name is blank or is not valid text, or two names are the same.</exception>
-    public SampleRule RequireBinomialGrid(string groupColumn, string ageColumn, string trialsColumn)
+    public SampleRule RequireBinomialGrid(string groupColumn, string valueColumn, string trialsColumn)
     {
         PlanText.Require(groupColumn, nameof(groupColumn));
-        PlanText.Require(ageColumn, nameof(ageColumn));
+        PlanText.Require(valueColumn, nameof(valueColumn));
         PlanText.Require(trialsColumn, nameof(trialsColumn));
-        if (ageColumn == groupColumn || trialsColumn == groupColumn || trialsColumn == ageColumn)
+        if (valueColumn == groupColumn || trialsColumn == groupColumn || trialsColumn == valueColumn)
         {
             throw new ArgumentException("The grid needs three different columns.", nameof(trialsColumn));
         }
 
-        return new SampleRule(KeyColumn) { GroupColumn = groupColumn, AgeColumn = ageColumn, TrialsColumn = trialsColumn };
+        return new SampleRule(KeyColumn) { GroupColumn = groupColumn, ValueColumn = valueColumn, TrialsColumn = trialsColumn };
     }
 }

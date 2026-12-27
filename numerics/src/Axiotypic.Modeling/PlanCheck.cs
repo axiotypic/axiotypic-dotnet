@@ -40,13 +40,13 @@ public enum RunIssueCode
     /// <summary>A row or the grid has a category that is not a level in the plan.</summary>
     UnexpectedLevel,
 
-    /// <summary>No row has a pair of a group and an age that the grid has.</summary>
+    /// <summary>No row has a pair of a group and a value that the grid has.</summary>
     MissingCell,
 
-    /// <summary>More than one row has the same pair of a group and an age.</summary>
+    /// <summary>More than one row has the same pair of a group and a value.</summary>
     DuplicateCell,
 
-    /// <summary>A row has a pair of a group and an age that the grid does not have.</summary>
+    /// <summary>A row has a pair of a group and a value that the grid does not have.</summary>
     UnexpectedCell,
 
     /// <summary>A row has a different number of trials from the grid.</summary>

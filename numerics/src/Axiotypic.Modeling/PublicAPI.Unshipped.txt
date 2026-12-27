@@ -12,9 +12,9 @@ Axiotypic.Modeling.AnalysisPlan.WithEstimand(Axiotypic.Modeling.Estimand! quanti
 Axiotypic.Modeling.AnalysisPlan.WithSample(Axiotypic.Modeling.SampleRule! rule) -> Axiotypic.Modeling.AnalysisPlan!
 Axiotypic.Modeling.AnalysisPlan.WithUnit(string! column, string! unit) -> Axiotypic.Modeling.AnalysisPlan!
 Axiotypic.Modeling.BinomialGrid
-Axiotypic.Modeling.BinomialGrid.Ages.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Modeling.BinomialGrid.Groups.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Modeling.BinomialGrid.TrialsPerCell.get -> int
+Axiotypic.Modeling.BinomialGrid.Values.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Modeling.BoundAnalysis
 Axiotypic.Modeling.BoundAnalysis.Data.get -> Axiotypic.Modeling.StudyData!
 Axiotypic.Modeling.BoundAnalysis.Notes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.RunIssue!>!
@@ -85,11 +85,11 @@ Axiotypic.Modeling.RunRequest.ExpectedGrid.get -> Axiotypic.Modeling.BinomialGri
 Axiotypic.Modeling.RunRequest.Seed.get -> ulong
 Axiotypic.Modeling.RunRequest.WithExpectedGrid(Axiotypic.Modeling.BinomialGrid! grid) -> Axiotypic.Modeling.RunRequest!
 Axiotypic.Modeling.SampleRule
-Axiotypic.Modeling.SampleRule.AgeColumn.get -> string?
 Axiotypic.Modeling.SampleRule.GroupColumn.get -> string?
 Axiotypic.Modeling.SampleRule.KeyColumn.get -> string!
-Axiotypic.Modeling.SampleRule.RequireBinomialGrid(string! groupColumn, string! ageColumn, string! trialsColumn) -> Axiotypic.Modeling.SampleRule!
+Axiotypic.Modeling.SampleRule.RequireBinomialGrid(string! groupColumn, string! valueColumn, string! trialsColumn) -> Axiotypic.Modeling.SampleRule!
 Axiotypic.Modeling.SampleRule.TrialsColumn.get -> string?
+Axiotypic.Modeling.SampleRule.ValueColumn.get -> string?
 Axiotypic.Modeling.StudyData
 Axiotypic.Modeling.StudyData.Revision.get -> string!
 Axiotypic.Modeling.StudyData.RowCount.get -> int
@@ -100,7 +100,7 @@ override Axiotypic.Modeling.Profile.ToString() -> string!
 override Axiotypic.Modeling.RunIssue.ToString() -> string!
 static Axiotypic.Modeling.AnalysisPlan.Create(string! id, Axiotypic.Modeling.RegressionFormula! formula) -> Axiotypic.Modeling.AnalysisPlan!
 static Axiotypic.Modeling.AnalysisPlan.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Modeling.AnalysisPlan!
-static Axiotypic.Modeling.BinomialGrid.Create(string![]! groups, double[]! ages, int trialsPerCell) -> Axiotypic.Modeling.BinomialGrid!
+static Axiotypic.Modeling.BinomialGrid.Create(string![]! groups, double[]! values, int trialsPerCell) -> Axiotypic.Modeling.BinomialGrid!
 static Axiotypic.Modeling.Estimand.LogOddsRatio(string! id, Axiotypic.Modeling.Profile! first, Axiotypic.Modeling.Profile! second) -> Axiotypic.Modeling.Estimand!
 static Axiotypic.Modeling.Profile.Empty.get -> Axiotypic.Modeling.Profile!
 static Axiotypic.Modeling.RunRequest.Original(ulong seed) -> Axiotypic.Modeling.RunRequest!

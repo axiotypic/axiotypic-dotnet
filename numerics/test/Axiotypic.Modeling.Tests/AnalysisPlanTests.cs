@@ -117,12 +117,12 @@ public sealed class AnalysisPlanTests
     public void EachPartIsCopiedAndNothingChangesAnEarlierPlan()
     {
         string[] groups = ["A", "B", "C"];
-        double[] ages = [8, 10, 12];
-        var grid = BinomialGrid.Create(groups, ages, 10);
+        double[] values = [8, 10, 12];
+        var grid = BinomialGrid.Create(groups, values, 10);
         groups[0] = "Z";
-        ages[0] = 99;
+        values[0] = 99;
         Assert.Equal(["A", "B", "C"], grid.Groups);
-        Assert.Equal([8, 10, 12], grid.Ages);
+        Assert.Equal([8, 10, 12], grid.Values);
 
         string[] levels = ["A", "B", "C"];
         var formula = Formula.Binomial("successes", "trials")
@@ -258,15 +258,15 @@ public sealed class AnalysisPlanTests
     }
 
     [Fact]
-    public void AGridNeedsDifferentGroupsAndAges()
+    public void AGridNeedsDifferentGroupsAndValues()
     {
         Assert.Throws<ArgumentException>("groups", () => BinomialGrid.Create([], [8], 10));
         Assert.Throws<ArgumentException>("groups", () => BinomialGrid.Create(["A", "A"], [8], 10));
         Assert.Throws<ArgumentException>("groups", () => BinomialGrid.Create(["A", ""], [8], 10));
-        Assert.Throws<ArgumentException>("ages", () => BinomialGrid.Create(["A"], [], 10));
-        Assert.Throws<ArgumentException>("ages", () => BinomialGrid.Create(["A"], [8, 8], 10));
-        Assert.Throws<ArgumentException>("ages", () => BinomialGrid.Create(["A"], [0, -0.0], 10));
-        Assert.Throws<ArgumentException>("ages", () => BinomialGrid.Create(["A"], [double.NaN], 10));
+        Assert.Throws<ArgumentException>("values", () => BinomialGrid.Create(["A"], [], 10));
+        Assert.Throws<ArgumentException>("values", () => BinomialGrid.Create(["A"], [8, 8], 10));
+        Assert.Throws<ArgumentException>("values", () => BinomialGrid.Create(["A"], [0, -0.0], 10));
+        Assert.Throws<ArgumentException>("values", () => BinomialGrid.Create(["A"], [double.NaN], 10));
         Assert.Throws<ArgumentOutOfRangeException>("trialsPerCell", () => BinomialGrid.Create(["A"], [8], 0));
         Assert.Equal(["A", "a"], BinomialGrid.Create(["A", "a"], [8], 10).Groups);
     }

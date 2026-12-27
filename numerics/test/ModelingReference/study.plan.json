@@ -59,7 +59,7 @@
     "key": "cell",
     "grid": {
       "group": "group",
-      "age": "age",
+      "value": "age",
       "trials": "trials"
     }
   },

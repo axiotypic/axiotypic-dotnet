@@ -939,7 +939,7 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
   ],
   "terms": [["age"], ["group"], ["age", "group"]],
   "units": [{ "column": "age", "unit": "year" }],
-  "sample": { "key": "cell", "grid": { "group": "group", "age": "age", "trials": "trials" } },
+  "sample": { "key": "cell", "grid": { "group": "group", "value": "age", "trials": "trials" } },
   "estimands": [
     {
       "id": "B-A-at-12",

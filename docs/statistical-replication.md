@@ -225,10 +225,10 @@ Estimand AllowExtrapolation();
 // SampleRule
 static SampleRule RequireComplete(string keyColumn);
 SampleRule RequireBinomialGrid(
-    string groupColumn, string ageColumn, string trialsColumn);
+    string groupColumn, string valueColumn, string trialsColumn);
 
 // BinomialGrid
-static BinomialGrid Create(string[] groups, double[] ages, int trialsPerCell);
+static BinomialGrid Create(string[] groups, double[] values, int trialsPerCell);
 
 // RunRequest
 static RunRequest Original(ulong seed);
@@ -362,12 +362,12 @@ It supplies no coefficients or posterior draws. `RunRequest.Replay(record)` rest
 resolved choices. Prespecify the seed schedule or its derivation before examining outcomes.
 
 **Separate completeness from coverage.** `RequireComplete("cell")` checks required values and unique, nonmissing row
-IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid.
-`WithExpectedGrid` supplies the protocol’s immutable grid on the request. `BinomialGrid.Create` requires nonempty lists
-of distinct group labels and distinct finite ages, plus a positive trial count. It copies the inputs and expands their
-Cartesian product exactly once. Compare pairs by ordinal group label and age in the declared unit, independently of row
-order. Never derive expectations from the frame being checked. A valid new cohort may have a different prespecified grid
-under the same plan.
+IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid. Its second
+column can be any numeric input, such as an age or a dose. `WithExpectedGrid` supplies the protocol’s immutable grid on
+the request. `BinomialGrid.Create` requires nonempty lists of distinct group labels and distinct finite values, plus a
+positive trial count. It copies the inputs and expands their Cartesian product exactly once. Compare pairs by ordinal
+group label and value in the declared unit, independently of row order. Never derive expectations from the frame being
+checked. A valid new cohort may have a different prespecified grid under the same plan.
 
 An observation key identifies a row. A participant key may repeat across visits. A group key describes dependence, and a
 permutation block describes exchangeability. Treat these roles separately. For resampling, keep source row identity and

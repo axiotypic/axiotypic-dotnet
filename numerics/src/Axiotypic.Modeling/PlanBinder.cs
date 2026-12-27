@@ -297,11 +297,11 @@ internal sealed class PlanBinder
         }
     }
 
-    /// <summary>Compares the rows with the grid by group and age, in any order of the rows.</summary>
+    /// <summary>Compares the rows with the grid by group and value, in any order of the rows.</summary>
     private void CheckGrid()
     {
         if (_request.ExpectedGrid is not { } grid ||
-            _plan.Sample is not { GroupColumn: { } groupColumn, AgeColumn: { } ageColumn, TrialsColumn: { } trialsColumn })
+            _plan.Sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn, TrialsColumn: { } trialsColumn })
         {
             return;
         }
@@ -323,27 +323,27 @@ internal sealed class PlanBinder
             }
         }
 
-        if (!_levels.TryGetValue(groupColumn, out var levels) || !_numbers.TryGetValue(ageColumn, out var numbers))
+        if (!_levels.TryGetValue(groupColumn, out var levels) || !_numbers.TryGetValue(valueColumn, out var numbers))
         {
             return;
         }
 
-        var ages = new Dictionary<double, int>();
-        for (var i = 0; i < grid.Ages.Count; i++)
+        var values = new Dictionary<double, int>();
+        for (var i = 0; i < grid.Values.Count; i++)
         {
-            ages.Add(grid.Ages[i], i);
+            values.Add(grid.Values[i], i);
         }
 
-        var firstRows = new Dictionary<(int Group, int Age), int>();
+        var firstRows = new Dictionary<(int Group, int Value), int>();
         for (var row = 0; row < levels.Length; row++)
         {
-            // Another issue already covers a row with no usable group or age.
+            // Another issue already covers a row with no usable group or value.
             if (levels[row] < 0 || !double.IsFinite(numbers[row]))
             {
                 continue;
             }
 
-            if (!groups.TryGetValue(levels[row], out var group) || !ages.TryGetValue(numbers[row], out var age))
+            if (!groups.TryGetValue(levels[row], out var group) || !values.TryGetValue(numbers[row], out var value))
             {
                 Add(new RunIssue(RunIssueCode.UnexpectedCell, Invariant(
                     $"Row {row} has {Cell(category.Show(levels[row]), numbers[row])}, which the expected grid does not have."))
@@ -351,10 +351,10 @@ internal sealed class PlanBinder
                 continue;
             }
 
-            if (!firstRows.TryAdd((group, age), row))
+            if (!firstRows.TryAdd((group, value), row))
             {
                 Add(new RunIssue(RunIssueCode.DuplicateCell, Invariant(
-                    $"Row {row} has {Cell(category.Show(levels[row]), numbers[row])}, and so does row {firstRows[(group, age)]}."))
+                    $"Row {row} has {Cell(category.Show(levels[row]), numbers[row])}, and so does row {firstRows[(group, value)]}."))
                 { Row = row });
             }
 
@@ -368,16 +368,16 @@ internal sealed class PlanBinder
 
         for (var i = 0; i < grid.Groups.Count; i++)
         {
-            for (var j = 0; j < grid.Ages.Count; j++)
+            for (var j = 0; j < grid.Values.Count; j++)
             {
                 if (!firstRows.ContainsKey((i, j)))
                 {
-                    Add(new RunIssue(RunIssueCode.MissingCell, $"No row has {Cell(PlanText.Show(grid.Groups[i]), grid.Ages[j])}."));
+                    Add(new RunIssue(RunIssueCode.MissingCell, $"No row has {Cell(PlanText.Show(grid.Groups[i]), grid.Values[j])}."));
                 }
             }
         }
 
-        string Cell(string group, double age) => $"'{groupColumn}' = {group} and '{ageColumn}' = {PlanText.Show(age)}";
+        string Cell(string group, double value) => $"'{groupColumn}' = {group} and '{valueColumn}' = {PlanText.Show(value)}";
     }
 
     private RegressionSpec? BindFormula()

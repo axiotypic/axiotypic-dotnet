@@ -25,7 +25,7 @@ public sealed class SavedPlanTests
         var loaded = Load(s_versionOne);
         Assert.Equal(("task-success-v1", "year"), (loaded.Id, loaded.Units["age"]));
         Assert.Equal(("cell", "group", "age", "trials"),
-            (loaded.Sample!.KeyColumn, loaded.Sample.GroupColumn, loaded.Sample.AgeColumn, loaded.Sample.TrialsColumn));
+            (loaded.Sample!.KeyColumn, loaded.Sample.GroupColumn, loaded.Sample.ValueColumn, loaded.Sample.TrialsColumn));
         var effect = Assert.Single(loaded.Estimands);
         Assert.Equal(("B-A-at-12", "age = 12 and group = 'B'", "age = 12 and group = 'A'", false),
             (effect.Id, effect.First.ToString(), effect.Second.ToString(), effect.AllowsExtrapolation));
@@ -205,7 +205,8 @@ public sealed class SavedPlanTests
     [InlineData("MissingField", "\"key\": \"cell\",", "")]
     [InlineData("InvalidValue", "\"key\": \"cell\"", "\"key\": \"age\"")]
     [InlineData("InvalidValue", "\"trials\": \"trials\"", "\"trials\": \"successes\"")]
-    [InlineData("InvalidValue", "\"grid\": {\n      \"group\": \"group\",\n      \"age\": \"age\",\n      \"trials\": \"trials\"\n    }", "\"grid\": null")]
+    [InlineData("UnknownField", "\"value\": \"age\"", "\"age\": \"age\"")]
+    [InlineData("InvalidValue", "\"grid\": {\n      \"group\": \"group\",\n      \"value\": \"age\",\n      \"trials\": \"trials\"\n    }", "\"grid\": null")]
     [InlineData("UnknownType", "\"kind\": \"logOddsRatio\"", "\"kind\": \"riskDifference\"")]
     [InlineData("InvalidValue", "\"group\": \"B\"", "\"group\": \"D\"")]
     [InlineData("InvalidValue", "\"group\": \"B\"", "\"group\": \"A\"")]

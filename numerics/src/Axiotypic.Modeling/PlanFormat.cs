@@ -145,7 +145,7 @@ internal static class PlanFormat
             {
                 writer.WriteStartObject("grid");
                 writer.WriteString("group", sample.GroupColumn);
-                writer.WriteString("age", sample.AgeColumn);
+                writer.WriteString("value", sample.ValueColumn);
                 writer.WriteString("trials", sample.TrialsColumn);
                 writer.WriteEndObject();
             }
@@ -289,10 +289,10 @@ internal static class PlanFormat
             return rule;
         }
 
-        grid.CheckObject("group", "age", "trials");
-        var (group, age, trials) = (grid.Required("group").NonblankText(), grid.Required("age").NonblankText(),
+        grid.CheckObject("group", "value", "trials");
+        var (group, value, trials) = (grid.Required("group").NonblankText(), grid.Required("value").NonblankText(),
             grid.Required("trials").NonblankText());
-        return Valid(grid, () => rule.RequireBinomialGrid(group, age, trials));
+        return Valid(grid, () => rule.RequireBinomialGrid(group, value, trials));
     }
 
     private static Estimand ReadEstimand(SavedField field, PlanFormula formula)

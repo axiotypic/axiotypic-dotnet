@@ -110,9 +110,9 @@ public sealed class AnalysisPlan
             throw new ArgumentException($"The grid needs a categorical input with text keys, and '{group}' is not one.", nameof(rule));
         }
 
-        if (rule.AgeColumn is { } age && Description.Find(age) is not PlanNumber)
+        if (rule.ValueColumn is { } value && Description.Find(value) is not PlanNumber)
         {
-            throw new ArgumentException($"The grid needs a numeric input, and '{age}' is not one.", nameof(rule));
+            throw new ArgumentException($"The grid needs a numeric input, and '{value}' is not one.", nameof(rule));
         }
 
         return rule.TrialsColumn is { } trials && trials != Description.Response.Trials.Name
