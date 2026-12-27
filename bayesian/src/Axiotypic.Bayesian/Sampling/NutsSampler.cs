@@ -158,7 +158,7 @@ public static class NutsSampler
         }
     }
 
-    private static LeapfrogState DrawStart(ILogDensity target, LeapfrogIntegrator integrator, Philox rng, int chain,
+    internal static LeapfrogState DrawStart(ILogDensity target, LeapfrogIntegrator integrator, Philox rng, int chain,
         SamplingCapture? capture, CancellationToken cancellationToken)
     {
         var state = new LeapfrogState(integrator);
