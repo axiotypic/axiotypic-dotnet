@@ -36,19 +36,33 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
 
     /// <summary>The process with a number, or <see langword="null"/> if there is none that this program can see.</summary>
     /// <exception cref="IOException">This program has too many files open.</exception>
-    public static LinuxProcess? Find(int id) => Read(id, $"/proc/{id}/stat");
+    public static LinuxProcess? Find(int id)
+    {
+        try
+        {
+            return Read(id, $"/proc/{id}/stat");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A system-wide scan can include processes that belong to other users.
+            return null;
+        }
+    }
 
     /// <summary>
     /// How far a process has come since it got the signal to stop. One that gets it while it starts another process finishes
     /// that first.
     /// </summary>
     /// <exception cref="IOException">This program has too many files open.</exception>
-    public static StopProgress GetStopProgress(int id)
+    /// <exception cref="UnauthorizedAccessException">The system denied access to the threads of this process.</exception>
+    public static StopProgress GetStopProgress(int id) => GetStopProgress(id, $"/proc/{id}/task");
+
+    internal static StopProgress GetStopProgress(int id, string taskDirectory)
     {
         var progress = StopProgress.AtRest;
         try
         {
-            foreach (var thread in Directory.EnumerateDirectories($"/proc/{id}/task"))
+            foreach (var thread in Directory.EnumerateDirectories(taskDirectory))
             {
                 if (Read(id, $"{thread}/stat") is not { State: var state } || state is 'T' or 't' || HasEnded(state))
                 {
@@ -64,7 +78,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
                 progress = StopProgress.Blocked;
             }
         }
-        catch (Exception exception) when (IsOutOfSight(exception))
+        catch (Exception exception) when (HasDisappeared(exception))
         {
             return StopProgress.AtRest;
         }
@@ -74,12 +88,9 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
 
     private static bool HasEnded(char state) => state is 'Z' or 'X' or 'x';
 
-    /// <summary>
-    /// Whether a process has ended since, or is not for this program to see. The last case is the system's own number, which
-    /// .NET passes on when the process ends between the opening and the reading.
-    /// </summary>
-    private static bool IsOutOfSight(Exception exception) =>
-        exception is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException || exception.HResult is UnixSignal.NoSuchProcess;
+    // .NET passes on the system's error number if the process ends between opening and reading the file.
+    private static bool HasDisappeared(Exception exception) =>
+        exception is FileNotFoundException or DirectoryNotFoundException || exception.HResult is UnixSignal.NoSuchProcess;
 
     private static LinuxProcess? Read(int id, string path)
     {
@@ -89,7 +100,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
             Span<byte> text = stackalloc byte[MaxLength];
             return Parse(id, text[..RandomAccess.Read(file, text, 0)]);
         }
-        catch (Exception exception) when (IsOutOfSight(exception))
+        catch (Exception exception) when (HasDisappeared(exception))
         {
             return null;
         }

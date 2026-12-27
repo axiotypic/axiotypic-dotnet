@@ -68,7 +68,7 @@ internal static class LinuxProcessTree
 
         bool StopChildren()
         {
-            _ = moving.RemoveAll(ComesToRest);
+            _ = moving.RemoveAll(IsDoneWaiting);
             var count = seen.Count;
             var children = LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>().Where(process => process.IsRunning)
                 .ToLookup(process => process.Parent, process => process.Id);
@@ -87,12 +87,23 @@ internal static class LinuxProcessTree
         }
 
         // Charge only the wait between inspections. Reading the state of many threads can use the whole budget.
-        bool ComesToRest(int id)
+        bool IsDoneWaiting(int id)
         {
             var spinner = default(SpinWait);
             while (true)
             {
-                var progress = getProgress(id);
+                StopProgress progress;
+                try
+                {
+                    progress = getProgress(id);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // We cannot confirm the stop, but can still look for children in /proc.
+                    isInReach = false;
+                    return true;
+                }
+
                 if (progress is StopProgress.AtRest)
                 {
                     return true;
