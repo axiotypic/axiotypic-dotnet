@@ -2421,8 +2421,9 @@ foreach (var row in pit)
 
 For continuous data the value is the weighted fraction of predictions at or below the observation. For counts, pass
 one independent uniform draw per row as the second argument. The result is the weighted fraction strictly below the
-observation plus that draw times the fraction tied. This [randomization](https://doi.org/10.1080/10618600.1996.10474708)
-fills each step of the distribution. [ArviZ 0.22.0][arviz-pit] smooths integer data instead. For continuous data its
+observation plus that draw times the fraction tied. For a reported count range, the tied fraction includes both
+endpoints and every count between them. This [randomization](https://doi.org/10.1080/10618600.1996.10474708) fills
+each step of the distribution. [ArviZ 0.22.0][arviz-pit] smooths integer data instead. For continuous data its
 calculation agrees given the same weights. Its default relative efficiency can differ from the one used here.
 
 Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too

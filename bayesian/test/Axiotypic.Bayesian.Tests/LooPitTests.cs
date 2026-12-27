@@ -9,6 +9,21 @@ namespace Axiotypic.Bayesian;
 public sealed class LooPitTests
 {
     [Fact]
+    public void AllCountsInTheReportedRangeShareOneProbabilityStep()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        model.Observe("y", new Poisson(2), [new CountRange(1, 3)]);
+        var fit = model.Sample(new NutsOptions(37) { Chains = 1, Warmup = 10, Draws = 5 }, cancellationToken: token);
+        var likelihood = model.LogLikelihood(fit, "y", token);
+        var predictions = new ReadOnlyTensorSpan<double>([0, 1, 2, 3, 4], [1, 5, 1]);
+        // Equal weights, one draw below the range and three inside it, including both endpoints.
+        var pit = Assert.Single(likelihood.LooPit(predictions, [0.25], token));
+        Assert.Equal((1 + 0.25 * 3) / 5, pit.Value);
+    }
+
+    [Fact]
     public void TheWeightedPercentileIncludingTiesMatchesArviZ()
     {
         var token = TestContext.Current.CancellationToken;

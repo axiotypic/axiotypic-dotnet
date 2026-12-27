@@ -25,6 +25,7 @@ public sealed partial class PointwiseLogLikelihood
     /// Uses the same smoothed importance ratios and warnings as <see cref="Loo"/>. For a density, the value is the
     /// weighted fraction of predictions at or below the observation. For a probability, it is the fraction strictly
     /// below plus the supplied uniform draw times the fraction tied, randomizing within the step of the distribution.
+    /// For a reported count range, all predictions between the inclusive limits count as ties.
     /// See Dunn and Smyth (1996), https://doi.org/10.1080/10618600.1996.10474708.
     /// Supply simulated responses, not conditional means. Exact refit scores do not change the predictions or weights.
     /// </remarks>
@@ -71,6 +72,8 @@ public sealed partial class PointwiseLogLikelihood
 
             PrepareColumn(i, column, scratch);
             var efficiency = RelativeEfficiency(scratch);
+            var lower = observations[i];
+            var upper = _target.UpperCounts?[i] ?? lower;
             var index = 0;
             for (var c = 0; c < Source.Chains; c++)
             {
@@ -82,7 +85,7 @@ public sealed partial class PointwiseLogLikelihood
                         throw new ArgumentException($"Invalid prediction at chain {c}, draw {d}, row {i}.", nameof(predictions));
                     }
 
-                    scratch[index++] = prediction < observations[i] ? 1 : prediction == observations[i] ? tie : 0;
+                    scratch[index++] = prediction < lower ? 1 : prediction <= upper ? tie : 0;
                 }
             }
 
