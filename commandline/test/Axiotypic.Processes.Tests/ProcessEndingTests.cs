@@ -429,6 +429,19 @@ public sealed class ProcessEndingTests
     }
 
     [Fact]
+    public async Task A_denied_inspection_reports_an_incomplete_stop_and_releases_the_tree()
+    {
+        using var program = StartWithTwoChildren(out var first, out var second);
+
+        var isInReach = LinuxProcessTree.Kill(program, Inspect, limit: TimeSpan.FromSeconds(20));
+
+        Assert.False(isInReach);
+        await TestProgram.AssertEndedAsync(program.Id, first, second);
+
+        StopProgress Inspect(int id) => id == program.Id ? StopProgress.AtRest : throw new UnauthorizedAccessException();
+    }
+
+    [Fact]
     public async Task A_kill_is_not_complete_if_a_process_never_comes_to_rest()
     {
         using var program = StartWithTwoChildren(out var running, out var other);

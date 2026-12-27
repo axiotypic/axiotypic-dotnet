@@ -49,9 +49,9 @@ internal sealed partial class UnixSession
         {
             return KillMembers(hasProgramEnded, OperatingSystem.IsLinux());
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A look through /proc opens files, and this program can have too many open. It may have fewer next time.
+            // Inspection can fail if /proc is restricted or this program has too many files open. Retry until the limit.
             return true;
         }
     }
@@ -77,7 +77,7 @@ internal sealed partial class UnixSession
         {
             return ProcessIds(isLinux).Exists(id => id != _id && IsMember(id, isLinux));
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // As in Kill.
             return true;

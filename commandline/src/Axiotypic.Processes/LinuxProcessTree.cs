@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using Microsoft.Win32.SafeHandles;
 
 namespace Axiotypic.Processes;
 
@@ -36,7 +37,7 @@ internal static class LinuxProcessTree
         var isInReach = true;
         HashSet<int> seen = [program.Id];
         // In the order in which they were stopped, so each comes after its parent.
-        List<int> stopped = [];
+        List<(int Id, SafeFileHandle Handle)> stopped = [];
         // Those that were not at rest yet when this last looked at them.
         List<int> moving = [];
         var patience = s_patience;
@@ -52,9 +53,9 @@ internal static class LinuxProcessTree
             // One that still runs can have started another since.
             isInReach &= moving is [] || limit > TimeSpan.Zero;
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // This program has too many files open, or there is no /proc.
+            // The program may have too many files open, or /proc may be missing or inaccessible.
             isInReach = false;
         }
         finally
@@ -74,11 +75,11 @@ internal static class LinuxProcessTree
             // The list grows on the way, so this gets to every level of the tree.
             for (var i = 0; i < stopped.Count; i++)
             {
-                var parent = stopped[i];
+                var (parent, handle) = stopped[i];
                 foreach (var id in children[parent].Where(seen.Add))
                 {
-                    // Since the look, the number can have gone to another process.
-                    Stop(id, () => LinuxProcess.Find(id)?.Parent == parent);
+                    // Either number may have changed owners since the snapshot.
+                    Stop(id, () => LinuxProcess.Find(id)?.Parent == parent && (handle.IsInvalid || LinuxProcess.Signal(handle, UnixSignal.None)));
                 }
             }
 
@@ -111,11 +112,20 @@ internal static class LinuxProcessTree
 
         void KillStopped()
         {
-            // A stopped process neither ends nor collects a child that has. So with the children first, each number is still
-            // that of the process that was stopped.
+            // A process can exit before the stop takes effect. Keep its handle until the last signal.
+            // On older kernels we have only numbers, so signal each child before its parent can collect it.
             for (var i = stopped.Count - 1; i > 0; i--)
             {
-                isInReach &= UnixSignal.Send(stopped[i], UnixSignal.Kill) || !UnixSignal.IsRefused;
+                var (id, handle) = stopped[i];
+                using (handle)
+                {
+                    isInReach &= Signal(id, handle, UnixSignal.Kill) || !UnixSignal.IsRefused;
+                }
+            }
+
+            if (stopped.Count > 0)
+            {
+                stopped[0].Handle.Dispose();
             }
 
             // The program can have ended just before it was stopped. .NET collects it then, and knows that it did.
@@ -125,22 +135,32 @@ internal static class LinuxProcessTree
         void Stop(int id, Func<bool> isStillIt)
         {
             // The handle stays with one process, so check that it is the right one once there is a handle.
-            using var handle = LinuxProcess.Open(id);
-            if (!isStillIt())
+            var handle = LinuxProcess.Open(id);
+            try
             {
-                return;
-            }
+                if (!isStillIt())
+                {
+                    return;
+                }
 
-            if (handle.IsInvalid ? UnixSignal.Send(id, StopSignal) : LinuxProcess.Signal(handle, StopSignal))
-            {
-                stopped.Add(id);
-                moving.Add(id);
+                if (Signal(id, handle, StopSignal))
+                {
+                    stopped.Add((id, handle));
+                    handle = null;
+                    moving.Add(id);
+                }
+                else if (UnixSignal.IsRefused)
+                {
+                    isInReach = false;
+                }
             }
-            else if (UnixSignal.IsRefused)
+            finally
             {
-                // It belongs to another user, for example.
-                isInReach = false;
+                handle?.Dispose();
             }
         }
+
+        static bool Signal(int id, SafeFileHandle handle, int signal) =>
+            handle.IsInvalid ? UnixSignal.Send(id, signal) : LinuxProcess.Signal(handle, signal);
     }
 }
