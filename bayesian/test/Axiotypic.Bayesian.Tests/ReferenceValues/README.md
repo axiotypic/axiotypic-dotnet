@@ -12,6 +12,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
+| `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 
@@ -45,6 +46,7 @@ uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
 uv run --locked nist_mcmc.py
+uv run --locked batch_comparison.py
 ```
 
 With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
@@ -334,6 +336,47 @@ Rscript chain_diagnostics.R --check
 
 The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
 others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
+
+## Workflow batches
+
+The [Workflow sample](../../../samples/Workflow/README.md) fits three models to 20 made-up batches of ten trials, with
+two sets of labels. `batch_comparison.py` reads the same [batches](../../../samples/Workflow/Batches.csv) and calculates
+what the fits should give. It uses no random numbers, and takes one to two minutes.
+
+**Scores.** For each batch, the score is the log probability of its successes given all the other batches. Common and
+separate rates have a formula, which the script evaluates with exact fractions. The varying rate needs an integral over
+the mean p and over z, the log of the concentration minus 1. The script uses 110 Gauss-Legendre points for p and 180
+midpoints for z from −9 to 9. The
+[sample tests](../../Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#independent-scores) give the formulas, and
+calculate the same scores in C# with other grids. The two agree within 1e-10.
+
+**Shares.** `shares` has the exact probabilities that the sample estimates by simulation, before and after the fit.
+`spread` is the chance that new counts vary at least as much as the data. `gapAtLeast` and `gapAtMost` are the chances
+of at least and at most the observed gap between the means of A and B, ignoring its sign. Both include ties.
+
+At fixed rates the batches are independent. The script takes the characteristic function of the counts of one batch,
+raises it to the number of batches, averages over the prior or the posterior, and inverts the result with a fast Fourier
+transform. The variation depends only on the sum of the counts y and the sum of y (y − 1) / 2, so two dimensions are
+enough.
+
+**Grids.** The script then changes one choice at a time: more points for p, more midpoints for z, or wider limits for z
+at the same spacing. `changes` records the largest change of a single result.
+
+| Results | Largest change | The script stops above |
+| --- | ---: | ---: |
+| Scores | 4e-15 | 1e-11 |
+| Shares | 4e-12 | 1e-6 |
+
+A small change shows that these choices do not matter. It is not a proven bound on the error.
+
+**Repeated fits.** [`WorkflowSimulationTests`](../WorkflowSimulationTests.cs) fits each model 200 times for each set of
+labels. It checks that the averages agree with the file within five standard errors, and prints the standard deviation of
+one run. It runs only on request, and takes about 75 seconds on four cores.
+
+```shell
+dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj -c Release --explicit on \
+  --filter-class Axiotypic.Bayesian.WorkflowSimulationTests --output Detailed --show-stdout All
+```
 
 ## Grouped binomial replication
 
