@@ -27,6 +27,8 @@ internal sealed partial class Logistic
     private static readonly string[] s_trialCases =
         ["control", "moderate", "correlated", "uncommon", "rare", "overlap", "near"];
 
+    private static readonly string[] s_largerCases = ["control", "moderate", "uncommon", "rare"];
+
     private static RealDistribution Prior(string name) => name switch
     {
         "tight" => new Normal(0, 0.5),
@@ -52,6 +54,9 @@ internal sealed partial class Logistic
             case ["times", .. var cases]:
                 Times(cases.Length == 0 ? ["large", .. s_trialCases, "groups"] : cases);
                 break;
+            case ["starts"]:
+                Starts();
+                break;
             case ["joint"]:
                 Joint();
                 break;
@@ -59,7 +64,7 @@ internal sealed partial class Logistic
                 AuditTrial();
                 break;
             default:
-                throw new ArgumentException("Use exact, accuracy [<case> <prior> <rows>], times [cases], joint or audit.",
+                throw new ArgumentException("Use exact, accuracy [<case> <prior> <rows>], times [cases], starts, joint or audit.",
                     nameof(args));
         }
     }
@@ -140,7 +145,7 @@ internal sealed partial class Logistic
         }
 
         // Four times the data, to see how much support the approximation needs.
-        foreach (var name in new[] { "control", "moderate", "uncommon", "rare" })
+        foreach (var name in s_largerCases)
         {
             Accuracy(name, "base", 4 * TestRows);
         }
@@ -392,6 +397,45 @@ internal sealed partial class Logistic
         }
     }
 
+    // Repeat every fit of the accuracy comparison from zero and four dispersed starts. This needs no reference.
+    private static void Starts()
+    {
+        Header("case", "fits", "failed", "single_evaluations", "dispersed_evaluations");
+        var settings = s_priors.SelectMany(prior => s_trialCases.Select(name => (name, prior, TestRows))
+            .Append(("large", prior, 4096)))
+            .Concat(s_largerCases.Select(name => (name, "base", 4 * TestRows)))
+            .Append(("groups", "base", 0));
+        foreach (var (name, prior, rows) in settings)
+        {
+            var failures = 0;
+            var single = 0;
+            var dispersed = 0;
+            int[] seeds = name is "large" or "groups" ? [3] : s_dataSeeds;
+            foreach (var seed in seeds)
+            {
+                var model = name switch
+                {
+                    "groups" => new Logistic(),
+                    "large" => new Logistic(rows, 11, "control", seed, Prior(prior)),
+                    _ => new Logistic(rows, 6, name, seed, Prior(prior)),
+                };
+                var starts = LaplaceOptions.Dispersed(model._columns, extra: 4, scale: 2, seed: 591);
+                var attempt = LaplaceFit.TryFit(model._target, new LaplaceOptions { Starts = starts });
+                if (attempt.Failure is { } failure)
+                {
+                    failures++;
+                    Console.Error.WriteLine($"{name} {prior} {rows} {seed} {failure}: {attempt.Reason}");
+                }
+
+                single += attempt.Searches[0].Evaluations;
+                dispersed += attempt.Searches.Sum(search => search.Evaluations);
+            }
+
+            Console.WriteLine($"{name} {prior} {rows},{seeds.Length},{failures},{single / (double)seeds.Length:F1}," +
+                $"{dispersed / (double)seeds.Length:F1}");
+        }
+    }
+
     // One question that needs rows together, and one that a single projection answers.
     private static void Joint()
     {
@@ -569,6 +613,22 @@ internal sealed partial class Logistic
             $"failed {scores.Count(r => r[6].Length > 0)}, prediction sets {scores.Count(r => r[6].Length == 0)}");
         var regressions = scores.Where(r => r[6].Length == 0 && r[0] != "groups").ToArray();
         Rules("Regressions, all", regressions.Select(Label));
+
+        // The two tail limits separately, and what the predictions without a warning were like.
+        static bool Warned(string[] r) => r[16] == "1" || r[17] == "1";
+        var wrong = regressions.Where(r => Value(r[10]) >= TailFraction * s_tails[0]).ToArray();
+        Console.WriteLine($"5% tail alone: wrong {wrong.Length}, right {regressions.Length - wrong.Length}; either check " +
+            $"caught {wrong.Count(Warned)}, false alarms {regressions.Except(wrong).Count(Warned)}. " +
+            $"1% tail alone: right {regressions.Count(r => Value(r[11]) < TailFraction * s_tails[1])}, " +
+            $"between 0.2 and 0.3 points {regressions.Count(r => Value(r[11]) is >= 0.002 and < 0.003)}");
+        var quiet = regressions.Where(r => !Warned(r)).ToArray();
+        Console.WriteLine($"No warning: {quiet.Length}, met mean and endpoint limits " +
+            $"{quiet.Count(r => !Label(r).Mean && !Label(r).Endpoint)}; largest gaps in points: mean " +
+            $"{100 * quiet.Max(r => Value(r[7])):F3}, one prediction {100 * quiet.Max(r => Value(r[8])):F3}, endpoint " +
+            $"{100 * quiet.Max(r => Value(r[9])):F3}, 5% tail {100 * quiet.Max(r => Value(r[10])):F2}, " +
+            $"1% tail {100 * quiet.Max(r => Value(r[11])):F2}");
+        Console.WriteLine($"Mean gap within 0.02 points of its limit: " +
+            $"{regressions.Count(r => Math.Abs(Value(r[7]) - MeanLimit) < 0.0002)}");
         foreach (var group in regressions.GroupBy(r => r[5]))
         {
             Rules($"Regressions, population {group.Key}", group.Select(Label));
@@ -588,6 +648,23 @@ internal sealed partial class Logistic
                 $"tail 5% {100 * group.Max(r => Value(r[10])):F2}, tail 1% {100 * group.Max(r => Value(r[11])):F2}, " +
                 $"pass all {labels.Count(l => !l.AnyWrong)}, pass mean and endpoint {labels.Count(l => !l.Mean && !l.Endpoint)}, " +
                 $"skew {labels.Count(l => l.SkewWarns)}, tails {labels.Count(l => l.TailWarns)}");
+        }
+
+        // Medians over both processes. A speedup is the median of the paired ratios.
+        foreach (var group in Read("trial-times.csv").GroupBy(r => r[1]))
+        {
+            var runs = group.ToArray();
+            string Middle(params int[] columns) => string.Join(' ', columns.Select(c =>
+                SpanPrimitives.Median<double>(runs.Select(r => Value(r[c])).ToArray()).ToString("F2", CultureInfo.InvariantCulture)));
+            string Ratio(int nuts, int laplace)
+            {
+                var ratios = runs.Select(r => Value(r[nuts]) / Value(r[laplace])).ToArray();
+                return $"{SpanPrimitives.Median<double>(ratios):F1} (lowest {ratios.Min():F1})";
+            }
+
+            Console.WriteLine($"Times {group.Key}: NUTS {Middle(3, 4, 5)}, Laplace {Middle(6, 7, 8, 9)}; speedup " +
+                $"means {Ratio(4, 8)}, intervals {Ratio(5, 9)}" +
+                (runs[0][10].Length == 0 ? "" : $", integrated {Middle(10)}, speedup {Ratio(5, 10)}"));
         }
 
         static Outcome Label(string[] r) => new(r[16] == "1", r[17] == "1", Value(r[7]) >= MeanLimit,

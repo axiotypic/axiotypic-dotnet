@@ -440,6 +440,21 @@ internal sealed class LaplaceFit
         }
     }
 
+    /// <summary>Says what to do after the checks. A quiet result is no evidence of accuracy.</summary>
+    internal static string Advice(params ReadOnlySpan<LaplaceCheck> checks)
+    {
+        foreach (var check in checks)
+        {
+            if (check.Warns)
+            {
+                return "A check warns. Sample the same compiled model with NUTS before you use these predictions.";
+            }
+        }
+
+        return "No check warns, but none can rule out a narrow or distant peak. Sample with NUTS before a decision that " +
+            "depends on tails. If the model could have several peaks, also search from dispersed starts.";
+    }
+
     // One standard deviation along column j of L⁻ᵀ. The outer products of the columns sum to the covariance.
     private void Axis(int j, double[] direction)
     {
@@ -522,7 +537,7 @@ internal sealed class LaplaceDraws
                     $"{(block.Length == 1 ? block.Name : $"{block.Name}[{i}]"),-14}" +
                     $"{SpanPrimitives.Mean<double>(values),9:F4} {SpanPrimitives.StandardDeviation<double>(values),8:F4} " +
                     $"{SpanPrimitives.Quantile<double>(values, tail),8:F4} {SpanPrimitives.Quantile<double>(values, 1 - tail),8:F4} " +
-                    $" {LaplaceFit.Label}, {Count} independent draws");
+                    $" {LaplaceFit.Label}");
             }
         }
     }

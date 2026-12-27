@@ -293,7 +293,12 @@ public sealed class LaplaceTrialTests
         var x = model.FreeParameter("x");
         model.AddLogDensity((-0.5 * x * x) + Functions.Log(6 - x));
         var fit = LaplaceFit.TryFit(model.Compile()).RequireFit();
-        Assert.Contains(fit.CheckTails(), check => check.Warns && !double.IsFinite(check.Value));
+        var checks = fit.CheckTails();
+        Assert.Contains(checks, check => check.Warns && !double.IsFinite(check.Value));
+
+        // Either answer sends the reader to NUTS. Only the quiet one says what the checks cannot see.
+        Assert.StartsWith("A check warns", LaplaceFit.Advice(checks), StringComparison.Ordinal);
+        Assert.Contains("none can rule out", LaplaceFit.Advice(), StringComparison.Ordinal);
     }
 
     private static void Check(LaplaceAttempt attempt, LaplaceFailure failure, string reason)
