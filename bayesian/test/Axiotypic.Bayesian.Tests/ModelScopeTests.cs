@@ -16,7 +16,8 @@ public sealed class ModelScopeTests
         // Root starts the first scope. Compilation, inference and evaluation use the whole model.
         var declarations = typeof(Model).GetMethods(declared).Where(method => method.Name is not (
             "get_Root" or nameof(Model.Compile) or nameof(Model.Sample) or nameof(Model.SamplePrior)
-            or nameof(Model.CheckPredictions) or nameof(Model.LogLikelihood) or nameof(Model.LogPrior) or nameof(Model.Sensitivity)
+            or nameof(Model.CheckPredictions) or nameof(Model.CheckStatistics) or nameof(Model.CheckSuppliedStatistics)
+            or nameof(Model.LogLikelihood) or nameof(Model.LogPrior) or nameof(Model.Sensitivity)
             or nameof(Model.PredictExpectedResponse) or nameof(Model.Simulate)
             or nameof(Model.PredictExpectedResponseWithNewGroups) or nameof(Model.PredictGaussianProcess)));
         var scoped = typeof(ModelScope).GetMethods(declared);

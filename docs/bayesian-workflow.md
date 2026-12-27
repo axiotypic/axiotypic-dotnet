@@ -107,8 +107,8 @@ The middle column describes code in the repository. The last column gives recomm
 ### 1. Let one check explain several fits
 
 Use the [grouped check](../bayesian/src/Axiotypic.Bayesian/README.md#check-a-statistic-within-and-across-groups)
-with the same batch keys on every fit. Each example calls `CheckPredictions` once on prior draws and once on
-posterior draws that passed the sampling checks. The two statistics use the same replications.
+with the same batch keys on every fit. Each example simulates once on prior draws and once on posterior draws
+that passed the sampling checks. The two statistics use the same replications.
 
 - `Statistic` measures pooled spread. The programs use an integer multiple of sample variance to preserve ties.
 - `ByGroup` sums successes for each process. `Contrast` takes the absolute difference of those sums within each
@@ -121,9 +121,11 @@ posterior draws that passed the sampling checks. The two statistics use the same
   use [fresh effects][groups] shared by rows of that process. For a count reported as a range, the same reporting
   rule must apply to the simulations.
 
-Keep the joint draws, weights and both tail probabilities for further comparisons. A figure can mark the observed
-value on the distribution of its replications. A large-data implementation that retains only the statistics during
-generation would need separate measurements of memory use.
+Keep the joint draws of each statistic, the weights and both tail probabilities for further comparisons.
+The prior check uses [`CheckStatistics`](../bayesian/src/Axiotypic.Bayesian/README.md#keep-only-the-statistics)
+to discard each replicated dataset after calculating the spread and totals. The posterior check retains the
+counts for intervals and PIT. The [memory comparison](../bayesian/benchmarks/PredictiveMemory/README.md)
+repeats the calculation with up to 5,000 batches.
 
 ### 2. Show where the answer changed
 

@@ -89,9 +89,95 @@ public sealed class PredictiveCheckTests
             Assert.Equal(reference.Probability(d => Difference(d) < 0), gap.BelowObserved);
             Assert.True(gap.AtLeastObserved + gap.AtMostObserved > 1);
             Assert.Equal(reference["y"].Summary(1).Mean, totals["A"].Replicated.Summary().Mean);
+            var reduced = model.CheckStatistics(source, "y", 19, Sum, groups, Sum, Token);
+            Assert.Same(source, reduced.Check.Source);
+            Assert.Equal(19UL, reduced.Check.Seed);
+            Assert.Same(target, reduced.Check.Target);
+            Assert.Equal(check.Trials, reduced.Check.Trials);
+            Assert.Equal(totals.Names, reduced.Grouped.Names);
+            Same(check.Statistic(Sum, Token), reduced.Pooled);
+            Same(totals["A"], reduced.Grouped["A"]);
+            Same(totals["b"], reduced.Grouped["b"]);
+            Same(gap, reduced.Grouped.Contrast("b", "A", (b, a) => b - a, Token));
         }
 
         static double Difference(JointDraw row) => row["y", 0] + row["y", 2] - row["y", 1];
+    }
+
+    private static void Same(PredictiveStatistic expected, PredictiveStatistic actual)
+    {
+        Assert.Equal(expected.Groups, actual.Groups);
+        Assert.Equal(expected.Observed, actual.Observed);
+        Assert.Equal(expected.Replicated.Chains, actual.Replicated.Chains);
+        Assert.Equal(expected.Replicated.DrawsPerChain, actual.Replicated.DrawsPerChain);
+        Assert.Equal(expected.Replicated.Draws(), actual.Replicated.Draws());
+        Assert.Equal(expected.AtLeastObserved, actual.AtLeastObserved);
+        Assert.Equal(expected.AtMostObserved, actual.AtMostObserved);
+        Assert.Equal(expected.AboveObserved, actual.AboveObserved);
+        Assert.Equal(expected.BelowObserved, actual.BelowObserved);
+    }
+
+    [Fact]
+    public void ReducingAnUpdateReplaysTheBatchStreamAndRequiresItsEvidence()
+    {
+        var model = new Model();
+        model.Parameter("p", new Beta(2, 2));
+        var prior = model.SamplePrior(80, 35, Token);
+        var first = prior.BeginUpdate();
+        first.Observe("first", new Binomial(first.Retain("p")), Response.Binomial([2], 3));
+        var parent = first.Update(smooth: false, cancellationToken: Token);
+        var batch = parent.BeginUpdate();
+        batch.Outcome("earlier", new Normal(0, 1), 3);
+        batch.Observe("y", new Binomial(batch.Retain("p")), Response.Binomial([2, 3, 1], 4));
+        string[] keys = ["a", "b", "c"];
+        var target = new ObservationTarget("y", keys, "successes", "next batch");
+        batch.IdentifyObservations(target);
+        var groups = new PredictionGroups(keys, ["A", "B", "A"]);
+        Assert.Throws<ArgumentException>(() => batch.CheckStatistics(parent, "y", 4, Sum, groups, Sum, Token));
+        var updated = batch.Update(smooth: false, cancellationToken: Token);
+        var reference = batch.Simulate(updated, 4, Token);
+        var results = batch.CheckStatistics(updated, "y", 4, Sum, groups, Sum, Token);
+        Assert.Same(target, results.Check.Target);
+        Assert.Same(updated, results.Check.Source);
+        Assert.Equal(6, results.Pooled.Observed);
+        var gap = results.Grouped.Contrast("A", "B", (a, b) => a - b, Token);
+        Assert.Equal(0, gap.Observed);
+        for (var d = 0; d < updated.Draws; d++)
+        {
+            var row = reference.GetDraw(0, d);
+            var a = row["y", 0] + row["y", 2];
+            Assert.Equal(a + row["y", 1], results.Pooled.Replicated.ChainValues(0)[d, 0]);
+            Assert.Equal(a - row["y", 1], gap.Replicated.ChainValues(0)[d, 0]);
+        }
+
+        Assert.Equal(reference.Probability(d => d["y", 0] + d["y", 2] >= d["y", 1]), gap.AtLeastObserved);
+    }
+
+    [Fact]
+    public void ReductionConsumesEachDatasetBeforeGeneratingTheNext()
+    {
+        var model = new Model();
+        model.Parameter("other", new Normal(0, 1));
+        var generated = 0;
+        var law = new CustomDistribution("counter", DistributionSupport.Real, [], (x, _) => -0.5 * x * x,
+            (_, _) => ++generated);
+        model.Observe("y", law, [1d, 2]);
+        var prior = model.SamplePrior(10, 12, Token);
+        using var stop = new CancellationTokenSource();
+        var calls = 0;
+        Assert.Throws<OperationCanceledException>(() =>
+            model.CheckStatistics(prior, "y", 13, values =>
+            {
+                // The first call is on the observations. A full response matrix would give 20 here.
+                Assert.Equal(2 * calls, generated);
+                if (++calls == 3)
+                {
+                    stop.Cancel();
+                }
+
+                return Sum(values);
+            }, cancellationToken: stop.Token));
+        Assert.Equal(4, generated);
     }
 
     [Fact]
@@ -127,12 +213,29 @@ public sealed class PredictiveCheckTests
         })
         {
             Assert.Throws<ArgumentException>(() => model.CheckPredictions(source, "y", 1, wrong, Token));
+            Assert.Throws<ArgumentException>(() => model.CheckStatistics(source, "y", 1, Sum, wrong, Sum, Token));
         }
 
+        Assert.Throws<ArgumentException>(() => model.CheckStatistics(source, "y", 1, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => model.CheckStatistics(source, "y", 1, Sum, groups, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => model.CheckStatistics(source, "y", 1, byGroup: Sum, cancellationToken: Token));
         Assert.Equal(0, draws);
         var check = model.CheckPredictions(source, "y", 1, groups, Token);
         Assert.Equal(6, draws);
         Assert.Equal(1, check.ByGroup(Sum, Token).Contrast("x", "y", (x, y) => x - y, Token).AtLeastObserved);
+        var reduced = model.CheckStatistics(source, "y", 1, groups: groups, byGroup: Sum, cancellationToken: Token);
+        Assert.Equal(12, draws);
+        Assert.False(reduced.Check.HasSimulations);
+        Assert.True(check.HasSimulations);
+        Assert.Throws<InvalidOperationException>(() => reduced.Pooled);
+        Assert.Throws<InvalidOperationException>(() => reduced.Check.Simulations);
+        Assert.Throws<InvalidOperationException>(() => reduced.Check.Statistic(Sum, Token));
+        Assert.Throws<InvalidOperationException>(() => reduced.Check.ByGroup(Sum, Token));
+        var intervals = Assert.Throws<InvalidOperationException>(() => reduced.Check.Intervals(cancellationToken: Token));
+        Assert.Contains("did not retain", intervals.Message, StringComparison.Ordinal);
+        var pit = Assert.Throws<InvalidOperationException>(() => reduced.Check.Pit(42, Token));
+        Assert.Contains("CheckPredictions", pit.Message, StringComparison.Ordinal);
+        Assert.Equal(12, draws);
     }
 
     [Fact]
@@ -153,12 +256,30 @@ public sealed class PredictiveCheckTests
         var failure = Assert.Throws<ArithmeticException>(() =>
             check.Statistic(_ => ++calls == 2 ? double.PositiveInfinity : 0, Token));
         Assert.Contains("chain 0, draw 1", failure.Message, StringComparison.Ordinal);
+        calls = 0;
+        var failed = Assert.Throws<ArithmeticException>(() =>
+            model.CheckStatistics(source, "y", 1, groups: groups,
+                byGroup: x => ++calls == 4 ? double.NaN : Sum(x), cancellationToken: Token));
+        Assert.Contains("one", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("chain 0, draw 1", failed.Message, StringComparison.Ordinal);
         var means = check.ByGroup(x => Sum(x) / x.Length, Token);
         Assert.Equal(2, means["large"].Observed);
         Assert.Equal(2, means["one"].Observed);
         Assert.Throws<ArithmeticException>(() => means.Contrast("one", "large", (_, _) => double.NaN, Token));
         using var stop = new CancellationTokenSource();
-        stop.Cancel();
+        calls = 0;
+        Assert.Throws<OperationCanceledException>(() =>
+            model.CheckStatistics(source, "y", 1, x =>
+            {
+                if (++calls == 3)
+                {
+                    stop.Cancel();
+                }
+
+                return x[0];
+            }, cancellationToken: stop.Token));
+        Assert.Equal(3, calls);
+        Assert.Throws<OperationCanceledException>(() => model.CheckStatistics(source, "y", 1, Sum, cancellationToken: stop.Token));
         Assert.Throws<OperationCanceledException>(() => check.Statistic(Sum, stop.Token));
     }
 
@@ -233,6 +354,13 @@ public sealed class PredictiveCheckTests
         Assert.True(check.UsesNewGroups);
         Assert.Same(simulations, check.Simulations);
         var difference = check.ByGroup(x => Sum(x) / x.Length, Token).Contrast("C", "D", (x, y) => x - y, Token);
+        var reduced = model.CheckSuppliedStatistics(source, target, [1, 2, 3], keys, 23, Sum, groups, x => Sum(x) / x.Length, Token);
+        Assert.True(reduced.Check.UsesNewGroups);
+        Assert.True(reduced.Check.IsSupplied);
+        Same(check.Statistic(Sum, Token), reduced.Pooled);
+        Same(difference, reduced.Grouped.Contrast("C", "D", (x, y) => x - y, Token));
+        Assert.Throws<ArgumentException>(() =>
+            model.CheckSuppliedStatistics(source, target, [1, 2, 3], ["b", "a", "c"], 23, Sum, groups, Sum, Token));
         Assert.Equal(0, difference.Observed);
         Assert.Equal(simulations.Probability(d => (d["future", 0] + d["future", 2]) / 2 >= d["future", 1]),
             difference.AtLeastObserved);
@@ -252,6 +380,9 @@ public sealed class PredictiveCheckTests
         var prior = model.SamplePrior(10, 45, Token);
         var check = model.CheckPredictions(prior, "counts", 8, cancellationToken: Token);
         Assert.Same(offset, check.Offset);
+        var reduced = model.CheckStatistics(prior, "counts", 8, Sum, cancellationToken: Token);
+        Assert.Same(offset, reduced.Check.Offset);
+        Same(check.Statistic(Sum, Token), reduced.Pooled);
         Assert.True(check.Offset?.IsLogExposure);
         Assert.Equal(5, check.Statistic(Sum, Token).Observed);
         Assert.Throws<InvalidOperationException>(() => check.ByGroup(Sum, Token));
@@ -261,6 +392,8 @@ public sealed class PredictiveCheckTests
             model.CheckPredictions(prior, "reported", 8, cancellationToken: Token));
         Assert.Contains("reported", reported.Message, StringComparison.Ordinal);
         Assert.Contains("reporting rule", reported.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() =>
+            model.CheckStatistics(prior, "reported", 8, Sum, cancellationToken: Token));
 
         var custom = new Model();
         var x = custom.Parameter("x", new Normal(0, 1));
@@ -293,6 +426,8 @@ public sealed class PredictiveCheckTests
         Assert.Throws<ArgumentException>(() => PredictiveCheck.FromSimulations(events, [1, 0.5], draws, ["a", "b"]));
         Assert.Throws<ArgumentException>(() => PredictiveCheck.FromSimulations(events, [-1, 1], draws, ["a", "b"]));
         Assert.Throws<ArgumentException>(() => PredictiveCheck.FromSimulations(hits, [1, 1], draws, ["a", "b"]));
+        Assert.Throws<ArgumentException>(() => model.CheckSuppliedStatistics(draws.Source, hits,
+            [1, 1], ["a", "b"], 73, Sum, cancellationToken: Token));
         var check = PredictiveCheck.FromSimulations(hits, [0, 1], draws, ["a", "b"]);
         Assert.Equal([0, 4], check.Trials);
         Assert.Equal(new CredibleInterval(0, 0, 1), check.Intervals(cancellationToken: Token)[0]);
@@ -316,6 +451,9 @@ public sealed class PredictiveCheckTests
         var prior = model.SamplePrior(8, 11, Token);
         var check = model.CheckPredictions(prior, "y", 12, cancellationToken: Token);
         Assert.Equal(10, check.Statistic(Sum, Token).Observed);
+        var reduced = model.CheckStatistics(prior, "y", 12, Sum, cancellationToken: Token);
+        Same(check.Statistic(Sum, Token), reduced.Pooled);
+        Assert.Throws<InvalidOperationException>(() => reduced.Grouped);
         var labels = new PredictionGroups(["a", "b"], ["X", "Y"]);
         var failure = Assert.Throws<InvalidOperationException>(() => model.CheckPredictions(prior, "y", 12, labels, Token));
         Assert.Contains("scalar", failure.Message, StringComparison.Ordinal);

@@ -39,7 +39,20 @@ public sealed class PredictionGroups
     /// <summary>Gets the distinct group names in first-appearance order.</summary>
     public IReadOnlyList<string> Names { get; }
 
-    internal int[] Indices(string group) => _indices[group];
+    internal DataStatistic Slice(string group, DataStatistic statistic)
+    {
+        var indices = _indices[group];
+        var slice = new double[indices.Length];
+        return values =>
+        {
+            for (var i = 0; i < indices.Length; i++)
+            {
+                slice[i] = values[indices[i]];
+            }
+
+            return statistic(slice);
+        };
+    }
 
     internal void Validate(ObservationTarget? target, string name)
     {
