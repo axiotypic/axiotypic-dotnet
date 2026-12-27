@@ -115,6 +115,11 @@ public sealed partial class UpdateModel
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
         _graph.Observe(name, distribution, counts);
 
+    /// <inheritdoc cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts) =>
+        _graph.Observe(name, distribution, counts);
+
     /// <summary>Adds a batch of regression rows, with optional deviations on the linear predictor.</summary>
     /// <param name="name">The name of the observations.</param>
     /// <param name="spec">The new rows, encoded with the training schema.</param>

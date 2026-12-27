@@ -59,6 +59,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
 | `poissonRate` | Log probability, and the derivative for the rate | No events, rates from 1e-300 to 1e300, and up to 2,147,483,647 events |
 | `poissonLog` | Log probability, and the derivative for the logarithm of the rate | The same kind of counts, and logarithms from -1000 to 700 |
+| `poissonRanges` | Log of a sum of Poisson probabilities and its derivative | Both limits included, rates far above and below the range, and logarithms down to -1000 |
 | `logNormal` | Density of the logarithm, and derivatives for the log mean, the log standard deviation and the logarithm | Values up to exp(705) and down to exp(-705) |
 | `halfNormalData` | Density of an observed value, and the derivative for the scale | Values of 0, of the smallest and the largest `double`, and up to 30 scales |
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
@@ -110,6 +111,8 @@ these symbols:
 | Binomial, derivatives | `k / p + m / q` for the probability, `k q + m p` for the log odds |
 | Poisson | `1 + k \|ln λ\| + λ + F` |
 | Poisson, derivatives | `k / λ + 1` for the rate, `k + λ` for its logarithm |
+| Poisson range | Absolute log probability, plus the absolute derivative for a log rate when the lower limit is positive |
+| Poisson range, derivatives | As for Poisson with the conditional mean in place of `k`. For a range from zero use the absolute derivative, which can be much smaller. |
 | Log-normal | `1 + \|ln σ\| + z²` |
 | Log-normal, derivatives | `\|z\| / σ` for `μ` and for the logarithm, `(1 + z²) / σ` for `σ` |
 | Half-normal value | `1 + \|ln s\| + z²` |

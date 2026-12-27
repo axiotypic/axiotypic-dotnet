@@ -183,7 +183,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Log1mExp
                     or Operation.Binomial or Operation.BinomialOfLog
                     // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
-                    || node is { Operation: Operation.Poisson, Right: null }))
+                    || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null }))
             {
                 allowed.Add(node);
             }
@@ -693,6 +693,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     BinomialKernels.LogitTerms(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), output);
                     return;
+                case Operation.PoissonRange:
+                    PoissonRangeKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), x, y, output);
+                    return;
                 case Operation.Poisson when node.Right is not null:
                     PoissonKernels.LogProbabilityOfLog(Rows(node, 0, first, output.Length),
                         Rows(node, 1, first, output.Length), x, y, output);
@@ -873,6 +877,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.BetaBinomial:
                     BetaKernels.AccumulateProbabilityDerivatives(upstream, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), x, y, dx, dy);
+                    return;
+                case Operation.PoissonRange:
+                    PoissonRangeKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 2, first, upstream.Length), x, output, node.Right is not null, node.Right is null ? dx : dy);
                     return;
                 case Operation.Poisson when node.Right is not null:
                     // The rate is the exponential of the right operand, so both depend on the same parameters.
