@@ -440,6 +440,58 @@ A record says what the caller reported. It does not check that the estimate came
 [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-run-record)
 lists its fields.
 
+### Replicate a study
+
+A replication asks the same question of new, independent data. `RunRequest.Replicate` takes the record of the first study.
+The check then also looks for signs that the two studies are not independent. Say in your own words why they are.
+
+```csharp
+RunRecord original;
+using (var file = File.OpenRead("original.run"))
+{
+    original = RunRecord.Load(file);
+}
+
+var request = RunRequest.Replicate(original, 9203, "Other schools, and no pupil took part in both")
+    .WithExpectedGrid(BinomialGrid.Create(["A", "B", "C"], [10, 12, 14], 20));
+var bound = original.Plan.Bind(data, request);
+var run = bound.StartRun();
+foreach (var issue in bound.Notes.Where(note => note is { IsBlocking: true, MethodId: not null }))
+{
+    run.Record(MethodOutcome.Blocked(bound, issue.MethodId!, issue.Message));
+}
+```
+
+```fsharp
+let grid = BinomialGrid.Create([| "A"; "B"; "C" |], [| 10.0; 12.0; 14.0 |], 20)
+
+let request =
+    RunRequest.Replicate(original, 9203UL, "Other schools, and no pupil took part in both").WithExpectedGrid grid
+
+let bound = original.Plan.Bind(data, request)
+
+if not (bound.IsBlocked "nuts") then
+    printfn "Run the sampler."
+```
+
+Each issue has a `Scope`, which says what it stops.
+
+| Code | Scope | What it means |
+| --- | --- | --- |
+| `SameStudy` | `Plan` | The new study has the name of the first one. `Bind` throws. |
+| `PlanChanged` | `Plan` | The first study had another plan. `Bind` throws. |
+| `StreamOverlap` | `Method` | The method would draw some of the random numbers of the first run again. Use another seed. The other methods can run. |
+| `SuspectedReuse` | `Comparison` | The two studies have the same counts. Every method can run. Find out why before you compare the studies as independent. |
+| `ReuseNotChecked` | `Comparison` | The plan has no grid, so a copy with other keys or another order would not be found. This is a note and blocks nothing. |
+
+- **Equal counts do not prove a copy, and other counts do not prove independence.** Two small studies can have equal
+  counts by chance. The check does not find a copy with one count changed, or a person who took part in both studies.
+- **Two studies need different random numbers.** With the same seed, the random errors of a sampler can be alike in
+  both. A comparison that treats them as independent then states the wrong uncertainty.
+- **The check looks at one earlier run.** If that run was itself a replication, compare with the first study separately.
+- **The new record says what it replicates.** `record.Request.Parent` has the name, the fingerprints and the streams of
+  the first study, and your statement. It has none of the estimates. Nothing checks the statement.
+
 ## Gaussian responses and offsets
 
 The nine training rows above can also carry real-valued observations. A fixed offset contributes to

@@ -186,8 +186,8 @@ execution. A second formula language would create a second set of semantics to t
 
 | Owner | Proposed public types | Responsibility |
 | --- | --- | --- |
-| Axiotypic.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
-| Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `PlanDifference`, `RunIssue` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
+| Axiotypic.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
+| Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `PlanDifference`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
 | Axiotypic.Numerics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
 | Axiotypic.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
@@ -235,6 +235,16 @@ static RunRequest Original(ulong seed);
 static RunRequest Replicate(RunRecord original, ulong seed, string evidence);
 static RunRequest Replay(RunRecord record);
 RunRequest WithExpectedGrid(BinomialGrid grid);
+ParentRun? Parent { get; }
+
+// ParentRun
+string StudyId { get; }
+string Revision { get; }
+ulong Seed { get; }
+string RowFingerprint { get; }
+string? ObservedCellFingerprint { get; }
+IReadOnlyList<PhiloxStreamRange> Streams { get; }
+string Evidence { get; }
 
 // MethodValues
 static MethodValues Empty { get; }
@@ -270,6 +280,7 @@ void ThrowIfInvalid();
 RegressionSpec Specification { get; }
 IReadOnlyList<RunIssue> Notes { get; }
 BoundEstimand Resolve(string id);
+bool IsBlocked(string methodId);
 AnalysisRun StartRun();
 
 // BoundEstimand
@@ -337,10 +348,11 @@ immutable snapshot, refuses plan errors and carries the other restrictions into 
 | `Method` | Identify the method by `MethodId`. Its adapter returns `MethodStatus.Blocked` with the reason before calling the engine. Other methods can run. |
 | `Comparison` | Preserve individual fits. Withhold the affected comparison and record why. A study independence concern applies to both methods. |
 
-A run is single-use. `Record` rejects duplicate, foreign or unplanned outcomes and a successful result for a blocked
-method. Record blocked outcomes explicitly. `Finish` preserves reasons, distinguishes unattempted methods and returns
-`Partial` if only some methods succeeded. With no successes the run cannot report success. `MethodSucceeded` checks the
-named method in the saved record. A blocked method has no estimate or draws.
+A run is single-use. `Record` rejects duplicate, foreign or unplanned outcomes. `MethodOutcome` refuses any status but
+`Blocked` for a method that the check blocked. Record blocked outcomes explicitly. `Finish` preserves reasons,
+distinguishes unattempted methods and returns `Partial` if only some methods succeeded. With no successes the run cannot
+report success. `MethodSucceeded` checks the named method in the saved record. A blocked method has no estimate or
+draws.
 
 ### Method adapters and results
 
@@ -387,8 +399,9 @@ transformation, its version and its parameters. Do not infer units from a column
 
 `RunRequest.Original(seed)` records the first fit. `RunRequest.Replicate(originalRecord, seed, evidence)` carries the
 original plan identity, private observed-cell fingerprint, recorded streams and investigator’s independence statement.
-It supplies no coefficients or posterior draws. `RunRequest.Replay(record)` restores the original grid, seeds and
-resolved choices. Prespecify the seed schedule or its derivation before examining outcomes.
+It supplies no coefficients or posterior draws. Until `PlanDifference` can list what changed, a replication needs the
+plan of the original run, and another plan gives the blocking issue `PlanChanged`. `RunRequest.Replay(record)` restores
+the original grid, seeds and resolved choices. Prespecify the seed schedule or its derivation before examining outcomes.
 
 **Separate completeness from coverage.** `RequireComplete("cell")` checks required values and unique, nonmissing row
 IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid. Its second
