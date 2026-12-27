@@ -67,7 +67,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 | --- | --- |
 | `Axiotypic.Numerics` | Series, data frames, matrices, linear algebra, random numbers, and summaries such as `Mean`, `Quantile` and `PearsonCorrelation` |
 | `Axiotypic.Numerics.Distributions` | [Probability distributions](#distributions) |
-| `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Numerics.Optimization` | [Optimization and root finding](#optimization-and-root-finding) |
 | `Axiotypic.Numerics.Integration` | [Numerical integration](#numerical-integration) |
 | `Axiotypic.Numerics.DifferentialEquations` | [Ordinary differential equations](#ordinary-differential-equations) |
@@ -94,9 +94,9 @@ var output = new double[600];
 NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42));
 ```
 
-- Statistics, correlations, t-tests, goodness of fit, Shapiro–Wilk, statistical resampling and `NaNumberPrimitives`
-  take rank-one samples. Pass a `ReadOnlyTensorSpan<T>` for generic type inference. On a writable view,
-  call `view.AsReadOnlyTensorSpan()`. Contiguous samples use the span kernels directly. Strided samples
+- Statistics, correlations, t-tests, goodness of fit, Shapiro–Wilk, PIT values, statistical resampling and
+  `NaNumberPrimitives` take rank-one samples. Pass a `ReadOnlyTensorSpan<T>` for generic type inference. On a writable
+  view, call `view.AsReadOnlyTensorSpan()`. Contiguous samples use the span kernels directly. Strided samples
   can use a pooled copy in logical order so that rounding, ties and missing-value rules stay the same.
 - `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
   overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
@@ -1454,6 +1454,97 @@ for both W and its probability because the sample has no spread.
 `LinearRegression.Fit` and `ShapiroWilkTest.Normality` calculate in `double`. A missing or infinite observation gives
 NaN for the estimated quantities. `LeastSquares` and `MultipleLinearRegression` throw `NumericsArgumentException` for
 one. Remove unwanted observations before calling any of them, keeping pairs together.
+
+## Tests of an even spread
+
+If a model predicts well, its probability integral transform (PIT) values spread evenly between 0 and 1. The PIT value of
+an observation is the probability that the model gave to a value at or below it. If the chains of a sampler agree, the
+ranks of each chain among all the draws spread evenly too. The two need different methods:
+
+| Values | Call | Allows for |
+| --- | --- | --- |
+| PIT values, including leave-one-out ones | `UniformityTest.PitValues` | Values that depend on each other |
+| Ranks of two or more chains or other samples | `RankBand` | Ranks that depend on each other between samples, but not draws that do within one |
+
+### PIT values
+
+```csharp
+using Axiotypic.Numerics.Statistics;
+
+double[] pit = [0.42, 0.003, 0.88, 0.991, 0.17, 0.996, 0.65, 0.008];
+var test = UniformityTest.PitValues(pit);
+var p = test.PValue;                     // 0.0142
+var contributions = test.Contributions;  // -5.50, -3.04, -4.58, 21.44, -5.20, -3.66, -5.50, 28.46
+```
+
+```fsharp
+open Axiotypic.Numerics.Statistics
+
+let test = UniformityTest.PitValues [| 0.42; 0.003; 0.88; 0.991; 0.17; 0.996; 0.65; 0.008 |]
+let p = test.PValue // 0.0142
+```
+
+A small p-value is evidence against an even spread. `Contributions` shows where the evidence comes from, and adds up to
+`Statistic`. Look first at the largest. A few large contributions can make the others negative, even for a value as
+unusual as 0.003 here.
+
+This is the POT-C test of [Tesso et al. (2026)](https://arxiv.org/abs/2603.02928). Before you rely on it, know its limits:
+
+- **The p-value is approximate.** At a nominal 5%, the test rejected 6% to 7% of 10,000 good samples of each of the
+  sizes 20, 100 and 1,000. It rejected less than 2% of good samples whose values depended strongly on each other.
+- **The p-value is at most 0.5.** Compare it with a small level. A value near 0.5 is not strong support for the model.
+- **It finds predictions that are too narrow more easily than ones that are too wide.** With 20 values, it rejected 97%
+  of samples from a model with half the true spread, and 33% from one with twice the true spread.
+- **The values must be continuous.** For counts, choose a random point inside each step. A value of exactly 0 or 1 makes
+  the p-value almost 0, so calculate PIT values from the distribution of the model where you can.
+
+### Ranks of several chains
+
+`RankBand.Create` simulates samples that share a distribution, and finds the band that holds all of their rank curves
+together with the chosen probability. The band depends only on the number and size of the samples, so create it once and
+use it for every quantity. `Compare` ranks the draws and gives a curve for each sample.
+
+```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
+var rng = new Philox(42);
+var band = RankBand.Create(sampleCount: 4, sampleSize: 250, rng); // holds every curve with probability 0.95
+
+// 250 draws of the first chain, then 250 of the second, and so on. The third chain is out of place.
+var draws = new double[1_000];
+rng.Fill(draws.AsSpan());
+for (var i = 500; i < 750; i++)
+{
+    draws[i] += 0.3;
+}
+
+var curves = band.Compare(draws, rng);
+var agree = curves.AreInside;     // false
+var third = curves.GetCurve(2);   // its height at each of band.Points, between band.Lower and band.Upper if it agrees
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
+
+let rng = Philox 42
+let band = RankBand.Create(4, 250, rng)
+let draws = Array.init 1_000 (fun i -> rng.NextDouble() + (if i / 250 = 2 then 0.3 else 0.0))
+let curves = band.Compare(ReadOnlySpan draws, rng)
+let agree = curves.AreInside // false
+```
+
+- **The draws of a chain must be nearly independent.** Draws that resemble the ones before them make good chains leave the
+  band too often. Keep only every kth draw first.
+- **One chain that differs moves the ranks of the others.** In the example, all four curves leave the band. Compare the
+  curves to see which one goes the other way.
+- **Equal draws are put in a random order,** so that no chain is favored. This is what `Compare` needs the generator for.
+- **Do not use the band for leave-one-out PIT values.** It assumes that they are independent.
+
+This is the simulation method for several samples of
+[Säilynoja et al. (2022)](https://doi.org/10.1007/s11222-022-10090-6).
 
 ## Resampling
 
