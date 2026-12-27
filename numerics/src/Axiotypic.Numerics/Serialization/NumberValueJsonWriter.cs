@@ -141,6 +141,18 @@ internal static class NumberValueJsonWriter
         {
             writer.WriteNumberValue((double)(NFloat)naNative);
         }
+        else if (NumericsNumberHelper.IsDecimalFloatingPoint<T>())
+        {
+            // Even an integral value can exceed UInt128, and double can lose digits or the entire exponent.
+            // A finite Decimal128 needs at most 34 digits, a sign, a point and a signed four-digit exponent.
+            Span<byte> text = stackalloc byte[48];
+            if (!value.TryFormat(text, out var length, "G", CultureInfo.InvariantCulture))
+            {
+                throw new JsonException("Cannot format the decimal floating-point number.");
+            }
+
+            writer.WriteRawValue(text[..length]);
+        }
         else if (T.IsInteger(value))
         {
             // Match the range of the exact integer reader, including unsigned coordinates.

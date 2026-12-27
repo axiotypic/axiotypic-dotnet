@@ -45,14 +45,13 @@ public class HighLowDataPointTests
     }
 
     [Fact]
-    public void Serialize_PreservesXY()
+    public void Serialize_PreservesAllCoordinates()
     {
         var point = new HighLowDataPoint<double>(1.0, 2.0, 3.5, 0.5);
         var json = JsonSerializer.Serialize(point);
         var deserialized = JsonSerializer.Deserialize<HighLowDataPoint<double>>(json);
 
-        Assert.Equal(point.X, deserialized.X);
-        Assert.Equal(point.Y, deserialized.Y);
+        Assert.Equal(point, deserialized);
     }
 
     [Fact]
