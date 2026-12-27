@@ -6,7 +6,7 @@ using System.Text.Unicode;
 namespace Axiotypic.Language.Annotations;
 
 /// <summary>
-/// Says where parsing failed. It holds only numbers, so that a <c>TryParse</c> that fails creates no text.
+/// Records the position of a parse error. Only a caller that throws needs to format a message.
 /// </summary>
 /// <param name="Field">The position of the field that is not valid, starting at 0, or -1 if the row does not have ten
 /// fields.</param>
@@ -54,8 +54,8 @@ internal readonly record struct ConlluError(int Field, int Line = 0, int Expecte
         {
             if (field == Field)
             {
-                // Leave out the value, because a log might not be able to hold it.
-                if (!Utf16.IsValid(row[range]))
+                var value = row[range];
+                if (!Utf16.IsValid(value))
                 {
                     return $"{s_fieldNames[field]} contains half of a surrogate pair.";
                 }
@@ -64,12 +64,34 @@ internal readonly record struct ConlluError(int Field, int Line = 0, int Expecte
                     ? string.Create(CultureInfo.InvariantCulture, $" Expected word {ExpectedWord}.")
                     : "";
 
-                return $"{s_fieldNames[field]} '{row[range]}' is not valid.{expected}";
+                return CanShowValue(value)
+                    ? $"{s_fieldNames[field]} '{value}' is not valid.{expected}"
+                    : $"{s_fieldNames[field]} is not valid.{expected}";
             }
 
             field++;
         }
 
         return "The row is not valid.";
+    }
+
+    private static bool CanShowValue(ReadOnlySpan<char> value)
+    {
+        // Keep diagnostics on one line and avoid copying arbitrarily long fields into exceptions.
+        const int maxFieldLengthInMessage = 128;
+        if (value.Length > maxFieldLengthInMessage)
+        {
+            return false;
+        }
+
+        foreach (var c in value)
+        {
+            if (char.IsControl(c) || c is '\u2028' or '\u2029')
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

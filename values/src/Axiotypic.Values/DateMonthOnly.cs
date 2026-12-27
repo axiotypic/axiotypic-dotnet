@@ -17,8 +17,9 @@ namespace Axiotypic.Values;
 /// Without a format, a value is written as <c>yyyy-MM</c> in the Gregorian calendar, whatever the culture.
 /// </para>
 /// <para>
-/// Parsing reads <c>yyyy-MM</c> as a Gregorian month. It reads any other text, including a full date, by the rules of the
-/// format provider. The text must state all four digits of the year.
+/// Parsing reads <c>yyyy-MM</c> as a Gregorian month. For other text it uses <see cref="DateOnly"/> with the supplied
+/// format provider. The text must state all four digits of the year. If the parser accepts a timestamp, the month
+/// stays as written, even at <c>24:00</c> or when the time rounds to midnight.
 /// </para>
 /// </remarks>
 [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates", Justification = "Not needed")]
@@ -181,7 +182,7 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
         out DateMonthOnly result)
     {
         if (DateOnly.TryParseExact(s, Format, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            || (!s.Contains('\0') && DateOnly.TryParse(s, provider, out date) && ContainsYear(s, provider, date)))
+            || (!s.Contains('\0') && TryParseDate(s, provider, out date)))
         {
             result = new(date);
             return true;
@@ -200,12 +201,31 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
         return TryParse(s.AsSpan(), provider, out result);
     }
 
-    // The framework reads some text, such as an ISO 8601 date and time, as Gregorian whatever the provider's calendar.
-    private static bool ContainsYear(ReadOnlySpan<char> s, IFormatProvider? provider, DateOnly date)
+    private static bool TryParseDate(ReadOnlySpan<char> s, IFormatProvider? provider, out DateOnly date)
     {
-        return DateText.ContainsYear(s, date.Year)
-            || DateText.ContainsYear(
-                s, DateTimeFormatInfo.GetInstance(provider).Calendar.GetYear(date.ToDateTime(TimeOnly.MinValue)));
+        if (!DateOnly.TryParse(s, provider, out date))
+        {
+            return false;
+        }
+
+        // DateOnly accepts some ISO timestamps but discards the time. Only a rollover to the
+        // first day can change the month, so check the clock in that case.
+        if (date.Day == 1 && s.Contains(':') && DateText.TryParseInvariant(s, out var written)
+            && written.DayNumber + 1 == date.DayNumber)
+        {
+            date = written;
+        }
+
+        // The framework reads ISO timestamps as Gregorian even outside the provider's calendar.
+        if (DateText.ContainsYear(s, date.Year))
+        {
+            return true;
+        }
+
+        var calendar = DateTimeFormatInfo.GetInstance(provider).Calendar;
+        var midnight = date.ToDateTime(TimeOnly.MinValue);
+        return midnight >= calendar.MinSupportedDateTime && midnight <= calendar.MaxSupportedDateTime
+            && DateText.ContainsYear(s, calendar.GetYear(midnight));
     }
 
     /// <inheritdoc/>

@@ -272,6 +272,9 @@ internal sealed partial class MixedDesign
 
     internal ReadOnlySpan<int> GroupCoordinates(int i) => _indices[i];
 
+    // The entry of a row of A, for a design with one block of one column.
+    internal double Loading(int i) => _rows[i][0];
+
     internal void SolveRow(MixedSystem system, int i, Span<double> result) => system.SolveRow(_indices[i], _rows[i], result);
 
     internal IReadOnlyList<FittedGroupEffects> Effects(ReadOnlySpan<double> point, ReadOnlySpan<double> u, double dispersion)

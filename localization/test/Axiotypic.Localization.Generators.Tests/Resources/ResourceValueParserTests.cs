@@ -8,8 +8,6 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Axiotypic.Localization.Generators.Tests.Resources;
 
-#pragma warning disable CA1307 // Specify StringComparison for clarity
-
 public sealed class ResourceValueParserTests
 {
     [Fact]
@@ -255,6 +253,6 @@ public sealed class ResourceValueParserTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(Diagnostics.Default.ConflictingTypeConstraintDiagnosticId, diagnostic.Id);
-        Assert.Equal(value.LastIndexOf('{'), diagnostic.Location.GetLineSpan().StartLinePosition.Character);
+        Assert.Equal(value.IndexOf("{0:string}", StringComparison.Ordinal), diagnostic.Location.GetLineSpan().StartLinePosition.Character);
     }
 }

@@ -1,7 +1,7 @@
 # Numerical integration benchmarks
 
 Each benchmark measures one complete call in Release. Setup checks the answers against known integrals. All timings
-exclude setup, including creation of the Gauss–Legendre rules and allocation of the sample and destination arrays.
+exclude setup, including creation of the Gaussian rules and allocation of the sample and destination arrays.
 
 ## Functions
 
@@ -19,6 +19,7 @@ Gauss–Legendre uses orders 16 and 8. The adaptive rule uses absolute and relat
 | Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 6,126.1 ns | 137.88 ns | 3,160 B |
 | Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 8,345.0 ns | 146.43 ns | 3,160 B |
 | Gauss–Kronrod, singular limit | 1,365 | 1.68e-13 | 25,212.1 ns | 285.99 ns | 17,760 B |
+| Gauss–Hermite, logistic | 16 | — | 140.9 ns | 1.16 ns | 0 B |
 
 Evaluation counts and estimates come from separate calls to the same benchmark methods. The actual absolute errors
 for the composite rules on sine were about 4.02e-4 and 6.45e-8. The Gaussian rules and the adaptive rule returned 2 to
@@ -27,8 +28,10 @@ double precision. These are different accuracy targets and work budgets.
 The narrow peak is `1 / (1 + 10000 * (x - 0.37)²)` on [0, 1]. The Gaussian is `exp(-x²)` over the whole real line. Both
 ended with 14 subintervals. The peak started with one interval and split 13 times. The Gaussian started with two tails
 and split 12 times. When one interval is insufficient, the solver allocates a priority queue and a record of each split.
-The record is there for [extrapolation](../Integration.md#endpoint-singularities), which only the last row uses. Its
+The record is there for [extrapolation](../Integration.md#endpoint-singularities), which only the singular limit uses. Its
 integrand is `1 / sqrt(x - 1)` on [1, 2]. The solver splits 45 times, and ends with nine subintervals.
+
+The last row averages `1 / (1 + exp(-x))` over a normal distribution with mean 0 and standard deviation 2.
 
 ### Integrands that call native code
 
