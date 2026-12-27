@@ -865,6 +865,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     }
 
                     return;
+                case Operation.Subtract or Operation.Divide when ReferenceEquals(node.Left, node.Right):
+                    // x − x and x / x are constant wherever the forward pass accepts them. Accumulating
+                    // opposite contributions separately can erase earlier derivatives or overflow on 1 / x.
+                    return;
                 case Operation.Subtract:
                     if (leftActive)
                     {
@@ -936,7 +940,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     VectorKernels.AccumulateProduct(dy, upstream, Rows(node, 0, first, upstream.Length));
                     return;
                 case Operation.Divide:
-                    DivideReverse(upstream, output, dx, dy, x, y, sameOperand: ReferenceEquals(node.Left, node.Right));
+                    DivideReverse(upstream, output, dx, dy, x, y);
                     return;
             }
 
@@ -1043,12 +1047,12 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             node.Data.AsSpan(checked((column * node.Length) + first), count);
 
         private static void DivideReverse(ReadOnlySpan<double> upstream, ReadOnlySpan<double> quotients, Span<double> dx,
-            Span<double> dy, ReadOnlySpan<double> x, ReadOnlySpan<double> y, bool sameOperand)
+            Span<double> dy, ReadOnlySpan<double> x, ReadOnlySpan<double> y)
         {
             var leftActive = !dx.IsEmpty;
             var rightActive = !dy.IsEmpty;
             var sx = x.Length == 1 ? 0 : 1;
-            if (rightActive && y.Length == 1 && !sameOperand)
+            if (rightActive && y.Length == 1)
             {
                 // Hold the derivative of a common denominator in a register.
                 var denominator = y[0];
