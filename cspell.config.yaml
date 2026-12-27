@@ -561,6 +561,7 @@ words:
   - underflows
   - unestimable
   - unhinted
+  - unidata
   - unimodal
   - unitless
   - unlist
@@ -574,6 +575,7 @@ words:
   - uplo
   - vander
   - vanzee
+  - vectorizer
   - vehtari
   - Veselić
   - volterra

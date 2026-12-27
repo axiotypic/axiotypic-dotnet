@@ -30,7 +30,8 @@ internal static class SavedFiles
     // Writes a file without any check of the manifest.
     public static byte[] Raw(string manifest, SavedArray[] arrays)
     {
-        var text = Encoding.UTF8.GetBytes(manifest.PadRight((manifest.Length + 7) / 8 * 8));
+        // The spaces fill up bytes, not chars.
+        var text = Encoding.UTF8.GetBytes(manifest + new string(' ', -Encoding.UTF8.GetByteCount(manifest) & 7));
         SavedArray[] ordered = [.. arrays.OrderByDescending(array => array.Type.Size)];
         using var stream = new MemoryStream();
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

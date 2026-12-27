@@ -39,6 +39,20 @@ let private factorial = matrix 2 [| -1.; -1.; -1.; 1.; 1.; -1.; 1.; 1.; -1.; -1.
 
 let private uneven = matrix 2 [| 0.1; 7.; 0.4; -3.; 1.9; 8.; 2.2; 6.; -1.3; 2.; 0.7; 11.; 5.1; -4.; 0.3; 9. |]
 
+let private documents =
+    [
+        "Red apple"
+        "GREEN apple"
+        "red cafe\u0301"
+        "no fruit"
+        "CAF\u00c9 \u039f\u0394\u039f\u03a3"
+        ""
+        "apple apple"
+        "I\u0307"
+    ]
+
+let private newDocuments = [ "red red apple"; "Caf\u00e9 \u03bf\u03b4\u03bf\u03c2!"; ""; "\u0130 bird" ]
+
 let private targets = [| -3.; -1.; 3.; 5.; -3.; -1.; 3.; 5. |]
 
 let private newRows =
@@ -80,6 +94,16 @@ let private saveAll folder =
     let smallSparse = plan.Fit(sparse uneven, ReadOnlySpan small)
     saveSparse "smallSparse" smallSparse.Save smallSparse
 
+    let text =
+        TextPipeline
+            .Start(Transforms.CountWords())
+            .Then(Transforms.ScaleSparse())
+            .Then(plan)
+            .Fit(documents, ReadOnlySpan targets)
+
+    using (File.Create(Path.Combine(folder, "text.pipeline"))) text.Save
+    File.WriteAllBytes(Path.Combine(folder, "text.bits"), bits (text.Predict newDocuments))
+
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let pipeline = Pipeline.Load<'Model> file
@@ -94,11 +118,16 @@ let private checkSparse folder name (load: Stream -> #ISparseRegressionModel) =
     let wide = sparse (matrix 3 [| 1.; 2.; 3. |])
     Assert.Throws<ArgumentException>(fun () -> model.Predict wide |> ignore) |> ignore
 
+let private checkText folder =
+    use file = File.OpenRead(Path.Combine(folder, "text.pipeline"))
+    let model = TextPipeline.Load<SparseRidgeRegressionModel> file
+    Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, "text.bits")), bits (model.Predict newDocuments))
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(14, Directory.GetFiles(folder).Length))
+        Assert.Equal(16, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -111,7 +140,8 @@ let Load () =
         check<OrdinaryLeastSquaresRegressionModel> folder "leastSquares"
         check<MeanRegressionModel> folder "mean"
         checkSparse folder "sparse" SparsePipeline.Load<SparseRidgeRegressionModel>
-        checkSparse folder "smallSparse" SparseRidgeRegressionModel.Load)
+        checkSparse folder "smallSparse" SparseRidgeRegressionModel.Load
+        checkText folder)
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =
