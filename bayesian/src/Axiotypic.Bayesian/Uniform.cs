@@ -19,24 +19,10 @@ public sealed class Uniform : RealDistribution
     /// <param name="lower">The lower bound a.</param>
     /// <param name="upper">The upper bound b, greater than <paramref name="lower"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">A bound is not finite or the upper bound is not greater.</exception>
-    public Uniform(double lower, double upper)
-    {
-        if (!double.IsFinite(lower))
-        {
-            throw new ArgumentOutOfRangeException(nameof(lower));
-        }
-
-        if (!double.IsFinite(upper) || upper <= lower)
-        {
-            throw new ArgumentOutOfRangeException(nameof(upper), "Supply a finite upper bound greater than the lower bound.");
-        }
-
-        _interval = new Interval(lower, upper);
-    }
+    public Uniform(double lower, double upper) => _interval = Interval.Create(lower, upper);
 
     internal override string Name => "Uniform";
-    internal override Support Support => _interval is { Lower: 0, Upper: 1 }
-        ? Support.Unit : new Support(ParameterTransform.ScaledLogit, _interval);
+    internal override Support Support => _interval.Support;
     internal override string Range => $"between {_interval.Lower} and {_interval.Upper}, inclusive";
     internal override Expr Mean => _interval.FromCoordinate(0);
     internal override string InputName => "bounds";
@@ -70,6 +56,24 @@ public sealed class Uniform : RealDistribution
 /// <summary>A fixed interval for the scaled logit, shared by the graph and the projection of draws.</summary>
 internal readonly record struct Interval(double Lower, double Upper)
 {
+    internal static Interval Create(double lower, double upper)
+    {
+        if (!double.IsFinite(lower))
+        {
+            throw new ArgumentOutOfRangeException(nameof(lower));
+        }
+
+        if (!double.IsFinite(upper) || upper <= lower)
+        {
+            throw new ArgumentOutOfRangeException(nameof(upper), "Supply a finite upper bound greater than the lower bound.");
+        }
+
+        return new Interval(lower, upper);
+    }
+
+    internal Support Support => this is { Lower: 0, Upper: 1 }
+        ? Support.Unit : new Support(ParameterTransform.ScaledLogit, this);
+
     // The distance between two finite endpoints can overflow. Halving first is safe only in that case.
     private double HalfWidth => (0.5 * Upper) - (0.5 * Lower);
 

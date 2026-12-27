@@ -57,6 +57,11 @@ public sealed partial class ModelScope
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
         _model.Observe(Qualify(name), distribution, observed);
 
+    /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>
+    public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
+        ReadOnlySpan<int> trials = default) =>
+        _model.ObserveLogLikelihoods(Qualify(name), logLikelihoods, kind, observed, trials);
+
     /// <summary>Converts observations of any number type to doubles and adds them in this scope.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
     /// <exception cref="ArgumentException">
