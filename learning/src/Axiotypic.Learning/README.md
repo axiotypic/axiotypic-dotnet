@@ -140,7 +140,7 @@ tolerance. The fit then uses every iteration before it fails, so try a larger to
 **Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept. It works with
 `SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its spread, rounding costs the
 intercept some digits. Use `Ridge` for such data. To choose the penalty,
-[compare several](#validate-a-plan-on-sparse-features) on rows that the fit did not see. To use the model in another
+[compare several](#compare-plans-and-keep-the-best) on rows that the fit did not see. To use the model in another
 program, [save it](#save-a-sparse-model).
 
 ### Scale sparse columns
@@ -389,35 +389,20 @@ out have the assignment -1 and the prediction `NaN`, and no score includes them.
 ### Validate a plan on sparse features
 
 `CrossValidate` takes a `SparseMatrix<double>` in the same way, with any of these splits, and never makes a dense
-matrix. This compares three penalties for the counts and scores of the
-[example with three documents](#fit-features-that-are-mostly-zero). The seed is the same, so each penalty is tried on
-the same folds.
+matrix. This tests one penalty on the counts and scores of the
+[example with three documents](#fit-features-that-are-mostly-zero).
 
 ```csharp
-foreach (var penalty in new[] { 0.1, 1, 10 })
-{
-    var sparseReport = Validation.CrossValidate(Regressors.SparseRidge(penalty), counts, scores, Splits.KFold(3),
-        new FitOptions { Seed = 42 });
-    Console.WriteLine($"Penalty {penalty}: error {sparseReport.PooledScore:F2}");
-}
+var sparseReport = Validation.CrossValidate(Regressors.SparseRidge(penalty: 1.0), counts, scores, Splits.KFold(3));
+double sparseError = sparseReport.PooledScore; // 2.193
 ```
 
 ```fsharp
-for penalty in [ 0.1; 1.; 10. ] do
-    let sparseReport =
-        Validation.CrossValidate(
-            Regressors.SparseRidge(penalty),
-            counts,
-            [| 3.; 1.; 5. |],
-            Splits.KFold(3),
-            FitOptions(Seed = 42UL)
-        )
+let sparseReport =
+    Validation.CrossValidate(Regressors.SparseRidge(penalty = 1.0), counts, [| 3.; 1.; 5. |], Splits.KFold(3))
 
-    printfn $"Penalty {penalty}: error {sparseReport.PooledScore:F2}"
+let sparseError = sparseReport.PooledScore // 2.193
 ```
-
-**The best score is a little too good.** The penalty with the smallest error was chosen because it did well on these
-rows. For a fair estimate, keep some rows out of the comparison and score the chosen plan on them.
 
 **Prepare the features inside each fold.** A word count uses only its own document, so you can count before you split.
 A factor for a column is different if it comes from several rows, such as one over the number of documents with that
@@ -428,8 +413,9 @@ Implement `ISparseRegressor<TModel>`, compute the factors in `Fit` from the rows
 rows. The fit then counts no document with that word, so use a factor of 1 rather than divide by zero.
 
 **One failed fit stops the run.** A small penalty can need more iterations than the plan allows. A looser tolerance
-makes each fit faster and is often enough for a comparison. In a test on made-up data with 10,000 rows and 100,000
-columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by less than one part in a million.
+makes each fit faster and is often enough to [compare penalties](#compare-plans-and-keep-the-best). In a test on made-up
+data with 10,000 rows and 100,000 columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by
+less than one part in a million.
 
 ### Validate a classifier
 
@@ -463,6 +449,82 @@ before it fits anything, and the message gives the number of the fold. This can 
 **Name the cancellation token** if you pass it without options: `cancellationToken: token` in C# and
 `cancellationToken = token` in F#. In F# 11, a function that passes its own `plan` on to `CrossValidate` needs a type for
 it, such as `(plan: IBinaryClassifier<_>)`.
+
+### Compare plans and keep the best
+
+`SelectBest` tries a list of plans on the same folds, then fits the one with the best score to all rows. This example
+chooses a ridge penalty. It keeps four of twelve students out of the choice, to test the chosen model on them.
+
+```csharp
+// Hours of practice and test marks. The students are in random order, so the last four are a random choice.
+double[] hours = [7, 2, 11, 5, 1, 9, 12, 4, 8, 3, 10, 6];
+double[] marks = [59, 53, 68, 58, 52, 65, 72, 52, 61, 53, 61, 55];
+var training = Tensor.Create(hours[..8], [8, 1]);
+var unseen = Tensor.Create(hours[8..], [4, 1]);
+
+double[] penalties = [1, 10, 100];
+var plans = penalties.Select(penalty => Regressors.Ridge(penalty)).ToArray();
+var selection = Validation.SelectBest(plans, training, marks[..8], Splits.KFold(4), Metrics.RootMeanSquaredError,
+    BestScore.Smallest, options: options);
+
+double bestPenalty = penalties[selection.BestIndex]; // 10
+double marksPerHour = selection.Model.Slopes[0]; // 1.687
+double bestError = selection.Scores[selection.BestIndex].PooledScore; // 2.532
+double fairError = Metrics.RootMeanSquaredError(marks[8..], selection.Model.Predict(unseen)); // 3.425
+```
+
+```fsharp
+let hours = [| 7.; 2.; 11.; 5.; 1.; 9.; 12.; 4.; 8.; 3.; 10.; 6. |]
+let marks = [| 59.; 53.; 68.; 58.; 52.; 65.; 72.; 52.; 61.; 53.; 61.; 55. |]
+let training = column hours[..7]
+let unseen = column hours[8..]
+
+let penalties = [ 1.; 10.; 100. ]
+let plans: IRegressor<_> list = [ for penalty in penalties -> Regressors.Ridge penalty ]
+
+let selection =
+    Validation.SelectBest(
+        plans,
+        training,
+        marks[..7],
+        Splits.KFold(4),
+        rootMeanSquaredError,
+        BestScore.Smallest,
+        options = options
+    )
+
+let bestPenalty = penalties[selection.BestIndex] // 10
+let marksPerHour = selection.Model.Slopes[0] // 1.687
+let bestError = selection.Scores[selection.BestIndex].PooledScore // 2.532
+let fairError = Metrics.RootMeanSquaredError(marks[8..], selection.Model.Predict unseen) // 3.425
+```
+
+**The best score is a little too good.** The plan was chosen because it did well on these rows, and part of that is
+luck. For a fair estimate, keep some rows out of the call and score `selection.Model` on them, as above. Use them once.
+If you go back and change the plans to improve that score, it is no longer fair. With as few rows as here, either error
+can be the larger one by chance. If several rows belong to one person, keep all of them on the same side.
+`SparseMatrix<double>.SelectRows` picks the rows of a sparse matrix.
+
+**Say which score is best.** An error is best when it is smallest, and R² when it is largest. A metric does not say which
+applies, so pass `BestScore.Smallest` or `BestScore.Largest`. `SelectBest` compares the pooled scores. To compare the
+means of the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different plans.
+[The area under the ROC curve](#score-yes-or-no-predictions) needs the mean. If two scores are equal, the plan that is
+earlier in the list wins, so put the simplest one first.
+
+**Which plans fit in one list.** The list takes dense or sparse regressors, classifiers and pipelines, and they can
+differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
+`IBinaryClassifier<_>` and `ISparseBinaryClassifier<_>`. If the plans give models of different types, use a list of
+`IRegressor<IRegressionModel>`, and `Model` has that type. Classifiers must agree on the positive and the negative label.
+`SelectBest` takes no [row weights](#weight-the-rows). To compare plans with weights, call `CrossValidateWeighted` for
+each with the same seed.
+
+**What you get.** `Model` is the best plan fitted to all rows, and `BestIndex` is its position, counted from 0. `Scores`
+has the scores of every plan. `Predictions` holds the held-out predictions of the best plan only, to save memory. `Seed`
+repeats the folds, also if you did not set one.
+
+**One failure stops the run.** If a fit fails, `SelectBest` throws `InvalidOperationException`. The message names the
+position of the plan and the fold, and `InnerException` holds the error of the plan. A score of `NaN` stops the run too,
+even if it is a fold score and you compare pooled scores. R² is `NaN` for a fold with one row, for example.
 
 ## Score yes-or-no predictions
 
