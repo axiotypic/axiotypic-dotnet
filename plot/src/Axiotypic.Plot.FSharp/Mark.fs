@@ -4,6 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open Axiotypic
+open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
@@ -23,6 +24,12 @@ module Mark =
     let fittedLine (fit: LinearRegressionResult) (domain: Range<'T>) : Layer = Mark.FittedLine(fit, domain)
 
     let withTitle (title: string) (layer: Layer) : Layer = layer.WithTitle title
+
+    let withColor (color: Rgba32) (layer: Layer) : Layer = layer.WithColor color
+
+    let withOpacity (opacity: float) (layer: Layer) : Layer = layer.WithOpacity opacity
+
+    let withLineWidth (width: float) (layer: Layer) : Layer = layer.WithLineWidth width
 
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key
 

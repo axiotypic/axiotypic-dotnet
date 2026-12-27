@@ -8,6 +8,8 @@ namespace Axiotypic.Plot;
 /// <summary>What a layer draws. It holds the caller's values, and nothing worked out from them.</summary>
 internal abstract record MarkData
 {
+    public virtual bool SupportsLineWidth => false;
+
     /// <summary>Checks the data for a panel, and works out what to draw.</summary>
     public abstract PreparedLayer Prepare(Layer layer, PanelPreparation panel);
 }
@@ -28,6 +30,8 @@ internal sealed record PairData<TX, TY>(MarkKind Kind, Column<TX> X, Column<TY> 
     where TX : notnull
     where TY : notnull
 {
+    public override bool SupportsLineWidth => Kind == MarkKind.Line;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
     {
         return panel.PreparePair(layer, this);
@@ -37,6 +41,8 @@ internal sealed record PairData<TX, TY>(MarkKind Kind, Column<TX> X, Column<TY> 
 /// <summary>A straight line from an existing fit.</summary>
 internal sealed record FittedLineData(LinearRegressionResult Fit, Domain Domain) : MarkData
 {
+    public override bool SupportsLineWidth => true;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
     {
         return Domain.PrepareFittedLine(layer, this, panel);
