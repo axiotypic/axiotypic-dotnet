@@ -65,18 +65,19 @@ dotnet run --project learning/benchmarks/Axiotypic.Learning.Benchmarks -c Releas
   --filter '*LinearShapBenchmarks*' --launchCount 1 --warmupCount 3 --iterationCount 7 --iterationTime 200
 ```
 
-The run on 27 December 2026 used an Apple M3 Max on macOS Arm64, .NET SDK 11.0.101 and .NET 11.0.1.
-Each case used one launch, three warmup iterations and seven measured iterations targeting 200 ms each.
-Other work shared the machine. The times and managed allocations are per call.
+Both runs on 27 December 2026 used an Apple M3 Max on macOS Arm64, .NET SDK 11.0.101 and .NET 11.0.1.
+Each run used one launch per case, three warmup iterations and seven measured iterations targeting 200 ms each.
+Other work shared the machine. For one query with 64 columns, the first run took about four times as long as the second.
+Both runs reported the same managed allocations to the precision shown. All figures are per call.
 
-| Columns | Queries | Mean (µs) | Allocated (KiB) |
-| ---: | ---: | ---: | ---: |
-| 8 | 1 | 10.74 | 2.13 |
-| 8 | 64 | 71.06 | 9.56 |
-| 64 | 1 | 67.60 | 12.41 |
-| 64 | 64 | 334.88 | 68.41 |
-| 512 | 1 | 420.45 | 94.66 |
-| 512 | 64 | 3,503.57 | 539.42 |
+| Columns | Queries | First mean (µs) | Second mean (µs) | Allocated (KiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 1 | 10.74 | 4.18 | 2.13 |
+| 8 | 64 | 71.06 | 19.01 | 9.56 |
+| 64 | 1 | 67.60 | 16.85 | 12.41 |
+| 64 | 64 | 334.88 | 117.93 | 68.41 |
+| 512 | 1 | 420.45 | 155.26 | 94.66 |
+| 512 | 64 | 3,503.57 | 2,574.29 | 539.42 |
 
 ## Sparse ridge
 
