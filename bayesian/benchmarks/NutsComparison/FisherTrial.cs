@@ -24,11 +24,12 @@ internal sealed record FisherTrial(string Estimator, Fit[] Checkpoints, long Gra
             _ => throw new ArgumentException("No gradient budget for this target.", nameof(target)),
         };
         var estimator = fisher ? "Fisher" : "Position";
+        var mode = fisher ? MassAdaptationMode.WindowedFisher : MassAdaptationMode.Position;
         var options = Fit.Options(seed);
         Fit[] checkpoints = [
-            Fit.Measure(target, options with { Draws = 500 }, fisher, out _, token),
-            Fit.Measure(target, options, fisher, out _, token),
-            Fit.Measure(target, options with { Draws = 2000 }, fisher, out var longest, token),
+            Fit.Measure(target, options with { Draws = 500 }, mode, out _, token),
+            Fit.Measure(target, options, mode, out _, token),
+            Fit.Measure(target, options with { Draws = 2000 }, mode, out var longest, token),
         ];
 
         if (longest is null || checkpoints[^1].Results is not { } result)
@@ -43,7 +44,7 @@ internal sealed record FisherTrial(string Estimator, Fit[] Checkpoints, long Gra
             return new(estimator, checkpoints, budget, null, "Too few draws for split diagnostics.");
         }
 
-        var fit = Fit.Measure(target, options with { Draws = draws }, fisher, out _, token);
+        var fit = Fit.Measure(target, options with { Draws = draws }, mode, out _, token);
         var failure = fit.CountedCalls > budget ? "The rerun exceeded the gradient budget." : null;
         return new(estimator, checkpoints, budget, fit, failure);
     }
