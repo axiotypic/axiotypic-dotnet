@@ -13,7 +13,7 @@ namespace Axiotypic.Learning;
 /// <remarks>The steps form a closed list. A file can only name one of them, and never a .NET type.</remarks>
 internal static class PipelineFormat
 {
-    private const string StandardizerKind = "standardizer";
+    public const string StandardizerKind = "standardizer";
     private const string RidgeKind = "ridge";
     private const string LeastSquaresKind = "ordinaryLeastSquares";
     private const string MeanKind = "mean";
@@ -100,7 +100,7 @@ internal static class PipelineFormat
                 $"The file holds a '{model.GetType().Name}', not a '{typeof(TModel).Name}'.");
     }
 
-    /// <summary>Writes the fields before the steps, which are the same in both pipeline formats.</summary>
+    /// <summary>Writes the first fields, which are the same in every format with steps.</summary>
     public static void WriteStart(Utf8JsonWriter json, SavedFormat format, int features)
     {
         format.Write(json);
@@ -109,9 +109,11 @@ internal static class PipelineFormat
     }
 
     /// <summary>Reads what <see cref="WriteStart"/> writes, and finds the steps.</summary>
-    public static (int Features, SavedField Steps) ReadStart(SavedField content)
+    /// <param name="content">The saved object.</param>
+    /// <param name="others">The fields that the format has beside these. The caller reads them.</param>
+    public static (int Features, SavedField Steps) ReadStart(SavedField content, params ReadOnlySpan<string> others)
     {
-        content.CheckObject("format", "version", "features", "elementType", "steps");
+        content.CheckObject(["format", "version", "features", "elementType", "steps", .. others]);
         var features = content.Required("features").Integer<int>();
         if (features < 1)
         {
@@ -144,6 +146,27 @@ internal static class PipelineFormat
     public static double[]? OptionalFinite(SavedFile file, SavedField step, string name, int count) =>
         step.Optional(name) is { } field ? Finite(file, field, count) : null;
 
+    /// <summary>Gets what an iterative fit with a penalty reports about itself.</summary>
+    public static (double Penalty, int Iterations, double ErrorBound) ReadFit(SavedField step)
+    {
+        var penalty = step.Required("penalty");
+        if (penalty.FiniteNumber() <= 0)
+        {
+            throw penalty.Invalid("a positive number");
+        }
+
+        var iterations = step.Required("iterations");
+        if (iterations.Integer<int>() < 0)
+        {
+            throw iterations.Invalid("a number that is not negative");
+        }
+
+        var errorBound = step.Required("errorBound");
+        return errorBound.FiniteNumber() >= 0
+            ? (penalty.FiniteNumber(), iterations.Integer<int>(), errorBound.FiniteNumber())
+            : throw errorBound.Invalid("a number that is not negative");
+    }
+
     public static string KindOf(SavedField step) => step.Required("kind").Text();
 
     private static void CheckKind(SavedField step)
@@ -159,7 +182,7 @@ internal static class PipelineFormat
     public static FormatException UnknownStep(SavedField step, string kind) => SavedFileError.Load(
         SavedFileError.UnknownStep, $"This library has no step '{(SavedArray.IsName(kind) ? kind : "?")}'. See {step.Path}.");
 
-    private static void Write(StepWriter writer, FittedStandardizer standardizer)
+    public static void Write(StepWriter writer, FittedStandardizer standardizer)
     {
         var (means, scales, remainders, multipliers) = standardizer.State;
         writer.Json.WriteString("kind", StandardizerKind);
@@ -169,7 +192,7 @@ internal static class PipelineFormat
         writer.WriteOptional("multipliers", "multipliers", multipliers);
     }
 
-    private static FittedStandardizer ReadStandardizer(SavedFile file, SavedField step, int features)
+    public static FittedStandardizer ReadStandardizer(SavedFile file, SavedField step, int features)
     {
         step.CheckObject("kind", "means", "scales", "meanRemainders", "multipliers");
         return new FittedStandardizer(Finite(file, step.Required("means"), features), Positive("scales")!,

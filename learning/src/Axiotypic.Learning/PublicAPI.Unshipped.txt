@@ -29,7 +29,9 @@ Axiotypic.Learning.ComparedScore.MeanOfFolds = 1 -> Axiotypic.Learning.ComparedS
 Axiotypic.Learning.ComparedScore.Pooled = 0 -> Axiotypic.Learning.ComparedScore
 Axiotypic.Learning.FittedClassificationPipeline<TModel>
 Axiotypic.Learning.FittedClassificationPipeline<TModel>.Model.get -> TModel
+Axiotypic.Learning.FittedClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Learning.FittedClassificationPipeline<TModel>.Standardizer.get -> Axiotypic.Learning.FittedStandardizer!
+Axiotypic.Learning.FittedClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>
 Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.FeatureCount.get -> int
 Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.LabelRule.get -> Axiotypic.Learning.LabelRule!
@@ -40,7 +42,9 @@ Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.PredictLogOdds(Axi
 Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.PredictLogOddsInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
 Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.PredictProbabilities(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
 Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.PredictProbabilitiesInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.Scaler.get -> Axiotypic.Learning.FittedSparseScaler!
+Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Learning.FittedTextPipeline<TModel>
 Axiotypic.Learning.FittedTextPipeline<TModel>.Model.get -> TModel
 Axiotypic.Learning.FittedTextPipeline<TModel>.Predict(System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
@@ -105,7 +109,9 @@ Axiotypic.Learning.LogisticClassificationModel.PredictLogOdds(Axiotypic.Numerics
 Axiotypic.Learning.LogisticClassificationModel.PredictLogOddsInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
 Axiotypic.Learning.LogisticClassificationModel.PredictProbabilities(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
 Axiotypic.Learning.LogisticClassificationModel.PredictProbabilitiesInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.LogisticClassificationModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Learning.LogisticClassificationModel.Slopes.get -> System.ReadOnlySpan<double>
+Axiotypic.Learning.LogisticClassificationModel.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Learning.LogisticClassifier
 Axiotypic.Learning.LogisticClassifier.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.LogisticClassificationModel!
 Axiotypic.Learning.LogisticClassifier.MaxIterations.get -> int
@@ -232,6 +238,7 @@ static Axiotypic.Learning.Classifiers.Logistic(double penalty, Axiotypic.Learnin
 static Axiotypic.Learning.Classifiers.PositiveShare(Axiotypic.Learning.LabelRule? labelRule = null) -> Axiotypic.Learning.PositiveShareClassifier!
 static Axiotypic.Learning.LabelRule.operator !=(Axiotypic.Learning.LabelRule? left, Axiotypic.Learning.LabelRule? right) -> bool
 static Axiotypic.Learning.LabelRule.operator ==(Axiotypic.Learning.LabelRule? left, Axiotypic.Learning.LabelRule? right) -> bool
+static Axiotypic.Learning.LogisticClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.LogisticClassificationModel!
 static Axiotypic.Learning.Metrics.AreaUnderRocCurve(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores) -> double
 static Axiotypic.Learning.Metrics.AreaUnderRocCurve(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores, System.ReadOnlySpan<double> weights) -> double
 static Axiotypic.Learning.Metrics.AveragePrecision(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores) -> double
@@ -247,12 +254,14 @@ static Axiotypic.Learning.Metrics.Rank(System.ReadOnlySpan<double> labels, Syste
 static Axiotypic.Learning.Metrics.Rank(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores, System.ReadOnlySpan<double> weights) -> Axiotypic.Learning.ScoreRanking!
 static Axiotypic.Learning.Metrics.RootMeanSquaredError(System.ReadOnlySpan<double> targets, System.ReadOnlySpan<double> predictions, System.ReadOnlySpan<double> weights) -> double
 static Axiotypic.Learning.Metrics.RSquared(System.ReadOnlySpan<double> targets, System.ReadOnlySpan<double> predictions, System.ReadOnlySpan<double> weights) -> double
+static Axiotypic.Learning.Pipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedClassificationPipeline<TModel>!
 static Axiotypic.Learning.PrecisionRecallPoint.operator !=(Axiotypic.Learning.PrecisionRecallPoint left, Axiotypic.Learning.PrecisionRecallPoint right) -> bool
 static Axiotypic.Learning.PrecisionRecallPoint.operator ==(Axiotypic.Learning.PrecisionRecallPoint left, Axiotypic.Learning.PrecisionRecallPoint right) -> bool
 static Axiotypic.Learning.RankedRows.operator !=(Axiotypic.Learning.RankedRows left, Axiotypic.Learning.RankedRows right) -> bool
 static Axiotypic.Learning.RankedRows.operator ==(Axiotypic.Learning.RankedRows left, Axiotypic.Learning.RankedRows right) -> bool
 static Axiotypic.Learning.RocPoint.operator !=(Axiotypic.Learning.RocPoint left, Axiotypic.Learning.RocPoint right) -> bool
 static Axiotypic.Learning.RocPoint.operator ==(Axiotypic.Learning.RocPoint left, Axiotypic.Learning.RocPoint right) -> bool
+static Axiotypic.Learning.SparsePipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>!
 static Axiotypic.Learning.TextPipeline.Load<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedTextPipeline<TModel>!
 static Axiotypic.Learning.TextPipeline.Start(Axiotypic.Learning.WordCounter! transform) -> Axiotypic.Learning.TextPipeline!
 static Axiotypic.Learning.Transforms.CountWords(int minDocuments = 1) -> Axiotypic.Learning.WordCounter!

@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Learning;
 
@@ -55,6 +56,34 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
     /// rounding error in that gradient or in a prediction.
     /// </remarks>
     public double ErrorBound { get; }
+
+    /// <summary>Gets what a saved file of this model keeps from the training rows.</summary>
+    /// <remarks>It is always <see cref="SavedTrainingData.None"/>. That does not make a file anonymous, because the slopes
+    /// and the column means come from the rows. A slope can describe one row if only that row has a value in the
+    /// column.</remarks>
+    public SavedTrainingData TrainingData => BinaryClassifierFormat.TrainingDataOf(this);
+
+    // The constructor makes the same model from these values.
+    internal (double CenterLogOdds, double[] Centers, double[] Slopes) State => (_centerLogOdds, _centers, _slopes);
+
+    /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>The new model gives exactly the predictions of the original. It cannot continue training. Use
+    /// <see cref="Pipeline.LoadClassifier{TModel}"/> or <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a model
+    /// that was saved with its pipeline.</remarks>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or
+    /// holds a pipeline.</exception>
+    public static LogisticClassificationModel Load(Stream source, SavedFileLimits? limits = null) =>
+        BinaryClassifierFormat.LoadLogistic(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Writes this model to a stream as one complete file for prediction, and leaves the stream open.</summary>
+    /// <remarks>Other threads can predict meanwhile.</remarks>
+    /// <param name="destination">Receives nothing if the file exceeds a limit.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        BinaryClassifierFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a value

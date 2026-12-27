@@ -29,7 +29,8 @@ public sealed class Pipeline
     }
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
-    /// <remarks>The new pipeline gives exactly the predictions of the original. It cannot continue training.</remarks>
+    /// <remarks>The new pipeline gives exactly the predictions of the original. It cannot continue training. Use
+    /// <see cref="LoadClassifier{TModel}"/> for a pipeline that ends in a classifier.</remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="IRegressionModel"/> to accept any of them.</typeparam>
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
@@ -37,6 +38,22 @@ public sealed class Pipeline
     /// holds a model of another type.</exception>
     public static FittedPipeline<TModel> Load<TModel>(Stream source, SavedFileLimits? limits = null)
         where TModel : IRegressionModel => PipelineFormat.Load<TModel>(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one saved pipeline that ends in a classifier, and leaves the stream open.</summary>
+    /// <remarks>
+    /// It reads to the end of the stream. The new pipeline gives exactly the predictions of the original, with the same
+    /// labels and threshold. It cannot continue training. Use <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a
+    /// pipeline with column scales, and <see cref="LogisticClassificationModel.Load"/> for a model that was saved alone.
+    /// </remarks>
+    /// <typeparam name="TModel">The type of the final model, or <see cref="IBinaryClassificationModel"/> to accept any of
+    /// them.</typeparam>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, holds a
+    /// model of another type, or does not hold a standardizer and a classifier.</exception>
+    public static FittedClassificationPipeline<TModel> LoadClassifier<TModel>(Stream source, SavedFileLimits? limits = null)
+        where TModel : IBinaryClassificationModel =>
+        BinaryClassifierFormat.LoadPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
 }
 
 /// <summary>Fits standardization and a regressor together on the same training rows.</summary>

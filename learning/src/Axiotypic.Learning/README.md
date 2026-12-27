@@ -402,7 +402,7 @@ second level of a factor. Here you specify the label itself.
 are. The model only has to give the log odds. The base class turns them into probabilities and labels. For sparse
 features, implement `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel`.
 
-A fitted classifier cannot be saved yet.
+To use a fitted classifier in another program, [save it](#save-a-classifier).
 
 ### Fit logistic regression
 
@@ -1006,7 +1006,7 @@ processor or .NET versions, as they do without a file.
 
 **Steps.** A file holds the standardizer, then a ridge, ordinary least squares or mean model from this library. A pipeline
 with any other model cannot be saved. This includes a Gaussian process, a pipeline inside a pipeline and a model of
-your own.
+your own. A pipeline that ends in [a classifier](#save-a-classifier) has the same `Save`, and another method to load it.
 
 **Privacy.** `model.TrainingData` says what the file keeps from the training rows. It is `None` for ordinary least
 squares and the mean. That does not make a file anonymous, because the means, scales and coefficients come from the
@@ -1129,6 +1129,53 @@ let usesCurrentUnicode (model: FittedTextPipeline<SparseRidgeRegressionModel>) =
 million words of eight letters.
 
 The rest is the same as for a sparse pipeline.
+
+### Save a classifier
+
+A fitted classifier has the same `Save` method. `Pipeline.LoadClassifier` reads the file. This continues the
+[example with eight children](#fit-logistic-regression).
+
+```csharp
+using (var file = File.Create("passed.pipeline"))
+{
+    fitted.Save(file);
+}
+
+using var savedClassifier = File.OpenRead("passed.pipeline");
+var loadedClassifier = Pipeline.LoadClassifier<LogisticClassificationModel>(savedClassifier);
+double[] laterChances = loadedClassifier.PredictProbabilities(children); // The same bits as chances
+double[] laterLabels = loadedClassifier.PredictLabels(children); // 0 and 1
+```
+
+```fsharp
+open System.IO
+
+let saveClassifier (model: FittedClassificationPipeline<LogisticClassificationModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadClassifier path =
+    use file = File.OpenRead path
+    Pipeline.LoadClassifier<LogisticClassificationModel> file
+```
+
+The file also holds the `LabelRule`, so a loaded model gives the same labels. Three methods read the three kinds of file:
+
+| What you saved | How to load it |
+| --- | --- |
+| A pipeline that starts with `Transforms.Standardize()` | `Pipeline.LoadClassifier<LogisticClassificationModel>(file)` |
+| A pipeline that starts with `Transforms.ScaleSparse()` | `SparsePipeline.LoadClassifier<LogisticClassificationModel>(file)` |
+| A logistic model that you fitted without a pipeline, such as `filter` in [the example with messages](#classify-features-that-are-mostly-zero) | `LogisticClassificationModel.Load(file)` |
+
+If you use the wrong one, the error names the right one. The baseline can be saved in a pipeline, but not alone. If you
+do not know which classifier a pipeline holds, put `IBinaryClassificationModel` between the angle brackets, or
+`ISparseBinaryClassificationModel` for a sparse pipeline.
+
+**Privacy.** `TrainingData` is `None`, because the file holds no training rows. That does not make it anonymous. It holds
+the means, scales and slopes of the columns, and these can describe one row if only that row has a value in a column.
+
+The rest is the same as for a pipeline that ends in a regressor. The errors, limits and advice on files from other people
+apply here too.
 
 [sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md

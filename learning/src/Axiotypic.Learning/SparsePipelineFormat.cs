@@ -14,7 +14,7 @@ namespace Axiotypic.Learning;
 internal static class SparsePipelineFormat
 {
     private const string WordsKind = "wordCounter";
-    private const string ScalerKind = "sparseScaler";
+    public const string ScalerKind = "sparseScaler";
     private const string RidgeKind = "sparseRidge";
 
     private static readonly SavedFormat s_format = new("axiotypic.sparse-pipeline", 1, SavedElementType.Float64);
@@ -68,8 +68,7 @@ internal static class SparsePipelineFormat
             if (scaler is not null)
             {
                 json.WriteStartObject();
-                json.WriteString("kind", ScalerKind);
-                writer.WriteArray("scales", "scales", scaler.State);
+                Write(writer, scaler);
                 json.WriteEndObject();
             }
 
@@ -184,7 +183,13 @@ internal static class SparsePipelineFormat
         return new FittedWordCounter(words, version);
     }
 
-    private static FittedSparseScaler ReadScaler(SavedFile file, SavedField step, int features)
+    public static void Write(StepWriter writer, FittedSparseScaler scaler)
+    {
+        writer.Json.WriteString("kind", ScalerKind);
+        writer.WriteArray("scales", "scales", scaler.State);
+    }
+
+    public static FittedSparseScaler ReadScaler(SavedFile file, SavedField step, int features)
     {
         step.CheckObject("kind", "scales");
         var field = step.Required("scales");
@@ -213,31 +218,14 @@ internal static class SparsePipelineFormat
     {
         step.CheckObject("kind", "penalty", "intercept", "interceptExponent", "slopes", "slopeExponent", "iterations",
             "errorBound");
-        var penalty = step.Required("penalty");
-        if (penalty.FiniteNumber() <= 0)
-        {
-            throw penalty.Invalid("a positive number");
-        }
-
-        var iterations = step.Required("iterations");
-        if (iterations.Integer<int>() < 0)
-        {
-            throw iterations.Invalid("a number that is not negative");
-        }
-
-        var errorBound = step.Required("errorBound");
-        if (errorBound.FiniteNumber() < 0)
-        {
-            throw errorBound.Invalid("a number that is not negative");
-        }
-
+        var (penalty, iterations, errorBound) = PipelineFormat.ReadFit(step);
         var intercept = step.Required("intercept").FiniteNumber();
         var slopes = PipelineFormat.Finite(file, step.Required("slopes"), features);
         var (interceptExponent, slopeExponent) = (Exponent("interceptExponent"), Exponent("slopeExponent"));
         try
         {
-            return new SparseRidgeRegressionModel(intercept, interceptExponent, slopes, slopeExponent,
-                penalty.FiniteNumber(), iterations.Integer<int>(), errorBound.FiniteNumber());
+            return new SparseRidgeRegressionModel(intercept, interceptExponent, slopes, slopeExponent, penalty, iterations,
+                errorBound);
         }
         catch (OverflowException)
         {
