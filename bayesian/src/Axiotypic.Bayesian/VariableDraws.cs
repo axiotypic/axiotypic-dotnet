@@ -403,6 +403,10 @@ public sealed partial class VariableDraws
     /// </remarks>
     public ElementSummary Summary(int element = 0, double level = 0.9) => Summary(element, level, null);
 
+    internal string? ElementLabel(int element) => Schema is not null ? Schema.Columns[element].DisplayName
+        : Length == 1 && Dimension is null ? null
+        : Dimension?.ElementLabel(element) ?? $"{element}";
+
     private ElementSummary Summary(int element, double level, double[]? knownScores)
     {
         if (level is not (> 0 and < 1))
@@ -412,9 +416,7 @@ public sealed partial class VariableDraws
 
         var values = Draws(element);
         var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);
-        var label = Schema is not null ? Schema.Columns[element].DisplayName
-            : Length == 1 && Dimension is null ? null
-            : Dimension?.ElementLabel(element) ?? $"{element}";
+        var label = ElementLabel(element);
         var tail = (1 - level) / 2;
         if (_weights is not null)
         {

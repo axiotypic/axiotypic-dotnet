@@ -1577,6 +1577,75 @@ After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the
 energies. `Sampler` is null for draws that began with the prior. A [saved file](#save-and-reload-draws) keeps the
 energies.
 
+## How much does the prior matter?
+
+Suppose a measurement is zero and the prior on its mean is standard normal. With a measurement standard deviation
+of 10, the prior supplies almost all the precision. With a standard deviation of 0.1, the measurement does. The
+posterior mean is zero in both cases. A check of the whole distribution can pick up a change in spread.
+
+```csharp
+using Axiotypic.Bayesian;
+
+foreach (var sd in new[] { 10.0, 0.1 })
+{
+    var model = new Model();
+    var mu = model.Parameter("mu", new Normal(0, 1));
+    model.Observe("y", new Normal(mu, sd), [0.0]);
+    var fit = model.Sample(new NutsOptions(435) { Chains = 2, Warmup = 250, Draws = 200 });
+    var result = model.Sensitivity(fit, priorNames: ["mu"]);
+    foreach (var changed in new[] { result.WeakerPrior, result.StrongerPrior,
+                                   result.WeakerLikelihood, result.StrongerLikelihood })
+    {
+        var check = changed.UpdateDiagnostics.WeightCheck;
+        Console.WriteLine($"Pareto k = {check.ParetoK:F2}, passed = {check.Passed}");
+    }
+
+    foreach (var row in result.Quantities)
+        Console.WriteLine($"{row.Name}  prior {row.Prior:F3}  likelihood {row.Likelihood:F3}");
+}
+```
+
+After [checking the chains](#check-convergence-and-sampling-precision), check all four sets of weights. If any
+fail, the draws may miss important regions of the changed distribution. Refit at the powers of interest before
+drawing conclusions. Each result also gives the reweighted draws. For example, compare
+`result.StrongerPrior["mu"].Summary().Mean` with `fit["mu"].Summary().Mean` to see the direction of a shift.
+
+Here is one run with the seed above. All four weight checks passed for each fit.
+
+| Measurement standard deviation | Prior sensitivity | Likelihood sensitivity | Largest Pareto k |
+| ---: | ---: | ---: | ---: |
+| 10 | 0.117 | 0.001 | 0.33 |
+| 0.1 | 0.001 | 0.093 | 0.18 |
+
+Use 0.05 as a guide for deciding what to investigate. These scores do not test a hypothesis.
+
+- **High prior, low likelihood.** The prior may be doing most of the work. Check whether it represents what you know.
+- **Low prior, high likelihood.** The observations inform this quantity more strongly than the selected priors do.
+- **Both high.** Check for tension between the prior and the data. Both can be informative even when they agree.
+- **Both low.** These small changes have little effect on the marginal. A different prior family could still matter.
+
+`Sensitivity` uses the [power scaling method of Kallioinen and others](https://doi.org/10.1007/s11222-023-10366-5).
+It raises the selected prior factors together, then the likelihood alone, to powers 0.99 and 1.01. It reweights the
+original fit each time. The likelihood sums the same terms as `LogLikelihood` over every observed response. The
+score averages the cumulative Jensen-Shannon distances per unit change in log base 2 of the power, taking the larger
+distance for each quantity and its negative. A constant quantity scores zero. The scores can differ slightly from
+ArviZ Stats 1.4.0 because `Reweight` estimates the tail length from the effective sample size of the ratios, while
+ArviZ uses the tail effective sample size of the log densities.
+
+Omit `priorNames` to scale every prior. In the [school model](#fit-hierarchical-models), use
+`["beta", "school.intercept.scale", "school.slope.scale", "school.correlation"]` to leave the standard normal
+priors on `school.intercept.z` and `school.slope.z` unchanged. The result lists the factors in `PriorNames` and
+reports sensitivities for every retained parameter and calculation, including the school effects.
+
+To examine the inputs, call `var logs = model.LogPrior(fit);`. Both `logs.Total[chain, draw]` and
+`logs["mu"][chain, draw]` use the declared scale. Each name in `logs.Names` gives a conditional log density summed
+over a parameter's elements. A free parameter contributes zero. An LKJ prior uses the joint density of the
+correlation matrix. The sampler's changes of variables stay at power one.
+
+Use the original fit with all parameters retained. Both calls decline a model with `AddLogDensity` because it does
+not identify a prior or a likelihood. For a different question, what observations the model can generate before
+seeing the data, use [prior predictive simulation](#predict-means-and-simulate-outcomes).
+
 ## Execution and validation
 
 [Expressions][expr] support arithmetic, negation, scalar broadcasting, constants and the
