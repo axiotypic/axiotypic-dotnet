@@ -431,7 +431,7 @@ let mean = integral (fun p -> p * density p) / total
 let standardDeviation = sqrt (integral (fun p -> (p - mean) ** 2.0 * density p) / total)
 ```
 
-The three searches evaluate their functions 1,110 times in total, but calculate the density only 390 times.
+The three searches evaluate their functions 1,125 times in total, but calculate the density only 375 times.
 
 - **Use the same limits and breakpoints for every integral.** Each search then starts from the same points and halves
   the same intervals. The integrals share fewer points if they need detail in different places.
