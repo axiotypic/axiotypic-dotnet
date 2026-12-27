@@ -88,6 +88,20 @@ scikit-learn's `sample_weight`. The one exception is the median absolute error, 
 
 The example data is made up, from a fixed seed. It has 60 rows and 3 features. Some rows have weight 0.
 
+## Word counts
+
+[`WordCounterTests`](../WordCounterTests.cs) and [`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts,
+and predictions from them, with `word_counts.json`.
+
+The script counts words with scikit-learn's
+[`CountVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.CountVectorizer.html).
+It splits each document with its own version of the rule for a word, which uses the Unicode data of Python.
+
+The documents are made up, from a fixed seed. They contain accents in both encodings, several scripts, and digits.
+
+The script then fits ridge regression to the counts with five folds. Each fold learns its own words, and keeps those that
+at least four of its documents contain. The tests allow 10⁻⁹ for the predictions, because our fit stops at a tolerance.
+
 ## Update the values
 
 Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directory:
@@ -97,6 +111,7 @@ uv run --locked sparse_ridge.py
 uv run --locked logistic.py
 uv run --locked classification.py
 uv run --locked weights.py
+uv run --locked word_counts.py
 ```
 
 With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and

@@ -377,11 +377,18 @@ public sealed class GaussianProcessPrediction
     public ReadOnlySpan<double> Variance => _variance;
     /// <summary>Gets the number of small negative marginal variances rounded to zero.</summary>
     public int ClampedVariances { get; }
+    /// <summary>True for a joint prediction, which supports both <see cref="Covariance"/> and <see cref="Sample"/>.</summary>
+    /// <remarks>Request <c>PredictJointLatent</c> or <c>PredictJointObservations</c> for a joint prediction.</remarks>
+    public bool HasCovariance => _covariance is not null;
     /// <summary>Gets the symmetric [query, query] covariance for a joint request.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="HasCovariance"/> is false.</exception>
     public ReadOnlyTensorSpan<double> Covariance => new(_covariance ??
         throw new InvalidOperationException("Request joint predictions to obtain a covariance."), [_mean.Length, _mean.Length]);
 
     /// <summary>Samples one correlated curve or observation vector from a joint prediction.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
+    /// <exception cref="InvalidOperationException"><see cref="HasCovariance"/> is false.</exception>
+    /// <exception cref="ArithmeticException">The predictive covariance is indefinite beyond rounding error.</exception>
     public double[] Sample(IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
