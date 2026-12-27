@@ -1,1 +1,24 @@
 #nullable enable
+Axiotypic.Numerics.Statistics.EmpiricalDistribution
+Axiotypic.Numerics.Statistics.EmpiricalDistribution.CumulativeProbability(double x) -> double
+Axiotypic.Numerics.Statistics.EmpiricalDistribution.Points.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Statistics.EmpiricalDistribution.Probabilities.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Statistics.SampleShape
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.IReadOnlySeries<double>! weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, System.Numerics.Tensors.ReadOnlyTensorSpan<double> weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.ReadOnlySpan<T> sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.ReadOnlySpan<T> sample, System.ReadOnlySpan<double> weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
+static Axiotypic.Numerics.Statistics.SampleShape.BinEdges<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.BinEdges<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.BinEdges<T>(System.ReadOnlySpan<T> sample) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.InterquartileRange<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.InterquartileRange<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.InterquartileRange<T>(System.ReadOnlySpan<T> sample, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.MedianAbsoluteDeviation<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, bool matchNormal = false) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.MedianAbsoluteDeviation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, bool matchNormal = false) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.MedianAbsoluteDeviation<T>(System.ReadOnlySpan<T> sample, bool matchNormal = false) -> double
+static Axiotypic.Numerics.Statistics.SampleShape.QuantileDots<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, int count, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.QuantileDots<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, int count, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double[]!
+static Axiotypic.Numerics.Statistics.SampleShape.QuantileDots<T>(System.ReadOnlySpan<T> sample, int count, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> double[]!

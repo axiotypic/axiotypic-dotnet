@@ -14,6 +14,7 @@
     <Compile Include="OdeTests.fs" />
     <Compile Include="OptimizationTests.fs" />
     <Compile Include="ResamplingTests.fs" />
+    <Compile Include="SampleShapeTests.fs" />
     <Compile Include="SignalProcessingTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
@@ -21,5 +22,7 @@
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Numerics.FSharp/Axiotypic.Numerics.FSharp.fsproj" />
     <ProjectReference Include="../../src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
+    <!-- Plot must be able to draw the bins that Numerics chooses. -->
+    <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
   </ItemGroup>
 </Project>
