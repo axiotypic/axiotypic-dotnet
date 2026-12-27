@@ -43,6 +43,8 @@ void Run(string assignment, Func<Batch, string> label)
 {
     var group = batches.Select(row => label(row) == "A" ? 0 : 1).ToArray();
     var counts = Response.Binomial(batches.Select(row => row.Successes).ToArray(), batches.Select(row => row.Trials).ToArray());
+    var target = new ObservationTarget("y", batches.Select(row => row.Key).ToArray(),
+        "successes per batch", $"known process with {assignment} labels");
     var observed = Statistics(i => batches[i].Successes);
     Console.WriteLine();
     Console.WriteLine($"{assignment} | observed gap {observed.Gap / 10:F1} | A batches " +
@@ -54,20 +56,21 @@ void Run(string assignment, Func<Batch, string> label)
     var common = new Model();
     var p = common.Parameter("p", new Beta(2, 2));
     common.Observe("y", new Binomial(p), counts);
-    var baseline = Examine("common", "baseline", "Beta(2,2)", 10, common.Compile());
+    var baseline = Examine("common", "baseline", "Beta(2,2)", 10, common);
 
     var varying = new Model();
     var mean = varying.Parameter("mean", new Beta(2, 2));
     var size = varying.Parameter("size", new LogNormal(1, 1));
     varying.Observe("y", BetaBinomial.FromMeanAndConcentration(mean, size), counts);
-    var flexible = Examine("varying", "candidate", "Beta(2,2) LogNormal(1,1)", 20, varying.Compile());
+    var flexible = Examine("varying", "candidate", "Beta(2,2) LogNormal(1,1)", 20, varying);
 
     // Deliberately limit the pilot to a single leapfrog step. Keep its failed diagnostic check visible.
     Examine("separate", "pilot", "2 x Beta(2,2)", 40, Separate(), maxDepth: 1);
     var separate = Examine("separate", "candidate", "2 x Beta(2,2)", 30, Separate());
 
-    Compare("varying - common", baseline, flexible);
-    Compare("separate - varying", flexible, separate);
+    var predictors = batches.ToDictionary(row => row.Key, row => (Process: label(row), row.Successes), StringComparer.Ordinal);
+    Compare("varying - common", baseline, flexible, predictors);
+    Compare("separate - varying", flexible, separate, predictors);
 
     // The baseline helps explain the change. Only the two candidates are considered for averaging.
     var eligible = new[] { (Name: "varying", Score: flexible), (Name: "separate", Score: separate) }
@@ -76,14 +79,14 @@ void Run(string assignment, Func<Batch, string> label)
         .Select(item => item.Name);
     Console.WriteLine("Candidates for averaging in ELPD order | " + string.Join(" ", eligible));
 
-    CompiledModel Separate()
+    Model Separate()
     {
         var model = new Model();
         var a = model.Parameter("a", new Beta(2, 2));
         var b = model.Parameter("b", new Beta(2, 2));
         model.Deterministic("difference", 10 * (b - a));
         model.Observe("y", new Binomial(Functions.Gather(Functions.Concat(a, b), group)), counts);
-        return model.Compile();
+        return model;
     }
 
     (double Spread, double Gap) Statistics(Func<int, double> value)
@@ -108,8 +111,10 @@ void Run(string assignment, Func<Batch, string> label)
         return $"{spread:F5} {gap:F5}";
     }
 
-    PredictiveScore? Examine(string name, string purpose, string priors, ulong seed, CompiledModel model, int maxDepth = 10)
+    PredictiveScore? Examine(string name, string purpose, string priors, ulong seed, Model builder, int maxDepth = 10)
     {
+        builder.IdentifyObservations(target);
+        var model = builder.Compile();
         var prior = Check(model.Simulate(model.SamplePrior(Chains * Draws, seed), seed + 1));
         var fit = model.Sample(new NutsOptions(seed + 2)
         {
@@ -141,7 +146,8 @@ void Run(string assignment, Func<Batch, string> label)
     }
 }
 
-static void Compare(string pair, PredictiveScore? reference, PredictiveScore? candidate)
+static void Compare(string pair, PredictiveScore? reference, PredictiveScore? candidate,
+    IReadOnlyDictionary<string, (string Process, int Successes)> predictors)
 {
     if (reference is null || candidate is null)
     {
@@ -154,6 +160,14 @@ static void Compare(string pair, PredictiveScore? reference, PredictiveScore? ca
     if (comparison.HasWarnings)
     {
         Console.WriteLine("Inspect the flagged units before interpreting this comparison.");
+    }
+
+    Console.WriteLine("Batch | Process | Count | Reference ELPD | Candidate ELPD | Change | Reference k | Candidate k");
+    foreach (var (row, predictor) in comparison.ByUnit(predictors))
+    {
+        Console.WriteLine($"{row.RowKeys[0]} | {predictor.Process} | {predictor.Successes} | " +
+            $"{row.Reference.Elpd:F5} | {row.Candidate.Elpd:F5} | {row.ElpdDifference:F5} | " +
+            $"{row.Reference.ParetoK:F4} | {row.Candidate.ParetoK:F4}");
     }
 }
 

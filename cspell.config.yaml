@@ -56,6 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
 words:
+  - Abril
   - Akima
   - alef
   - Alefeld
@@ -268,6 +269,7 @@ words:
   - interpolants
   - interpolators
   - interquartile
+  - interventional
   - intraclass
   - irank
   - irfft
@@ -286,6 +288,7 @@ words:
   - kenward
   - kidiq
   - kidscore
+  - Kingma
   - Kleene
   - Kleiber
   - Koehler
@@ -536,6 +539,7 @@ words:
   - shapley
   - shellcheck
   - significands
+  - Silverman
   - skia
   - slnf
   - slnx

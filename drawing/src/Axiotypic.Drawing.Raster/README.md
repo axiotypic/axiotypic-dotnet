@@ -1,7 +1,8 @@
 # Axiotypic.Drawing.Raster
 
 Render an [Axiotypic.Drawing](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md)
-picture to pixels or PNG using .NET. The project has packaging disabled. SVG works without this library.
+picture to pixels or PNG using .NET. Install `Axiotypic.Drawing.Raster` to get the renderer and Drawing.
+It needs no text or font package. For SVG alone, install `Axiotypic.Drawing`.
 
 ## Write a picture
 
@@ -24,7 +25,6 @@ ReadOnlySpan<byte> top = bitmap.GetRowSpan(0);
 int stride = bitmap.Width * 4;
 var buffer = new byte[stride * bitmap.Height];
 bitmap.CopyPixelsTo(buffer, stride);
-Rasterizer.RenderInto(picture, buffer, stride);
 ```
 
 ```fsharp
@@ -43,7 +43,6 @@ let export (file: Stream) =
     let stride = bitmap.Width * 4
     let buffer = Array.zeroCreate<byte> (stride * bitmap.Height)
     bitmap.CopyPixelsTo(buffer.AsSpan(), stride)
-    Rasterizer.RenderInto(picture, buffer.AsSpan(), stride)
     buffer
 ```
 
@@ -54,8 +53,9 @@ A transparent pixel is all zeros. Colors are straight sRGB. Rendering blends pre
 and rounds only after applying the background, which defaults to transparent.
 
 - `Render` owns the buffer. Dispose the bitmap after the last use of its read-only row spans.
-- `RenderInto` replaces pixels in your buffer. To preserve a row after disposal, copy it or use `CopyPixelsTo`.
-  Both calls leave padding alone. With stride in bytes, allow at least `4 * width` per row and
+- To draw directly into your buffer, call `Rasterizer.RenderInto(picture, buffer, stride)` in C# or
+  `Rasterizer.RenderInto(picture, buffer.AsSpan(), stride)` in F#. Both `RenderInto` and `CopyPixelsTo`
+  leave padding alone. With stride in bytes, allow at least `4 * width` per row and
   `(height - 1) * stride + 4 * width` overall. The last row needs no padding.
 - `PngWriter.Write` renders in bands using up to 4 MiB for the color buffer. It writes non-interlaced RGBA8 PNG
   with adaptive filters and a single zlib stream across chunks of at most 32 KiB. Storage for paths, marks,
@@ -68,6 +68,8 @@ Fills support both winding rules. Strokes support caps, joins, miter limits and 
 the transforms of nested pictures. Repeated symbols and recorded glyph outlines retain their paint order.
 Rendering needs no installed fonts. When recording text, load only trusted fonts. Gradients, isolated groups
 and placing bitmaps inside pictures are outside this library.
+
+In a browser, use SVG for interactive figures. Rendering a dense picture to pixels can block the UI thread.
 
 Each positive scaled dimension rounds up once. Use a finite positive scale, at most 65,536 pixels on each axis
 and at most 64 million pixels overall. Invalid dimensions fail before allocating the output.

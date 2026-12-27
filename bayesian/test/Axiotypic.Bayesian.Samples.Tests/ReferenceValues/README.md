@@ -4,6 +4,37 @@
 [F#](../../../samples/QuickStart/QuickStart.fsx) samples and compares what they print with `quickstart.json`. The .NET
 build and tests only read the file, so they do not need NetMC. All the data are made up.
 
+## CustomDistribution
+
+The [sensor sample](../../../samples/CustomDistribution/README.md) uses twelve synthetic temperature errors.
+The [tests](../CustomDistributionTests.cs) compare both languages and check the results against a one-dimensional
+integral. The sampler uses seeds 1 for prior draws, 2 for fitting and 3 for simulation.
+
+For any subset of the errors, let `n` be its size, `m` its mean and `S` the sum of squared deviations from `m`.
+For all twelve, `m = 1` and `S = 8.25`. Given the noise standard deviation `s`, the errors are independent normal
+values with a common bias. The prior for that bias is normal with mean 0 and variance 4. Completing the square
+and integrating out the bias gives the following weight, including the rate 1 exponential prior for `s`.
+
+```text
+D = s² + 4n
+w(s) = (2π)^(-n/2) s^(1-n) exp(-s - S/(2s²) - nm²/(2D)) / sqrt(D)
+Z = integral of w(s) over positive s
+```
+
+At a given `s`, the conditional bias has mean `b = 4nm/D` and variance `v = 4s²/D`. Average `s`, `b`, `v + b²`
+and `v + b² + s²` with weights `w(s)/Z`. The last two quantities give the second moments of the bias and the next
+error. Subtract the squared mean from each before taking the square root. The log score for a reading is
+`log Z` for all twelve minus `log Z` for the other eleven.
+
+Midpoint sums from 0 to 40 with steps of 0.002 and 0.001 agree to four decimals. The posterior means of the
+noise SD and bias are 0.9302 and 0.9815. The bias and next error have standard deviations 0.2725 and 0.9927.
+The twelve log scores sum to −16.7696.
+
+The prior mean tolerance of 0.05 allows seven standard errors for 20,000 independent draws. For 4,000 posterior
+draws, the tests allow 0.06 for the mean noise SD, 0.07 for mean bias and 0.12 for mean simulated error. The
+standard deviation tolerances are 0.05 for bias and 0.10 for a new reading. The leave-one-out approximation may
+differ by 0.30 per reading and 0.80 in total. Omitting the normalizing constant alone shifts each score by about 0.92.
+
 ## Workflow
 
 [WorkflowReferenceTests](../WorkflowReferenceTests.cs) checks the [batch fixture](../../../samples/Workflow/Batches.csv)
@@ -247,3 +278,20 @@ approximation, including for the refit and the tails, for which the baseline giv
   for their mean and standard deviation, using the predictive standard deviation divided by √4000 for each.
   For a normal distribution the standard deviation needs only about 1/√2 as much margin as the mean.
   The larger margin allows for skew in the counts. Allow 0.001 more for printed values.
+
+## Change year and normal mixture
+
+[`MarginalizationTests`](../MarginalizationTests.cs) runs both languages with seed 279 and compares the printed
+results. For [ChangeYear](../../../samples/ChangeYear/), use the [exact posterior over years][years] and the same bounds
+as the model tests. The leading three years have probabilities 0.220803 for 1892 and 0.170341 each for 1890 and 1891.
+
+For [NormalMixture](../../../samples/NormalMixture/), enumerate the eight assignments of the three readings.
+For each assignment multiply the three normal densities at their assigned scales. If k readings use the precise
+instrument, integrating the uniform mixing fraction p multiplies the product by k! (3 − k)! / 4!. Normalize the
+eight products. Sum the weights of the assignments that use the precise instrument for a given reading to get its
+probability. The conditional mean of p given an assignment is (k + 1) / 5. Average it with the same weights.
+
+Allow 0.04 for the estimated mean of p and the first two probabilities. For the last reading the exact probability
+is only 0.005183, so use 0.002. These bounds cover Monte Carlo error and exclude zero for all three probabilities.
+
+[years]: ../../Axiotypic.Bayesian.Tests/ReferenceValues/README.md#coal-mining-counts

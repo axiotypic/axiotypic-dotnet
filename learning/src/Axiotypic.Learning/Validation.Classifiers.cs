@@ -159,7 +159,7 @@ public static partial class Validation
 
     // Finds the first fold whose training rows all have one label, before any fold is fitted.
     private static void CheckFoldLabels(LabelRule rule, double[] encoded, int[] assignments, ValidationSplit split,
-        double[]? weights = null)
+        double[]? weights = null, [CallerArgumentExpression(nameof(split))] string? parameter = null)
     {
         var heldOut = new int[split.Folds];
         var heldOutPositive = new int[split.Folds];
@@ -198,7 +198,7 @@ public static partial class Validation
 
                 throw new ArgumentException($"Every row that fold {fold} trains on has the label {label}, but a "
                     + "classifier needs rows with both labels. A split by class, such as Splits.StratifiedKFold, keeps "
-                    + "both in the training rows of every fold.", nameof(split));
+                    + "both in the training rows of every fold.", parameter);
             }
         }
     }

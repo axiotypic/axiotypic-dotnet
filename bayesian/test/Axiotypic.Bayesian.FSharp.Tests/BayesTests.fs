@@ -22,6 +22,51 @@ let private evaluate (model: Model) (q: float array) =
 let private prior = Normal(0., 1.)
 
 [<Fact>]
+let ``Paired scores keep the unit keys on each side and the original comparison error`` () =
+    let model =
+        bayes {
+            let! mu = parameter "mu" prior
+            do! observeValues "y" (Normal(mu, 1.)) [| 2.; 2.; 3. |]
+        }
+        |> build
+    let keys = [| "a"; "b"; "c" |]
+    let target = ObservationTarget("y", ReadOnlySpan keys, "cm", "new subject")
+    model.IdentifyObservations target
+    keys[0] <- "edited"
+    let fit = model.Sample(NutsOptions(73UL, Chains = 1, Warmup = 50, Draws = 40))
+    let rows = model.LogLikelihood(fit, "y")
+    let y = [| 2.; 2.; 3. |]
+    let supplied (identity: ObservationTarget) =
+        PointwiseLogLikelihood.FromValues(fit, rows.Kind, identity, rows.AsTensorSpan(), ReadOnlySpan y)
+    let grouped (data: PointwiseLogLikelihood) a b = data.ByGroup(ReadOnlySpan [| a; b; a |]).Loo()
+    let first = grouped rows 7 9
+    let second = (grouped (supplied target) 3 2).WithExactRefits(readOnlyDict [ 3, -1. ])
+    let comparison = ModelComparison.Compare(first, second)
+    let reverse = ModelComparison.Compare(second, first)
+    let legacy = PointwiseLogLikelihood.FromValues(fit, "y", rows.Kind, rows.AsTensorSpan(), ReadOnlySpan y)
+    let original = grouped legacy 7 9
+    let expected = ModelComparison.Compare(original, original.WithExactRefits(readOnlyDict [ 7, -1. ]))
+    Assert.Equal(expected.ElpdDifference, comparison.ElpdDifference)
+    Assert.Equal(expected.StandardError, comparison.StandardError)
+    Assert.Equal(-comparison.ElpdDifference, reverse.ElpdDifference)
+    Assert.Equal(comparison.StandardError, reverse.StandardError)
+    let pair = comparison.ByUnit()[0]
+    Assert.Equal<string>([| "a"; "c" |], pair.RowKeys)
+    Assert.Equal(7, pair.Reference.Unit)
+    Assert.Equal(3, pair.Candidate.Unit)
+    Assert.Equal(pair.Candidate, (reverse.ByUnit()[0]).Reference)
+    Assert.True(pair.Candidate.IsExactRefit)
+    let predictor = readOnlyDict [ "b", 2; "c", 5; "a", 1 ]
+    let struct (_, value) = comparison.ByUnit(predictor, fun xs -> Seq.sum xs)[0]
+    Assert.Equal(6, value)
+    let single = rows.ByGroup(ReadOnlySpan [| 1; 1; 1 |]).Waic()
+    Assert.True(Double.IsNaN(ModelComparison.Compare(single, single).StandardError))
+    let swapped = ObservationTarget("y", ReadOnlySpan [| "b"; "a"; "c" |], "cm", "new subject")
+    let tied = grouped (supplied swapped) 7 9
+    Assert.Throws<ArgumentException>(fun () -> ModelComparison.Compare(first, tied) |> ignore) |> ignore
+    Assert.Throws<ArgumentException>(fun () -> ModelComparison.Compare(tied, first) |> ignore) |> ignore
+
+[<Fact>]
 let ``An uninitialized joint draw has no scalar or vector values`` () =
     let draw = Unchecked.defaultof<JointDraw>
     Assert.Throws<InvalidOperationException>(fun () -> draw["sigma"] |> ignore) |> ignore

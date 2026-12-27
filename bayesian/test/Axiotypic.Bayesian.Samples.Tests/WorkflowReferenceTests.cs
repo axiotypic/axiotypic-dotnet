@@ -44,7 +44,7 @@ public sealed class WorkflowReferenceTests
     [Fact]
     public void OnlyTheAssignmentChanges()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "programs", "Workflow", "Batches.csv");
+        var path = Path.Combine(SampleProgram.DirectoryFor("Workflow"), "Batches.csv");
         var rows = File.ReadAllLines(path);
         Assert.Equal("key,successes,trials,original,balanced", rows[0]);
         Assert.Equal(s_counts.Length + 1, rows.Length);

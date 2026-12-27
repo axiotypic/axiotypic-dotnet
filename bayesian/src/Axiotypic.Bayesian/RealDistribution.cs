@@ -1,12 +1,15 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
 /// <summary>A distribution of independent real values, such as <see cref="Normal"/> or <see cref="Beta"/>.</summary>
 /// <remarks>
+/// To supply your own density, use <see cref="CustomDistribution"/>.
 /// A model uses the same distribution as a prior, for data and for predictions. Pass it to
 /// <see cref="Model.Parameter(string, RealDistribution, Dimension?)"/>,
 /// <see cref="Model.Observe(string, RealDistribution, ReadOnlySpan{double})"/> or
@@ -22,7 +25,7 @@ public abstract class RealDistribution
 {
     private readonly (string Name, Expr Value)[] _named;
 
-    // Only this library derives from the type for now, so the members below can still change.
+    // CustomDistribution exposes expressions on the declared scale. Coordinate operations stay internal.
     private protected RealDistribution(params (string Name, Expr Value)[] inputs)
         : this(Array.ConvertAll(inputs, input => input.Value), inputs)
     {
@@ -35,6 +38,27 @@ public abstract class RealDistribution
         Inputs = inputs;
     }
 
+    /// <summary>Copies the observations and returns one log density per value, including all constants.</summary>
+    /// <remarks>
+    /// This adds no evidence. Combine the terms with <see cref="Functions.LogAddExp"/> or
+    /// <see cref="Functions.LogSumExp"/> and pass the resulting scalar to <see cref="Model.AddLogDensity"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The observations are empty, nonfinite or outside the distribution's support, or the inputs do not fit the
+    /// observations or each other.
+    /// </exception>
+    public Expr LogDensities(ReadOnlySpan<double> observed) =>
+        ObservedTerms(Observations(observed, null, nameof(observed)));
+
+    /// <summary>Converts observations to doubles and returns one log density per value without adding evidence.</summary>
+    /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
+    /// <exception cref="ArgumentException">
+    /// A value is missing or out of range for a double, or <see cref="LogDensities(ReadOnlySpan{double})"/> rejects it.
+    /// </exception>
+    [OverloadResolutionPriority(-1)]
+    public Expr LogDensities<T>(ReadOnlySpan<T> observed) where T : struct, INumberBase<T> =>
+        LogDensities(NumericValues.ToDoubles(observed, nameof(observed)));
+
     /// <summary>Gets the expressions that the distribution depends on, in the order that <see cref="Draw"/> reads.</summary>
     internal Expr[] Inputs { get; }
 
@@ -44,8 +68,10 @@ public abstract class RealDistribution
     /// <summary>Gets the possible values. The model chooses the unconstrained coordinate from them.</summary>
     internal abstract Support Support { get; }
 
-    /// <summary>Gets the expected value, common to all elements or one for each.</summary>
-    internal abstract Expr Mean { get; }
+    /// <summary>Gets the expected value, common to all elements or one for each, when supplied.</summary>
+    internal abstract Expr? Mean { get; }
+
+    internal virtual bool CanDraw => true;
 
     /// <summary>Gets what an error calls an input that <see cref="Accepts"/> refuses.</summary>
     internal abstract string InputName { get; }
@@ -74,13 +100,17 @@ public abstract class RealDistribution
     internal void Validate(object owner, int count, string parameter, Dimension? dimension = null) =>
         DistributionInputs.Validate(owner, count, dimension, parameter, _named);
 
-    internal void CheckObserved(double[] values, string parameter)
+    internal Expr Observations(ReadOnlySpan<double> observed, object? owner, string parameter)
     {
-        var index = Array.FindIndex(values, value => !Contains(value));
+        DistributionInputs.Validate(owner, observed.Length, null, parameter, _named);
+        var data = Expr.Constant(observed, nameof(observed));
+        var index = Array.FindIndex(data.Data!, value => !Contains(value));
         if (index >= 0)
         {
-            throw new ArgumentException($"The value at index {index} must be {Range} for a {Name} distribution.", parameter);
+            throw new ArgumentException($"The value at index {index} must be {Range} for a {Name} distribution.", nameof(observed));
         }
+
+        return data;
     }
 }
 

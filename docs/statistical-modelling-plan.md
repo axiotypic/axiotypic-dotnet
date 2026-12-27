@@ -15,10 +15,11 @@ dotnet build Axiotypic.slnx -c Release
 dotnet test --solution Axiotypic.slnx -c Release --no-build
 dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
 dotnet fsi --warnaserror+ --exec docs/design-graph.fsx
-dotnet fsi --warnaserror+ --exec docs/gaussian-regression.fsx
-dotnet fsi --warnaserror+ --exec docs/logistic-regression.fsx
-dotnet fsi --warnaserror+ --exec docs/poisson-regression.fsx
 ```
+
+The [regression samples](../numerics/samples/) run from a clean checkout. The
+[sample tests](../numerics/test/Axiotypic.Numerics.Samples.Tests/RegressionSampleTests.cs) compare C# and F#
+output with each other and with analytical results or values from R.
 
 The [F# consumer](design-graph.fsx) builds a design from series and checks formulas against the
 builder, contrasts, the compiled density, NUTS, a named posterior, prediction and model comparison. The

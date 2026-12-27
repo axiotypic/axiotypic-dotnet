@@ -18,6 +18,18 @@ public class AssemblyTests
     }
 
     [Fact]
+    public void RasterReferencesOnlyDrawingAmongAxiotypicLibraries()
+    {
+        var library = Assembly.Load("Axiotypic.Drawing.Raster");
+
+        Assert.Equal(
+            ["Axiotypic.Drawing"],
+            library.GetReferencedAssemblies()
+                .Select(reference => reference.Name!)
+                .Where(name => name.StartsWith("Axiotypic.", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void TheTextBridgeReferencesOnlyDrawingAndTypography()
     {
         var library = Assembly.Load("Axiotypic.Drawing.Text");

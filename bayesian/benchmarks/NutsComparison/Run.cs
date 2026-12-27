@@ -1,12 +1,15 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
+#:property AssemblyName=Axiotypic.Bayesian.NutsComparison
 #:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
 #:include ../../test/Axiotypic.Bayesian.Tests/PublishedRadon.cs
 #:include Targets.cs
 #:include Scoring.cs
 #:include Work.cs
 #:include Comparison.cs
+#:include DiscountedAdam.cs
+#:include StepTrial.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -14,9 +17,17 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 
+if (args is not ([] or ["--fisher"] or ["--adam"] or ["--adam", "--paths"]))
+{
+    Console.Error.WriteLine("Usage: Run.cs [--fisher | --adam [--paths]]");
+    return 2;
+}
+
+var paired = args is ["--fisher"];
 var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
 var fixture = Path.Combine(directory, "../../test/Axiotypic.Bayesian.Tests/ReferenceValues/published_posteriors.json");
 var info = new ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true, UseShellExecute = false };
@@ -42,22 +53,99 @@ Target[] targets = [Target.Funnel(true), Target.Funnel(false), Target.Gaussian(f
 var exitCode = 0;
 foreach (var target in targets)
 {
-    var primer = NutsSampler.SampleRecorded(target.Model, Fit.Options(24000));
-    if (!primer.Succeeded)
+    if (args is ["--adam", ..])
     {
-        Console.Error.WriteLine($"{target.Name} primer failed: {primer.Failure.GetBaseException().Message}");
-        exitCode = 1;
+        foreach (var warmup in new[] { 200, 500 })
+        {
+            var settings = Fit.Options(26000) with { Warmup = warmup };
+            foreach (var adam in new[] { false, true })
+            {
+                var optimizer = new StepTrial(adam, includePaths: false).Optimizer;
+                var warm = NutsSampler.SampleRecordedCore(target.Model, settings, null, useFisher: false,
+                    CancellationToken.None, optimizer);
+                if (!warm.Succeeded)
+                {
+                    Console.Error.WriteLine($"{target.Name} primer (Adam={adam}) failed: {warm.Failure.GetBaseException().Message}");
+                    exitCode = 1;
+                }
+            }
+
+            for (ulong seed = 26001; seed <= 26003; seed++)
+            {
+                var first = seed % 2 == 0;
+                foreach (var adam in new[] { first, !first })
+                {
+                    var trial = new StepTrial(adam, includePaths: args.Length == 2);
+                    var fit = Fit.Measure(target, settings with { Seed = seed }, useFisher: false,
+                        CancellationToken.None, trial);
+                    if (fit.Results is null)
+                    {
+                        exitCode = 1;
+                    }
+
+                    var optimizer = adam ? "DiscountedAdam" : "DualAveraging";
+                    double? acceptance = fit.Results is null ? null : trial.Chains.Average(c => c.RetainedAcceptance);
+                    Console.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        Machine = machine,
+                        Optimizer = optimizer,
+                        Fit = fit,
+                        Tuning = trial.Chains,
+                        RetainedAcceptance = acceptance,
+                        Passed = fit.Passed && acceptance is double a && Math.Abs(a - settings.TargetAcceptance) <= 0.05,
+                    }, json));
+                }
+            }
+        }
+
+        continue;
     }
 
-    for (ulong seed = 24001; seed <= 24003; seed++)
+    var firstSeed = paired ? 26900UL : 24000UL;
+    WarmProcess(useFisher: false);
+    if (paired)
     {
-        var fit = Fit.Measure(target, Fit.Options(seed), CancellationToken.None);
+        WarmProcess(useFisher: true);
+    }
+
+    int[] budgets = paired ? [250, 500, 1000, 2000] : [1000];
+    foreach (var draws in budgets)
+    {
+        for (ulong i = 1; i <= (paired ? 4UL : 3UL); i++)
+        {
+            var options = Fit.Options(firstSeed + i) with { Draws = draws };
+            var fisherFirst = paired && i % 2 == 0;
+            Measure(options, fisherFirst);
+            if (paired)
+            {
+                Measure(options, !fisherFirst);
+            }
+        }
+    }
+
+    void WarmProcess(bool useFisher)
+    {
+        var primer = NutsSampler.SampleRecordedCore(target.Model, Fit.Options(firstSeed), null,
+            useFisher, CancellationToken.None);
+        if (!primer.Succeeded)
+        {
+            Console.Error.WriteLine($"{target.Name} primer failed: {primer.Failure.GetBaseException().Message}");
+            exitCode = 1;
+        }
+    }
+
+    void Measure(NutsOptions options, bool useFisher)
+    {
+        var fit = Fit.Measure(target, options, useFisher, CancellationToken.None);
         if (fit.Results is null)
         {
             exitCode = 1;
         }
 
-        Console.WriteLine(JsonSerializer.Serialize(new { Machine = machine, Fit = fit }, json));
+        var estimator = useFisher ? "fisher" : "variance";
+        Console.WriteLine(paired
+            ? JsonSerializer.Serialize(new { Machine = machine, Estimator = estimator, Fit = fit }, json)
+            : JsonSerializer.Serialize(new { Machine = machine, Fit = fit }, json));
     }
 }
 

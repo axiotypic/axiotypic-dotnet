@@ -2,7 +2,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-#load "../Build.fs"
+#load "../Build.fsx"
 #load "../References.fsx"
 
 // Can a model predict the spread of batch counts and still miss the difference between processes?
@@ -28,18 +28,33 @@ let batches =
             Balanced = fields[4]
         })
 
-let compareScores pair (reference: PredictiveScore option) (candidate: PredictiveScore option) =
+let compareScores predictors pair (reference: PredictiveScore option) (candidate: PredictiveScore option) =
     match reference, candidate with
     | Some first, Some second ->
         let comparison = ModelComparison.Compare(first, second)
         printfn "%s | %.5f | %.5f" pair comparison.ElpdDifference comparison.StandardError
         if comparison.HasWarnings then printfn "Inspect the flagged units before interpreting this comparison."
+        printfn "Batch | Process | Count | Reference ELPD | Candidate ELPD | Change | Reference k | Candidate k"
+        for struct (row, (processName, count)) in comparison.ByUnit<string * int>(predictors) do
+            printfn
+                "%s | %s | %d | %.5f | %.5f | %.5f | %.4f | %.4f"
+                row.RowKeys[0]
+                processName
+                count
+                row.Reference.Elpd
+                row.Candidate.Elpd
+                row.ElpdDifference
+                row.Reference.ParetoK.Value
+                row.Candidate.ParetoK.Value
     | _ -> printfn "%s | unavailable" pair
 
 let run assignment label =
     let group = batches |> Array.map (fun row -> if label row = "A" then 0 else 1)
     let successes = batches |> Array.map _.Successes
     let trials = batches |> Array.map _.Trials
+    let rowKeys = batches |> Array.map _.Key
+    let target =
+        ObservationTarget("y", ReadOnlySpan rowKeys, "successes per batch", $"known process with {assignment} labels")
     let counts = Response.Binomial(ReadOnlySpan<int> successes, ReadOnlySpan<int> trials)
 
     // For two groups of ten, integer multiples of the variance and mean gap preserve ties exactly.
@@ -65,6 +80,7 @@ let run assignment label =
         sprintf "%.5f %.5f" spread gap
 
     let examine name purpose priors seed maxDepth (builder: Model) =
+        builder.IdentifyObservations target
         let model = builder.Compile()
         let prior = check (model.Simulate(model.SamplePrior(8000, seed), seed + 1UL))
         let options =
@@ -136,8 +152,9 @@ let run assignment label =
     separateModel () |> examine "separate" "pilot" "2 x Beta(2,2)" 40UL 1 |> ignore
     let separate = separateModel () |> examine "separate" "candidate" "2 x Beta(2,2)" 30UL 10
 
-    compareScores "varying - common" baseline flexible
-    compareScores "separate - varying" flexible separate
+    let predictors = batches |> Array.map (fun row -> row.Key, (label row, row.Successes)) |> readOnlyDict
+    compareScores predictors "varying - common" baseline flexible
+    compareScores predictors "separate - varying" flexible separate
 
     // The baseline helps explain the change. Only the two candidates are considered for averaging.
     let eligible =

@@ -1,14 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-
 namespace Axiotypic.Bayesian;
 
 // Retain just enough information for pairing, without rooting the full posterior or likelihood tensor.
 // The data are null after a reload, because a file does not hold them.
 internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups,
-    int[]? UpperCounts = null, int Columns = 1)
+    int[]? UpperCounts = null, int Columns = 1, ObservationTarget? Identity = null)
 {
     internal string? Mismatch(ScoringTarget other)
     {
@@ -38,6 +36,30 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
             return "The trial counts differ.";
         }
 
+        if ((Identity is null) != (other.Identity is null))
+        {
+            return "Both scores must supply observation keys, or neither may supply them.";
+        }
+
+        if (Identity is not null && other.Identity is not null)
+        {
+            if (Identity.Mismatch(other.Identity) is { } mismatch)
+            {
+                return mismatch;
+            }
+
+            // Singleton groups and individual rows have the same held-out membership.
+            for (var i = 0; i < Identity.RowKeys.Count; i++)
+            {
+                if ((Groups?[i] ?? i) != (other.Groups?[i] ?? i))
+                {
+                    return "The held-out rows differ.";
+                }
+            }
+
+            return null;
+        }
+
         return Groups.AsSpan().SequenceEqual(other.Groups) ? null : "The grouping of observations differs.";
     }
 }
@@ -45,13 +67,21 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
 /// <summary>Paired differences in expected log predictive density across the same sampling units.</summary>
 public sealed class ModelComparison
 {
-    private ModelComparison(double[] differences, bool hasWarnings, bool hasExactRefits)
+    private readonly IReadOnlyList<PairedScore>? _pairs;
+
+    private ModelComparison(double[] differences, PredictiveScore reference, PredictiveScore candidate)
     {
         PointwiseDifferences = Array.AsReadOnly(differences);
         ElpdDifference = PredictiveScore.Total(differences);
         StandardError = PredictiveScore.Error(differences);
-        HasWarnings = hasWarnings;
-        HasExactRefits = hasExactRefits;
+        HasWarnings = reference.WarningCount != 0 || candidate.WarningCount != 0;
+        HasExactRefits = reference.ExactRefitCount != 0 || candidate.ExactRefitCount != 0;
+        Criterion = reference.Criterion;
+        Target = reference.Target.Identity;
+        if (Target is not null)
+        {
+            _pairs = PairedScore.Create(Target, reference, candidate, differences);
+        }
     }
 
     /// <summary>Gets candidate minus reference ELPD. Positive values favor the candidate.</summary>
@@ -65,11 +95,59 @@ public sealed class ModelComparison
     /// <summary>Whether either score includes units scored by exact refits.</summary>
     public bool HasExactRefits { get; }
 
+    /// <summary>Gets the criterion. A WAIC warning concerns variance, while a PSIS-LOO warning concerns Pareto k.</summary>
+    public PredictiveCriterion Criterion { get; }
+    /// <summary>Gets the shared prediction target, or null for a comparison without row keys.</summary>
+    public ObservationTarget? Target { get; }
+
+    /// <summary>Returns paired contributions in first-appearance order with both local unit keys.</summary>
+    /// <exception cref="InvalidOperationException">The scores lack observation keys.</exception>
+    public IReadOnlyList<PairedScore> ByUnit() => _pairs
+        ?? throw new InvalidOperationException("Declare observation keys on both likelihoods before scoring.");
+
+    /// <summary>Joins a predictor to the paired contributions by ordinal observation key.</summary>
+    /// <param name="predictor">Exactly one entry per observation, in any order.</param>
+    /// <param name="summarize">Required for units with multiple rows. Receives their values in observation order.</param>
+    /// <returns>One pair and predictor value per held-out unit, in score order.</returns>
+    public IReadOnlyList<(PairedScore Pair, T Predictor)> ByUnit<T>(IReadOnlyDictionary<string, T> predictor,
+        Func<IReadOnlyList<T>, T>? summarize = null)
+    {
+        ArgumentNullException.ThrowIfNull(predictor);
+        var pairs = ByUnit();
+        // Do not inherit a caller's case-insensitive comparer. Check the entire join before calling user code.
+        var snapshot = new Dictionary<string, T>(predictor, StringComparer.Ordinal);
+        if (snapshot.Count != Target!.RowKeys.Count || !Target.RowKeys.All(snapshot.ContainsKey))
+        {
+            throw new ArgumentException("Supply exactly the observation keys used for scoring.", nameof(predictor));
+        }
+
+        var result = new (PairedScore, T)[pairs.Count];
+        for (var i = 0; i < pairs.Count; i++)
+        {
+            var keys = pairs[i].RowKeys;
+            var value = snapshot[keys[0]];
+            if (keys.Count > 1)
+            {
+                if (summarize is null)
+                {
+                    throw new ArgumentException("Supply a predictor summary for units with several rows.", nameof(summarize));
+                }
+
+                value = summarize(keys.Select(key => snapshot[key]).ToArray());
+            }
+
+            result[i] = (pairs[i], value);
+        }
+
+        return Array.AsReadOnly(result);
+    }
+
     /// <summary>Compares like criteria on the same named response, observed values or ranges, trial counts and grouping.</summary>
     /// <remarks>
     /// The distributions can differ, such as binomial and beta-binomial models of the same counts. Both models must
     /// give probabilities or both must give densities.
-    /// Ensure rows identify the same units in both fits, including where observed values tie.
+    /// With observation keys, both scores must have the same ordered keys, scale, conditioning rule and horizon.
+    /// Otherwise the caller must ensure that rows identify the same units, including where observed values tie.
     /// Group labels can differ when they assign the same rows to each unit.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -101,7 +179,6 @@ public sealed class ModelComparison
             differences[i] = candidate.Pointwise[i].Elpd - reference.Pointwise[i].Elpd;
         }
 
-        return new ModelComparison(differences, reference.WarningCount != 0 || candidate.WarningCount != 0,
-            reference.ExactRefitCount != 0 || candidate.ExactRefitCount != 0);
+        return new ModelComparison(differences, reference, candidate);
     }
 }

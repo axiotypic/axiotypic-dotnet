@@ -91,3 +91,75 @@ let ``the best classifier gives a model with its own properties`` () =
         Assert.Equal(0, selection.BestIndex)
         Assert.Equal(0.5, selection.Model.PositiveShare)
         Assert.Equal(0.6, selection.Scores[0].PooledScore, 15)
+
+[<Fact>]
+let ``nested selection fits only the two training children and matches a manual search`` () =
+    let x = [| 1.; 2.; 3.; 4.; 5.; 6. |]
+    let y = [| 1.; 2.; 3.; 4.; 9.; 0. |]
+    let child = [| 0; 1; 2; 0; 1; 2 |]
+    let ridge penalty = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge penalty)
+    let penalties = [| 1.; 10. |]
+    let mutable fits = 0
+
+    let plans =
+        [
+            for penalty in penalties ->
+                { new IRegressor<FittedPipeline<RidgeRegressionModel>> with
+                    member _.Fit(features, labels, options, token) =
+                        fits <- fits + 1
+                        (ridge penalty).Fit(features, labels, options, token)
+                }
+        ]
+
+    let result =
+        Validation.EvaluateSelection(
+            plans,
+            column x,
+            y,
+            Splits.GroupKFold(3, child, shuffle = false),
+            (fun rows ->
+                let groups = rows |> Seq.map (fun i -> child[i]) |> Seq.toArray
+                Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit),
+            rootMeanSquaredError,
+            BestScore.Smallest,
+            options = FitOptions(Seed = 42UL)
+        )
+
+    Assert.Equal(15, fits)
+    let pair i = [| i; i + 3 |]
+    let features rows = rows |> Array.map (fun i -> x[i]) |> column
+    let labels rows = rows |> Array.map (fun i -> y[i])
+    let predictions = Array.zeroCreate 6
+
+    for outer in 0..2 do
+        let remaining =
+            [|
+                for i in 0..2 do
+                    if i <> outer then i
+            |]
+        let train = Array.append remaining (remaining |> Array.map ((+) 3))
+        let selection = result.Selections[outer]
+        let options = FitOptions(Seed = selection.Seed)
+
+        let score penalty =
+            let predicted = Array.zeroCreate 4
+            for inner in 0..1 do
+                let kept = pair remaining[1 - inner]
+                let model = (ridge penalty).Fit(features kept, labels kept, options)
+                let held = model.Predict(features (pair remaining[inner]))
+                predicted[inner] <- held[0]
+                predicted[inner + 2] <- held[1]
+
+            Metrics.RootMeanSquaredError(labels train, predicted)
+
+        let errors = Array.map score penalties
+        let best = if errors[0] <= errors[1] then 0 else 1
+        Assert.Equal(best, selection.BestIndex)
+        Assert.Equal(errors[best], selection.Scores[best].PooledScore)
+        let model = (ridge penalties[best]).Fit(features train, labels train, options)
+        let held = model.Predict(features (pair outer))
+        predictions[outer] <- held[0]
+        predictions[outer + 3] <- held[1]
+
+    Assert.Equal<double>(predictions, result.Outer.Predictions)
+    Assert.Equal(Metrics.RootMeanSquaredError(y, predictions), result.Outer.PooledScore)

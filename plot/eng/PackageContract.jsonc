@@ -29,7 +29,7 @@
     "core": ["Axiotypic.Core"],
     "numerics": ["Axiotypic.Numerics"],
     "typography": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans"],
-    "drawing": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text"]
+    "drawing": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text", "Axiotypic.Drawing.Raster"]
   },
   "consumers": {
     "Empty.Tests": [],
@@ -38,6 +38,40 @@
       "Axiotypic.Numerics",
       "Axiotypic.Drawing",
       "Axiotypic.Drawing.Text",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors",
+      "Meziantou.Framework.Unicode"
+    ],
+    "Bitmap.Tests": [
+      "Axiotypic.Plot",
+      "Axiotypic.Numerics",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Drawing.Raster",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors",
+      "Meziantou.Framework.Unicode"
+    ],
+    "Png.FSharp.Tests": [
+      "Axiotypic.Plot.FSharp",
+      "FSharp.Core",
+      "Axiotypic.Plot",
+      "Axiotypic.Numerics",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Drawing.Raster",
       "Axiotypic.Typography",
       "Axiotypic.Typography.Fonts.DejaVuSans",
       "Axiotypic.Collections",
@@ -66,6 +100,6 @@
       "Meziantou.Framework.Unicode"
     ]
   },
-  "trimmedConsumers": ["Empty.Tests", "Styled.Tests", "Default.FSharp.Tests"],
-  "browserConsumers": ["Empty.Tests", "Styled.Tests", "Default.FSharp.Tests"]
+  "trimmedConsumers": ["Empty.Tests", "Styled.Tests", "Default.FSharp.Tests", "Bitmap.Tests", "Png.FSharp.Tests"],
+  "browserConsumers": ["Empty.Tests", "Styled.Tests", "Default.FSharp.Tests", "Bitmap.Tests", "Png.FSharp.Tests"]
 }

@@ -300,16 +300,18 @@ operands with exact sums.
 
 ## Named data
 
-Use the existing `Series<T>` and `ReadOnlyDataFrame` as column sources. Plan an optional adapter
-to the statistical modeling work. A user requests predictors, response and optional metadata by
-role. Bind by unique ordinal name and exact type, even if the frame allows duplicate names.
-Exclude the target and split keys from predictors unless explicitly selected as valid inputs.
-Keep an input schema distinct from the encoded feature layout and the design's coefficient order.
+The [data frame design](data-frames.md#fit-a-recipe-on-training-rows) shows how to combine these rules in C# and F#.
+The [implementation plan](data-frames-plan.md#stage-3-fit-and-reuse-a-model) covers validation and saved recipes.
 
-The proposed boundary is a reusable **recipe** that binds a fresh `DesignMatrixBuilder` to training
-rows. The builder can learn centers at registration time. Registering the full dataset before
-splitting leaks information. Carry the resulting schema into prediction and call `TransformInto`
-for new frames. Bind an explicit intercept exactly once and keep offsets separate.
+Use `Series<T>` and `IReadOnlyDataFrame` as column sources. Bind predictors, response and optional metadata by
+unique ordinal name and exact type, even if a frame allows duplicate names. Keep the input schema distinct from
+the encoded feature layout and coefficient order. The first adapter rejects the target, split keys and weights
+as predictors. Any future option to reuse a split key must explain when it is available at prediction time.
+
+A reusable **recipe** binds a fresh `DesignMatrixBuilder` to training rows. The builder can learn centers at
+registration time, so split first. Apply fitted preparation steps to each new frame before calling the schema's
+`TransformInto`. Give the intercept to one component only. For example, ridge fits its own intercept, so leave
+it out of the design matrix. Keep offsets separate.
 
 Preserve the scaling policy of the step that owns the transformation. For a Learning scaler,
 request unscaled continuous columns from Modeling. For a recipe that specifies Modeling's
@@ -355,8 +357,9 @@ Keep the whole fitted pipeline so the model uses the same training means and sca
    errors separately from the average fold RMSE. Specify undefined cases such as R² for constant targets.
 4. Search over typed candidate plans with an explicit optimization direction and rule for ties. Refit the selected
    plan on all development rows. Use an untouched test set or nested validation for a performance estimate. Never score
-   a silently reduced set of successful folds. [`SelectBest`](#compare-plans) does this for a list of plans. Random
-   search, budgets and nested search remain proposals.
+   a silently reduced set of successful folds. Use [`SelectBest`](#compare-plans) to fit a model and
+   [`EvaluateSelection`](#test-the-selection-procedure) to estimate how well the search predicts new rows.
+   Random search and budgets remain proposals.
 
 A decisive leakage test holds out `1000` from `[0, 2, 1000]`. The training scaler must have mean 1
 and scale 1. Changing the held-out value must leave both and the fitted coefficients unchanged.
@@ -377,6 +380,25 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 | Failures | Stop at the first plan that fails or has a score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
 | Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
 | Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
+
+### Test the selection procedure
+
+[`EvaluateSelection`](../learning/src/Axiotypic.Learning/README.md#test-the-selection-procedure) takes the same
+candidate lists, metric and comparison rules as `SelectBest`. It takes two split arguments. The outer split sets aside
+test rows. The inner split function runs once per outer fold. It receives a read-only list of the remaining source
+indices in order. Use these indices to select group or class labels. The returned split indexes only that list.
+
+Each search compares the candidates on the same inner folds, fits the winner to the outer training rows and predicts
+the outer test rows once. Every fit includes all pipeline steps. For a tree plan with early stopping, supply a holdout
+for the original rows. Each fit selects its own group labels, classes or fixed assignments before it divides its rows.
+If a split becomes impossible, the run fails. It never drops a group or substitutes a different split.
+
+`NestedValidationResult.Outer` gives the usual `CrossValidationResult` in source order. To compare a fixed baseline,
+pass `Splits.FromAssignments(result.Outer.FoldAssignments)` to `CrossValidate`. Each entry in `Selections` gives the
+test indices, seed, winning plan index and inner scores for one outer fold. Different folds can choose different plans.
+The result keeps no models. Run `SelectBest` separately on all development rows to choose and fit a model for use.
+If early stopping uses group labels, class labels or fixed assignments, repeat the final search by hand. For each
+fit, build the stopping holdout from that fit's training rows. Only `EvaluateSelection` maps those rows for you.
 
 ### Divide the rows
 
