@@ -1,0 +1,17 @@
+case,question,nuts,laplace_draws,without_draws
+large,mean of the average probability,0.55598,0.55587,0.55589
+large,5% point of the average probability,0.54424,0.54416,0.51793
+large,95% point of the average probability,0.56777,0.56767,0.59353
+large,chance that row 0 beats row 1,1.00000,1.00000,1.00000
+control,mean of the average probability,0.60362,0.60281,0.60275
+control,5% point of the average probability,0.56989,0.56939,0.52389
+control,95% point of the average probability,0.63709,0.63594,0.67860
+control,chance that row 0 beats row 1,0.00000,0.00000,0.00004
+moderate,mean of the average probability,0.30512,0.30711,0.30704
+moderate,5% point of the average probability,0.27392,0.27608,0.23631
+moderate,95% point of the average probability,0.33729,0.33949,0.38406
+moderate,chance that row 0 beats row 1,0.00028,0.00061,0.00054
+uncommon,mean of the average probability,0.05083,0.05531,0.05527
+uncommon,5% point of the average probability,0.03673,0.04020,0.02517
+uncommon,95% point of the average probability,0.06669,0.07344,0.10056
+uncommon,chance that row 0 beats row 1,0.01111,0.01286,0.01235

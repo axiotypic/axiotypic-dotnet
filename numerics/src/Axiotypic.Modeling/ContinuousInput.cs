@@ -13,7 +13,7 @@ public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBa
     internal ContinuousInput(string name, double[] values, Center center, Scale scale)
         : base(name, typeof(T), 1)
     {
-        Center = center.Learn ? SpanPrimitives.Mean<double>(values) : center.Value;
+        Center = center.Learn ? Stats.Mean<double>(values) : center.Value;
         if (!double.IsFinite(Center))
         {
             throw new ArgumentException($"The center for '{name}' must be finite.", nameof(center));
@@ -24,7 +24,7 @@ public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBa
             throw new ArgumentException("Sample scaling needs at least two observations.", nameof(scale));
         }
 
-        Divisor = scale.Learn ? SpanPrimitives.StandardDeviation<double>(values)
+        Divisor = scale.Learn ? Stats.StandardDeviation<double>(values)
             : scale.Value == 0 ? 1 : scale.Value;
         if (!double.IsFinite(Divisor) || Divisor <= 0)
         {

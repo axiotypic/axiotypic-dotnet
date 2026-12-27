@@ -29,7 +29,7 @@ public sealed class HypothesisTestExactTests
             var values = GeneratedSamples.Create(kind, seed);
 
             // Test a value near the mean, where the subtraction cancels, and one that is not.
-            foreach (var mean in new[] { SpanPrimitives.Mean<double>(values), values[0], 0.0 })
+            foreach (var mean in new[] { Stats.Mean<double>(values), values[0], 0.0 })
             {
                 var result = TTest.OneSample(values, mean);
                 CheckOneSample(Fractions(values), mean, result, 1L, $"{kind} {seed}, mean {mean:R}");
@@ -346,7 +346,7 @@ public sealed class HypothesisTestExactTests
                 var exactY = Array.ConvertAll(digitsY, v => Exact(v) * PowerOfTen(exponentY));
                 var gap = (exactX[0] - exactY[0]).ToDouble();
 
-                foreach (var mean in new[] { SpanPrimitives.Mean<T, double>(x), exactX[0].ToDouble(), 0.0 })
+                foreach (var mean in new[] { Stats.Mean<T, double>(x), exactX[0].ToDouble(), 0.0 })
                 {
                     CheckOneSample(exactX, mean, TTest.OneSample(x, mean), 1L, name);
                 }

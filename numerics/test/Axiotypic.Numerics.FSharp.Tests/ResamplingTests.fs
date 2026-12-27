@@ -11,15 +11,14 @@ open Xunit
 let private x = [| 4.0; 9.0; 1.0; 5.0; 7.0; 2.0; 8.0; 3.0 |]
 let private y = [| 2.0; 2.0; 1.0; 3.0; 6.0; 2.0; 4.0; 1.0 |]
 
-let private difference (a: ReadOnlySpan<float>) (b: ReadOnlySpan<float>) =
-    SpanPrimitives.Mean<float> a - SpanPrimitives.Mean<float> b
+let private difference (a: ReadOnlySpan<float>) (b: ReadOnlySpan<float>) = Stats.Mean<float> a - Stats.Mean<float> b
 
 [<Fact>]
 let ``a seed gives the same result for any number of workers`` () =
     let interval workers =
         Bootstrap.ConfidenceInterval(
             ReadOnlySpan x,
-            (fun sample -> SpanPrimitives.Median<float> sample),
+            (fun sample -> Stats.Median<float> sample),
             999,
             seed = 811UL,
             maxDegreeOfParallelism = workers
@@ -46,17 +45,10 @@ let ``a helper need not state the type of its generator`` () =
     // also leaves out the type of the level has to state one of them.
     let means rng = Bootstrap.Mean(ReadOnlySpan x, 20, rng)
 
-    let interval rng =
-        Bootstrap.ConfidenceInterval(ReadOnlySpan x, (fun sample -> SpanPrimitives.Mean<float> sample), 20, rng)
+    let interval rng = Bootstrap.ConfidenceInterval(ReadOnlySpan x, (fun sample -> Stats.Mean<float> sample), 20, rng)
 
     let intervalAt (level: float) rng =
-        Bootstrap.ConfidenceInterval(
-            ReadOnlySpan x,
-            (fun sample -> SpanPrimitives.Mean<float> sample),
-            20,
-            rng,
-            level = level
-        )
+        Bootstrap.ConfidenceInterval(ReadOnlySpan x, (fun sample -> Stats.Mean<float> sample), 20, rng, level = level)
 
     let twoSample rng = PermutationTest.TwoSample(ReadOnlySpan x, ReadOnlySpan y, difference, 20, rng)
 

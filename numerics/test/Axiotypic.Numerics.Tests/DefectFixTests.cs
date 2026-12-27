@@ -741,7 +741,7 @@ public class DefectFixTests
         // BigInteger is a number type that holds a reference, which the pool would keep alive.
         var sample = Enumerable.Range(1, 16).Select(i => BigInteger.Pow(10, 40) + i).ToArray();
 
-        Assert.Equal(BigInteger.Pow(10, 40) + 8, SpanPrimitives.Median<BigInteger>(sample, MedianMethod.SmallerOfMiddleTwo));
+        Assert.Equal(BigInteger.Pow(10, 40) + 8, Stats.Median<BigInteger>(sample, MedianMethod.SmallerOfMiddleTwo));
 
         // The pool hands the buffer it was just given back to the same thread.
         var rented = System.Buffers.ArrayPool<BigInteger>.Shared.Rent(sample.Length);

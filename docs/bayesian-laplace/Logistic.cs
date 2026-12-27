@@ -21,14 +21,15 @@ internal sealed partial class Logistic
     private readonly double[] _test;
     private readonly double[] _observed;
 
-    internal Logistic(int rows, int columns, string scenario = "control", int trainingSeed = 3)
+    internal Logistic(int rows, int columns, string scenario = "control", int trainingSeed = 3,
+        RealDistribution? prior = null)
     {
         _columns = columns;
         (_training, var hits) = Data(rows, columns, trainingSeed, scenario, training: true);
         (_test, _observed) = Data(TestRows, columns, 20261223 + trainingSeed, scenario, training: false);
         _hits = (int)hits.Sum();
         var model = new Model();
-        var beta = model.Parameter("beta", new Normal(0, 2), new Dimension("coefficient", columns));
+        var beta = model.Parameter("beta", prior ?? new Normal(0, 2), new Dimension("coefficient", columns));
         var predictor = Functions.Dot(new ReadOnlyTensorSpan<double>(_training, [rows, columns]), beta);
         var y = Expr.Constant(hits);
         model.AddLogDensity(Functions.Sum((y * Functions.LogLogistic(predictor))

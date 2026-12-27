@@ -144,7 +144,7 @@ public static partial class ChiSquaredTest
             var expectation = GetCount(expected[i]);
             if (isInteger64)
             {
-                // The sum cannot overflow. Add from left to right as SpanPrimitives.Mean does.
+                // The sum cannot overflow. Add from left to right as Stats.Mean does.
                 observedSum += count;
             }
 
@@ -162,8 +162,8 @@ public static partial class ChiSquaredTest
         }
 
         // Other totals can be too large for a double, and the means cannot.
-        var meanObserved = isInteger64 ? observedSum / observed.Length : SpanPrimitives.Mean<T, double>(observed);
-        var meanExpected = SpanPrimitives.Mean<double>(expected);
+        var meanObserved = isInteger64 ? observedSum / observed.Length : Stats.Mean<T, double>(observed);
+        var meanExpected = Stats.Mean<double>(expected);
 
         if (Math.Abs(meanObserved - meanExpected) > TotalTolerance * Math.Min(meanObserved, meanExpected))
         {

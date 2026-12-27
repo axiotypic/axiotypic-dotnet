@@ -39,7 +39,7 @@ public sealed class RunRecord
     /// <summary>Gets the number of rows in the study.</summary>
     public int RowCount { get; }
 
-    /// <summary>Gets the request, with the seed and any expected grid.</summary>
+    /// <summary>Gets the request, with the seed, any expected grid and any earlier run.</summary>
     public RunRequest Request { get; }
 
     /// <summary>Gets a hash of the rows in their order, with their keys.</summary>
@@ -58,6 +58,7 @@ public sealed class RunRecord
     public string? ObservedCellFingerprint { get; }
 
     /// <summary>Gets the issues that did not stop the study from being bound to the plan.</summary>
+    /// <remarks>One of these can block a method, or the comparison with an earlier run. See <see cref="RunIssue.Scope"/>.</remarks>
     public IReadOnlyList<RunIssue> Notes { get; }
 
     /// <summary>Gets one outcome for each method, in the order of the plan.</summary>

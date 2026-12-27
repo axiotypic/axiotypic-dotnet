@@ -4,6 +4,7 @@
 
 #load "../Build.fs"
 #load "../References.fsx"
+#load "ReferencePopulation.fs"
 
 // How much do success rates differ between groups, and what is each group's rate?
 //
@@ -39,6 +40,7 @@ let predict (draws: ParameterDraws) =
     let next = draws.BeginUpdate()
     let average = next.Fitted "average"
     let spread = next.Fitted "spread"
+    next.Retain "rate" |> ignore
     next.Deterministic("zeroRate", Functions.Logistic average) |> ignore
 
     // One fresh deviation per joint draw. The interval includes the variation between groups.
@@ -73,11 +75,28 @@ let prediction = predict fit
 let rates =
     [ prediction["zeroRate"].Summary(); prediction["newRate"].Summary(); prediction["populationRate"].Summary() ]
 
+// Now choose a population of trials and average the rate over it within each draw. The study has the 296 trials above.
+// The plan has 200, half of them in new groups. Index 8 stands for every group that the model did not fit.
+let study = Array.indexed trials
+let plan = [| 2, 60; 4, 40; 8, 100 |]
+let planned = Array.sumBy snd plan
+
+let populations =
+    let next = prediction.BeginUpdate()
+    let fitted = next.Fitted "rate"
+    next.Deterministic("studyRate", ReferencePopulation.ratePerTrial fitted None study) |> ignore
+
+    // Each trial in a new group gets the mean over all possible groups. With None the call throws.
+    let newGroups = Some(next.Fitted "populationRate")
+    let planRate = next.Deterministic("planRate", ReferencePopulation.ratePerTrial fitted newGroups plan)
+    next.Deterministic("planCount", float planned * planRate) |> ignore
+    next.Update()
+
 // RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
 // RHat is the classic split statistic on the original scale.
 printfn "variable           mean       sd       5%%      95%% rank-normalized R-hat  bulk ESS  tail ESS  mean ESS"
 
-for row in rows fit @ rates do
+for row in rows fit @ rates @ rows populations do
     printfn
         "%-14s %8.4f %8.4f %8.4f %8.4f %21.3f %9.0f %9.0f %9.0f"
         row.Name
@@ -92,6 +111,15 @@ for row in rows fit @ rates do
 
 printfn "NaN means the update has no rank diagnostics. ESS is effective sample size."
 printfn $"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences"
+
+let unfitted = plan |> Array.filter (fun (group, _) -> group >= trials.Length) |> Array.sumBy snd
+printfn $"{unfitted} of the {planned} planned trials are in groups that the model did not fit"
+
+// Cell counts weight the groups within a draw. Draw weights then average the results across draws.
+let example = (ReferencePopulation.twoDraws [| 0, 1; 1, 3 |]).["average"]
+let draws = example.Draws()
+printfn "Cell counts 1 and 3 within each draw %.4f %.4f" draws[0] draws[1]
+printfn "Draw weights 3 and 1 across draws %.4f" (example.Summary().Mean)
 
 // Summary takes the weighted mean across draws after predict has averaged over groups within each draw.
 let before = (predict prior).["allOrNone"].Summary().Mean

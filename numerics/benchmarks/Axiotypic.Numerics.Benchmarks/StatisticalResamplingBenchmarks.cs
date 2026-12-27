@@ -35,18 +35,18 @@ public class StatisticalResamplingBenchmarks
     public double[] BootstrapMeans() => Bootstrap.Mean(_x, Iterations, _rng);
 
     [Benchmark]
-    public double[] BootstrapReplicates() => Bootstrap.Replicates(_x, SpanPrimitives.Mean, Iterations, _rng);
+    public double[] BootstrapReplicates() => Bootstrap.Replicates(_x, Stats.Mean, Iterations, _rng);
 
     [Benchmark]
-    public BootstrapResult Percentile() => Bootstrap.ConfidenceInterval(_x, SpanPrimitives.Mean, Iterations, _rng);
+    public BootstrapResult Percentile() => Bootstrap.ConfidenceInterval(_x, Stats.Mean, Iterations, _rng);
 
     [Benchmark]
     public BootstrapResult Basic() => Bootstrap.ConfidenceInterval(
-        _x, SpanPrimitives.Mean, Iterations, _rng, method: BootstrapIntervalMethod.Basic);
+        _x, Stats.Mean, Iterations, _rng, method: BootstrapIntervalMethod.Basic);
 
     [Benchmark]
     public BootstrapResult BiasCorrectedAndAccelerated() => Bootstrap.ConfidenceInterval(
-        _x, SpanPrimitives.Mean, Iterations, _rng, method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated);
+        _x, Stats.Mean, Iterations, _rng, method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated);
 
     [Benchmark]
     public PermutationTestResult Independent() => PermutationTest.TwoSample(_x, _y, Difference, Iterations, _rng);
@@ -56,8 +56,8 @@ public class StatisticalResamplingBenchmarks
 
     [Benchmark]
     public PermutationTestResult Pairings() =>
-        PermutationTest.Pairings(_x, _y, SpanPrimitives.PearsonCorrelation, Iterations, _rng);
+        PermutationTest.Pairings(_x, _y, Stats.PearsonCorrelation, Iterations, _rng);
 
     private static double Difference(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        SpanPrimitives.Mean(x) - SpanPrimitives.Mean(y);
+        Stats.Mean(x) - Stats.Mean(y);
 }

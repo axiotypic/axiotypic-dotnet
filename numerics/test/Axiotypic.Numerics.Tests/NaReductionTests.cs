@@ -32,30 +32,30 @@ public sealed class NaReductionTests
     {
         T[] values = [T.One, T.CreateChecked(4), T.CreateChecked(7)];
         var center = T.CreateChecked(2);
-        Assert.Equal(12.0, SpanPrimitives.SumChecked<T, double>(values));
+        Assert.Equal(12.0, Stats.SumChecked<T, double>(values));
         Assert.Equal(4.0, Sequence.Mean<T, double>(values));
-        Assert.Equal(9.0, SpanPrimitives.Variance<T, double>(values));
+        Assert.Equal(9.0, Stats.Variance<T, double>(values));
         if (Series<T>.IsSupported)
         {
             Assert.Equal(9.0, Series.Create(values).Variance<T, double>());
         }
 
-        Assert.Equal(6.0, SpanPrimitives.PopulationVariance<T, double>(values));
-        Assert.Equal(15.0, SpanPrimitives.Variance<T, double>(values, center));
-        Assert.Equal(3.0, SpanPrimitives.StandardDeviation<T, double>(values));
-        Assert.True(double.IsNaN(SpanPrimitives.Variance<T, double>(values, missing)));
+        Assert.Equal(6.0, Stats.PopulationVariance<T, double>(values));
+        Assert.Equal(15.0, Stats.Variance<T, double>(values, center));
+        Assert.Equal(3.0, Stats.StandardDeviation<T, double>(values));
+        Assert.True(double.IsNaN(Stats.Variance<T, double>(values, missing)));
 
         for (var i = 0; i < values.Length; i++)
         {
             var previous = values[i];
             values[i] = missing;
-            Assert.True(double.IsNaN(SpanPrimitives.SumChecked<T, double>(values)));
-            Assert.True(SpanPrimitives.SumChecked<T, NaFloat<Half>>(values).IsNa);
-            Assert.True(SpanPrimitives.Mean<T, NaFloat<double>>(values).IsNa);
-            Assert.True(float.IsNaN(SpanPrimitives.Variance<T, float>(values)));
-            Assert.True(SpanPrimitives.PopulationVariance<T, NaFloat<float>>(values, center).IsNa);
-            Assert.True(double.IsNaN(SpanPrimitives.StandardDeviation<T, double>(values)));
-            Assert.True(Half.IsNaN(SpanPrimitives.PopulationStandardDeviation<T, Half>(values)));
+            Assert.True(double.IsNaN(Stats.SumChecked<T, double>(values)));
+            Assert.True(Stats.SumChecked<T, NaFloat<Half>>(values).IsNa);
+            Assert.True(Stats.Mean<T, NaFloat<double>>(values).IsNa);
+            Assert.True(float.IsNaN(Stats.Variance<T, float>(values)));
+            Assert.True(Stats.PopulationVariance<T, NaFloat<float>>(values, center).IsNa);
+            Assert.True(double.IsNaN(Stats.StandardDeviation<T, double>(values)));
+            Assert.True(Half.IsNaN(Stats.PopulationStandardDeviation<T, Half>(values)));
             values[i] = previous;
         }
     }
@@ -66,7 +66,7 @@ public sealed class NaReductionTests
         var values = new NaInt<int>[(3 * Vector<int>.Count) + 2];
         values[0] = values[^1] = NaInt<int>.Na;
         double expected = 0;
-        Assert.Equal(0.0, SpanPrimitives.SumChecked<NaInt<int>, double>([]));
+        Assert.Equal(0.0, Stats.SumChecked<NaInt<int>, double>([]));
 
         for (var length = 1; length < values.Length - 1; length++)
         {
@@ -75,12 +75,12 @@ public sealed class NaReductionTests
             expected += value;
 
             var slice = values.AsSpan(1, length);
-            Assert.Equal(expected, SpanPrimitives.SumChecked<NaInt<int>, double>(slice));
-            Assert.Equal(expected, (double)SpanPrimitives.SumChecked<NaInt<int>, NaFloat<double>>(slice));
-            Assert.Equal(expected / length, SpanPrimitives.Mean<NaInt<int>, double>(slice));
+            Assert.Equal(expected, Stats.SumChecked<NaInt<int>, double>(slice));
+            Assert.Equal(expected, (double)Stats.SumChecked<NaInt<int>, NaFloat<double>>(slice));
+            Assert.Equal(expected / length, Stats.Mean<NaInt<int>, double>(slice));
 
             slice[^1] = NaInt<int>.Na;
-            Assert.True(double.IsNaN(SpanPrimitives.Mean<NaInt<int>, double>(slice)));
+            Assert.True(double.IsNaN(Stats.Mean<NaInt<int>, double>(slice)));
             slice[^1] = value;
         }
     }
@@ -90,8 +90,8 @@ public sealed class NaReductionTests
     {
         var values = new int[Vector<int>.Count + 1];
         Array.Fill(values, int.MaxValue);
-        Assert.Equal((double)int.MaxValue * values.Length, SpanPrimitives.SumChecked<int, double>(values));
-        Assert.Equal((double)int.MaxValue, SpanPrimitives.Mean<int, double>(values));
+        Assert.Equal((double)int.MaxValue * values.Length, Stats.SumChecked<int, double>(values));
+        Assert.Equal((double)int.MaxValue, Stats.Mean<int, double>(values));
     }
 
     [Fact]
@@ -101,12 +101,12 @@ public sealed class NaReductionTests
         var values = new NaInt<int>[length + 2];
         values.AsSpan(0, length).Fill(int.MinValue);
         const double expected = -(1L << 53);
-        Assert.Equal(expected, SpanPrimitives.SumChecked<NaInt<int>, double>(values.AsSpan(0, length)));
+        Assert.Equal(expected, Stats.SumChecked<NaInt<int>, double>(values.AsSpan(0, length)));
 
         // After -2^53 each -1 rounds away separately. Combining the two would change the result.
         values[^2] = values[^1] = -1;
-        Assert.Equal(expected, SpanPrimitives.SumChecked<NaInt<int>, double>(values));
-        Assert.Equal(expected / values.Length, SpanPrimitives.Mean<NaInt<int>, double>(values));
+        Assert.Equal(expected, Stats.SumChecked<NaInt<int>, double>(values));
+        Assert.Equal(expected / values.Length, Stats.Mean<NaInt<int>, double>(values));
     }
 
     [Fact]
@@ -114,30 +114,30 @@ public sealed class NaReductionTests
     {
         var max = NaInt<int>.MaxValue;
         var missing = NaInt<int>.Na;
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.SumChecked<NaInt<int>>([max, 1, -1]));
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.SumChecked<NaInt<int>>([max, 1, missing]));
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.SumChecked<NaInt<int>>([max, 2, missing]));
-        Assert.True(SpanPrimitives.SumChecked<NaInt<int>>([missing, max, 2]).IsNa);
+        _ = Assert.Throws<OverflowException>(() => Stats.SumChecked<NaInt<int>>([max, 1, -1]));
+        _ = Assert.Throws<OverflowException>(() => Stats.SumChecked<NaInt<int>>([max, 1, missing]));
+        _ = Assert.Throws<OverflowException>(() => Stats.SumChecked<NaInt<int>>([max, 2, missing]));
+        Assert.True(Stats.SumChecked<NaInt<int>>([missing, max, 2]).IsNa);
         // A different result type still has to check later conversions.
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.SumChecked<NaInt<int>, NaInt<byte>>([missing, 300]));
-        Assert.Equal((double)int.MaxValue, SpanPrimitives.SumChecked<NaInt<int>, double>([max, 1]));
+        _ = Assert.Throws<OverflowException>(() => Stats.SumChecked<NaInt<int>, NaInt<byte>>([missing, 300]));
+        Assert.Equal((double)int.MaxValue, Stats.SumChecked<NaInt<int>, double>([max, 1]));
     }
 
     [Fact]
     public void Mean_WithAnIntegralOrDecimalResult_UsesCheckedArithmeticInThatType()
     {
-        Assert.Equal(new NaInt<int>(1), SpanPrimitives.Mean<NaInt<int>>([1, 2]));
-        Assert.Equal(1.5m, SpanPrimitives.Mean<NaInt<int>, decimal>([1, 2]));
-        _ = Assert.Throws<OverflowException>(() => SpanPrimitives.Mean<NaInt<int>>([NaInt<int>.MaxValue, 1]));
+        Assert.Equal(new NaInt<int>(1), Stats.Mean<NaInt<int>>([1, 2]));
+        Assert.Equal(1.5m, Stats.Mean<NaInt<int>, decimal>([1, 2]));
+        _ = Assert.Throws<OverflowException>(() => Stats.Mean<NaInt<int>>([NaInt<int>.MaxValue, 1]));
     }
 
     [Fact]
     public void NarrowSum_AccumulatesInTheRequestedPrecision()
     {
         NaInt<int>[] values = [1 << 24, 1, -(1 << 24)];
-        Assert.Equal(0f, SpanPrimitives.SumChecked<NaInt<int>, float>(values));
-        Assert.Equal(0f, (float)SpanPrimitives.SumChecked<NaInt<int>, NaFloat<float>>(values));
-        Assert.Equal(1.0, SpanPrimitives.SumChecked<NaInt<int>, double>(values));
+        Assert.Equal(0f, Stats.SumChecked<NaInt<int>, float>(values));
+        Assert.Equal(0f, (float)Stats.SumChecked<NaInt<int>, NaFloat<float>>(values));
+        Assert.Equal(1.0, Stats.SumChecked<NaInt<int>, double>(values));
     }
 
     [Fact]
@@ -145,21 +145,21 @@ public sealed class NaReductionTests
     {
         const ulong origin = ulong.MaxValue - 3;
         NaInt<ulong>[] values = [origin, origin + 1, origin + 2];
-        Assert.Equal(1.0, SpanPrimitives.Variance<NaInt<ulong>, double>(values));
-        Assert.Equal(2.5, SpanPrimitives.Variance<NaInt<ulong>, double>(values, origin));
+        Assert.Equal(1.0, Stats.Variance<NaInt<ulong>, double>(values));
+        Assert.Equal(2.5, Stats.Variance<NaInt<ulong>, double>(values, origin));
     }
 
     [Fact]
     public void NaFloat_PreservesOverflowScalingAndDetectsChangesToTheBackingArray()
     {
         NaFloat<double>[] values = [new(1e308), new(1e308)];
-        Assert.Equal(1e308, (double)SpanPrimitives.Mean<NaFloat<double>>(values));
-        Assert.Equal(0.0, SpanPrimitives.Variance<NaFloat<double>, double>(values));
+        Assert.Equal(1e308, (double)Stats.Mean<NaFloat<double>>(values));
+        Assert.Equal(0.0, Stats.Variance<NaFloat<double>, double>(values));
         values[1] = NaFloat<double>.Na;
-        Assert.True(SpanPrimitives.SumChecked<NaFloat<double>>(values).IsNa);
-        Assert.True(SpanPrimitives.Mean<NaFloat<double>>(values).IsNa);
+        Assert.True(Stats.SumChecked<NaFloat<double>>(values).IsNa);
+        Assert.True(Stats.Mean<NaFloat<double>>(values).IsNa);
         values[1] = new(-1e308);
-        Assert.Equal(0.0, (double)SpanPrimitives.Mean<NaFloat<double>>(values));
-        Assert.Equal(1e308, SpanPrimitives.PopulationStandardDeviation<NaFloat<double>, double>(values));
+        Assert.Equal(0.0, (double)Stats.Mean<NaFloat<double>>(values));
+        Assert.Equal(1e308, Stats.PopulationStandardDeviation<NaFloat<double>, double>(values));
     }
 }

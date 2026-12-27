@@ -20,7 +20,7 @@ public class CrossValidationResult
         // may also return NaN or infinity, which must propagate through the mean.
         MeanFoldScore = TensorPrimitives.IsFiniteAll<double>(foldScores)
             ? TrainingMean.Compute(foldScores).Mean
-            : SpanPrimitives.Mean<double>(foldScores);
+            : Stats.Mean<double>(foldScores);
         PooledScore = pooledScore;
     }
 

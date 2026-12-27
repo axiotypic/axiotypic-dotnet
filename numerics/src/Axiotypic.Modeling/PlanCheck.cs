@@ -23,14 +23,18 @@ public sealed class PlanCheck
     /// </remarks>
     public IReadOnlyList<RunIssue> Issues { get; }
 
-    /// <summary>Gets whether the study can be bound to the plan. Notes can remain in <see cref="Issues"/>.</summary>
-    public bool IsValid => !Issues.Any(issue => issue.IsBlocking);
+    /// <summary>Gets whether the study can be bound to the plan.</summary>
+    /// <remarks>
+    /// <see cref="Issues"/> can still have notes, and issues that block one method or the comparison with an earlier run. See
+    /// <see cref="RunIssue.Scope"/>.
+    /// </remarks>
+    public bool IsValid => !Issues.Any(issue => issue.StopsBinding);
 
-    /// <summary>Throws an exception that describes the first blocking issues, if there are any.</summary>
+    /// <summary>Throws an exception that describes the first issues that stop the binding, if there are any.</summary>
     /// <exception cref="InvalidOperationException">The study cannot be bound to the plan. The message can quote the study.</exception>
     public void ThrowIfInvalid()
     {
-        var blocking = Issues.Where(issue => issue.IsBlocking).ToArray();
+        var blocking = Issues.Where(issue => issue.StopsBinding).ToArray();
         if (blocking.Length == 0)
         {
             return;
