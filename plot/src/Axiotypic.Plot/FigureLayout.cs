@@ -20,7 +20,7 @@ namespace Axiotypic.Plot;
 /// beside it. A larger page can therefore never be refused when a smaller one is not.
 /// </para>
 /// </remarks>
-internal sealed class FigureLayout
+internal sealed partial class FigureLayout
 {
     // Distances in units of the page.
     private const double Padding = 8;
@@ -77,10 +77,16 @@ internal sealed class FigureLayout
     public static PlotLayout? Create(
         PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults)
     {
-        // A figure with several panels will first divide the page between them.
-        var panel = figure.Panels.Single();
+        return figure.Shape == GridShape.Single
+            ? CreatePanel(figure.Title, figure.Panels[0], size, text, figure.Theme, out faults)
+            : CreateGrid(figure, size, text, out faults);
+    }
+
+    private static PlotLayout? CreatePanel(
+        string? title, PreparedPanel panel, SizeD size, TextMeasurer text, PlotTheme theme, out ImmutableArray<PlotDiagnostic> faults)
+    {
         var problems = ImmutableArray.CreateBuilder<PlotDiagnostic>();
-        var valid = Check(figure.Title, null);
+        var valid = Check(title, null);
         valid &= Check(panel.X.Title, "x");
         valid &= Check(panel.Y.Title, "y");
         var legend = LegendEntry.Group(panel.Layers);
@@ -90,11 +96,11 @@ internal sealed class FigureLayout
         }
 
         // The first pass measures the tick labels. A font can put ink outside its usual line height.
-        var layout = new FigureLayout(figure.Title, panel, size, text, legend);
+        var layout = new FigureLayout(title, panel, size, text, legend);
         var margins = layout.ChooseMargins();
         if (layout._lineHeight != text.Ascent + text.Descent)
         {
-            layout = new FigureLayout(figure.Title, panel, size, text, legend);
+            layout = new FigureLayout(title, panel, size, text, legend);
             margins = layout.ChooseMargins();
         }
 
@@ -116,7 +122,7 @@ internal sealed class FigureLayout
             return null;
         }
 
-        var result = layout.Draw(margins, figure.Theme, problems);
+        var result = layout.Draw(margins, theme, problems);
         faults = result.Diagnostics;
         return result;
 
@@ -422,7 +428,7 @@ internal sealed class FigureLayout
             PanelPainter.Sample(builder, _legend[i], theme, new(Padding, box.Y, SampleWidth, box.Height));
         }
 
-        return new(builder.Build(), [new(_panel.Key, area, x, y)], labels, diagnostics.DrainToImmutable());
+        return new(builder.Build(), [new(_panel.Key, new(0, 0, _size.Width, _size.Height), area, x, y)], labels, diagnostics.DrainToImmutable());
 
         static PlotScale? Scale(PreparedScale scale, double start, double end)
         {

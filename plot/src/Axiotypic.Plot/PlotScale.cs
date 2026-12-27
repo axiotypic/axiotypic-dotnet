@@ -108,6 +108,10 @@ public sealed class PlotScale
     /// <summary>Gets the exact limits for clipping before projection, even when the axis is reversed.</summary>
     internal PreparedDomain Domain => _domain;
 
+    /// <summary>Maps the domain to the exact edges of the translated plot area, preserving the axis direction.</summary>
+    internal PlotScale OnPage(double near, double far) =>
+        _start < _end ? new(_domain, near, far) : new(_domain, far, near);
+
     /// <summary>Gets the position of zero, or null when the limits exclude it.</summary>
     internal double? ZeroPosition =>
         _domain.Start.Sign <= 0 && _domain.End.Sign >= 0 ? ToPosition(ExactNumber.FromInteger(0)) : null;

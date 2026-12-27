@@ -14,12 +14,19 @@ module Figure =
     /// A figure with one panel.
     val single: panel: Panel -> Figure
 
+    /// Equal cells in row order with eight units between cells. None and omitted trailing cells leave blanks.
+    /// Both dimensions must be positive and at least one panel must be present.
+    val grid: rows: int -> columns: int -> cells: Panel option seq -> Figure
+
     /// The figure with a title.
     val withTitle: title: string -> figure: Figure -> Figure
 
     /// The figure with another layer in the place of the one that has a key. The new layer takes over the key, unless it
-    /// has one of its own. Raises ArgumentException for a key that the figure does not have.
+    /// has one of its own. Raises ArgumentException for an unknown or ambiguous key.
     val replaceLayer: key: string -> layer: Layer -> figure: Figure -> Figure
+
+    /// Replaces a layer in the named panel, even when another panel uses the same layer key.
+    val replaceLayerIn: panelKey: string -> key: string -> layer: Layer -> figure: Figure -> Figure
 
     /// Checks the figure and works out its limits and tables. Raises PlotException, which lists every problem found.
     val prepare: figure: Figure -> PreparedFigure

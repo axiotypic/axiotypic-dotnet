@@ -12,6 +12,9 @@ namespace Axiotypic.Plot;
 /// <summary>Formats tick labels and measures, checks and draws each line of text.</summary>
 internal abstract class TextMeasurer
 {
+    // A neighboring panel's glyphs must not change this panel's line height.
+    public virtual TextMeasurer ForPanel() => this;
+
     /// <summary>Gets the height above the baseline that every line needs.</summary>
     public abstract double Ascent { get; }
 
@@ -36,6 +39,8 @@ internal abstract class TextMeasurer
 /// <summary>Measures and paints the same shaped lines. Only the labels finally chosen can report a problem.</summary>
 internal sealed class LabelMeasurer(TextStyle style, NumberFormatInfo numbers) : TextMeasurer
 {
+    public override TextMeasurer ForPanel() => new LabelMeasurer(style, numbers);
+
     private readonly Dictionary<string, Measurement> _lines = new(StringComparer.Ordinal);
     private double _ascent;
     private double _descent;

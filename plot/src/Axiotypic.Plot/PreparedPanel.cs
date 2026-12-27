@@ -8,7 +8,7 @@ namespace Axiotypic.Plot;
 
 /// <summary>A checked panel, with everything that a reader needs to draw it. No reader goes back to the figure.</summary>
 /// <remarks>A figure with a fault has no prepared panel, so nothing here reports one.</remarks>
-/// <param name="Key">The key of the panel, such as <c>panel-1</c> for the first.</param>
+/// <param name="Key">The key of the panel, such as <c>panel-1</c> for the first cell.</param>
 /// <param name="X">The horizontal scale.</param>
 /// <param name="Y">The vertical scale.</param>
 /// <param name="Layers">The layers in paint order.</param>

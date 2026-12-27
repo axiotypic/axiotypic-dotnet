@@ -106,6 +106,56 @@ layer an explicit key to keep it when moving it to another panel.
 
 The new layer takes over the key, unless `WithKey` gave it one of its own.
 
+## Arrange panels in a grid
+
+Give `Figure.Grid` a row count, a column count and panels from left to right, then top to bottom.
+Each panel keeps its own axes, units and legend. Here the bottom left cell is blank.
+
+```csharp
+using Axiotypic.Plot;
+
+var height = Panel.Create(Mark.RangeY([1, 2], [10, 20], [15, 25], caps: false).WithKey("limits"))
+    .WithY(Axis.Linear().WithTitle("Height (cm)"));
+var mass = Panel.Create(Mark.RangeY([1, 2], [3, 4], [5, 6], caps: false).WithKey("limits"))
+    .WithY(Axis.Linear().WithTitle("Mass (g)"));
+var time = Plots.Line([1, 2], [7, 9]).WithY(Axis.Linear().WithTitle("Time (s)"));
+var figure = Figure.Grid(2, 2, height, mass, null, time).WithTitle("Measurements");
+var grams = figure.Prepare().GetTable("panel-2", "limits");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let height =
+    Mark.rangeY false [| 1; 2 |] [| 10; 20 |] [| 15; 25 |]
+    |> Mark.withKey "limits"
+    |> Panel.single
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Height (cm)")
+
+let mass =
+    Mark.rangeY false [| 1; 2 |] [| 3; 4 |] [| 5; 6 |]
+    |> Mark.withKey "limits"
+    |> Panel.single
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Mass (g)")
+
+let time = Plots.line [| 1; 2 |] [| 7; 9 |] |> Panel.withY (Axis.linear |> Axis.withTitle "Time (s)")
+let figure = Figure.grid 2 2 [ Some height; Some mass; None; Some time ] |> Figure.withTitle "Measurements"
+let grams = figure.Prepare().GetTable("panel-2", "limits")
+```
+
+Both dimensions must be positive. Supply at least one panel. Leave a cell blank with `null` in C# or `None` in F#,
+or omit trailing blanks. Cells are equal in size with eight logical units between them. A 1 × 1 grid gives the same
+figure as `Figure.Single`. The figure title spans the page.
+
+`Panels` and `PanelKeys` skip blanks. Keys count cells from one, so the keys here are `panel-1`, `panel-2` and
+`panel-4`. The summary describes those panels in that order. After layout, `PanelLayout.Bounds` includes the
+labels and legend. `PlotArea`, `X` and `Y` use positions on the full page.
+
+Both ranges use the key `limits`. Calling `GetTable("limits")` or replacing that layer by key alone throws
+`ArgumentException`. `TryGetTable` returns false for an ambiguous key. Pass the panel key first to select a table
+or replace a layer with `figure.ReplaceLayer("panel-2", "limits", layer)` or `Figure.replaceLayerIn` in F#.
+
 ## Check a figure before drawing it
 
 `Prepare` checks the data, finds the limits of each axis and works out the values behind a fitted line. It throws a
