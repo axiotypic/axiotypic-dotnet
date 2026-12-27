@@ -7,9 +7,6 @@ runs. From the root of a Git checkout with the release tags, run:
 dotnet run --project eng/src/Axiotypic.Engineering -- check-packages bayesian
 ```
 
-Version 0.22.0 has neither library, so there is no earlier package to compare the API with. That check prints a warning
-and skips them until the baseline in the contract moves to a release that has them.
-
 The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
 [consumer applications](../test/PackageConsumers) use only package references and run outside the solution.
 
