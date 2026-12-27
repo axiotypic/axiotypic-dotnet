@@ -36,12 +36,22 @@ public static partial class Validation
         ComparedScore compared = ComparedScore.Pooled, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : IRegressionModel
+        => EvaluateSelection(plans, features, targets, outerSplit, innerSplit, new Scoring(metric, best, compared),
+            options, cancellationToken);
+
+    private static NestedValidationResult EvaluateSelection<TModel>(IReadOnlyList<IRegressor<TModel>> plans,
+        Tensor<double> features, double[] targets, ValidationSplit outerSplit,
+        Func<IReadOnlyList<int>, ValidationSplit> innerSplit, Scoring scoring, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : IRegressionModel
     {
         ArgumentNullException.ThrowIfNull(outerSplit);
-        var candidates = CheckSelection(plans, features, targets, outerSplit, metric, best, compared, cancellationToken);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        var candidates = CheckSelection(plans, cancellationToken);
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        return Evaluate(candidates, targets, outerSplit, innerSplit, metric, best, compared, options,
+        return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
             plan => FoldFitOf(plan, features, cancellationToken, bindRows: true), cancellationToken);
     }
 
@@ -72,12 +82,22 @@ public static partial class Validation
         ComparedScore compared = ComparedScore.Pooled, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
+        => EvaluateSelection(plans, features, targets, outerSplit, innerSplit, new Scoring(metric, best, compared),
+            options, cancellationToken);
+
+    private static NestedValidationResult EvaluateSelection<TModel>(IReadOnlyList<ISparseRegressor<TModel>> plans,
+        SparseMatrix<double> features, double[] targets, ValidationSplit outerSplit,
+        Func<IReadOnlyList<int>, ValidationSplit> innerSplit, Scoring scoring, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : ISparseRegressionModel
     {
         ArgumentNullException.ThrowIfNull(outerSplit);
-        var candidates = CheckSelection(plans, features, targets, outerSplit, metric, best, compared, cancellationToken);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        var candidates = CheckSelection(plans, cancellationToken);
         SparseData.ValidateTraining(features, targets,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        return Evaluate(candidates, targets, outerSplit, innerSplit, metric, best, compared, options,
+        return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
             plan => FoldFitOf(plan, features, cancellationToken), cancellationToken);
     }
 
@@ -110,13 +130,23 @@ public static partial class Validation
         ComparedScore compared = ComparedScore.Pooled, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
+        => EvaluateSelection(plans, features, targets, outerSplit, innerSplit, new Scoring(metric, best, compared),
+            options, cancellationToken);
+
+    private static NestedValidationResult EvaluateSelection<TModel>(IReadOnlyList<IBinaryClassifier<TModel>> plans,
+        Tensor<double> features, double[] targets, ValidationSplit outerSplit,
+        Func<IReadOnlyList<int>, ValidationSplit> innerSplit, Scoring scoring, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : IBinaryClassificationModel
     {
         ArgumentNullException.ThrowIfNull(outerSplit);
-        var candidates = CheckSelection(plans, features, targets, outerSplit, metric, best, compared, cancellationToken);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        var candidates = CheckSelection(plans, cancellationToken);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(),
             acceptsMissingFeatures: Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        return Evaluate(candidates, targets, outerSplit, innerSplit, metric, best, compared, options,
+        return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
             plan => FoldFitOf(plan, features, targets, cancellationToken), cancellationToken,
             SharedLabels(candidates, plan => plan.LabelRule));
     }
@@ -150,20 +180,30 @@ public static partial class Validation
         ComparedScore compared = ComparedScore.Pooled, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
+        => EvaluateSelection(plans, features, targets, outerSplit, innerSplit, new Scoring(metric, best, compared),
+            options, cancellationToken);
+
+    private static NestedValidationResult EvaluateSelection<TModel>(IReadOnlyList<ISparseBinaryClassifier<TModel>> plans,
+        SparseMatrix<double> features, double[] targets, ValidationSplit outerSplit,
+        Func<IReadOnlyList<int>, ValidationSplit> innerSplit, Scoring scoring, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : ISparseBinaryClassificationModel
     {
         ArgumentNullException.ThrowIfNull(outerSplit);
-        var candidates = CheckSelection(plans, features, targets, outerSplit, metric, best, compared, cancellationToken);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        var candidates = CheckSelection(plans, cancellationToken);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        return Evaluate(candidates, targets, outerSplit, innerSplit, metric, best, compared, options,
+        return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
             plan => FoldFitOf(plan, features, targets, cancellationToken), cancellationToken,
             SharedLabels(candidates, plan => plan.LabelRule));
     }
 #pragma warning restore RS0026
 
     private static NestedValidationResult Evaluate<TPlan, TModel>(TPlan[] plans, double[] targets,
-        ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit, RegressionMetric metric,
-        BestScore best, ComparedScore compared, FitOptions? options, Func<TPlan, FoldFit<TModel>> foldFitOf,
+        ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit, Scoring scoring,
+        FitOptions? options, Func<TPlan, FoldFit<TModel>> foldFitOf,
         CancellationToken cancellationToken, LabelRule? rule = null)
     {
         ArgumentNullException.ThrowIfNull(innerSplit);
@@ -176,27 +216,12 @@ public static partial class Validation
         }
 
         var selections = new FoldSelection[outerSplit.Folds];
-        var outer = RunFolds<TModel>(assignments, outerSplit.Folds, actual, OuterScore, run, Search, keepModels: false,
-            planIndex: null, cancellationToken);
+        var outer = RunFolds<TModel>(assignments, outerSplit.Folds, actual, scoring, run, Search,
+            scoring.KeepModels, planIndex: null, cancellationToken, selections);
         return new NestedValidationResult(outer, selections);
 
-        double OuterScore(double[] y, double[] predictions, int[] rows)
-        {
-            try
-            {
-                return metric(y, predictions);
-            }
-            catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                var fold = assignments[rows[0]];
-                var place = Array.TrueForAll(rows, row => assignments[row] == fold)
-                    ? $"outer fold {fold} for the plan at index {selections[fold].BestIndex}"
-                    : "the pooled outer predictions";
-                throw new InvalidOperationException($"Scoring {place} failed: {error.Message}", error);
-            }
-        }
-
-        (TModel, double[]) Search(int fold, int[] training, double[] y, int[] test, FitOptions fitOptions)
+        (TModel, double[]) Search(int fold, int[] training, double[] y, int[] test, FitOptions fitOptions,
+            FoldMeasurements? measurements)
         {
             try
             {
@@ -213,11 +238,11 @@ public static partial class Validation
                     CheckFoldLabels(rule, y, inner, split, parameter: nameof(innerSplit));
                 }
 
-                var (index, _, scores) = Compare<TPlan, TModel>(plans, inner, split.Folds, y, metric, best, compared,
-                    settings, InnerFit, cancellationToken);
+                var (index, _, scores) = Compare<TPlan, TModel>(plans, inner, split.Folds, y, scoring,
+                    settings, InnerFit, keepModels: false, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 var result = NameFailure(index, "when refitting and predicting the outer test rows",
-                    () => foldFitOf(plans[index])(fold, training, y, test, settings), cancellationToken);
+                    () => foldFitOf(plans[index])(fold, training, y, test, settings, measurements), cancellationToken);
                 selections[fold] = new FoldSelection(test, seed, index, scores);
                 return result;
             }
@@ -231,8 +256,8 @@ public static partial class Validation
             FoldFit<TModel> InnerFit(TPlan plan)
             {
                 var fit = foldFitOf(plan);
-                return (innerFold, trainRows, trainTargets, testRows, settings) =>
-                    fit(innerFold, SourceRows(trainRows), trainTargets, SourceRows(testRows), settings);
+                return (innerFold, trainRows, trainTargets, testRows, settings, innerMeasurements) =>
+                    fit(innerFold, SourceRows(trainRows), trainTargets, SourceRows(testRows), settings, innerMeasurements);
             }
 
             int[] SourceRows(int[] rows) => Array.ConvertAll(rows, row => training[row]);

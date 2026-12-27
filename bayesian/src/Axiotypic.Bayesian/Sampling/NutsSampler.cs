@@ -38,16 +38,40 @@ public static class NutsSampler
         IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default) =>
         SampleRecordedCore(target, options, initialPositions, MassAdaptationMode.Position, cancellationToken);
 
+    // The monitor is deliberately absent from saved settings and replay.
+    internal static SamplingRun SampleMonitored(ILogDensity target, NutsOptions options, NutsProgress progress,
+        IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default)
+    {
+        progress.Begin(options.Chains, target.CoordinateCount);
+        var status = ProgressStatus.Failed;
+        try
+        {
+            var run = SampleRecordedCore(target, options, initialPositions, MassAdaptationMode.Position,
+                cancellationToken, progress: progress);
+            status = run.Succeeded ? ProgressStatus.Completed : ProgressStatus.Failed;
+            return run;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            status = ProgressStatus.Canceled;
+            throw;
+        }
+        finally
+        {
+            progress.Finish(status);
+        }
+    }
+
     internal static SamplingRun SampleRecordedCore(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions, MassAdaptationMode mode, CancellationToken cancellationToken,
-        StepFactory? optimizer = null)
+        StepFactory? optimizer = null, NutsProgress? progress = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         var capture = new SamplingCapture();
         NutsSample sample;
         try
         {
-            sample = SampleCore(target, options, initialPositions, capture, mode, cancellationToken, optimizer);
+            sample = SampleCore(target, options, initialPositions, capture, mode, cancellationToken, optimizer, progress);
         }
         catch (Exception error) when (capture.Started && error is ArgumentException or AggregateException)
         {
@@ -61,7 +85,7 @@ public static class NutsSampler
 
     private static NutsSample SampleCore(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions, SamplingCapture? capture, MassAdaptationMode mode,
-        CancellationToken cancellationToken, StepFactory? optimizer = null)
+        CancellationToken cancellationToken, StepFactory? optimizer = null, NutsProgress? progress = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
@@ -139,9 +163,13 @@ public static class NutsSampler
         {
             // A random start has already taken the first values of this stream.
             var rng = streams[i];
-            var warm = NutsWarmup.RunChain(starts[i], rng, options, mode, out _, token, optimizer);
+            var writer = progress?[i];
+            writer?.Starting();
+            var warm = NutsWarmup.RunChain(starts[i], rng, options, mode, out _, token, optimizer,
+                writer: writer);
 
             capture?.Adapted(i, warm);
+            writer?.Sampling(warm);
             var state = warm.State;
             var values = new double[length];
             var diagnostics = new NutsDrawDiagnostics[options.Draws];
@@ -152,13 +180,14 @@ public static class NutsSampler
                 state.Position.CopyTo(values.AsSpan(draw * integrator.CoordinateCount));
                 diagnostics[draw] = new(state.LogDensity, state.Hamiltonian, next.Termination, next.Depth,
                     next.LeapfrogSteps, next.MeanAcceptance, next.MaximumEnergyIncrease);
+                writer?.Retain(state.Position, next.Termination, draw == options.Draws - 1);
             }
 
             return new NutsChain(i, values, diagnostics, warm);
         }
     }
 
-    private static LeapfrogState DrawStart(ILogDensity target, LeapfrogIntegrator integrator, Philox rng, int chain,
+    internal static LeapfrogState DrawStart(ILogDensity target, LeapfrogIntegrator integrator, Philox rng, int chain,
         SamplingCapture? capture, CancellationToken cancellationToken)
     {
         var state = new LeapfrogState(integrator);

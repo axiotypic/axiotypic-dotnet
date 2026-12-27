@@ -8,6 +8,7 @@ open System.IO
 open System.Numerics.Tensors
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic
+open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
@@ -88,6 +89,24 @@ let frame () =
     frame.Add(Series<float>([| 2.; 4. |], name = "dose"))
     let view = ReadOnlyTensorSpan<float>([| 3.; 7.; 5.; 9. |], ReadOnlySpan [| 2n |], ReadOnlySpan [| 2n |])
     Plots.pointsColumns (Source.ofFrame frame |> Source.column<float> "dose") (Column.ofTensor &view) |> Figure.single
+
+let styled () =
+    let day = Column.ofArray [| 1; 2; 3 |]
+
+    let simulated =
+        Mark.lineColumns day (Column.ofArray [| 2; 4; 3 |])
+        |> Mark.withTitle "Simulated"
+        |> Mark.withColor (Rgba32(0uy, 114uy, 178uy, 255uy))
+        |> Mark.withOpacity 0.5
+        |> Mark.withLineWidth 1.
+
+    let observed =
+        Mark.lineColumns day (Column.ofArray [| 1; 3; 5 |])
+        |> Mark.withTitle "Observed"
+        |> Mark.withColor (Rgba32(180uy, 60uy, 0uy, 255uy))
+        |> Mark.withLineWidth 3.
+
+    Panel.create [ simulated; observed ] |> Figure.single
 
 let shared () =
     let categories = [| "West"; "East" |]

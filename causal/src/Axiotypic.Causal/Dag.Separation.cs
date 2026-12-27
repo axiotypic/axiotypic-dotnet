@@ -40,6 +40,14 @@ public sealed partial class Dag
     {
         CheckEndpoints(first, second);
         ArgumentNullException.ThrowIfNull(given);
+        trail = FindTrail(first, second, given);
+        return trail is null;
+    }
+
+    // Adjustment first asks for any witness in the proper back-door graph. When both kinds of path
+    // are open, the report can request the other kind separately without enumerating simple paths.
+    internal OpenTrail? FindTrail(Variable first, Variable second, IEnumerable<Variable> given, bool allowColliders = true)
+    {
         var towardGiven = MarkAncestors(first, second, given);
 
         // Each arrival direction permits different moves. Queue each state at most once and retain its predecessor.
@@ -54,14 +62,13 @@ public sealed partial class Dag
         {
             if (current.Node == second)
             {
-                trail = Trace(current);
-                return false;
+                return Trace(current);
             }
 
             var index = current.Node.Index;
             var marked = towardGiven[index] is not null;
             var conditioned = towardGiven[index] == current.Node;
-            if (current.FromParent ? marked : !conditioned)
+            if (current.FromParent ? marked && allowColliders : !conditioned)
             {
                 Visit(_parents[index], false, current);
             }
@@ -72,8 +79,7 @@ public sealed partial class Dag
             }
         }
 
-        trail = null;
-        return true;
+        return null;
 
         void Visit(IReadOnlyList<Variable> neighbors, bool forward, Arrival previous)
         {

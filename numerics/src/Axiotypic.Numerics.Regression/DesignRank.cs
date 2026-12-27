@@ -26,6 +26,10 @@ namespace Axiotypic.Numerics.Regression;
 /// small part that the data cannot estimate, up to 1% of its terms. It can also name the wrong one of the two if a
 /// combination uses them so little that rounding hides which one it is. Use their difference instead of one of them.
 /// </para>
+/// <para>
+/// See <see href="https://support.sas.com/documentation/onlinedoc/stat/141/introglmest.pdf">SAS Institute (2015)</see>, "Estimability", for the definition of an
+/// estimable contrast and the rule without rounding.
+/// </para>
 /// </remarks>
 public sealed class DesignRank
 {
@@ -622,7 +626,9 @@ public sealed class DesignRank
         // Removes the projection on each basis vector and writes the coefficients. Rounding in the first pass leaves a part
         // of the basis behind. That part grows with the number of rows, and in a large design it can come close to the
         // tolerance or exceed it. The second pass removes it.
-        // See Giraud, Langou and Rozloznik (2005), https://doi.org/10.1016/j.camwa.2005.08.009.
+        // See Giraud, Langou and Rozloznik (2005), https://doi.org/10.1016/j.camwa.2005.08.009. Theorem 2 of Giraud, Langou,
+        // Rozložník and van den Eshof (2005), https://doi.org/10.1007/s00211-005-0615-4, shows that two passes are enough if
+        // each pass finds every coefficient from the same column. Here each one uses what is left so far.
         private readonly void Project(Span<double> column, Span<double> projection)
         {
             projection.Clear();

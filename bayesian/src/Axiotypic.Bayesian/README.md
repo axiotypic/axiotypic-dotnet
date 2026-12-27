@@ -30,14 +30,36 @@ model.Observe("water", new Binomial(p), Response.Binomial([6], 9));
 var prior = model.SamplePrior(20_000, 1);
 var before = model.Simulate(prior, 2)["water"].Draws();
 var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000 });
-var summary = fit["p"].Summary();
 var expected = model.PredictExpectedResponse(fit)["water"].Draws();
 var after = model.Simulate(fit, 4)["water"].Draws();
-Console.WriteLine($"Divergences {fit.Divergences}, rank-normalized R-hat {summary.RankNormalizedRHat}");
-Console.WriteLine($"Bulk ESS {summary.BulkEffectiveSampleSize}, tail ESS {summary.TailEffectiveSampleSize}");
-Console.WriteLine($"Mean p {summary.Mean}");
+Console.WriteLine($"Divergences {fit.Divergences}");
+Console.WriteLine(fit.Summary());
 Console.WriteLine($"Mean hits before observing the data {before.Average():F2}");
 Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicated hits {after.Average():F2}");
+```
+
+In F#, the same graph gives the same table.
+
+```fsharp
+open System
+open Axiotypic.Bayesian
+open Axiotypic.Modeling
+
+let model = Model()
+let p = model.Parameter("p", Beta(1., 1.))
+model.Observe("water", Binomial(p), Response.Binomial(ReadOnlySpan<int> [| 6 |], 9))
+let fit = model.Sample(NutsOptions(3UL, Chains = 4, Draws = 2000))
+printfn "Divergences %d" fit.Divergences
+printfn "%O" (fit.Summary())
+```
+
+One run gave this table. The draws of p had a standard deviation of 0.137. The Monte Carlo standard error of the
+estimated mean was much smaller, about 0.0026.
+
+```text
+90% central interval
+name   mean     sd      5%     95%    mcse  ess bulk  ess tail   rhat
+p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
 ```
 
 - `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on
@@ -52,7 +74,8 @@ Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicate
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
   a calculation, such as the probability of at least one hit. Neither operation adds evidence.
 
-See the [F# version][fsharp-globe] and the [checks against exact results][globe-tests].
+See the [F# version with predictions][fsharp-globe], [how to read the table](#read-a-summary-table) and the
+[checks against exact results][globe-tests].
 
 ## Start with a complete program
 
@@ -1984,6 +2007,21 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 - If a calculation has the same names as a parameter or a named calculation in it, or the same group keys, they must be
   in the same order. Another order gives an error. To change the order of the values, use `Functions.Gather`.
 
+### Read a summary table
+
+`fit.Summary()` prints one row per quantity. To limit the table to one variable, use `fit["rate"].Summaries()`.
+The default central 90% interval runs from the 5th to the 95th percentile. The table uses the draw weights after an
+update. It prints a dash for each unavailable statistic.
+
+- `mean` and `sd` describe the draws. `mcse` estimates the Monte Carlo standard error of the mean. For example, an
+  error of 0.05 calls for two decimal places in the printed mean. The row keeps the unrounded number.
+- `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rhat` is the rank-normalized
+  R-hat. See [convergence and sampling precision](#check-convergence-and-sampling-precision).
+
+The result is a `SummaryTable`. It still implements `IReadOnlyList<ElementSummary>`, so indexing and loops work as
+before. Rebuild compiled callers of `DrawSet.Summary` and `VariableDraws.Summaries` for the new return type. If you
+need an array, call `ToArray()` in C# or `Seq.toArray` in F#.
+
 ### Choose quantities
 
 `Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
@@ -1992,6 +2030,9 @@ in F#. This example uses the model above.
 ```csharp
 var prior = labeled.SamplePrior(draws: 100, seed: 7);
 var chosen = prior.Quantities.Where(q => q.Variable.Name is "rate" or "effect").ToArray();
+var table = chosen.Summary(new SummaryOptions(0.8, SummaryInterval.Shortest));
+Console.WriteLine(table);
+var frame = table.ToDataFrame();
 var south = prior.Quantities.Single(q => q.Name == "rate[South]");
 double firstDraw = south.ChainValues(0)[0];
 double average = south.Draws().Average();
@@ -2005,10 +2046,17 @@ let chosen =
     |> Seq.filter (fun q -> List.contains q.Variable.Name [ "rate"; "effect" ])
     |> Seq.toArray
 
+let table = chosen.Summary(SummaryOptions(0.8, SummaryInterval.Shortest))
+printfn "%O" table
+let frame = table.ToDataFrame()
 let south = prior.Quantities |> Seq.find (fun q -> q.Name = "rate[South]")
 let firstDraw = south.ChainValues(0)[ReadOnlySpan [| 0n |]]
 let average = south.Draws() |> Array.average
 ```
+
+This table shows the shortest contiguous interval covering at least 80% of the weight. The rows follow the order of
+the selection. `ToDataFrame()` copies every unrounded statistic, including the classic `rHat` and the effective sample
+size for the mean, into a new data frame. Unavailable values are `NaN`.
 
 Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
 took it from. Prior draws, posteriors, updated draws and predictions all have the list.
@@ -2241,6 +2289,50 @@ outputs keep its weights and joint indices. Use `ChainValues` for [draw, observa
 draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memory work only with the model that made
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
+
+### Check each observed response
+
+Does the model predict a plausible range for each observation? Call `CheckPredictions` with prior draws before
+fitting, or with posterior draws after checking the fit. For example, for a model with an observed response
+named `y`, compare the first observation with its central 90% predictive interval.
+
+```csharp
+var prior = model.SamplePrior(1000, 91);
+var check = model.CheckPredictions(prior, "y", 92);
+var intervals = check.Intervals(0.90);
+var pit = check.Pit(93);
+var first = intervals[0];
+Console.WriteLine($"{check.Observed[0]} in [{first.Lower}, {first.Upper}]? PIT {pit[0]}");
+```
+
+```fsharp
+let prior = model.SamplePrior(1000, 91UL)
+let check = model.CheckPredictions(prior, "y", 92UL)
+let intervals = check.Intervals(0.90)
+let pit = check.Pit(93UL)
+let first = intervals[0]
+printfn "%g in [%g, %g]? PIT %g" check.Observed[0] first.Lower first.Upper pit[0]
+```
+
+Both methods reuse the same replications. Each result follows `check.Observed` in row order. For a multivariate
+response or a table of category counts, each cell gets a marginal check. A 90% interval for each cell does
+not give 90% simultaneous coverage. Use [a statistic](#check-a-statistic-within-and-across-groups) to check
+relationships between cells.
+
+- `Intervals` takes the two equal-tail quantiles. At the default level of 0.9 these are the 5th and 95th
+  percentiles. Ordinary continuous draws use linear interpolation. For counts and weighted draws each endpoint
+  is the first simulated value whose cumulative probability reaches the requested percentile. `CoveredMass`
+  gives the actual share between the endpoints, including ties. This can exceed 90% for counts.
+- The probability integral transform (PIT) places each observation in its predictive distribution. For a
+  continuous outcome it gives the share of replications at or below the observation. For a count it picks a
+  uniform point in the step between the shares strictly below and at or below the count. For example, if 20%
+  fall below and 30% tie, the PIT lies between 0.2 and 0.5. The seed supplies one Philox uniform per count
+  in row order. Repeating the seed reproduces those values. It has no effect on continuous outcomes.
+
+Both methods use the simulation weights and ignore zero-weight draws. A posterior check uses the observations
+twice, for fitting and for checking, so the model can look better calibrated than it is. Use
+[`LooPit`](#check-calibration-with-loo) to check held-out predictions. A [saved file](#save-and-reload-draws)
+omits the observations. Rebuild the model after a reload and verify the responses and row order yourself.
 
 ### Check a statistic within and across groups
 

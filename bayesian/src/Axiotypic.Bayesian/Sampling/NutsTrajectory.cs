@@ -65,13 +65,8 @@ public sealed class NutsTrajectory
 
     internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng)
     {
-        var inverseMass = Integrator.InverseMass;
-        var momentum = NormalDistribution.Standard.Sample(inverseMass.Length, rng);
-        for (var i = 0; i < momentum.Length; i++)
-        {
-            momentum[i] /= Math.Sqrt(inverseMass[i]);
-        }
-
+        var momentum = NormalDistribution.Standard.Sample(Integrator.CoordinateCount, rng);
+        Integrator.ScaleMomentum(momentum);
         return previous.Copy(momentum);
     }
 
@@ -90,6 +85,27 @@ public sealed class NutsTrajectory
         {
             throw new ArgumentException("The state belongs to another integrator.", nameof(state));
         }
+    }
+
+    internal static bool Turns(LeapfrogState left, LeapfrogState right)
+    {
+        // In mass-whitened coordinates the displacement is M^(1/2) Δq and the momentum
+        // is M^(-1/2) p. The two factors cancel in each endpoint dot product.
+        // Read the spans once. Slices of one length let the compiler drop the bounds checks.
+        var from = left.Position;
+        var to = right.Position[..from.Length];
+        var first = left.Momentum[..from.Length];
+        var last = right.Momentum[..from.Length];
+        var start = 0.0;
+        var end = 0.0;
+        for (var i = 0; i < from.Length; i++)
+        {
+            var distance = to[i] - from[i];
+            start += distance * first[i];
+            end += distance * last[i];
+        }
+
+        return !(start > 0 && end > 0);
     }
 
     // Keep only the time-ordered ends, the selected point and the log of the total relative weight.
@@ -187,28 +203,8 @@ public sealed class NutsTrajectory
         private static bool Turns(Tree first, Tree second, bool forward)
         {
             var (left, right) = forward ? (first, second) : (second, first);
-            return Turns(left.Left, right.Right) || Turns(left.Left, right.Left) || Turns(left.Right, right.Right);
-        }
-
-        private static bool Turns(LeapfrogState left, LeapfrogState right)
-        {
-            // In mass-whitened coordinates the displacement is M^(1/2) Δq and the momentum
-            // is M^(-1/2) p. The two factors cancel in each endpoint dot product.
-            // Read the spans once. Slices of one length let the compiler drop the bounds checks.
-            var from = left.Position;
-            var to = right.Position[..from.Length];
-            var first = left.Momentum[..from.Length];
-            var last = right.Momentum[..from.Length];
-            var start = 0.0;
-            var end = 0.0;
-            for (var i = 0; i < from.Length; i++)
-            {
-                var distance = to[i] - from[i];
-                start += distance * first[i];
-                end += distance * last[i];
-            }
-
-            return !(start > 0 && end > 0);
+            return NutsTrajectory.Turns(left.Left, right.Right) || NutsTrajectory.Turns(left.Left, right.Left)
+                || NutsTrajectory.Turns(left.Right, right.Right);
         }
 
         private Tree? Step(LeapfrogState edge, bool forward)

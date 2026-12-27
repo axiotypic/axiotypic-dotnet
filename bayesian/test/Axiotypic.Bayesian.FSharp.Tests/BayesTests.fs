@@ -22,6 +22,43 @@ let private evaluate (model: Model) (q: float array) =
 let private prior = Normal(0., 1.)
 
 [<Fact>]
+let ``Predictive intervals and randomized percentiles use each row's trials and weights`` () =
+    let observed = [| 1; 2; 0 |]
+    let counts = Response.Binomial(ReadOnlySpan<int> observed, ReadOnlySpan<int> [| 2; 7; 0 |])
+    let model =
+        bayes {
+            let! p = parameter "p" (Beta(2., 2.))
+            do! observeSuccesses "y" (Axiotypic.Bayesian.Binomial p) counts
+        }
+        |> build
+    let prior = model.SamplePrior(10, 21UL)
+    let logWeight (row: JointDraw) =
+        match row.Draw with
+        | 0 -> Double.NegativeInfinity
+        | 1 -> -2000.
+        | d -> log (float (d - 1))
+    let weighted = prior.Reweight(logWeight, smooth = false)
+    for source in [ prior :> ParameterDraws; weighted :> ParameterDraws ] do
+        let check = model.CheckPredictions(source, "y", 22UL)
+        let intervals = check.Intervals(0.75)
+        let pit = check.Pit(23UL)
+        let uniforms = Philox(23)
+        let reference = model.Simulate(source, 22UL)
+        Assert.Equal<float>(pit, check.Pit(23UL))
+        for i = 0 to observed.Length - 1 do
+            let probability f = reference.Probability(fun d -> f d["y", i])
+            let below = probability (fun x -> x < float observed[i])
+            let ties = probability (fun x -> x = float observed[i])
+            Assert.Equal(below + uniforms.NextDouble() * ties, pit[i], 14)
+            let interval = intervals[i]
+            let covered = probability (fun x -> x >= interval.Lower && x <= interval.Upper)
+            Assert.Equal(covered, interval.CoveredMass)
+            for bound, p in [ interval.Lower, 0.125; interval.Upper, 0.875 ] do
+                Assert.True(probability (fun x -> x < bound) < p)
+                Assert.True(probability (fun x -> x <= bound) >= p)
+        Assert.Equal(CredibleInterval(0., 0., 1.), intervals[2])
+
+[<Fact>]
 let ``A grouped predictive gap keeps ties weights and both joint draw indices`` () =
     let counts = Response.Binomial(ReadOnlySpan<int>([| 1; 1; 0 |]), 2)
     let model =

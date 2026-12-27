@@ -165,6 +165,39 @@ public sealed class DesignRankTests
     }
 
     [Fact]
+    public void AThreeFactorDesignMatchesThePublishedForm()
+    {
+        // Tables 15.1 and 15.2 of SAS Institute (2015), The Four Types of Estimable Functions,
+        // https://support.sas.com/documentation/onlinedoc/stat/141/introglmest.pdf. Table 15.2 gives the entry of each
+        // aliased column from those of the intercept, A1, B1 and C1.
+        int[] a = [1, 1, 2, 2, 2], b = [2, 1, 1, 2, 2], c = [1, 2, 3, 2, 2];
+        var design = Build(("A1", Level(a, 1)), ("A2", Level(a, 2)), ("B1", Level(b, 1)), ("B2", Level(b, 2)),
+            ("C1", Level(c, 1)), ("C2", Level(c, 2)), ("C3", Level(c, 3)));
+        var result = DesignRank.Find(design);
+        Assert.Equal(["A2", "B2", "C2", "C3"], Names(result));
+        for (var i = 0; i < 16; i++)
+        {
+            double l1 = i & 1, l2 = i >> 1 & 1, l4 = i >> 2 & 1, l6 = i >> 3;
+            double[] row = [l1, l2, l1 - l2, l4, l1 - l4, l6, l1 + l2 - l4 - 2 * l6, -l2 + l4 + l6];
+            Assert.True(IsEstimable(row));
+            foreach (var aliased in result.AliasedColumns)
+            {
+                var changed = row.ToArray();
+                changed[aliased.Index]++;
+                Assert.False(IsEstimable(changed));
+            }
+        }
+
+        // The text says that A1 - A2 and B1 - B2 are not estimable, and that C1 - 2 C2 + C3 is.
+        Assert.False(IsEstimable([0, 1, -1, 0, 0, 0, 0, 0]));
+        Assert.False(IsEstimable([0, 0, 0, 1, -1, 0, 0, 0]));
+        Assert.True(IsEstimable([0, 0, 0, 0, 0, 1, -2, 1]));
+
+        static double[] Level(int[] factor, int level) => Array.ConvertAll(factor, value => value == level ? 1d : 0);
+        bool IsEstimable(double[] row) => result.IsEstimable(Contrast.Linear(design.Schema, row));
+    }
+
+    [Fact]
     public void TheFirstLimitCountsTheTermsAndTheStandardError()
     {
         // The last column is twice the first. Its size and that of its one piece are both 10. The contrast (1, 0, 2 + d) has

@@ -11,6 +11,8 @@
 #:include DiscountedAdam.cs
 #:include StepTrial.cs
 #:include ScheduleTrial.cs
+#:include ProgressTrial.cs
+#:include RankTrial.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -22,9 +24,10 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 
-if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--adam"] or ["--adam", "--paths"]))
+if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--progress"] or ["--rank"]
+    or ["--adam"] or ["--adam", "--paths"]))
 {
-    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --adam [--paths]]");
+    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --progress | --rank | --adam [--paths]]");
     return 2;
 }
 
@@ -49,11 +52,69 @@ var machine = new
     LogicalProcessors = Environment.ProcessorCount,
 };
 var json = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+if (args is ["--progress"])
+{
+    var progressJson = new JsonSerializerOptions(json);
+    progressJson.Converters.Add(new JsonStringEnumConverter());
+    foreach (var model in new[] { Target.Gaussian(false), Target.Radon(fixture) })
+    {
+        foreach (var chains in new[] { 2, 4, 8 })
+        {
+            var settings = Fit.Options(28000) with { Chains = chains, MaxDegreeOfParallelism = chains };
+            _ = ProgressTrial.Measure(model, settings, monitorFirst: false);
+            for (ulong seed = 28001; seed <= 28006; seed++)
+            {
+                var trial = ProgressTrial.Measure(model, settings with { Seed = seed }, monitorFirst: seed % 2 == 0);
+                Console.WriteLine(JsonSerializer.Serialize(new { Machine = machine, Trial = trial }, progressJson));
+            }
+        }
+    }
+
+    return 0;
+}
+
 Target[] targets = [Target.Funnel(true), Target.Funnel(false), Target.Gaussian(false), Target.Gaussian(true),
     Target.Radon(fixture)];
 var exitCode = 0;
 foreach (var target in targets)
 {
+    if (args is ["--rank"])
+    {
+        var rankJson = new JsonSerializerOptions(json);
+        rankJson.Converters.Add(new JsonStringEnumConverter());
+        MassAdaptationMode[] modes = [MassAdaptationMode.WindowedFisher, MassAdaptationMode.LowRankFisher];
+        for (var scenario = 0; scenario < (target.Name == "rotated" ? 2 : 1); scenario++)
+        {
+            var starts = scenario == 0 ? null : RankTrial.DifficultStarts();
+            foreach (var mode in modes)
+            {
+                var primer = RankTrial.Measure(target, Fit.Options(29000), mode, starts, CancellationToken.None);
+                if (primer.Fit.Results is null)
+                {
+                    Console.Error.WriteLine($"{target.Name} {mode} primer failed.");
+                    exitCode = 1;
+                }
+            }
+
+            for (ulong seed = 29001; seed <= 29004; seed++)
+            {
+                for (var j = 0; j < 2; j++)
+                {
+                    var mode = modes[((int)seed + j) % 2];
+                    var trial = RankTrial.Measure(target, Fit.Options(seed), mode, starts, CancellationToken.None);
+                    if (trial.Fit.Results is null)
+                    {
+                        exitCode = 1;
+                    }
+
+                    Console.WriteLine(JsonSerializer.Serialize(new { Machine = machine, Trial = trial }, rankJson));
+                }
+            }
+        }
+
+        continue;
+    }
+
     if (args is ["--schedule"])
     {
         MassAdaptationMode[] modes = [MassAdaptationMode.WindowedFisher, MassAdaptationMode.DiscountedFisher,

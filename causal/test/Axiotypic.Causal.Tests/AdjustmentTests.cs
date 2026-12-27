@@ -1,0 +1,285 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Causal;
+
+public sealed class AdjustmentTests
+{
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void AnArrowAloneNeedsObservedEndpointsAndNoAdjustment(bool latentTreatment, bool latentOutcome)
+    {
+        var builder = new DagBuilder();
+        var t = latentTreatment ? builder.Latent("T") : builder.Observed("T");
+        var y = latentOutcome ? builder.Latent("Y") : builder.Observed("Y");
+        var dag = builder.Arrow(t, y).Build();
+        var question = dag.TotalEffect(t, y);
+        var check = question.CheckAdjustment();
+        var choices = question.MinimalAdjustmentSets(maxResults: 1);
+
+        Assert.Same(dag, question.Graph);
+        Assert.Equal(!latentTreatment && !latentOutcome, question.IsSupported);
+        Assert.Equal(question.IsSupported, check.Report.Passed);
+        Assert.Equal(question.IsSupported, choices.HasAdjustmentSet);
+        if (question.IsSupported)
+        {
+            Assert.Empty(check.Formula!.Variables);
+            Assert.Empty(Assert.Single(choices.Sets).Variables);
+            Assert.True(choices.IsComplete);
+            Assert.Empty(question.FindAdjustmentSet().Formula!.Variables);
+            Assert.Empty(question.OptimalAdjustmentSet().Formula!.Variables);
+            Assert.True(dag.CanReach(t, y));
+        }
+        else
+        {
+            Assert.Equal(dag.Variables.Where(v => v.IsLatent),
+                question.Report.Diagnostics.Select(d => Assert.Single(d.Variables)));
+            Assert.All(question.Report.Diagnostics, d => Assert.Equal(AdjustmentCode.LatentEndpoint, d.Code));
+            Assert.Same(question.Report, choices.Report);
+            Assert.Same(question.Report, check.Report);
+            Assert.Same(question.Report, question.FindAdjustmentSet().Report);
+            Assert.Same(question.Report, question.OptimalAdjustmentSet().Report);
+            Assert.Null(check.Formula);
+            Assert.Empty(choices.Sets);
+        }
+    }
+
+    [Fact]
+    public void ReversingAChainCanRequireADescendantOfTheOutcome()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var d = builder.Observed("D");
+        var y = builder.Observed("Y");
+        var question = builder.Arrow(y, d).Arrow(d, t).Build().TotalEffect(t, y);
+        Assert.True(question.IsSupported);
+        Assert.Equal(AdjustmentCode.NoCausalPath, Assert.Single(question.Report.Diagnostics).Code);
+        var empty = question.CheckAdjustment();
+        Assert.Null(empty.Formula);
+        var path = Assert.Single(empty.Report.Diagnostics, item => item.Code == AdjustmentCode.OpenBackDoor);
+        Assert.Equal([t, d, y], path.Path);
+        Assert.Equal([d], path.Variables);
+        Assert.Equal([d], question.CheckAdjustment(d).Formula!.Variables);
+        Assert.Equal([d], Assert.Single(question.MinimalAdjustmentSets(1).Sets).Variables);
+        Assert.Null(question.OptimalAdjustmentSet().Formula);
+    }
+
+    [Fact]
+    public void TheTutoringQuestionDistinguishesConfoundingMediationAndSelection()
+    {
+        var builder = new DagBuilder();
+        var prior = builder.Observed("prior");
+        var tutoring = builder.Observed("tutoring");
+        var practice = builder.Observed("practice");
+        var passed = builder.Observed("passed");
+        var reply = builder.Observed("reply");
+        var dag = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, practice)
+            .Arrow(practice, passed).Arrow(tutoring, passed).Arrow(tutoring, reply).Arrow(passed, reply).Build();
+        var question = dag.TotalEffect(tutoring, passed);
+
+        var unadjusted = Assert.Single(question.CheckAdjustment().Report.Diagnostics);
+        Assert.Equal(AdjustmentCode.OpenBackDoor, unadjusted.Code);
+        Assert.Equal([prior], unadjusted.Variables);
+        Assert.Equal([tutoring, prior, passed], unadjusted.Path);
+        Assert.Equal([(prior, tutoring), (prior, passed)], unadjusted.Arrows);
+        Assert.True(question.CheckAdjustment(prior).Report.Passed);
+        var choices = question.MinimalAdjustmentSets(maxResults: 1);
+        Assert.True(choices.HasAdjustmentSet);
+        Assert.True(choices.IsComplete);
+        Assert.Equal([prior], Assert.Single(choices.Sets).Variables);
+        Assert.Equal([prior], question.OptimalAdjustmentSet().Formula!.Variables);
+
+        var blocked = Assert.Single(question.CheckAdjustment(prior, practice).Report.Diagnostics);
+        Assert.Equal(AdjustmentCode.BlockedCausalPath, blocked.Code);
+        Assert.Equal([tutoring, practice, passed], blocked.Path);
+        Assert.Equal([(tutoring, practice), (practice, passed)], blocked.Arrows);
+        var selection = question.CheckAdjustment(prior, reply);
+        Assert.Null(selection.Formula);
+        Assert.Collection(selection.Report.Diagnostics,
+            item =>
+            {
+                Assert.Equal(AdjustmentCode.OutcomeDescendant, item.Code);
+                Assert.Equal([passed, reply], item.Path);
+            },
+            item =>
+            {
+                Assert.Equal(AdjustmentCode.OpenedCollider, item.Code);
+                Assert.Equal([tutoring, reply, passed], item.Path);
+                Assert.Equal([(tutoring, reply), (passed, reply)], item.Arrows);
+                Assert.Equal([reply], item.Trail!.OpeningRoute(reply));
+            });
+    }
+
+    [Fact]
+    public void AHarmlessTreatmentDescendantPassesButADescendantOfAMediatorFails()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var m = builder.Observed("M");
+        var y = builder.Observed("Y");
+        var d = builder.Observed("D");
+        var first = builder.Arrow(t, y).Arrow(t, d).Build().TotalEffect(t, y);
+        var check = first.CheckAdjustment(d);
+        Assert.True(check.Report.Passed);
+        Assert.Equal(AdjustmentCode.TreatmentDescendant, Assert.Single(check.Report.Diagnostics).Code);
+
+        var second = builder.Arrow(t, m).Arrow(m, y).Arrow(m, d).Build().TotalEffect(t, y);
+        var failed = second.CheckAdjustment(d);
+        Assert.False(failed.Report.Passed);
+        var finding = Assert.Single(failed.Report.Diagnostics, item => item.Code == AdjustmentCode.MediatorDescendant);
+        Assert.Equal([m, d], finding.Path);
+        Assert.True(first.CheckAdjustment(d).Report.Passed);
+    }
+
+    [Fact]
+    public void OnlyTheHarmlessDescendantHasAnAdvisoryWhenOtherInputsOpenPaths()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var y = builder.Observed("Y");
+        var a = builder.Observed("A");
+        var b = builder.Observed("B");
+        var c = builder.Observed("C");
+        var d = builder.Observed("D");
+        var question = builder.Arrow(t, y).Arrow(t, a).Arrow(t, b).Arrow(t, d)
+            .Arrow(c, a).Arrow(c, b).Arrow(c, y).Build().TotalEffect(t, y);
+        var check = question.CheckAdjustment(a, b, d);
+        Assert.False(check.Report.Passed);
+        Assert.Single(check.Report.Diagnostics, item => item.Code == AdjustmentCode.OpenedCollider);
+        var advisory = Assert.Single(check.Report.Diagnostics, item => item.IsAdvisory);
+        Assert.Equal(AdjustmentCode.TreatmentDescendant, advisory.Code);
+        Assert.Equal([d], advisory.Variables);
+    }
+
+    [Fact]
+    public void AConditionedDescendantCanOpenAHiddenCausalArrowAtACollider()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var y = builder.Observed("Y");
+        var m = builder.Observed("M");
+        var a = builder.Observed("A");
+        var child = builder.Observed("child");
+        var question = builder.Arrow(t, m).Arrow(m, y).Arrow(a, m).Arrow(a, y).Arrow(m, child).Build().TotalEffect(t, y);
+        var check = question.CheckAdjustment(child);
+        var opened = Assert.Single(check.Report.Diagnostics, d => d.Code == AdjustmentCode.OpenedCollider);
+        Assert.Equal([child], opened.Variables);
+        Assert.Equal([t, m, a, y], opened.Path);
+        Assert.Equal([m, child], opened.Trail!.OpeningRoute(m));
+        Assert.Contains(check.Report.Diagnostics, d => d.Code == AdjustmentCode.MediatorDescendant);
+    }
+
+    [Fact]
+    public void ALatentCommonCausePreventsAdjustmentEvenWithEveryObservedVariable()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var y = builder.Observed("Y");
+        var u = builder.Latent("U");
+        var question = builder.Arrow(u, t).Arrow(u, y).Arrow(t, y).Build().TotalEffect(t, y);
+        Assert.True(question.IsSupported);
+        Assert.False(question.HasAdjustmentSet());
+        Assert.Equal(AdjustmentCode.LatentInput, Assert.Single(question.CheckAdjustment(u).Report.Diagnostics).Code);
+        Assert.Empty(Assert.Single(question.CheckAdjustment().Report.Diagnostics).Variables);
+        Assert.Null(question.FindAdjustmentSet().Formula);
+        Assert.Null(question.OptimalAdjustmentSet().Formula);
+        var choices = question.MinimalAdjustmentSets(0);
+        Assert.True(choices.IsComplete);
+        Assert.False(choices.HasAdjustmentSet);
+        Assert.Empty(choices.Sets);
+        Assert.Equal(AdjustmentCode.NoAdjustmentSet, Assert.Single(choices.Report.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void TheOptimalSetCanDifferFromAMinimalSetOrBeUnavailable()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var y = builder.Observed("Y");
+        var m = builder.Observed("M");
+        var p = builder.Observed("P");
+        var u = builder.Latent("U");
+        var question = builder.Arrow(t, m).Arrow(m, y).Arrow(p, m).Build().TotalEffect(t, y);
+        Assert.Empty(question.FindAdjustmentSet().Formula!.Variables);
+        Assert.Equal([p], question.OptimalAdjustmentSet().Formula!.Variables);
+        var hidden = builder.Arrow(u, y).Build().TotalEffect(t, y);
+        Assert.True(hidden.HasAdjustmentSet());
+        Assert.Null(hidden.OptimalAdjustmentSet().Formula);
+    }
+
+    [Fact]
+    public void TheLimitDoesNotChangeExistenceOrConfuseAnExactFitWithTruncation()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var y = builder.Observed("Y");
+        var a = builder.Observed("A");
+        var b = builder.Observed("B");
+        var question = builder.Arrow(t, y).Arrow(a, t).Arrow(a, b).Arrow(b, y).Build().TotalEffect(t, y);
+        var zero = question.MinimalAdjustmentSets(0);
+        Assert.True(zero.HasAdjustmentSet);
+        Assert.False(zero.IsComplete);
+        Assert.Empty(zero.Sets);
+        var one = question.MinimalAdjustmentSets(1);
+        Assert.True(one.HasAdjustmentSet);
+        Assert.False(one.IsComplete);
+        Assert.Equal([a], Assert.Single(one.Sets).Variables);
+        var two = question.MinimalAdjustmentSets(2);
+        Assert.True(two.IsComplete);
+        Assert.Equal([[a], [b]], two.Sets.Select(s => s.Variables));
+        Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => question.MinimalAdjustmentSets(-1));
+    }
+
+    [Fact]
+    public void AShortListDoesNotExploreEveryCombinationOfIndependentPaths()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var y = builder.Observed("Y");
+        // Each of 64 paths has two choices, giving 2^64 minimal sets.
+        for (var i = 0; i < 64; i++)
+        {
+            var a = builder.Observed($"A{i}");
+            var b = builder.Observed($"B{i}");
+            builder.Arrow(a, t).Arrow(a, b).Arrow(b, y);
+        }
+
+        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var choices = question.MinimalAdjustmentSets(3);
+        Assert.False(choices.IsComplete);
+        Assert.Equal(3, choices.Sets.Count);
+        Assert.All(choices.Sets, formula => Assert.Equal(64, formula.Variables.Count));
+        Assert.Distinct(choices.Sets.Select(formula => string.Join(",", formula.Variables)));
+    }
+
+    [Fact]
+    public void ArgumentsAreCheckedAndTheInputIsCopiedInDeclarationOrder()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var y = builder.Observed("Y");
+        var a = builder.Observed("A");
+        var b = builder.Observed("B");
+        var foreign = new DagBuilder().Observed("A");
+        var dag = builder.Arrow(t, y).Build();
+        Assert.Throws<ArgumentException>("outcome", () => dag.TotalEffect(t, t));
+        Assert.Throws<ArgumentException>("treatment", () => dag.TotalEffect(foreign, y));
+        Assert.Throws<ArgumentException>("outcome", () => dag.TotalEffect(t, foreign));
+        var question = dag.TotalEffect(t, y);
+        foreach (var invalid in new[] { t, y, foreign })
+        {
+            Assert.Throws<ArgumentException>("adjustment", () => question.CheckAdjustment(a, invalid));
+        }
+
+        Assert.Throws<ArgumentNullException>("adjustment", () => question.CheckAdjustment(null!));
+        Assert.Throws<ArgumentNullException>("adjustment", () => question.CheckAdjustment(a, null!));
+        Variable[] inputs = [b, a, b];
+        var check = question.CheckAdjustment(inputs);
+        inputs[1] = t;
+        Assert.Equal([a, b], check.Variables);
+        Assert.Equal(check.Variables, check.Formula!.Variables);
+    }
+}

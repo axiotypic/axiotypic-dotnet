@@ -170,6 +170,7 @@ words:
   - eckerle
   - efron
   - Eicker
+  - eigendecomposition
   - eigenpairs
   - eigenproblems
   - eigensolver
@@ -334,6 +335,7 @@ words:
   - lotka
   - lstsq
   - mackinnon
+  - majumdar
   - marginaleffects
   - Margossian
   - marquardt
@@ -376,6 +378,7 @@ words:
   - multilabel
   - multinomial
   - multioutput
+  - multiscale
   - multiword
   - mvvm
   - nbinom
@@ -431,6 +434,7 @@ words:
   - ordinally
   - Orthodont
   - orthogonalizes
+  - orthonormality
   - overfit
   - Paananen
   - parameterization
@@ -477,6 +481,7 @@ words:
   - pytestmark
   - pᵀaᵀr
   - quadpack
+  - Rabee
   - Raftery
   - ranef
   - rankdata
@@ -562,6 +567,7 @@ words:
   - standardizer
   - Stata
   - statespace
+  - stationarity
   - statsforecast
   - strang
   - strd
@@ -615,6 +621,7 @@ words:
   - unregularized
   - unsmoothed
   - unstored
+  - untimed
   - upem
   - uplo
   - vander

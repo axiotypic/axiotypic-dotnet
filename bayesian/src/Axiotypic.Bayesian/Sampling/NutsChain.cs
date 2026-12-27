@@ -17,6 +17,7 @@ public sealed class NutsChain
         Index = index;
         _values = values;
         _diagnostics = diagnostics;
+        Correction = warm.Trajectory.Integrator.Correction;
         _inverseMass = warm.Trajectory.Integrator.InverseMass.ToArray();
         StepSize = warm.Trajectory.StepSize;
         MassUpdates = warm.MassUpdates;
@@ -25,6 +26,7 @@ public sealed class NutsChain
         WarmupMeanAcceptance = warm.MeanAcceptance;
     }
 
+    internal LowRankMetric? Correction { get; }
     internal ReadOnlyMemory<NutsDrawDiagnostics> RetainedDiagnostics => _diagnostics;
     internal ReadOnlySpan<double> Values => _values;
     internal ReadOnlySpan<double> Position(int draw) => _values.AsSpan(draw * _inverseMass.Length, _inverseMass.Length);

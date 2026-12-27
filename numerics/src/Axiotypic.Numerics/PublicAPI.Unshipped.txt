@@ -133,8 +133,8 @@ Axiotypic.Numerics.FrameBinding
 Axiotypic.Numerics.FrameBinding.Column<T>(Axiotypic.Numerics.ColumnRef<T>! reference) -> Axiotypic.Numerics.IReadOnlySeries<T>!
 Axiotypic.Numerics.FrameBinding.RowCount.get -> int
 Axiotypic.Numerics.FrameCheck
-Axiotypic.Numerics.FrameCheck.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.FrameIssue!>!
 Axiotypic.Numerics.FrameCheck.IsValid.get -> bool
+Axiotypic.Numerics.FrameCheck.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.FrameIssue!>!
 Axiotypic.Numerics.FrameIssue
 Axiotypic.Numerics.FrameIssue.ActualType.get -> System.Type?
 Axiotypic.Numerics.FrameIssue.Code.get -> Axiotypic.Numerics.FrameIssueCode
@@ -152,6 +152,7 @@ Axiotypic.Numerics.FrameSchema.Fields.get -> System.Collections.Generic.IReadOnl
 Axiotypic.Numerics.IFrameField
 Axiotypic.Numerics.IFrameField.ItemType.get -> System.Type!
 Axiotypic.Numerics.IFrameField.Name.get -> string!
+Axiotypic.Numerics.RandomStreamOperation.LearningShapPermutation = 259 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.SeriesDataType.NaDecimal = 39 -> Axiotypic.Numerics.SeriesDataType
 Axiotypic.Numerics.SeriesValue.ToNaDecimal() -> Axiotypic.NaValue<decimal>
 Axiotypic.Numerics.Statistics.BandwidthRule

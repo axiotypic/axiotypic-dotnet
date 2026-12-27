@@ -13,6 +13,8 @@
     <ProjectReference Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <Compile Include="../../../commandline/test/Axiotypic.Processes.Tests/TestProgram.cs" Link="TestProgram.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/batch_comparison.json"
+             Link="ReferenceValues/batch_comparison.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../../eng/samples/SampleTests.targets" />
 </Project>

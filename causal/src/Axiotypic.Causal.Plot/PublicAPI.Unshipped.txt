@@ -1,0 +1,28 @@
+#nullable enable
+Axiotypic.Causal.Plot.CausalPlot
+Axiotypic.Causal.Plot.DagDiagram
+Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.OpenTrail! trail) -> Axiotypic.Causal.Plot.DagDiagram!
+Axiotypic.Causal.Plot.DagDiagram.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! textStyle) -> Axiotypic.Causal.Plot.DiagramLayout!
+Axiotypic.Causal.Plot.DagDiagram.WithLabel(Axiotypic.Causal.Variable! variable, string! label) -> Axiotypic.Causal.Plot.DagDiagram!
+Axiotypic.Causal.Plot.DagDiagram.WithLayout(Axiotypic.Causal.Plot.DagLayout! layout) -> Axiotypic.Causal.Plot.DagDiagram!
+Axiotypic.Causal.Plot.DagLayout
+Axiotypic.Causal.Plot.DagLayout.Pin(Axiotypic.Causal.Variable! variable, double x, double y) -> Axiotypic.Causal.Plot.DagLayout!
+Axiotypic.Causal.Plot.DagLayout.WithPositions(System.Collections.Generic.IReadOnlyDictionary<string!, Axiotypic.Drawing.PointD>! positions) -> Axiotypic.Causal.Plot.DagLayout!
+Axiotypic.Causal.Plot.DiagramArrow
+Axiotypic.Causal.Plot.DiagramArrow.From.get -> Axiotypic.Causal.Variable!
+Axiotypic.Causal.Plot.DiagramArrow.IsHighlighted.get -> bool
+Axiotypic.Causal.Plot.DiagramArrow.Points.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Drawing.PointD>
+Axiotypic.Causal.Plot.DiagramArrow.To.get -> Axiotypic.Causal.Variable!
+Axiotypic.Causal.Plot.DiagramLayout
+Axiotypic.Causal.Plot.DiagramLayout.Arrows.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Causal.Plot.DiagramArrow!>
+Axiotypic.Causal.Plot.DiagramLayout.Nodes.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Causal.Plot.DiagramNode!>
+Axiotypic.Causal.Plot.DiagramLayout.Picture.get -> Axiotypic.Drawing.Picture!
+Axiotypic.Causal.Plot.DiagramLayout.Positions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Axiotypic.Drawing.PointD>!
+Axiotypic.Causal.Plot.DiagramLayout.Summary.get -> string!
+Axiotypic.Causal.Plot.DiagramNode
+Axiotypic.Causal.Plot.DiagramNode.Bounds.get -> Axiotypic.Drawing.RectD
+Axiotypic.Causal.Plot.DiagramNode.Center.get -> Axiotypic.Drawing.PointD
+Axiotypic.Causal.Plot.DiagramNode.Label.get -> string!
+Axiotypic.Causal.Plot.DiagramNode.Variable.get -> Axiotypic.Causal.Variable!
+static Axiotypic.Causal.Plot.CausalPlot.Diagram(Axiotypic.Causal.Dag! graph) -> Axiotypic.Causal.Plot.DagDiagram!
+static Axiotypic.Causal.Plot.DagLayout.Layered(Axiotypic.Causal.Dag! graph) -> Axiotypic.Causal.Plot.DagLayout!

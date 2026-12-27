@@ -48,7 +48,40 @@ public sealed class LeapfrogIntegrator
     /// <summary>Gets the diagonal of the inverse mass matrix.</summary>
     public ReadOnlySpan<double> InverseMass => _inverseMass;
 
-    internal LeapfrogIntegrator WithInverseMass(ReadOnlySpan<double> values) => new(_target, values);
+    internal LowRankMetric? Correction { get; private init; }
+
+    internal LeapfrogIntegrator WithInverseMass(ReadOnlySpan<double> values, LowRankMetric? correction = null)
+    {
+        var result = new LeapfrogIntegrator(_target, values) { Correction = correction };
+        correction?.CopyDiagonal(result._inverseMass);
+        return result;
+    }
+
+    internal void Velocity(ReadOnlySpan<double> momentum, Span<double> result)
+    {
+        if (Correction is { } metric)
+        {
+            metric.Velocity(momentum, result);
+        }
+        else
+        {
+            VectorKernels.Multiply(_inverseMass, momentum, result);
+        }
+    }
+
+    internal void ScaleMomentum(Span<double> normal)
+    {
+        if (Correction is { } metric)
+        {
+            metric.Momentum(normal);
+            return;
+        }
+
+        for (var i = 0; i < normal.Length; i++)
+        {
+            normal[i] /= Math.Sqrt(_inverseMass[i]);
+        }
+    }
 
     /// <summary>Copies the initial coordinates, evaluates the target once and caches the gradient.</summary>
     public LeapfrogState CreateState(ReadOnlySpan<double> position, ReadOnlySpan<double> momentum)
@@ -135,12 +168,13 @@ public sealed class LeapfrogIntegrator
 
         // p = p + (h / 2) g and q = q + h W p, then the second half of the momentum after the new gradient.
         // proofs/Axiotypic/Bayesian/Leapfrog.lean proves that this is reversible and preserves volume, apart from
-        // rounding. Change its model with this code.
+        // rounding, for the public diagonal integrator. The internal fixed low-rank trial uses the same
+        // kick and drift with a different linear map. Its reversibility is checked against a dense reference.
         var q = state.TrialPosition;
         var p = state.TrialMomentum;
         state.Momentum.CopyTo(p);
         VectorKernels.AccumulateProduct(p, state.Gradient, new ReadOnlySpan<double>(in half));
-        VectorKernels.Multiply(_inverseMass, p, q);
+        Velocity(p, q);
         VectorKernels.Multiply(q, new ReadOnlySpan<double>(in stepSize), q);
         VectorKernels.Add(state.Position, q, q);
         if (!VectorKernels.AllFinite(q) || !VectorKernels.AllFinite(p))
@@ -160,6 +194,25 @@ public sealed class LeapfrogIntegrator
         return _target.Evaluate(state.TrialPosition, state.TrialGradient);
     }
 
+    internal double Kinetic(ReadOnlySpan<double> momentum)
+    {
+        if (Correction is { } metric)
+        {
+            return metric.Kinetic(momentum);
+        }
+
+        var kinetic = 0.0;
+        ReadOnlySpan<double> inverseMass = _inverseMass;
+        momentum = momentum[..inverseMass.Length];
+        for (var i = 0; i < inverseMass.Length; i++)
+        {
+            var p = momentum[i];
+            kinetic += (0.5 * p) * (inverseMass[i] * p);
+        }
+
+        return kinetic;
+    }
+
     private bool CommitIfFinite(LeapfrogState state, double logDensity)
     {
         if (!double.IsFinite(logDensity) || !VectorKernels.AllFinite(state.TrialGradient))
@@ -167,17 +220,9 @@ public sealed class LeapfrogIntegrator
             return false;
         }
 
-        var kinetic = 0.0;
-        ReadOnlySpan<double> inverseMass = _inverseMass;
-        var momentum = state.TrialMomentum[..inverseMass.Length];
-        for (var i = 0; i < inverseMass.Length; i++)
-        {
-            var p = momentum[i];
-            kinetic += (0.5 * p) * (inverseMass[i] * p);
-        }
-
+        var kinetic = Kinetic(state.TrialMomentum);
         var energy = kinetic - logDensity;
-        if (!double.IsFinite(energy))
+        if (!double.IsFinite(energy) || kinetic < 0)
         {
             return false;
         }
