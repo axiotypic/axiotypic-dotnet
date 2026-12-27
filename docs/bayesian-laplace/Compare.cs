@@ -6,6 +6,9 @@
 #:include Screen.cs
 #:include Quadrature.cs
 #:include Tails.cs
+#:include LaplaceFit.cs
+#:include AnalyticCases.cs
+#:include Trial.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -25,6 +28,12 @@ if (args is ["tails"])
 if (args is ["tails", "models"])
 {
     Logistic.ModelTails();
+    return;
+}
+
+if (args is ["trial", ..])
+{
+    Logistic.Trial(args[1..]);
     return;
 }
 
