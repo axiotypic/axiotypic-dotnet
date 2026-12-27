@@ -42,6 +42,19 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     /// <summary>Gets the estimated Monte Carlo standard error of the mean.</summary>
     public double MonteCarloStandardError => StandardDeviation / Math.Sqrt(EffectiveSampleSize);
 
+    /// <summary>Tests whether the estimated Monte Carlo error of the mean is at most the tolerance in this quantity's units.</summary>
+    /// <remarks>A missing or non-finite error never passes. Check sampling and model fit separately.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The tolerance is negative or non-finite.</exception>
+    public bool MeetsMeanTolerance(double tolerance)
+    {
+        if (!double.IsFinite(tolerance) || tolerance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance));
+        }
+
+        return MonteCarloStandardError >= 0 && MonteCarloStandardError <= tolerance;
+    }
+
     // The generated text would put the name after the other values, because the property is declared here.
     private bool PrintMembers(StringBuilder builder)
     {
