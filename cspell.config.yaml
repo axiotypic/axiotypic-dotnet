@@ -107,6 +107,7 @@ words:
   - chebyfit
   - chisquare
   - chwirut
+  - Cinelli
   - citeproc
   - cityblock
   - cnotin
@@ -129,6 +130,7 @@ words:
   - DACFX
   - DACPAC
   - DACPACs
+  - DAGitty
   - datatree
   - davison
   - ddof
@@ -149,6 +151,7 @@ words:
   - dpotrf
   - drit
   - drmac
+  - dseparated
   - dxsm
   - ebfmi
   - ecdf
@@ -189,6 +192,7 @@ words:
   - finfo
   - fixef
   - fontconfig
+  - Forney
   - frequentist
   - Frobenius
   - frombuffer
