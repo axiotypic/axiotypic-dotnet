@@ -1,1 +1,23 @@
 #nullable enable
+Axiotypic.Collections.Generic.JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>
+Axiotypic.Collections.Generic.JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>.JsonKeyedValueCollectionConverter() -> void
+Axiotypic.Collections.Generic.JsonReadOnlySortedValueDictionaryConverter<TKey, TValue>
+Axiotypic.Collections.Generic.JsonReadOnlySortedValueDictionaryConverter<TKey, TValue>.JsonReadOnlySortedValueDictionaryConverter() -> void
+Axiotypic.Collections.Generic.JsonReadOnlyValueCollectionConverter<T>
+Axiotypic.Collections.Generic.JsonReadOnlyValueCollectionConverter<T>.JsonReadOnlyValueCollectionConverter() -> void
+Axiotypic.Collections.Generic.JsonReadOnlyValueDictionaryConverter<TKey, TValue>
+Axiotypic.Collections.Generic.JsonReadOnlyValueDictionaryConverter<TKey, TValue>.JsonReadOnlyValueDictionaryConverter() -> void
+Axiotypic.Collections.Generic.JsonReadOnlyValueSetConverter<T>
+Axiotypic.Collections.Generic.JsonReadOnlyValueSetConverter<T>.JsonReadOnlyValueSetConverter() -> void
+Axiotypic.Collections.Generic.ListCollection<T>.CreateSnapshot() -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.CreateSnapshot() -> Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>!
+override Axiotypic.Collections.Generic.JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TCollection?
+override Axiotypic.Collections.Generic.JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, TCollection! value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Collections.Generic.JsonReadOnlySortedValueDictionaryConverter<TKey, TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>?
+override Axiotypic.Collections.Generic.JsonReadOnlySortedValueDictionaryConverter<TKey, TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>! value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Collections.Generic.JsonReadOnlyValueCollectionConverter<T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>?
+override Axiotypic.Collections.Generic.JsonReadOnlyValueCollectionConverter<T>.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>! value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Collections.Generic.JsonReadOnlyValueDictionaryConverter<TKey, TValue>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>?
+override Axiotypic.Collections.Generic.JsonReadOnlyValueDictionaryConverter<TKey, TValue>.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>! value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Collections.Generic.JsonReadOnlyValueSetConverter<T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>?
+override Axiotypic.Collections.Generic.JsonReadOnlyValueSetConverter<T>.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Collections.Generic.ReadOnlyValueSet<T>! value, System.Text.Json.JsonSerializerOptions! options) -> void

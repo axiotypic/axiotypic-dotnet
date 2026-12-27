@@ -54,6 +54,38 @@ A country, language or currency code created with `default` holds no code. Forma
 it throws an `InvalidOperationException`. Compare a value with `default` to test for one. A `LanguageTag` created with
 `default` is empty instead. It formats and serializes as empty text, which cannot be read back.
 
+## Read a country field that can be missing
+
+`"NA"` is the country code for Namibia. `NaValue<CountryCode>.Parse(text, null)` treats it as missing. Use the column's
+rules to decide whether a field is missing, then parse any present text with `CountryCode.Parse` before wrapping it.
+
+Here only `null` means missing. An empty string or a malformed code such as `"N1"` throws `FormatException`.
+
+```csharp
+using System;
+using System.Text.Json;
+using Axiotypic;
+using Axiotypic.Globalization;
+
+static NaValue<CountryCode> ReadCountry(string? text)
+{
+    return text is null ? NaValue<CountryCode>.Na : CountryCode.Parse(text);
+}
+
+Console.WriteLine(JsonSerializer.Serialize(ReadCountry("NA"))); // "NA"
+Console.WriteLine(JsonSerializer.Serialize(ReadCountry(null))); // null
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Globalization
+
+let readCountry (text: string | null) =
+    match text with
+    | null -> NaValue<CountryCode>.Na
+    | code -> NaValue<CountryCode>.op_Implicit(CountryCode.Parse(code))
+```
+
 ## Money and currencies
 
 `Money` holds a `decimal` amount and a `CurrencyCode`. Adding, subtracting or comparing amounts in different
@@ -116,3 +148,33 @@ Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":
 2026-09-17. `CurrencyCode` also reads `ANG`, `BGN`, `SLL` and `ZWL`, which ISO has withdrawn, and
 `CurrencyInfo.IsWithdrawn` identifies them. The package has no currency names or exchange rates, and does not choose a
 currency for a country.
+
+### Look up currency details
+
+Use the Boolean overload of `TryGetCurrencyInfo` to check for details before reading them. The parameterless overload
+returns the same details or `null`. In F#, pass the output by reference to select the Boolean overload.
+
+```csharp
+using System;
+using Axiotypic.Globalization;
+
+var code = CurrencyCode.UsDollar;
+CurrencyInfo? details = code.TryGetCurrencyInfo();
+if (code.TryGetCurrencyInfo(out var info))
+{
+    Console.WriteLine(info.DecimalDigits); // 2
+}
+```
+
+```fsharp
+open Axiotypic.Globalization
+
+let code = CurrencyCode.UsDollar
+let details = code.TryGetCurrencyInfo()
+let mutable info: CurrencyInfo | null = null
+if code.TryGetCurrencyInfo(&info) then
+    printfn "%d" (nonNull info).DecimalDigits // 2
+```
+
+For `CurrencyCode.NoCurrency` and an uninitialized code, the Boolean overload returns `false` and sets `info` to `null`.
+Use `CurrencyInfo.GetInfo(code)` if you want an `InvalidOperationException` in either case.

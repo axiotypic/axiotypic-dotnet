@@ -178,8 +178,7 @@ let ``A private record preserves the controls and the chain assignment`` () =
     model.Observe("successes", spec, beta)
     let options = NutsOptions(4101UL, Chains = 2, Warmup = 10, Draws = 4)
     let run = NutsSampler.SampleRecorded(model.Compile(), options, cancellationToken = token)
-    let sample = Assert.IsType<NutsSample>(run.Sample)
-    let posterior = sample.ToPosterior(token)
+    let posterior = if run.Succeeded then (nonNull run.Sample).ToPosterior(token) else raise (nonNull run.Failure)
     Assert.Same(run.Record, posterior.Record)
     Assert.Equal(2L, run.Record.Streams.Count)
 

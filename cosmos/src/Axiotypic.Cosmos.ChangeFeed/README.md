@@ -215,3 +215,32 @@ exceptions and quarantine reasons.
 
 `ChangeFeedBatchProcessor` applies the same retries and quarantine to a batch that you give it. Use it to test an item
 processor without a Cosmos account. Supply your own `IChangeFeedQuarantineStore` and `IChangeFeedMetrics`.
+
+To make a `ChangeFeedItem` from raw JSON, first read where the document came from with
+`ChangeFeedItemProvenance.TryRead`. It returns `false` for a document without a usable `id`, which the processor
+would quarantine. It throws `ArgumentNullException` if the database, container or path is `null`.
+
+```csharp
+if (ChangeFeedItemProvenance.TryRead(document, "shop", "orders", "/partition", "0", out var source))
+{
+    await indexer.ProcessAsync(new ChangeFeedItem(document, source), cancellationToken);
+}
+```
+
+Without the last argument, `TryRead` returns the provenance or `null`. That form suits F#. With nullness checks on, its
+compiler makes you handle `null`, but it does not learn from the Boolean result that `source` is present.
+
+```fsharp
+match ChangeFeedItemProvenance.TryRead(document, "shop", "orders", "/partition", "0") with
+| null -> printfn "The document has no usable id."
+| source -> printfn $"Read {source.Id}."
+```
+
+To use the Boolean form in F#, give the variable its type and pass it with `&`:
+
+```fsharp
+let mutable source = Unchecked.defaultof<ChangeFeedItemProvenance>
+
+if ChangeFeedItemProvenance.TryRead(document, "shop", "orders", "/partition", "0", &source) then
+    printfn $"Read {source.Id}."
+```

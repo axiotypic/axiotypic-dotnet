@@ -1,0 +1,19 @@
+figure
+panel panel-1
+  x: linear from 0 to 3
+  y: linear from -1 to 2
+  layer layer-1: rectangles
+    source: the caller's rows
+    rows 0 to 1
+    x0 (Int32): 0, 1
+    x1 (Int32): 1, 3
+    y0 (Int32): -1, 0
+    y1 (Int32): 2, 1
+  layer layer-2: vertical rule
+    source: the caller's rows
+    rows 0 to 0
+    x (Int32): 2
+  layer layer-3: horizontal rule
+    source: the caller's rows
+    rows 0 to 0
+    y (Int32): 0

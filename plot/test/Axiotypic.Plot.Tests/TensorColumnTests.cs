@@ -14,13 +14,13 @@ public class TensorColumnTests
         // The rows of the matrix are the pairs (0, 10), (1, -7) and (10, 22). The -1 values are padding.
         double[] storage = [0, 10, -1, 1, -7, -1, 10, 22, -1];
         var matrix = new ReadOnlyTensorSpan<double>(storage, [3, 2], [3, 1]);
-        var strided = Figure.Single(Plot.Points(
+        var strided = Figure.Single(Plots.Points(
             Column.FromTensor(matrix.Slice([NRange.All, new NRange(0, 1)]).Squeeze()),
             Column.FromTensor(new ReadOnlyTensorSpan<double>(storage.AsSpan(1), [3], [3]))));
-        var contiguous = Figure.Single(Plot.Points(
+        var contiguous = Figure.Single(Plots.Points(
             Column.FromTensor(new ReadOnlyTensorSpan<double>([0, 1, 10])),
             Column.FromTensor(new ReadOnlyTensorSpan<double>([10, -7, 22]))));
-        var arrays = Figure.Single(Plot.Points([0.0, 1, 10], [10.0, -7, 22]));
+        var arrays = Figure.Single(Plots.Points([0.0, 1, 10], [10.0, -7, 22]));
 
         Assert.Equal(TableEmitter.Write(arrays.Prepare()), TableEmitter.Write(strided.Prepare()));
         Assert.Equal(TableEmitter.Write(arrays.Prepare()), TableEmitter.Write(contiguous.Prepare()));

@@ -1,0 +1,23 @@
+{
+  "baseline": "v0.23.0",
+  "releaseOrder": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text"],
+  "packages": {
+    "Axiotypic.Drawing": [],
+    "Axiotypic.Drawing.Text": ["Axiotypic.Drawing", "Axiotypic.Typography", "Meziantou.Framework.Unicode"]
+  },
+  "families": {
+    "typography": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans"]
+  },
+  "commonGraph": ["Axiotypic.Drawing"],
+  "consumers": {
+    "Picture.Tests": [],
+    "Caption.Tests": [
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Meziantou.Framework.Unicode"
+    ]
+  },
+  "trimmedConsumers": ["Picture.Tests", "Caption.Tests"],
+  "browserConsumers": ["Picture.Tests", "Caption.Tests"]
+}

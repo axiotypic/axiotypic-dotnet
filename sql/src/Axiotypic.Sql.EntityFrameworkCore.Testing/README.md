@@ -36,6 +36,22 @@ To build the DACPAC with the tests, reference the SQL project from the test proj
                   OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
 ```
 
+## Compare a DACPAC from a stream
+
+If the DACPAC is not a file, such as an embedded resource, pass a stream to `CreateFromStream`. It uses the default options.
+
+```csharp
+using var dacpac = typeof(ShopTests).Assembly.GetManifestResourceStream("Shop.Database.dacpac")!;
+SqlProjectComparison.CreateFromStream(context, dacpac).ThrowIfDifferent();
+```
+
+```fsharp
+use dacpac = typeof<ShopTests>.Assembly.GetManifestResourceStream "Shop.Database.dacpac" |> nonNull
+SqlProjectComparison.CreateFromStream(context, dacpac).ThrowIfDifferent()
+```
+
+The stream stays open, and its position can change. To choose the options, call `Create(context, dacpac, options)`.
+
 ## What is compared
 
 For each mapped table the comparison checks its columns, types, lengths, precision, scale, nullability, identity,

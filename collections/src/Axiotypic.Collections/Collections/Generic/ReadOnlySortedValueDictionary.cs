@@ -4,6 +4,7 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -18,12 +19,11 @@ namespace Axiotypic.Collections.Generic;
 /// Without a comparer, string keys sort by the current culture, which can treat different strings as the same key.
 /// If the culture changes later, lookups can miss keys that are present. Pass <see cref="StringComparer.Ordinal"/>
 /// for an order and lookups that do not depend on the culture.
-/// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization. Its <c>Add</c>,
-/// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
-/// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.
+/// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
 /// </remarks>
 [SuppressMessage("Design", "CA1033:Interface methods should be callable by child types",
     Justification = "A derived class can cast itself to the interface, as other callers do.")]
+[JsonConverter(typeof(JsonReadOnlySortedValueDictionaryConverter<,>))]
 public class ReadOnlySortedValueDictionary<TKey, TValue>
     : IReadOnlyDictionary<TKey, TValue>,
       IDictionary<TKey, TValue>,
@@ -39,8 +39,6 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     // Non-null only when all default string comparisons used this order.
     private CompareInfo? _stringOrder;
-
-    private bool IsSharedEmpty => ReferenceEquals(this, Empty);
 
     internal SortedDictionary<TKey, TValue> InnerDictionary => _inner;
 
@@ -77,14 +75,9 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         _inner = new(comparer);
         foreach (var entry in collection)
         {
-            Add(entry.Key, entry.Value);
+            TrackOrder();
+            _inner.Add(entry.Key, entry.Value);
         }
-    }
-
-    private void Add(TKey key, TValue value)
-    {
-        TrackOrder();
-        _inner.Add(key, value);
     }
 
     private void TrackOrder()
@@ -166,12 +159,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     TValue IDictionary<TKey, TValue>.this[TKey key]
     {
         get => _inner[key];
-        set
-        {
-            ReadOnlyGuard.ThrowIf(IsSharedEmpty);
-            TrackOrder();
-            _inner[key] = value;
-        }
+        set => throw ReadOnlyGuard.Error();
     }
 
     private DictionaryView<TKey> KeyCollection => field ??= new(_inner.Keys);
@@ -191,7 +179,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     ICollection<TValue> IDictionary<TKey, TValue>.Values => ValueCollection;
 
-    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => IsSharedEmpty;
+    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => true;
 
     /// <inheritdoc/>
     public bool ContainsKey(TKey key)
@@ -255,21 +243,17 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     void IDictionary<TKey, TValue>.Add(TKey key, TValue value)
     {
-        ReadOnlyGuard.ThrowIf(IsSharedEmpty);
-        Add(key, value);
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item)
     {
-        ReadOnlyGuard.ThrowIf(IsSharedEmpty);
-        Add(item.Key, item.Value);
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Clear()
     {
-        ReadOnlyGuard.ThrowIf(IsSharedEmpty);
-        _inner.Clear();
-        _stringOrder = null;
+        throw ReadOnlyGuard.Error();
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Contains(KeyValuePair<TKey, TValue> item)

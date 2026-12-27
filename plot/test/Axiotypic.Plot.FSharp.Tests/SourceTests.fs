@@ -20,11 +20,11 @@ let ``The frame example draws the same figure as C#`` () =
     let source = Source.ofFrame frame
     let dose = Source.column<float> "dose" source
     let response = Source.column<float> "response" source
-    let figure = Plot.pointsColumns dose response |> Figure.single
+    let figure = Plots.pointsColumns dose response |> Figure.single
 
     let fromCSharp =
         let source = Source.FromFrame frame
-        Figure.Single(Plot.Points(source.Column<float> "dose", source.Column<float> "response"))
+        Figure.Single(Plots.Points(source.Column<float> "dose", source.Column<float> "response"))
 
     Assert.Equal(fromCSharp, figure)
     Assert.Equal<float>([ 0.; 1.; 10. ], dose.Values)

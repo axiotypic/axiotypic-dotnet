@@ -283,38 +283,17 @@ To read a curve at other inputs without an update, call `fit.PredictCurve("trend
 
 ### Save a curve
 
-A file has no place for the interval of a curve that this library fitted. `Save` therefore throws an exception if the
-draws hold `trend.z` or `trend.coefficients`. NetMC could save them. There are two ways to do without:
-
-- **You know the inputs.** Record the values with `Deterministic`, as `later` above, and keep those.
-- **You do not know them yet.** Record a calculated copy of the coefficients, such as `1 * trend.Coefficients`. The
-  program that reads the file must create the same `HilbertSpaceBasis`, so write down its three numbers. Nothing checks
-  that they match.
-
-The second way needs this function. It adds up the functions of the basis, each times its coefficient:
-
-```csharp
-static Expr CurveAt(HilbertSpaceBasis basis, double[] inputs, Expr coefficients)
-{
-    nint[] shape = [inputs.Length, basis.Count];
-    var values = new double[inputs.Length * basis.Count];
-    basis.Evaluate(inputs, new TensorSpan<double>(values, shape));
-    return Functions.Dot(new ReadOnlyTensorSpan<double>(values, shape), coefficients);
-}
-```
-
-Add `curves.Deterministic("trend copy", 1 * trend.Coefficients)` before the fit. Then the draws can go to a file and
-back:
+A file keeps the interval of the curve with its coefficients, so a later program can read the curve at new inputs:
 
 ```csharp
 using var store = new MemoryStream();
-smooth.Keep("trend copy").Save(store);
+smooth.Keep("trend.coefficients").Save(store);
 store.Position = 0;
 
-var next = ParameterDraws.Load<Posterior>(store).BeginUpdate();
-next.Deterministic("trend at 8", CurveAt(basis, [8], next.Fitted("trend copy")));
-var rebuilt = next.Update();
+var atEight = ParameterDraws.Load<Posterior>(store).PredictCurve("trend", [8])["trend"];
 ```
+
+In an update, call `FittedCurve` on the reloaded draws. Version 0.23.0 cannot save a curve.
 
 ## Save and load
 
@@ -342,6 +321,15 @@ static Expr ImportedCurve(
     var spread = height * Functions.Exp(
         (0.25 * Math.Log(2 * Math.PI)) + (0.5 * Functions.Log(length)) - (0.25 * scaled * scaled));
     return CurveAt(basis, inputs, spread * update.Fitted(name + " weights"));
+}
+
+// Adds up the functions of the basis, each times its coefficient.
+static Expr CurveAt(HilbertSpaceBasis basis, double[] inputs, Expr coefficients)
+{
+    nint[] shape = [inputs.Length, basis.Count];
+    var values = new double[inputs.Length * basis.Count];
+    basis.Evaluate(inputs, new TensorSpan<double>(values, shape));
+    return Functions.Dot(new ReadOnlyTensorSpan<double>(values, shape), coefficients);
 }
 ```
 
@@ -393,7 +381,6 @@ each observation by itself. In versions after 0.23.0, you can calculate the scor
 | A class derived from `Distribution`, and `Support` | [Add its log density](#use-a-distribution-of-your-own) |
 | `ParetoSmoothing.Smooth`, `ParetoSmoothing.Threshold` and `SmoothedWeights` | [`ReweightLogRatios`][ratios] smooths the weights of draws. `WeightCheck` then has `ParetoK` and `Threshold`. |
 | `Hsgp.ForDomain` | [The same rule, written out](#fit-a-curve) |
-| A saved curve that a later program reads at new inputs | [A calculated copy of the coefficients](#save-a-curve) |
 | Moves that start by themselves | [A check and a second call](#uneven-weights) |
 | `Posterior.ToString()` | [A loop over the summary](#fit-and-read-the-draws) |
 | `StepSize` for each draw | [A record of the tuning][tuning], after version 0.23.0 |

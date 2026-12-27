@@ -42,7 +42,7 @@ var summaries = fit.Summary();
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
     $"{fit.Divergences} divergences, highest R-hat {summaries.Max(row => row.RHat):F3}, lowest ESS {summaries.Min(row => row.EffectiveSampleSize):F0}"));
 
-// The file format cannot store the basis. Keep joint draws at the seven ages needed for prediction.
+// Keep only what the predictions need: joint draws of the curve at the seven ages, and of the concentration.
 var saved = fit.Keep("curve", "concentration");
 var (expected, simulated) = Predict(saved);
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,

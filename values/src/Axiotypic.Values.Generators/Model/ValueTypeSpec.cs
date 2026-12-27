@@ -57,6 +57,8 @@ internal abstract record ValueTypeSpec
     /// </summary>
     public bool RejectDefault { get; set; }
 
+    public bool EmitTryGetValue { get; set; }
+
     /// <summary>
     /// Indicates if the generated declaration has a <c>[TypeConverter]</c> attribute.
     /// </summary>

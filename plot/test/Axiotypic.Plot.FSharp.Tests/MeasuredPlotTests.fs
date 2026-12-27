@@ -20,7 +20,7 @@ let private line = MeasuredPlot.line times distances
 [<Fact>]
 let ``Limits and titles in either order both reach the axis`` () =
     let expected =
-        Plot.line [| 0.; 1.; 10. |] [| 0.; 2.; 16. |]
+        Plots.line [| 0.; 1.; 10. |] [| 0.; 2.; 16. |]
         |> Panel.withX (Axis.linearBetween (Range<float>(-1., 12.)) |> Axis.withTitle "Time (s)")
         |> Panel.withY (Axis.linearBetween (Range<float>(0., 20.)) |> Axis.withTitle "Distance (m)")
 
@@ -50,7 +50,7 @@ let ``Limits and titles in either order both reach the axis`` () =
 
 [<Fact>]
 let ``What nobody sets is left as it is in an ordinary panel`` () =
-    let plain = Plot.line [| 0.; 1.; 10. |] [| 0.; 2.; 16. |]
+    let plain = Plots.line [| 0.; 1.; 10. |] [| 0.; 2.; 16. |]
 
     Assert.Equal(plain, MeasuredPlot.toPanel line)
 
@@ -84,7 +84,7 @@ let ``Points and decimals work in the same way`` () =
     let limits = Range<decimal>(0m, 0.3m)
 
     Assert.Equal(
-        Plot.points [| 0.; 1.; 10. |] [| 0.; 2.; 16. |],
+        Plots.points [| 0.; 1.; 10. |] [| 0.; 2.; 16. |],
         MeasuredPlot.points times distances |> MeasuredPlot.toPanel
     )
 
@@ -98,8 +98,8 @@ let ``Points and decimals work in the same way`` () =
 
     let expected panel = panel |> Panel.withX (Axis.linearBetween limits) |> Panel.withY (Axis.linearBetween limits)
 
-    Assert.Equal(expected (Plot.points [| 1m; 2m |] [| 0.1m; 0.2m |]), bounded (MeasuredPlot.pointsDecimal x y))
-    Assert.Equal(expected (Plot.line [| 1m; 2m |] [| 0.1m; 0.2m |]), bounded (MeasuredPlot.lineDecimal x y))
+    Assert.Equal(expected (Plots.points [| 1m; 2m |] [| 0.1m; 0.2m |]), bounded (MeasuredPlot.pointsDecimal x y))
+    Assert.Equal(expected (Plots.line [| 1m; 2m |] [| 0.1m; 0.2m |]), bounded (MeasuredPlot.lineDecimal x y))
 
 [<Fact>]
 let ``A change to the arrays afterwards has no effect`` () =

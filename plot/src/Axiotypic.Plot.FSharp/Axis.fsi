@@ -18,3 +18,9 @@ module Axis =
 
     /// The axis with a title.
     val withTitle: title: string -> axis: Axis -> Axis
+
+    /// Makes an axis with one position per category.
+    val category: Axis
+
+    /// Returns an axis with the reverse direction.
+    val reverse: axis: Axis -> Axis

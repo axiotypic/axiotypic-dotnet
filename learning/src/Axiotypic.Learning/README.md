@@ -1,11 +1,12 @@
 # Axiotypic.Learning
 
 Fit and score regression models on the CPU with .NET 11, and [score yes-or-no predictions](#score-yes-or-no-predictions)
-from any model. The package uses `System.Numerics.Tensors` and Axiotypic Numerics. Each feature matrix has shape
-`[observations, features]` and each observation has one target. The built-in regressors require finite values. Leave the
-intercept to the regressor. Most models take dense tensors.
-[One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
-For an outcome with two labels, there are [classifiers](#predict-one-of-two-labels).
+from any model. The package uses `System.Numerics.Tensors`, Axiotypic Numerics, and `Meziantou.Framework.Unicode` for
+the rules of characters. Each feature matrix has shape `[observations, features]` and each observation has one target.
+The built-in regressors require finite values. Leave the intercept to the regressor. Most models take dense tensors.
+[One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a
+document. [A word counter](#turn-documents-into-word-counts) makes that matrix from text. For an outcome with two
+labels, there are [classifiers](#predict-one-of-two-labels). They take dense or sparse features.
 
 It works in trimmed programs and with Native AOT.
 
@@ -87,7 +88,9 @@ or overflow at extreme scales.
 
 A table of word counts has one column per word, and most counts are zero. `Regressors.SparseRidge` fits ridge regression
 to a [`SparseMatrix<double>`][sparse-matrices], which stores only the other values. It never makes a dense matrix, so
-hundreds of thousands of columns can fit in memory.
+hundreds of thousands of columns can fit in memory. To make the counts from text, see
+[Turn documents into word counts](#turn-documents-into-word-counts). For an outcome with two labels, use
+[logistic regression](#classify-features-that-are-mostly-zero) in the same way.
 
 ```csharp
 using Axiotypic.Learning;
@@ -186,6 +189,93 @@ including an empty one, has scale one. `Transforms.ScaleSparse().Fit(counts)` gi
 `Transform` returns a new sparse matrix. `Fit` throws `OverflowException` if a column varies but its scale is below the
 smallest normal double, about 2 × 10⁻³⁰⁸.
 
+## Turn documents into word counts
+
+`Transforms.CountWords()` learns a list of words from training documents. The result has one row for each document and
+one column for each word, as a [`SparseMatrix<double>`][sparse-matrices].
+
+```csharp
+using Axiotypic.Learning;
+
+string[] notes = ["The cat sat.", "The cat sat on the mat.", "Dogs bark"];
+var counter = Transforms.CountWords().Fit(notes);
+Console.WriteLine(string.Join(", ", counter.Words)); // bark, cat, dogs, mat, on, sat, the
+
+var noteCounts = counter.Transform(notes);
+Console.WriteLine(noteCounts[1, 6]);                 // 2, because the second document has "The" and "the"
+
+var newCounts = counter.Transform(["the the bird"]); // The same columns. No training document has "bird".
+Console.WriteLine($"{newCounts[0, 6]} of {newCounts.StoredCount} stored count"); // 2 of 1 stored count
+```
+
+```fsharp
+open Axiotypic.Learning
+
+let notes = [ "The cat sat."; "The cat sat on the mat."; "Dogs bark" ]
+let counter = Transforms.CountWords().Fit notes
+printfn "%s" (String.concat ", " counter.Words) // bark, cat, dogs, mat, on, sat, the
+
+let noteCounts = counter.Transform notes
+printfn $"{noteCounts[1, 6]}" // 2, because the second document has "The" and "the"
+```
+
+**What is a word.** A word is a run of letters, their accents and digits, in lower case. Anything else ends it, so
+`don't` gives `don` and `t`, and `ice-cream` gives `ice` and `cream`. A word can have one character. The two ways to
+encode a letter such as `é` give the same word, but `cafe` and `café` are different words. The rule finds no words inside
+a run of letters, so it does not suit languages that are written without spaces, such as Chinese and Japanese. You cannot
+supply a rule of your own, because a saved file could not hold it.
+
+**The same on every machine.** The words do not depend on the culture, the operating system or invariant globalization.
+They can depend on [the version of the Unicode data](#save-a-model-for-documents). The columns are in the order of the
+character codes, so `z` comes before `é`. The order of the documents does not change the columns.
+
+**Rare words.** `Transforms.CountWords(minDocuments: 2)` leaves out every word that fewer than two training documents
+contain. For the three documents above, that keeps `cat`, `sat` and `the`.
+
+**New documents.** `Transform` ignores a word that is not in the list. An empty document, or one with only unknown words,
+gives a row of zeros. `Fit` accepts an empty document too, but throws `ArgumentException` if no word is left.
+
+### Fit a model to documents
+
+A `TextPipeline` joins the word counts to a sparse regressor. The fitted model then takes documents.
+
+```csharp
+string[] orders = ["red apple", "green apple", "red pear", "green pear plum", "red plum", "fig apple"];
+double[] prices = [1, 2, 3, 4, 6, 2.5];
+
+var textPlan = TextPipeline.Start(Transforms.CountWords(minDocuments: 2))
+                           .Then(Regressors.SparseRidge(penalty: 1.0));
+var textModel = textPlan.Fit(orders, prices);
+double[] newPrices = textModel.Predict(["Red pear, green pear", ""]);
+Console.WriteLine($"{newPrices[0]:F3} {newPrices[1]:F3}"); // 2.639 3.393
+
+
+var words = textModel.WordCounter.Words;
+for (var column = 0; column < words.Count; column++)
+{
+    Console.WriteLine($"{words[column]}: {textModel.Model.Slopes[column]:F2}"); // The first is apple: -1.11
+}
+```
+
+```fsharp
+open System
+
+let orders = [ "red apple"; "green apple"; "red pear"; "green pear plum"; "red plum"; "fig apple" ]
+let prices = [| 1.; 2.; 3.; 4.; 6.; 2.5 |]
+
+let textPlan =
+    TextPipeline.Start(Transforms.CountWords(minDocuments = 2))
+        .Then(Regressors.SparseRidge(penalty = 1.0))
+
+let textModel = textPlan.Fit(orders, ReadOnlySpan prices)
+let newPrices = textModel.Predict [ "Red pear, green pear"; "" ]
+printfn $"{newPrices[0]:F3} {newPrices[1]:F3}" // 2.639 3.393
+```
+
+To [scale the counts](#scale-sparse-columns), add `.Then(Transforms.ScaleSparse())` before the regressor.
+[Validate the plan on documents](#validate-a-plan-on-documents), and
+[save the model with its words](#save-a-model-for-documents).
+
 ## Fit and predict with other number types
 
 `FitNumeric` fits from features and targets of any number type that implements `INumberBase<T>`, such as `int`, `float`
@@ -253,8 +343,8 @@ let labels = baseline.PredictLabels ages // 0 for each child
 | `PredictProbabilities` | The probability of the positive label, from 0 to 1. |
 | `PredictLabels` | The positive label if the probability is above the threshold, and the negative label if it is below. |
 
-Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. The baseline also fits a
-`SparseMatrix<double>`, and its model predicts from either kind of features. Training needs rows with both labels, so
+Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. Both classifiers also fit a
+`SparseMatrix<double>`, and their models predict from either kind of features. Training needs rows with both labels, so
 `Fit` throws `ArgumentException` if all rows have the same one.
 
 **Choose the labels and the threshold.** By default the positive label is 1, the negative label is 0 and the threshold is
@@ -370,6 +460,62 @@ standardize the features.
 
 For standard errors and tests of a fit without a penalty, use
 [Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression).
+
+### Classify features that are mostly zero
+
+`Classifiers.Logistic` also fits a [`SparseMatrix<double>`][sparse-matrices], such as a table of word counts. It never
+makes a dense matrix.
+
+```csharp
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+var words = SparseMatrix.FromCoordinates<double>(6, 4,
+    [0, 0, 1, 2, 3, 4, 5, 5], [0, 1, 0, 1, 2, 2, 0, 2], [2, 1, 1, 1, 1, 2, 1, 1]);
+double[] spam = [1, 1, 0, 0, 0, 1];
+
+var filter = Classifiers.Logistic(penalty: 0.1).Fit(words, spam);
+double[] spamChances = filter.PredictProbabilities(words); // The first is 0.988
+double wordSlope = filter.Slopes[0]; // 3.257
+
+var scaledFilter = SparsePipeline.Start(Transforms.ScaleSparse())
+                                 .Then(Classifiers.Logistic(penalty: 1.0));
+double scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore; // 0.437
+```
+
+```fsharp
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+let words =
+    SparseMatrix.FromCoordinates(
+        6,
+        4,
+        ReadOnlySpan [| 0; 0; 1; 2; 3; 4; 5; 5 |],
+        ReadOnlySpan [| 0; 1; 0; 1; 2; 2; 0; 2 |],
+        ReadOnlySpan [| 2.; 1.; 1.; 1.; 1.; 2.; 1.; 1. |]
+    )
+
+let spam = [| 1.; 1.; 0.; 0.; 0.; 1. |]
+
+let filter = Classifiers.Logistic(penalty = 0.1).Fit(words, ReadOnlySpan spam)
+let spamChances = filter.PredictProbabilities words // The first is 0.988
+let wordSlope = filter.Slopes[0] // 3.257
+
+let scaledFilter =
+    SparsePipeline.Start(Transforms.ScaleSparse())
+        .Then(Classifiers.Logistic(penalty = 1.0))
+
+let scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore // 0.437
+```
+
+**Same model as for dense features.** Put the same data in a dense tensor, and the probabilities are the same up to the
+tolerance and rounding. A word that no training message contains gets a slope of zero.
+
+**Scaling.** The second plan divides each column by its standard deviation. The means stay, because subtracting them
+would fill in the zeros. That changes only the intercept, so the probabilities match those of `Transforms.Standardize()`
+on a dense tensor. The advice in [Scale sparse columns](#scale-sparse-columns) applies here too. Scaling makes rare
+words large, so try the plan with and without it.
+
+**Size.** In a test on made-up word counts, with 10,000 rows, 100,000 columns and about 100 words in each row, a fit
+took between 0.4 and 1.5 seconds on one thread, depending on the penalty. It allocated less than 90 MB. A dense matrix
+would need 8 GB.
 
 ## Validate a plan
 
@@ -497,6 +643,7 @@ let sparseError = sparseReport.PooledScore // 2.193
 ```
 
 **Prepare the features inside each fold.** A word count uses only its own document, so you can count before you split.
+The choice of words can use many documents, so let each fold [learn its own words](#validate-a-plan-on-documents).
 A factor for a column is different if it comes from several rows, such as one over the number of documents with that
 word. If you compute it from all rows, each fit learns something about the rows that test it. A `SparsePipeline` learns
 its [scales](#scale-sparse-columns) from the training rows of each fold. For other factors, write a plan of your own.
@@ -508,6 +655,33 @@ rows. The fit then counts no document with that word, so use a factor of 1 rathe
 makes each fit faster and is often enough to [compare penalties](#compare-plans-and-keep-the-best). In a test on made-up
 data with 10,000 rows and 100,000 columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by
 less than one part in a million.
+
+### Validate a plan on documents
+
+`CrossValidate` takes documents with a [plan for documents](#fit-a-model-to-documents). Each fold learns its words from
+its own training documents. This holds out the first and fourth documents together.
+
+```csharp
+var textReport = Validation.CrossValidate(textPlan, orders, prices,
+    Splits.FromAssignments([0, -1, -1, 0, -1, -1]));
+Console.WriteLine($"{textReport.Predictions[0]:F3} {textReport.Predictions[3]:F3}"); // 3.375 3.375
+```
+
+```fsharp
+let textReport =
+    Validation.CrossValidate(textPlan, orders, prices, Splits.FromAssignments [| 0; -1; -1; 0; -1; -1 |])
+
+printfn $"{textReport.Predictions[0]:F3} {textReport.Predictions[3]:F3}" // 3.375 3.375
+```
+
+**Why the words belong in the fold.** The plan keeps words that at least two documents contain. In the four training
+documents, only `apple` and `red` do. A list from all six documents would also have `green`, `pear` and `plum`, and the
+predictions would be 3.318 and 3.545. The held-out documents would then have helped to choose the features. Without a
+minimum, the ridge predictions would be the same either way, because a word that no training document contains gets a
+slope of zero.
+
+**A fold can have no words.** If no word occurs in enough of its training documents, the run stops with an
+`ArgumentException`. Lower the minimum, or use more folds, so that each one trains on more documents.
 
 ### Validate a classifier
 
@@ -863,8 +1037,8 @@ version 1.
 
 ### Save a sparse model
 
-A fitted sparse pipeline has the same `Save` method, and `SparsePipeline.Load` reads the file. This continues the
-[scaling example](#scale-sparse-columns).
+A fitted sparse pipeline that ends in a regressor has the same `Save` method, and `SparsePipeline.Load` reads the file.
+This continues the [scaling example](#scale-sparse-columns).
 
 ```csharp
 using (var file = File.Create("words.pipeline"))
@@ -892,14 +1066,69 @@ let loadWords path =
 `SparseRidgeRegressionModel.Load(file)`. Each `Load` refuses the other kind of file, and its message names the method to
 use. A file from a sparse pipeline has its own format, so `Pipeline.Load` cannot read it.
 
-**Save the words too.** The file keeps columns by position. A new document must put each word in the same column as the
-training rows did, so save your list of words in that order.
+**Columns have no names.** The file keeps them by position. New rows must have the same columns in the same order as the
+training rows. If the columns are words, [a model for documents](#save-a-model-for-documents) saves the words with it.
 
 **Privacy.** `TrainingData` is `None`, because the file holds only the scales, the coefficients, the penalty, the number
 of iterations and the error bound. That does not make it anonymous. If only one training row has a value in a column, the
 slope and the scale of that column describe that row.
 
 The rest is the same as for a dense pipeline. The errors, limits and advice on files from other people apply here too.
+
+### Save a model for documents
+
+A fitted text pipeline saves its words with the model, so the loaded model takes documents. This continues the
+[example with six documents](#fit-a-model-to-documents).
+
+```csharp
+using (var file = File.Create("prices.pipeline"))
+{
+    textModel.Save(file);
+}
+
+using var savedText = File.OpenRead("prices.pipeline");
+var loadedText = TextPipeline.Load<SparseRidgeRegressionModel>(savedText);
+double[] laterPrices = loadedText.Predict(["Red pear, green pear", ""]); // The same bits as newPrices
+```
+
+```fsharp
+open System.IO
+
+let saveText (model: FittedTextPipeline<SparseRidgeRegressionModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadText path =
+    use file = File.OpenRead path
+    TextPipeline.Load<SparseRidgeRegressionModel> file
+```
+
+**Privacy.** The file holds every word of the list as text that anyone can read. The words come from the training
+documents, so they can include names, places and account numbers. `TrainingData` is still `None`, because it only says
+that the file has no training rows. Read `textModel.WordCounter.Words` before you share a file. A higher `minDocuments`
+leaves out more of the rare words, but a name can occur in many documents.
+
+**Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
+those that Unicode has just added. A document with one of them can then split into other words, and its prediction can
+change. [The rules for saved files][saved-files] give an example. The file keeps the version of Unicode that gave the
+words. `Load` accepts another version, so compare the two and train the model again if they differ:
+
+```csharp
+if (loadedText.WordCounter.UnicodeVersion != WordCounter.CurrentUnicodeVersion)
+{
+    Console.WriteLine($"The words come from Unicode {loadedText.WordCounter.UnicodeVersion}.");
+}
+```
+
+```fsharp
+let usesCurrentUnicode (model: FittedTextPipeline<SparseRidgeRegressionModel>) =
+    model.WordCounter.UnicodeVersion = WordCounter.CurrentUnicodeVersion
+```
+
+**Size.** The words count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is about 1.5
+million words of eight letters.
+
+The rest is the same as for a sparse pipeline.
 
 [sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md

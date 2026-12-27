@@ -60,7 +60,7 @@ public sealed class SimpleForecastReferenceTests
         AssertClose(
             expected.GetProperty("total").GetDouble(),
             ReferenceFile.Doubles(expected.GetProperty("totalInterval")),
-            forecast.Total(),
+            forecast.Total,
             level);
     }
 

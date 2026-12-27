@@ -50,9 +50,14 @@ public sealed class CurrencyInfo
     /// <exception cref="InvalidOperationException">ISO 4217 gives the code no minor unit, or the value is uninitialized.</exception>
     public static CurrencyInfo GetInfo(CurrencyCode currencyCode)
     {
-        return TryGetInfo(currencyCode, out var info)
-            ? info
-            : throw new InvalidOperationException($"No currency details for '{currencyCode}'.");
+        if (TryGetInfo(currencyCode, out var info))
+        {
+            return info;
+        }
+
+        throw new InvalidOperationException(currencyCode == default
+            ? "The currency code is uninitialized."
+            : $"No currency details for '{currencyCode}'.");
     }
 
     /// <summary>

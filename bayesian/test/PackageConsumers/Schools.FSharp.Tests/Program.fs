@@ -505,3 +505,53 @@ sameList
     [ transition.LogDensity; transition.Energy ]
 same "an earlier file, leapfrog steps" 15 transition.LeapfrogSteps
 passed "a file from an earlier build"
+
+// Version 2 of the format added bounds, and a block whose columns have different transforms. The same reader took these
+// values. The unit tests fail if this checkout has no such file.
+match Assembly.GetExecutingAssembly().GetManifestResourceStream "posterior-v2.axiotypic" with
+| null -> Console.WriteLine "skipped: a file of version 2, because these fixtures have none"
+| resource ->
+    use file = resource
+    let bounded = Methods.Load file
+    sameList "a file of version 2, chains and draws" [ 2; 30 ] [ bounded.Chains; bounded.Draws ]
+    sameList "a file of version 2, variables" [ "beta"; "noise" ] (bounded.Variables |> Seq.map _.Name)
+
+    sameList
+        "a file of version 2, columns"
+        [ "Intercept"; "dose"; "age"; "weight" ]
+        ((nonNull bounded["beta"].Schema).Columns |> Seq.map _.DisplayName)
+
+    let draw = bounded.GetDraw(1, 17)
+
+    sameList
+        "a file of version 2, draw of beta"
+        [ -0.03463572395218702; 1.2760318844143104; 0.35046089238688805; 0.25489553901651385 ]
+        [ for i in 0..3 -> draw["beta", i] ]
+
+    same "a file of version 2, draw of noise" 0.38690144875888777 draw["noise"]
+    passed "a file of version 2"
+
+// The same reader took these values from a file with an approximate curve. It also calculated the curve from the
+// coefficients and the interval in the file, and its largest difference from the values in "grid" was 2e-15.
+match Assembly.GetExecutingAssembly().GetManifestResourceStream "posterior-v2-curve.axiotypic" with
+| null -> Console.WriteLine "skipped: a curve in a file of version 2, because these fixtures have none"
+| resource ->
+    use file = resource
+    let saved = Methods.Load file
+    let dimension = nonNull saved["trend.coefficients"].Dimension
+    let basis = nonNull dimension.Basis
+    sameList "a saved curve, interval" [ 3.25; 7.5 ] [ basis.Center; basis.HalfWidth ]
+    same "a saved curve, functions" 10 basis.Count
+    let draw = saved.GetDraw(1, 17)
+
+    sameList
+        "a saved curve, one draw of the grid"
+        [ 0.02364980919814243; 0.6215154129958337; -1.4227521676233799 ]
+        [ for i in 0..2 -> draw["grid", i] ]
+
+    let curve = saved.PredictCurve("trend", [| 0.5; 4.; 8. |])["trend"]
+
+    for i in 0..2 do
+        nearAll ("a saved curve, value " + string i + ", draw") 1e-12 (saved["grid"].Draws i) (curve.Draws i)
+
+    passed "a curve in a file of version 2"

@@ -114,6 +114,22 @@ public sealed class SqlProjectComparison
         return Create(context.GetType().Name, ContextModelComparer.Compare(model, SqlProjectSchema.Load(dacpac)), options);
     }
 
+    /// <summary>
+    /// Compares a context's model with a DACPAC that a stream holds, with the default options. It never opens the
+    /// context's connection.
+    /// </summary>
+    /// <remarks>
+    /// To choose the options, call <see cref="Create(DbContext, Stream, SqlProjectComparisonOptions?)"/>. This method has a
+    /// name of its own so that <c>Create(context, null)</c> still means the overload that takes a path.
+    /// </remarks>
+    /// <param name="context">
+    /// The context, using SQL Server, with every option and service that changes its model. It needs no connection string.
+    /// </param>
+    /// <param name="dacpac">The DACPAC, which is left open.</param>
+    /// <exception cref="ArgumentException">The context does not use SQL Server.</exception>
+    /// <exception cref="InvalidDataException">The stream is not a DACPAC, or its model has something this cannot read.</exception>
+    public static SqlProjectComparison CreateFromStream(DbContext context, Stream dacpac) => Create(context, dacpac, null);
+
     internal static SqlProjectComparison Create(string model, IReadOnlyList<ModelDifference> differences, SqlProjectComparisonOptions? options) =>
         new(model, differences, options ?? new SqlProjectComparisonOptions());
 

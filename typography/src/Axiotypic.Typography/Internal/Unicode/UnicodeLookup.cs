@@ -137,6 +137,10 @@ internal static class UnicodeLookup
         return UnicodeProperties.IsDefaultIgnorable(checked((int)scalar));
     }
 
+    public static bool IsSelector(uint scalar) => scalar is >= 0xFE00 and <= 0xFE0F or >= 0xE0100 and <= 0xE01EF;
+
+    public static bool IsHiddenOnLine(uint scalar) => scalar is 0xAD or 0x200B or 0x200C or 0x200D || IsSelector(scalar);
+
     /// <summary>
     /// Writes the characters that a composed character stands for, such as a letter and its accent, and returns their
     /// number. Any other character is written unchanged, also one that only looks similar to another, such as '²'.

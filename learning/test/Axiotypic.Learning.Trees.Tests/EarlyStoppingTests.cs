@@ -1,0 +1,245 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+using static Axiotypic.Learning.SavedFiles;
+using static Axiotypic.Learning.Trees.BoostedTreesTests;
+
+namespace Axiotypic.Learning.Trees;
+
+public sealed class EarlyStoppingTests
+{
+    private const int RowCount = 160;
+
+    // Four rows of each group, not next to each other.
+    private static readonly int[] s_groups = [.. Enumerable.Range(0, RowCount).Select(row => row % 40)];
+
+    private static readonly FitOptions s_options = new() { Seed = 11 };
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static BoostedTreesRegressor Plan => TreeRegressors.BoostedTrees(300, 0.3, RegressionLoss.Huber(0.5),
+        TreeRegressors.RegressionTree(maxLeaves: 8, minRowsPerLeaf: 3), rowShare: 0.7, columnShare: 0.7);
+
+    [Fact]
+    public void AFitKeepsTheNumberOfTreesWithTheBestScore()
+    {
+        var (x, y) = NoisyData();
+        var model = Plan.StopEarly(Splits.GroupHoldout(0.25, s_groups), patience: 20,
+            metrics: [Metrics.MeanAbsoluteError, Metrics.RootMeanSquaredError]).Fit(x, y, s_options, Token);
+        var report = model.EarlyStopping;
+        Assert.NotNull(report);
+        Assert.Equal(2, report.Scores.Count);
+        var scores = report.Scores[0];
+        Assert.Equal(scores.Count, report.Scores[1].Count);
+
+        // The best is neither the first nor the last, and the fit went on for 20 more trees.
+        Assert.InRange(model.TreeCount, 2, 279);
+        Assert.Equal(model.TreeCount + 21, scores.Count);
+        Assert.Equal(scores.Min(), scores[model.TreeCount]);
+        Assert.Equal(model.TreeCount, scores.Index().First(item => item.Item == scores.Min()).Index);
+
+        // Each score is that of a model with so many trees, fitted to the training rows alone.
+        int[] heldOut = [.. report.HeldOutRows];
+        int[] training = [.. Enumerable.Range(0, RowCount).Except(heldOut)];
+        Assert.Empty(heldOut.Select(row => s_groups[row]).Intersect(training.Select(row => s_groups[row])));
+        Assert.Equal(40, heldOut.Length);
+        double[] heldOutTargets = [.. heldOut.Select(row => y[row])];
+        foreach (var trees in new[] { 1, model.TreeCount, scores.Count - 1 })
+        {
+            var alone = TreeRegressors.BoostedTrees(trees, 0.3, Plan.Loss, Plan.Tree, 0.7, 0.7)
+                .Fit(Rows(x, training), [.. training.Select(row => y[row])], s_options, Token);
+            var predictions = alone.Predict(Rows(x, heldOut));
+            AssertSameBits([Metrics.MeanAbsoluteError(heldOutTargets, predictions),
+                Metrics.RootMeanSquaredError(heldOutTargets, predictions)], [scores[trees], report.Scores[1][trees]]);
+            if (trees == model.TreeCount)
+            {
+                AssertSameModel(alone, model);
+            }
+        }
+    }
+
+    [Fact]
+    public void AHeldOutRowCannotChangeATree()
+    {
+        var (x, y) = NoisyData();
+        var plan = Plan.StopEarly(Splits.GroupHoldout(0.25, s_groups), patience: 300);
+        var before = plan.Fit(x, y, s_options, Token);
+        var changedX = Tensor.Create([.. Enumerable.Range(0, RowCount).SelectMany(row =>
+            Enumerable.Range(0, 4).Select(column => x[row, column]))], x.Lengths);
+        var changedY = (double[])y.Clone();
+        foreach (var row in before.EarlyStopping!.HeldOutRows)
+        {
+            changedY[row] = 1000 - (50 * changedY[row]);
+            changedX[row, 0] = double.NaN;
+            changedX[row, 1] = 1e9;
+        }
+
+        var after = plan.Fit(changedX, changedY, s_options, Token);
+        Assert.Equal(before.EarlyStopping.HeldOutRows, after.EarlyStopping!.HeldOutRows);
+        Assert.NotEqual(before.EarlyStopping.Scores[0], after.EarlyStopping.Scores[0]);
+        AssertSameBits([before.StartingValue], [after.StartingValue]);
+        var trees = Math.Min(before.TreeCount, after.TreeCount);
+        Assert.True(trees > 1);
+        var nodes = trees < before.TreeCount ? before.Roots[trees] : before.Nodes.Length;
+        Assert.Equal(before.Nodes[..nodes], after.Nodes[..nodes]);
+    }
+
+    [Fact]
+    public void TheDirectionOfTheFirstMetricDecides()
+    {
+        var (x, y) = NoisyData();
+        var split = Splits.Holdout(0.25);
+
+        // The best R² and the lowest RMSE belong to the same number of trees.
+        var lowest = Plan.StopEarly(split, 20, [Metrics.RootMeanSquaredError, Metrics.RSquared]).Fit(x, y, s_options, Token);
+        var highest = Plan.StopEarly(split, 20, [Metrics.RSquared], higherIsBetter: true).Fit(x, y, s_options, Token);
+        AssertSameModel(lowest, highest);
+        Assert.Equal(lowest.EarlyStopping!.Scores[1], highest.EarlyStopping!.Scores[0]);
+        Assert.Equal(highest.EarlyStopping.Scores[0].Max(), highest.EarlyStopping.Scores[0][highest.TreeCount]);
+    }
+
+    [Fact]
+    public void ATieKeepsTheFewestTreesAndNoTreeCanBeBest()
+    {
+        var (x, y) = NoisyData();
+
+        // Half the fits improve three times and then never again.
+        var calls = 0;
+        var model = Plan.StopEarly(Splits.Holdout(0.25), patience: 5,
+            [(_, _, _) => Math.Max(10 - calls++, 7)]).Fit(x, y, s_options, Token);
+        Assert.Equal(3, model.TreeCount);
+        Assert.Equal([10.0, 9, 8, 7, 7, 7, 7, 7, 7], model.EarlyStopping!.Scores[0]);
+
+        var none = Plan.StopEarly(Splits.Holdout(0.25), patience: 1, [(_, _, _) => 1]).Fit(x, y, s_options, Token);
+        Assert.Equal(0, none.TreeCount);
+        Assert.Equal(2, none.EarlyStopping!.Scores[0].Count);
+        AssertSameBits([none.StartingValue], none.Predict(Tensor.Create<double>([1, 2, 3, 4], [1, 4])));
+        Assert.Equal([0, 0, 0, 0], none.SplitCounts.ToArray());
+    }
+
+    [Fact]
+    public void AFitThatKeepsImprovingUsesEveryTree()
+    {
+        var (x, y) = NoisyData();
+        var score = 0.0;
+        var model = TreeRegressors.BoostedTrees(7).StopEarly(Splits.Holdout(0.25), 1, [(_, _, _) => score--])
+            .Fit(x, y, s_options, Token);
+        Assert.Equal(7, model.TreeCount);
+        Assert.Equal(8, model.EarlyStopping!.Scores[0].Count);
+    }
+
+    [Fact]
+    public void WeightsActAsCopiesAndLabelsStillMatchTheRowsWithWeightZero()
+    {
+        // Without samples, the split alone decides which rows train. It has a label for each row, including those of weight 0.
+        var (x, y) = NoisyData(levels: 10);
+        double[] weights = [.. Enumerable.Range(0, RowCount).Select(row => (double)((row + (row / 40)) % 3))];
+        int[] copies = [.. Enumerable.Range(0, RowCount).SelectMany(row => Enumerable.Repeat(row, (int)weights[row]))];
+        int[] assignments = [.. s_groups.Select(group => group % 4 == 0 ? 0 : -1)];
+        var plan = TreeRegressors.BoostedTrees(100, 0.3, tree: Plan.Tree);
+        var weighted = plan.StopEarly(Splits.FromAssignments(assignments), 10).FitWeighted(x, y, weights, s_options, Token);
+        var repeated = plan.StopEarly(Splits.FromAssignments([.. copies.Select(row => assignments[row])]), 10)
+            .Fit(Rows(x, copies), [.. copies.Select(row => y[row])], s_options, Token);
+        Assert.True(repeated.TreeCount > 1);
+        Assert.Equal(repeated.TreeCount, weighted.TreeCount);
+        Assert.Equal(repeated.SplitCounts.ToArray(), weighted.SplitCounts.ToArray());
+        foreach (var (expected, actual) in repeated.EarlyStopping!.Scores[0].Zip(weighted.EarlyStopping!.Scores[0]))
+        {
+            Assert.Equal(expected, actual, 1e-10);
+        }
+
+        // Weights of 1 change nothing, bit for bit.
+        var ones = plan.StopEarly(Splits.Holdout(0.25), 10).FitWeighted(x, y, [.. y.Select(_ => 1.0)], s_options, Token);
+        AssertSameModel(plan.StopEarly(Splits.Holdout(0.25), 10).Fit(x, y, s_options, Token), ones);
+    }
+
+    [Fact]
+    public void ARandomSplitLeavesOutTheRowsWithWeightZero()
+    {
+        // Only one row in eight counts. The fit must be the same, bit for bit, as if the others were not there.
+        var (x, y) = NoisyData();
+        double[] weights = [.. Enumerable.Range(0, RowCount).Select(row => row % 8 == 3 ? 1 + (row % 5) : 0.0)];
+        int[] rows = [.. Enumerable.Range(0, RowCount).Where(row => weights[row] > 0)];
+        for (var seed = 0UL; seed < 20; seed++)
+        {
+            var options = new FitOptions { Seed = seed };
+            var plan = Plan.StopEarly(Splits.Holdout(0.1), 10);
+            var all = plan.FitWeighted(x, y, weights, options, Token);
+            var alone = plan.FitWeighted(Rows(x, rows), [.. rows.Select(row => y[row])], [.. rows.Select(row => weights[row])],
+                options, Token);
+            AssertSameModel(alone, all);
+            Assert.Equal(alone.EarlyStopping!.Scores[0], all.EarlyStopping!.Scores[0]);
+            Assert.Equal(alone.EarlyStopping.HeldOutRows.Select(row => rows[row]), all.EarlyStopping.HeldOutRows);
+        }
+
+        double[] single = [.. weights.Select((_, row) => row == 3 ? 1.0 : 0)];
+        var error = Assert.Throws<ArgumentException>(() =>
+            Plan.StopEarly(Splits.Holdout(0.1)).FitWeighted(x, y, single, s_options, Token));
+        Assert.Equal("weights", error.ParamName);
+    }
+
+    [Fact]
+    public void APipelineCannotUseLabelsWithRowsOfWeightZero()
+    {
+        // The pipeline leaves out the row of weight 0, but the split still has its label. The first step needs complete features.
+        var (_, y) = NoisyData();
+        var x = Column(y);
+        int[] groups = [.. Enumerable.Range(0, RowCount).Select(row => row / 4)];
+        var plan = Pipeline.Start(Transforms.Standardize()).Then(Plan.StopEarly(Splits.GroupHoldout(0.25, groups), 10));
+        double[] weights = [.. Enumerable.Repeat(2.0, RowCount)];
+        Assert.NotEmpty(plan.FitWeighted(x, y, weights, s_options, Token).Model.EarlyStopping!.HeldOutRows);
+        weights[5] = 0;
+        var error = Assert.Throws<ArgumentException>(() => plan.FitWeighted(x, y, weights, s_options, Token));
+        Assert.Contains("a pipeline leaves out those of weight 0", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CrossValidationCanHoldOutPartOfEachFold()
+    {
+        var (x, y) = NoisyData();
+        var plan = Plan.StopEarly(Splits.Holdout(0.2), 10);
+        var result = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(4), Metrics.MeanAbsoluteError, s_options, Token);
+        Assert.All(result.FoldModels, model => Assert.Equal(24, model.EarlyStopping!.HeldOutRows.Count));
+        Assert.InRange(result.PooledScore, 0.1, 0.9);
+        Assert.Throws<ArgumentException>(() => Validation.CrossValidate(Plan.StopEarly(Splits.GroupHoldout(0.2, s_groups)), x, y,
+            Splits.KFold(4), s_options, Token));
+    }
+
+    [Fact]
+    public void InvalidRequestsAreRefused()
+    {
+        var (x, y) = NoisyData();
+        var holdout = Splits.Holdout(0.25);
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(Splits.KFold(3)));
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, metrics: []));
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, metrics: [null!]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Plan.StopEarly(holdout, patience: 0));
+
+        // The score of a loss is always better if it is lower.
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, higherIsBetter: true));
+        Assert.Throws<InvalidOperationException>(() =>
+            Plan.StopEarly(holdout, metrics: [(_, _, _) => double.NaN]).Fit(x, y, s_options, Token));
+        var first = Splits.FromAssignments([.. Enumerable.Range(0, RowCount).Select(row => row < 40 ? 0 : -1)]);
+        foreach (var start in new[] { 0, 40 })
+        {
+            // Every held-out row has weight 0, and then every training row.
+            double[] weights = [.. Enumerable.Range(0, RowCount).Select(row => row < 40 == (start == 0) ? 0.0 : 1)];
+            var error = Assert.Throws<ArgumentException>(() => Plan.StopEarly(first).FitWeighted(x, y, weights, s_options, Token));
+            Assert.Equal("weights", error.ParamName);
+        }
+
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(first).Fit(Column(1, 2, 3), [1, 2, 3], s_options, Token));
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout).Fit(Column(1), [1], s_options, Token));
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout).Fit(Column(1, 2), [1, double.NaN], s_options, Token));
+        Assert.Throws<OperationCanceledException>(() => Plan.StopEarly(holdout).Fit(x, y, s_options, new CancellationToken(true)));
+    }
+
+    private static (Tensor<double> X, double[] Y) NoisyData(int levels = 0)
+    {
+        var (x, y) = MakeData(RowCount, 4, levels);
+        var random = new Philox(7);
+        return (x, [.. y.Select(value => value + (2 * random.NextDouble()))]);
+    }
+}

@@ -13,10 +13,8 @@ namespace Axiotypic.Collections.Generic;
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
-/// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and <c>Clear</c>
-/// can change the collection unless a derived class created it as read-only. Its <c>Remove</c> always throws
-/// <see cref="NotSupportedException"/>. <c>Add</c> throws <see cref="ArgumentException"/> if the key is already there,
-/// so a repeated key in JSON fails with that exception.
+/// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
+/// For JSON, register <see cref="JsonKeyedValueCollectionConverter{TCollection,TKey,TValue}"/> for the concrete type.
 /// </remarks>
 public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     : ICollection<TValue>,
@@ -27,29 +25,21 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     // Dictionary<TKey, TValue> enumerates in insertion order until an entry is removed. Nothing here removes a single
     // entry, so its values are also the sequence.
     private readonly Dictionary<TKey, TValue> _dictionary;
-    private readonly bool _isReadOnly;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyKeyedValueCollection{TKey, TValue}"/>.
     /// </summary>
-    protected ReadOnlyKeyedValueCollection() : this(isReadOnly: false)
+    protected ReadOnlyKeyedValueCollection()
     {
+        _dictionary = [];
     }
 
     /// <summary>
-    /// Initializes a new, empty <see cref="ReadOnlyKeyedValueCollection{TKey, TValue}"/> that can reject changes,
-    /// for an instance that callers share.
+    /// Initializes an empty read-only collection.
     /// </summary>
-    /// <param name="isReadOnly">
-    /// If <c>true</c>, <see cref="ICollection{T}.Add"/> and <see cref="ICollection{T}.Clear"/> throw
-    /// <see cref="NotSupportedException"/>. If <c>false</c>, they change the collection, as they do after the
-    /// constructor without parameters.
-    /// </param>
-    /// <remarks>A copy of a read-only instance can be changed.</remarks>
-    protected ReadOnlyKeyedValueCollection(bool isReadOnly)
+    /// <param name="isReadOnly">Retained for compatibility. Both values create a read-only collection.</param>
+    protected ReadOnlyKeyedValueCollection(bool isReadOnly) : this()
     {
-        _dictionary = [];
-        _isReadOnly = isReadOnly;
     }
 
     /// <summary>
@@ -65,6 +55,19 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
         _dictionary = list is ReadOnlyKeyedValueCollection<TKey, TValue> other && other.GetType() == GetType()
             ? new(other._dictionary)
             : list.ToDictionary(GetKeyForItem);
+    }
+
+    // A derived key selector can depend on fields initialized by its parameterless constructor.
+    internal static TCollection FromItems<TCollection>(IEnumerable<TValue> items)
+        where TCollection : ReadOnlyKeyedValueCollection<TKey, TValue>, new()
+    {
+        var collection = new TCollection();
+        foreach (var item in items)
+        {
+            collection._dictionary.Add(collection.GetKeyForItem(item), item);
+        }
+
+        return collection;
     }
 
     /// <inheritdoc/>
@@ -97,20 +100,16 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
 
 #pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
 
-    bool ICollection<TValue>.IsReadOnly => _isReadOnly;
+    bool ICollection<TValue>.IsReadOnly => true;
 
     void ICollection<TValue>.Add(TValue item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-
-        _dictionary.Add(GetKeyForItem(item), item);
+        throw ReadOnlyGuard.Error();
     }
 
     void ICollection<TValue>.Clear()
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-
-        _dictionary.Clear();
+        throw ReadOnlyGuard.Error();
     }
 
     bool ICollection<TValue>.Remove(TValue item)

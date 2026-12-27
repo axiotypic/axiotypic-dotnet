@@ -79,11 +79,7 @@ public sealed partial class CompiledModel
             throw Mismatch($"'{name}' has another dimension in the file.");
         }
 
-        // A saved parameter has no basis interval to compare with the model's.
-        if (dimension?.Basis is not null && saved?.Basis is null)
-        {
-            throw Mismatch($"'{name}' belongs to an approximate curve in the model, and the file has no interval for it.");
-        }
+        CheckSavedBasis(name, dimension, saved);
 
         if (!SameGroups(dimension?.Groups, saved?.Groups))
         {
@@ -97,7 +93,34 @@ public sealed partial class CompiledModel
         }
     }
 
-    // The parameters alone do not show how a varying block encodes its rows, or where a latent curve has its points.
+    // The same coefficients on another interval give another curve, and nothing in their values shows that.
+    private static void CheckSavedBasis(string name, Dimension? dimension, Dimension? saved)
+    {
+        if (dimension?.Basis is not { } basis)
+        {
+            if (saved?.Basis is not null)
+            {
+                throw Mismatch($"'{name}' belongs to an approximate curve in the file, and not in the model.");
+            }
+
+            return;
+        }
+
+        if (saved?.Basis is not { } other)
+        {
+            throw Mismatch($"'{name}' belongs to an approximate curve in the model, and the file has no interval for it.");
+        }
+
+        if (basis.Center != other.Center || basis.HalfWidth != other.HalfWidth)
+        {
+            throw Mismatch(FormattableString.Invariant(
+                $"The interval of '{name}' has the center {basis.Center} and the half-width {basis.HalfWidth} in the model, ") +
+                FormattableString.Invariant($"and {other.Center} and {other.HalfWidth} in the file."));
+        }
+    }
+
+    // The parameters alone do not show how a varying block encodes its rows, where a latent curve has its points, or
+    // how an approximate curve calculates its length scale and variance.
     private void CheckSavedOutputs(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
     {
         var curves = new List<(int Output, VariableDraws Saved)>();
@@ -175,8 +198,11 @@ public sealed partial class CompiledModel
                     {
                         throw difference <= rounding
                             ? CannotCompare($"curve '{saved.Name}'", chain, draw)
-                            : Mismatch($"The curve '{saved.Name}' has other values in the file. " +
-                                "Use the same inputs, kernel, jitter and fixed parameters.");
+                            : Mismatch(saved.Dimension is { HoldsCoefficients: true }
+                                ? $"The model calculates other values for '{saved.Name}' than the file has. " +
+                                    "Use the same formulas and fixed values for the length scale and the variance."
+                                : $"The curve '{saved.Name}' has other values in the file. " +
+                                    "Use the same inputs, kernel, jitter and fixed parameters.");
                     }
                 }
             }

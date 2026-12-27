@@ -12,6 +12,7 @@ open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
 open Axiotypic.Modeling
 open Axiotypic.Numerics
+open Axiotypic.Numerics.GaussianProcesses
 open Xunit
 open type Axiotypic.Modeling.Formulas.SeriesFormula
 
@@ -90,6 +91,19 @@ let private predictSchools (model: Model) (draws: ParameterDraws) =
             bits (batch.PredictExpectedResponse draws)
         ]
 
+/// The curve from the model, from the coefficients alone, and in an update.
+let private predictTrend (model: Model) (draws: ParameterDraws) =
+    let batch = draws.BeginUpdate()
+    batch.Deterministic("rebuilt", batch.FittedCurve("trend", [| 4.5; -2.; 4.5 |]).Values) |> ignore
+
+    Array.concat
+        [
+            results draws
+            bits (model.PredictExpectedResponse draws)
+            bits (draws.PredictCurve("trend", [| 0.25; 3. |]))
+            bits (batch.PredictExpectedResponse draws)
+        ]
+
 /// The reader declares each model again. It shares no objects with the one that made the draws.
 let private declareProcess () =
     let model = Model()
@@ -129,6 +143,19 @@ let private declareSchools () =
         }
     )
 
+let private declareTrend () =
+    build (
+        bayes {
+            let! height = parameter "height" (HalfNormal 1.)
+            let! length = parameter "length" (LogNormal(Expr.FromDouble 0., 0.25))
+            let basis = HilbertSpaceBasis(center = 1., halfWidth = 4., count = 9)
+            let! trend = approximateGaussianProcess "trend" [| 2.; 0.; 2.; -1. |] basis length (height * height)
+            do! observeValues "y" (Normal(trend.Values, 0.5)) [| 0.8; -0.3; 0.6; 0.2 |]
+            let! _ = deterministic "grid" (trend.At [| 0.25; 3. |])
+            return ()
+        }
+    )
+
 let private fit (model: Model) = model.Sample(NutsOptions(7UL, Chains = 2, Warmup = 30, Draws = 20))
 
 let private saveAll folder =
@@ -165,6 +192,8 @@ let private saveAll folder =
 
     let schools = declareSchools ()
     save "hierarchical" (predictSchools schools) (fit schools)
+    let trend = declareTrend ()
+    save "trend" (predictTrend trend) (fit trend)
 
 let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
     use file = File.OpenRead(Path.Combine(folder, name + ".posterior"))
@@ -175,7 +204,7 @@ let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(16, Directory.GetFiles(folder).Length))
+        Assert.Equal(18, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -189,7 +218,8 @@ let Load () =
         check<ResampledPosterior> folder "moved" results
         check<ImportedPosterior> folder "imported" results
         check<UpdatedPosterior> folder "continued" results
-        check<Posterior> folder "hierarchical" (predictSchools (declareSchools ())))
+        check<Posterior> folder "hierarchical" (predictSchools (declareSchools ()))
+        check<Posterior> folder "trend" (predictTrend (declareTrend ())))
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =

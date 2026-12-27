@@ -103,9 +103,12 @@ await RequireAsync(["--help"], 0, "*Counts what is in files.*", "");
 using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 await RequireAsync(["wait"], 4, "", "Canceled.", cancellation.Token);
 
-if (await tool.RunAsync(["--version"]) != 0)
+// The same tool on the console, without a token and with one.
+if (await tool.RunAsync(["--version"]) != 0
+    || await tool.RunAsync(["--version"], CancellationToken.None) != 0
+    || await tool.RunAsync(["wait"], cancellationToken: cancellation.Token) != 4)
 {
-    throw new InvalidOperationException("Expected the version on the console.");
+    throw new InvalidOperationException("Expected the version on the console twice, and then a cancellation.");
 }
 
 async Task RequireAsync(string[] arguments, int exitCode, string output, string error, CancellationToken cancellationToken = default)

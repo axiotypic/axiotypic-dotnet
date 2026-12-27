@@ -54,6 +54,10 @@ internal sealed class ShapeBuffer
     private int[] _clusters = new int[64];
     private ushort[] _masks = new ushort[64];
     private byte[] _classes = new byte[64];
+    // A control must survive reordering and substitutions until the font has finished using it.
+    private Input[] _inputs = new Input[64];
+
+    internal readonly record struct Input(uint Control, uint Variant);
     private int[] _advDeltas = new int[64];
     private int[] _xOffsets = new int[64];
     private int[] _yOffsets = new int[64];
@@ -79,6 +83,8 @@ internal sealed class ShapeBuffer
     private int _newGlyphsLeft = int.MaxValue;
     private int _nestedLookupsLeft = int.MaxValue;
     private int _comparisonsLeft = int.MaxValue;
+    private int _workLeft = int.MaxValue;
+    internal const int MinimumWork = 1_048_576;
     private bool _sharesLimits;
 
     // Largest input codepoint added since Clear (AddText), and whether any GPOS mark/cursive
@@ -123,6 +129,7 @@ internal sealed class ShapeBuffer
     internal Span<int> ClustersMutable => _clusters.AsSpan(0, _length);
     internal Slots<ushort> MasksMutable => new(_masks.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
     internal Slots<byte> ClassesMutable => new(_classes.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
+    internal Slots<Input> Inputs => new(_inputs.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
     internal Span<int> AdvDeltasMutable => _advDeltas.AsSpan(0, _length);
     internal Span<int> XOffsetsMutable => _xOffsets.AsSpan(0, _length);
     internal Span<int> YOffsetsMutable => _yOffsets.AsSpan(0, _length);
@@ -165,6 +172,18 @@ internal sealed class ShapeBuffer
         _newGlyphsLeft = Limit(length, MaxNewGlyphsPerCharacter);
         _nestedLookupsLeft = Limit(length, MaxNestedLookupsPerCharacter);
         _comparisonsLeft = Limit(length, MaxComparisonsPerCharacter);
+        _workLeft = (int)Math.Clamp((long)length * 65_536, MinimumWork, int.MaxValue);
+    }
+
+    // All lookups, including ones that miss, spend the same budget across every run in the line.
+    internal void Spend(int amount)
+    {
+        if (amount > _workLeft)
+        {
+            throw FontError.TooLarge("The font needs too much lookup work for this text.");
+        }
+
+        _workLeft -= amount;
     }
 
     /// <summary>
@@ -172,6 +191,7 @@ internal sealed class ShapeBuffer
     /// </summary>
     internal void CountNestedLookup()
     {
+        Spend(1);
         if (_nestedLookupsLeft-- == 0)
         {
             throw FontError.TooLarge("The font runs too many nested lookups for this text.");
@@ -184,6 +204,7 @@ internal sealed class ShapeBuffer
     /// </summary>
     internal void CountComparisons(int count)
     {
+        Spend(count);
         _comparisonsLeft -= count;
         if (_comparisonsLeft < 0)
         {
@@ -214,7 +235,7 @@ internal sealed class ShapeBuffer
     /// <summary>
     /// Append one unshaped codepoint, with the start of its cluster in the source text.
     /// </summary>
-    internal void Add(uint codepoint, int cluster)
+    internal void Add(uint codepoint, int cluster, Input input = default)
     {
         EnsureCapacity(_length + 1);
         _glyphs[_length] = codepoint;
@@ -226,6 +247,7 @@ internal sealed class ShapeBuffer
         _clusters[_length] = cluster;
         _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
         _classes[_length] = 0;
+        _inputs[_length] = input;
         _advDeltas[_length] = 0;
         _xOffsets[_length] = 0;
         _yOffsets[_length] = 0;
@@ -345,6 +367,7 @@ internal sealed class ShapeBuffer
 
         var cluster = _clusters[index];
         var mask = _masks[index];
+        var input = _inputs[index];
         for (var t = 0; t < n; t++)
         {
             var at = index + t;
@@ -352,6 +375,7 @@ internal sealed class ShapeBuffer
             _clusters[at] = cluster;
             _masks[at] = mask;
             _classes[at] = classes[t];
+            _inputs[at] = input;
             _advDeltas[at] = 0;
             _xOffsets[at] = 0;
             _yOffsets[at] = 0;
@@ -375,6 +399,7 @@ internal sealed class ShapeBuffer
         (_clusters[a], _clusters[b]) = (_clusters[b], _clusters[a]);
         (_masks[a], _masks[b]) = (_masks[b], _masks[a]);
         (_classes[a], _classes[b]) = (_classes[b], _classes[a]);
+        (_inputs[a], _inputs[b]) = (_inputs[b], _inputs[a]);
         (_advDeltas[a], _advDeltas[b]) = (_advDeltas[b], _advDeltas[a]);
         (_xOffsets[a], _xOffsets[b]) = (_xOffsets[b], _xOffsets[a]);
         (_yOffsets[a], _yOffsets[b]) = (_yOffsets[b], _yOffsets[a]);
@@ -421,6 +446,10 @@ internal sealed class ShapeBuffer
         foreach (var component in componentIndices[1..])
         {
             joinsOnlyMarks &= (GlyphClass)_classes[component] == GlyphClass.Mark;
+            if (_inputs[component].Control == 0)
+            {
+                _inputs[first] = default;
+            }
         }
 
         _glyphs[first] = ligatureGlyph;
@@ -461,6 +490,7 @@ internal sealed class ShapeBuffer
         _clusters[to] = _clusters[from];
         _masks[to] = _masks[from];
         _classes[to] = _classes[from];
+        _inputs[to] = _inputs[from];
         _advDeltas[to] = _advDeltas[from];
         _xOffsets[to] = _xOffsets[from];
         _yOffsets[to] = _yOffsets[from];
@@ -475,6 +505,7 @@ internal sealed class ShapeBuffer
         Array.Reverse(_clusters, 0, _length);
         Array.Reverse(_masks, 0, _length);
         Array.Reverse(_classes, 0, _length);
+        Array.Reverse(_inputs, 0, _length);
         Array.Reverse(_advDeltas, 0, _length);
         Array.Reverse(_xOffsets, 0, _length);
         Array.Reverse(_yOffsets, 0, _length);
@@ -523,6 +554,7 @@ internal sealed class ShapeBuffer
         Array.Copy(_clusters, from, _clusters, to, count);
         Array.Copy(_masks, from, _masks, to, count);
         Array.Copy(_classes, from, _classes, to, count);
+        Array.Copy(_inputs, from, _inputs, to, count);
         Array.Copy(_advDeltas, from, _advDeltas, to, count);
         Array.Copy(_xOffsets, from, _xOffsets, to, count);
         Array.Copy(_yOffsets, from, _yOffsets, to, count);
@@ -542,6 +574,7 @@ internal sealed class ShapeBuffer
         Array.Resize(ref _clusters, newSize);
         Array.Resize(ref _masks, newSize);
         Array.Resize(ref _classes, newSize);
+        Array.Resize(ref _inputs, newSize);
         Array.Resize(ref _advDeltas, newSize);
         Array.Resize(ref _xOffsets, newSize);
         Array.Resize(ref _yOffsets, newSize);

@@ -11,6 +11,20 @@ namespace Axiotypic;
 public class DateTime64Tests
 {
     [Theory]
+    [InlineData(-1, 1969, 12, 31)]
+    [InlineData(0, 1970, 1, 1)]
+    public void UtcDate_ChangesAtUtcMidnight(long milliseconds, int year, int month, int day)
+    {
+        var instant = new DateTime64(milliseconds);
+        Assert.Equal(new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Unspecified), instant.UtcDate);
+        Assert.Equal(DateTimeKind.Unspecified, instant.UtcDate.Kind);
+        Assert.Equal(instant.Date, instant.UtcDate);
+        Assert.Equal(DateTime.UnixEpoch.AddMilliseconds(milliseconds).ToLocalTime(), instant.LocalDateTime);
+        Assert.Equal(DateTimeKind.Local, instant.LocalDateTime.Kind);
+        Assert.Equal(instant.DateTime, instant.LocalDateTime);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(1619827200000)]
