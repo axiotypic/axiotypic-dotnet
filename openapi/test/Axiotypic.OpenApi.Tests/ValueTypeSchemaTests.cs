@@ -414,7 +414,8 @@ public sealed class ValueTypeSchemaTests
         new OpenApiOptions().AddValueTypeSchemas(schemas =>
         {
             var error = Assert.Throws<ArgumentException>(() => schemas.MapType<KeyValuePair<int, string>?>(CreateTicks));
-            Assert.Contains("KeyValuePair<int, string>", error.Message, StringComparison.Ordinal);
+            Assert.Contains("MapType<T>", error.Message, StringComparison.Ordinal);
+            Assert.Contains(typeof(KeyValuePair<int, string>).ToString(), error.Message, StringComparison.Ordinal);
         });
     }
 

@@ -8,7 +8,7 @@ what is written: a string with a format, a number, a list of allowed values, or 
 
 ## Add the schemas
 
-Call `AddValueTypeSchemas` for each document:
+This package includes the Values, Globalization and Notifications adapters. Call `AddValueTypeSchemas` for each document.
 
 ```csharp
 using Axiotypic.OpenApi;
@@ -16,7 +16,38 @@ using Axiotypic.OpenApi;
 builder.Services.AddOpenApi(options => options.AddValueTypeSchemas());
 ```
 
-If you replace `CreateSchemaReferenceId`, do so before this call.
+In F# use
+
+```fsharp
+open Axiotypic.OpenApi
+open Microsoft.Extensions.DependencyInjection
+
+builder.Services.AddOpenApi(fun options -> options.AddValueTypeSchemas() |> ignore) |> ignore
+```
+
+## Choose individual families
+
+To include only the mappings you need, install one or more of these packages instead. Each package has a namespace
+of the same name.
+
+| Package | Registration | Schemas |
+| --- | --- | --- |
+| [Axiotypic.Values.OpenApi](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.OpenApi/README.md) | `AddValuesSchemas()` | Values converters, quantities and binary values |
+| [Axiotypic.Globalization.OpenApi](https://github.com/axiotypic/axiotypic-dotnet/blob/main/globalization/src/Axiotypic.Globalization.OpenApi/README.md) | `AddGlobalizationSchemas()` | Language tags, ISO codes and money |
+| [Axiotypic.Notifications.OpenApi](https://github.com/axiotypic/axiotypic-dotnet/blob/main/outcomes/src/Axiotypic.Notifications.OpenApi/README.md) | `AddNotificationSchemas()` | Diagnostic codes and notification levels |
+
+For example, to describe values and notifications together, use
+
+```csharp
+using Axiotypic.Notifications.OpenApi;
+using Axiotypic.Values.OpenApi;
+
+builder.Services.AddOpenApi(options => options.AddValuesSchemas().AddNotificationSchemas());
+```
+
+The adapters share one transformer per document. If you replace `CreateSchemaReferenceId`, do so before the first
+registration. Adding another family preserves your explicit mappings. When you map the same type or converter twice,
+the last explicit mapping wins.
 
 ## Published schemas
 

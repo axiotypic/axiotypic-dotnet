@@ -9,6 +9,10 @@
       "globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj",
       "outcomes/src/Axiotypic.Notifications/Axiotypic.Notifications.csproj",
       "openapi/src/Axiotypic.OpenApi/Axiotypic.OpenApi.csproj",
+      "openapi/src/Axiotypic.OpenApi.Core/Axiotypic.OpenApi.Core.csproj",
+      "values/src/Axiotypic.Values.OpenApi/Axiotypic.Values.OpenApi.csproj",
+      "globalization/src/Axiotypic.Globalization.OpenApi/Axiotypic.Globalization.OpenApi.csproj",
+      "outcomes/src/Axiotypic.Notifications.OpenApi/Axiotypic.Notifications.OpenApi.csproj",
       "openapi/test/Axiotypic.OpenApi.Tests/Axiotypic.OpenApi.Tests.csproj"
     ]
   }

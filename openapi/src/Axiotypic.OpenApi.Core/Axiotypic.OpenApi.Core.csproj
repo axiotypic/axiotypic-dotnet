@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Shared schema transformer and mapping options for the Axiotypic ASP.NET Core OpenAPI packages.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Pass the OpenAPI generator's build settings on to applications that reference only an adapter (CS9137). -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.OpenApi" />
+    <InternalsVisibleTo Include="Axiotypic.Values.OpenApi" />
+    <InternalsVisibleTo Include="Axiotypic.Globalization.OpenApi" />
+    <InternalsVisibleTo Include="Axiotypic.Notifications.OpenApi" />
+  </ItemGroup>
+</Project>

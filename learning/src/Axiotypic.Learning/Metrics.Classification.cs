@@ -189,14 +189,16 @@ public static partial class Metrics
     public static ScoreRanking Rank(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores)
     {
         CheckScores(labels, scores);
-        return new ScoreRanking(labels, scores);
+        return new ScoreRanking(labels, scores, hasWeights: false);
     }
 
     /// <summary>
     /// Sorts the rows by score once, for results in which some rows count for more or less than others.
     /// </summary>
-    /// <remarks>A row with weight 2 has the same effect as two copies of that row, except in <see cref="ScoreRanking.Top"/>,
-    /// which counts rows. The ranking leaves out every row with weight 0.</remarks>
+    /// <remarks>The ranking leaves out rows with weight 0. Even when every weight is 1,
+    /// <see cref="ScoreRanking.TopShare"/> and <see cref="ScoreRanking.Divide"/> can split a row to reach the
+    /// requested weight. Omit the weights to round to whole rows, or use <see cref="ScoreRanking.Top"/> for a fixed
+    /// number of rows.</remarks>
     /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
     /// <param name="scores">Finite scores, such as probabilities. Rows that are more likely to be positive have higher
     /// ones.</param>
@@ -208,9 +210,9 @@ public static partial class Metrics
     {
         CheckScores(labels, scores);
 
-        // The size of the weights matters here, so only weights of 1 are the same as none.
+        // Unit weights need no separate sums, but a share can still split a row.
         return UseWeights(ref labels, ref scores, ref weights) || weights[0] != 1
-            ? new ScoreRanking(labels, scores, weights) : new ScoreRanking(labels, scores);
+            ? new ScoreRanking(labels, scores, weights) : new ScoreRanking(labels, scores, hasWeights: true);
     }
 
     private static void CheckScores(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores)

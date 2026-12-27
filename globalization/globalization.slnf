@@ -8,6 +8,8 @@
       "values/src/Axiotypic.Values/Axiotypic.Values.csproj",
       "globalization/src/Axiotypic.Globalization/Axiotypic.Globalization.csproj",
       "globalization/src/Axiotypic.Globalization.EntityFrameworkCore/Axiotypic.Globalization.EntityFrameworkCore.csproj",
+      "openapi/src/Axiotypic.OpenApi.Core/Axiotypic.OpenApi.Core.csproj",
+      "globalization/src/Axiotypic.Globalization.OpenApi/Axiotypic.Globalization.OpenApi.csproj",
       "globalization/test/Axiotypic.Globalization.Tests/Axiotypic.Globalization.Tests.csproj",
       "globalization/test/Axiotypic.Globalization.EntityFrameworkCore.Tests/Axiotypic.Globalization.EntityFrameworkCore.Tests.csproj"
     ]

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Dense and sparse regression, fitted transforms and model evaluation on .NET tensors.</Description>
-    <!-- RegressionModelExtensions reads doubles from generic code without a copy. -->
+    <!-- PredictionFeatures reads doubles from generic code without a copy. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

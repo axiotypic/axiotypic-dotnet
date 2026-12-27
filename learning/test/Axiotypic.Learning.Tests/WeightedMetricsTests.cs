@@ -430,21 +430,43 @@ public sealed class WeightedMetricsTests
     }
 
     [Fact]
-    public void WeightsOfOneRankAsRowsWithoutWeights()
+    public void OnlyAnUnweightedShareRoundsToWholeRows()
     {
-        // Seven rows do not divide evenly. Without weights the first group takes the extra row.
-        double[] labels = [1, 0, 1, 0, 0, 1, 0, 1];
-        double[] scores = [7, 6, 5, 4, 3, 2, 1, 9];
-        var expected = Metrics.Rank(labels.AsSpan(0, 7), scores.AsSpan(0, 7));
-        var actual = Metrics.Rank(labels, scores, [1, 1, 1, 1, 1, 1, 1, 0]);
-        Assert.Equal(expected.Divide(2), actual.Divide(2));
-        Assert.Equal([4, 3], actual.Divide(2).Select(group => group.Weight));
-        Assert.Equal(expected.TopShare(0.5), actual.TopShare(0.5));
+        double[] labels = [1, 0, 0];
+        double[] scores = [3, 2, 1];
+        var plain = Metrics.Rank(labels, scores);
+        Assert.Equal(0.5, plain.TopShare(0.5).Precision);
+        Assert.Equal([2, 1], plain.Divide(2).Select(group => group.Weight));
 
-        // Equal weights of another size do not round, so the fourth row is in both groups.
-        var doubled = Metrics.Rank(labels.AsSpan(0, 7), scores.AsSpan(0, 7), [2, 2, 2, 2, 2, 2, 2]);
-        Assert.Equal([7, 7], doubled.Divide(2).Select(group => group.Weight));
-        Assert.Equal([4, 4], doubled.Divide(2).Select(group => group.Count));
+        foreach (var weight in (double[])[1, 2, 0.25])
+        {
+            var ranking = Metrics.Rank(labels, scores, [weight, weight, weight]);
+            var top = ranking.TopShare(0.5);
+            Assert.Equal(2.0 / 3, top.Precision);
+            Assert.Equal(ranking.TopWeight(1.5 * weight), top);
+            Assert.Equal(0.5, ranking.Top(2).Precision);
+            var halves = ranking.Divide(2);
+            Assert.Equal(top, halves[0]);
+            Assert.Equal(0, halves[1].Precision);
+            Assert.All(halves, half => Assert.Equal((2, 1, 1.5 * weight), (half.Count, half.TiedRows, half.Weight)));
+        }
+    }
+
+    [Fact]
+    public void UnitWeightsSplitTiesEvenAfterLeavingOutZeroWeights()
+    {
+        // Ignore the highest score. Both halves take part of the two tied rows, one of which is positive.
+        foreach (var weight in (double[])[1, 2])
+        {
+            var ranking = Metrics.Rank([1, 1, 0, 0], [4, 3, 3, 1], [0, weight, weight, weight]);
+            Assert.Equal(3, ranking.RowCount);
+            Assert.Equal(1, ranking.Top(1).Count);
+            var halves = ranking.Divide(2);
+            Assert.Equal(ranking.TopShare(0.5), halves[0]);
+            Assert.Equal([2, 3], halves.Select(half => half.Count));
+            Assert.Equal([0.5, 1.0 / 6], halves.Select(half => half.Precision));
+            Assert.All(halves, half => Assert.Equal((2, 1.5 * weight), (half.TiedRows, half.Weight)));
+        }
     }
 
     [Fact]

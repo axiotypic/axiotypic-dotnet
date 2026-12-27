@@ -3,6 +3,8 @@
     "path": "../Axiotypic.slnx",
     "projects": [
       "outcomes/src/Axiotypic.Notifications/Axiotypic.Notifications.csproj",
+      "openapi/src/Axiotypic.OpenApi.Core/Axiotypic.OpenApi.Core.csproj",
+      "outcomes/src/Axiotypic.Notifications.OpenApi/Axiotypic.Notifications.OpenApi.csproj",
       "outcomes/src/Axiotypic.Outcomes.Generators/Axiotypic.Outcomes.Generators.csproj",
       "outcomes/src/Axiotypic.Outcomes/Axiotypic.Outcomes.csproj",
       "outcomes/test/Axiotypic.Notifications.Tests/Axiotypic.Notifications.Tests.csproj",

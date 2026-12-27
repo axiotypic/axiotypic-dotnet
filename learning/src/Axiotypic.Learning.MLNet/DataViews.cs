@@ -132,9 +132,14 @@ public static class DataViews
             : throw new OverflowException("A value is outside the range of Single.");
     }
 
-    internal static void AddNames(DataViewSchema.Annotations.Builder annotations, string kind, string[] names)
+    internal static void AddNames(DataViewSchema.Annotations.Builder annotations, string kind, IReadOnlyList<string> names)
     {
-        var text = Array.ConvertAll(names, name => name.AsMemory());
+        var text = new ReadOnlyMemory<char>[names.Count];
+        for (var i = 0; i < text.Length; i++)
+        {
+            text[i] = names[i].AsMemory();
+        }
+
         annotations.Add(kind, new VectorDataViewType(TextDataViewType.Instance, text.Length),
             (ref VBuffer<ReadOnlyMemory<char>> value) => Copy<ReadOnlyMemory<char>>(text, ref value));
     }
