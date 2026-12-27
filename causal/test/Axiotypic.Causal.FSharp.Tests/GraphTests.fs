@@ -1,0 +1,58 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Causal.FSharp.Tests.GraphTests
+
+open Axiotypic.Causal
+open Xunit
+
+[<Fact>]
+let ``The survey sample explains the open trail`` () =
+    let expected =
+        "Separated before conditioning? True\nOpen trail given follow-up through invitation, reply, interest\n"
+        + "Opened by reply -> follow-up"
+
+    Assert.Equal(expected, Samples.Survey.explain ())
+
+[<Fact>]
+let ``A conditioned descendant opens the trail through a latent collider`` () =
+    let builder = DagBuilder()
+    let a = builder.Observed "A"
+    let b = builder.Observed "B"
+    let c = builder.Latent "C"
+    let d = builder.Observed "D"
+    let graph = builder.Arrow(a, c).Arrow(b, c).Arrow(c, d).Build()
+
+    Assert.Equal<Variable>([| a; b; c; d |], graph.TopologicalOrder)
+    Assert.Equal<Variable>([| a; b |], graph.Parents c)
+    Assert.Equal<Variable>([| d |], graph.Children c)
+    Assert.Equal<Variable>([| c; a; b |], graph.Ancestors d)
+    Assert.Equal<Variable>([| c; d |], graph.Descendants a)
+    Assert.True(graph.CanReach(a, d))
+    Assert.True(graph.IsDSeparated(a, b, [||]))
+
+    let mutable trail: OpenTrail | null = null
+    Assert.False(graph.IsDSeparated(a, b, [| d |], &trail))
+    let witness = nonNull trail
+    Assert.Equal<Variable>([| a; c; b |], witness.Variables)
+    Assert.Equal<Variable>([| c |], witness.Colliders)
+    Assert.Equal<Variable>([| c; d |], witness.OpeningRoute c)
+    Assert.Equal<Variable>(witness.Variables, graph.SimplePaths(a, b, 1) |> Seq.exactlyOne)
+
+[<Fact>]
+let ``Both build methods report the same faults and the builder can recover`` () =
+    let builder = DagBuilder()
+    let earlier = builder.Observed("A", System.Nullable 1)
+    let later = builder.Observed("a", System.Nullable 2)
+    let original = builder.Arrow(earlier, later).Build()
+    builder.Arrow(later, earlier) |> ignore
+
+    let success, graph, faults = builder.TryBuild()
+    Assert.False success
+    Assert.Null graph
+    let error = Assert.Throws<DagBuildException>(fun () -> builder.Build() |> ignore)
+    let codes (items: DagFault seq) = items |> Seq.map _.Code |> Seq.toArray
+    Assert.Equal<DagFaultCode>([| DagFaultCode.TimeOrder; DagFaultCode.Cycle |], codes faults)
+    Assert.Equal<DagFaultCode>(codes faults, codes error.Faults)
+    builder.DiscardChanges()
+    Assert.Equal<Variable>(original.TopologicalOrder, builder.Build().TopologicalOrder)

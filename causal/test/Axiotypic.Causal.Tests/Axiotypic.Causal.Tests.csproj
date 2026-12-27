@@ -4,6 +4,8 @@
     <RootNamespace>Axiotypic.Causal</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
+    <Compile Include="../../samples/Graph/Survey.cs" Link="Survey.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
