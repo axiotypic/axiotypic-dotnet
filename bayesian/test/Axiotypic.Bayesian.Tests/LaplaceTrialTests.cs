@@ -53,9 +53,9 @@ public sealed class LaplaceTrialTests
         var intercept = draws.Values("beta", 0);
         var slope = draws.Values("beta", 1);
         var predictions = intercept.Zip(slope, (a, b) => a + (2 * b)).ToArray();
-        Assert.Equal(GaussianExample.MeanAtTwo, SpanPrimitives.Mean<double>(predictions),
+        Assert.Equal(GaussianExample.MeanAtTwo, Stats.Mean<double>(predictions),
             4 * Math.Sqrt(GaussianExample.MeanVarianceAtTwo / Count));
-        Assert.Equal(GaussianExample.MeanVarianceAtTwo, SpanPrimitives.Variance<double>(predictions),
+        Assert.Equal(GaussianExample.MeanVarianceAtTwo, Stats.Variance<double>(predictions),
             4 * GaussianExample.MeanVarianceAtTwo * Math.Sqrt(2.0 / Count));
     }
 

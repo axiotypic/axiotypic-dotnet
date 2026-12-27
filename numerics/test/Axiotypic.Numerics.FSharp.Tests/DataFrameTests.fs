@@ -64,9 +64,9 @@ let ``integer statistics keep fractions and accept a fractional center`` () =
     Assert.Equal(1.5, series.Mean<int, float>())
     Assert.Equal(0.5, series.Variance<int, float>())
     let span = ReadOnlySpan values
-    Assert.Equal(1.5, SpanPrimitives.MeanAsDouble span)
-    Assert.Equal(0.625, SpanPrimitives.VarianceAsDouble(span, Nullable 1.25))
-    Assert.Equal(0.25, SpanPrimitives.PopulationVarianceAsDouble span)
+    Assert.Equal(1.5, Stats.MeanAsDouble span)
+    Assert.Equal(0.625, Stats.VarianceAsDouble(span, Nullable 1.25))
+    Assert.Equal(0.25, Stats.PopulationVarianceAsDouble span)
     Assert.Equal(1.5, Sequence.MeanAsDouble values)
     Assert.Equal(0.5, Sequence.VarianceAsDouble values)
     Assert.Equal(0.3125, Sequence.PopulationVarianceAsDouble(values, Nullable 1.25))

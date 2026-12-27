@@ -8,7 +8,7 @@ namespace Axiotypic.Numerics;
 public static partial class SeriesPrimitives
 {
     /// <summary>Summarizes a non-empty series of numbers.</summary>
-    /// <inheritdoc cref="SpanPrimitives.Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>
+    /// <inheritdoc cref="Stats.Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>
     public static DescriptiveStatistics<T> Describe<T>(
         this IReadOnlySeries<T> series,
         QuantileMethod method = QuantileMethod.Linear)
@@ -20,7 +20,7 @@ public static partial class SeriesPrimitives
     /// <summary>
     /// Summarizes a non-empty series of numbers, computed in <typeparamref name="TResult"/>.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>
+    /// <inheritdoc cref="Stats.Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>
     public static DescriptiveStatistics<TResult> Describe<T, TResult>(
         this IReadOnlySeries<T> series,
         QuantileMethod method = QuantileMethod.Linear)
@@ -28,6 +28,6 @@ public static partial class SeriesPrimitives
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return SpanPrimitives.Describe<T, TResult>(series.AsReadOnlySpan(), method);
+        return Stats.Describe<T, TResult>(series.AsReadOnlySpan(), method);
     }
 }

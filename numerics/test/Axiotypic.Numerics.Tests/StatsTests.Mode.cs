@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Numerics;
 
-public partial class SpanPrimitivesTests
+public partial class StatsTests
 {
     [Fact]
     public void Mode_LargeRepeatedSpan_ReturnsExpectedMode()
@@ -13,7 +13,7 @@ public partial class SpanPrimitivesTests
         values[0] = 1;
         values[1] = 2;
 
-        Assert.Equal(7, SpanPrimitives.Mode<int>(values));
+        Assert.Equal(7, Stats.Mode<int>(values));
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public partial class SpanPrimitivesTests
 
         // Comparing each value with all those before it takes many seconds, and a hash with a key takes milliseconds.
         var start = TimeProvider.System.GetTimestamp();
-        Assert.Equal(values[2_000], SpanPrimitives.Mode<double>(values));
+        Assert.Equal(values[2_000], Stats.Mode<double>(values));
         Assert.Equal(values[2_000], Sequence.Mode(values.Select(value => value)));
         Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(5));
     }
@@ -48,10 +48,10 @@ public partial class SpanPrimitivesTests
         List<double> values = [.. Enumerable.Range(0, distinct).Select(i => i - 0.5)];
         values.AddRange([distinct - 1.5, -0.5, 1e9, 1e9]);
 
-        Assert.Equal(distinct - 1.5, SpanPrimitives.Mode<double>(values.ToArray()));
+        Assert.Equal(distinct - 1.5, Stats.Mode<double>(values.ToArray()));
         Assert.Equal(distinct - 1.5, Sequence.Mode(values.Select(value => value)));
         values.Add(-0.5);
-        Assert.Equal(-0.5, SpanPrimitives.Mode<double>(values.ToArray()));
+        Assert.Equal(-0.5, Stats.Mode<double>(values.ToArray()));
         Assert.Equal(-0.5, Sequence.Mode(values.Select(value => value)));
     }
 }

@@ -20,9 +20,9 @@ public sealed class StatisticalResamplingTests
 
         Assert.Contains(double.NaN, means);
         Assert.Contains(means, double.IsFinite);
-        Assert.Equal(means, Bootstrap.Replicates(sample, SpanPrimitives.Mean<NaInt<int>, double>, 73, rng));
+        Assert.Equal(means, Bootstrap.Replicates(sample, Stats.Mean<NaInt<int>, double>, 73, rng));
 
-        var interval = Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean<NaInt<int>, double>, 11, rng);
+        var interval = Bootstrap.ConfidenceInterval(sample, Stats.Mean<NaInt<int>, double>, 11, rng);
         Assert.True(double.IsNaN(interval.Estimate));
         Assert.True(double.IsNaN(interval.StandardError));
         Assert.True(double.IsNaN(interval.Lower));
@@ -38,7 +38,7 @@ public sealed class StatisticalResamplingTests
         var rng = new Pcg64Dxsm(81);
         foreach (var method in Enum.GetValues<BootstrapIntervalMethod>())
         {
-            var interval = Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 30, rng, method: method);
+            var interval = Bootstrap.ConfidenceInterval(sample, Stats.Mean, 30, rng, method: method);
             Assert.Equal(double.MaxValue, interval.Estimate);
             Assert.Equal(0, interval.StandardError);
             var expected = method == Bca ? double.NaN : double.MaxValue;
@@ -46,7 +46,7 @@ public sealed class StatisticalResamplingTests
             Assert.Equal(expected, interval.Upper);
         }
 
-        var jackknife = Jackknife.Estimate(sample, SpanPrimitives.Mean);
+        var jackknife = Jackknife.Estimate(sample, Stats.Mean);
         Assert.Equal(0, jackknife.StandardError);
         Assert.Equal(0, jackknife.Bias);
         Assert.Equal(double.MaxValue, jackknife.BiasCorrectedEstimate);
@@ -58,9 +58,9 @@ public sealed class StatisticalResamplingTests
         var rng = new Philox(7);
         double[] sample = [3];
         Assert.Empty(Bootstrap.Replicates<double>([4, 5, 6], _ => throw new InvalidOperationException(), 0, rng));
-        Assert.Equal<double>([3, 3], Bootstrap.Replicates(sample, SpanPrimitives.Mean, 2, rng));
+        Assert.Equal<double>([3, 3], Bootstrap.Replicates(sample, Stats.Mean, 2, rng));
 
-        var interval = Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 2, rng);
+        var interval = Bootstrap.ConfidenceInterval(sample, Stats.Mean, 2, rng);
         Assert.Equal(3, interval.Lower);
         Assert.Equal(3, interval.Upper);
         Assert.Equal(new Philox(7).NextUInt32(), rng.NextUInt32());
@@ -80,7 +80,7 @@ public sealed class StatisticalResamplingTests
         Assert.Equal(10, rng.Draws);
 
         // Every bootstrap mean lies below the observed mean, giving an infinite bias correction.
-        var bca = Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 5, rng, method: Bca);
+        var bca = Bootstrap.ConfidenceInterval(sample, Stats.Mean, 5, rng, method: Bca);
         Assert.Equal(0, bca.StandardError);
         Assert.True(double.IsNaN(bca.Lower));
         Assert.True(double.IsNaN(bca.Upper));
@@ -103,7 +103,7 @@ public sealed class StatisticalResamplingTests
     public void JackknifeScalesBeforeSquaring(double magnitude)
     {
         double[] sample = [-magnitude, magnitude];
-        var result = Jackknife.Estimate(sample, SpanPrimitives.Mean);
+        var result = Jackknife.Estimate(sample, Stats.Mean);
         Assert.Equal(0, result.Estimate);
         Assert.Equal(0, result.Bias);
         Assert.Equal(magnitude, result.StandardError);
@@ -125,7 +125,7 @@ public sealed class StatisticalResamplingTests
             return total / sample.Length;
         }
 
-        var expected = Bootstrap.ConfidenceInterval(differences, SpanPrimitives.Mean, 199, new Philox(7), method: Bca);
+        var expected = Bootstrap.ConfidenceInterval(differences, Stats.Mean, 199, new Philox(7), method: Bca);
         Assert.Equal(expected, Bootstrap.ConfidenceInterval(pairs, Change, 199, new Philox(7), method: Bca));
     }
 
@@ -133,7 +133,7 @@ public sealed class StatisticalResamplingTests
     public void NonfiniteJackknifeInvalidatesOnlyTheBcaLimits()
     {
         double[] sample = [2, 5, 7];
-        static double Statistic(ReadOnlySpan<double> x) => x.Length == 2 ? double.NaN : SpanPrimitives.Mean(x);
+        static double Statistic(ReadOnlySpan<double> x) => x.Length == 2 ? double.NaN : Stats.Mean(x);
         var expected = Bootstrap.ConfidenceInterval(sample, Statistic, 127, new Pcg64Dxsm(8));
         foreach (var alternative in Enum.GetValues<AlternativeHypothesis>())
         {
@@ -150,7 +150,7 @@ public sealed class StatisticalResamplingTests
     public void BootstrapQuantilesKeepSmallResidualsAtAZeroCrossing()
     {
         double[] sample = [-3, Math.BitIncrement(1)];
-        var interval = Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 2, new TwoSamples(), level: 0.5);
+        var interval = Bootstrap.ConfidenceInterval(sample, Stats.Mean, 2, new TwoSamples(), level: 0.5);
         // At the 75th percentile the -3/4 cancels the leading 3/4 exactly.
         Assert.Equal(3 * Math.ScaleB(1, -54), interval.Upper);
     }
@@ -169,7 +169,7 @@ public sealed class StatisticalResamplingTests
     public void OpposingExtremeReplicatesCanGiveFiniteLimits()
     {
         double[] sample = [double.MinValue, double.MaxValue];
-        var result = Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 2, new TwoSamples(), level: 0.5);
+        var result = Bootstrap.ConfidenceInterval(sample, Stats.Mean, 2, new TwoSamples(), level: 0.5);
         Assert.Equal(double.MinValue / 2, result.Lower);
         Assert.Equal(double.MaxValue / 2, result.Upper);
         Assert.Equal(double.PositiveInfinity, result.StandardError);
@@ -180,8 +180,8 @@ public sealed class StatisticalResamplingTests
     {
         var level = Math.BitDecrement(1);
         var tail = (1 - level) / 2;
-        var positive = Bootstrap.ConfidenceInterval<double>([0, 1], SpanPrimitives.Mean, 2, new TwoSamples(), level);
-        var negative = Bootstrap.ConfidenceInterval<double>([-1, 0], SpanPrimitives.Mean, 2, new TwoSamples(), level);
+        var positive = Bootstrap.ConfidenceInterval<double>([0, 1], Stats.Mean, 2, new TwoSamples(), level);
+        var negative = Bootstrap.ConfidenceInterval<double>([-1, 0], Stats.Mean, 2, new TwoSamples(), level);
         Assert.Equal(tail, positive.Lower);
         Assert.Equal(-tail, negative.Upper);
     }
@@ -382,7 +382,7 @@ public sealed class StatisticalResamplingTests
         // Most orders that keep the outliers together differ by less than 1e-8. Of all 720, 40 have a sum of products of
         // at least the observed one, counted in whole numbers.
         var result = PermutationTest.Pairings(Tenths([50_002, 5, 7, 4, 3, 5], 0), Tenths([50_003, 4, 5, 5, 4, 7], 0),
-            SpanPrimitives.PearsonCorrelation, 720, new ZeroWords(), AlternativeHypothesis.Greater);
+            Stats.PearsonCorrelation, 720, new ZeroWords(), AlternativeHypothesis.Greater);
         Assert.Equal(40.0 / 720, result.PValue);
     }
 
@@ -496,23 +496,23 @@ public sealed class StatisticalResamplingTests
         var series = new Philox(419);
         var tensor = new Philox(419);
 
-        var means = Bootstrap.Replicates(x, SpanPrimitives.Mean, 13, span);
-        Assert.Equal(means, Bootstrap.Replicates(first, SpanPrimitives.Mean, 13, series));
-        Assert.Equal(means, Bootstrap.Replicates(a, SpanPrimitives.Mean, 13, tensor));
-        var interval = Bootstrap.ConfidenceInterval(x, SpanPrimitives.Mean, 99, span, 0.9, Bca);
-        Assert.Equal(interval, Bootstrap.ConfidenceInterval(first, SpanPrimitives.Mean, 99, series, 0.9, Bca));
-        Assert.Equal(interval, Bootstrap.ConfidenceInterval(a, SpanPrimitives.Mean, 99, tensor, 0.9, Bca));
+        var means = Bootstrap.Replicates(x, Stats.Mean, 13, span);
+        Assert.Equal(means, Bootstrap.Replicates(first, Stats.Mean, 13, series));
+        Assert.Equal(means, Bootstrap.Replicates(a, Stats.Mean, 13, tensor));
+        var interval = Bootstrap.ConfidenceInterval(x, Stats.Mean, 99, span, 0.9, Bca);
+        Assert.Equal(interval, Bootstrap.ConfidenceInterval(first, Stats.Mean, 99, series, 0.9, Bca));
+        Assert.Equal(interval, Bootstrap.ConfidenceInterval(a, Stats.Mean, 99, tensor, 0.9, Bca));
         const AlternativeHypothesis less = AlternativeHypothesis.Less;
-        var bound = Bootstrap.ConfidenceInterval(x, SpanPrimitives.Mean, 99, span, 0.9, Bca, less);
-        Assert.Equal(bound, Bootstrap.ConfidenceInterval(first, SpanPrimitives.Mean, 99, series, 0.9, Bca, less));
-        Assert.Equal(bound, Bootstrap.ConfidenceInterval(a, SpanPrimitives.Mean, 99, tensor, 0.9, Bca, less));
+        var bound = Bootstrap.ConfidenceInterval(x, Stats.Mean, 99, span, 0.9, Bca, less);
+        Assert.Equal(bound, Bootstrap.ConfidenceInterval(first, Stats.Mean, 99, series, 0.9, Bca, less));
+        Assert.Equal(bound, Bootstrap.ConfidenceInterval(a, Stats.Mean, 99, tensor, 0.9, Bca, less));
 
-        var jackknife = Jackknife.Estimate(x, SpanPrimitives.Mean);
-        Assert.Equal(jackknife, Jackknife.Estimate(first, SpanPrimitives.Mean));
-        Assert.Equal(jackknife, Jackknife.Estimate(a, SpanPrimitives.Mean));
-        var omitted = Jackknife.Replicates(x, SpanPrimitives.Mean);
-        Assert.Equal(omitted, Jackknife.Replicates(first, SpanPrimitives.Mean));
-        Assert.Equal(omitted, Jackknife.Replicates(a, SpanPrimitives.Mean));
+        var jackknife = Jackknife.Estimate(x, Stats.Mean);
+        Assert.Equal(jackknife, Jackknife.Estimate(first, Stats.Mean));
+        Assert.Equal(jackknife, Jackknife.Estimate(a, Stats.Mean));
+        var omitted = Jackknife.Replicates(x, Stats.Mean);
+        Assert.Equal(omitted, Jackknife.Replicates(first, Stats.Mean));
+        Assert.Equal(omitted, Jackknife.Replicates(a, Stats.Mean));
 
         var independent = PermutationTest.TwoSample(x, y, Difference, 13, span);
         Assert.Equal(independent, PermutationTest.TwoSample(first, second, Difference, 13, series));
@@ -520,9 +520,9 @@ public sealed class StatisticalResamplingTests
         var paired = PermutationTest.Paired(x, y, Difference, 13, span);
         Assert.Equal(paired, PermutationTest.Paired(first, second, Difference, 13, series));
         Assert.Equal(paired, PermutationTest.Paired(a, b, Difference, 13, tensor));
-        var pairings = PermutationTest.Pairings(x, y, SpanPrimitives.PearsonCorrelation, 13, span, less);
-        Assert.Equal(pairings, PermutationTest.Pairings(first, second, SpanPrimitives.PearsonCorrelation, 13, series, less));
-        Assert.Equal(pairings, PermutationTest.Pairings(a, b, SpanPrimitives.PearsonCorrelation, 13, tensor, less));
+        var pairings = PermutationTest.Pairings(x, y, Stats.PearsonCorrelation, 13, span, less);
+        Assert.Equal(pairings, PermutationTest.Pairings(first, second, Stats.PearsonCorrelation, 13, series, less));
+        Assert.Equal(pairings, PermutationTest.Pairings(a, b, Stats.PearsonCorrelation, 13, tensor, less));
         var next = span.NextUInt32();
         Assert.Equal(next, series.NextUInt32());
         Assert.Equal(next, tensor.NextUInt32());
@@ -534,28 +534,28 @@ public sealed class StatisticalResamplingTests
     {
         double[] sample = [1, 2];
         var rng = new ZeroWords();
-        _ = Assert.Throws<EmptySequenceException>(() => Bootstrap.Replicates<double>([], SpanPrimitives.Mean, 3, rng));
+        _ = Assert.Throws<EmptySequenceException>(() => Bootstrap.Replicates<double>([], Stats.Mean, 3, rng));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Bootstrap.Replicates(sample, SpanPrimitives.Mean, -1, rng));
+            Bootstrap.Replicates(sample, Stats.Mean, -1, rng));
         _ = Assert.Throws<ArgumentNullException>(() => Bootstrap.Replicates(sample, null!, 2, rng));
         _ = Assert.Throws<ArgumentNullException>(() =>
-            Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 3, null!));
+            Bootstrap.ConfidenceInterval(sample, Stats.Mean, 3, null!));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 1, rng));
+            Bootstrap.ConfidenceInterval(sample, Stats.Mean, 1, rng));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 3, rng, method: (BootstrapIntervalMethod)42));
+            Bootstrap.ConfidenceInterval(sample, Stats.Mean, 3, rng, method: (BootstrapIntervalMethod)42));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 3, rng, alternative: (AlternativeHypothesis)42));
+            Bootstrap.ConfidenceInterval(sample, Stats.Mean, 3, rng, alternative: (AlternativeHypothesis)42));
         foreach (var level in new[] { 0.0, 1.0, double.NaN, double.PositiveInfinity, -1.0 })
         {
             _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
-                Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean, 3, rng, level));
+                Bootstrap.ConfidenceInterval(sample, Stats.Mean, 3, rng, level));
         }
 
         _ = Assert.Throws<NumericsArgumentException>(() =>
-            Bootstrap.ConfidenceInterval<double>([1], SpanPrimitives.Mean, 3, rng, method: Bca));
-        _ = Assert.Throws<NumericsArgumentException>(() => Jackknife.Replicates<double>([], SpanPrimitives.Mean));
-        _ = Assert.Throws<NumericsArgumentException>(() => Jackknife.Estimate<double>([1], SpanPrimitives.Mean));
+            Bootstrap.ConfidenceInterval<double>([1], Stats.Mean, 3, rng, method: Bca));
+        _ = Assert.Throws<NumericsArgumentException>(() => Jackknife.Replicates<double>([], Stats.Mean));
+        _ = Assert.Throws<NumericsArgumentException>(() => Jackknife.Estimate<double>([1], Stats.Mean));
         _ = Assert.Throws<ArgumentNullException>(() => Jackknife.Estimate(sample, null!));
         _ = Assert.Throws<EmptySequenceException>(() => PermutationTest.TwoSample(sample, [], Difference, 3, rng));
         _ = Assert.Throws<NumericsArgumentException>(() => PermutationTest.Paired(sample, [1], Difference, 3, rng));
@@ -570,12 +570,12 @@ public sealed class StatisticalResamplingTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
             PermutationTest.Paired(sample, sample, Difference, 3, rng, (AlternativeHypothesis)42));
         _ = Assert.Throws<NumericsArgumentException>(() =>
-            Jackknife.Estimate(new ReadOnlyTensorSpan<double>(sample, [1, 2]), SpanPrimitives.Mean));
+            Jackknife.Estimate(new ReadOnlyTensorSpan<double>(sample, [1, 2]), Stats.Mean));
         Assert.Equal(0, rng.Draws);
     }
 
     private static double Difference(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        SpanPrimitives.Mean(x) - SpanPrimitives.Mean(y);
+        Stats.Mean(x) - Stats.Mean(y);
 
     // For a sample of size two, draw each endpoint twice in succession.
     private sealed class TwoSamples : IRandomSource

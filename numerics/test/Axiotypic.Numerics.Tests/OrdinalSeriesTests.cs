@@ -601,7 +601,7 @@ public sealed class OrdinalSeriesTests
 
             foreach (var probability in probabilities)
             {
-                var expected = SpanPrimitives.Quantile<double>(asDoubles, probability, QuantileMethod.InvertedCdf);
+                var expected = Stats.Quantile<double>(asDoubles, probability, QuantileMethod.InvertedCdf);
                 Assert.Equal(order[(int)expected], series.CategoryQuantile(probability));
             }
 

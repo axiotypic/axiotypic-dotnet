@@ -18,7 +18,7 @@ public static partial class Sequence
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        return SpanPrimitives.VarianceAsDouble(AsSpanOrCopy(sequence), mean);
+        return Stats.VarianceAsDouble(AsSpanOrCopy(sequence), mean);
     }
 
     /// <summary>
@@ -41,7 +41,7 @@ public static partial class Sequence
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        return SpanPrimitives.Variance<T, TResult>(AsSpanOrCopy(sequence), mean);
+        return Stats.Variance<T, TResult>(AsSpanOrCopy(sequence), mean);
     }
 
     // The variances and standard deviations read their input twice, so they copy a source that has no span.

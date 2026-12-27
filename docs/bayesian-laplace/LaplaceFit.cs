@@ -553,8 +553,8 @@ internal sealed class LaplaceDraws
                 var tail = (1 - level) / 2;
                 yield return string.Create(CultureInfo.InvariantCulture,
                     $"{(block.Length == 1 ? block.Name : $"{block.Name}[{i}]"),-14}" +
-                    $"{SpanPrimitives.Mean<double>(values),9:F4} {SpanPrimitives.StandardDeviation<double>(values),8:F4} " +
-                    $"{SpanPrimitives.Quantile<double>(values, tail),8:F4} {SpanPrimitives.Quantile<double>(values, 1 - tail),8:F4} " +
+                    $"{Stats.Mean<double>(values),9:F4} {Stats.StandardDeviation<double>(values),8:F4} " +
+                    $"{Stats.Quantile<double>(values, tail),8:F4} {Stats.Quantile<double>(values, 1 - tail),8:F4} " +
                     $" {LaplaceFit.Label}");
             }
         }

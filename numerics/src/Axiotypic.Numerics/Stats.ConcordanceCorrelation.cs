@@ -6,13 +6,13 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>
     /// Gets Lin's concordance correlation of two sequences of the same length, with at least two pairs.
     /// </summary>
     /// <inheritdoc cref="ConcordanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
-    public static T ConcordanceCorrelation<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+    public static T ConcordanceCorrelation<T>(this ReadOnlySpan<T> x, ReadOnlySpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return ConcordanceCorrelation<T, T, T>(x, y);
@@ -48,7 +48,7 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// pairs.</exception>
-    public static TResult ConcordanceCorrelation<TX, TY, TResult>(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+    public static TResult ConcordanceCorrelation<TX, TY, TResult>(this ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>

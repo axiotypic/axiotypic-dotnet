@@ -54,7 +54,7 @@ public static partial class Sequence
 
         if (sequence.TryGetSpan(out var span))
         {
-            return SpanPrimitives.Mean<T, TResult>(span);
+            return Stats.Mean<T, TResult>(span);
         }
 
         if (NumericsNumberHelper.IsMeanComputedInDecimal128<T, TResult>())

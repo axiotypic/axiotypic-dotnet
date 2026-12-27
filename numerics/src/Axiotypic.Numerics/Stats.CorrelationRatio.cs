@@ -5,14 +5,14 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>
     /// Gets the correlation ratio, η, which measures how much a number depends on the group it belongs to, of at least
     /// two observations.
     /// </summary>
     /// <inheritdoc cref="CorrelationRatio{TGroup, T, TResult}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})"/>
-    public static T CorrelationRatio<TGroup, T>(ReadOnlySpan<TGroup> groups, ReadOnlySpan<T> values)
+    public static T CorrelationRatio<TGroup, T>(this ReadOnlySpan<TGroup> groups, ReadOnlySpan<T> values)
         where TGroup : IEquatable<TGroup>
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -45,7 +45,7 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// observations.</exception>
-    public static TResult CorrelationRatio<TGroup, T, TResult>(ReadOnlySpan<TGroup> groups, ReadOnlySpan<T> values)
+    public static TResult CorrelationRatio<TGroup, T, TResult>(this ReadOnlySpan<TGroup> groups, ReadOnlySpan<T> values)
         where TGroup : IEquatable<TGroup>
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>

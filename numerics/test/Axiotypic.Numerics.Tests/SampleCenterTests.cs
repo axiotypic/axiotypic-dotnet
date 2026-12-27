@@ -23,9 +23,9 @@ public sealed class SampleCenterTests
         BigInteger[] x = [h, h + 1, h + 2, h + 3];
         int[] y = [0, 1, 2, 3];
 
-        Assert.Equal(1.0, SpanPrimitives.PearsonCorrelation<BigInteger, int, double>(x, y));
-        Assert.Equal(0.0, SpanPrimitives.Skewness<BigInteger, double>(x));
-        Assert.Equal(5.0 / 3.0, SpanPrimitives.Variance<BigInteger, double>(x));
+        Assert.Equal(1.0, Stats.PearsonCorrelation<BigInteger, int, double>(x, y));
+        Assert.Equal(0.0, Stats.Skewness<BigInteger, double>(x));
+        Assert.Equal(5.0 / 3.0, Stats.Variance<BigInteger, double>(x));
     }
 
     [Theory]
@@ -119,11 +119,11 @@ public sealed class SampleCenterTests
         BigInteger[] other = [1, 2, 4, 3];
 
         Assert.True(new SampleCenter<BigInteger, double>(sample).IsConstant);
-        Assert.Equal(0.0, SpanPrimitives.Variance<BigInteger, double>(sample));
-        Assert.Equal(double.NaN, SpanPrimitives.Skewness<BigInteger, double>(sample));
-        Assert.Equal(double.NaN, SpanPrimitives.Kurtosis<BigInteger, double>(sample));
-        Assert.Equal(double.NaN, SpanPrimitives.PearsonCorrelation<BigInteger, BigInteger, double>(sample, other));
-        Assert.Equal(double.NaN, SpanPrimitives.PearsonCorrelation<BigInteger, BigInteger, double>(other, sample));
+        Assert.Equal(0.0, Stats.Variance<BigInteger, double>(sample));
+        Assert.Equal(double.NaN, Stats.Skewness<BigInteger, double>(sample));
+        Assert.Equal(double.NaN, Stats.Kurtosis<BigInteger, double>(sample));
+        Assert.Equal(double.NaN, Stats.PearsonCorrelation<BigInteger, BigInteger, double>(sample, other));
+        Assert.Equal(double.NaN, Stats.PearsonCorrelation<BigInteger, BigInteger, double>(other, sample));
     }
 
     [Fact]
@@ -163,16 +163,16 @@ public sealed class SampleCenterTests
             var sample = Array.ConvertAll(s_offsets, v => T.CreateChecked(1000 + v) * T.CreateChecked(1e306));
             Assert.Equal(double.PositiveInfinity, double.CreateChecked(sample[0]));
             Assert.Equal(
-                SpanPrimitives.PearsonCorrelation<int, int, double>(s_offsets, y),
-                SpanPrimitives.PearsonCorrelation<T, int, double>(sample, y),
+                Stats.PearsonCorrelation<int, int, double>(s_offsets, y),
+                Stats.PearsonCorrelation<T, int, double>(sample, y),
                 1e-15);
             Assert.Equal(
-                SpanPrimitives.Skewness<int, double>(s_offsets), SpanPrimitives.Skewness<T, double>(sample), 1e-14);
+                Stats.Skewness<int, double>(s_offsets), Stats.Skewness<T, double>(sample), 1e-14);
             Assert.Equal(
-                SpanPrimitives.Kurtosis<int, double>(s_offsets), SpanPrimitives.Kurtosis<T, double>(sample), 1e-14);
+                Stats.Kurtosis<int, double>(s_offsets), Stats.Kurtosis<T, double>(sample), 1e-14);
             Assert.Equal(
-                SpanPrimitives.StandardDeviation<int, double>(s_offsets) * 1e306,
-                SpanPrimitives.StandardDeviation<T, double>(sample),
+                Stats.StandardDeviation<int, double>(s_offsets) * 1e306,
+                Stats.StandardDeviation<T, double>(sample),
                 1e292);
         }
     }
@@ -185,11 +185,11 @@ public sealed class SampleCenterTests
         double[] y = [1e7, 1e7 + 2, 1e7 + 1, 1e7 + 5, 1e7 + 9];
 
         Assert.Equal(
-            (Half)SpanPrimitives.PearsonCorrelation(x, y),
-            SpanPrimitives.PearsonCorrelation<double, double, Half>(x, y));
-        Assert.Equal((Half)SpanPrimitives.Skewness<double>(x), SpanPrimitives.Skewness<double, Half>(x));
-        Assert.Equal((Half)SpanPrimitives.Kurtosis<double>(x), SpanPrimitives.Kurtosis<double, Half>(x));
-        Assert.Equal((Half)SpanPrimitives.Variance<double>(x), SpanPrimitives.Variance<double, Half>(x));
+            (Half)Stats.PearsonCorrelation(x, y),
+            Stats.PearsonCorrelation<double, double, Half>(x, y));
+        Assert.Equal((Half)Stats.Skewness<double>(x), Stats.Skewness<double, Half>(x));
+        Assert.Equal((Half)Stats.Kurtosis<double>(x), Stats.Kurtosis<double, Half>(x));
+        Assert.Equal((Half)Stats.Variance<double>(x), Stats.Variance<double, Half>(x));
     }
 
     [Fact]
@@ -200,10 +200,10 @@ public sealed class SampleCenterTests
         double[] y = Array.ConvertAll([0, 2, 1, 5, 9], v => Math.ScaleB(1e7 + v, 315));
         Assert.True(Decimal32.IsPositiveInfinity(Decimal32.CreateChecked(x[0])));
         Assert.Equal(
-            (Decimal32)SpanPrimitives.PearsonCorrelation(x, y),
-            SpanPrimitives.PearsonCorrelation<double, double, Decimal32>(x, y));
-        Assert.Equal((Decimal32)SpanPrimitives.Skewness<double>(x), SpanPrimitives.Skewness<double, Decimal32>(x));
-        Assert.Equal((Decimal32)SpanPrimitives.Kurtosis<double>(x), SpanPrimitives.Kurtosis<double, Decimal32>(x));
+            (Decimal32)Stats.PearsonCorrelation(x, y),
+            Stats.PearsonCorrelation<double, double, Decimal32>(x, y));
+        Assert.Equal((Decimal32)Stats.Skewness<double>(x), Stats.Skewness<double, Decimal32>(x));
+        Assert.Equal((Decimal32)Stats.Kurtosis<double>(x), Stats.Kurtosis<double, Decimal32>(x));
     }
 
     [Fact]
@@ -216,10 +216,10 @@ public sealed class SampleCenterTests
         Assert.True(Decimal64.IsPositiveInfinity(Decimal64.CreateChecked(x[0])));
 
         AssertNear(
-            SpanPrimitives.PearsonCorrelation<int, int, double>(s_offsets, y),
-            SpanPrimitives.PearsonCorrelation<Decimal128, int, Decimal64>(x, y));
-        AssertNear(SpanPrimitives.Skewness<int, double>(s_offsets), SpanPrimitives.Skewness<Decimal128, Decimal64>(x));
-        AssertNear(SpanPrimitives.Kurtosis<int, double>(s_offsets), SpanPrimitives.Kurtosis<Decimal128, Decimal64>(x));
+            Stats.PearsonCorrelation<int, int, double>(s_offsets, y),
+            Stats.PearsonCorrelation<Decimal128, int, Decimal64>(x, y));
+        AssertNear(Stats.Skewness<int, double>(s_offsets), Stats.Skewness<Decimal128, Decimal64>(x));
+        AssertNear(Stats.Kurtosis<int, double>(s_offsets), Stats.Kurtosis<Decimal128, Decimal64>(x));
 
         static void AssertNear(double expected, Decimal64 actual)
         {
@@ -303,13 +303,13 @@ public sealed class SampleCenterTests
     {
         T[] other = [.. Enumerable.Range(1, sample.Length).Select(i => T.CreateChecked(i))];
 
-        Assert.Equal(double.NaN, SpanPrimitives.PearsonCorrelation<T, T, double>(sample, other));
-        Assert.Equal(double.NaN, SpanPrimitives.PearsonCorrelation<T, T, double>(other, sample));
-        Assert.Equal(double.NaN, SpanPrimitives.Skewness<T, double>(sample));
-        Assert.Equal(double.NaN, SpanPrimitives.Kurtosis<T, double>(sample));
-        Assert.Equal(double.NaN, SpanPrimitives.Variance<T, double>(sample));
-        Assert.Equal(double.NaN, SpanPrimitives.PopulationVariance<T, double>(sample));
-        Assert.Equal(double.NaN, SpanPrimitives.StandardDeviation<T, double>(sample));
+        Assert.Equal(double.NaN, Stats.PearsonCorrelation<T, T, double>(sample, other));
+        Assert.Equal(double.NaN, Stats.PearsonCorrelation<T, T, double>(other, sample));
+        Assert.Equal(double.NaN, Stats.Skewness<T, double>(sample));
+        Assert.Equal(double.NaN, Stats.Kurtosis<T, double>(sample));
+        Assert.Equal(double.NaN, Stats.Variance<T, double>(sample));
+        Assert.Equal(double.NaN, Stats.PopulationVariance<T, double>(sample));
+        Assert.Equal(double.NaN, Stats.StandardDeviation<T, double>(sample));
         Assert.Equal(double.NaN, ShapiroWilkTest.Normality<T>(sample).Statistic);
         Assert.Equal(double.NaN, Distances.Between<T>(sample, other, DistanceMetric.Correlation));
 

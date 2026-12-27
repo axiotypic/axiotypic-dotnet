@@ -61,7 +61,7 @@ public sealed class SequenceCompletionTests
     {
         double[] values = [1e16, .. Enumerable.Repeat(1.0, 1024)];
         const double expected = 10000000000001024.0;
-        Assert.Equal(expected, SpanPrimitives.SumChecked<double, double>(values, method));
+        Assert.Equal(expected, Stats.SumChecked<double, double>(values, method));
         Assert.Equal(expected, Sequence.SumChecked<double, double>(SingleUse(values), method));
     }
 
@@ -74,9 +74,9 @@ public sealed class SequenceCompletionTests
     {
         Assert.Equal(0.0, Sequence.SumChecked<double, double>(SingleUse([]), method));
         Assert.Equal(double.PositiveInfinity, Sequence.SumChecked<double, double>(SingleUse([1.0, double.PositiveInfinity]), method));
-        Assert.Equal(double.NegativeInfinity, SpanPrimitives.SumChecked<double, double>([double.NegativeInfinity, 1.0], method));
+        Assert.Equal(double.NegativeInfinity, Stats.SumChecked<double, double>([double.NegativeInfinity, 1.0], method));
         Assert.True(double.IsNaN(Sequence.SumChecked<double, double>(SingleUse([double.PositiveInfinity, double.NegativeInfinity]), method)));
-        Assert.True(double.IsNaN(SpanPrimitives.SumChecked<double, double>([1.0, double.NaN], method)));
+        Assert.True(double.IsNaN(Stats.SumChecked<double, double>([1.0, double.NaN], method)));
     }
 
     [Theory]
@@ -86,7 +86,7 @@ public sealed class SequenceCompletionTests
     public void SpanAndStreamingSummationUseSameTreeAndPromotedType(SummationCompensation method)
     {
         float[] values = Enumerable.Range(0, 513).Select(i => i % 2 == 0 ? 1e8f : 0.25f).ToArray();
-        var expected = SpanPrimitives.SumChecked<float, double>(values, method);
+        var expected = Stats.SumChecked<float, double>(values, method);
         Assert.Equal(expected, Sequence.SumChecked<float, double>(values.Where(_ => true), method));
         Assert.Equal(25700000064.0, expected);
     }
@@ -94,7 +94,7 @@ public sealed class SequenceCompletionTests
     [Fact]
     public void UnknownCompensationIsRejectedForEmptyAndNonEmptySources()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.SumChecked<double, double>([], (SummationCompensation)99));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Stats.SumChecked<double, double>([], (SummationCompensation)99));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Sequence.SumChecked<double, double>(SingleUse([1.0]), (SummationCompensation)(-1)));
     }
 
@@ -103,10 +103,10 @@ public sealed class SequenceCompletionTests
     {
         var quartiles = new double[3];
 
-        SpanPrimitives.Quantiles([1.0, 2.0], quartiles, QuantileMethod.Weibull);
+        Stats.Quantiles([1.0, 2.0], quartiles, QuantileMethod.Weibull);
         Assert.Equal(s_twoValueQuartiles, quartiles);
 
-        SpanPrimitives.Quantiles([7.0], quartiles, QuantileMethod.Weibull);
+        Stats.Quantiles([7.0], quartiles, QuantileMethod.Weibull);
         Assert.Equal(s_singleValueQuartiles, quartiles);
     }
 

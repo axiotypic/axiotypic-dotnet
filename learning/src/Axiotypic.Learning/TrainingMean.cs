@@ -29,7 +29,7 @@ internal static class TrainingMean
             : 0;
         if (origin == 0)
         {
-            var sum = SpanPrimitives.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier);
+            var sum = Stats.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier);
             // Cancellation can lose terms inside Neumaier's correction itself. Use the
             // extrema already computed to bound the sum of magnitudes and retry when
             // about half the significant bits may have been lost.
@@ -49,7 +49,7 @@ internal static class TrainingMean
                 scratch[i] = (values[i] - origin) * scale;
             }
 
-            var total = SpanPrimitives.SumChecked<double>(scratch, SummationCompensation.KahanBabushkaNeumaier);
+            var total = Stats.SumChecked<double>(scratch, SummationCompensation.KahanBabushkaNeumaier);
             var offset = total / values.Length / scale;
             var mean = origin + offset;
             // For a shifted sample |origin| >= |offset|, so this recovers the rounding error.

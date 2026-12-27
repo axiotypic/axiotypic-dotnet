@@ -86,8 +86,8 @@ public sealed class DecimalSeriesTests
         Assert.Equal(1.5, Series.Create([1m, 3m]).Quantile<decimal, double>(0.25));
 
         var strided = new ReadOnlyTensorSpan<decimal>(new[] { 1m, 0m, Next }, 0, [2], [2]);
-        Assert.Equal(Mean, SpanPrimitives.Mean(strided));
-        Assert.Equal(Mean, SpanPrimitives.Median(strided));
+        Assert.Equal(Mean, Stats.Mean(strided));
+        Assert.Equal(Mean, Stats.Median(strided));
 
         var overflow = Series.Create(new[] { decimal.MaxValue, 1m });
         _ = Assert.Throws<OverflowException>(() => overflow.SumChecked());

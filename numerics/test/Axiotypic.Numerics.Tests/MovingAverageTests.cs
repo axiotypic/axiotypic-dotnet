@@ -106,7 +106,7 @@ public sealed class MovingAverageTests
             Assert.Equal(values.Length - window + 1, means.Length);
             for (var i = 0; i < means.Length; i++)
             {
-                var expected = SpanPrimitives.Mean<double, double>(values.AsSpan(i, window));
+                var expected = Stats.Mean<double, double>(values.AsSpan(i, window));
                 Assert.Equal(expected, means[i], 1e-15);
             }
         }
