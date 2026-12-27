@@ -1,16 +1,17 @@
 # Axiotypic.Drawing.Text
 
-This library draws a line of text into a picture as the outlines of its glyphs. An SVG file of the picture then needs no
-font, and does not depend on the fonts of the person who opens it. The project is in development and has packaging
-disabled.
+This library draws a line of text as glyph outlines. Anyone can view the SVG file without installing the font.
+The project is in development and has packaging disabled.
 
-It joins two libraries that do not know each other. [Typography](../../../typography/src/Axiotypic.Typography/README.md)
-sets the text, and [Drawing](../Axiotypic.Drawing/README.md) records the picture and writes it.
+[Typography](https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/README.md)
+places each glyph on the line.
+[Drawing](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md)
+records the picture and writes the SVG.
 
 ## Draw a line of text
 
-The first pen position goes to the point that you give, and the glyphs stand on the line through it. `Advance` is the
-width of the text, so subtract it to end a text at a position.
+Give `DrawText` the starting point on the baseline. Subtract `Advance` from the right margin to put the final pen
+position there. This distance includes trailing spaces. For the visible edges, use `InkBounds`.
 
 ```csharp
 using Axiotypic.Drawing;
@@ -49,10 +50,10 @@ let save () =
     SvgWriter.Write(page.Build(), file)
 ```
 
-## Turn a text
+## Rotate a label
 
-Draw it into a picture of its own, and place that picture. This title reads upward and starts at (30, 200), so its page
-is taller than the one above.
+Draw the label in its own picture, then place it on the chart. The title starts at (30, 200) and reads upward.
+A nested picture can have a page of size zero because its page does not clip the drawing.
 
 ```csharp
 var title = new PictureBuilder(new SizeD(0, 0));
@@ -79,15 +80,13 @@ let saveChart () =
 
 ## What to know
 
-- **Ink.** `line.InkBounds` has a value unless the line paints nothing. `ToRectD` turns that value into a rectangle of the
-  picture. Give it the same baseline as `DrawText`.
-- **Shared glyphs.** A file defines each glyph once, whatever the number of its uses, sizes and calls. Two glyphs are the
-  same if they come from the same `FontFace` object, so load each font once.
-- **Fonts.** You can close the stream of a font as soon as it is loaded. A picture does not keep the font in memory.
-- **The original text.** The picture holds it beside the outlines. In an SVG file it is the title of the label, and the
-  description of the file lists each different text once. A viewer cannot find or select the text as text.
-- **Characters that XML does not allow.** The file has U+FFFD in place of a control character or half of a surrogate pair.
-  Such a character is in a line only if the style replaces unsupported text.
-- **Text with no ink.** A line of spaces records nothing, not even its text.
-- **Hidden text.** If a clip hides a text, the file still has it, unless the clip lies outside the ink bounds of the
-  picture that it cuts.
+- **Ink.** If `line.InkBounds` has a value, call `ToRectD` on that value with the same baseline as `DrawText`. It rounds
+  the edges outward to cover the ink. A transparent line or a line with no ink records nothing.
+- **Fonts.** Load only fonts you trust. You can close the stream once you load a font. Each SVG file defines a glyph
+  once per `FontFace` object and glyph ID, even at several sizes. Reuse the face to share outlines. A picture does
+  not keep the font in memory.
+- **Original text.** The outlines cannot be selected as text. The SVG includes the original text as the label's title
+  and lists each distinct label once in the file description. The writer replaces characters that XML forbids, such
+  as an unpaired surrogate, with U+FFFD.
+- **Hidden text.** Clipping a picture can leave hidden labels in the SVG, including their titles and descriptions.
+  Remove sensitive text before drawing.
