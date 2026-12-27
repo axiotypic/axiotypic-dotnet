@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using Microsoft.ML;
 using Microsoft.ML.Data;
 
@@ -9,6 +10,26 @@ namespace Axiotypic.Learning.MLNet;
 public sealed class KeyColumnTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void AValidatedColumnCannotBeChangedThroughItsInputsOrItsLists()
+    {
+        string[] labels = ["a", "b"];
+        int?[] rows = [1, null, 0];
+        var keys = new KeyColumn(labels, rows);
+        labels[0] = "b";
+        rows[0] = 9;
+
+        Assert.Same(keys.Labels, keys.Labels);
+        Assert.Same(keys.Rows, keys.Rows);
+        Assert.Same(keys.Labels, ((ICollection)keys.Labels).SyncRoot);
+        Assert.Same(keys.Rows, ((ICollection)keys.Rows).SyncRoot);
+        Assert.Throws<NotSupportedException>(() => ((IList)keys.Labels)[0] = "b");
+        Assert.Throws<NotSupportedException>(() => ((IList)keys.Rows)[0] = 9);
+        Assert.Equal(["a", "b"], keys.Labels);
+        Assert.Equal([1, null, 0], keys.Rows);
+        Assert.Equal([2, 0, 1], Example.Column<uint>(keys.ToDataView("Key"), "Key"));
+    }
 
     [Fact]
     public void AMissingKeyIsNullAndTheFirstLabelIsZero()
