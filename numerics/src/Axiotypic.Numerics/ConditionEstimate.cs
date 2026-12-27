@@ -11,10 +11,10 @@ namespace Axiotypic.Numerics;
 /// Estimates the reciprocal condition number 1 / (‖A‖₁ ‖A⁻¹‖₁) from triangular factors of A.
 /// </summary>
 /// <remarks>
-/// This is Algorithm 674 of N. J. Higham, https://doi.org/10.1145/50063.214386, which LAPACK also uses. Each solve with
-/// a vector b shows that ‖A⁻¹‖₁ is at least ‖A⁻¹b‖₁ / ‖b‖₁. The method climbs to a column of A⁻¹ whose sum is a local
-/// maximum. An estimate of ‖A⁻¹‖₁ is therefore never too large, and the reciprocal is never too small, except by
-/// rounding.
+/// This is Algorithm 674 of N. J. Higham, https://doi.org/10.1145/50063.214386, which LAPACK also uses. Higham restates
+/// it in section 1 of https://doi.org/10.1137/0911047. Each solve with a vector b shows that ‖A⁻¹‖₁ is at least
+/// ‖A⁻¹b‖₁ / ‖b‖₁. The method climbs to a column of A⁻¹ whose sum is a local maximum. An estimate of ‖A⁻¹‖₁ is therefore
+/// never too large, and the reciprocal is never too small, except by rounding.
 /// </remarks>
 internal static class ConditionEstimate
 {

@@ -1,0 +1,95 @@
+---
+title: QR factorization
+description: Solve a linear least-squares problem, or find an orthonormal basis for the columns of a matrix.
+apis:
+  - Axiotypic.Numerics.QrFactorization
+---
+
+## Definition
+
+An $m \times n$ matrix $A$ is written as
+
+$$ A P = Q R , $$ {#eq-qr-factors}
+
+in which the columns of $Q$ have length 1 and are at right angles to each other, and $R$ has zeros below its diagonal.
+The matrix $P$ reorders the columns of $A$, if the caller asks for that. `ColumnPermutation` gives the order.
+
+If $m \ge n$ and no column is a linear combination of the others, the factors give the vector $x$ that makes
+$\lVert b - A x \rVert_2$ smallest. This is the *least-squares* problem. The norm $\lVert \cdot \rVert_2$ is the ordinary
+length of a vector.
+
+## Algorithm
+
+The code follows @businger1965 [section 1]. That paper uses the reflections of @householder1958. It also chooses the
+order of the columns, by a rule that is now called Businger–Golub pivoting [@drmac2006, section 1].
+
+### Reflections
+
+Step $k$ applies a *reflection* to the columns that remain. A reflection keeps the length of every vector and the angles
+between them. This one turns the part of column $k$ from row $k$ down into a vector whose only nonzero entry is the
+first. Let $a$ be that part, with first entry $a_1$ and length $\sigma$. Let $\beta$ be $\sigma$ with the sign opposite
+to that of $a_1$, and let $e_1 = (1, 0, \dots, 0)$. The reflection is
+
+$$ H = I - \tau\, v v^\top , \qquad \tau = 1 - \frac{a_1}{\beta} , \qquad v = \frac{a - \beta e_1}{a_1 - \beta} . $$ {#eq-qr-reflection}
+
+Then $H a = \beta e_1$, and $\beta$ is entry $k$ on the diagonal of $R$. With this sign for $\beta$, the subtraction
+$a_1 - \beta$ adds two numbers of the same sign, so it loses no digits.
+
+@businger1965 scale $v$ in another way, and the product $\tau v v^\top$ is the same. The form above has $v_1 = 1$, so the
+code need not store $v_1$. LAPACK's
+[`dlarfg`](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dlarfg.f) uses it too.
+
+### Choice of columns
+
+With `pivotColumns: true`, each step first finds the column whose remaining part is longest, or the first of them if
+several are equal, and exchanges it with column $k$. This makes $\lvert r_{kk} \rvert$ as large as possible
+[@businger1965, section 1]. The columns that add least come last, with small entries on the diagonal of $R$.
+
+### Solving
+
+The code applies the reflections to $b$, and then solves the triangular system with the first $n$ rows of $R$ from the
+last row up. This is the procedure `solve` of @businger1965 [section 4]. [The page on LU](lu.qmd) describes how the code
+solves a triangular system.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code measures the length of each remaining column again at every step. The paper subtracts the square of the entry that left the column. | The subtraction can cancel most digits. @drmac2006 [sections 2 and 3] show that software can then choose the wrong column. When they measured the lengths again, the problem went away. |
+| The code goes on if the remaining part of a column is zero. The paper stops with an error. It also needs $m \ge n$, and the code does not. | Not recorded in the source code. Wide matrices and matrices with dependent columns can then be factored, but `Solve` rejects them. |
+| If only the first entry of $a$ is not zero, the code makes no reflection, and $r_{kk}$ keeps its sign. | Not recorded in the source code. LAPACK's `dlarfg` does the same. |
+| `Solve` throws if the smallest absolute value on the diagonal of $R$ is at most $m \times 2^{-52}$ of the largest. The paper decides from the size of the first correction. | Not recorded in the source code. |
+| `Solve` does not improve the solution afterward. The paper repeats the solution with the residual $b - A x$ until the correction is small. | Not recorded in the source code. The [least-squares solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md) makes such a correction. |
+| The code divides $a$ by a power of two before it finds $\sigma$. | The squares, or $a_1 - \beta$, can be too large or too small for a `double` when $r_{kk}$ is not. |
+| Sums of products carry their rounding error along. The paper asks for sums in double the working precision. | In a long column that repeats a value, every rounding can go the same way, so the error would grow with the number of rows. |
+
+: Differences from Businger and Golub {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The factors are exact for a nearby matrix.** @drmac2006 [section 1] state this well-known property of the
+  factorization. It holds with and without the choice of columns.
+- **The diagonal of $R$ can hide dependent columns.** For a matrix of order $n$ found by Kahan, the last diagonal entry
+  can be about $2^{n-1}$ times the distance to the nearest singular matrix, even with the choice of columns
+  [@drmac2006, section 2]. Use the singular value decomposition if the rank matters.
+- **The rank rule depends on units.** Columns with very different units can fail it when they are not dependent. The
+  least-squares solver scales the columns first.
+- **Signs.** Other software can return a column of $Q$ and the matching row of $R$ with the opposite sign.
+
+## Validation
+
+The tests compare the results with SciPy 1.18.1 and NumPy 2.5.5.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 13 matrices of up to 65 rows or 32 columns, with and without the choice of columns | NumPy's `qr`, and SciPy's `qr` with pivoting | $2 \times 10^{-12} \max(1, \lvert v \rvert)$ for a reference value $v$, and no difference in the order of the columns |
+| Least-squares solutions for the matrices with $m \ge n$ | NumPy's `lstsq` | The same |
+| Nine systems with several right-hand sides | NumPy and SciPy | $3 \times 10^{-12}$ of the largest entry of the solution |
+| Columns of 1,000 and 100,000 rows that repeat one value | The known lengths | $10^{-15}$, relative, in $r_{11}$ |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/LinearAlgebraReferenceTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/linear_algebra.py).
+
+## References {.unnumbered}
