@@ -88,6 +88,7 @@ saved draws. Replace `QuickStart` in both the folder and file names to run eithe
   after each of three tests. Compare the last prediction with a fit that includes all the children.
 
 The [Mediation example](#simulate-a-mediator-and-an-outcome) follows a change in one input through two responses.
+The [CustomDistribution sample](#define-a-distribution) separates a sensor's bias from the noise in a single reading.
 
 ## Compile Gaussian regression
 
@@ -941,9 +942,20 @@ var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concen
 
 ## Define a distribution
 
+The [sensor sample][custom-sample] defines a normal distribution for measurement errors and an exponential prior
+for their standard deviation. Run [CustomDistribution.cs][custom-csharp] or [CustomDistribution.fsx][custom-fsharp]
+from the repository root. Compare the spread of expected errors with the spread of simulated errors, then check
+the leave-one-out log score for each of the twelve readings.
+
+```shell
+dotnet run --file bayesian/samples/CustomDistribution/CustomDistribution.cs -c Release --
+dotnet fsi bayesian/samples/CustomDistribution/CustomDistribution.fsx
+```
+
 `CustomDistribution` takes a name, a support, an array of inputs and a formula for the log density of **one value**.
-You can also give it a function to draw that value and an expression for its mean. This example reproduces
-`Normal` using `NormalDistribution` from `Axiotypic.Numerics.Distributions` for the random part.
+You can also give it a function to draw that value and an expression for its mean. These shorter examples use the
+sample's normal distribution with a known standard deviation of 1. The draw function uses `NormalDistribution`
+from `Axiotypic.Numerics.Distributions`.
 
 ```csharp
 static CustomDistribution Gaussian(Expr mu, Expr sd) =>
@@ -3029,6 +3041,9 @@ exact and published posteriors. The [validation page][validation] says what thes
 [updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
 [mediation-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.cs
 [mediation-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
+[custom-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md
+[custom-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.cs
+[custom-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
 [mediation-scenario]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Scenario.cs
 [mediation-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/MediationTests.cs
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning

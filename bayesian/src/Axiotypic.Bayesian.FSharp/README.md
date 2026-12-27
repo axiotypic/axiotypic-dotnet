@@ -51,7 +51,8 @@ The [multilevel QuickStart][quickstart] compares [four success rates][group-rate
 prior and posterior chances of zero or ten successes in ten trials in the same new group.
 
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
-score after each visit and compares the last update with a joint refit.
+score after each visit and compares the last update with a joint refit. [CustomDistribution][custom] estimates
+a sensor's bias and the noise in a single reading.
 
 Run the scripts from the root of the repository with F# Interactive, which comes with the .NET SDK. The first run
 builds the local libraries. Later runs rebuild them as needed.
@@ -230,15 +231,23 @@ shows the group keys. See [Name the elements in a summary][core-names].
 
 ## Define a distribution
 
+The [sensor sample][custom] uses a custom normal distribution for both the bias and the measurement errors. It
+also defines an exponential prior for the noise standard deviation. Run it from the repository root and compare
+the `Expected` and `Simulated` rows in [the output][custom-guide].
+
+```shell
+dotnet fsi bayesian/samples/CustomDistribution/CustomDistribution.fsx
+```
+
 Use `CustomDistribution` with `parameter`, `observeValues` and `outcomeValues`. The formula gives the log density of
 one value, including constants. For this exponential prior with rate 1, the model adds the log Jacobian for the
 positive support. The draw function uses `ExponentialDistribution` from `Axiotypic.Numerics.Distributions`.
 
 ```fsharp
-let waitingTime =
+let noisePrior =
     let generator = ExponentialDistribution 1.
     CustomDistribution(
-        "Waiting time",
+        "My exponential",
         DistributionSupport.Positive,
         [||],
         (fun x _ -> -x),
@@ -248,7 +257,7 @@ let waitingTime =
 
 let example =
     bayes {
-        let! sd = parameter "sd" waitingTime
+        let! sd = parameter "sd" noisePrior
         do! observeValues "y" (Normal(0., sd)) [| 0.2; -0.3; 0.9 |]
     }
     |> build
@@ -523,6 +532,8 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
+[custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
+[custom-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md#read-the-output
 [core-mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#simulate-a-mediator-and-an-outcome
 [core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
 [core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types

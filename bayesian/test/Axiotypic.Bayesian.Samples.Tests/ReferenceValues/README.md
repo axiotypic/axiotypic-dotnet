@@ -4,6 +4,37 @@
 [F#](../../../samples/QuickStart/QuickStart.fsx) samples and compares what they print with `quickstart.json`. The .NET
 build and tests only read the file, so they do not need NetMC. All the data are made up.
 
+## CustomDistribution
+
+The [sensor sample](../../../samples/CustomDistribution/README.md) uses twelve synthetic temperature errors.
+The [tests](../CustomDistributionTests.cs) compare both languages and check the results against a one-dimensional
+integral. The sampler uses seeds 1 for prior draws, 2 for fitting and 3 for simulation.
+
+For any subset of the errors, let `n` be its size, `m` its mean and `S` the sum of squared deviations from `m`.
+For all twelve, `m = 1` and `S = 8.25`. Given the noise standard deviation `s`, the errors are independent normal
+values with a common bias. The prior for that bias is normal with mean 0 and variance 4. Completing the square
+and integrating out the bias gives the following weight, including the rate 1 exponential prior for `s`.
+
+```text
+D = s² + 4n
+w(s) = (2π)^(-n/2) s^(1-n) exp(-s - S/(2s²) - nm²/(2D)) / sqrt(D)
+Z = integral of w(s) over positive s
+```
+
+At a given `s`, the conditional bias has mean `b = 4nm/D` and variance `v = 4s²/D`. Average `s`, `b`, `v + b²`
+and `v + b² + s²` with weights `w(s)/Z`. The last two quantities give the second moments of the bias and the next
+error. Subtract the squared mean from each before taking the square root. The log score for a reading is
+`log Z` for all twelve minus `log Z` for the other eleven.
+
+Midpoint sums from 0 to 40 with steps of 0.002 and 0.001 agree to four decimals. The posterior means of the
+noise SD and bias are 0.9302 and 0.9815. The bias and next error have standard deviations 0.2725 and 0.9927.
+The twelve log scores sum to −16.7696.
+
+The prior mean tolerance of 0.05 allows seven standard errors for 20,000 independent draws. For 4,000 posterior
+draws, the tests allow 0.06 for the mean noise SD, 0.07 for mean bias and 0.12 for mean simulated error. The
+standard deviation tolerances are 0.05 for bias and 0.10 for a new reading. The leave-one-out approximation may
+differ by 0.30 per reading and 0.80 in total. Omitting the normalizing constant alone shifts each score by about 0.92.
+
 ## QuickStart
 
 ### Origin
