@@ -75,6 +75,7 @@ words:
   - axiotypic
   - backpressure
   - backslashreplace
+  - backtests
   - Bakirov
   - Bateman
   - baydin
@@ -263,6 +264,7 @@ words:
   - ILGPU
   - indelvi
   - indptr
+  - INLA
   - inlines
   - inspectable
   - interp
@@ -288,6 +290,7 @@ words:
   - keepdims
   - kendalltau
   - kenward
+  - KFAS
   - kidiq
   - kidscore
   - Kingma
@@ -424,6 +427,7 @@ words:
   - Nutpie
   - Nychka
   - Ogita
+  - Oijen
   - Olsson
   - opset
   - opsets

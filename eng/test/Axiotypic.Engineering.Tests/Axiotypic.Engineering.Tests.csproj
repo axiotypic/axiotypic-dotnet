@@ -7,6 +7,7 @@
   <!-- The code that the repository's scripts include. A script is one file that the SDK builds and runs, so it has no
        project to reference. -->
   <ItemGroup>
+    <Compile Include="../../../docs/GaussianExamples.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/TutoringExample.cs" LinkBase="Scripts" />
     <Compile Include="../../../notes/performance/nuts-target-acceptance/Experiment.cs" LinkBase="Scripts" />
