@@ -135,5 +135,18 @@ public sealed class PublishScriptTests
         Assert.Empty(columns.NotNullWrites);
     }
 
+    [Theory]
+    [InlineData("[version] timestamp")]
+    [InlineData("[data] xml")]
+    [InlineData("[data] xml(document [dbo].[schema])")]
+    [InlineData("[data] vector(4)")]
+    [InlineData("[data] json")]
+    public void A_noncharacter_column_does_not_hide_the_next_character_column(string declaration)
+    {
+        var columns = ScriptColumns.Read($"create table dbo.widget ({declaration}, [name] varchar(20));", s_aliases);
+
+        Assert.Equal("name", Assert.Single(columns.Characters).Column);
+    }
+
     private static string Format(ColumnName name) => SqlModelName.Format([name.Schema, name.Table, name.Column]);
 }

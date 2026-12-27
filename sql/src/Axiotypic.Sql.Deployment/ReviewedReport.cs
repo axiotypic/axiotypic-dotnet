@@ -56,6 +56,8 @@ internal sealed record ReviewedReport(string Script, bool UsesDeployScriptPath)
         Check("release.repository", reviewed.Release?.Repository, release.Repository);
         Check("release.release", reviewed.Release?.Release, release.Release);
         Check("release.commit", reviewed.Release?.Commit, release.Commit);
+        Check("release.bundleFormat", reviewed.Release?.BundleFormat, release.BundleFormat);
+        Check("release.dacpac.sha256", reviewed.Release?.Dacpac.Sha256, release.Dacpac.Sha256);
         Check("report.dacpac.sha256", reviewed.Report?.Dacpac.Sha256, release.Dacpac.Sha256);
         Check("report.profile", reviewed.Report?.Profile, publish.Profile);
         Check("report.profileSha256", reviewed.Report?.ProfileSha256, publish.ProfileSha256);

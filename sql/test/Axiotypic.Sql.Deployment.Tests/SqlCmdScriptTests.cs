@@ -21,6 +21,14 @@ public sealed class SqlCmdScriptTests
         Assert.Equal(expected, SqlCmdScript.Batches(script, "the script").Select(batch => batch.Trim()));
 
     [Fact]
+    public void A_fixture_keeps_line_breaks_inside_sql_values()
+    {
+        const string Sql = "select 'one\rtwo\r\nthree\nfour', [a\rb];";
+
+        Assert.Equal(Sql, Assert.Single(SqlCmdScript.Batches(Sql + "\rGO\r", "the fixture")).TrimEnd());
+    }
+
+    [Fact]
     public void A_batch_that_does_not_parse_names_its_line_in_the_script()
     {
         var exception = Assert.Throws<SqlDeploymentException>(() => SqlCmdScript.Parse("select 1;\ngo\n\nselect from;\ngo\n", "the script").ToList());

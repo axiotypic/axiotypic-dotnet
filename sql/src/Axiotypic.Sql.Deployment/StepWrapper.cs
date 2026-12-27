@@ -192,7 +192,7 @@ internal sealed class StepWrapper(StepSettings settings, JournalSettings journal
     private string Preamble => settings.FileHeader.Length > 0 ? Lf(settings.FileHeader).TrimEnd('\n') + "\n\n" : "";
 
     // A checkout with CRLF line endings gives the literals above CRLF too.
-    private static string Lf(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+    private static string Lf(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
     private static bool HasText(string text) => text.Any(character => !char.IsWhiteSpace(character));
 }

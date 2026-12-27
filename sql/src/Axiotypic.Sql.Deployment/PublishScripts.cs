@@ -60,12 +60,15 @@ internal static partial class PublishScripts
         {
             // A script can contain the exact same lines inside a multi-line identifier, comment or string.
             // Carry the lexical state forward once, even when the previous match was inside such a token.
-            foreach (var line in text.AsSpan(position, run.Index - position).EnumerateLines())
+            while (position < run.Index)
             {
-                state = state.After(line);
+                var line = SqlCmdScript.ReadLine(text, ref position);
+                if (!state.InCode || line.TrimStart() is not [':', ..])
+                {
+                    state = state.After(line);
+                }
             }
 
-            position = run.Index;
             if (!state.InCode)
             {
                 return run.Value;

@@ -21,6 +21,8 @@ public sealed class ReviewedReportTests
 
     [Theory]
     [InlineData("select [", "];")]
+    [InlineData("-- comment\u2028\"\nselect \"", "\";")]
+    [InlineData("-- comment\f\"\nselect \"", "\";")]
     [InlineData("select \"", "\";")]
     [InlineData("/*", "*/")]
     [InlineData("select '", "';")]
@@ -29,11 +31,22 @@ public sealed class ReviewedReportTests
         var comparison = PublishScripts.Compare(start + "\n" + First + Second + end, start + "\n" + Second + First + end);
 
         Assert.False(comparison.Equal);
-        Assert.Equal(2, comparison.FirstDifference!.Line);
+        Assert.Equal(2 + start.Count(character => character == '\n'), comparison.FirstDifference!.Line);
     }
 
     [Fact]
-    public async Task The_reviewed_overrides_must_match_argument_by_argument()
+    public void Quotes_in_a_SQLCMD_path_do_not_change_the_context_of_a_refresh()
+    {
+        const string Include = ":r ./O'Brien.sql\n";
+
+        Assert.True(PublishScripts.Compare(Include + First + Second, Include + Second + First).Equal);
+    }
+
+    [Theory]
+    [InlineData("report.propertyOverrides")]
+    [InlineData("release.dacpac.sha256")]
+    [InlineData("release.bundleFormat")]
+    public async Task The_reviewed_arguments_and_release_must_match_the_publish(string field)
     {
         using var directory = new TestDirectory();
         var dacpac = new DacpacSummary("shop.dacpac", new string('a', 64), null);
@@ -76,10 +89,22 @@ public sealed class ReviewedReportTests
         Assert.Equal(First, (await ReviewedReport.ReadAsync(directory.FullName, verdict, release, publish, token)).Script);
 
         var json = JsonNode.Parse(verdict.ToJson())!;
-        json["report"]!["propertyOverrides"] = new JsonArray("/p:One=True /p:Two=False");
+        switch (field)
+        {
+            case "report.propertyOverrides":
+                // Same text when joined, but one argument instead of two.
+                json["report"]!["propertyOverrides"] = new JsonArray("/p:One=True /p:Two=False");
+                break;
+            case "release.dacpac.sha256":
+                json["release"]!["dacpac"]!["sha256"] = new string('c', 64);
+                break;
+            case "release.bundleFormat":
+                json["release"]!["bundleFormat"] = "v2";
+                break;
+        }
         await directory.WriteAsync(DeploymentVerdict.FileName, json.ToJsonString());
 
         var error = await Assert.ThrowsAsync<SqlDeploymentException>(() => ReviewedReport.ReadAsync(directory.FullName, verdict, release, publish, token));
-        Assert.Contains("report.propertyOverrides", error.Message, StringComparison.Ordinal);
+        Assert.Contains(field, error.Message, StringComparison.Ordinal);
     }
 }

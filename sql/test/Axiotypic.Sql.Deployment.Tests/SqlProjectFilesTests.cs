@@ -129,6 +129,7 @@ public sealed class SqlProjectFilesTests
     [InlineData("update dbo.widget set note = 'Dear reader,\nThank you' where id = 1;")]
     [InlineData("exec sp_executesql N'update dbo.widget\r\nset note = 1;';")]
     [InlineData("print 'one'; select 1 as [two\nlines];")]
+    [InlineData("print 'one\rtwo';")]
     public void A_step_is_not_generated_from_a_literal_that_its_indentation_would_change(string body) =>
         Assert.Contains("Line 2 of the body starts inside a literal", Assert.Throws<ArgumentException>(() => s_files.CreateStep(StepId, StepSide.Post, body)).Message, StringComparison.Ordinal);
 

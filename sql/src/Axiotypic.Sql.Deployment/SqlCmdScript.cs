@@ -116,11 +116,11 @@ internal static partial class SqlCmdScript
     /// <c>/* ... */</c> comments) on a line that starts in code, carrying any block-comment depth
     /// opened on the <c>GO</c> line into <paramref name="afterLine"/>.
     /// </summary>
-    public static bool TryMatchGo(string line, string where, out int count, out SqlCmdLineState afterLine)
+    private static bool TryMatchGo(ReadOnlySpan<char> line, string where, out int count, out SqlCmdLineState afterLine)
     {
         count = 1;
         afterLine = default;
-        var trimmed = line.AsSpan().TrimStart();
+        var trimmed = line.TrimStart();
         if (trimmed.Length < 2 ||
             !trimmed[..2].Equals("go", StringComparison.OrdinalIgnoreCase) ||
             (trimmed.Length > 2 &&
@@ -273,7 +273,7 @@ internal static partial class SqlCmdScript
             }
             else if (character is '-' && next is '-')
             {
-                while (index + 1 < text.Length && text[index + 1] is not '\n')
+                while (index + 1 < text.Length && text[index + 1] is not ('\r' or '\n'))
                 {
                     index++;
                 }
@@ -294,17 +294,35 @@ internal static partial class SqlCmdScript
         return result.ToString();
     }
 
+    // Only CR and LF end a SQL line comment. Keep the offsets so fixtures retain line endings inside values.
+    internal static ReadOnlySpan<char> ReadLine(ReadOnlySpan<char> text, scoped ref int position)
+    {
+        var rest = text[position..];
+        var length = rest.IndexOfAny('\r', '\n');
+        if (length < 0)
+        {
+            position = text.Length;
+            return rest;
+        }
+
+        position += length + (rest[length..] is ['\r', '\n', ..] ? 2 : 1);
+        return rest[..length];
+    }
+
     // Both readers split on GO only outside comments, literals and identifiers. Fixtures run as plain T-SQL.
     // For static analysis, keep line numbers by blanking SQLCMD commands and give variables parseable names.
     private static IEnumerable<(int StartLine, string Text, int Count)> Split(string text, string description, bool sqlCmd)
     {
-        using var reader = new StringReader(text.TrimStart('\ufeff'));
+        text = text.TrimStart('\ufeff');
         var batch = new StringBuilder();
         var startLine = 1;
         var number = 0;
         var state = default(SqlCmdLineState);
-        while (reader.ReadLine() is { } line)
+        var position = 0;
+        while (position < text.Length)
         {
+            var start = position;
+            var line = ReadLine(text, ref position);
             number++;
             if (state.InCode && TryMatchGo(line, $"Line {number} of {description}", out var count, out var afterGo))
             {
@@ -336,7 +354,18 @@ internal static partial class SqlCmdScript
             }
 
             state = state.After(line);
-            _ = batch.Append(sqlCmd ? Variable().Replace(line, "sqlcmd_$1") : line).Append('\n');
+            if (!sqlCmd)
+            {
+                _ = batch.Append(text, start, position - start);
+            }
+            else if (line.Contains("$(", StringComparison.Ordinal))
+            {
+                _ = batch.Append(Variable().Replace(line.ToString(), "sqlcmd_$1")).Append('\n');
+            }
+            else
+            {
+                _ = batch.Append(line).Append('\n');
+            }
         }
 
         var last = batch.ToString();
