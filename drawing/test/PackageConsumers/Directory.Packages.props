@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Axiotypic.Drawing" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Drawing.Raster" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Drawing.Text" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Typography.Fonts.DejaVuSans" Version="$(AxiotypicVersion)" />
   </ItemGroup>

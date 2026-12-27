@@ -4,6 +4,7 @@
     "projects": [
       "commandline/src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj",
       "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
+      "commandline/test/Axiotypic.CommandLine.Samples.Tests/Axiotypic.CommandLine.Samples.Tests.csproj",
       "commandline/test/Axiotypic.CommandLine.TestProgram/Axiotypic.CommandLine.TestProgram.csproj",
       "commandline/test/Axiotypic.CommandLine.Tests/Axiotypic.CommandLine.Tests.csproj",
       "commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj",

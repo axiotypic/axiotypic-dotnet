@@ -1,0 +1,30 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+open System
+open System.Buffers.Binary
+open System.IO
+open Axiotypic.Drawing
+open Axiotypic.Drawing.Raster
+open Axiotypic.Plot.FSharp
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+let prepared = Plots.points [| 1; 2; 3 |] [| 2; 4; 3 |] |> Figure.single |> Figure.withTitle "Counts" |> Figure.prepare
+
+let layout = prepared.Layout(SizeD(240., 160.), TextStyle(DejaVuSans.Regular, 12.))
+
+for scale in [ 1; 2 ] do
+    use output = new MemoryStream()
+    PngWriter.Write(layout.Picture, output, scale = float scale)
+    let png = output.ToArray()
+
+    if not output.CanWrite || png[..7] <> [| 137uy; 80uy; 78uy; 71uy; 13uy; 10uy; 26uy; 10uy |] then
+        failwith "Expected a PNG in an open stream."
+
+    let width = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16, 4))
+    let height = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20, 4))
+
+    if width <> 240 * scale || height <> 160 * scale then failwith "Wrong PNG dimensions."
+
+    Console.WriteLine(Convert.ToHexString(png, 16, 8))

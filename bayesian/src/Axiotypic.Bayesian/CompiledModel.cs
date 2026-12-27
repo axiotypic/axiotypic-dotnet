@@ -63,7 +63,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     }
 
     // Lists every operand before the nodes that use it.
-    private static List<Expr> Order(Expr[] roots)
+    internal static List<Expr> Order(Expr[] roots)
     {
         // Iterative postorder avoids consuming the call stack for a long sum of likelihoods.
         var order = new List<Expr>();
