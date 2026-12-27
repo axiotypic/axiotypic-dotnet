@@ -59,6 +59,11 @@ def smoothing_case(draws, power, efficiency, keep_weights):
         weights = np.exp(log_weights)
         result["effectiveSampleSize"] = float(1 / np.sum(weights**2))
         result["weights"] = weights.tolist()
+        predictions = np.arange(draws, dtype=float) % 7
+        pit = arviz.loo_pit(
+            idata=None, y=np.array([2.0]), y_hat=predictions[None, :], log_weights=log_weights[None, :]
+        )
+        result["looPit"] = float(pit[0])
     return result
 
 
