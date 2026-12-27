@@ -43,7 +43,7 @@ internal sealed class FigureLayout
     private readonly SizeD _size;
     private readonly TextMeasurer _text;
     private readonly double _lineHeight;
-    private readonly ImmutableArray<IGrouping<int, PreparedLayer>> _legend;
+    private readonly ImmutableArray<IGrouping<(int Series, LayerStyle Style), PreparedLayer>> _legend;
     private readonly double _legendStrip;
     private const double SampleWidth = 24;
 
@@ -58,7 +58,7 @@ internal sealed class FigureLayout
         _panel = panel;
         _size = size;
         _text = text;
-        _legend = [.. panel.Layers.Where(layer => !string.IsNullOrWhiteSpace(layer.Title)).GroupBy(layer => layer.Series)];
+        _legend = [.. panel.Layers.Where(layer => !string.IsNullOrWhiteSpace(layer.Title)).GroupBy(layer => (layer.Series, layer.Style))];
         _lineHeight = text.Ascent + text.Descent;
         _legendStrip = _legend.Length * (_lineHeight + Gap);
         _titleStrip = Strip(title);
@@ -444,11 +444,11 @@ internal sealed class FigureLayout
         {
             var layer = entry.First();
             var look = (
-                PanelPainter.Style(entry.Key),
+                PanelPainter.Style(layer.Series),
                 entry.Any(item => item.Kind is MarkKind.Bars or MarkKind.Rectangles),
                 entry.Any(item => item.Kind is MarkKind.Line or MarkKind.RuleX or MarkKind.RuleY),
                 entry.Any(item => item.Kind == MarkKind.Points));
-            if (!seen.TryAdd(look, layer))
+            if (!seen.TryAdd(look, layer) && seen[look].Series != layer.Series)
             {
                 problems.Add(new(
                     PlotDiagnosticCode.IndistinctSeries,

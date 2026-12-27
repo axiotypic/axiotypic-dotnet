@@ -130,6 +130,8 @@ internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramSc
 internal sealed record RuleData<T>(MarkKind Kind, T Value) : MarkData
     where T : notnull
 {
+    public override bool SupportsLineWidth => true;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Rule(layer, this);
 }
 

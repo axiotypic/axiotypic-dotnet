@@ -62,6 +62,8 @@ internal sealed record PreparedLayer(
     PreparedTable? Table)
 {
     public int Series { get; init; }
+
+    public LayerStyle Style { get; init; } = LayerStyle.Default;
 }
 
 /// <summary>Neighboring rows of a layer.</summary>

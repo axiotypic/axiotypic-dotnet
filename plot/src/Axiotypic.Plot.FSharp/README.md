@@ -14,6 +14,9 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
+Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines and rules also take
+`Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
+
 `Figure.prepare` checks a figure and raises `PlotException` if it has a problem. `Figure.tryPrepare` returns a
 `Result`, whose error lists every problem. The Plot README has [an example in both
 languages][check-a-figure-before-drawing-it].
@@ -60,6 +63,7 @@ See the [API design][plotting-api] for the proposed calls in both languages.
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
+[layer-style]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#style-a-layer
 [check-a-figure-before-drawing-it]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it
 [draw-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-figure
 [png]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#export-a-png

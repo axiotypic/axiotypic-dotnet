@@ -5,6 +5,7 @@ namespace Axiotypic.Plot.FSharp
 
 open System.Numerics
 open Axiotypic
+open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
@@ -31,6 +32,15 @@ module Mark =
 
     /// The layer with a title for the reader.
     val withTitle: title: string -> layer: Layer -> Layer
+
+    /// The layer with this sRGB stroke or fill color in both themes. The theme chooses the default.
+    val withColor: color: Rgba32 -> layer: Layer -> Layer
+
+    /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
+    val withOpacity: opacity: float -> layer: Layer -> Layer
+
+    /// A line, fitted line or rule with a width greater than 0 and at most 8 logical units. The default is 2.
+    val withLineWidth: width: float -> layer: Layer -> Layer
 
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.
     val withKey: key: string -> layer: Layer -> Layer

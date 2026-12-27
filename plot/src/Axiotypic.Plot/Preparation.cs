@@ -66,7 +66,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
                 }
             }
 
-            return layer.Data.Prepare(layer, this) with { Series = index };
+            return layer.Data.Prepare(layer, this) with { Series = index, Style = layer.Style };
         });
         return new(key, _x.Finish(), _y.Finish(), layers);
     }

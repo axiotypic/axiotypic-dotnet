@@ -327,7 +327,10 @@ Both languages pass the same `SharedScale` value, one of `None`, `X`, `Y` or `Bo
 Boolean arguments in C# and an enumeration in F# would be two vocabularies for one choice.
 
 Grouping partitions paths. Style mapping chooses colors. A constant `WithColor` sets paint and
-adds no category to the legend. Reject a varying line color within one path until segment styles
+adds no category to the legend. The [layer settings](../plot/src/Axiotypic.Plot/README.md#style-a-layer)
+also include `WithOpacity` for all marks and `WithLineWidth` for lines and rules. Their F# counterparts are
+`Mark.withColor`, `Mark.withOpacity` and `Mark.withLineWidth`. Each setting leaves the source columns, exact
+tables and description unchanged. Reject a varying line color within one path until segment styles
 are defined. Give matching instruments the same color and dash across sites, even when a site lacks
 a series. Preserve row order within a group. A stable sort by time is an explicit transformation.
 

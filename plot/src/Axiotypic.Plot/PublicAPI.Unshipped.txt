@@ -1,1 +1,4 @@
 #nullable enable
+Axiotypic.Plot.Layer.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Layer.WithLineWidth(double width) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Layer.WithOpacity(double opacity) -> Axiotypic.Plot.Layer!

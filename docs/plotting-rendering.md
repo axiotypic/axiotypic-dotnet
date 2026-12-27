@@ -219,6 +219,12 @@ times at daylight-saving transitions. Make culture, time zone, number format and
 formatting for SVG geometry independently of display labels. Style precedence runs from theme through figure, panel and
 layer to point overrides. Build legends from the resolved scale so repeated layers share entries.
 
+**Layer styles.** Keep a series' dashes, point shape and fill pattern when the caller supplies a color.
+Give each distinct set of layer settings in a titled series its own legend sample. Resolve the sample and marks
+with the same pen and fill. Multiply straight alpha by the opacity once, rounding ties up to a byte. Apply that
+alpha to each stroke and fill, including point outlines and patterns. Record the marks in layer order so SVG
+and raster output composite the same drawing commands. See the [units and defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer).
+
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings,
 then reserve margins for titles, labels and guides. Limit to three passes and choose a sparser tick
 set if they oscillate. When space runs out, report a layout diagnostic. Keep transforms for data,
