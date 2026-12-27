@@ -85,6 +85,13 @@ module ModelProgram =
     /// probability is any expression.
     val observeSuccesses: name: string -> distribution: SuccessDistribution -> counts: BinomialResponse -> Step<unit>
 
+    /// Copy one positive shape expression per category, in the order of the counts.
+    val dirichletMultinomial: shapes: Expr array -> DirichletMultinomial
+
+    /// Register one observation for each row of category counts, including rows with no trials.
+    val observeCategories:
+        name: string -> distribution: DirichletMultinomial -> counts: MultinomialResponse -> Step<unit>
+
     /// Register counts with no known upper limit. The distribution is a Poisson, whose rate is any expression.
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
@@ -127,6 +134,9 @@ module ModelProgram =
 
     /// Predict counts of successes. The step copies the trial counts at creation.
     val outcomeSuccesses: name: string -> distribution: SuccessDistribution -> trials: int array -> Step<unit>
+
+    /// Predict category counts in row order. The step copies the trial totals at creation.
+    val outcomeCategories: name: string -> distribution: DirichletMultinomial -> trials: int array -> Step<unit>
 
     /// Predict counts with no known upper limit.
     val outcomeCounts: name: string -> distribution: CountDistribution -> count: int -> Step<unit>

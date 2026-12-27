@@ -516,6 +516,28 @@ public sealed class DistancesTests
     }
 
     [Fact]
+    public void NoPairsNeedNoRowBuffer()
+    {
+        // A zero stride repeats one value. A copy of the row would exceed the array limit.
+        var one = new ReadOnlyTensorSpan<double>([1], [1, int.MaxValue], [0, 0]);
+        var none = new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [0, int.MaxValue]);
+        Assert.Empty(Distances.Pairwise(one));
+        Distances.Cross(none, one, []);
+        Distances.Cross(one, none, []);
+    }
+
+    [Fact]
+    public void InvalidPairsFailBeforeCopyingBroadcastRows()
+    {
+        Assert.Throws<NumericsArgumentException>("y", () => Distances.Cross(
+            new ReadOnlyTensorSpan<double>([1], [1, int.MaxValue], [0, 0]),
+            new ReadOnlyTensorSpan<double>([1], [1, 1]), new double[1]));
+        Assert.Throws<NumericsArgumentException>("destination", () => Distances.Cross(
+            new ReadOnlyTensorSpan<double>([1], [1, int.MaxValue], [0, 0]),
+            new ReadOnlyTensorSpan<double>([1], [1, int.MaxValue], [0, 0]), []));
+    }
+
+    [Fact]
     public void InvalidMetricsShapesAndDestinationsFail()
     {
         Assert.Throws<EmptySequenceException>(() => Distances.Between<int>([], []));

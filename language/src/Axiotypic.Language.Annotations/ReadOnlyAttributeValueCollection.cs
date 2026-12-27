@@ -55,6 +55,11 @@ public sealed class ReadOnlyAttributeValueCollection
     /// </summary>
     public static ReadOnlyAttributeValueCollection Create(ReadOnlySpan<AttributeValue> items)
     {
+        if (items.IsEmpty)
+        {
+            return new();
+        }
+
         var list = new List<AttributeValue>(items.Length);
 
         list.AddRange(items);
@@ -92,7 +97,7 @@ public sealed class ReadOnlyAttributeValueCollection
         }
 
         return ThrowHelper.ThrowFormatException<ReadOnlyAttributeValueCollection>(
-            $"Cannot parse '{s}' as {nameof(ReadOnlyAttributeValueCollection)}.");
+            $"Invalid {nameof(ReadOnlyAttributeValueCollection)} value.");
     }
 
     /// <inheritdoc/>

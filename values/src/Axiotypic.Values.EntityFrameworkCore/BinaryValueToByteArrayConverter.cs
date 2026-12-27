@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Axiotypic.Values.EntityFrameworkCore;
 
 /// <summary>
-/// Stores <see cref="BinaryValue"/> values as bytes.
+/// Stores <see cref="BinaryValue"/> values as bytes. Both conversions copy the bytes.
 /// </summary>
 public sealed class BinaryValueToByteArrayConverter : ValueConverter<BinaryValue, byte[]>
 {

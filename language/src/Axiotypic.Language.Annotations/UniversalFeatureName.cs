@@ -37,8 +37,12 @@ public readonly partial struct UniversalFeatureName
     /// <summary>
     /// Initializes a new <see cref="UniversalFeatureName"/> from the specified value.
     /// </summary>
-    public UniversalFeatureName(string value) : this((AsciiString)value)
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="value"/> contains a non-ASCII character.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The ASCII text is not a valid <see cref="UniversalFeatureName"/>.</exception>
+    public UniversalFeatureName(string value)
     {
+        this = AsciiTag.Create<UniversalFeatureName>(value);
     }
 
     private UniversalFeatureName(string value, bool skipValidation) : this((AsciiString)value, skipValidation)

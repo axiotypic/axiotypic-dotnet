@@ -29,6 +29,10 @@ internal static class MixedFitExamples
         ["binomial"] = () => Fit(Crossed(Response.Binomial([.. s_eta.Select(v => (int)Math.Round(20 / (1 + Math.Exp(-v))))], 20), Link.Logit)),
         ["poisson"] = () => Fit(Slopes(Response.Poisson([.. s_eta.Select(v => (int)Math.Round(3 * Math.Exp(v)))]), Link.Log,
             Offset.LogExposure([.. s_z.Select(v => 2 + v)]))),
+        ["quadrature"] = () => GeneralizedLinearMixedModel.Fit(new RegressionSpec(Line(),
+            Response.Binomial([.. s_eta.Select((v, i) => Math.Sin(i * i) < v ? 1 : 0)], 1), Link.Logit)
+            .WithVarying(Schools(), new DesignMatrixBuilder(Rows).Intercept().Build()), MixedModelMethod.AdaptiveQuadrature,
+            quadratureOrder: 9).GetFitOrThrow(),
         ["small response"] = () => Fit(Slopes(Gaussian(1e-150), Link.Identity)),
         ["large response"] = () => Fit(Slopes(Gaussian(1e150), Link.Identity)),
         ["singular"] = () => Fit(Intercepts([1, 1, 1, 2, 2, 2, 3, 3, 3], [1d, 2, 3, 2, 3, 1, 3, 2, 1])),
@@ -45,7 +49,7 @@ internal static class MixedFitExamples
     public static List<string> Results(MixedModelFit fit)
     {
         var results = new List<string>();
-        Try(() => [(int)fit.Method, (int)fit.Factorization, fit.ObservationCount, fit.Iterations, fit.Rank, fit.IsSingular ? 1 : 0]);
+        Try(() => [(int)fit.Method, fit.QuadratureOrder, (int)fit.Factorization, fit.ObservationCount, fit.Iterations, fit.Rank, fit.IsSingular ? 1 : 0]);
         Try(() => [fit.ProjectedGradientNorm, fit.Dispersion, fit.LogLikelihood]);
         Try(() => fit.Coefficients.AsReadOnlySpan().ToArray());
         Try(() => Values(fit.Covariance));

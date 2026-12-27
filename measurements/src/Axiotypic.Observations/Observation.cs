@@ -11,6 +11,7 @@ namespace Axiotypic.Observations;
 public static class Observation
 {
     /// <summary>Records a value already expressed in the definition's storage representation.</summary>
+    /// <remarks>Reference values are stored without copying. Exceptions from a custom domain reach the caller.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The stored value is outside the domain.</exception>
     public static Observation<T> RecordStored<T>(VariableDefinition<T> definition, ObservationContext context,
         T value) where T : notnull
@@ -24,6 +25,7 @@ public static class Observation
     }
 
     /// <summary>Checks a stored value and returns an observation or an OutOfDomain issue.</summary>
+    /// <remarks>Reference values are stored without copying. Exceptions from a custom domain reach the caller.</remarks>
     public static bool TryRecordStored<T>(VariableDefinition<T> definition, ObservationContext context, T value,
         [NotNullWhen(true)] out Observation<T>? observation,
         [NotNullWhen(false)] out ValidationIssue? issue) where T : notnull
@@ -59,13 +61,13 @@ public static class Observation
             throw new ArgumentException("The quantity and the storage unit have different kinds.", nameof(input));
         }
 
-        var stored = UnitConverter.ConvertExact(input, unit);
+        var stored = input.Unit == unit ? input : UnitConverter.ConvertExact(input, unit);
         return TryRecordStored(definition, context, stored.Amount, out var observation, out var issue)
             ? observation
             : throw new ArgumentOutOfRangeException(nameof(input), issue.Message);
     }
 
-    /// <summary>Reports missing unit, exact conversion or domain failures without disclosing the input value.</summary>
+    /// <summary>Tries to record an exact quantity. Reports unit, conversion or domain errors without the input value.</summary>
     public static bool TryRecordQuantity(VariableDefinition<decimal> definition, ObservationContext context,
         DecimalQuantity input, [NotNullWhen(true)] out Observation<decimal>? observation,
         [NotNullWhen(false)] out ValidationIssue? issue)
@@ -81,7 +83,8 @@ public static class Observation
             return false;
         }
 
-        if (!UnitConverter.TryConvertExact(input, unit, out var stored, out var error))
+        var stored = input;
+        if (input.Unit != unit && !UnitConverter.TryConvertExact(input, unit, out stored, out var error))
         {
             string path = error is ConversionError.WrongKind or ConversionError.UnsupportedConversion
                 ? "input.unit" : "input.amount";

@@ -17,6 +17,11 @@ public enum MixedModelMethod
     RestrictedMaximumLikelihood,
     /// <summary>First-order Laplace approximation to the marginal count likelihood.</summary>
     Laplace,
+    /// <summary>
+    /// Adaptive Gauss–Hermite quadrature of the marginal count likelihood, for one varying block with one column. It is more
+    /// accurate than Laplace if groups have few observations.
+    /// </summary>
+    AdaptiveQuadrature,
 }
 
 /// <summary>Storage and elimination strategy for the penalized mixed-model systems.</summary>
@@ -41,12 +46,21 @@ public static class GeneralizedLinearMixedModel
     /// orthonormal basis for the population design. A tolerance above 0.2 has the same effect as 0.2.
     /// Inspect singular fits separately.
     /// </remarks>
+    /// <param name="spec">The response, the population design and the varying blocks.</param>
+    /// <param name="method">The criterion to optimize.</param>
+    /// <param name="maxIterations">The most iterations to use, over all searches.</param>
+    /// <param name="tolerance">The largest projected gradient at convergence.</param>
+    /// <param name="factorization">How to store and factor the penalized system.</param>
+    /// <param name="quadratureOrder">The number of nodes for each group, from 1 through 256. Only
+    /// <see cref="MixedModelMethod.AdaptiveQuadrature"/> uses it. With one node, it is the Laplace approximation.</param>
     public static FitResult<MixedModelFit> Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,
         int maxIterations = 300, double tolerance = 1e-6,
-        MixedModelFactorization factorization = MixedModelFactorization.Automatic)
+        MixedModelFactorization factorization = MixedModelFactorization.Automatic, int quadratureOrder = 25)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
+        ArgumentOutOfRangeException.ThrowIfLessThan(quadratureOrder, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(quadratureOrder, 256);
         if (!Enum.IsDefined(factorization))
         {
             throw new ArgumentOutOfRangeException(nameof(factorization));
@@ -69,10 +83,23 @@ public static class GeneralizedLinearMixedModel
         }
 
         if (gaussian ? method is not (MixedModelMethod.MaximumLikelihood or MixedModelMethod.RestrictedMaximumLikelihood)
-            : method != MixedModelMethod.Laplace)
+            : method is not (MixedModelMethod.Laplace or MixedModelMethod.AdaptiveQuadrature))
         {
-            throw new ArgumentException("Choose ML or REML for Gaussian data and Laplace for counts.", nameof(method));
+            throw new ArgumentException("Choose ML or REML for Gaussian data, and Laplace or adaptive quadrature for counts.",
+                nameof(method));
         }
+
+        if (method == MixedModelMethod.AdaptiveQuadrature && spec.Varying is not [{ Design.ColumnCount: 1 }])
+        {
+            throw new ArgumentException("Adaptive quadrature needs one varying block with one column. Use Laplace.", nameof(method));
+        }
+
+        var order = method switch
+        {
+            MixedModelMethod.AdaptiveQuadrature => quadratureOrder,
+            MixedModelMethod.Laplace => 1,
+            _ => 0,
+        };
 
         if (spec.Missing.Count != 0)
         {
@@ -81,7 +108,7 @@ public static class GeneralizedLinearMixedModel
 
         // Retain the fixed solver's rank and separation checks and its starting values for count models.
         return GeneralizedLinearModel.Fit(new RegressionSpec(spec.Design, spec.Response, spec.Link, spec.Offset))
-            .Then(population => Fit(spec, population, method, maxIterations, tolerance, factorization));
+            .Then(population => Fit(spec, population, method, order, maxIterations, tolerance, factorization));
     }
 
     /// <summary>Reads one saved mixed-effects fit to the end of a stream, and leaves the stream open.</summary>
@@ -99,7 +126,7 @@ public static class GeneralizedLinearMixedModel
         MixedFitFormat.Load(source, limits ?? SavedFileLimits.Default);
 
     private static FitResult<MixedModelFit> Fit(RegressionSpec spec, RegressionFit population, MixedModelMethod method,
-        int maxIterations, double tolerance, MixedModelFactorization factorization)
+        int order, int maxIterations, double tolerance, MixedModelFactorization factorization)
     {
         foreach (var block in spec.Varying)
         {
@@ -118,6 +145,6 @@ public static class GeneralizedLinearMixedModel
             return new NotConverged(0);
         }
 
-        return new MixedModelSolver(spec, method, factorization).Fit(population.Coefficients, maxIterations, tolerance);
+        return new MixedModelSolver(spec, method, order, factorization).Fit(population.Coefficients, maxIterations, tolerance);
     }
 }

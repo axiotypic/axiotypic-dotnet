@@ -178,6 +178,12 @@ let passes (counts: BinomialResponse) =
 See the core README for the [mean and variance][core-priors] of each prior and for the
 [beta-binomial][core-beta-binomial] distribution.
 
+## Counts in several categories
+
+Use `dirichletMultinomial` with one shape expression per category. Pass the table to `observeCategories` and the totals
+of future rows to `outcomeCategories`. The [C# and F# example][core-categories] shows how to set the mean proportions
+and the concentration, then read predictions in row order.
+
 ## Binomial counts with any probability
 
 `observe` takes the probability of a success from a regression specification. `observeSuccesses` with a `Binomial` takes
@@ -353,6 +359,7 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-pairs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution
 [core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial
+[core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories
 [core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md
 [core-rate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate

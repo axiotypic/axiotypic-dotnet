@@ -80,6 +80,8 @@ public sealed class Pen
     /// <exception cref="ArgumentOutOfRangeException">The value is not finite.</exception>
     public double DashPhase { get; init => field = Finite.Argument(value); }
 
+    internal bool IsVisible => Color.A > 0 && Width > 0;
+
     private static ImmutableArray<double> CheckDashes(ImmutableArray<double> value)
     {
         if (value.IsDefaultOrEmpty)

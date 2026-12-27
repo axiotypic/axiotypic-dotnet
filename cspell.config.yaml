@@ -215,6 +215,7 @@ words:
   - harfbuzzjs
   - hazen
   - hbopen
+  - hermitenorm
   - Higham
   - Hillstrom
   - hinkley
@@ -269,6 +270,7 @@ words:
   - levenberg
   - Lewandowski
   - lfilter
+  - libjpeg
   - licence
   - liga
   - linalg
@@ -374,12 +376,14 @@ words:
   - parameterization
   - parameterizations
   - parseval
+  - pathspecs
   - pbkrtest
   - pchip
   - pdist
   - pearsonr
   - philox
   - phipson
+  - pinheiro
   - pinv
   - Plackett
   - pointwise

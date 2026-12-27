@@ -54,7 +54,7 @@ public readonly partial struct UriSlug
     /// </exception>
     public UriSlug(AsciiString path)
     {
-        this = UriPathHelper.Create<UriSlug>(path);
+        this = ValueExtensions.Create<UriSlug, AsciiString>(path, nameof(path));
     }
 
     /// <summary>
@@ -355,33 +355,43 @@ public readonly partial struct UriSlug
     /// Creates a new <see cref="UriSlug"/> by appending the <paramref name="path"/> to the current path.
     /// Empty paths are skipped.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The combined path exceeds <see cref="MaxLength"/>.</exception>
     public UriSlug Append(UriSlug path)
     {
-        return new(UriPathHelper.Join(MaxLength, _value, path._value), skipValidation: true);
+        return new(UriPathHelper.Join(MaxLength, _value, (path._value, nameof(path))), skipValidation: true);
     }
 
     /// <summary>
     /// Creates a new <see cref="UriSlug"/> by appending <paramref name="path1"/> and <paramref name="path2"/>
     /// to the current slug, skipping empty paths.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The combined path exceeds <see cref="MaxLength"/>.</exception>
     public UriSlug Append(UriSlug path1, UriSlug path2)
     {
-        return new(UriPathHelper.Join(MaxLength, _value, path1._value, path2._value), skipValidation: true);
+        return new(UriPathHelper.Join(MaxLength, _value,
+            (path1._value, nameof(path1)), (path2._value, nameof(path2))), skipValidation: true);
     }
 
     /// <summary>
     /// Creates a new <see cref="UriSlug"/> by appending <paramref name="path1"/>, <paramref name="path2"/>
     /// and <paramref name="path3"/> to the current slug, skipping empty paths.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The combined path exceeds <see cref="MaxLength"/>.</exception>
     public UriSlug Append(UriSlug path1, UriSlug path2, UriSlug path3)
     {
-        return new(UriPathHelper.Join(MaxLength, _value, path1._value, path2._value, path3._value), skipValidation: true);
+        return new(UriPathHelper.Join(MaxLength, _value,
+            (path1._value, nameof(path1)), (path2._value, nameof(path2)), (path3._value, nameof(path3))), skipValidation: true);
     }
 
     /// <summary>
     /// Creates a new <see cref="UriSlug"/> by appending the supplied text, which can have more than one segment.
     /// Empty text adds nothing.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="path"/> contains a non-ASCII character.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="path"/> is invalid or the combined path exceeds <see cref="MaxLength"/>.
+    /// </exception>
     public UriSlug AppendSegment(string path)
     {
         return Append(new(path));
@@ -446,7 +456,7 @@ public readonly partial struct UriSlug
     /// </exception>
     public static UriSlug FromUriAsciiPath(UriAsciiPath uriAsciiPath)
     {
-        return new((AsciiString)uriAsciiPath, skipValidation: false);
+        return ValueExtensions.Create<UriSlug, AsciiString>((AsciiString)uriAsciiPath, nameof(uriAsciiPath));
     }
 
     /// <inheritdoc/>
