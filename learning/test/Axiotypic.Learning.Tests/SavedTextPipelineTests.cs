@@ -16,7 +16,7 @@ public sealed class SavedTextPipelineTests
     private const string Start =
         """{"format":"axiotypic.text-pipeline","version":1,"features":2,"elementType":"float64","steps":[""";
 
-    private const string WordsStep = """{"kind":"wordCounter","words":["café","the"]},""";
+    private const string WordsStep = """{"kind":"wordCounter","unicodeVersion":"18.0.0","words":["café","the"]},""";
 
     private const string ScalerStep = """{"kind":"sparseScaler","scales":{"array":"scales"}},""";
 
@@ -65,6 +65,7 @@ public sealed class SavedTextPipelineTests
             .Fit(documents, ReferenceFile.Doubles(reference.GetProperty("targets")), cancellationToken: Token);
         var loaded = Load<ISparseRegressionModel>(Save(pipeline));
         Assert.Equal(pipeline.WordCounter.Words, loaded.WordCounter.Words);
+        Assert.Equal(WordCounter.CurrentUnicodeVersion, loaded.WordCounter.UnicodeVersion);
         Assert.IsType<SparseRidgeRegressionModel>(loaded.Model);
         AssertSameBits(pipeline.Predict(documents), loaded.Predict(documents));
     }
@@ -87,9 +88,45 @@ public sealed class SavedTextPipelineTests
     [InlineData("InvalidText", """["a","b\ud801"]""")]
     public void AnInvalidListOfWordsFailsWithItsWord(string word, string? words)
     {
-        var step = words is null ? """{"kind":"wordCounter"},""" : $$"""{"kind":"wordCounter","words":{{words}}},""";
+        var step = words is null ? """{"kind":"wordCounter","unicodeVersion":"18.0.0"},"""
+            : $$"""{"kind":"wordCounter","unicodeVersion":"18.0.0","words":{{words}}},""";
         var bytes = Wrap("none", Start + step + RidgeStep, [s_slopes]);
         AssertWord(word, () => Load<ISparseRegressionModel>(bytes));
+    }
+
+    [Fact]
+    public void AFileKeepsTheUnicodeVersionOfItsWords()
+    {
+        // Another version of Unicode does not stop a load, and a second save does not replace it.
+        var older = Start + WordsStep.Replace("18.0.0", "9.0.0", StringComparison.Ordinal) + RidgeStep;
+        var bytes = Wrap("none", older, [s_slopes]);
+        var loaded = Load<SparseRidgeRegressionModel>(bytes);
+        Assert.Equal(new Version(9, 0, 0), loaded.WordCounter.UnicodeVersion);
+        Assert.NotEqual(WordCounter.CurrentUnicodeVersion, loaded.WordCounter.UnicodeVersion);
+        Assert.Equal(bytes, Save(loaded));
+
+        // A word that is not valid now can come from that difference, so the error names both versions.
+        bytes = Wrap("none", older.Replace("\"the\"", "\"THE\"", StringComparison.Ordinal), [s_slopes]);
+        var error = Assert.Throws<FormatException>(() => Load<SparseRidgeRegressionModel>(bytes));
+        Assert.Contains($"Unicode {WordCounter.CurrentUnicodeVersion}, not 9.0.0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("words[1]", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("MissingField", "")]
+    [InlineData("InvalidValue", "\"unicodeVersion\":18,")]
+    [InlineData("InvalidValue", "\"unicodeVersion\":null,")]
+    [InlineData("InvalidValue", "\"unicodeVersion\":\"\",")]
+    [InlineData("InvalidValue", "\"unicodeVersion\":\"18\",")]
+    [InlineData("InvalidValue", "\"unicodeVersion\":\"18.0\",")]
+    [InlineData("InvalidValue", "\"unicodeVersion\":\"18.0.0.0\",")]
+    [InlineData("InvalidValue", "\"unicodeVersion\":\"018.0.0\",")]
+    [InlineData("InvalidValue", "\"unicodeVersion\":\" 18.0.0\",")]
+    [InlineData("InvalidValue", "\"unicodeVersion\":\"-1.0.0\",")]
+    public void AnInvalidUnicodeVersionFailsWithItsWord(string word, string field)
+    {
+        var step = $$"""{"kind":"wordCounter",{{field}}"words":["a","b"]},""";
+        AssertWord(word, () => Load<ISparseRegressionModel>(Wrap("none", Start + step + RidgeStep, [s_slopes])));
     }
 
     [Theory]
@@ -132,7 +169,7 @@ public sealed class SavedTextPipelineTests
     {
         var pipeline = Pipeline(null);
         AssertNotSaved("DimensionMismatch. ", new FittedTextPipeline<SparseRidgeRegressionModel>(
-            new FittedWordCounter(["a", "b", "c"]), null, pipeline.Model));
+            new FittedWordCounter(["a", "b", "c"], new(18, 0, 0)), null, pipeline.Model));
         AssertNotSaved("LimitExceeded. ", pipeline, new() { MaxManifestBytes = 64 });
 
         var scaled = SparsePipeline.Start(Transforms.ScaleSparse()).Then(Regressors.SparseRidge(1));
@@ -161,7 +198,7 @@ public sealed class SavedTextPipelineTests
     }
 
     private static FittedTextPipeline<SparseRidgeRegressionModel> Pipeline(FittedSparseScaler? scaler) =>
-        new(new FittedWordCounter(["café", "the"]), scaler, new(2.5, 0, [0.5, -1], 0, 3, 4, 1e-9));
+        new(new FittedWordCounter(["café", "the"], new(18, 0, 0)), scaler, new(2.5, 0, [0.5, -1], 0, 3, 4, 1e-9));
 
     private static byte[] Save<TModel>(FittedTextPipeline<TModel> pipeline) where TModel : ISparseRegressionModel
     {

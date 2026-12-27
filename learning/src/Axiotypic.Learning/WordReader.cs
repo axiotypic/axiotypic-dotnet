@@ -18,6 +18,10 @@ internal ref struct WordReader(ReadOnlySpan<char> text)
 {
     private ReadOnlySpan<char> _rest = text;
 
+    /// <summary>The version of the Unicode data that gives the rules, always with three numbers.</summary>
+    public static Version UnicodeVersion { get; } = new(UnicodeProperties.UnicodeVersion.Major,
+        UnicodeProperties.UnicodeVersion.Minor, Math.Max(UnicodeProperties.UnicodeVersion.Build, 0));
+
     private enum Kind
     {
         Separator,

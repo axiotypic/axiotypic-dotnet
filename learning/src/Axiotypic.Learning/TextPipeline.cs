@@ -46,10 +46,11 @@ public sealed class TextPipeline
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
     /// <remarks>
-    /// The new pipeline gives exactly the predictions of the original, if both programs use the same version of the
-    /// package <c>Meziantou.Framework.Unicode</c>. Another version can have other rules for some characters. A document
-    /// with one of them can then have other words and another prediction, without an error. The new pipeline cannot continue
-    /// training. Use <see cref="SparsePipeline.Load{TModel}"/> for a pipeline that takes counts.
+    /// The new pipeline gives exactly the predictions of the original, if <see cref="FittedWordCounter.UnicodeVersion"/>
+    /// is equal to <see cref="WordCounter.CurrentUnicodeVersion"/>. Another version can have other rules for some
+    /// characters. A document with one of them can then have other words and another prediction. The load accepts that, so
+    /// compare the two versions if it matters. The new pipeline cannot continue training. Use
+    /// <see cref="SparsePipeline.Load{TModel}"/> for a pipeline that takes counts.
     /// </remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseRegressionModel"/> to accept any of
     /// them.</typeparam>

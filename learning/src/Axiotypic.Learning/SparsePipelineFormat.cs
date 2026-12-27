@@ -54,6 +54,7 @@ internal static class SparsePipelineFormat
             {
                 json.WriteStartObject();
                 json.WriteString("kind", WordsKind);
+                json.WriteString("unicodeVersion", words.UnicodeVersion.ToString());
                 json.WriteStartArray("words");
                 foreach (var word in words.Words)
                 {
@@ -150,7 +151,17 @@ internal static class SparsePipelineFormat
 
     private static FittedWordCounter ReadWords(SavedField step, int features)
     {
-        step.CheckObject("kind", "words");
+        step.CheckObject("kind", "unicodeVersion", "words");
+        var versionField = step.Required("unicodeVersion");
+        var versionText = versionField.Text();
+
+        // Only the text that Save writes. A version without a third number has a build of -1.
+        if (!Version.TryParse(versionText, out var version) || version is not { Build: >= 0, Revision: -1 } ||
+            version.ToString() != versionText)
+        {
+            throw versionField.Invalid("a version of Unicode with three numbers");
+        }
+
         var field = step.Required("words");
         if (field.Count() != features)
         {
@@ -160,7 +171,8 @@ internal static class SparsePipelineFormat
         // No text could match a word in another form, so its slope would have no effect.
         var words = field.Items(item => item.Text() is var word && WordReader.IsFoldedWord(word)
             ? word
-            : throw item.Invalid("one word in lower case"));
+            : throw item.Invalid(version == WordCounter.CurrentUnicodeVersion ? "one word in lower case"
+                : $"one word in lower case by the rules of Unicode {WordCounter.CurrentUnicodeVersion}, not {version} as in the file,"));
         for (var i = 1; i < words.Length; i++)
         {
             if (string.CompareOrdinal(words[i - 1], words[i]) >= 0)
@@ -169,7 +181,7 @@ internal static class SparsePipelineFormat
             }
         }
 
-        return new FittedWordCounter(words);
+        return new FittedWordCounter(words, version);
     }
 
     private static FittedSparseScaler ReadScaler(SavedFile file, SavedField step, int features)

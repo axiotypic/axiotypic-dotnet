@@ -20,6 +20,11 @@ public sealed class WordCounter
         MinDocuments = minDocuments;
     }
 
+    /// <summary>Version of Unicode whose rules this program uses to find the words of a document.</summary>
+    /// <remarks>It comes from the package <c>Meziantou.Framework.Unicode</c>. Compare it with
+    /// <see cref="FittedWordCounter.UnicodeVersion"/> after you load a saved list.</remarks>
+    public static Version CurrentUnicodeVersion => WordReader.UnicodeVersion;
+
     /// <summary>Smallest number of training documents that must contain a word to keep it.</summary>
     public int MinDocuments { get; }
 
@@ -82,7 +87,7 @@ public sealed class WordCounter
             columnOf[kept[column]] = column;
         }
 
-        return (new FittedWordCounter(words), counts.ToMatrix(kept.Length, columnOf));
+        return (new FittedWordCounter(words, CurrentUnicodeVersion), counts.ToMatrix(kept.Length, columnOf));
     }
 }
 
@@ -94,9 +99,10 @@ public sealed class FittedWordCounter
     private readonly Dictionary<string, int> _columns;
 
     // Takes over the array. The words are different, in order, and in the form that WordReader.Fold gives.
-    internal FittedWordCounter(string[] words)
+    internal FittedWordCounter(string[] words, Version unicodeVersion)
     {
         _words = words;
+        UnicodeVersion = unicodeVersion;
         Words = Array.AsReadOnly(words);
         _columns = new Dictionary<string, int>(words.Length, StringComparer.Ordinal);
         for (var column = 0; column < words.Length; column++)
@@ -108,6 +114,13 @@ public sealed class FittedWordCounter
     /// <summary>The words in column order, sorted by their UTF-16 codes.</summary>
     /// <remarks>They come from the training documents, so they can include names and other private text.</remarks>
     public IReadOnlyList<string> Words { get; }
+
+    /// <summary>Version of Unicode whose rules gave these words. A saved file keeps it.</summary>
+    /// <remarks>
+    /// <see cref="Transform"/> always uses the rules of <see cref="WordCounter.CurrentUnicodeVersion"/>. If that is another
+    /// version, a document with a character whose rules differ can give other words than it did in training.
+    /// </remarks>
+    public Version UnicodeVersion { get; }
 
     /// <summary>Number of words, which is the number of columns.</summary>
     public int FeatureCount => _words.Length;

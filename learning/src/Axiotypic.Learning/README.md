@@ -930,8 +930,20 @@ leaves out more of the rare words, but a name can occur in many documents.
 
 **Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
 those that Unicode has just added. A document with one of them can then split into other words, and its prediction can
-change without an error. [The rules for saved files][saved-files] give an example. To rule this out, train the model
-again when the version of that package changes.
+change. [The rules for saved files][saved-files] give an example. The file keeps the version of Unicode that gave the
+words. `Load` accepts another version, so compare the two and train the model again if they differ:
+
+```csharp
+if (loadedText.WordCounter.UnicodeVersion != WordCounter.CurrentUnicodeVersion)
+{
+    Console.WriteLine($"The words come from Unicode {loadedText.WordCounter.UnicodeVersion}.");
+}
+```
+
+```fsharp
+let usesCurrentUnicode (model: FittedTextPipeline<SparseRidgeRegressionModel>) =
+    model.WordCounter.UnicodeVersion = WordCounter.CurrentUnicodeVersion
+```
 
 **Size.** The words count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is about 1.5
 million words of eight letters.

@@ -26,6 +26,8 @@ public sealed class WordCounterTests
         var counter = Transforms.CountWords().Fit(s_cats);
         Assert.Equal(["bark", "cat", "dogs", "mat", "on", "sat", "the"], counter.Words);
         Assert.Equal(7, counter.FeatureCount);
+        Assert.Equal(UnicodeProperties.UnicodeVersion, counter.UnicodeVersion);
+        Assert.Equal(WordCounter.CurrentUnicodeVersion, counter.UnicodeVersion);
 
         var counts = counter.Transform(s_cats);
         Assert.Equal((3, 7), (counts.RowCount, counts.ColumnCount));

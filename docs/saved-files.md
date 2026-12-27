@@ -713,7 +713,7 @@ sparse pipeline, and `features` is the number of words. The steps are one `wordC
   "features": 2,
   "elementType": "float64",
   "steps": [
-    { "kind": "wordCounter", "words": ["café", "the"] },
+    { "kind": "wordCounter", "unicodeVersion": "18.0.0", "words": ["café", "the"] },
     { "kind": "sparseScaler", "scales": { "array": "scales" } },
     {
       "kind": "sparseRidge",
@@ -739,14 +739,17 @@ toward the [limit on the manifest](#limits). In 16 MiB there is room for about 1
 
 **Unicode versions.** Learning gets its character rules from the package `Meziantou.Framework.Unicode`, so they do not
 depend on the machine. A later version of the package can use a later version of Unicode, which adds characters and can
-change the class of an old one. The file does not record the version. Two things can happen to an older file:
+change the class of an old one. `unicodeVersion` is the version whose rules gave the words, always with three numbers. If
+a loaded model is saved again, the field stays the same. Two things can happen to a file from another version:
 
-- **A saved word is no longer valid.** It is not one word any more, or has another lower case. The load fails.
+- **A saved word is no longer valid.** It is not one word any more, or has another lower case. The load fails, and the
+  error names both versions.
 - **Every saved word is still valid.** The load succeeds. A new document that contains such a character can then split in
   another place, so its counts and its prediction can change without an error. For example, U+1AE0 is an accent in newer
   versions of Unicode and belongs to the word around it. In older versions it has no class, so it ends a word.
 
-A document without such a character keeps its words.
+A document without such a character keeps its words. That is why another version alone does not stop a load. A program can
+compare `FittedWordCounter.UnicodeVersion`, which comes from the file, with `WordCounter.CurrentUnicodeVersion`.
 
 **Why a separate format.** Version 0.23.0 of Learning reads version 1 of `axiotypic.sparse-pipeline`. A new step there
 would have needed a new version, and version 0.23.0 could then have read no new sparse file.
