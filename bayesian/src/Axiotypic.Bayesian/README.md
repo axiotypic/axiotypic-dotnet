@@ -89,6 +89,9 @@ saved draws. Replace `QuickStart` in both the folder and file names to run eithe
 
 The [Mediation example](#simulate-a-mediator-and-an-outcome) follows a change in one input through two responses.
 
+Two samples show how to sum over a small set of possibilities. [ChangeYear][change-year] estimates when the rate
+of coal mining accidents changed. [NormalMixture][normal-mixture] estimates which instrument gave each reading.
+
 ## Compile Gaussian regression
 
 ```csharp
@@ -1453,28 +1456,77 @@ that size. Use these functions instead:
 | `Functions.LogSumExp(x)` | ln(exp(x₁) + exp(x₂) + …), one value for the whole vector |
 | `Functions.LogAddExp(x, y)` | ln(exp(x) + exp(y)) for each pair of elements. A single value pairs with every element |
 
-Here a measurement comes from a precise instrument with a probability whose log odds are `logit`, and otherwise from a
-coarse one:
+A distribution can return an expression with one term per observation. `LogDensities` gives log densities for real
+values and `LogProbabilities` gives log probabilities for counts, including successes, ranges and category counts.
+For multivariate normal data or category counts, one row gives one joint term. The methods copy the data and include
+the same constants and checks as `Observe`. They add no evidence. Combine the terms, then call `AddLogDensity` once.
+Calling `Observe` as well would count the data twice.
+
+**Which sum comes first?** If all rows share one unknown, add the row log probabilities for each possible value, add
+its log prior probability once, then use `LogSumExp`. If each row makes its own choice, use `LogAddExp` within each row
+before summing the rows. NUTS samples only the continuous parameters in both cases.
+
+### When did the rate change?
+
+The [ChangeYear sample][change-year] fits two accident rates with one change year shared by all observations.
+The [C# model][change-csharp] and [F# script][change-fsharp] use `Poisson.LogProbabilities` twice to score each
+observed year at both rates. A running total gives the log likelihood for each possible split. Add the log prior
+probability of each year to get `joint`, then combine years.
 
 ```csharp
-Expr readings = Expr.Constant([0.1, -0.2, 4.0]);
-var instruments = new Model();
-var logit = instruments.Parameter("logit", new Normal(0, 1.5));
-var constant = 0.5 * Math.Log(2 * Math.PI);
-var precise = Functions.LogLogistic(logit) - 0.5 * readings * readings - constant;
-var coarse = Functions.Log1mLogistic(logit) - readings * readings / 50 - Math.Log(5) - constant;
-instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)));
+var total = Functions.LogSumExp(joint);
+model.AddLogDensity(total);
+model.Deterministic("year", Functions.Exp(joint - total));
 ```
 
 ```fsharp
-let readings = Expr.Constant [| 0.1; -0.2; 4.0 |]
-let instruments = Model()
-let logit = instruments.Parameter("logit", Normal(0., 1.5))
-let constant = 0.5 * log (2. * Math.PI)
-let precise = Functions.LogLogistic logit - 0.5 * readings * readings - constant
-let coarse = Functions.Log1mLogistic logit - readings * readings / 50. - log 5. - constant
-instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
+let total = Functions.LogSumExp joint
+do! addLogDensity total
+let! _ = deterministic "year" (Functions.Exp(joint - total))
 ```
+
+At each draw, subtracting `total` and exponentiating gives the conditional probabilities of all 111 years.
+They sum to one. After fitting, `fit["year"].Summaries()` averages each probability with the draw weights, which
+are equal for NUTS and can differ after reweighting. Normalize within each draw before averaging.
+
+### Which instrument gave each reading?
+
+In [NormalMixture][normal-mixture], a precise instrument and a coarse one both measure a known zero. Each reading
+independently comes from the precise instrument with probability p. The [C# model][mixture-csharp] and
+[F# script][mixture-fsharp] give p a uniform prior. With the functions from `Axiotypic.Bayesian.Functions` in scope,
+combine the two sources within each row.
+
+```csharp
+var precise = Log(p) + new Normal(0, 1).LogDensities(readings);
+var coarse = Log(1 - p) + new Normal(0, 5).LogDensities(readings);
+var rows = LogAddExp(precise, coarse);
+model.AddLogDensity(Sum(rows));
+model.Deterministic("precise", Exp(precise - rows));
+```
+
+```fsharp
+let precise = Log p + Normal(0., 1.).LogDensities(readings)
+let coarse = Log(1. - p) + Normal(0., 5.).LogDensities(readings)
+let rows = LogAddExp(precise, coarse)
+do! addLogDensity (Sum rows)
+let! _ = deterministic "precise" (Exp(precise - rows))
+```
+
+Here `fit["precise"].Summary(i).Mean` is the chance that the precise instrument gave reading `i`. The chance for
+the coarse instrument is one minus that value. Each row has its own denominator. The probabilities across rows need
+not sum to one. [Check convergence](#check-convergence-and-sampling-precision) before using either fit.
+
+`AddLogDensity` supplies a custom factor. It prevents prior sampling and does not register a named observation for
+prediction, simulation or leave-one-out scoring.
+
+[change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/README.md
+[change-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYearModel.cs
+[change-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx
+[normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/README.md
+[mixture-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixtureModel.cs
+[mixture-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixture.fsx
+
+### Limits of sums on the log scale
 
 - **More than two sources.** Add the next one to the result, as in `LogAddExp(LogAddExp(x, y), z)`.
 - **Derivatives.** The derivative for each term is its share of the total. The shares add up to one, and equal terms

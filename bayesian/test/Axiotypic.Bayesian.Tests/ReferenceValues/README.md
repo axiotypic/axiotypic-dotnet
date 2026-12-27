@@ -15,6 +15,25 @@ The [NetMC files](netmc/README.md) have their own page.
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 
+## Coal mining counts
+
+[`coal.json`](../../../samples/ChangeYear/coal.json) records the 111 annual counts in Code 1 of
+[Abril-Pla et al. (2023)](https://doi.org/10.7717/peerj-cs.1516), published September 1, 2023. We transcribed the
+measurements on December 27, 2026 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+See the [notice](../THIRD-PARTY-NOTICES.txt). The code's year range excludes 1962. The two missing counts in 1890 and
+1934 are null. The 109 observed counts total 188.
+
+[`MarginalizationTests`](../MarginalizationTests.cs) gives each year from 1851 through 1961 the same chance of being
+the first year at the new rate. With independent exponential priors of rate one, a segment with n observations
+and s events contributes s! / (n + 1)^(s + 1) after integrating out its rate. The omitted count factorials are the
+same for every split. Multiply the two segment contributions and normalize over the 111 years.
+
+For seed 279 and four chains of 1,000 retained draws, allow absolute errors of 0.18 years in the mean, 0.20 years
+in the standard deviation, 0.012 in each year probability and 0.05 and 0.025 in the two mean rates. For scale, the
+conditional standard deviations near the change are about 0.28 and 0.12 events per year. With 1,000 independent
+draws the errors allowed for the rates are about six standard errors. Averaging conditional probabilities removes
+the variation from sampling a year at each draw.
+
 ## Update the values
 
 Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:

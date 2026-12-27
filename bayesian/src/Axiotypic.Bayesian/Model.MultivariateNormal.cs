@@ -24,34 +24,9 @@ public sealed partial class Model
     public void Observe(string name, MultivariateNormal distribution, ReadOnlyTensorSpan<double> observed)
     {
         ArgumentNullException.ThrowIfNull(distribution);
-        if (observed.Rank != 2 || observed.Lengths[0] == 0 || observed.Lengths[1] != distribution.Columns)
-        {
-            throw new ArgumentException("Supply a nonempty matrix with one column per measurement.", nameof(observed));
-        }
-
-        var rows = checked((int)observed.Lengths[0]);
-        var count = distribution.Validate(_owner, rows, nameof(distribution));
-        var data = new double[count];
-        for (var i = 0; i < rows; i++)
-        {
-            for (var j = 0; j < distribution.Columns; j++)
-            {
-                var value = observed[i, j];
-                if (double.IsInfinity(value))
-                {
-                    throw new ArgumentException($"Infinite measurement at row {i}, column {j}.", nameof(observed));
-                }
-
-                data[i * distribution.Columns + j] = value;
-            }
-        }
-
-        var terms = new Expr(Operation.MultivariateNormal, rows, distribution.Mean, distribution.Parameters)
-        {
-            Multivariate = new MultivariateNormalNode(distribution, data),
-        };
+        var terms = distribution.LogDensities(observed, _owner, nameof(distribution), out var data);
         Reserve(name);
-        _outcomes.Add(new(name, count, distribution.Mean, Multivariate: distribution));
+        _outcomes.Add(new(name, data.Length, distribution.Mean, Multivariate: distribution));
         _observations.Add(new(name, nameof(MultivariateNormal), LikelihoodKind.Density, terms, data, null));
         AddFactor(Functions.Sum(terms));
     }

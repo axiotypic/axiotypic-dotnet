@@ -1,0 +1,12 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
+      "causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj",
+      "causal/test/Axiotypic.Causal.Tests/Axiotypic.Causal.Tests.csproj",
+      "causal/test/Axiotypic.Causal.FSharp.Tests/Axiotypic.Causal.FSharp.Tests.fsproj",
+      "causal/benchmarks/Axiotypic.Causal.Benchmarks/Axiotypic.Causal.Benchmarks.csproj"
+    ]
+  }
+}

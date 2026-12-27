@@ -51,6 +51,10 @@ filters:
   - at: post-quarto
     path: filters/mathml.lua
 
+# Pandoc's numbered examples have labels that look like citations. With them on, a paragraph or a line of a list that
+# starts with `@key.`, `(@key)` or `@key)` loses its citation, and any other plain `@key` on the page becomes a number.
+from: markdown-example_lists
+
 format:
   html:
     theme:

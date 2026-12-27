@@ -1,0 +1,222 @@
+# Building data preparation for Numerics and Learning
+
+[Design and examples](data-frames.md) · [Decimal investigation](data-frames-decimal.md) ·
+[Machine learning plan](machine-learning-plan.md)
+
+The first useful release should let someone read the same observations from .NET records, a database reader and CSV,
+explain every omitted row, and get the same grouped means in C# and F#. A second release should let that person fit
+and save a prediction rule without preparing a matrix by hand. The [workplan](workplan.md) explains how to track
+tasks and their status. The numbers here describe dependencies between changes.
+
+## Where the code belongs
+
+| Proposed home | Responsibility | Dependencies |
+| --- | --- | --- |
+| `Axiotypic.Numerics` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and Learning references out. |
+| `Axiotypic.Numerics.FSharp` | Functions that take the frame last and call the C# methods | Numerics. Put signatures and ownership rules in the `.fsi` file. |
+| `Axiotypic.Numerics.Data` | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | Numerics and the .NET libraries. No database driver. |
+| `Axiotypic.Numerics.Data.Csv` | CSV reader and writer | Data and an optional parser chosen by a comparison. |
+| `Axiotypic.Learning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
+| `Axiotypic.Learning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | Learning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
+
+These are proposed boundaries. Create a project when its first consumer or an optional dependency requires it.
+Numerics defines `IFrameField` with a name and element type. The non-generic `ColumnRef` implements it and
+`ColumnRef<T>` derives from that class. Data accepts a reference as a field or supplies its own implementation
+with a source binding and conversion rule. Put `NullAs` in Data and `ImputeMean` in Learning.Modeling as extension
+methods. This keeps Numerics independent of both consumers and avoids implicit conversions in F#.
+
+## Changes in order
+
+| Change | Needs | Deliverable | Decisive check |
+| --- | --- | --- | --- |
+| 1. Column binding | Existing frames | Typed lookup, names and positions, schema inspection | Reordered columns work. Two columns called `hours` fail even if their types differ. |
+| 2. Decimal storage | Existing Core and Numerics | `NaValue<decimal>` series, rows and JSON | Distinguish missing from zero. Preserve 12.50 and both limits. Reject inexact numbers. |
+| 3. Row and column operations | 1 | Projection, rename, replacement, selection and snapshots | One selection aligns values, weights and source indices. A rename leaves the original name alone. |
+| 4. Read records and result sets | 1, 2 for fees | Schema, builder, import result, synchronous and asynchronous reads | A one-pass sequence and a `DataTableReader` produce identical columns. |
+| 5. Read and write CSV | 4 | Optional adapter, explicit missing tokens and parse errors | The same records give the same frame. A rejected row never shifts one column. |
+| 6. Clean and summarize | 3, 4 for import reports | Fixed rules, profiles, grouping, summaries and F# helpers | Reproduce the attendance summary and identify the observation missing its fee. |
+| 7. Fit numeric and categorical features | 1, 3, 6 for fixed rules | Fitted branches, feature names and a dense result | Recover the hand-calculated feature rows and reject an unknown site. |
+| 8. Fit and validate a predictor | 7 | Ridge regression over frames and independent fits per split | A held-out extreme cannot change a training mean, scale or coefficient. |
+| 9. Save the fitted predictor | 8 | Versioned prediction file and load method | Reload in another process and language with identical predictions. |
+| 10. Combine and reshape frames | 3, 6 | Checked joins, append, pivots and row mappings | A repeated lookup key fails before multiplying visits. |
+
+Changes 1 and 2 can proceed independently. Build 3 and 4 against the same field definitions. A basic reader can ship
+without 2 if it refuses unsupported nullable decimals explicitly. Changes 1 to 6 together cover the first release.
+Changes 7 to 9 cover the second. Schedule 10 according to demand from analyses. Split any row of this table into
+smaller pull requests when its tests can stand alone.
+
+## Stage 1. Bind and select data
+
+**1. Bind typed references.** Start with [the shared frame interface][frames], [Modeling lookup][lookup] and
+[Plot input][source]. Compile the proposed calls in both languages against a small set of signatures before publishing
+them. Check `params` calls, mixed column types, F# lists, optional arguments and generic method inference. Exercise
+mutable and read-only inputs and a custom implementation of `IReadOnlyDataFrame`. Share validation without changing
+the time at which Plot copies a column.
+
+Build a name index once per multi-column operation. Record the first two positions of a duplicate. Map required
+columns to typed series before entering a row loop. Reject unknown types before allocating a destination. Test blank
+names, unnamed columns, case differences, empty frames and a changed column between calls.
+
+**2. Add decimal storage.** [Issue #742](https://github.com/axiotypic/axiotypic-dotnet/issues/742) covers the
+[changes and tests](data-frames-decimal.md#changes-in-numerics). Add the type, cell and codec together. Check the
+generated public API entries. Keep ordinary decimal conversions and files unchanged. A generic mean over the
+wrapper and a mask for every series are separate decisions.
+
+**3. Select rows and columns.** Represent a selection by its input length and an owned array of source positions.
+Validate the entire array before copying anything. For two selections `a` then `b`, compose with `a[b[i]]`. Verify
+`[4, 0, 4]` followed by `[2, 1]` gives `[4, 0]`. Include the empty selection, a reversed selection and a mask of
+the wrong length. Preserve metadata even when no rows survive.
+
+Route each concrete element type to one typed copy loop. Keep the set of supported types independent of the JSON
+codec list, which excludes 128-bit integers. Compare contiguous slices, general selections and snapshots after
+mutating both source values and metadata. Reject an operation that would silently lose the row count. Verify that
+the new frame still feeds Modeling and Plot without either library gaining a dependency on Data.
+
+## Stage 2. Import without losing information
+
+**4. Assemble a frame.** Define a field's logical name, source selector, destination type, missing policy and
+optional conversion. Bind once. Read a record into typed temporary slots, check all fields, then append them
+together. Grow buffers with checked arithmetic. Freeze them into owned columns before returning. A failure must
+release rented buffers, dispose an enumerator and leave caller-owned readers and streams open.
+
+Use the same import result for providers and files. Separate schema failures, record failures and interrupted reads.
+Test cancellation before the first row and during a read. Use a fake reader with sequential access, two result sets
+and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Add a real
+provider test only in the optional adapter that needs it.
+
+**5. Choose a CSV parser.** Compare existing .NET parsers on quoted newlines, doubled quotes, empty final fields,
+UTF-8 split across buffers, duplicate headers, length limits, cancellation and a non-seekable stream. Check licensing,
+dependency size, trimming and Native AOT. Reject a parser that silently converts records or cannot distinguish the
+field states promised by the API. Record why the selected options meet the contract. Add a dependency only to
+the adapter and put its version in [central packages](../Directory.Packages.props).
+
+Use this fixture for the [attendance example](data-frames.md). Quote the spaces deliberately.
+
+```csv
+case,site,hours,fee,score
+001," A ",0,0.00,5
+002," B ",2,12.50,8
+003,B,0,,6
+004,A,2,7.50,7
+005,A,,0.00,6
+```
+
+Insert `006,A,oops,not-a-fee,9` between 002 and 003. The strict read fails at source index 2. The reporting read
+returns five rows, one rejected record, two field errors and source indices `[0, 1, 3, 4, 5]`. A broken opening
+quote with no next record instead fails the whole read. Check a final newline and no final newline. Round-trip the
+accepted rows through CSV with an explicit schema and through tagged JSON with metadata.
+
+**6. Clean and group.** Implement `Trim`, constant fill, checked conversion, recoding, stable sort and duplicate
+detection over the typed loops. Build grouping once and reuse its membership for counts and means. Test an empty
+grouping, all-missing groups, unused categories, conflicting labels, case-insensitive categories and numeric codes
+with a declared order. Compare a summary after sorting with the corresponding summary before sorting.
+
+**First release check.** Run the [grouped summary](data-frames.md#work-on-the-frame) in C# and F# for each source.
+Expect sites A and B in that order, participant counts 3 and 2, present duration counts 2 and 2, and means 1 and 1.
+Repeat with both B durations missing. Keep B with two participants, zero recorded durations and a missing mean.
+For the original fees, [select the present values](data-frames-decimal.md#what-works-today) and check that the
+ordinary decimal mean is 5.00. With the inserted bad row, the missing fee belongs to source index 3, case 003.
+Keep that row in the duration summary. Removing all incomplete rows fails this check.
+
+## Stage 3. Fit and reuse a model
+
+**7. Fit a feature plan.** Start with the [two branches](data-frames.md#fit-a-recipe-on-training-rows).
+A numeric branch can learn a mean from present training values and use the [existing scaler][scaler] on the filled
+column. A text branch trims values before learning levels or checking declared ones. Fit a new
+[design builder][builder] per training split. Pass the standardized hours to `Continuous` with its defaults and
+the trimmed site to `Categorical` with explicit treatment coding. Leave out the intercept column because ridge
+fits an intercept. Keep the feature layout and the learned state with the fitted object. Do not retain the input frame.
+
+Test transformation without an estimator first. For the full fixture, the fill is 1 and the population scale is
+`sqrt(4/5)`. Compare the two example rows against the hand calculation within `1e-12`. Require exact agreement for
+the indicator values. Changing the source buffers after fitting must leave the fitted rules unchanged. Reject an
+all-missing training column, a duplicate predictor name, a duplicate target role and two requests to scale the same
+input. Test a constant column and a single observed value separately.
+
+**8. Fit a predictor.** Use the same [split and evaluation rules][validation] as Learning. Keep a frame entry
+point in the adapter. If reusing the split machinery requires making an internal helper available, extract the
+smallest shared operation and test that tensor and frame evaluation use identical row assignments with the same seed.
+An estimator receives the encoded feature order and a separate target. Ridge already fits the intercept.
+
+| Validation case | Expected behavior |
+| --- | --- |
+| Train on hours 0 and 2. Hold out 1000, then repeat with −1000. | Both fits have mean 1 and population scale 1. With identical training targets the fitted coefficients are identical. |
+| Predict missing hours alone and beside 1000. | Both missing entries use 1. The prediction matches one made with an explicit 1 and the same site. |
+| Site C occurs only in held-out data. | A learned vocabulary excludes C. Default scoring rejects it. A declared level C has a fixed position even if absent in training. |
+| Swap input columns and remove score at prediction. | Predictions match bit for bit. Removing a required predictor instead reports its name. |
+| Randomly reorder the source rows with their identifiers. | Reapplying a fixed split by identifier preserves membership. Join predictions to the original identifiers. |
+| Several visits belong to one participant. | A split by participant must put all that participant's visits on the same side of a split. Test forward splits and a gap separately for time-dependent data. |
+
+Compare the adapter to a manual loop over held-out indices. Run one and multiple workers on the same splits.
+A row used only for validation must never affect means, category keys or feature selection. Reject a failure in
+any fold. Never average only the successful fits.
+
+**Check case 005 by hand.** Hold out the last row. At each site the training hours standardize to −1 and 1.
+Their mean is zero at each site, so the slope for hours drops out of the equations for the intercept `a` and the
+effect `b` of site B. The site means are 6 for A and 7 for B. With a ridge penalty of 1 and no penalty on the
+intercept, the part of the loss that depends on these two coefficients is
+
+```text
+2(a − 6)² + 2(a + b − 7)² + b².
+```
+
+Setting both derivatives to zero gives `2a + b = 13` and `2a + 3b = 14`. Hence `b = 0.5` and `a = 6.25`.
+Case 005 belongs to A. Its missing duration becomes the training mean of 1, which standardizes to zero.
+Require its held-out prediction to equal 6.25 within `1e-12`. This also checks that the implementation leaves
+the site indicator unscaled and applies the penalty only once.
+
+**9. Persist the fitted object.** Follow [the saved file rules](saved-files.md#who-owns-the-schema). Embed Modeling's
+existing schema. Reuse the fitted scaler's full state and the estimator's existing prediction format. Give the
+composition a new versioned format. Reject unsupported steps, keys or comparers before writing. Test truncated files,
+inconsistent dimensions, duplicate feature names, unknown versions, and size limits before allocation.
+
+**Second release check.** Fit with the complete training fixture in C#, load in F# and predict from the two new
+visits. Repeat with the languages exchanged. Verify bitwise equality to the original prediction, no need for the
+target column, no access to the original source and no training rows in the file. Existing pipeline and design
+files must still load. Keep a compatibility fixture under the rules for each format.
+
+## Stage 4. Combine sources and grow beyond one frame
+
+**10. Combine and reshape.** Start with an inner join and a left join on one typed key. Check the expected
+relationship before producing output. Count matches with checked arithmetic and stop at a caller-supplied row
+limit. Return both source positions on request. Test unmatched keys, missing keys, conflicting category comparers,
+overlapping column names and repeated right keys. Require an explicit resolution for each collision. Verify an
+append preserves the selected order and that a long-to-wide-to-long round trip preserves unique observations.
+
+Use the following questions to decide which further changes to make.
+
+| Need | Next experiment | Condition for adding it |
+| --- | --- | --- |
+| Stream a large result | Yield owned frames through `IAsyncEnumerable<ReadOnlyDataFrame>`. Cancel between batches and retain one while reading the next. | Peak working memory for an incremental consumer follows batch size. A fitted transform scores every batch with identical rules. |
+| Read Arrow or Parquet | Compare a typed column reader with the row builder. Check integer ranges, validity, decimal precision, time zones and buffer lifetimes. | It preserves the schema or reports each incompatible field. Shared memory must outlive the frame. |
+| Read JSON records | Compare a streaming object reader with mapping typed records. Test missing properties, repeated names and explicit null. | A consumer needs record input that tagged frame JSON and record selectors do not cover. |
+| Use sparse categories or text | Compare encoded columns with a small dense reference and [Learning's sparse input][sparse]. | The user explicitly chooses sparse output. Combining branches cannot silently allocate a dense result. |
+| Add robust scaling or median filling | Compare with the documented Numerics quantile method, including ties and all-missing folds. | A named consumer needs it and the fitted and saved rules agree across languages. |
+
+Leave database migrations, a SQL translator, a general distributed query engine and training on unbounded streams
+outside this plan. A batch reader can bound import memory without making a whole-data operation incremental.
+
+## Verification for each change
+
+- Add tests in the owning family and exercise the C# and F# public calls. Use the [fast tests][fast] during
+  development. Keep fixtures in memory where possible. Mark slow or external tests with the repository's test tiers.
+- Check [public API baselines][api] and package boundaries. Keep new projects out of releases until their consumer
+  checks pass. Verify ordinary .NET, Native AOT and the supported browser path for portable operations. A browser
+  test should not require a database driver.
+- Benchmark in Release with the same data before and after. Use a narrow table of one million rows and a wide
+  table of ten thousand rows with 100 columns. Include 0%, 5% and 50% missing values. Compare with a hand-written
+  typed loop. Record throughput, allocations, peak live memory, output size and correctness, including slower cases.
+  Check that a projection does not copy value buffers and a typed read does not box every cell.
+- At each release boundary run `dotnet build Axiotypic.slnx`, `dotnet test --solution Axiotypic.slnx` and
+  `pnpm lint`. Check the examples against the implementation, then update the owning package guides and remove the
+  proposal labels only for APIs people can install.
+
+[frames]: ../numerics/src/Axiotypic.Numerics/IReadOnlyDataFrame.cs
+[lookup]: ../numerics/src/Axiotypic.Modeling/FrameExtensions.cs
+[source]: ../plot/src/Axiotypic.Plot/Source.cs
+[scaler]: ../learning/src/Axiotypic.Learning/Standardizer.cs
+[builder]: ../numerics/src/Axiotypic.Modeling/DesignMatrixBuilder.cs
+[validation]: ../learning/src/Axiotypic.Learning/README.md#validate-a-plan
+[sparse]: ../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero
+[fast]: ../CONTRIBUTING.md#run-the-fast-tests-while-you-work
+[api]: ../CONTRIBUTING.md#public-api-baselines
