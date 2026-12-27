@@ -54,8 +54,8 @@ The order 32 times of `Eigenvalues` and `Eigenpairs` come from Jacobi rotations.
 
 ## Symmetric matrices of a higher order
 
-`SymmetricEigenBenchmarks` decomposes covariance matrices with a seeded PCG64-DXSM stream. With one unit, the variables
-have similar variances. With two, half of them are a million times as large as the others. The library then [uses Jacobi
+`SymmetricEigenBenchmarks` decomposes Gram matrices of designs generated with a seeded PCG64-DXSM stream. With one unit,
+the columns have similar norms. With two, half the columns are scaled by a million. The library then [uses Jacobi
 rotations](../Linear-algebra.md#symmetric-eigenproblems) at every order. The table compares it with Jacobi rotations
 alone. Times are means in microseconds.
 
