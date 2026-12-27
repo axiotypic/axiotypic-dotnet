@@ -147,7 +147,17 @@ public sealed class ValidationScore
             value = weights is null ? _metric!(targets, predictions) : _weighted!(targets, predictions, weights);
         }
 
+        if (!double.IsNaN(value))
+        {
+            return new ScoreValue(value, targets.Length, null);
+        }
+
         var reason = this == RSquared ? "R² needs variation in the targets." : _reason;
-        return new ScoreValue(value, targets.Length, double.IsNaN(value) ? reason ?? "The metric returned NaN." : null);
+        if (reason is not null && weights is not null && weights.AsSpan().Contains(0))
+        {
+            reason += " Rows with weight 0 do not count.";
+        }
+
+        return new ScoreValue(value, targets.Length, reason ?? "The metric returned NaN.");
     }
 }

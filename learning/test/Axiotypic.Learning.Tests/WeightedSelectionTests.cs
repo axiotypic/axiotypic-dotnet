@@ -341,6 +341,41 @@ public sealed class WeightedSelectionTests
     }
 
     [Fact]
+    public void ZeroWeightsCanRemoveTheOnlyPositiveRowFromAScore()
+    {
+        var plan = Classifiers.PositiveShare();
+        var x = Column([1, 2, 3, 4]);
+        double[] y = [0, 1, 0, 1];
+        double[] weights = [1, 1, 1, 0];
+        var split = Splits.FromAssignments([-1, -1, 0, 0]);
+        var scores = new ValidationScores(ValidationScore.BrierScore, ValidationScore.AreaUnderRocCurve,
+            ValidationScore.AveragePrecision, ValidationScore.RSquared);
+        var result = Validation.SelectBest(scores.WithWeights(weights, WeightUse.ScoreOnly), [plan], x, y, split,
+            s_options, Token);
+        foreach (var score in result.Scores[0].Metrics.Skip(1))
+        {
+            Assert.True(double.IsNaN(score.PooledScore.Value));
+            Assert.Contains("weight", score.PooledScore.UndefinedReason, StringComparison.Ordinal);
+        }
+
+        var primary = new ValidationScores(ValidationScore.AreaUnderRocCurve).WithWeights(weights, WeightUse.ScoreOnly);
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            Validation.SelectBest(primary, [plan], x, y, split, s_options, Token));
+        Assert.Contains("weight", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATieCountsAsHalfAPairEvenWhenTheWeightRatioUnderflows()
+    {
+        var scores = new ValidationScores(ValidationScore.AreaUnderRocCurve, ValidationScore.AveragePrecision)
+            .WithWeights([1, 1, 1e300, 1e-100], WeightUse.ScoreOnly);
+        var result = Validation.SelectBest(scores, [Classifiers.PositiveShare()], Column([1, 2, 3, 4]),
+            [0, 1, 0, 1], Splits.FromAssignments([-1, -1, 0, 0]), s_options, Token);
+        Assert.Equal(0.5, result.Scores[0].PooledScore);
+        Assert.Equal(0, result.Scores[0].Metrics[1].PooledScore.Value);
+    }
+
+    [Fact]
     public void BadWeightsAndUnsupportedScoresFailBeforeTheSearch()
     {
         foreach (var bad in (double[])[double.NaN, -1, double.NegativeInfinity, double.PositiveInfinity])
