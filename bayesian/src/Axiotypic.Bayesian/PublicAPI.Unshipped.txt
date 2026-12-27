@@ -9,5 +9,26 @@ Axiotypic.Bayesian.ElementDraws.Element.get -> int
 Axiotypic.Bayesian.ElementDraws.Name.get -> string!
 Axiotypic.Bayesian.ElementDraws.Source.get -> Axiotypic.Bayesian.DrawSet!
 Axiotypic.Bayesian.ElementDraws.Variable.get -> Axiotypic.Bayesian.VariableDraws!
+Axiotypic.Bayesian.Model.IdentifyObservations(Axiotypic.Bayesian.ObservationTarget! target) -> void
+Axiotypic.Bayesian.ModelComparison.ByUnit() -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.PairedScore!>!
+Axiotypic.Bayesian.ModelComparison.ByUnit<T>(System.Collections.Generic.IReadOnlyDictionary<string!, T>! predictor, System.Func<System.Collections.Generic.IReadOnlyList<T>!, T>? summarize = null) -> System.Collections.Generic.IReadOnlyList<(Axiotypic.Bayesian.PairedScore! Pair, T Predictor)>!
+Axiotypic.Bayesian.ModelComparison.Criterion.get -> Axiotypic.Bayesian.PredictiveCriterion
+Axiotypic.Bayesian.ModelComparison.Target.get -> Axiotypic.Bayesian.ObservationTarget?
+Axiotypic.Bayesian.ModelScope.IdentifyObservations(Axiotypic.Bayesian.ObservationTarget! target) -> void
+Axiotypic.Bayesian.ObservationTarget
+Axiotypic.Bayesian.ObservationTarget.Conditioning.get -> string!
+Axiotypic.Bayesian.ObservationTarget.Horizon.get -> string?
+Axiotypic.Bayesian.ObservationTarget.Name.get -> string!
+Axiotypic.Bayesian.ObservationTarget.ObservationTarget(string! name, System.ReadOnlySpan<string!> rowKeys, string! scale, string! conditioning, string? horizon = null) -> void
+Axiotypic.Bayesian.ObservationTarget.RowKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Bayesian.ObservationTarget.Scale.get -> string!
+Axiotypic.Bayesian.PairedScore
+Axiotypic.Bayesian.PairedScore.Candidate.get -> Axiotypic.Bayesian.PointwiseScore
+Axiotypic.Bayesian.PairedScore.ElpdDifference.get -> double
+Axiotypic.Bayesian.PairedScore.Reference.get -> Axiotypic.Bayesian.PointwiseScore
+Axiotypic.Bayesian.PairedScore.RowKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.LikelihoodKind kind, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
+static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.LikelihoodKind kind, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<int> groups) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
+static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, Axiotypic.Modeling.BinomialResponse! counts, System.ReadOnlySpan<int> groups) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 static Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.9, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
 static Axiotypic.Bayesian.Sampling.NutsWarmup.RunAdaptive(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.9, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!

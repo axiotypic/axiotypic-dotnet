@@ -219,7 +219,7 @@ public sealed partial class Model
         AddCounts(name, distribution, Response.Poisson(lower), lower.AsSpan().SequenceEqual(upper) ? null : upper);
     }
 
-    private static void CheckComplete(BinomialResponse counts)
+    internal static void CheckComplete(BinomialResponse counts)
     {
         for (var i = 0; i < counts.Count; i++)
         {
