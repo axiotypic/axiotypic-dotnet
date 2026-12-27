@@ -122,7 +122,7 @@ public sealed partial class PointwiseLogLikelihood
     public string Name => _target.Name;
     /// <summary>Gets the name of the distribution of the response, for display.</summary>
     /// <remarks>
-    /// Built-in likelihoods give Normal, MultivariateNormal, HalfNormal, LogNormal, Beta, Binomial, BetaBinomial,
+    /// Built-in likelihoods give Normal, MultivariateNormal, HalfNormal, LogNormal, Beta, Uniform, Binomial, BetaBinomial,
     /// DirichletMultinomial, Poisson or GaussianProcess. Do not use the name to decide whether two models can be compared.
     /// </remarks>
     public string Distribution { get; }

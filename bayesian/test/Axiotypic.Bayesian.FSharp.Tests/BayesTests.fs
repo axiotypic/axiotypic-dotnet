@@ -954,6 +954,35 @@ let ``A prior can be an argument, a piped value or a choice between two kinds`` 
         Assert.Equal<float * float array>(evaluate expected q, evaluate (build (declare wide)) q)
 
 [<Fact>]
+let ``A uniform scale keeps its bounds through fitting, prediction, reload and update`` () =
+    let model =
+        bayes {
+            let! sigma = parameter "sigma" (Uniform(0., 50.))
+            do! observeValues "height" (Normal(160., sigma)) [| 151.; 165. |]
+            do! observeValues "offset" (Uniform(-2., 4.)) [| -2.; 4. |]
+        }
+        |> build
+    let prior = model.SamplePrior(100, 23UL)
+    Assert.All(prior["sigma"].Draws(), (fun x -> Assert.InRange(x, 0., 50.)))
+    let fit = model.Sample(NutsOptions(24UL, Chains = 1, Warmup = 100, Draws = 50))
+    use stream = new MemoryStream()
+    fit.Save stream
+    stream.Position <- 0L
+    let loaded = ParameterDraws.Load<Posterior> stream
+    Assert.Equal<float>(fit["sigma"].Draws(), loaded["sigma"].Draws())
+    Assert.All(model.PredictExpectedResponse(loaded).["offset"].Draws(), (fun x -> Assert.Equal(1., x)))
+    Assert.Equal<float>(model.Simulate(fit, 25UL).["height"].Draws(), model.Simulate(loaded, 25UL).["height"].Draws())
+
+    let batch = loaded.BeginUpdate()
+    let sigma = batch.Retain "sigma"
+    batch.Observe("more", Normal(160., sigma), ReadOnlySpan<float>([| 155. |]))
+    batch.Outcome("next", Uniform(10., 50.), 1)
+    let updated = batch.Update()
+    Assert.Equal<float>(loaded["sigma"].Draws(), updated["sigma"].Draws())
+    Assert.All(batch.PredictExpectedResponse(updated).["next"].Draws(), (fun x -> Assert.Equal(30., x)))
+    Assert.All(batch.Simulate(updated, 26UL).["next"].Draws(), (fun x -> Assert.InRange(x, 10., 50.)))
+
+[<Fact>]
 let ``Any continuous distribution describes data, outcomes and scores in a fit and an update`` () =
     let shares = [| 0.2; 0.35; 0.1; 0.6 |]
     let program =

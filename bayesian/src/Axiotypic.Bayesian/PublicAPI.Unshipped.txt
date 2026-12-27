@@ -10,12 +10,17 @@ Axiotypic.Bayesian.CountRange.Upper.get -> int
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, System.Numerics.Tensors.ReadOnlyTensorSpan<double> observed) -> void
 Axiotypic.Bayesian.Model.Outcome(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, int count) -> void
+Axiotypic.Bayesian.ModelParameter.LowerBound.get -> double?
+Axiotypic.Bayesian.ModelParameter.UpperBound.get -> double?
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, System.Numerics.Tensors.ReadOnlyTensorSpan<double> observed) -> void
 Axiotypic.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, int count) -> void
 Axiotypic.Bayesian.MultivariateNormal
 Axiotypic.Bayesian.MultivariateNormal.Columns.get -> int
 Axiotypic.Bayesian.MultivariateNormal.MultivariateNormal(Axiotypic.Bayesian.Expr! mean, Axiotypic.Bayesian.CorrelationExpr! correlation, Axiotypic.Bayesian.Expr! standardDeviations) -> void
+Axiotypic.Bayesian.ParameterTransform.ScaledLogit = 3 -> Axiotypic.Bayesian.ParameterTransform
+Axiotypic.Bayesian.Uniform
+Axiotypic.Bayesian.Uniform.Uniform(double lower, double upper) -> void
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, System.Numerics.Tensors.ReadOnlyTensorSpan<double> observed) -> void
 Axiotypic.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Bayesian.MultivariateNormal! distribution, int count) -> void
