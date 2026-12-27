@@ -25,7 +25,8 @@ public readonly record struct PointwiseScore(int Unit, double Elpd, double Effec
 
 // Retain just enough information for pairing, without rooting the full posterior or likelihood tensor.
 // The data are null after a reload, because a file does not hold them.
-internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups)
+internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups,
+    int[]? UpperCounts = null)
 {
     internal string? Mismatch(ScoringTarget other)
     {
@@ -38,6 +39,11 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
         if (Kind != other.Kind)
         {
             return "One model gives probabilities and the other gives densities.";
+        }
+
+        if (!UpperCounts.AsSpan().SequenceEqual(other.UpperCounts))
+        {
+            return "The observed count ranges differ.";
         }
 
         if (!Data.AsSpan().SequenceEqual(other.Data))
@@ -178,7 +184,7 @@ public sealed class ModelComparison
     /// <summary>Whether either score includes units scored by exact refits.</summary>
     public bool HasExactRefits { get; }
 
-    /// <summary>Compares like criteria on the same named response, observed values, trial counts and grouping.</summary>
+    /// <summary>Compares like criteria on the same named response, observed values or ranges, trial counts and grouping.</summary>
     /// <remarks>
     /// The distributions can differ, such as binomial and beta-binomial models of the same counts. Both models must
     /// give probabilities or both must give densities.

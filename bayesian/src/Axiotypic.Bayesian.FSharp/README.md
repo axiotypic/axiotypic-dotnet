@@ -52,6 +52,23 @@ prior and posterior chances of zero or ten successes in ten trials in the same n
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
 score after each visit and compares the last update with a joint refit.
 
+## Simulate a mediator and an outcome
+
+In [Mediation][mediation], raising A can change D directly and through M. The fit uses the measured M. For a new
+scenario, take all five coefficients from one `JointDraw`, simulate M once and use it in D. Pass `Some 1.` to set
+M to 1 instead. These calls use the sample's `simulate` function and reuse the same outcome noise.
+
+```fsharp
+let low = simulate fit 0. 2 None
+let high = simulate fit 1. 2 None
+let heldLow = simulate fit 0. 2 (Some 1.)
+let heldHigh = simulate fit 1. 2 (Some 1.)
+let total = meanD high - meanD low
+let direct = meanD heldHigh - meanD heldLow
+```
+
+See the [equations and causal assumptions][core-mediation] for the difference between setting M and observing it.
+
 ## Compose model fragments
 
 ```fsharp
@@ -201,6 +218,20 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
+When a table hides counts from 1 through 9, use `observeCountRanges`. A single argument to `CountRange` gives an exact
+count. Each row contributes one log likelihood.
+
+```fsharp
+let hidden = CountRange(1, 9)
+let districts =
+    bayes {
+        let! rate = parameter "rate" (LogNormal(1., 1.))
+        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+    }
+    |> build
+```
+
+`Simulate` draws the count itself. Use `hidden.Contains` to check whether the table would hide a simulated count.
 The core README explains [rates of 0 and below][core-rate].
 
 ## Smooth curves
@@ -370,6 +401,8 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
+[mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation.FSharp/Program.fs
+[core-mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#simulate-a-mediator-and-an-outcome
 [core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
 [core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types
 [core-names]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary

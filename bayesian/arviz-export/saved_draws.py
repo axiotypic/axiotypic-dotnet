@@ -14,6 +14,7 @@ import sys
 import tempfile
 import warnings
 from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -69,12 +70,16 @@ class SavedDrawsError(ValueError):
         super().__init__(f"{word}. {message}")
 
 
-def read_draws(path, *, max_bytes=MAX_FILE_BYTES):
+def read_draws(
+    path, *, max_bytes=MAX_FILE_BYTES, include_log_likelihood=True, posterior_predictive=None, observed_data=None
+):
     """Reads a file of saved draws and returns a DataTree with the group ``prior`` or ``posterior``.
 
-    A fit also has the group ``sample_stats``. Resampled draws have the one sample dimension ``sample``. Raises
-    SavedDrawsError for a file that is damaged, that has an unknown format or version, or that holds draws with weights
-    or from an import.
+    A fit also has ``sample_stats`` and, unless disabled, any saved ``log_likelihood``. For a fit, pass mappings from
+    response names to arrays in (chain, draw, row) order for ``posterior_predictive`` and (row,) for ``observed_data``.
+    The tree takes a copy of each array. Resampled draws have the one sample dimension ``sample``.
+
+    Raises SavedDrawsError for a damaged or unsupported file and ValueError for incompatible response arrays.
     """
     with open(path, "rb") as file:
         # A pipe does not know its size, so count the bytes too.
@@ -87,7 +92,8 @@ def read_draws(path, *, max_bytes=MAX_FILE_BYTES):
             raise SavedDrawsError("LimitExceeded", f"The file has more than {max_bytes} bytes.")
     arrays, manifest = _read_layout(data)
     content, training_data = _read_format(manifest)
-    return _Posterior(data, arrays, content, training_data).tree()
+    posterior = _Posterior(data, arrays, content, training_data)
+    return posterior.tree(include_log_likelihood, posterior_predictive, observed_data)
 
 
 def write_netcdf(tree, path):
@@ -261,11 +267,85 @@ class _Posterior:
             "training_data": training_data,
         }
 
-    def tree(self):
+    def tree(self, include_log_likelihood, posterior_predictive, observed_data):
         groups = {"prior" if self._kind == "prior" else "posterior": self._variables()}
         if self._kind == "posterior":
             groups["sample_stats"] = self._sample_stats()
+            groups.update(self._responses(include_log_likelihood, posterior_predictive, observed_data))
+        elif posterior_predictive is not None or observed_data is not None:
+            raise ValueError("Predictions and observed values need a posterior fit.")
         return xr.DataTree.from_dict(groups)
+
+    def _log_likelihoods(self):
+        likelihoods = {}
+        for index, item in enumerate(_items(self._content, "logLikelihoods")):
+            where = f"logLikelihoods[{index}]"
+            _fields(item, where, {"name", "distribution", "kind", "length", "values"}, {"groups"})
+            name = _text(item["name"], where)
+            if name in likelihoods:
+                raise SavedDrawsError("RepeatedKey", "Two log likelihoods have the same name.")
+            distribution = _text(item["distribution"], where)
+            if item["kind"] not in ("probability", "density"):
+                raise SavedDrawsError("UnknownType", f"The kind of likelihood in {where} is unknown.")
+            length = _integer(item["length"], where, 1, MAX_INT32)
+            values = self._finite(item["values"], (self._chains, self._draws, length), where)
+            keys = None
+            if "groups" in item:
+                keys = self._array(item["groups"], "I32", (length,), f"{where}.groups")
+                if np.unique(keys).size != length:
+                    raise SavedDrawsError("RepeatedKey", f"{where} repeats a group key.")
+            likelihoods[name] = (values, keys, {"distribution": distribution, "kind": item["kind"]})
+        return likelihoods
+
+    def _responses(self, include_log_likelihood, posterior_predictive, observed_data):
+        likelihoods = self._log_likelihoods() if include_log_likelihood else {}
+        predictions = _response_arrays(posterior_predictive, "posterior_predictive", (self._chains, self._draws))
+        observed = _response_arrays(observed_data, "observed_data", ())
+        if predictions and observed and predictions.keys() != observed.keys():
+            raise ValueError("Predictions and observed values must have the same response names.")
+
+        # ArviZ matches responses by name across groups. Reserve all names before choosing any dimension names.
+        names = dict.fromkeys([*likelihoods, *predictions, *observed])
+        if not names:
+            return {}
+        taken = set(RESERVED_NAMES)
+        suffixes = {}
+        renamed = {name: _free_name(name, taken, names, suffixes) for name in names}
+        data = {"log_likelihood": {}, "posterior_predictive": {}, "observed_data": {}}
+        coordinates = self._sample_coordinates()
+        for name, new_name in renamed.items():
+            attributes = {}
+            if name != new_name:
+                attributes["saved_name"] = name
+                warnings.warn(f"The response {name!r} has the name {new_name!r} in the tree.", stacklevel=4)
+
+            row = _free_name(f"{new_name}_row", taken, (), suffixes)
+            # Group totals and observations for the same response have different units.
+            if name in likelihoods:
+                values, keys, metadata = likelihoods[name]
+                unit = row
+                if keys is not None:
+                    unit = _free_name(f"{new_name}_group", taken, (), suffixes)
+                    coordinates[unit] = keys
+                else:
+                    coordinates[row] = np.arange(values.shape[-1])
+                data["log_likelihood"][new_name] = (("chain", "draw", unit), values, attributes | metadata)
+            for group, arrays in (("posterior_predictive", predictions), ("observed_data", observed)):
+                if name in arrays:
+                    values = arrays[name]
+                    if row not in coordinates:
+                        coordinates[row] = np.arange(values.shape[-1])
+                    elif len(coordinates[row]) != values.shape[-1]:
+                        raise ValueError(f"The numbers of rows for response {name!r} do not match.")
+                    axes = ("chain", "draw", row) if group == "posterior_predictive" else (row,)
+                    data[group][new_name] = (axes, values, attributes)
+
+        groups = {}
+        for group, variables in data.items():
+            if variables:
+                coords = {axis: coordinates[axis] for axes, _, _ in variables.values() for axis in axes}
+                groups[group] = xr.Dataset(variables, coords, self._attributes)
+        return groups
 
     def _variables(self):
         parameters = [self._parameter(item, i) for i, item in enumerate(_items(self._content, "parameters"))]
@@ -521,6 +601,24 @@ class _Posterior:
         return values
 
 
+def _response_arrays(arrays, group, sample_shape):
+    if arrays is None:
+        return {}
+    if not isinstance(arrays, Mapping):
+        raise ValueError(f"{group} needs a mapping from response names to arrays.")
+    result = {}
+    for name, array in arrays.items():
+        _text(name, group)
+        values = np.asarray(array)
+        if values.ndim != len(sample_shape) + 1 or values.shape[:-1] != sample_shape or not values.shape[-1]:
+            raise ValueError(f"{group} for {name!r} needs the shape {(*sample_shape, 'rows')} with at least one row.")
+        # asarray drops a mask and would expose the values underneath it.
+        if np.ma.is_masked(array) or values.dtype.kind not in ("b", "i", "u", "f") or not np.isfinite(values).all():
+            raise ValueError(f"{group} for {name!r} needs finite real numbers.")
+        result[name] = values.copy()
+    return result
+
+
 def _check_settings(sampler):
     """Checks the settings of the sampler. The tree does not hold them, but the records must agree with them."""
     _integer(sampler["warmup"], "sampler.warmup", 1, MAX_INT32)
@@ -762,11 +860,14 @@ def main():
     parser = argparse.ArgumentParser(description="Opens a file of draws that Axiotypic.Bayesian saved.")
     parser.add_argument("draws", type=Path, help="the file of saved draws")
     parser.add_argument("--netcdf", type=Path, metavar="FILE", help="write the tree here, and replace any file")
+    parser.add_argument(
+        "--no-log-likelihood", action="store_true", help="omit saved log likelihoods, which can reveal responses"
+    )
     arguments = parser.parse_args()
     # The encoding of a redirected output, such as cp1252 on Windows, may not have every letter of a name.
     sys.stdout.reconfigure(errors="backslashreplace")
     try:
-        tree = read_draws(arguments.draws)
+        tree = read_draws(arguments.draws, include_log_likelihood=not arguments.no_log_likelihood)
         if arguments.netcdf:
             if arguments.netcdf.exists() and arguments.netcdf.samefile(arguments.draws):
                 raise ValueError("The netCDF file would replace the saved draws.")
