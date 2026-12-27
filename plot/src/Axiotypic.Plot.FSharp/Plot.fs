@@ -23,3 +23,7 @@ module Plot =
     let lineColumns (x: Column<'X>) (y: Column<'Y>) : Panel = Plot.Line(x, y)
 
     let lineSeries (x: IReadOnlySeries<'X>) (y: IReadOnlySeries<'Y>) : Panel = Plot.Line(x, y)
+
+    let counts (values: IReadOnlySeries<'T>) : Panel = Plot.Counts values
+
+    let bars (categories: 'T array) (heights: 'Y array) : Panel = Plot.Bars(categories, heights)

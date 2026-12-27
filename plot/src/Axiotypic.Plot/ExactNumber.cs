@@ -129,6 +129,33 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
     }
 
     /// <summary>Finds the short forms of this number.</summary>
+    public BigInteger RoundToInteger()
+    {
+        var whole = BigInteger.DivRem(_numerator, _denominator, out var fraction);
+        var half = (BigInteger.Abs(fraction) << 1).CompareTo(_denominator);
+        return half > 0 || (half == 0 && !whole.IsEven) ? whole + Sign : whole;
+    }
+
+    public decimal ToDecimal()
+    {
+        // Start with all 28 places. Round the original fraction at each scale to avoid double rounding.
+        for (var scale = 28; scale >= 0; scale--)
+        {
+            var digits = BigInteger.Abs((this * PowerOfTen(scale)).RoundToInteger());
+            if (digits.GetBitLength() <= 96)
+            {
+                return new(
+                    (int)(uint)(digits & uint.MaxValue),
+                    (int)(uint)((digits >> 32) & uint.MaxValue),
+                    (int)(uint)(digits >> 64),
+                    Sign < 0,
+                    (byte)scale);
+            }
+        }
+
+        throw new OverflowException("The value is too large for a Decimal.");
+    }
+
     public ShortNumber ToShort()
     {
         var rounded = ToDouble();

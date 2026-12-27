@@ -1,9 +1,8 @@
 # Axiotypic.Plot
 
 This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data and
-draws them for SVG.
-The project is in development and has packaging disabled. It can draw points, lines and axes, but no text yet. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add the rest, in order.
+draws them for SVG. The project is in development and has packaging disabled. See the [paired gallery](../../README.md)
+for working examples of figures, statistics and SVG export in both languages.
 
 See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
 [API design](../../../docs/plotting-api.md) for the proposed C# and F# calls.
@@ -156,7 +155,7 @@ Test the code of a diagnostic and never its message. Rows count from zero.
 | --- | --- |
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
 | An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
-| Text, dates, `char`, `bool` or categories | Reports `AxisTypeMismatch`. An axis that is not set is linear, because there is no other kind yet. |
+| Text, dates, `char`, `bool` or categories on a linear axis | Reports `AxisTypeMismatch`. A series with declared categories gets a category axis by default. |
 | No rows, no layers or only missing values | Succeeds. An axis with no limits of its own then has none. |
 | One distinct value | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
 | Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
@@ -172,7 +171,7 @@ line has a limit that a `double` cannot hold, the height is calculated at the ex
 first.
 
 `PreparedFigure.Table` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
-slope, but has no public members to read them with yet.
+slope. Read them with `table.Values<double>("intercept")` and `table.Values<double>("slope")`.
 
 ## Draw a figure
 
@@ -243,9 +242,10 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 
 `Layout` returns the same result, or throws a `PlotException` that lists every problem.
 
-- **Text.** The picture has room for the titles and the tick labels but does not show them yet. The room is an estimate
-  from the size of the style, so the font makes no difference yet.
-- **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. An axis has 2 to 11 of them. Each one is calculated
+- **Text.** Typography measures the outlines that Drawing paints. If it declines a label, `UnsupportedLabel` gives the
+  text in `Label` and the reason and range in `Text`. With `UnsupportedText.Replace`, check `layout.Diagnostics` for
+  replacements. Pass a culture after the style to localize numeric tick labels. SVG coordinates always use a point.
+- **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11. Each one is calculated
   without rounding, so every platform gets the same ticks.
 - **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
   when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
@@ -256,8 +256,59 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
 - **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is without
   rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
-  position, and nothing reports that yet. There is no way yet to turn a position back into a value.
+  position. The layout reports `PrecisionLoss` once per affected axis. `FromPosition<T>` maps a page coordinate back
+  to a value. It rounds integer results to the nearest whole number, with ties to even. `Axis.Reverse()` reverses the
+  direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
+
+## Count observations and draw intervals
+
+A histogram takes explicit edges. An observation on an edge belongs to the interval that starts there, except that
+the last interval includes both ends. Here the bins have widths 1 and 3. Their densities are 1/5 and 4/15, so the
+total area is one.
+
+```csharp
+using Axiotypic.Plot;
+using Axiotypic.Plot.Svg;
+
+double[] values = [0, 1, 1, 2, 4];
+double[] edges = [0, 1, 4];
+var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).WithKey("heights");
+var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
+var counts = figure.Prepare().Table("heights").Values<int>("count");
+PlotSvg.Write(figure, output);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Axiotypic.Plot.Svg
+
+let bins = Bins.edges [| 0.; 1.; 4. |]
+let figure =
+    [| 0.; 1.; 1.; 2.; 4. |]
+    |> Mark.histogram bins HistogramScale.Density
+    |> Mark.withKey "heights"
+    |> Panel.single
+    |> Figure.single
+    |> Figure.withTitle "Heights"
+
+let counts = (Figure.prepare figure).Table("heights").Values<int>("count")
+PlotSvg.Write(figure, output)
+```
+
+Read the original edges with `Values<T>` on "lower" and "upper". Read "density" with `ExactValues` for decimal or
+fraction text, or with `Values<double>` for an approximation. `SourceRows` lists the observations in each interval.
+`UnderflowRows` and `OverflowRows` list the rows outside the edges. They do not contribute to density.
+
+`Plot.Counts` keeps the declared order and includes zero counts. With no declared categories it uses the first
+appearance of each value. Counts and histograms reject missing values. To omit them, pass a column and
+`MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists them in `OmittedRows`.
+
+Use `Mark.Bars` for one height per category, `Mark.Rectangles` for two opposite corners, and `Mark.RuleX` or
+`Mark.RuleY` for a line across the panel. Layers with the same nonblank title share a color and one legend entry.
+Use `WithTheme(PlotTheme.Dark)` for a dark page. `PlotSvg.Write` supplies the SVG title and description. Give the
+figure a description with `WithDescription` or let it use `PreparedFigure.Summary`.
 
 ## Hold the data in columns
 
@@ -441,6 +492,6 @@ let evenRows () =
 
 ## Related libraries
 
-Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and will measure labels with
+Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and measures labels with
 [Typography](../../../typography/src/Axiotypic.Typography/README.md). F# callers can add
 [Axiotypic.Plot.FSharp](../Axiotypic.Plot.FSharp/README.md). C# callers need no F# runtime.

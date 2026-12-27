@@ -75,6 +75,10 @@ public sealed class Column<T>
     internal IReadOnlyValueLabelCollection? ValueLabels { get; }
 
     /// <summary>Says whether a source row has a value.</summary>
+    internal int CategoryIndex(T value) => _categoryOf!(value);
+
+    internal Func<T, string?>? LabelOf { get; init; }
+
     internal bool IsValid(int row)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);

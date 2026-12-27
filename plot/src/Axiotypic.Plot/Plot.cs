@@ -12,7 +12,7 @@ namespace Axiotypic.Plot;
 /// <c>Plot.Points(x, y)</c> gives the same panel as <c>Panel.Create(Mark.Points(x, y))</c>. A method that does not
 /// take columns first copies its values into them.
 /// </remarks>
-public static class Plot
+public static partial class Plot
 {
     /// <summary>Draws a point for each pair of values.</summary>
     /// <typeparam name="TX">The type of the horizontal positions.</typeparam>

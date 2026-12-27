@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography;
+
 namespace Axiotypic.Plot;
 
 /// <summary>One problem with a figure. Each location is null where it does not apply.</summary>
@@ -35,4 +37,10 @@ public sealed class PlotDiagnostic
 
     /// <summary>Gets the row in the source, counted from zero.</summary>
     public int? Row { get; }
+
+    /// <summary>Gets the original label when the problem is with text.</summary>
+    public string? Label { get; internal init; }
+
+    /// <summary>Gets the reason and range reported by Typography for this label.</summary>
+    public TextDiagnostic? Text { get; internal init; }
 }

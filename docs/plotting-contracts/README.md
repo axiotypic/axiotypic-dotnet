@@ -95,11 +95,7 @@ add stay here as extensions of the real types. P2 also added to the approved sig
 
 `Figure.Prepare` and `Figure.TryPrepare` came with P3, with `PreparedFigure`, `PreparedTable`, `PlotDiagnostic`,
 `PlotDiagnosticCode`, `PlotException` and the F# functions `Figure.prepare` and `Figure.tryPrepare`. P3 added nothing to
-the approved signatures. These members stay here until the changes that need them:
-
-| Member | Change |
-| --- | --- |
-| `Label` and `Text` on `PlotDiagnostic`, and the code `UnsupportedLabel` | P5 |
+the approved signatures.
 
 `Layout` and `TryLayout` on `PreparedFigure` came with P4, with `PlotLayout`, the code `NotEnoughSpace` and the F# function
 `Figure.tryLayout`. P4 also added the transforms, which had no approved signature:
@@ -108,7 +104,7 @@ the approved signatures. These members stay here until the changes that need the
 | --- | --- |
 | `PlotLayout.Panels`, a list of `PanelLayout` | `Figure.Panels` is a list too. Grids can then add panels without a change to this type. |
 | `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
-| `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. P7 adds the way back. |
+| `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. `FromPosition<T>` gives the value at a position. |
 
 `Source` and `Column.FromTensor` came with P9, with the F# modules `Source` and `MeasuredPlot`, the type
 `MeasuredPanel` and the function `Column.ofTensor`. P9 also added to the approved signatures:
@@ -132,7 +128,9 @@ names, the axis has no title.
 | `Column.ofOptions` in F# | The [API page](../plotting-api.md#make-the-language-boundary-deliberate) asks for `option` as well as `voption`. |
 | `PreparedFigure.IsEmpty` | An axis with fixed limits has a scale, so a caller could not tell that a figure has no data. |
 
-Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
+The examples use the library for `PlotSvg`, `PlotDiagnostic.Label`, `PlotDiagnostic.Text`, `UnsupportedLabel`,
+`Bins.Edges`, `HistogramScale`, `Mark.Histogram` and `Plot.Counts`. The overloads of `Layout`, `TryLayout` and
+`PlotSvg.Write` that take a culture apply it only to the tick labels. The mapping to glyphs uses the supplied style.
 
 These are the nine choices that the owner accepted with the first signatures.
 
@@ -150,7 +148,6 @@ These are the nine choices that the owner accepted with the first signatures.
 
 ## Left for later changes
 
-* **Culture for labels.** P5 adds it. The calls that take a size and a style have no place for it yet.
 * **Several faces in one style.** T11 adds the ordered set of fallback faces.
 * **Bitmaps.** [Raster.cs](CSharp/Raster.cs) only lets the pages compile. The bitmap increment settles those types.
 

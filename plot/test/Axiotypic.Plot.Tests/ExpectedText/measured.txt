@@ -1,0 +1,9 @@
+figure
+panel panel-1
+  x: linear from 0 to 1, "Time (s)"
+  y: linear from 0 to 4, "Distance (m)"
+  layer layer-1: line
+    source: the caller's rows
+    rows 0 to 1
+    x (Double): 0, 1
+    y (Double): 1, 3

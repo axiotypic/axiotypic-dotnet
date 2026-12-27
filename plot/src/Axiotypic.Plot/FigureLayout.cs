@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
 using Axiotypic.Drawing;
@@ -42,6 +43,9 @@ internal sealed class FigureLayout
     private readonly SizeD _size;
     private readonly TextMeasurer _text;
     private readonly double _lineHeight;
+    private readonly ImmutableArray<IGrouping<int, PreparedLayer>> _legend;
+    private readonly double _legendStrip;
+    private const double SampleWidth = 24;
 
     // The strips for the three titles, each with the gap after it. A strip without a title has no height.
     private readonly double _titleStrip;
@@ -54,7 +58,9 @@ internal sealed class FigureLayout
         _panel = panel;
         _size = size;
         _text = text;
+        _legend = [.. panel.Layers.Where(layer => !string.IsNullOrWhiteSpace(layer.Title)).GroupBy(layer => layer.Series)];
         _lineHeight = text.Ascent + text.Descent;
+        _legendStrip = _legend.Length * (_lineHeight + Gap);
         _titleStrip = Strip(title);
         _xTitleStrip = Strip(panel.X.Title);
         _yTitleStrip = Strip(panel.Y.Title);
@@ -70,10 +76,51 @@ internal sealed class FigureLayout
         PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults)
     {
         // A figure with several panels will first divide the page between them.
-        var layout = new FigureLayout(figure.Title, figure.Panels.Single(), size, text);
+        var panel = figure.Panels.Single();
+        var problems = ImmutableArray.CreateBuilder<PlotDiagnostic>();
+        var valid = Check(figure.Title, null);
+        valid &= Check(panel.X.Title, "x");
+        valid &= Check(panel.Y.Title, "y");
+        foreach (var layer in panel.Layers.DistinctBy(layer => layer.Series))
+        {
+            valid &= Check(layer.Title, "legend");
+        }
+
+        // The first pass measures the tick labels. A font can put ink outside its usual line height.
+        var layout = new FigureLayout(figure.Title, panel, size, text);
         var margins = layout.ChooseMargins();
-        faults = layout.FindFaults(margins);
-        return faults.IsEmpty ? layout.Draw(margins) : null;
+        if (layout._lineHeight != text.Ascent + text.Descent)
+        {
+            layout = new FigureLayout(figure.Title, panel, size, text);
+            margins = layout.ChooseMargins();
+        }
+
+        foreach (var tick in margins.X.Ticks)
+        {
+            valid &= Check(tick.Label, "x");
+        }
+
+        foreach (var tick in margins.Y.Ticks)
+        {
+            valid &= Check(tick.Label, "y");
+        }
+
+        var errors = layout.FindFaults(margins);
+        problems.AddRange(errors);
+        if (!valid || !errors.IsEmpty)
+        {
+            faults = problems.DrainToImmutable();
+            return null;
+        }
+
+        var result = layout.Draw(margins, figure.Theme, problems);
+        faults = result.Diagnostics;
+        return result;
+
+        bool Check(string? label, string? channel)
+        {
+            return string.IsNullOrWhiteSpace(label) || text.Check(label, channel is null ? null : panel.Key, channel, problems);
+        }
     }
 
     private Margins ChooseMargins()
@@ -81,18 +128,18 @@ internal sealed class FigureLayout
         // The labels of the vertical axis are all one line high, so its ticks can be settled first.
         var hasX = _panel.X.Domain is not null;
         var top = Padding + _titleStrip;
-        var bottom = _size.Height - Padding - _xTitleStrip - (hasX ? _lineHeight : 0);
+        var bottom = _size.Height - Padding - _legendStrip - _xTitleStrip - (hasX ? _lineHeight : 0);
         var below = hasX ? TickLength + Gap : 0;
         var y = Fit(
-            _panel.Y.Domain,
+            _panel.Y,
             bottom - below - top,
             FitY,
-            domain => Ticks.ListSparse(domain).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), top, top, below)));
+            domain => Sparse(domain).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), top, top, below)));
 
         var right = _size.Width - Padding;
         var first = Padding + _yTitleStrip;
         var x = Fit(
-            _panel.X.Domain,
+            _panel.X,
             right - StartX(y),
             ticks => FitX(ticks, StartX(y)),
             domain =>
@@ -109,7 +156,7 @@ internal sealed class FigureLayout
             });
 
         // A low label of the vertical axis can reach past the plot area. The horizontal labels go below it.
-        var reach = y.Ticks.IsEmpty ? 0 : (_lineHeight / 2) - (y.Ticks[0].Fraction * y.Length);
+        var reach = y.Ticks.IsEmpty ? 0 : (_lineHeight / 2) - ((_panel.Y.Reversed ? 1 - y.Ticks[^1].Fraction : y.Ticks[0].Fraction) * y.Length);
         return new(Math.Max(TickLength + Gap, reach), x, y);
 
         AxisFit FitY(ImmutableArray<Tick> ticks)
@@ -137,15 +184,15 @@ internal sealed class FigureLayout
         ImmutableArray<Tick> ChooseLeastX(PreparedDomain domain, double left)
         {
             // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
-            return Ticks.ListSparse(domain).MinBy(ticks => NeedX(ticks, left));
+            return Sparse(domain).MinBy(ticks => NeedX(ticks, left));
         }
 
         // Of the ticks that fit, this keeps the present ones if no others have shorter labels, and then prefers more ticks.
         AxisFit FindNarrowest(AxisFit axis)
         {
-            return _panel.Y.Domain is not { } domain
+            return _panel.Y.Domain is not { } domain || !_panel.Y.Categories.IsEmpty
                 ? axis
-                : Ticks.ListSparse(domain).Reverse().Select(FitY).Where(other => other.Fits || !axis.Fits)
+                : Sparse(domain).Reverse().Select(FitY).Where(other => other.Fits || !axis.Fits)
                     .Prepend(axis).MinBy(other => WidthY(other.Ticks))!;
         }
     }
@@ -158,13 +205,13 @@ internal sealed class FigureLayout
     /// <summary>Lists how far along the axis each label is, from the left, with half of its length.</summary>
     private (double Share, double Half)[] HalvesX(ImmutableArray<Tick> ticks)
     {
-        return [.. ticks.Select(tick => (tick.Fraction, _text.Measure(tick.Label) / 2))];
+        return [.. ticks.Select(tick => (_panel.X.Reversed ? 1 - tick.Fraction : tick.Fraction, _text.Measure(tick.Label) / 2))];
     }
 
     /// <summary>Lists how far along the axis each label is, from the top, with half of its height.</summary>
     private (double Share, double Half)[] HalvesY(ImmutableArray<Tick> ticks)
     {
-        return [.. ticks.Select(tick => (1 - tick.Fraction, _lineHeight / 2))];
+        return [.. ticks.Select(tick => (_panel.Y.Reversed ? tick.Fraction : 1 - tick.Fraction, _lineHeight / 2))];
     }
 
     private double RoomX(ImmutableArray<Tick> ticks)
@@ -178,30 +225,44 @@ internal sealed class FigureLayout
         return Room(ticks, _ => _lineHeight, 0);
     }
 
+    private ImmutableArray<Tick> Localize(ImmutableArray<Tick> ticks)
+    {
+        return ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
+    }
+
+    private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain) => Ticks.ListSparse(domain).Select(Localize);
+
     /// <summary>Lays an axis out at most three times. The second has fewer ticks, and the third is the last resort.</summary>
-    /// <param name="domain">The limits, or null for an axis with no ticks.</param>
+    /// <param name="scale">The scale, possibly without limits.</param>
     /// <param name="length">About how long the axis will be.</param>
     /// <param name="arrange">Finds the length of the axis and the length that some ticks need.</param>
     /// <param name="chooseLast">Finds the ticks that need the smallest page, without a layout.</param>
     private AxisFit Fit(
-        PreparedDomain? domain,
+        PreparedScale scale,
         double length,
         Func<ImmutableArray<Tick>, AxisFit> arrange,
         Func<PreparedDomain, ImmutableArray<Tick>> chooseLast)
     {
-        if (domain is null)
+        if (scale.Domain is not { } domain)
         {
             return arrange([]);
+        }
+
+        if (!scale.Categories.IsEmpty)
+        {
+            var ticks = ImmutableArray.CreateRange(scale.Categories.Select((label, i) =>
+                new Tick(ExactNumber.FromInteger(i), (i + 0.5) / scale.Categories.Length, label)));
+            return arrange(ticks);
         }
 
         // The length can be negative, and huge text can make this NaN. Both give the fewest intervals.
         var wanted = length / (LinesPerInterval * _lineHeight);
         var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, MaxIntervals) : MinIntervals;
-        var fit = arrange(Ticks.Choose(domain, intervals));
+        var fit = arrange(Localize(Ticks.Choose(domain, intervals)));
         for (var attempt = 2; attempt < MaxAttempts && !fit.Fits; attempt++)
         {
             intervals /= 2;
-            fit = arrange(Ticks.Choose(domain, intervals));
+            fit = arrange(Localize(Ticks.Choose(domain, intervals)));
         }
 
         return fit.Fits ? fit : arrange(chooseLast(domain));
@@ -226,13 +287,12 @@ internal sealed class FigureLayout
         {
             Limit(end - start - half, share);
             Limit(end - after - first - half, 1 - share);
-            foreach (var (otherShare, otherHalf) in labels)
-            {
-                if (otherShare > share)
-                {
-                    Limit(end - first - half - otherHalf, otherShare - share);
-                }
-            }
+        }
+
+        // When adjacent labels fit, only the outer two can span the page. A category axis can have many labels.
+        if (labels.Length > 1)
+        {
+            Limit(end - first - labels[0].Half - labels[^1].Half, Math.Abs(labels[0].Share - labels[^1].Share));
         }
 
         return (FindStart(labels, first, start, length), length);
@@ -281,6 +341,11 @@ internal sealed class FigureLayout
         CheckTitle("title of the figure", _title, false, null, "width", TitleRow.Length);
         CheckTitle($"title of the x axis of panel '{_panel.Key}'", _panel.X.Title, _panel.X.HasColumnTitle, "x", "width", XTitleRow.Length);
         CheckTitle($"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, _panel.Y.HasColumnTitle, "y", "height", YTitleColumn.Length);
+        foreach (var entry in _legend)
+        {
+            CheckTitle("legend entry", entry.First().Title, false, "legend", "width", TitleRow.Length - SampleWidth - Gap);
+        }
+
         CheckAxis("x", "width", margins.X);
         CheckAxis("y", "height", margins.Y);
         return faults.DrainToImmutable();
@@ -331,14 +396,109 @@ internal sealed class FigureLayout
     private (double Start, double Length) YTitleColumn =>
         (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip);
 
-    private PlotLayout Draw(Margins margins)
+    private PlotLayout Draw(Margins margins, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
     {
         var area = new RectD(margins.X.Start, margins.Y.Start, margins.X.Length, margins.Y.Length);
-        var x = _panel.X.Domain is { } xDomain ? new PlotScale(xDomain, area.X, area.Right) : null;
-        var y = _panel.Y.Domain is { } yDomain ? new PlotScale(yDomain, area.Bottom, area.Y) : null;
-        var picture = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength);
-        return new(picture, [new(_panel.Key, area, x, y)], PlaceLabels(margins, area, x, y));
+        var x = Scale(_panel.X, area.X, area.Right);
+        var y = Scale(_panel.Y, area.Bottom, area.Y);
+        CheckPositions(_panel, x, y, diagnostics);
+        var labels = PlaceLabels(margins, area, x, y);
+        var builder = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, theme);
+        foreach (var label in labels)
+        {
+            _text.Draw(builder, label, theme == PlotTheme.Light ? Colors.Black : Colors.White);
+        }
+
+        for (var i = 0; i < _legend.Length; i++)
+        {
+            var box = labels[labels.Length - _legend.Length + i].Box;
+            PanelPainter.Sample(builder, _legend[i], theme, Padding, box.Y + (box.Height / 2), SampleWidth);
+        }
+
+        return new(builder.Build(), [new(_panel.Key, area, x, y)], labels, diagnostics.DrainToImmutable());
+
+        static PlotScale? Scale(PreparedScale scale, double start, double end)
+        {
+            if (scale.Reversed)
+            {
+                (start, end) = (end, start);
+            }
+
+            return scale.Domain is { } domain ? new(domain, start, end) : null;
+        }
     }
+
+    // Compare exact values only when two positions coincide. Keep at most one warning for each axis.
+    private static void CheckPositions(PreparedPanel panel, PlotScale? x, PlotScale? y, ImmutableArray<PlotDiagnostic>.Builder problems)
+    {
+        Check("x", x);
+        Check("y", y);
+
+        void Check(string name, PlotScale? scale)
+        {
+            if (scale is null)
+            {
+                return;
+            }
+
+            var length = panel.Layers.Sum(layer => layer.Runs.Sum(run => run.Length) * (layer.Kind == MarkKind.Rectangles ? 2 : 1));
+            if (length < 2)
+            {
+                return;
+            }
+
+            // Sort a pooled buffer instead of retaining a hash entry per position. Adjacent ties suffice.
+            var buffer = ArrayPool<Projection>.Shared.Rent(length);
+            try
+            {
+                var count = 0;
+                foreach (var layer in panel.Layers)
+                {
+                    for (var i = 0; i < layer.Channels.Length; i++)
+                    {
+                        var column = layer.Channels[i];
+                        var horizontal = layer.Kind == MarkKind.Rectangles ? i < 2 : column.Name == "x";
+                        if (horizontal != (name == "x"))
+                        {
+                            continue;
+                        }
+
+                        foreach (var run in layer.Runs)
+                        {
+                            for (var row = run.Start; row < run.Start + run.Length; row++)
+                            {
+                                if (scale.Place(column, row, out var position) == 0)
+                                {
+                                    buffer[count++] = new(position, column, row, layer.Key);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                var points = buffer.AsSpan(0, count);
+                points.Sort(static (a, b) => a.Position.CompareTo(b.Position));
+                for (var i = 1; i < count; i++)
+                {
+                    var previous = points[i - 1];
+                    var current = points[i];
+                    if (previous.Position == current.Position
+                        && previous.Column.ReadExact(previous.Row) != current.Column.ReadExact(current.Row))
+                    {
+                        problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Distinct values share a position on the page.",
+                            panel.Key, current.Key, name, current.Row));
+                        return;
+                    }
+                }
+            }
+            finally
+            {
+                ArrayPool<Projection>.Shared.Return(buffer, clearArray: true);
+            }
+        }
+    }
+
+    private readonly record struct Projection(double Position, PreparedColumn Column, int Row, string Key);
 
     private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area, PlotScale? x, PlotScale? y)
     {
@@ -351,7 +511,7 @@ internal sealed class FigureLayout
         if (_xTitleStrip > 0)
         {
             var title = _panel.X.Title!;
-            AddLevel(LabelRole.XTitle, title, Center(title, area.X + (area.Width / 2), XTitleRow), _size.Height - Padding - _lineHeight);
+            AddLevel(LabelRole.XTitle, title, Center(title, area.X + (area.Width / 2), XTitleRow), _size.Height - Padding - _legendStrip - _lineHeight);
         }
 
         if (_yTitleStrip > 0)
@@ -378,6 +538,12 @@ internal sealed class FigureLayout
             var center = y!.PositionAt(tick.Fraction);
             AddLevel(
                 LabelRole.YTick, tick.Label, area.X - TickLength - Gap - _text.Measure(tick.Label), center - (_lineHeight / 2));
+        }
+
+        for (var i = 0; i < _legend.Length; i++)
+        {
+            var top = _size.Height - Padding - _legendStrip + Gap + (i * (_lineHeight + Gap));
+            AddLevel(LabelRole.Legend, _legend[i].First().Title!, Padding + SampleWidth + Gap, top);
         }
 
         return labels.DrainToImmutable();

@@ -9,7 +9,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
-    <!-- For the tests that pass figures between C# and F#. -->
+    <!-- The paired gallery runs both languages in the same process. -->
+    <ProjectReference Include="../Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj" />
     <ProjectReference Include="../../src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
   </ItemGroup>
 </Project>

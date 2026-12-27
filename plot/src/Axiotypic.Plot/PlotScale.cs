@@ -80,6 +80,37 @@ public sealed class PlotScale
             : throw new OverflowException("The value is too far outside the limits of the axis to have a position.");
     }
 
+    /// <summary>Returns the value at a finite page position, extrapolating outside the axis.</summary>
+    /// <remarks>
+    /// The inverse uses the exact ratio of page distances before rounding to the requested type. Whole numbers round to
+    /// the nearest integer, with ties to even. For a double on a page up to 10,000 units with an axis at least 100 units
+    /// long, allow 1e-12 of the domain width plus one rounding of the result for a round trip within the limits.
+    /// Category centers have zero-based integer positions in the declared order.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The position is not finite.</exception>
+    /// <exception cref="NotSupportedException">There is no conversion to the requested type.</exception>
+    /// <exception cref="OverflowException">The result is out of range.</exception>
+    public T FromPosition<T>(double position)
+        where T : INumber<T>
+    {
+        if (!double.IsFinite(position))
+        {
+            throw new ArgumentOutOfRangeException(nameof(position));
+        }
+
+        var reader = NumberReader.Find<T>() ?? throw new NotSupportedException($"No scale conversion to {typeof(T).Name}.");
+        var origin = ExactNumber.FromDouble(_start);
+        var share = (ExactNumber.FromDouble(position) - origin) / (ExactNumber.FromDouble(_end) - origin);
+        var value = _domain.Start + (share * _width);
+        if (reader.IsInteger)
+        {
+            return T.CreateChecked(value.RoundToInteger());
+        }
+
+        var result = typeof(T) == typeof(decimal) ? T.CreateChecked(value.ToDecimal()) : T.CreateChecked(value.ToDouble());
+        return T.IsFinite(result) ? result : throw new OverflowException("The position maps outside the requested type.");
+    }
+
     /// <summary>Returns the position, which is infinite or NaN for a value that is too far outside the domain.</summary>
     internal double ToPosition(ExactNumber value)
     {
@@ -158,6 +189,16 @@ public sealed class PlotScale
         start = enter.CompareTo(start) > 0 ? enter : start;
         end = leave.CompareTo(end) < 0 ? leave : end;
         return start.CompareTo(end) <= 0;
+    }
+
+    internal double Clamped(ExactNumber value)
+    {
+        return SideOf(value) switch
+        {
+            -1 => _start,
+            1 => _end,
+            _ => ToPosition(value),
+        };
     }
 
     private int SideOf(ExactNumber value)

@@ -8,7 +8,7 @@ namespace Axiotypic.Plot;
 
 /// <summary>Makes the layers of a panel.</summary>
 /// <remarks>A method here only describes a layer. It calculates nothing from the data.</remarks>
-public static class Mark
+public static partial class Mark
 {
     /// <summary>Draws a point for each row of two columns.</summary>
     /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
