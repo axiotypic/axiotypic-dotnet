@@ -45,20 +45,22 @@ public class ValuesRegressionTests
         var fullPath = new UriAsciiPath("a").Append(default, tail, default);
         Assert.Equal(UriAsciiPath.MaxLength, fullPath.Length);
         Assert.Equal("/a/" + tail + "/", fullPath.ToAbsolutePath());
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => tail.Append(new UriAsciiPath("ab")));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("path", () => tail.Append(new UriAsciiPath("ab")));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("path1", () => tail.Append(new UriAsciiPath("ab"), default));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("path3", () => tail.Append(default, default, new UriAsciiPath("ab")));
 
         var slugTail = new UriSlug(new string('y', UriSlug.MaxLength - 2));
         var fullSlug = UriSlug.Empty.Append(new UriSlug("a"), default, slugTail);
         Assert.Equal(UriSlug.MaxLength, fullSlug.Length);
         Assert.Equal("/a/" + slugTail + "/", fullSlug.ToAbsolutePath());
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => slugTail.Append(default, new UriSlug("ab")));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("path2", () => slugTail.Append(default, new UriSlug("ab")));
     }
 
     [Theory]
     [InlineData(null, typeof(ArgumentNullException), "code")]
     [InlineData("", typeof(ArgumentOutOfRangeException), "code")]
     [InlineData("abcdefghijklmnopqrstuvwxyzabcdefg", typeof(ArgumentOutOfRangeException), "code")]
-    [InlineData("a-b", typeof(ArgumentOutOfRangeException), "value")]
+    [InlineData("a-b", typeof(ArgumentOutOfRangeException), "code")]
     [InlineData("caf\u00e9", typeof(FormatException), null)]
     public void Alphabetic_code_constructors_reject_invalid_text(string? code, Type exceptionType, string? parameterName)
     {
@@ -69,6 +71,18 @@ public class ValuesRegressionTests
         ];
 
         Assert.All(errors, error => Assert.Equal(parameterName, (error as ArgumentException)?.ParamName));
+    }
+
+    [Fact]
+    public void Text_constructors_name_the_callers_argument()
+    {
+        var invalid = AsciiString.Parse("a b", CultureInfo.InvariantCulture);
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new AlphaCode(invalid));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new AlphaNumericCode(invalid));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new Web.Etag(invalid));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new Web.Etag("a b"));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("label", () => new Label("a "));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("label", () => new Label("a ".AsSpan()));
     }
 
 #pragma warning disable CS0618 // UriPath is obsolete, and must work until it is removed.
@@ -105,7 +119,15 @@ public class ValuesRegressionTests
     public void UriAsciiPath_Subpath_RejectsExposedDotSegment()
     {
         var path = UriAsciiPath.Parse("a/b..", CultureInfo.InvariantCulture);
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => path.Subpath(3));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("startIndex", () => path.Subpath(3));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("startIndex", () => path.Substring(3));
+    }
+
+    [Fact]
+    public void FromUriAsciiPath_names_the_path_if_it_is_not_a_slug()
+    {
+        var path = new UriAsciiPath("A");
+        _ = Assert.Throws<ArgumentOutOfRangeException>("uriAsciiPath", () => UriSlug.FromUriAsciiPath(path));
     }
 
     [Fact]

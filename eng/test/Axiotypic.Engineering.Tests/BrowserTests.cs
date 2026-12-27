@@ -42,8 +42,9 @@ public sealed class BrowserTests : IDisposable
             "| Consumer | Ordinary | Browser |");
 
         // Mono would add its own package. The one for CoreCLR is absent if the wasm-tools workload supplies the runtime.
-        Assert.NotEmpty(_checkout.Match("artifacts", "widgets", "*", "forms", "cache", "microsoft.net.sdk.webassembly.pack"));
-        Assert.Empty(_checkout.Match("artifacts", "widgets", "*", "forms", "cache", "microsoft.netcore.app.runtime.mono.*"));
+        var run = Assert.Single(_checkout.Match("artifacts", "widgets", "*", FormCheck.Browser.Setting));
+        Assert.NotEmpty(Directory.EnumerateDirectories(Path.Combine(run, "cache"), "microsoft.net.sdk.webassembly.pack"));
+        Assert.Empty(Directory.EnumerateDirectories(Path.Combine(run, "cache"), "microsoft.netcore.app.runtime.mono.*"));
     }
 
     /// <summary>

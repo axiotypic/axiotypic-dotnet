@@ -156,6 +156,13 @@ internal static class GammaFunctions
         return Math.Abs(x) > 0.5 ? Math.Log(1.0 + x) : x - Deviance(x, 1.0 + x);
     }
 
+    /// <summary>Gets <c>1 - exp(-x)</c> for an argument from zero to one without subtracting nearly equal values.</summary>
+    public static double OneMinusExpNegative(double x)
+    {
+        // Halving a subnormal x can round it to zero. Below 1e-8 the third term, x³ / 6, is too small to matter.
+        return x < 1e-8 ? x - (0.5 * x * x) : 2.0 * Math.Sinh(0.5 * x) * Math.Exp(-0.5 * x);
+    }
+
     /// <summary>
     /// Gets <c>zᵃ exp(-z) / Γ(a + 1)</c> times a factor and over a divisor, where <c>a</c> and <c>z</c> are half the
     /// degrees of freedom and half the argument.

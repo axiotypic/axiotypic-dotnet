@@ -1169,6 +1169,7 @@ static Axiotypic.Values.ValueParser.Parse<TValue>(System.ReadOnlySpan<byte> utf8
 static Axiotypic.Values.ValueParser.TryParse<TValue, T>(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out TValue result) -> bool
 static Axiotypic.Values.ValueParser.TryParse<TValue, T>(System.ReadOnlySpan<char> s, out TValue result) -> bool
 static Axiotypic.Values.ValueParser.TryParse<TValue, T>(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out TValue result) -> bool
+static Axiotypic.Values.ValueParser.TryParseString<TValue, T>(string? s, System.IFormatProvider? provider, out TValue result) -> bool
 static Axiotypic.Values.Web.Etag.explicit operator Axiotypic.Values.Web.Etag(Axiotypic.AsciiString value) -> Axiotypic.Values.Web.Etag
 static Axiotypic.Values.Web.Etag.explicit operator Axiotypic.Values.Web.Etag(string! value) -> Axiotypic.Values.Web.Etag
 static Axiotypic.Values.Web.Etag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Values.Web.Etag

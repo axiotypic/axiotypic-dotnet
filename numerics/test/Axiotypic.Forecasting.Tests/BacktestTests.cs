@@ -493,6 +493,19 @@ public sealed class BacktestTests
     }
 
     [Fact]
+    public void AReportTooLargeForAnArrayIsRefusedBeforeReadingTheSeries()
+    {
+        // The series has enough periods, but the overall score would need 2^32 predictions.
+        // An infinite first value makes a missed size check fail before the allocation.
+        const int count = 65_536;
+        var values = new double[2 * count + 1];
+        values[0] = double.PositiveInfinity;
+        var series = Series.Create(values);
+
+        Assert.Throws<OverflowException>(() => Backtest.Run(Forecasters.LastValue(), series, count, count, season: 1));
+    }
+
+    [Fact]
     public void ArgumentsAreChecked()
     {
         var series = Series.Create(new double[20]);
