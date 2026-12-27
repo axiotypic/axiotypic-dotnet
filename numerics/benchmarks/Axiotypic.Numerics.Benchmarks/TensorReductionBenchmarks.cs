@@ -71,7 +71,7 @@ public class TensorReductionBenchmarks
     {
         for (var i = 0; i < _output.Length; i++)
         {
-            _output[i] = SpanPrimitives.Variance(_values.AsSpan(i * Length, Length));
+            _output[i] = Stats.Variance(_values.AsSpan(i * Length, Length));
         }
     }
 

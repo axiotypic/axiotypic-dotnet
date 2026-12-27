@@ -25,7 +25,7 @@ public static partial class SeriesPrimitives
         where T : struct, INumber<T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return SpanPrimitives.Mean(series.AsReadOnlySpan());
+        return Stats.Mean(series.AsReadOnlySpan());
     }
 
     /// <summary>
@@ -33,13 +33,13 @@ public static partial class SeriesPrimitives
     /// <typeparamref name="TResult"/>. If the series is empty, an
     /// <see cref="EmptySequenceException"/> is thrown.
     /// </summary>
-    /// <inheritdoc cref="SpanPrimitives.Mean{T, TResult}(ReadOnlySpan{T})" path="/remarks"/>
-    /// <inheritdoc cref="SpanPrimitives.Mean{T, TResult}(ReadOnlySpan{T})" path="/exception"/>
+    /// <inheritdoc cref="Stats.Mean{T, TResult}(ReadOnlySpan{T})" path="/remarks"/>
+    /// <inheritdoc cref="Stats.Mean{T, TResult}(ReadOnlySpan{T})" path="/exception"/>
     public static TResult Mean<T, TResult>(this IReadOnlySeries<T> series)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return SpanPrimitives.Mean<T, TResult>(series.AsReadOnlySpan());
+        return Stats.Mean<T, TResult>(series.AsReadOnlySpan());
     }
 }

@@ -1,17 +1,45 @@
 # Axiotypic.Numerics
 
-`Sequence` accepts `IEnumerable<T>` inputs, `SpanPrimitives` accepts spans and tensor spans, and `SeriesPrimitives`
-accepts series.
+`Stats` holds statistics for arrays, spans and tensor spans. `SeriesPrimitives` holds them for series, with element-wise
+math, and `Sequence` accepts `IEnumerable<T>` inputs.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because comparisons such as `GreaterThan` can return wrong values on the default runtime. The
 [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
 shows how.
 
-`SpanPrimitives` provides statistics, checked sums and element-wise equality by operator. It writes
-to a caller's span or returns a value. Median, quantiles, `Describe`, the correlation ratio and every correlation
-except Pearson's rent scratch buffers. Mode builds a frequency table, and the correlation ratio builds a table of
-groups. For element-wise math over spans, call `TensorPrimitives` directly.
+`Stats` provides descriptive statistics, correlations and checked sums. Call them on the values or by name:
+
+```csharp
+using Axiotypic.Numerics;
+
+double[] before = [12.1, 11.4, 13.0, 12.6, 11.9];
+double[] after = [13.2, 12.0, 13.9, 13.1, 12.7];
+int[] counts = [1, 2];
+
+double mean = before.Mean();                              // 12.2
+double same = Stats.Mean(before);                         // 12.2
+double pearson = Stats.PearsonCorrelation(before, after); // 0.9410934867759008
+double kept = counts.Mean<int, double>();                 // 1.5
+int truncated = counts.Mean();                            // 1
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics
+
+let before = [| 12.1; 11.4; 13.0; 12.6; 11.9 |]
+let mean = Stats.Mean<float>(ReadOnlySpan before) // 12.2
+```
+
+In C#, the first form works on an array, a `Span<T>`, a `ReadOnlySpan<T>` or a `ReadOnlyTensorSpan<T>`. For a `List<T>`,
+call `Sequence.Mean(list)`. In F#, call the methods by name and pass a `ReadOnlySpan`. The overloads of `Median` that take
+a comparer sort your values in place, so you can call them only by name.
+
+A method writes to a caller's span or returns a value. Median, quantiles, `Describe`, the correlation ratio and every
+correlation except Pearson's rent scratch buffers. Mode builds a frequency table, and the correlation ratio builds a
+table of groups. `SpanPrimitives` compares spans for element-wise equality by operator. For element-wise math over spans,
+call `TensorPrimitives` directly.
 
 `SeriesPrimitives` accepts series for those statistics. Its element-wise operations create a new series, keep the name
 and drop categories and value labels. To write into an existing buffer or to work in place, call `TensorPrimitives`
@@ -20,7 +48,7 @@ with `AsSpan()` and `AsReadOnlySpan()`.
 ## Statistics on integers
 
 Use `MeanAsDouble`, `VarianceAsDouble` and `PopulationVarianceAsDouble` to keep fractions. The same names work on
-series, on spans through `SpanPrimitives` and on sequences through `Sequence`.
+series, on arrays and spans, and on sequences through `Sequence`.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -88,7 +116,7 @@ using Axiotypic.Numerics.Statistics;
 
 var data = Series.Create([1d, 10d, 3d, 20d, 5d, 30d]);
 var x = data.AsReadOnlyTensorSpan([3], [2]); // 1, 3, 5
-var mean = SpanPrimitives.Mean(x);          // 3
+var mean = x.Mean();                        // 3
 var fit = LinearRegression.Fit(data.AsReadOnlyTensorSpan([3, 2]));
 var output = new double[600];
 NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42));
@@ -201,7 +229,7 @@ Positions outside the sample take its smallest or largest value. They are not ex
 repeats its value at each cut point. A missing value makes every quantile NaN. Name the result type for an
 integer or NA input, as in `series.Quantile<NaInt<int>, double>(0.9)`.
 
-`SpanPrimitives.Quantiles` writes results in the order of the probabilities. The destination may overlap
+`Stats.Quantiles` writes results in the order of the probabilities. The destination may overlap
 the sample or the probabilities. A shifted overlap with the probabilities needs a temporary copy.
 
 ## Skewness, kurtosis and Describe
@@ -237,21 +265,21 @@ using Axiotypic.Numerics;
 
 double[] hours = [1, 2, 2, 3];
 double[] scores = [1, 3, 2, 4];
-var kendall = SpanPrimitives.KendallCorrelation(hours, scores); // 0.913
+var kendall = Stats.KendallCorrelation(hours, scores); // 0.913
 
 // The curve y = x² falls and then rises.
 double[] x = [-1, 0, 1];
 double[] y = [1, 0, 1];
-var line = SpanPrimitives.PearsonCorrelation(x, y);  // 0
-var any = SpanPrimitives.DistanceCorrelation(x, y);  // 0.562
+var line = Stats.PearsonCorrelation(x, y);  // 0
+var any = Stats.DistanceCorrelation(x, y);  // 0.562
 
 string[] classes = ["a", "a", "b", "b"];
 double[] marks = [1, 2, 3, 4];
-var ratio = SpanPrimitives.CorrelationRatio(classes, marks); // 0.894
+var ratio = Stats.CorrelationRatio(classes, marks); // 0.894
 
 // Yes or no, as 1 or 0. Statistics books call this the point-biserial correlation.
 double[] passed = [0, 0, 1, 1];
-var pointBiserial = SpanPrimitives.PearsonCorrelation(passed, marks); // 0.894
+var pointBiserial = Stats.PearsonCorrelation(passed, marks); // 0.894
 ```
 
 ```fsharp
@@ -313,7 +341,7 @@ using Axiotypic.Numerics.Statistics;
 double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
 double[] effect = [1, 2, 2, 3, 5, 4, 6, 6];
 var test = PermutationTest.Pairings(dose, effect,
-    (a, b) => Math.Round(Math.Pow(SpanPrimitives.DistanceCorrelation(a, b), 2), 13),
+    (a, b) => Math.Round(Math.Pow(Stats.DistanceCorrelation(a, b), 2), 13),
     iterations: 50_000, rng: new Philox(1), alternative: AlternativeHypothesis.Greater);
 // The statistic is 0.916, the square of 0.957. The p-value is 0.0016, from all 40,320 orders of the effects.
 ```
@@ -401,8 +429,8 @@ using System.Numerics.Tensors;
 
 double[] scale = [1, 2, 3];
 double[] other = [2, 3, 4];
-var pearson = SpanPrimitives.PearsonCorrelation(scale, other);         // 1
-var concordance = SpanPrimitives.ConcordanceCorrelation(scale, other); // 0.571
+var pearson = Stats.PearsonCorrelation(scale, other);         // 1
+var concordance = Stats.ConcordanceCorrelation(scale, other); // 0.571
 
 // Six people in the rows, each scored by the same four judges in the columns, from Shrout and Fleiss (1979).
 double[] scores =
@@ -815,11 +843,11 @@ using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
-var interval = Bootstrap.ConfidenceInterval(sample, SpanPrimitives.Mean,
+var interval = Bootstrap.ConfidenceInterval(sample, Stats.Mean,
     iterations: 1_999, rng: new Pcg64Dxsm(811),
     method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated);
 // The mean is 9. The 95% BCa interval is approximately [3.3333, 20.8044].
-var jackknife = Jackknife.Estimate(sample, SpanPrimitives.Mean);
+var jackknife = Jackknife.Estimate(sample, Stats.Mean);
 ```
 
 `Bootstrap.Replicates` draws with replacement. `ConfidenceInterval` returns the original estimate, standard
@@ -836,9 +864,9 @@ the standard error and limits NaN. A nonfinite jackknife estimate invalidates th
 double[] before = [4, 9, 1, 5];
 double[] after = [2, 2, 1, 3];
 var change = PermutationTest.Paired(before, after,
-    (x, y) => SpanPrimitives.Mean(x) - SpanPrimitives.Mean(y),
+    (x, y) => Stats.Mean(x) - Stats.Mean(y),
     iterations: 999, rng: new Philox(292)); // All 16 within-pair swaps.
-var association = PermutationTest.Pairings(before, after, SpanPrimitives.PearsonCorrelation,
+var association = PermutationTest.Pairings(before, after, Stats.PearsonCorrelation,
     iterations: 999, rng: new Philox(292)); // All 24 matches with before held fixed.
 ```
 
@@ -851,7 +879,7 @@ for any number of workers if the statistic is deterministic. Calls can run concu
 be safe to call from several threads.
 
 ```csharp
-var median = Bootstrap.ConfidenceInterval(sample, x => SpanPrimitives.Median(x),
+var median = Bootstrap.ConfidenceInterval(sample, x => x.Median(),
     iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1); // -1 means no limit.
 ```
 
@@ -862,7 +890,7 @@ open Axiotypic.Numerics.Statistics
 let median =
     Bootstrap.ConfidenceInterval(
         ReadOnlySpan sample,
-        (fun x -> SpanPrimitives.Median<float> x),
+        (fun x -> Stats.Median<float> x),
         iterations = 1_999,
         seed = 811UL,
         maxDegreeOfParallelism = -1
@@ -1565,7 +1593,7 @@ This is the simulation method for several samples of
 value in nondecreasing order. Equal times retain their input order. `DateTimeOffset` and `DateTime64` use UTC periods.
 `DateTime` uses the supplied wall-clock times. Local times repeat an hour when daylight saving time ends, and are then
 out of order, so use `DateTimeOffset` for them. The result has `period` and `value` columns. By default it skips periods
-that contain no observations. Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean`
+that contain no observations. Values keep their type, and the mean of a period is the one that `Stats.Mean`
 gives. An integer mean drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers
 of a period are added in order. A running total that does not fit throws `OverflowException`, even if the final one
 would fit, so widen narrow integers first.
@@ -1621,7 +1649,7 @@ var converted = exact.Difference<decimal, double>(1);   // NaN, 1
 
 double[] values = [10, 11, 22, 22];
 var results = new double[4];                            // yours to use again, so the call allocates nothing
-SpanPrimitives.RollingVariance(values, 2, results);     // NaN, 0.5, 60.5, 0
+Stats.RollingVariance(values, 2, results);     // NaN, 0.5, 60.5, 0
 ```
 
 ```fsharp
@@ -1630,7 +1658,7 @@ let growth = income.RelativeChange<float> 1        // nan, 0.1, 1, 0
 let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
 
 let results = Array.zeroCreate<float> 4            // yours to use again, so the call allocates nothing
-SpanPrimitives.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results)
+Stats.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results)
 ```
 
 - **Rows, not dates.** A lag counts rows. Give every period a row first, as [Resampling](#resampling) shows, or a lag of
@@ -1652,7 +1680,7 @@ SpanPrimitives.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Spa
 - **Rolling windows.** Only complete windows have a result. This matches pandas and differs from `MovingAverage.Simple`,
   which leaves the incomplete windows out and so returns a shorter array. A missing value makes each window that
   holds it NaN. Each window is computed afresh, so the time grows with the length times the window.
-- **Rolling windows of a span.** `SpanPrimitives.RollingVariance` and `RollingCorrelation` write to a span of yours,
+- **Rolling windows of a span.** `Stats.RollingVariance` and `RollingCorrelation` write to a span of yours,
   whose type sets that of the results. It needs one element for each value, and may be the input itself.
 
 ## Missing values

@@ -33,31 +33,31 @@ public class NaReductionBenchmarks
         _missingDoubles[Length / 2] = NaFloat<double>.Na;
     }
 
-    [Benchmark] public int Int32Sum() => SpanPrimitives.SumChecked<int>(_integers);
-    [Benchmark] public NaInt<int> NaIntSum() => SpanPrimitives.SumChecked<NaInt<int>>(_naIntegers);
-    [Benchmark] public NaInt<int> NaIntSumMissing() => SpanPrimitives.SumChecked<NaInt<int>>(_missingIntegers);
+    [Benchmark] public int Int32Sum() => Stats.SumChecked<int>(_integers);
+    [Benchmark] public NaInt<int> NaIntSum() => Stats.SumChecked<NaInt<int>>(_naIntegers);
+    [Benchmark] public NaInt<int> NaIntSumMissing() => Stats.SumChecked<NaInt<int>>(_missingIntegers);
 
-    [Benchmark] public double Int32SumToDouble() => SpanPrimitives.SumChecked<int, double>(_integers);
-    [Benchmark] public double NaIntSumToDouble() => SpanPrimitives.SumChecked<NaInt<int>, double>(_naIntegers);
-    [Benchmark] public double NaIntSumToDoubleMissing() => SpanPrimitives.SumChecked<NaInt<int>, double>(_missingIntegers);
+    [Benchmark] public double Int32SumToDouble() => Stats.SumChecked<int, double>(_integers);
+    [Benchmark] public double NaIntSumToDouble() => Stats.SumChecked<NaInt<int>, double>(_naIntegers);
+    [Benchmark] public double NaIntSumToDoubleMissing() => Stats.SumChecked<NaInt<int>, double>(_missingIntegers);
 
-    [Benchmark] public double Int32Mean() => SpanPrimitives.Mean<int, double>(_integers);
-    [Benchmark] public double NaIntMean() => SpanPrimitives.Mean<NaInt<int>, double>(_naIntegers);
-    [Benchmark] public double NaIntMeanMissing() => SpanPrimitives.Mean<NaInt<int>, double>(_missingIntegers);
+    [Benchmark] public double Int32Mean() => Stats.Mean<int, double>(_integers);
+    [Benchmark] public double NaIntMean() => Stats.Mean<NaInt<int>, double>(_naIntegers);
+    [Benchmark] public double NaIntMeanMissing() => Stats.Mean<NaInt<int>, double>(_missingIntegers);
 
-    [Benchmark] public double Int32Variance() => SpanPrimitives.Variance<int, double>(_integers);
-    [Benchmark] public double NaIntVariance() => SpanPrimitives.Variance<NaInt<int>, double>(_naIntegers);
-    [Benchmark] public double NaIntVarianceMissing() => SpanPrimitives.Variance<NaInt<int>, double>(_missingIntegers);
+    [Benchmark] public double Int32Variance() => Stats.Variance<int, double>(_integers);
+    [Benchmark] public double NaIntVariance() => Stats.Variance<NaInt<int>, double>(_naIntegers);
+    [Benchmark] public double NaIntVarianceMissing() => Stats.Variance<NaInt<int>, double>(_missingIntegers);
 
-    [Benchmark] public double DoubleSum() => SpanPrimitives.SumChecked<double>(_doubles);
-    [Benchmark] public NaFloat<double> NaFloatSum() => SpanPrimitives.SumChecked<NaFloat<double>>(_naDoubles);
-    [Benchmark] public NaFloat<double> NaFloatSumMissing() => SpanPrimitives.SumChecked<NaFloat<double>>(_missingDoubles);
+    [Benchmark] public double DoubleSum() => Stats.SumChecked<double>(_doubles);
+    [Benchmark] public NaFloat<double> NaFloatSum() => Stats.SumChecked<NaFloat<double>>(_naDoubles);
+    [Benchmark] public NaFloat<double> NaFloatSumMissing() => Stats.SumChecked<NaFloat<double>>(_missingDoubles);
 
-    [Benchmark] public double DoubleMean() => SpanPrimitives.Mean<double>(_doubles);
-    [Benchmark] public double NaFloatMean() => SpanPrimitives.Mean<NaFloat<double>, double>(_naDoubles);
-    [Benchmark] public double NaFloatMeanMissing() => SpanPrimitives.Mean<NaFloat<double>, double>(_missingDoubles);
+    [Benchmark] public double DoubleMean() => Stats.Mean<double>(_doubles);
+    [Benchmark] public double NaFloatMean() => Stats.Mean<NaFloat<double>, double>(_naDoubles);
+    [Benchmark] public double NaFloatMeanMissing() => Stats.Mean<NaFloat<double>, double>(_missingDoubles);
 
-    [Benchmark] public double DoubleVariance() => SpanPrimitives.Variance<double>(_doubles);
-    [Benchmark] public double NaFloatVariance() => SpanPrimitives.Variance<NaFloat<double>, double>(_naDoubles);
-    [Benchmark] public double NaFloatVarianceMissing() => SpanPrimitives.Variance<NaFloat<double>, double>(_missingDoubles);
+    [Benchmark] public double DoubleVariance() => Stats.Variance<double>(_doubles);
+    [Benchmark] public double NaFloatVariance() => Stats.Variance<NaFloat<double>, double>(_naDoubles);
+    [Benchmark] public double NaFloatVarianceMissing() => Stats.Variance<NaFloat<double>, double>(_missingDoubles);
 }

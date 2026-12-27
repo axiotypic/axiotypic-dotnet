@@ -44,7 +44,7 @@ public static partial class Distances
     {
         if (metric == DistanceMetric.Correlation)
         {
-            return x.Length == 1 ? double.NaN : 1 - SpanPrimitives.PearsonCorrelation<T, T, double>(x, y);
+            return x.Length == 1 ? double.NaN : 1 - Stats.PearsonCorrelation<T, T, double>(x, y);
         }
 
         if (metric == DistanceMetric.Cosine)

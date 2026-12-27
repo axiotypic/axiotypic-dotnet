@@ -1,4 +1,121 @@
 #nullable enable
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TGroup> groups, System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(System.ReadOnlySpan<TGroup> groups, System.ReadOnlySpan<T> values) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T>(System.Numerics.Tensors.ReadOnlyTensorSpan<TGroup> groups, System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T>(System.ReadOnlySpan<TGroup> groups, System.ReadOnlySpan<T> values) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Describe<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<TResult>
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Describe<T, TResult>(System.ReadOnlySpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<TResult>
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Describe<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<T>
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Describe<T>(System.ReadOnlySpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<T>
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.GeometricMean<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sequence) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.GeometricMean<T, TResult>(System.ReadOnlySpan<T> sequence) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.GeometricMean<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sequence) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.GeometricMean<T>(System.ReadOnlySpan<T> sequence) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.HarmonicMean<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sequence) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.HarmonicMean<T, TResult>(System.ReadOnlySpan<T> sequence) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.HarmonicMean<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sequence) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.HarmonicMean<T>(System.ReadOnlySpan<T> sequence) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Kurtosis<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Kurtosis<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Kurtosis<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Kurtosis<T>(System.ReadOnlySpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Mean<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Mean<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Mean<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Mean<T>(System.ReadOnlySpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.MeanAsDouble<T>(System.ReadOnlySpan<T> span) -> double
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Median<T, TResult, TComparer>(System.Numerics.Tensors.TensorSpan<T> span, TComparer comparer, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Median<T, TResult, TComparer>(System.Span<T> span, TComparer comparer, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Median<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Median<T, TResult>(System.ReadOnlySpan<T> span, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Median<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Median<T>(System.ReadOnlySpan<T> span, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Mode<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Mode<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Mode<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Mode<T>(System.ReadOnlySpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PearsonCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PearsonCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PearsonCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PearsonCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationKurtosis<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationKurtosis<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationKurtosis<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationKurtosis<T>(System.ReadOnlySpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationSkewness<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationSkewness<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationSkewness<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationSkewness<T>(System.ReadOnlySpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationStandardDeviation<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationStandardDeviation<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationStandardDeviation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationStandardDeviation<T>(System.ReadOnlySpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationVariance<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationVariance<T, TResult>(System.ReadOnlySpan<T> span, T? mean = null) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationVariance<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationVariance<T>(System.ReadOnlySpan<T> span, T? mean = null) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.PopulationVarianceAsDouble<T>(System.ReadOnlySpan<T> span, double? mean = null) -> double
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantile<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantile<T, TResult>(System.ReadOnlySpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantile<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantile<T>(System.ReadOnlySpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.ReadOnlyTensorSpan<double> probabilities, System.Numerics.Tensors.TensorSpan<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.TensorSpan<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.ReadOnlySpan<double> probabilities, System.Numerics.Tensors.TensorSpan<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.ReadOnlySpan<double> probabilities, System.Span<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Span<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T, TResult>(System.ReadOnlySpan<T> span, System.ReadOnlySpan<double> probabilities, System.Span<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T, TResult>(System.ReadOnlySpan<T> span, System.Span<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.ReadOnlyTensorSpan<double> probabilities, System.Numerics.Tensors.TensorSpan<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.TensorSpan<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.ReadOnlySpan<double> probabilities, System.Numerics.Tensors.TensorSpan<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.ReadOnlySpan<double> probabilities, System.Span<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Span<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T>(System.ReadOnlySpan<T> span, System.ReadOnlySpan<double> probabilities, System.Span<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Quantiles<T>(System.ReadOnlySpan<T> span, System.Span<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.RollingCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y, int window, System.Span<TResult> destination) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.RollingVariance<T, TResult>(System.ReadOnlySpan<T> values, int window, System.Span<TResult> destination) -> void
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Skewness<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Skewness<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Skewness<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Skewness<T>(System.ReadOnlySpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SpearmanCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SpearmanCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SpearmanCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SpearmanCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.StandardDeviation<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.StandardDeviation<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.StandardDeviation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.StandardDeviation<T>(System.ReadOnlySpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SumChecked<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SumChecked<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.SummationCompensation summation = Axiotypic.Numerics.SummationCompensation.None) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SumChecked<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SumChecked<T, TResult>(System.ReadOnlySpan<T> span, Axiotypic.Numerics.SummationCompensation summation = Axiotypic.Numerics.SummationCompensation.None) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SumChecked<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SumChecked<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.SummationCompensation summation = Axiotypic.Numerics.SummationCompensation.None) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SumChecked<T>(System.ReadOnlySpan<T> span) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.SumChecked<T>(System.ReadOnlySpan<T> span, Axiotypic.Numerics.SummationCompensation summation = Axiotypic.Numerics.SummationCompensation.None) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Variance<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Variance<T, TResult>(System.ReadOnlySpan<T> span, T? mean = null) -> TResult
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Variance<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.Variance<T>(System.ReadOnlySpan<T> span, T? mean = null) -> T
+*REMOVED*static Axiotypic.Numerics.SpanPrimitives.VarianceAsDouble<T>(System.ReadOnlySpan<T> span, double? mean = null) -> double
 Axiotypic.Numerics.Statistics.RankBand
 Axiotypic.Numerics.Statistics.RankBand.Compare(System.ReadOnlySpan<double> values, Axiotypic.Numerics.IRandomSource! rng) -> Axiotypic.Numerics.Statistics.RankCurves!
 Axiotypic.Numerics.Statistics.RankBand.Level.get -> double
@@ -17,7 +134,125 @@ Axiotypic.Numerics.Statistics.UniformityTestResult
 Axiotypic.Numerics.Statistics.UniformityTestResult.Contributions.get -> System.ReadOnlySpan<double>
 Axiotypic.Numerics.Statistics.UniformityTestResult.PValue.get -> double
 Axiotypic.Numerics.Statistics.UniformityTestResult.Statistic.get -> double
+Axiotypic.Numerics.Stats
 static Axiotypic.Numerics.Statistics.RankBand.Create(int sampleCount, int sampleSize, Axiotypic.Numerics.IRandomSource! rng, double level = 0.95, int? pointCount = null, int iterations = 10000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Statistics.RankBand!
 static Axiotypic.Numerics.Statistics.UniformityTest.PitValues(Axiotypic.Numerics.IReadOnlySeries<double>! values) -> Axiotypic.Numerics.Statistics.UniformityTestResult!
 static Axiotypic.Numerics.Statistics.UniformityTest.PitValues(System.Numerics.Tensors.ReadOnlyTensorSpan<double> values) -> Axiotypic.Numerics.Statistics.UniformityTestResult!
 static Axiotypic.Numerics.Statistics.UniformityTest.PitValues(System.ReadOnlySpan<double> values) -> Axiotypic.Numerics.Statistics.UniformityTestResult!
+static Axiotypic.Numerics.Stats.BiasCorrectedSquaredDistanceCorrelation<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.Stats.BiasCorrectedSquaredDistanceCorrelation<T>(this System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.Stats.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(this System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.ConcordanceCorrelation<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.Stats.ConcordanceCorrelation<T>(this System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.Stats.ConcordanceCorrelation<TX, TY, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.ConcordanceCorrelation<TX, TY, TResult>(this System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.CorrelationRatio<TGroup, T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<TGroup> groups, System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> TResult
+static Axiotypic.Numerics.Stats.CorrelationRatio<TGroup, T, TResult>(this System.ReadOnlySpan<TGroup> groups, System.ReadOnlySpan<T> values) -> TResult
+static Axiotypic.Numerics.Stats.CorrelationRatio<TGroup, T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<TGroup> groups, System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> T
+static Axiotypic.Numerics.Stats.CorrelationRatio<TGroup, T>(this System.ReadOnlySpan<TGroup> groups, System.ReadOnlySpan<T> values) -> T
+static Axiotypic.Numerics.Stats.Describe<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<TResult>
+static Axiotypic.Numerics.Stats.Describe<T, TResult>(this System.ReadOnlySpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<TResult>
+static Axiotypic.Numerics.Stats.Describe<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<T>
+static Axiotypic.Numerics.Stats.Describe<T>(this System.ReadOnlySpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<T>
+static Axiotypic.Numerics.Stats.DistanceCorrelation<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.Stats.DistanceCorrelation<T>(this System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.Stats.DistanceCorrelation<TX, TY, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.DistanceCorrelation<TX, TY, TResult>(this System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.GeometricMean<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> sequence) -> TResult
+static Axiotypic.Numerics.Stats.GeometricMean<T, TResult>(this System.ReadOnlySpan<T> sequence) -> TResult
+static Axiotypic.Numerics.Stats.GeometricMean<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> sequence) -> T
+static Axiotypic.Numerics.Stats.GeometricMean<T>(this System.ReadOnlySpan<T> sequence) -> T
+static Axiotypic.Numerics.Stats.HarmonicMean<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> sequence) -> TResult
+static Axiotypic.Numerics.Stats.HarmonicMean<T, TResult>(this System.ReadOnlySpan<T> sequence) -> TResult
+static Axiotypic.Numerics.Stats.HarmonicMean<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> sequence) -> T
+static Axiotypic.Numerics.Stats.HarmonicMean<T>(this System.ReadOnlySpan<T> sequence) -> T
+static Axiotypic.Numerics.Stats.KendallCorrelation<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.Stats.KendallCorrelation<T>(this System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.Stats.KendallCorrelation<TX, TY, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.KendallCorrelation<TX, TY, TResult>(this System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.Kurtosis<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.Kurtosis<T, TResult>(this System.ReadOnlySpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.Kurtosis<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+static Axiotypic.Numerics.Stats.Kurtosis<T>(this System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.Stats.Mean<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.Mean<T, TResult>(this System.ReadOnlySpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.Mean<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+static Axiotypic.Numerics.Stats.Mean<T>(this System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.Stats.MeanAsDouble<T>(this System.ReadOnlySpan<T> span) -> double
+static Axiotypic.Numerics.Stats.Median<T, TResult, TComparer>(System.Numerics.Tensors.TensorSpan<T> span, TComparer comparer, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
+static Axiotypic.Numerics.Stats.Median<T, TResult, TComparer>(System.Span<T> span, TComparer comparer, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
+static Axiotypic.Numerics.Stats.Median<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
+static Axiotypic.Numerics.Stats.Median<T, TResult>(this System.ReadOnlySpan<T> span, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> TResult
+static Axiotypic.Numerics.Stats.Median<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> T
+static Axiotypic.Numerics.Stats.Median<T>(this System.ReadOnlySpan<T> span, Axiotypic.Numerics.MedianMethod median = Axiotypic.Numerics.MedianMethod.MeanOfMiddleTwo) -> T
+static Axiotypic.Numerics.Stats.Mode<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.Mode<T, TResult>(this System.ReadOnlySpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.Mode<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+static Axiotypic.Numerics.Stats.Mode<T>(this System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.Stats.PearsonCorrelation<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.Stats.PearsonCorrelation<T>(this System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.Stats.PearsonCorrelation<TX, TY, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.PearsonCorrelation<TX, TY, TResult>(this System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.PopulationKurtosis<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.PopulationKurtosis<T, TResult>(this System.ReadOnlySpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.PopulationKurtosis<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+static Axiotypic.Numerics.Stats.PopulationKurtosis<T>(this System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.Stats.PopulationSkewness<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.PopulationSkewness<T, TResult>(this System.ReadOnlySpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.PopulationSkewness<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+static Axiotypic.Numerics.Stats.PopulationSkewness<T>(this System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.Stats.PopulationStandardDeviation<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.PopulationStandardDeviation<T, TResult>(this System.ReadOnlySpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.PopulationStandardDeviation<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+static Axiotypic.Numerics.Stats.PopulationStandardDeviation<T>(this System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.Stats.PopulationVariance<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> TResult
+static Axiotypic.Numerics.Stats.PopulationVariance<T, TResult>(this System.ReadOnlySpan<T> span, T? mean = null) -> TResult
+static Axiotypic.Numerics.Stats.PopulationVariance<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
+static Axiotypic.Numerics.Stats.PopulationVariance<T>(this System.ReadOnlySpan<T> span, T? mean = null) -> T
+static Axiotypic.Numerics.Stats.PopulationVarianceAsDouble<T>(this System.ReadOnlySpan<T> span, double? mean = null) -> double
+static Axiotypic.Numerics.Stats.Quantile<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> TResult
+static Axiotypic.Numerics.Stats.Quantile<T, TResult>(this System.ReadOnlySpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> TResult
+static Axiotypic.Numerics.Stats.Quantile<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> T
+static Axiotypic.Numerics.Stats.Quantile<T>(this System.ReadOnlySpan<T> span, double probability, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> T
+static Axiotypic.Numerics.Stats.Quantiles<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.ReadOnlyTensorSpan<double> probabilities, System.Numerics.Tensors.TensorSpan<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.TensorSpan<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.ReadOnlySpan<double> probabilities, System.Numerics.Tensors.TensorSpan<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.ReadOnlySpan<double> probabilities, System.Span<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Span<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T, TResult>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<double> probabilities, System.Span<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T, TResult>(this System.ReadOnlySpan<T> span, System.Span<TResult> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.ReadOnlyTensorSpan<double> probabilities, System.Numerics.Tensors.TensorSpan<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.TensorSpan<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.ReadOnlySpan<double> probabilities, System.Numerics.Tensors.TensorSpan<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.ReadOnlySpan<double> probabilities, System.Span<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Span<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<double> probabilities, System.Span<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.Quantiles<T>(this System.ReadOnlySpan<T> span, System.Span<T> destination, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> void
+static Axiotypic.Numerics.Stats.RollingCorrelation<TX, TY, TResult>(this System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y, int window, System.Span<TResult> destination) -> void
+static Axiotypic.Numerics.Stats.RollingVariance<T, TResult>(this System.ReadOnlySpan<T> values, int window, System.Span<TResult> destination) -> void
+static Axiotypic.Numerics.Stats.Skewness<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.Skewness<T, TResult>(this System.ReadOnlySpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.Skewness<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+static Axiotypic.Numerics.Stats.Skewness<T>(this System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.Stats.SpearmanCorrelation<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.Stats.SpearmanCorrelation<T>(this System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.Stats.SpearmanCorrelation<TX, TY, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.SpearmanCorrelation<TX, TY, TResult>(this System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+static Axiotypic.Numerics.Stats.StandardDeviation<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.StandardDeviation<T, TResult>(this System.ReadOnlySpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.StandardDeviation<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+static Axiotypic.Numerics.Stats.StandardDeviation<T>(this System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.Stats.SumChecked<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.SumChecked<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.SummationCompensation summation = Axiotypic.Numerics.SummationCompensation.None) -> TResult
+static Axiotypic.Numerics.Stats.SumChecked<T, TResult>(this System.ReadOnlySpan<T> span) -> TResult
+static Axiotypic.Numerics.Stats.SumChecked<T, TResult>(this System.ReadOnlySpan<T> span, Axiotypic.Numerics.SummationCompensation summation = Axiotypic.Numerics.SummationCompensation.None) -> TResult
+static Axiotypic.Numerics.Stats.SumChecked<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T
+static Axiotypic.Numerics.Stats.SumChecked<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.SummationCompensation summation = Axiotypic.Numerics.SummationCompensation.None) -> T
+static Axiotypic.Numerics.Stats.SumChecked<T>(this System.ReadOnlySpan<T> span) -> T
+static Axiotypic.Numerics.Stats.SumChecked<T>(this System.ReadOnlySpan<T> span, Axiotypic.Numerics.SummationCompensation summation = Axiotypic.Numerics.SummationCompensation.None) -> T
+static Axiotypic.Numerics.Stats.Variance<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> TResult
+static Axiotypic.Numerics.Stats.Variance<T, TResult>(this System.ReadOnlySpan<T> span, T? mean = null) -> TResult
+static Axiotypic.Numerics.Stats.Variance<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
+static Axiotypic.Numerics.Stats.Variance<T>(this System.ReadOnlySpan<T> span, T? mean = null) -> T
+static Axiotypic.Numerics.Stats.VarianceAsDouble<T>(this System.ReadOnlySpan<T> span, double? mean = null) -> double
