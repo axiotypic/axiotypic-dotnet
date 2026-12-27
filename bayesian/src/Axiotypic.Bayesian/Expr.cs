@@ -12,6 +12,7 @@ internal enum Operation
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess, ScaledLogistic,
     LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
     Max, Min, Sqrt, Expm1, Log1mExp, CumulativeSum,
+    PoissonRange,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>

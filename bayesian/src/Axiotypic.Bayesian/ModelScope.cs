@@ -85,6 +85,11 @@ public sealed partial class ModelScope
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
 
+    /// <inheritdoc cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
+
     /// <summary>Adds the likelihood of a regression in this scope.</summary>
     /// <param name="name">The name of the observations.</param>
     /// <param name="spec">The design, response, link and offset.</param>

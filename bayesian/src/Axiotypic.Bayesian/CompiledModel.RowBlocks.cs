@@ -343,7 +343,7 @@ public sealed partial class CompiledModel
                 or Operation.LogGamma => true,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
             Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit or Operation.Poisson => true,
-            Operation.Gather or Operation.Dot or Operation.LogAddExp => true,
+            Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
             // The right operand holds both shapes. Only a pair of single values is the same for every block.
             Operation.BetaLogit => node.Right!.Length == 2,
             // Parameters, fitted values and constants are already in memory, so a copy would gain nothing.
@@ -362,7 +362,7 @@ public sealed partial class CompiledModel
             Operation.Poisson => node.Right is null ? 16 : 3,
             Operation.LogAddExp => 32,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
-                or Operation.BetaData or Operation.BetaBinomial => 64,
+                or Operation.BetaData or Operation.BetaBinomial or Operation.PoissonRange => 64,
             _ => 1,
         };
 

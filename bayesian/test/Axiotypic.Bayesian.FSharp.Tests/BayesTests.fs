@@ -907,6 +907,30 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
     Assert.Equal(2. * updated["background"].Draws()[3], means[3], 12)
 
 [<Fact>]
+let ``Exact and hidden counts can share a response in a fit and an update`` () =
+    let hidden = CountRange(1, 2)
+    let counts = [| CountRange 0; hidden |]
+    let observe = observeCountRanges "events" (new Poisson(2.)) counts
+    counts[1] <- CountRange 0
+    let model =
+        bayes {
+            let! _ = parameter "x" prior
+            do! observe
+        }
+        |> build
+    let density, _ = evaluate model [| 0. |]
+    // At rate two, one and two events each have probability 2 exp(-2).
+    Assert.Equal(log 4. - 4. - 0.5 * log (2. * Math.PI), density, 1e-13)
+    let draws = model.SamplePrior(128, 12UL)
+    let values = model.Simulate(draws, 13UL).["events"].Draws(1)
+    Assert.True(values |> Seq.exists hidden.Contains)
+    Assert.True(values |> Seq.exists (hidden.Contains >> not))
+    let batch = draws.BeginUpdate()
+    let rate = Functions.Exp(batch.Retain "x")
+    batch.Observe("more", new Poisson(rate), ReadOnlySpan<CountRange>([| hidden |]))
+    Assert.True(Double.IsFinite(batch.Update().["x"].Summary().Mean))
+
+[<Fact>]
 let ``A prior can be an argument, a piped value or a choice between two kinds`` () =
     let site = Dimension("site", 2)
     let declare wide =

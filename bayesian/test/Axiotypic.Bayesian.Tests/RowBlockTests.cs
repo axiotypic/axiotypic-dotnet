@@ -75,6 +75,8 @@ public sealed class RowBlockTests
     [InlineData("events, rate by row")]
     [InlineData("events, common rate")]
     [InlineData("events, logarithm by row")]
+    [InlineData("ranges, common rate")]
+    [InlineData("ranges, logarithm by row")]
     [InlineData("beta, common shapes")]
     [InlineData("beta, one shape by row")]
     [InlineData("half-normal data")]
@@ -117,6 +119,8 @@ public sealed class RowBlockTests
                 "events, rate by row" => new Poisson(positive + 1).LogTerms(events),
                 "events, common rate" => new Poisson(Exp(a) + 1).LogTerms(events),
                 "events, logarithm by row" => new Poisson(Exp(row)).LogTerms(events),
+                "ranges, common rate" => new Poisson(Exp(a) + 1).LogTerms(events, [.. counts.Trials]),
+                "ranges, logarithm by row" => new Poisson(Exp(row)).LogTerms(events, [.. counts.Trials]),
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),
                 "beta, one shape by row" => new Expr(Operation.BetaLogit, Rows, row,
                     new Expr(Operation.Concat, Rows + 1, positive, 2)),
