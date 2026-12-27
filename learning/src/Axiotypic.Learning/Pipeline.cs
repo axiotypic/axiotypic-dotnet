@@ -7,12 +7,12 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Learning;
 
-/// <summary>Starts a regression pipeline with a transformation fitted on each training partition.</summary>
+/// <summary>Starts a pipeline with a transformation fitted on each training partition.</summary>
 public sealed class Pipeline
 {
-    private readonly Standardizer _standardizer;
+    private Pipeline(Standardizer standardizer) => Standardizer = standardizer;
 
-    private Pipeline(Standardizer standardizer) => _standardizer = standardizer;
+    internal Standardizer Standardizer { get; }
 
     /// <summary>Configures the standardization step.</summary>
     public static Pipeline Start(Standardizer transform)
@@ -25,7 +25,7 @@ public sealed class Pipeline
     public RegressionPipeline<TModel> Then<TModel>(IRegressor<TModel> regressor) where TModel : IRegressionModel
     {
         ArgumentNullException.ThrowIfNull(regressor);
-        return new RegressionPipeline<TModel>(_standardizer, regressor);
+        return new RegressionPipeline<TModel>(Standardizer, regressor);
     }
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>

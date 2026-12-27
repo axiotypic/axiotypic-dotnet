@@ -17,7 +17,12 @@ Axiotypic.Learning.BinaryClassifier<TModel>.Fit(System.Numerics.Tensors.Tensor<d
 Axiotypic.Learning.BinaryClassifier<TModel>.FitNumeric<TFeature, TTarget>(System.Numerics.Tensors.Tensor<TFeature>! features, TTarget[]! targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
 Axiotypic.Learning.BinaryClassifier<TModel>.FitSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
 Axiotypic.Learning.BinaryClassifier<TModel>.LabelRule.get -> Axiotypic.Learning.LabelRule!
+Axiotypic.Learning.ClassificationPipeline<TModel>
+Axiotypic.Learning.ClassificationPipelineExtensions
 Axiotypic.Learning.Classifiers
+Axiotypic.Learning.FittedClassificationPipeline<TModel>
+Axiotypic.Learning.FittedClassificationPipeline<TModel>.Model.get -> TModel
+Axiotypic.Learning.FittedClassificationPipeline<TModel>.Standardizer.get -> Axiotypic.Learning.FittedStandardizer!
 Axiotypic.Learning.IBinaryClassificationModel
 Axiotypic.Learning.IBinaryClassificationModel.AcceptsMissingFeatures.get -> bool
 Axiotypic.Learning.IBinaryClassificationModel.FeatureCount.get -> int
@@ -56,6 +61,16 @@ Axiotypic.Learning.LabelRule.NegativeLabel.get -> double
 Axiotypic.Learning.LabelRule.PositiveLabel.get -> double
 Axiotypic.Learning.LabelRule.Threshold.get -> double
 Axiotypic.Learning.LabelRule.TieIsPositive.get -> bool
+Axiotypic.Learning.LogisticClassificationModel
+Axiotypic.Learning.LogisticClassificationModel.ErrorBound.get -> double
+Axiotypic.Learning.LogisticClassificationModel.Intercept.get -> double
+Axiotypic.Learning.LogisticClassificationModel.Iterations.get -> int
+Axiotypic.Learning.LogisticClassificationModel.Penalty.get -> double
+Axiotypic.Learning.LogisticClassificationModel.Slopes.get -> System.ReadOnlySpan<double>
+Axiotypic.Learning.LogisticClassifier
+Axiotypic.Learning.LogisticClassifier.MaxIterations.get -> int
+Axiotypic.Learning.LogisticClassifier.Penalty.get -> double
+Axiotypic.Learning.LogisticClassifier.Tolerance.get -> double
 Axiotypic.Learning.PositiveShareClassificationModel
 Axiotypic.Learning.PositiveShareClassificationModel.PositiveShare.get -> double
 Axiotypic.Learning.PositiveShareClassificationModel.PredictLabels(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
@@ -143,6 +158,8 @@ override Axiotypic.Learning.RankedRows.GetHashCode() -> int
 override Axiotypic.Learning.RegressionPipeline<TModel>.AcceptsWeights.get -> bool
 override Axiotypic.Learning.RidgeRegressor.AcceptsWeights.get -> bool
 override Axiotypic.Learning.RocPoint.GetHashCode() -> int
+static Axiotypic.Learning.ClassificationPipelineExtensions.Then<TModel>(this Axiotypic.Learning.Pipeline! pipeline, Axiotypic.Learning.IBinaryClassifier<TModel>! classifier) -> Axiotypic.Learning.ClassificationPipeline<TModel>!
+static Axiotypic.Learning.Classifiers.Logistic(double penalty, Axiotypic.Learning.LabelRule? labelRule = null, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.Learning.LogisticClassifier!
 static Axiotypic.Learning.Classifiers.PositiveShare(Axiotypic.Learning.LabelRule? labelRule = null) -> Axiotypic.Learning.PositiveShareClassifier!
 static Axiotypic.Learning.LabelRule.operator !=(Axiotypic.Learning.LabelRule? left, Axiotypic.Learning.LabelRule? right) -> bool
 static Axiotypic.Learning.LabelRule.operator ==(Axiotypic.Learning.LabelRule? left, Axiotypic.Learning.LabelRule? right) -> bool
