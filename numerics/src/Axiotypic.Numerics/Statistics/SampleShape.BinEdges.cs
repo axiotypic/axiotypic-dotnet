@@ -29,7 +29,8 @@ public static partial class SampleShape
     /// <para>
     /// <b>Other values.</b> The bins divide the distance from the smallest value to the largest into equal parts. Their
     /// number is the larger of these two, rounded up. It is the rule that NumPy 2.5 uses for <c>bins="auto"</c>, which has
-    /// no limit of 1,000.
+    /// no limit of 1,000. If a <see cref="double"/> can round values of the sample's type, as it does some decimals, the
+    /// first and last edges can lie just beyond the smallest and largest values.
     /// </para>
     /// <list type="bullet">
     /// <item><description>Sturges: <c>log₂(n) + 1</c>, for <c>n</c> values.</description></item>
@@ -76,9 +77,7 @@ public static partial class SampleShape
         var bins = CountBins(values, minimum, maximum);
         if (!NumericsNumberHelper.ConvertsExactlyToDouble<T>())
         {
-            // The conversion can round the smallest value up or the largest down, and the bins would then miss it.
-            minimum = Math.Max(Math.BitDecrement(minimum), double.MinValue);
-            maximum = Math.Min(Math.BitIncrement(maximum), double.MaxValue);
+            (minimum, maximum) = HoldRoundedValues(sample, values, minimum, maximum);
         }
 
         return EqualEdges(minimum, maximum, bins);
@@ -114,6 +113,48 @@ public static partial class SampleShape
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Moves each end out to the next <see cref="double"/>, unless every value that rounds to it is certain not to lie
+    /// beyond it.
+    /// </summary>
+    /// <param name="sample">The values before their conversion.</param>
+    /// <param name="values">The converted values, in the same order.</param>
+    /// <param name="minimum">The smallest converted value.</param>
+    /// <param name="maximum">The largest converted value, which is not the same.</param>
+    private static (double Minimum, double Maximum) HoldRoundedValues<T>(
+        ReadOnlySpan<T> sample, ReadOnlySpan<double> values, double minimum, double maximum)
+        where T : struct, INumberBase<T>
+    {
+        var isBelow = !NumericsNumberHelper.FitsDecimal128<T>();
+        var isAbove = isBelow;
+
+        if (NumericsNumberHelper.FitsDecimal128<T>())
+        {
+            // An end can round to the 34 digits of a Decimal128. That can make it equal to a value, but cannot swap them.
+            var (lower, upper) = ((Decimal128)minimum, (Decimal128)maximum);
+            var isLowerExact = NumericsNumberHelper.IsExactInDecimal128(minimum);
+            var isUpperExact = NumericsNumberHelper.IsExactInDecimal128(maximum);
+
+            for (var i = 0; i < sample.Length; i++)
+            {
+                if (values[i] == minimum)
+                {
+                    var order = NumericsNumberHelper.ConvertToDecimal128(sample[i]).CompareTo(lower);
+                    isBelow |= order < 0 || (order == 0 && !isLowerExact);
+                }
+                else if (values[i] == maximum)
+                {
+                    var order = NumericsNumberHelper.ConvertToDecimal128(sample[i]).CompareTo(upper);
+                    isAbove |= order > 0 || (order == 0 && !isUpperExact);
+                }
+            }
+        }
+
+        return (
+            isBelow ? Math.Max(Math.BitDecrement(minimum), double.MinValue) : minimum,
+            isAbove ? Math.Min(Math.BitIncrement(maximum), double.MaxValue) : maximum);
     }
 
     private static double[] WholeNumberEdges(ReadOnlySpan<double> values, double minimum, double maximum)

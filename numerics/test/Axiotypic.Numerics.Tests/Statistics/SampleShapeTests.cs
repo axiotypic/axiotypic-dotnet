@@ -186,6 +186,27 @@ public sealed class SampleShapeTests
     }
 
     [Fact]
+    public void BinEdges_OfDecimals_MoveAnEndOnlyToHoldAValue()
+    {
+        // A double holds each of these ends exactly.
+        Assert.Equal([0.0, 2.0, 4.0, 6.0], SampleShape.BinEdges([0.0m, 1.5m, 3.5m, 6.0m]));
+        Assert.Equal([-0.5, 0.375, 1.25], SampleShape.BinEdges([1.25m, -0.500m]));
+        Assert.Equal([-0.5, 0.375, 1.25], SampleShape.BinEdges([(Decimal64)1.25m, (Decimal64)(-0.5m)]));
+
+        // The double nearest to 0.1 is above it, and the one nearest to 0.3 is below it.
+        Assert.Equal(Math.BitDecrement(0.1), SampleShape.BinEdges([0.1m, 1.5m])[0]);
+        Assert.Equal(0.1, SampleShape.BinEdges([-1.5m, 0.1m])[^1]);
+        Assert.Equal(0.3, SampleShape.BinEdges([0.3m, 1.5m])[0]);
+        Assert.Equal(Math.BitIncrement(0.3), SampleShape.BinEdges([-1.5m, 0.3m])[^1]);
+
+        // Two values round to 0.5, and only one of them is 0.5.
+        const decimal below = 0.4999999999999999999999999999m;
+        Assert.Equal(Math.BitDecrement(0.5), SampleShape.BinEdges([0.5m, below, 2.25m])[0]);
+        Assert.Equal(Math.BitDecrement(0.5), SampleShape.BinEdges([below, 0.5m, 2.25m])[0]);
+        Assert.Equal(Math.BitIncrement(-0.5), SampleShape.BinEdges([-0.5m, -below, -2.25m])[^1]);
+    }
+
+    [Fact]
     public void BinEdges_HoldEveryValue()
     {
         const double largest = double.MaxValue;
