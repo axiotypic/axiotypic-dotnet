@@ -18,6 +18,14 @@ public sealed class PosteriorTests
     };
 
     [Fact]
+    public void AnUninitializedDrawRejectsScalarAccess() =>
+        Assert.Throws<InvalidOperationException>(() => default(JointDraw)["sigma"]);
+
+    [Fact]
+    public void AnUninitializedDrawRejectsElementAccess() =>
+        Assert.Throws<InvalidOperationException>(() => default(JointDraw)["z", 0]);
+
+    [Fact]
     public void ProjectionUsesTheOriginalJointDrawsAndRestoresTheDeclaredScales()
     {
         var model = new Model();
@@ -80,6 +88,8 @@ public sealed class PosteriorTests
         Assert.Throws<ArgumentException>(() => subset.Keep("sigma", "sigma"));
         Assert.Throws<ArgumentException>(() => posterior.GetDraw(0, 0)["z"]);
         var interior = posterior.GetDraw(1, 17);
+        Assert.Throws<KeyNotFoundException>(() => interior["missing"]);
+        Assert.Throws<KeyNotFoundException>(() => interior["missing", 0]);
         Assert.Throws<IndexOutOfRangeException>(() => interior["z", -1]);
         Assert.Throws<IndexOutOfRangeException>(() => interior["z", 2]);
         Assert.Throws<IndexOutOfRangeException>(() => interior["sigma", 1]);
