@@ -1132,6 +1132,7 @@ public sealed class SavedPosteriorTests
     [InlineData("curve", "InvalidValue", "dimensions.1.curve", "halfWidth", "0")]
     [InlineData("curve", "InvalidValue", "dimensions.1.curve", "halfWidth", "1e-300")]
     [InlineData("curve", "InvalidValue", "dimensions.1.curve", "holdsCoefficients", "\"yes\"")]
+    [InlineData("curve", "InvalidValue", "dimensions.0.curve", "holdsCoefficients", "true")]
     [InlineData("hierarchical", "MissingField", "variables.8", "column", null)]
     [InlineData("hierarchical", "InvalidValue", "variables.8", "schema", null)]
     [InlineData("hierarchical", "InvalidValue", "variables.8", "schema", "1")]

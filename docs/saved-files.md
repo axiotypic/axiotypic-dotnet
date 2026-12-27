@@ -988,6 +988,9 @@ The length of the dimension is the number of functions. Element j, counted from 
 φⱼ(x) = sin(πj (x − `center` + `halfWidth`) / (2 `halfWidth`)) / √`halfWidth`, so the slowest wave comes first. The curve
 at x is the sum of the coefficients times φⱼ(x). It needs neither the length scale nor the variance.
 
+A parameter cannot have a dimension with `holdsCoefficients` set to `true`, because a model calculates the coefficients
+and never samples them. Such a file fails with `InvalidValue`.
+
 A model that is declared again must have the same interval and number of functions. It also calculates the coefficients
 again and compares them with the file, because a changed formula for the length scale or the variance gives other
 coefficients. The largest difference in a draw can be one millionth of its largest coefficient.

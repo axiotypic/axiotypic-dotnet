@@ -881,6 +881,7 @@ def remove_energy(content):
         ("curve", set_field("dimensions", 1, "curve", "halfWidth", value=-1), "InvalidValue"),
         ("curve", lambda c: c["dimensions"][1]["curve"].update(center=1e308, halfWidth=1e308), "InvalidValue"),
         ("curve", set_field("dimensions", 1, "curve", "holdsCoefficients", value="yes"), "InvalidValue"),
+        ("curve", set_field("dimensions", 0, "curve", "holdsCoefficients", value=True), "InvalidValue"),
         ("curve", set_field("dimensions", 1, "curve", value=True), "InvalidValue"),
         ("curve", set_field("dimensions", 1, "trainingRows", value=True), "InvalidValue"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B"]), "DimensionMismatch"),

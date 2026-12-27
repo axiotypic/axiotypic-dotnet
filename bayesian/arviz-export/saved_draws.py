@@ -465,6 +465,9 @@ class _Posterior:
         _fields(item, where, {"name", "length", "transform"}, {"dimension", "schema"} | added)
         ranges = self._ranges(item, where)
         dimension = self._dimension_of(item, where)
+        # A model calculates the coefficients of a curve, and never samples them.
+        if dimension and dimension.curve:
+            raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")
         if "schema" in item:
             labels = _at(self._schemas, item["schema"], where)["labels"]
             if len(labels.values) != item["length"]:
