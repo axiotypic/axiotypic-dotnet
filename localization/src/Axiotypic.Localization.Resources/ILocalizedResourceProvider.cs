@@ -23,7 +23,8 @@ public interface ILocalizedResourceProvider
     /// is used.
     /// </param>
     /// <returns>The localized string value.</returns>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or whitespace.</exception>
     /// <exception cref="ResourceNotFoundException">No resource with the given name exists for the resolved culture.</exception>
     /// <exception cref="InvalidOperationException">The resource is not a string.</exception>
     /// <exception cref="System.Resources.MissingManifestResourceException">
@@ -40,7 +41,8 @@ public interface ILocalizedResourceProvider
     /// is used.
     /// </param>
     /// <returns>A stream over the resource bytes. The caller owns the stream.</returns>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or whitespace.</exception>
     /// <exception cref="ResourceNotFoundException">No resource with the given name exists for the resolved culture.</exception>
     /// <exception cref="InvalidOperationException">The resource is not a stream.</exception>
     /// <exception cref="System.Resources.MissingManifestResourceException">

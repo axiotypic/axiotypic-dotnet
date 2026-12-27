@@ -50,7 +50,7 @@ public sealed class ParameterDefinitionTests
     [Fact]
     public void FromHole_UntypedHole_ReturnsReadOnlySpanChar()
     {
-        var hole = new Hole { Name = "value", Type = null };
+        var hole = new Hole("value", "value", null);
         var def = ParameterDefinition.FromHole(hole);
 
         Assert.Equal("value", def.Name);
@@ -60,7 +60,7 @@ public sealed class ParameterDefinitionTests
     [Fact]
     public void FromHole_TypedHole_ResolvesViaLookup()
     {
-        var hole = new Hole { Name = "count", Type = "timespan" };
+        var hole = new Hole("count", "count", "timespan");
         var def = ParameterDefinition.FromHole(hole);
 
         Assert.Equal("count", def.Name);
@@ -70,7 +70,7 @@ public sealed class ParameterDefinitionTests
     [Fact]
     public void FromHole_UnknownType_PassedThrough()
     {
-        var hole = new Hole { Name = "custom", Type = "MyCustomType" };
+        var hole = new Hole("custom", "custom", "MyCustomType");
         var def = ParameterDefinition.FromHole(hole);
 
         Assert.Equal("custom", def.Name);
