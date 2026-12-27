@@ -109,9 +109,9 @@ dotnet test --solution Axiotypic.slnx
 
 ## Contributing
 
-To format C# from a fresh checkout or after a Release build, run `dotnet run --file eng/Format.cs --`. The script builds
-the source generators in Debug before it runs `dotnet format`. Without the Debug builds, the formatter can mistake
-generated methods for missing ones and add methods that throw `NotImplementedException`.
+To format C#, run `dotnet run --file eng/Format.cs --`. The script builds the source generators and F# dependencies in
+Debug before it runs `dotnet format` on the C# projects. Without the generators, the formatter can mistake generated
+methods for missing ones and add methods that throw `NotImplementedException`.
 
 The [contributor guide](CONTRIBUTING.md) takes you from an idea to a merged pull request, and holds the commands and
 rules. The [documentation index](docs/README.md) lists the plans for each area and the guides for people who work on the

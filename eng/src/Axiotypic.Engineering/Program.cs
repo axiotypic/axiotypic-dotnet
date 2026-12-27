@@ -154,7 +154,7 @@ static void SelectTests(Checkout checkout, string filter, string since)
         throw new CheckFailedException("The solution has no test projects to run.");
     }
 
-    TestSelection.WriteFilter(checkout, filter, tests);
+    SolutionFile.WriteFilter(checkout.Root, filter, tests);
     Console.WriteLine($"Test projects that the changes can affect: {tests.Count} of {TestSelection.List(checkout).Count}");
     foreach (var test in tests)
     {

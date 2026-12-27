@@ -1,5 +1,18 @@
 <Project>
 
+  <!-- eng/Format.cs builds the F# dependencies first. Keep their assemblies on the C# command line.
+       If Roslyn also loads the F# projects, dotnet format skips analysis of their C# callers. -->
+  <Target Name="UseCompiledFSharpReferences" BeforeTargets="CoreCompile"
+          Condition="'$(AxiotypicFormatting)' == 'true' and '$(DesignTimeBuild)' == 'true' and '$(MSBuildProjectExtension)' == '.csproj'">
+    <ItemGroup>
+      <ProjectReference Remove="@(ProjectReference)"
+                        Condition="'%(ProjectReference.Extension)' == '.fsproj' and '%(ProjectReference.ReferenceOutputAssembly)' == 'false'" />
+      <_BuiltProject Include="@(ReferencePath->'%(OriginalProjectReferenceItemSpec)')"
+                     Condition="'%(ReferencePath.ReferenceSourceTarget)' == 'ProjectReference' and Exists('%(ReferencePath.FullPath)')" />
+      <ProjectReference Remove="@(_BuiltProject)" Condition="'%(_BuiltProject.Extension)' == '.fsproj'" />
+    </ItemGroup>
+  </Target>
+
   <!-- Pack a library's local guide. Projects can override the filename. -->
   <PropertyGroup Condition=" '$(IsPackable)' == 'true' and '$(PackageReadmeFile)' == '' and Exists('$(MSBuildProjectDirectory)/README.md') ">
     <PackageReadmeFile>README.md</PackageReadmeFile>
