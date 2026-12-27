@@ -24,6 +24,7 @@ internal static partial class PosteriorFormat
     private const string Identity = "identity";
     private const string Log = "log";
     private const string Logit = "logit";
+    private const string ScaledLogit = "scaledLogit";
 
     private const string Nuts = "nuts";
 
@@ -362,8 +363,15 @@ internal static partial class PosteriorFormat
                     ParameterTransform.Identity => Identity,
                     ParameterTransform.Log => Log,
                     ParameterTransform.Logit => Logit,
+                    ParameterTransform.ScaledLogit => ScaledLogit,
                     _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
                 });
+                if (block.Bounds is { } bounds)
+                {
+                    json.WriteNumber("lower", bounds.Lower);
+                    json.WriteNumber("upper", bounds.Upper);
+                }
+
                 json.WriteEndObject();
             }
 
