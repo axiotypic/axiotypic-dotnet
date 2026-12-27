@@ -5,12 +5,14 @@ using System.Buffers;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
 internal sealed record ObservedFactor(string Name, string Distribution, LikelihoodKind Kind, Expr Terms, double[] Data,
-    int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null, int[]? UpperCounts = null);
+    int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null, int[]? UpperCounts = null,
+    ObservationTarget? Target = null);
 
 /// <summary>Log probability masses or densities for one named response, with posterior weights kept separate.</summary>
 public sealed partial class PointwiseLogLikelihood
@@ -26,7 +28,7 @@ public sealed partial class PointwiseLogLikelihood
         // A marginalized Gaussian process is one correlated observation block.
         var groups = observed.Terms.Process is null ? null : new int[observed.Data.Length];
         _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups,
-            observed.UpperCounts, observed.Terms.Multivariate?.Columns ?? 1);
+            observed.UpperCounts, observed.Terms.Multivariate?.Columns ?? 1, observed.Target);
         IsGrouped = groups is not null;
         Units = Array.AsReadOnly(Enumerable.Range(0, observed.Terms.Length).ToArray());
     }
@@ -57,35 +59,57 @@ public sealed partial class PointwiseLogLikelihood
     /// <exception cref="ArgumentException">The name, kind, shape, values or response data are invalid.</exception>
     public static PointwiseLogLikelihood FromValues(Posterior source, string name, LikelihoodKind kind,
         ReadOnlyTensorSpan<double> values, ReadOnlySpan<double> observations, ReadOnlySpan<int> trials = default,
-        ReadOnlySpan<int> groups = default)
+        ReadOnlySpan<int> groups = default) => Create(source, name, kind, null, values, observations, trials, groups);
+
+    /// <summary>Copies one likelihood per row for a declared target without trial counts or groups.</summary>
+    public static PointwiseLogLikelihood FromValues(Posterior source, LikelihoodKind kind, ObservationTarget target,
+        ReadOnlyTensorSpan<double> values, ReadOnlySpan<double> observations) =>
+        FromValues(source, kind, target, values, observations, []);
+
+    /// <summary>Copies supplied likelihoods and binds their original rows to a declared prediction target.</summary>
+    /// <remarks>
+    /// Supply one key per original observation, even for a joint score. Terms have shape [chain, draw, unit],
+    /// with groups ordered by first appearance. The caller must verify the source data and compute the terms
+    /// for these rows. Pass an empty span for absent groups. Keys alone cannot verify a saved score.
+    /// </remarks>
+    public static PointwiseLogLikelihood FromValues(Posterior source, LikelihoodKind kind, ObservationTarget target,
+        ReadOnlyTensorSpan<double> values, ReadOnlySpan<double> observations, ReadOnlySpan<int> groups)
+    {
+        CheckTarget(source, target, observations.Length);
+        return Create(source, target.Name, kind, target, values, observations, [], groups);
+    }
+
+    /// <summary>Copies supplied log probabilities with row keys, successes and trial counts.</summary>
+    /// <remarks>Supply one group label per row for joint predictions, or an empty span for individual rows.</remarks>
+    public static PointwiseLogLikelihood FromValues(Posterior source, ObservationTarget target,
+        ReadOnlyTensorSpan<double> values, BinomialResponse counts, ReadOnlySpan<int> groups)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        CheckTarget(source, target, counts.Count);
+        SuccessDistribution.CheckComplete(counts);
+        return Create(source, target.Name, LikelihoodKind.Probability, target, values,
+            NumericValues.ToDoubles(counts.Successes, nameof(counts)), counts.Trials, groups);
+    }
+
+    private static void CheckTarget(Posterior source, ObservationTarget target, int rows)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(source);
+        ObservationTarget.CheckCount(target, rows);
+        if (source.DensityId is null)
+        {
+            throw new InvalidOperationException("TrainingDataRequired. Rebind the original data and recompute " +
+                "the likelihoods before assigning observation keys. A saved posterior cannot verify the rows.");
+        }
+    }
+
+    private static PointwiseLogLikelihood Create(Posterior source, string name, LikelihoodKind kind,
+        ObservationTarget? identity, ReadOnlyTensorSpan<double> values, ReadOnlySpan<double> observations,
+        ReadOnlySpan<int> trials, ReadOnlySpan<int> groups)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (kind is not (LikelihoodKind.Probability or LikelihoodKind.Density))
-        {
-            throw new ArgumentOutOfRangeException(nameof(kind));
-        }
-
-        if (observations.IsEmpty || !VectorKernels.AllFinite(observations))
-        {
-            throw new ArgumentException("Supply finite responses in row order.", nameof(observations));
-        }
-
-        if (!trials.IsEmpty)
-        {
-            if (kind != LikelihoodKind.Probability || trials.Length != observations.Length)
-            {
-                throw new ArgumentException("Supply one trial count per observed success count.", nameof(trials));
-            }
-
-            for (var i = 0; i < trials.Length; i++)
-            {
-                if (!double.IsInteger(observations[i]) || observations[i] < 0 || observations[i] > trials[i])
-                {
-                    throw new ArgumentException($"Invalid successes or trials at row {i}.", nameof(trials));
-                }
-            }
-        }
+        CheckObservations(kind, observations, trials);
 
         if (!groups.IsEmpty && groups.Length != observations.Length)
         {
@@ -106,8 +130,39 @@ public sealed partial class PointwiseLogLikelihood
             throw new ArgumentException("Supply finite terms. Log probabilities cannot be positive.", nameof(values));
         }
 
-        var target = new ScoringTarget(name, kind, observations.ToArray(), trials.IsEmpty ? null : trials.ToArray(), map);
+        var target = new ScoringTarget(name, kind, observations.ToArray(), trials.IsEmpty ? null : trials.ToArray(), map,
+            Identity: identity);
         return new PointwiseLogLikelihood(source, "Custom", terms, target, keys ?? Enumerable.Range(0, units).ToArray());
+    }
+
+    internal static void CheckObservations(LikelihoodKind kind, ReadOnlySpan<double> observations, ReadOnlySpan<int> trials,
+        [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(observations))] string? parameter = null)
+    {
+        if (kind is not (LikelihoodKind.Probability or LikelihoodKind.Density))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+
+        if (observations.IsEmpty || !VectorKernels.AllFinite(observations))
+        {
+            throw new ArgumentException("Supply finite responses in row order.", parameter);
+        }
+
+        if (!trials.IsEmpty)
+        {
+            if (kind != LikelihoodKind.Probability || trials.Length != observations.Length)
+            {
+                throw new ArgumentException("Supply one trial count per observed success count.", nameof(trials));
+            }
+
+            for (var i = 0; i < trials.Length; i++)
+            {
+                if (!double.IsInteger(observations[i]) || observations[i] < 0 || observations[i] > trials[i])
+                {
+                    throw new ArgumentException($"Invalid successes or trials at row {i}.", nameof(trials));
+                }
+            }
+        }
     }
 
     /// <summary>Gets the posterior, including its separate draw weights.</summary>
@@ -116,7 +171,7 @@ public sealed partial class PointwiseLogLikelihood
     public string Name => _target.Name;
     /// <summary>Gets the name of the distribution of the response, for display.</summary>
     /// <remarks>
-    /// <see cref="FromValues"/> gives Custom.
+    /// <c>FromValues</c> gives Custom.
     /// Do not use the name to decide whether two models can be compared.
     /// For example, Poisson and NegativeBinomial can describe the same counts.
     /// </remarks>

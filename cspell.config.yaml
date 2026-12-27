@@ -56,6 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
 words:
+  - Abril
   - Akima
   - alef
   - Alefeld
@@ -167,6 +168,7 @@ words:
   - ecdf
   - eckerle
   - efron
+  - Eicker
   - eigenpairs
   - eigenproblems
   - eigensolver
@@ -267,6 +269,7 @@ words:
   - interpolants
   - interpolators
   - interquartile
+  - interventional
   - intraclass
   - irank
   - irfft
@@ -285,6 +288,7 @@ words:
   - kenward
   - kidiq
   - kidscore
+  - Kingma
   - Kleene
   - Kleiber
   - Koehler
@@ -303,6 +307,7 @@ words:
   - levenberg
   - Lewandowski
   - lfilter
+  - liang
   - libjpeg
   - licence
   - liga
@@ -326,6 +331,7 @@ words:
   - longley
   - lotka
   - lstsq
+  - mackinnon
   - marginaleffects
   - Margossian
   - marquardt
@@ -530,8 +536,10 @@ words:
   - shadda
   - shampine
   - shanno
+  - shapley
   - shellcheck
   - significands
+  - Silverman
   - skia
   - slnf
   - slnx
@@ -545,6 +553,7 @@ words:
   - sqlpackage
   - squareform
   - standardizer
+  - Stata
   - statespace
   - statsforecast
   - strang
@@ -628,6 +637,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - Zeger
   - Zeileis
   - zenodo
   - zhang

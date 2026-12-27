@@ -1,8 +1,8 @@
 # Reference values
 
 The Numerics tests compare their results with the JSON files in this directory. Python scripts write all of them
-except `nist.json` and [`intervals.json`](#values-from-r). The .NET build and tests only read the files, so they do not
-need Python or R.
+except `nist.json` and the two [from R](#values-from-r), `intervals.json` and `spread.json`. The .NET build and tests
+only read the files, so they do not need Python or R.
 
 ## Update the values
 
@@ -11,6 +11,8 @@ Install [uv](https://docs.astral.sh/uv/), edit a script, and run it from this di
 ```shell
 uv run --locked statistical_resampling.py
 ```
+
+`uniformity.py` also needs ArviZ Stats, so add `--group arviz` after `--locked`.
 
 To move to newer Python packages, edit `pyproject.toml`, run `uv lock`, and then run every script in the table.
 uv installs the Python version and the packages that the project names. With nothing changed, a script should leave
@@ -28,6 +30,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `association.py` | `association.json` | Kendall's correlation from SciPy, distance correlations that NumPy works out from their definitions, and correlation ratios from SciPy, checked against NumPy. |
 | `columns.py` | `columns.json` | Covariance and correlation matrices from pandas, and partial correlations from the correlation of regression residuals with SciPy. |
 | `agreement.py` | `agreement.json` | Lin's concordance correlation from NumPy's covariances, and intraclass correlations from the mean squares of NumPy least-squares fits, checked against SciPy's analysis of variance and Cronbach's alpha. |
+| `uniformity.py` | `uniformity.json` | The [POT-C test](https://arxiv.org/abs/2603.02928) of an even spread, which mpmath calculates from the definitions in the paper, and the p-values and contributions of ArviZ Stats 1.4.0. It stops if SciPy disagrees, or if the contributions of a short sample differ from their definition. |
 | `contingency_tables.py` | `contingency_tables.json` | Cramér's V from SciPy, and mutual information, polychoric correlations and probabilities of two correlated normal variables from mpmath with 90 digits. It stops if two integrals for a probability disagree. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values and log densities that mpmath calculates to at least 50 digits, and the gamma and beta parameters that suit a range with a known probability. It stops if SciPy disagrees. |
@@ -36,6 +39,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `lkj.py` | `lkj.json` | Factors, correlations and log densities of the [LKJ prior](../../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior), which mpmath derives from the published density with at least 80 digits. It stops if the closed forms or SciPy disagree. |
 | `random_vectors.py` | `random_sequences.json` | NumPy's seeded words, jumps, uniform draws, bounded integers, shuffles and bootstrap means, and SciPy quantiles of the uniform draws. |
 | `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, NumPy's jackknife estimates, and NumPy resampling with a child stream per replicate. |
+| `kernel_density.py` | `kernel_density.json` | SciPy's [density curves](../../../src/Axiotypic.Numerics/README.md#density-curves) at a fixed bandwidth, with and without limits, checked against direct NumPy sums, and the bandwidths that two rules choose. |
 | `clustering.py` | `clustering.json` | NumPy distances checked against SciPy, NumPy means and variances, and SciPy linkages, leaf orders and flat clusters. |
 | `tensor_reductions.py` | `tensor_reductions.json` | NumPy and SciPy [statistics along each dimension](../../../Tensor-reductions.md) of a tensor. |
 | `linear_algebra.py` | `linear_algebra.json` | NumPy and SciPy factors and solutions for [QR, LU, Cholesky and triangular systems](../../../Linear-algebra.md). |
@@ -69,11 +73,16 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 `intervals.R` writes `intervals.json`. It holds a bias-corrected and accelerated bootstrap interval from R's `quantile`,
 and a paired t test from `t.test` on the sleep data of [Student (1908)](https://doi.org/10.2307/2331554).
 
+`spread.R` writes `spread.json`. It holds median absolute deviations from `mad`, with a `constant` of 1 and of
+`1 / qnorm(0.75)`, and interquartile ranges from `IQR` with each of its nine types. The samples are the same sleep data,
+one with ties and one with a single value.
+
 The [Regression guide](../../Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how to
-install R and the locked packages. Its commands work in this directory too. To check the file, run:
+install R and the locked packages. Its commands work in this directory too. To check the files, run:
 
 ```shell
 Rscript intervals.R --check
+Rscript spread.R --check
 ```
 
 The check allows a difference of 5e-14. To lock newer packages, name `jsonlite` and `renv` in `renv::snapshot`.

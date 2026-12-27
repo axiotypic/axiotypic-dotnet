@@ -77,11 +77,12 @@ package yet, but you can build it from source.
 | Directory | Family |
 | --- | --- |
 | `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md), [F# computation expressions for the models](bayesian/src/Axiotypic.Bayesian.FSharp/README.md) and [how to move from NetMC](bayesian/Move-from-NetMC.md) |
+| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |
 | `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) and [session tokens carried between processes](cosmos/src/Axiotypic.Cosmos.SessionTokens/README.md) |
-| `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md) and [text outlines](drawing/src/Axiotypic.Drawing.Text/README.md) |
+| `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md), [text outlines](drawing/src/Axiotypic.Drawing.Text/README.md) and [pixels and PNG](drawing/src/Axiotypic.Drawing.Raster/README.md) |
 | `globalization/` | [Language tags, ISO language, country and currency codes, and money](globalization/src/Axiotypic.Globalization/README.md), [EF Core value converters for the tags and codes](globalization/src/Axiotypic.Globalization.EntityFrameworkCore/README.md) and [OpenAPI schemas](globalization/src/Axiotypic.Globalization.OpenApi/README.md) |
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) and [EF Core value converters for them](language/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
 | `learning/` | [Dense and sparse regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian process regression](learning/src/Axiotypic.Learning.GaussianProcesses/README.md) |

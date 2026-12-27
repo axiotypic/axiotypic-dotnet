@@ -15,6 +15,49 @@ curves and predictions over posterior draws. Its squared exponential and Matérn
 and Bayesian projects share this assembly. Learning uses the composable `Kernel` API for feature matrices. Bayesian
 models use `StationaryCovariance` for one-dimensional inputs and derivatives with respect to kernel parameters.
 
+## Name the variance and length scale
+
+`Kernels.SquaredExponential` takes the variance first. `StationaryCovariance` takes the length scale first and defaults
+to the squared exponential kernel. Both arguments are doubles, so either order compiles. Before adding names to a
+positional call, check which value you intended as the variance. It is the covariance of a point with itself.
+
+These calls use variance 2 and length scale 3. Each row has one feature, so the two rows represent the points 0 and 3.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Numerics.GaussianProcesses;
+
+var smooth = Kernels.SquaredExponential(variance: 2, lengthScale: 3);
+var stationary = new StationaryCovariance(lengthScale: 3, variance: 2);
+
+var rows = new ReadOnlyTensorSpan<double>([0, 3], [2, 1]);
+var matrix = new double[4];
+smooth.Symmetric(rows, matrix);
+var same = stationary.Evaluate(0, 0);  // matrix[0] = 2
+var apart = stationary.Evaluate(0, 3); // matrix[1] ≈ 1.21306
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Numerics.GaussianProcesses
+
+let smooth = Kernels.SquaredExponential(variance = 2., lengthScale = 3.)
+let stationary = StationaryCovariance(lengthScale = 3., variance = 2.)
+
+let matrix =
+    let rows = ReadOnlyTensorSpan<float>([| 0.; 3. |], ReadOnlySpan [| 2n; 1n |])
+    let result = Array.zeroCreate<float> 4
+    smooth.Symmetric(&rows, result)
+    result
+
+let same = stationary.Evaluate(0., 0.)  // matrix[0] = 2
+let apart = stationary.Evaluate(0., 3.) // matrix[1] ≈ 1.21306
+```
+
+At one length scale apart, both kernels give 2 × exp(−½). With zero variance, `Kernels.SquaredExponential` gives zero
+for every pair. `StationaryCovariance` requires a strictly positive variance.
+
 ## One model, several questions
 
 Reference the [Axiotypic.Learning.GaussianProcesses](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md)
@@ -42,7 +85,7 @@ var joint = fit.PredictJointLatent(query);
 open Axiotypic.Learning.GaussianProcesses
 open Axiotypic.Numerics.GaussianProcesses
 
-let kernel = Kernels.Sum(Kernels.Constant(1.0), Kernels.Linear(1.0))
+let kernel = Kernels.Sum(Kernels.Constant(variance = 1.0), Kernels.Linear(variance = 1.0))
 let gp = GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.0)
 let fit = gp.Fit(x, y)
 

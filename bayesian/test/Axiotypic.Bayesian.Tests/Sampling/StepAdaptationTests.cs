@@ -9,180 +9,190 @@ namespace Axiotypic.Bayesian.Sampling;
 public sealed class StepAdaptationTests
 {
     [Fact]
-    public void DiscountedStepsMatchExplicitlyWeightedErrors()
+    public void InitialUpdatesMatchDirectNormalizedWeights()
     {
-        var adam = new DiscountedAdam(0.125, 0.8);
-        double[] acceptances = [0.5, 1, 0, 0.8, 0.95];
-        var expected = 0.125;
-        for (var t = 1; t <= acceptances.Length; t++)
-        {
-            // Sum the entire history, normalized by its geometric weights. No recursive moments.
-            var indices = Enumerable.Range(0, t);
-            double Weighted(double beta, int power) =>
-                indices.Sum(i => Math.Pow(beta, t - 1 - i) * Math.Pow(0.8 - acceptances[i], power))
-                / indices.Sum(i => Math.Pow(beta, t - 1 - i));
-            expected *= Math.Exp(-0.5 * Weighted(0.9, 1) / (Math.Sqrt(Weighted(0.999, 2)) + 1e-8)
-                / Math.Sqrt(t));
-            adam.Update(acceptances[t - 1]);
-            Assert.Equal(expected, adam.StepSize, 13);
-            Assert.Equal(adam.StepSize, adam.SmoothedStepSize);
-        }
+        var adam = new DiscountedAdam(1, 0.8);
+        adam.Update(0.4);
+        var first = -Math.Log(2) * 0.4 / (0.4 + 1e-8);
+        Assert.Equal(first, Math.Log(adam.StepSize), 13);
+        Assert.Equal(adam.StepSize, adam.SmoothedStepSize);
+
+        // The errors are -0.4 and +0.1. Normalize the two geometric weights directly.
+        adam.Update(0.9);
+        const double Mean = (-0.36 + 0.1) / 1.9;
+        const double Second = (0.999 * 0.16 + 0.01) / 1.999;
+        var next = first + Math.Log(2) / Math.Sqrt(2) * Mean / (Math.Sqrt(Second) + 1e-8);
+        Assert.Equal(next, Math.Log(adam.StepSize), 13);
+        Assert.Equal(first + (next - first) / Math.Pow(2, 0.75), Math.Log(adam.SmoothedStepSize), 13);
     }
 
     [Theory]
-    [InlineData(0, -1)]
-    [InlineData(0.8, 0)]
-    [InlineData(1, 1)]
-    public void PersistentErrorMovesInTheRightDirectionWithDecreasingLogIncrements(double acceptance, int sign)
+    [InlineData(0)]
+    [InlineData(0.75)]
+    [InlineData(1)]
+    public void ConstantAcceptanceMovesInTheRightDirectionWithDiminishingUpdates(double acceptance)
     {
-        var adam = new DiscountedAdam(1, 0.8);
-        var previous = double.PositiveInfinity;
-        for (var i = 0; i < 100; i++)
+        var adam = new DiscountedAdam(2, 0.75);
+        var previousChange = double.PositiveInfinity;
+        for (var i = 1; i <= 50; i++)
         {
             var before = adam.StepSize;
             adam.Update(acceptance);
             var change = Math.Log(adam.StepSize / before);
-            Assert.Equal(sign, Math.Sign(change));
-            Assert.True(sign == 0 || Math.Abs(change) < previous);
-            previous = Math.Abs(change);
+            Assert.Equal(Math.Sign(acceptance - 0.75), Math.Sign(change));
+            if (acceptance == 0.75)
+            {
+                Assert.Equal(2, adam.SmoothedStepSize);
+            }
+            else
+            {
+                Assert.True(Math.Abs(change) < previousChange);
+                previousChange = Math.Abs(change);
+            }
         }
     }
 
     [Fact]
-    public void OscillatingErrorsProduceShrinkingOscillations()
+    public void ZeroErrorPreservesTheInitialStepButAdvancesTheDiscount()
+    {
+        var adam = new DiscountedAdam(0.1, 0.8);
+        adam.Update(0.8);
+        Assert.Equal(0.1, adam.StepSize);
+        Assert.Equal(0.1, adam.SmoothedStepSize);
+        adam.Update(0.4);
+        var expected = -Math.Log(2) / Math.Sqrt(2) * (0.4 / 1.9) / (Math.Sqrt(0.16 / 1.999) + 1e-8);
+        Assert.Equal(expected, Math.Log(adam.StepSize / 0.1), 13);
+    }
+
+    [Fact]
+    public void AlternatingErrorsRetainMomentumAndDiscountEachPair()
     {
         var adam = new DiscountedAdam(1, 0.5);
-        var first = 0.0;
-        for (var i = 0; i < 1000; i++)
+        for (var t = 2; t <= 40; t += 2)
         {
+            adam.Update(0.75);
             var before = adam.StepSize;
-            adam.Update(i % 2);
-            var change = Math.Log(adam.StepSize / before);
-            Assert.Equal(i % 2 == 0 ? -1 : 1, Math.Sign(change));
-            if (i == 0)
-            {
-                first = Math.Abs(change);
-            }
-            else if (i >= 990)
-            {
-                Assert.True(Math.Abs(change) < first / 100);
-            }
+            adam.Update(0.25);
+            // At each even update the normalized mean is -0.25 (1 - 0.9) / (1 + 0.9).
+            var expected = -Math.Log(2) * 0.25 / (19 * Math.Sqrt(t) * (0.25 + 1e-8));
+            Assert.Equal(expected, Math.Log(adam.StepSize / before), 13);
         }
     }
 
     [Fact]
-    public void InvalidInputsDoNotAdvanceTheOptimizer()
+    public void InvalidInputsLeaveTheNextUpdateUnchanged()
     {
-        foreach (var value in new[] { double.NaN, double.NegativeInfinity, double.PositiveInfinity, -1.0, 0, double.Epsilon })
+        foreach (var invalid in new[] { 0, -1, double.Epsilon, double.PositiveInfinity, double.NaN })
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => new DiscountedAdam(value, 0.8));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DiscountedAdam(invalid, 0.8));
+        }
+
+        foreach (var invalid in new[] { 0, 1, -1, 2, double.NaN })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DiscountedAdam(1, invalid));
         }
 
         var adam = new DiscountedAdam(1, 0.8);
-        foreach (var value in new[] { double.NaN, double.NegativeInfinity, double.PositiveInfinity, -0.1, 1.1 })
+        foreach (var invalid in new[] { -0.01, 1.01, double.NaN, double.NegativeInfinity })
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => new DiscountedAdam(1, value));
-            Assert.Throws<ArgumentOutOfRangeException>(() => adam.Update(value));
+            Assert.Throws<ArgumentOutOfRangeException>(() => adam.Update(invalid));
         }
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => new DiscountedAdam(1, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new DiscountedAdam(1, 1));
-        adam.Update(0.3);
-        Assert.Equal(Math.Exp(-0.25 / (0.5 + 1e-8)), adam.StepSize, 14);
+        var fresh = new DiscountedAdam(1, 0.8);
+        fresh.Update(1);
+        adam.Update(1);
+        Assert.Equal(fresh.StepSize, adam.StepSize);
+        Assert.Equal(fresh.SmoothedStepSize, adam.SmoothedStepSize);
+        var huge = new DiscountedAdam(double.MaxValue, 0.8);
+        Assert.Throws<InvalidOperationException>(() => huge.Update(1));
+        Assert.Equal(double.MaxValue, huge.StepSize);
+    }
+
+    [Fact]
+    public void SettlingRequiresTenConsecutiveUpdatesThroughTheEnd()
+    {
+        var updates = Enumerable.Repeat(new WarmupStep(1, 0.8, 1), 15).ToArray();
+        updates[5] = new(1, 0.8, 0.8);
+        updates[6] = new(1, 0.8, 1.25);
+        Assert.Equal(1, StepSegment.Measure(1, updates).SettledAt);
+        updates[4] = new(1, 0.8, 1.26);
+        Assert.Equal(6, StepSegment.Measure(1, updates).SettledAt);
+        updates[5] = new(1, 0.8, 0.79);
+        Assert.Null(StepSegment.Measure(1, updates).SettledAt);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ATraceReplaysTheActualTransitionsWithoutConsumingRandomNumbers(bool useAdam)
+    public void LoggingPreservesTheGeneratorAndSamplingFreezesTheSmoothedStep(bool adam)
     {
-        var target = new Counter(Target.Gaussian(false).Model);
-        var start = new LeapfrogIntegrator(target).CreateState([0.25, -1], [0, 0]);
-        var options = Fit.Options(37) with { Warmup = 200 };
+        var target = Target.Gaussian(rotated: true);
+        var start = new LeapfrogIntegrator(target.Model).CreateState([0.1, -1], [0, 0]);
+        var options = Fit.Options(96) with { Warmup = 200 };
         var token = TestContext.Current.CancellationToken;
-        var trace = new List<StepUpdate>();
-        var rng = new Philox(37);
-        var method = useAdam ? StepOptimizer.Adam : StepOptimizer.Dual;
-        var warm = NutsWarmup.RunChain(start, rng, options, method, trace.Add, token);
-        var calls = target.Calls - 1;
-        var replay = new Philox(37);
-        var expected = useAdam
-            ? NutsWarmup.RunChain(start, replay, options, method, null, token)
-            : NutsWarmup.RunAdaptive(start, replay, options.Warmup, options.TargetAcceptance, cancellationToken: token);
-        Assert.Equal(calls, target.Calls - calls - 1);
-        Assert.Equal(200, trace.Count);
-        Assert.Equal<int>([100, 150], trace.Where(t => !t.Estimate.HasValue).Select(t => t.Iteration));
-        Assert.Equal(warm.InitialStepSize, trace[0].Step);
-        Assert.Equal(warm.MeanAcceptance, trace.Sum(t => t.Acceptance) / trace.Count);
-        IStepAdaptation Fresh(double step) => useAdam
-            ? new DiscountedAdam(step, options.TargetAcceptance) : new DualAveraging(step, options.TargetAcceptance);
-        var optimizer = Fresh(warm.InitialStepSize);
-        foreach (var point in trace)
+        var factory = new StepTrial(adam, includePaths: false).Optimizer;
+        var logged = new Philox(options.Seed);
+        var plain = new Philox(options.Seed);
+        var path = new List<WarmupStep>();
+        var result = NutsWarmup.RunChain(start, logged, options, useFisher: false, token, factory, path.Add);
+        var control = adam ? NutsWarmup.RunChain(start, plain, options, useFisher: false, token, factory)
+            : NutsWarmup.RunAdaptive(start, plain, options.Warmup, options.TargetAcceptance, cancellationToken: token);
+        Assert.Equal(200, path.Count);
+        Assert.Equal(2, result.MassUpdates);
+        Assert.Equal(control.State.Position.ToArray(), result.State.Position.ToArray());
+        Assert.Equal(control.LeapfrogSteps, result.LeapfrogSteps);
+        Assert.Equal(control.Trajectory.StepSize, result.Trajectory.StepSize);
+        Assert.Equal(result.InitialStepSize, path[0].StepSize);
+        Assert.Equal(path[^1].SmoothedStepSize, result.Trajectory.StepSize);
+        foreach (var boundary in new[] { 100, 150 })
         {
-            Assert.Equal(optimizer.StepSize, point.Step);
-            if (point.Estimate is null)
-            {
-                optimizer = Fresh(point.Next);
-                continue;
-            }
-
-            optimizer.Update(point.Acceptance);
-            Assert.Equal(optimizer.SmoothedStepSize, point.Estimate.Value);
-            Assert.Equal(point.Iteration == options.Warmup ? optimizer.SmoothedStepSize : optimizer.StepSize, point.Next);
+            Assert.Null(path[boundary - 1].SmoothedStepSize);
+            var restart = path[boundary];
+            IStepAdaptation fresh = adam ? new DiscountedAdam(restart.StepSize, options.TargetAcceptance)
+                : new DualAveraging(restart.StepSize, options.TargetAcceptance);
+            fresh.Update(restart.MeanAcceptance);
+            Assert.Equal(fresh.StepSize, path[boundary + 1].StepSize);
+            Assert.Equal(fresh.SmoothedStepSize, restart.SmoothedStepSize);
         }
 
-        var frozen = trace[^1].Next;
-        Assert.Equal(expected.Trajectory.StepSize, frozen);
-        Assert.Equal(expected.LeapfrogSteps, warm.LeapfrogSteps);
-        var left = warm.State;
-        var right = expected.State;
-        for (var i = 0; i < 10; i++)
-        {
-            Assert.True(left.Position.SequenceEqual(right.Position));
-            left = warm.Trajectory.Transition(left, rng, token).State;
-            right = expected.Trajectory.Transition(right, replay, token).State;
-            Assert.Equal(frozen, warm.Trajectory.StepSize);
-        }
-
-        Assert.Equal(replay.NextUInt64(), rng.NextUInt64());
+        var draw = result.Trajectory.Transition(result.State, logged, token);
+        var replay = control.Trajectory.Transition(control.State, plain, token);
+        Assert.Equal(replay.State.Position.ToArray(), draw.State.Position.ToArray());
+        Assert.Equal(path[^1].SmoothedStepSize, result.Trajectory.StepSize);
+        Assert.Equal(200, path.Count);
+        Assert.Equal(plain.NextUInt64(), logged.NextUInt64());
     }
 
-    [Fact]
-    public void DisabledTrialMatchesTheDriverAndAdamReplaysAcrossWorkers()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WorkerCountsAndCountedReplayPreserveTheSelectedOptimizer(bool adam)
     {
-        var target = Target.Gaussian(true);
+        var target = Target.Gaussian(rotated: false);
+        var options = Fit.Options(98) with { Warmup = 200, Draws = 30 };
         var token = TestContext.Current.CancellationToken;
-        var options = Fit.Options(333) with { Warmup = 100, Draws = 20 };
-        var baseline = NutsSampler.Sample(target.Model, options, cancellationToken: token);
-        var off = NutsSampler.SampleRecordedCore(target.Model, options, null, StepOptimizer.Dual, token);
-        var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, StepOptimizer.Adam, token);
+        var trial = new StepTrial(adam, includePaths: true);
+        var control = NutsSampler.SampleRecorded(target.Model, options, cancellationToken: token);
+        var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, useFisher: false, token, trial.Optimizer);
         var parallel = NutsSampler.SampleRecordedCore(target.Model, options with { MaxDegreeOfParallelism = 4 },
-            null, StepOptimizer.Adam, token);
-        Assert.True(off.Succeeded && serial.Succeeded && parallel.Succeeded);
-        Assert.True(Fit.SameChains(baseline, off.Sample));
+            null, useFisher: false, token, trial.Optimizer);
+        Assert.True(control.Succeeded);
+        Assert.True(serial.Succeeded);
+        Assert.True(parallel.Succeeded);
+        Assert.Equal(!adam, Fit.SameChains(control.Sample, serial.Sample));
         Assert.True(Fit.SameChains(serial.Sample, parallel.Sample));
-        Assert.NotEqual(baseline.Chains[0].StepSize, serial.Sample.Chains[0].StepSize);
-        var study = new StepStudy(StepOptimizer.Adam);
-        var fit = Fit.Measure(target, options, study, token);
+
+        var fit = Fit.Measure(target, options, useFisher: false, token, trial);
         Assert.NotNull(fit.Results);
-        Assert.Equal(options.Chains, study.Chains.Count);
-        foreach (var chain in serial.Sample.Chains)
+        Assert.Equal(options.Chains, trial.Chains.Count);
+        foreach (var chain in trial.Chains)
         {
-            var tuning = study.Chains[chain.Index];
-            Assert.Equal(chain.StepSize, tuning.Segments[^1].Final);
-            Assert.Equal<int>([89, 10], tuning.Segments.Select(s => s.Updates));
-            Assert.Equal(chain.Diagnostics.ToArray().Average(d => d.MeanAcceptance), tuning.RetainedAcceptance, 13);
+            Assert.Equal([1, 101, 151], chain.Segments.Select(segment => segment.FirstTransition));
+            Assert.Equal([99, 49, 50], chain.Segments.Select(segment => segment.Updates));
+            Assert.Equal(options.Warmup, chain.Path!.Length);
+            var sampled = serial.Sample.Chains[chain.Chain];
+            Assert.Equal(sampled.StepSize, chain.Segments[^1].FinalEstimate);
+            Assert.Equal(sampled.Diagnostics.ToArray().Average(d => d.MeanAcceptance), chain.RetainedAcceptance, 13);
         }
-    }
-
-    [Fact]
-    public void SettlingRequiresAnUninterruptedSuffixOfAtLeastFiveEstimates()
-    {
-        static Segment Measure(params double[] steps) =>
-            Segment.Measure(steps.Select((s, i) => new StepUpdate(i + 1, s, 0.8, s, s)).ToArray());
-
-        Assert.Null(Measure(1, 1, 1, 1).SettledAt);
-        Assert.Null(Measure(1, 1, 0.8, 1, 1, 1, 1).SettledAt);
-        Assert.Equal(3, Measure(1, 1.21, 1.2, 1 / 1.2, 1, 1, 1).SettledAt);
     }
 }

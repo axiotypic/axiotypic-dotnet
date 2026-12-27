@@ -119,12 +119,16 @@ public static partial class Validation
 
     // Fits each fold to the labels themselves, in place of the 1 and 0 that the metric gets.
     private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
-        double[] targets, CancellationToken cancellationToken)
+        double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : IBinaryClassificationModel
         => (_, trainRows, _, testRows, fitOptions) =>
         {
-            var labels = Array.ConvertAll(trainRows, row => targets[row]);
-            var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), labels, fitOptions, cancellationToken);
+            var labels = RowWeights.Select(targets, trainRows);
+            var training = SelectRows(features, trainRows, cancellationToken);
+            var model = fitWeights is null
+                ? plan.Fit(training, labels, fitOptions, cancellationToken)
+                : ((IWeightedBinaryClassifier<TModel>)plan).FitWeighted(training, labels,
+                    RowWeights.Select(fitWeights, trainRows), fitOptions, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var probabilities = new double[testRows.Length];
             model.PredictProbabilitiesInto(
@@ -154,12 +158,22 @@ public static partial class Validation
     }
 
     // Finds the first fold whose training rows all have one label, before any fold is fitted.
-    private static void CheckFoldLabels(LabelRule rule, double[] encoded, int[] assignments, ValidationSplit split)
+    private static void CheckFoldLabels(LabelRule rule, double[] encoded, int[] assignments, ValidationSplit split,
+        double[]? weights = null, [CallerArgumentExpression(nameof(split))] string? parameter = null)
     {
         var heldOut = new int[split.Folds];
         var heldOutPositive = new int[split.Folds];
+        var rows = 0;
+        var positive = 0;
         for (var row = 0; row < assignments.Length; row++)
         {
+            if (weights?[row] == 0)
+            {
+                continue;
+            }
+
+            rows++;
+            positive += (int)encoded[row];
             if (assignments[row] is var fold and not FoldAssignment.NotHeldOut)
             {
                 heldOut[fold]++;
@@ -167,14 +181,24 @@ public static partial class Validation
             }
         }
 
-        var positive = BinaryTargets.CountPositive(encoded);
         for (var fold = 0; fold < split.Folds; fold++)
         {
-            if (rule.FindOnlyLabel(encoded.Length - heldOut[fold], positive - heldOutPositive[fold]) is { } label)
+            if (rows == heldOut[fold])
             {
+                throw new ArgumentException($"Every training row of fold {fold} has weight 0.", nameof(weights));
+            }
+
+            if (rule.FindOnlyLabel(rows - heldOut[fold], positive - heldOutPositive[fold]) is { } label)
+            {
+                if (weights is not null)
+                {
+                    throw new ArgumentException($"Every training row with positive weight in fold {fold} has the label "
+                        + $"{label}, but a classifier needs positive weight for both labels.", nameof(weights));
+                }
+
                 throw new ArgumentException($"Every row that fold {fold} trains on has the label {label}, but a "
                     + "classifier needs rows with both labels. A split by class, such as Splits.StratifiedKFold, keeps "
-                    + "both in the training rows of every fold.", nameof(split));
+                    + "both in the training rows of every fold.", parameter);
             }
         }
     }

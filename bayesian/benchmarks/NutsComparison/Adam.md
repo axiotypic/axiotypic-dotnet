@@ -1,110 +1,122 @@
-# Discounted Adam for NUTS warm-up
+# Discounted Adam for NUTS step sizes
 
-Run the [comparison](../../../docs/bayesian-nuts/Comparison.md) from the repository root in one Release JIT process.
+**Keep dual averaging.** Discounted Adam tracked the acceptance target more closely but settled at least 20%
+earlier at both budgets only on the rotated normal. There it lost two fits that passed the posterior checks.
+This trial used the comparison target of 0.8. It does not establish the effect at the library default of 0.9.
 
-```shell
-dotnet run --file bayesian/benchmarks/NutsComparison/Run.cs -c Release -- --steps paths.jsonl
-```
-
-Standard output contains one JSON object per fit. Omit the optional new file name to skip saving the detailed
-paths. The command without `--steps` runs the original comparison. Only the benchmark and tests can select Adam.
-
-## Update
-
-Use the [Adam recurrence](https://arxiv.org/abs/1412.6980) with a decreasing learning rate for the log step as in
-[Walnuts](https://github.com/flatironinstitute/walnuts/blob/main/include/walnuts/adam.hpp). At each search set
-x to the natural log of the returned step and set m, v and t to zero. A supplied first step replaces the initial
-search. Fix the following parameters for this trial. For each transition use its mean acceptance a over the
-whole tree, including discarded subtrees.
-
-1. Increment t. Set g = target − a. A persistent shortfall should decrease the step.
-2. Set m = 0.9 m + 0.1 g and v = 0.999 v + 0.001 g².
-3. Correct the initial bias with M = m / (1 − 0.9ᵗ) and V = v / (1 − 0.999ᵗ).
-4. Subtract `(0.5 / sqrt(t)) × M / (sqrt(V) + 1e-8)` from x. Use exp(x) for the next step and freeze the last
-   value for sampling. Dual averaging keeps its usual smoothed final step.
-
-Both arms use position variance in the same expanding windows. The transition that changes the metric triggers
-a new search instead of an optimizer update. Discard the old optimizer state, including the discount counter.
-The trial leaves the public settings and update moves unchanged.
-
-## Protocol and decision rule
-
-Fix these choices before running the comparison.
-
-- Use all five reference models, four chains, one worker and 1,000 retained draws per chain. Keep the comparison's
-  explicit acceptance target of 0.8 in both arms. The library default remains 0.9. Prime each model and optimizer
-  with seed 27000. Pair seeds 27001 through 27004 at 100 and 500 warm-up transitions, running Adam first on even
-  seeds. Keep initialization, step search and all [accuracy checks](../../../docs/bayesian-nuts/Comparison.md#acceptance-rule).
-- In the independent warm-up replay, log each step used, trajectory mean acceptance, next step and the estimate
-  that would be frozen at that point. A missing estimate marks a restart. Count calls in a separate complete fit.
-  Time three uninstrumented complete fits and verify their draws and diagnostics against the counted fit.
-- Within each segment between searches, find the first update whose freeze estimate and **all** later estimates
-  stay within a factor of 1.2 of the segment's final estimate. Require at least five such updates. Record a miss
-  otherwise. This retrospective measure compares the steps available for sampling. It can reward a stable but
-  poorly calibrated step, so also check retained acceptance and posterior accuracy.
-- Focus on the last restart, leaving 10 or 50 updates. Report the number settling out of 16 chains and the median
-  update, counting a miss as one beyond the budget. The per-chain results also retain the earlier segments.
-  Measure between-seed variation by the sample standard deviation of the four seed means of log frozen step,
-  each averaged over four chains. Report mean warm-up and retained acceptance and median total gradient calls
-  across seeds, including completed fits that fail statistical checks. Keep failures visible by seed.
-- Recommend further work only if Adam improves the median settling update on at least three models at **each**
-  budget, loses no passing fit, stays within 0.05 of the target in mean retained acceptance on the noncentered
-  funnel, normals and radon, and raises median calls by no more than 10% on any of those models. Four seeds
-  are a screen. Timing on a shared host is supporting evidence only.
-
-## Results and recommendation
-
-**Keep dual averaging.** With 100 warm-up transitions, Adam settled earlier on all five models. After the
-last restart, 56 of 80 chains settled with Adam and 18 with dual averaging. Both passed 15 of 20 fits.
-With 500 transitions, 80 and 79 chains settled respectively, but Adam settled earlier only on the two normal
-models. It passed 13 fits against 15 for dual averaging. The trial missed the decision rule.
-
-All [80 fits](Adam/results.jsonl) completed. The rows include the 22 fits that failed at least one accuracy
-check. The settled count is out of 16 chains. Update is the median after the last restart, with 11 or 51
-assigned to a miss. SD measures variation in log step across seeds. Warm and retained are mean acceptance
-probabilities. Pass seeds show the last digit of each passing seed. Calls are gradient evaluations, with
-initialization included in the total. The file also gives the three elapsed times per fit, diagnostics,
-individual accuracy failures and per-chain summaries for every segment.
-
-| Model | Warm-up | Method | Settled | Update | SD | Warm | Retained | Pass seeds | Warm calls | All calls |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
-| centered | 100 | Dual | 3 | 11 | 0.524 | 0.777 | 0.752 | — | 14282.5 | 110889.5 |
-| centered | 100 | Adam | 10 | 5 | 0.368 | 0.780 | 0.778 | — | 7410 | 155527.5 |
-| centered | 500 | Dual | 16 | 32 | 0.220 | 0.785 | 0.800 | — | 62101 | 177280 |
-| centered | 500 | Adam | 16 | 39.5 | 0.217 | 0.794 | 0.626 | — | 40119.5 | 104274 |
-| noncentered | 100 | Dual | 6 | 11 | 0.111 | 0.775 | 0.879 | 1, 2, 3, 4 | 2756 | 27910 |
-| noncentered | 100 | Adam | 13 | 4 | 0.109 | 0.796 | 0.900 | 1, 2, 3, 4 | 2206 | 30009 |
-| noncentered | 500 | Dual | 16 | 24 | 0.067 | 0.784 | 0.884 | 1, 2, 3, 4 | 13045.5 | 39340 |
-| noncentered | 500 | Adam | 16 | 30 | 0.079 | 0.800 | 0.807 | 1, 2, 3, 4 | 10337 | 29844 |
-| independent | 100 | Dual | 4 | 11 | 0.035 | 0.777 | 0.917 | 1, 2, 3, 4 | 6244.5 | 22075 |
-| independent | 100 | Adam | 10 | 6 | 0.303 | 0.793 | 0.857 | 1, 2, 3, 4 | 3851 | 18011.5 |
-| independent | 500 | Dual | 16 | 29 | 0.032 | 0.784 | 0.922 | 1, 2, 3, 4 | 13050 | 28497.5 |
-| independent | 500 | Adam | 16 | 28 | 0.032 | 0.800 | 0.797 | 1, 2, 3, 4 | 8532 | 19213.5 |
-| rotated | 100 | Dual | 3 | 11 | 0.143 | 0.777 | 0.930 | 1, 2, 3 | 6057 | 67586.5 |
-| rotated | 100 | Adam | 9 | 5.5 | 0.093 | 0.798 | 0.823 | 1, 2, 3 | 4203 | 47538.5 |
-| rotated | 500 | Dual | 16 | 30.5 | 0.036 | 0.786 | 0.932 | 2, 3, 4 | 31823.5 | 88081 |
-| rotated | 500 | Adam | 16 | 30 | 0.057 | 0.797 | 0.777 | 2 | 19844.5 | 57076.5 |
-| radon_mn-radon_pooled | 100 | Dual | 2 | 11 | 0.419 | 0.778 | 0.930 | 1, 2, 3, 4 | 2557.5 | 24882.5 |
-| radon_mn-radon_pooled | 100 | Adam | 14 | 3.5 | 0.082 | 0.793 | 0.893 | 1, 2, 3, 4 | 1616.5 | 19696.5 |
-| radon_mn-radon_pooled | 500 | Dual | 15 | 21 | 0.049 | 0.785 | 0.919 | 1, 2, 3, 4 | 10585.5 | 30075 |
-| radon_mn-radon_pooled | 500 | Adam | 16 | 32 | 0.049 | 0.799 | 0.808 | 1, 2, 3, 4 | 7088.5 | 20065.5 |
-
-- Adam reduced median warm-up calls by 20% to 48% across the ten comparisons. Total work also depends on
-  the frozen step. With short warm-up the median total rose by 7.5% on the noncentered funnel and 40.3%
-  on the centered funnel. With long warm-up the noncentered funnel, independent normals and radon all passed
-  for both methods. Adam used 24% to 33% fewer total calls on those three.
-- Short warm-up left Adam above the 0.85 acceptance limit on the noncentered funnel, independent normals
-  and radon. Between-seed variation went in both directions. On independent normals the short-run SD rose
-  from 0.035 to 0.303, while on radon it fell from 0.419 to 0.082.
-- On the rotated normal, both methods failed seed 27004 with short warm-up and seed 27001 with long warm-up.
-  With long warm-up Adam also lost seeds 27003 and 27004. Their largest R-hat values were 1.01019 and 1.01020,
-  just over the 1.01 cutoff. The apparent savings on this model include those failures.
-- Every centered funnel fit had retained divergences. Adam missed ω < −6 in every fit, and with long warm-up
-  its mean retained acceptance was only 0.626. All 16 of those chains met the settling criterion.
-
-To reproduce the table, run the following command. Pass a different results file after the final `--` to
-summarize a new run.
+Run the paired trial from the repository root with the Release JIT and default runtime settings.
 
 ```shell
-dotnet run --file bayesian/benchmarks/NutsComparison/Adam/Summarize.cs -c Release --
+dotnet run --file bayesian/benchmarks/NutsComparison/Run.cs -c Release -- --adam
 ```
+
+Append `--paths` for each transition’s step size, mean acceptance and smoothed estimate in warm-up order. The
+comparison collects these during the counted warm-up replay, outside the three timed fits. The replay must match
+the observed tuning and diagnostics. A null estimate marks a change of metric.
+
+## Update rule
+
+[Carpenter](https://statmodeling.stat.columbia.edu/2025/12/11/a-slew-of-improvements-to-nuts/) proposes discounting
+Adam updates. This trial uses [Kingma and Ba, algorithm 1](https://arxiv.org/abs/1412.6980) with the following
+learning rate and final averaging rule chosen for this comparison.
+
+Start each segment at the log of the step from the usual search. Set the average to that value and set the two
+moments and update count to zero. For update t starting at one, let e be trajectory mean acceptance minus target.
+Excess acceptance increases the step.
+
+```text
+m = 0.9 m + 0.1 e
+v = 0.999 v + 0.001 e²
+u = m / (1 − 0.9^t)
+w = v / (1 − 0.999^t)
+logStep = logStep + (log(2) / sqrt(t)) × u / (sqrt(w) + 1e-8)
+average = average + t^(−0.75) × (logStep − average)
+```
+
+The first update can move at most one doubling or halving. The inverse square root discounts later updates.
+Use the current step for the next warm-up transition and freeze exp(average) for sampling. The smoothing weights
+match dual averaging. A transition that changes the metric ends its segment without an optimizer update. The new
+search resets both moments, the discount and the average. Invalid inputs or unrepresentable steps fail the trial.
+
+## Comparison rules
+
+Use the [five targets and accuracy checks](../../../docs/bayesian-nuts/Comparison.md), four chains, one worker,
+target acceptance 0.8, position variance in expanding windows and 1,000 retained draws per chain. Compare 200 and
+500 warm-up transitions. Both end with 50 step-only updates. Warm each optimizer on seed 26000, then alternate
+which runs first on seeds 26001 through 26003. Use identical starts within each pair. Keep failures and report
+total gradient calls including initialization, searches and warm-up.
+
+Measure settling separately after every search. The settling time is the first one-based update whose smoothed
+step and all later estimates in that segment stay between 0.8 and 1.25 times the segment’s final estimate. Require
+at least ten such updates. Report null if the segment never qualifies. This measures stability relative to the
+optimizer’s own endpoint. A stable estimate can still give poor acceptance.
+
+The primary comparison uses the final segment. Score an unsettled chain as 51 and report its status separately.
+Compare the median across four chains and three seeds for each target and budget. Check the range of seed means for
+retained acceptance. For each seed, average the trajectory means over all retained draws and require a distance of
+at most 0.05 from the target. This is an extra tuning check alongside the original posterior checks.
+
+Recommend another trial only if Adam loses no passing fit on the combined checks and reduces the median settling
+time by at least 20% at both budgets on at least two targets passing in both arms on every seed. Compare costs on
+passing pairs. Keep the centered funnel’s tail results separate.
+
+## Results
+
+All [60 fits](adam.jsonl) completed on Windows x64 with 32 logical processors, SDK 11.0.101 and .NET 11.0.1.
+Each pair in the tables gives **dual averaging / discounted Adam**. The settling column gives the median update
+in the last segment across 12 chains. The next column gives the range of the three within-seed medians. The last
+column gives the range of mean acceptance on retained draws across seeds.
+
+| Target | Warm-up | Settling | Seed medians | Retained acceptance |
+| --- | ---: | ---: | ---: | ---: |
+| Centered | 200 | 30 / 35 | 15.5–35 / 24.5–37 | 0.726–0.848 / 0.677–0.765 |
+| Centered | 500 | 30 / 37 | 30–37 / 28–38 | 0.774–0.895 / 0.668–0.852 |
+| Noncentered | 200 | 19 / 20 | 12.5–23.5 / 19–28.5 | 0.885–0.886 / 0.788–0.823 |
+| Noncentered | 500 | 9.5 / 21.5 | 8.5–12 / 18.5–25.5 | 0.875–0.899 / 0.782–0.821 |
+| Independent | 200 | 20 / 20 | 15–24.5 / 14–24.5 | 0.914–0.922 / 0.811–0.825 |
+| Independent | 500 | 19 / 20 | 16–29 / 19–21 | 0.915–0.918 / 0.817–0.850 |
+| Rotated | 200 | 21 / 16 | 14–29.5 / 7.5–21.5 | 0.925–0.938 / 0.773–0.851 |
+| Rotated | 500 | 25 / 19 | 19–32 / 15.5–24.5 | 0.928–0.943 / 0.826–0.842 |
+| Radon | 200 | 22 / 18 | 14–22 / 14–23.5 | 0.907–0.924 / 0.827–0.832 |
+| Radon | 500 | 17 / 16 | 11–24.5 / 10–23.5 | 0.913–0.924 / 0.796–0.815 |
+
+Only the centered funnel had unsettled chains. For each optimizer one of twelve missed the criterion after 200
+warm-up transitions and three of twelve after 500. On the noncentered funnel, longer warm-up left Adam taking
+more than twice as many updates to settle as dual averaging.
+
+### Accuracy and work
+
+The original posterior checks (`Fit.Passed`) passed in 21 of 30 dual averaging fits and 20 of 30 Adam fits.
+The additional acceptance check passed in 4 and 23 fits respectively. Every dual averaging fit that passed the
+posterior checks overshot the acceptance band. The combined check (top-level `Passed`) therefore passed in
+0 and 19 fits respectively. The independent normal with Adam, seed 26003 and 500 warm-up transitions, reached
+0.850244 and missed the band before rounding. Acceptance alone cannot certify posterior accuracy.
+
+The first two result columns count passes out of three seeds. The remaining columns give medians over all three
+seeds, including failures. Calls count joint log density and gradient evaluations. Times include warm-up.
+
+| Target | Warm-up | Posterior | Combined | Warm-up calls | Total calls | Milliseconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Centered | 200 | 0 / 0 | 0 / 0 | 22205 / 12043 | 169916 / 133801 | 249.3 / 197.5 |
+| Centered | 500 | 0 / 0 | 0 / 0 | 61614 / 59561 | 184426 / 164836 | 270.2 / 249.3 |
+| Noncentered | 200 | 3 / 3 | 0 / 3 | 5755 / 4434 | 32085 / 24083 | 49.7 / 38.2 |
+| Noncentered | 500 | 3 / 3 | 0 / 3 | 13139 / 10622 | 39447 / 29864 | 61.7 / 48.5 |
+| Independent | 200 | 3 / 3 | 0 / 3 | 8134 / 5464 | 22894 / 16197 | 28.1 / 19.4 |
+| Independent | 500 | 3 / 3 | 0 / 2 | 12665 / 8816 | 27291 / 19312 | 33.7 / 24.0 |
+| Rotated | 200 | 2 / 1 | 0 / 1 | 14534 / 8649 | 72824 / 46639 | 62.5 / 40.6 |
+| Rotated | 500 | 1 / 1 | 0 / 1 | 33850 / 20604 | 90508 / 63102 | 77.8 / 54.6 |
+| Radon | 200 | 3 / 3 | 0 / 3 | 5048 / 3205 | 24000 / 16825 | 441.3 / 296.7 |
+| Radon | 500 | 3 / 3 | 0 / 3 | 10795 / 7193 | 30961 / 19857 | 542.5 / 351.6 |
+
+No pair passed the combined checks in both arms, so the planned comparison cannot establish a speedup. As a
+descriptive check, Adam used fewer calls in all 19 pairs that passed the original posterior checks in both arms.
+The median reduction was 29%. Tail ESS per call rose in all 19 pairs, while bulk ESS per call fell in five of the
+six noncentered pairs. On the rotated normal, Adam failed R-hat on seed 26002 at both budgets where dual averaging
+passed. Adam gained one pass on seed 26003 at 500.
+
+### Centered funnel
+
+At 200 warm-up transitions, 13 of 12,000 dual averaging draws and 66 of 12,000 Adam draws reached ω < −6. All came
+from seed 26001. At 500 neither optimizer reached that tail. The exact probability is 2.28%. Across both budgets
+dual averaging had 59 retained divergences and 50 depth hits, while Adam had 117 divergences and five depth hits.
+Neither recovered the deep tail reliably.

@@ -792,6 +792,75 @@ repeats the folds, also if you did not set one.
 position of the plan and the fold, and `InnerException` holds the error of the plan. A score of `NaN` stops the run too,
 even if it is a fold score and you compare pooled scores. R² is `NaN` for a fold with one row, for example.
 
+### Test the selection procedure
+
+How well will a penalty chosen this way predict scores for a new child? In nested cross-validation, each outer fold
+sets aside one child for testing. The two inner folds each train on one of the remaining children and predict the
+other. Both penalties use those same folds. Each fit learns its own means and scales. The winner fits again on both
+training children and predicts the child set aside. That takes five fits per outer fold, or 15 in all.
+
+The inner split function receives the original row numbers of the training visits in order. Use them to look up the
+child for each visit. The split it returns numbers those visits from zero. Here we use the `options` and F# metric
+from [Validate a plan](#validate-a-plan).
+
+```csharp
+int[] child = [0, 1, 2, 0, 1, 2];
+var visits = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6 }, [6, 1]);
+double[] scores = [1, 2, 3, 4, 9, 0];
+double[] penalties = [1, 10];
+var plans = penalties.Select(p => Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(p))).ToArray();
+
+var result = Validation.EvaluateSelection(plans, visits, scores, Splits.GroupKFold(3, child, shuffle: false),
+    rows => Splits.GroupKFold(2, rows.Select(i => child[i]).ToArray(), shuffle: false),
+    Metrics.RootMeanSquaredError, BestScore.Smallest, options: options);
+var sameRows = Splits.FromAssignments(result.Outer.FoldAssignments);
+var baseline = Validation.CrossValidate(Regressors.Mean(), visits, scores, sameRows,
+    Metrics.RootMeanSquaredError, options);
+
+var final = Validation.SelectBest(plans, visits, scores, Splits.GroupKFold(2, child, shuffle: false),
+    Metrics.RootMeanSquaredError, BestScore.Smallest, options: options);
+```
+
+```fsharp
+let child = [| 0; 1; 2; 0; 1; 2 |]
+let visits = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+let scores = [| 1.; 2.; 3.; 4.; 9.; 0. |]
+let plans: IRegressor<_> list =
+    [ for p in [ 1.; 10. ] -> Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge p) ]
+
+let result =
+    Validation.EvaluateSelection(
+        plans, visits, scores, Splits.GroupKFold(3, child, shuffle = false),
+        (fun rows ->
+            let groups = rows |> Seq.map (fun i -> child[i]) |> Seq.toArray
+            Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit),
+        rootMeanSquaredError, BestScore.Smallest, options = options
+    )
+let sameRows = Splits.FromAssignments result.Outer.FoldAssignments
+let baseline = Validation.CrossValidate(Regressors.Mean(), visits, scores, sameRows, rootMeanSquaredError, options)
+
+let final =
+    Validation.SelectBest(
+        plans, visits, scores, Splits.GroupKFold(2, child, shuffle = false),
+        rootMeanSquaredError, BestScore.Smallest, options = options
+    )
+```
+
+The three searches choose penalties 10, 10 and 1. `result.Outer.PooledScore` is 4.579. Predicting the training mean
+on the same test visits gives a smaller error of 3.476. Three children tell us little about which method will do
+better on new children. The pooled error counts each visit equally, so children with more visits count more.
+
+Use `result.Outer.Predictions` for the predictions in source order. For an outer holdout, rows used only for training
+have assignment −1 and prediction `NaN`. For fold `i`, `result.Selections[i]` gives the original `TestRows`, the winning
+`BestIndex`, the search `Seed` and the inner `Scores` for each plan. The inner scores helped choose the winner. Use
+the outer scores to judge the procedure at that training size. To fit a model for use, run a separate search on all
+development rows as above and use `final.Model`. Changing the plans after seeing the outer scores calls for new test data.
+
+`EvaluateSelection` accepts the same lists as `SelectBest` and uses the same comparison and tie rules. Set
+`FitOptions.Seed` to `result.Outer.Seed` to repeat a run. Workers can run outer folds at the same time, so the plans,
+split function and metric must allow concurrent calls. An inner fit failure names the outer fold, plan and inner fold.
+A failed or canceled run returns no partial result.
+
 ## Score yes-or-no predictions
 
 `Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a
@@ -904,6 +973,12 @@ double weightedError = weightedReport.PooledScore; // 1.75
 
 double[] labelWeights = [1, 2, 1, 1];
 double weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights); // 0.667
+
+var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
+var classifier = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(1));
+var fitted = classifier.FitWeighted(ages, labels, labelWeights);
+var split = Splits.StratifiedKFold(2, labels);
+var report = Validation.CrossValidateWeighted(classifier, ages, labels, labelWeights, split, Metrics.BrierScore);
 ```
 
 ```fsharp
@@ -921,25 +996,37 @@ let weightedError = weightedReport.PooledScore // 1.75
 
 let labelWeights = [| 1.; 2.; 1.; 1. |]
 let weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights) // 0.667
+
+let ages = column [| 5.; 6.; 7.; 8. |]
+let classifier = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(1.))
+let fitted = classifier.FitWeighted(ages, labels, labelWeights)
+let split = Splits.StratifiedKFold(2, labels)
+let brier = WeightedRegressionMetric(fun y p w -> Metrics.BrierScore(y, p, w))
+let report = Validation.CrossValidateWeighted(classifier, ages, labels, labelWeights, split, brier)
 ```
 
 Each weight must be finite and 0 or more, and at least one must be above 0. A bad weight raises `ArgumentException`,
 which names the row. The features and the target of a row with weight 0 must still be valid.
 
-**The penalty.** Ridge adds its penalty to a sum over the rows, not to a mean. The size of the weights therefore matters
-as well as their ratios: if you double every weight, that has the same effect as halving the penalty. To use only the
-ratios, divide the weights by their mean first. The mean and least squares models use only the ratios.
+**The penalty.** Ridge and logistic regression add their penalties to a weighted sum over the rows. Doubling every
+weight has the same effect as halving the penalty. To use only the ratios, divide the weights by their mean first.
+The mean, least squares and positive share models use only the ratios.
 
-**Which plans accept weights.** `AcceptsWeights` says whether a plan does. The mean, least squares and ridge regressors
-do, and `Standardize` then uses a weighted mean and standard deviation. If a step cannot use the weights, the fit raises
-`NotSupportedException` and never ignores them. This covers a Gaussian process. Sparse plans and classifiers have no
-weighted fit yet. To support weights in your own regressor, derive it from `Regressor<TModel>` and override
-`AcceptsWeights` and `FitWeightedCore`, or implement `IWeightedRegressor<TModel>`.
+**Which plans accept weights.** For dense features, `AcceptsWeights` is true for the mean, least squares and ridge
+regressors and the logistic and positive share classifiers. `Standardize` uses a weighted mean and standard deviation.
+If a step cannot use weights, such as a Gaussian process, the fit raises `NotSupportedException`. Sparse fits take no
+weights. To support weights in your own plan, derive it from `Regressor<TModel>` or `BinaryClassifier<TModel>` and
+override `AcceptsWeights` and `FitWeightedCore`, or implement `IWeightedRegressor<TModel>` or
+`IWeightedBinaryClassifier<TModel>`.
 
 **In validation.** `CrossValidateWeighted` uses one set of weights for both the fits and the scores. Pass
 `WeightUse.FitOnly` or `WeightUse.ScoreOnly` to use them in one place. Any plan works with `ScoreOnly`. The weights do
 not change the folds. If every held-out row of a fold has weight 0, the score of that fold is `NaN`, and so is
 `MeanFoldScore`. If every training row of a fold has weight 0, the run fails and names the fold.
+
+For a classifier, each label needs positive total weight in every weighted fit. Validation checks this before fitting
+any fold. The metric scores the probabilities against 1 for the positive label and 0 for the other label. In a weighted
+logistic fit, `ErrorBound` applies to the weighted root mean square difference from the exact probabilities.
 
 **In a ranking.** Every metric takes the weights as its last argument, and so does `Rank`. `Top(100)` still selects 100
 rows, and its precision and recall use their weights. `TopWeight(100)` selects the first rows with a total weight of

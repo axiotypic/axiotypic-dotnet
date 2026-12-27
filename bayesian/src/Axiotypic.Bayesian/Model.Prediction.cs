@@ -9,7 +9,8 @@ namespace Axiotypic.Bayesian;
 /// <remarks>Category counts use one output per cell and get their means directly from the shapes.</remarks>
 internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
     RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
-    CountDistribution? Counts = null, DirichletMultinomial? Categories = null, MultivariateNormal? Multivariate = null)
+    CountDistribution? Counts = null, DirichletMultinomial? Categories = null, MultivariateNormal? Multivariate = null,
+    bool ScoresOnly = false)
 {
     internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs ?? [];
 
@@ -23,6 +24,9 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool Use
 public sealed partial class Model
 {
     /// <summary>Draws independent joint priors in declaration order, ignoring observed likelihoods.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// A parameter lacks a prior or draw function, or the model includes an unclassified log factor.
+    /// </exception>
     public PriorDraws SamplePrior(int draws, ulong seed, CancellationToken cancellationToken = default)
         => Compile().SamplePrior(draws, seed, cancellationToken);
 
@@ -30,6 +34,7 @@ public sealed partial class Model
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
+    /// <exception cref="InvalidOperationException">An observation or outcome has no mean.</exception>
     public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Compile().PredictExpectedResponse(source, cancellationToken);
 
@@ -37,6 +42,7 @@ public sealed partial class Model
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
+    /// <exception cref="InvalidOperationException">An observation or outcome has no draw function.</exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Compile().Simulate(source, seed, cancellationToken);
 

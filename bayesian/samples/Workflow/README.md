@@ -1,0 +1,36 @@
+# Which process will produce more successes?
+
+From the repository root, run either version with the SDK in `global.json`.
+
+```shell
+dotnet run --file bayesian/samples/Workflow/Workflow.cs -c Release --
+dotnet fsi --exec bayesian/samples/Workflow/Workflow.fsx
+```
+
+Both programs read [the same 20 invented batches](Batches.csv). Each batch has ten trials. The programs fit
+three explanations for the counts, first with the original process labels and then with balanced labels. Only
+the label column changes. If you publish the C# program separately, put `Batches.csv` beside the executable.
+
+## Read the two tables
+
+1. **Check the fit.** The separate-rate pilot limits each trajectory to one step. See how often it reaches
+   that limit. The program keeps the failed attempt visible and withholds its predictions and score. The next
+   fit uses a fresh model, a larger depth limit and a different seed.
+2. **Check the predictions.** The first share counts simulated datasets with at least the observed spread.
+   The second counts those with at least the observed absolute gap between group means. With the original labels,
+   the varying and separate rates both reproduce the spread. Only separate rates routinely reproduce the gap
+   of 4.4. With balanced labels the gap is zero, so every simulated gap counts.
+3. **Estimate the difference.** The last prediction column gives the posterior mean of the signed difference
+   in expected successes, B minus A. The two models that ignore the labels give zero by construction. The
+   separate rates give about 4.23 with the original labels and about zero with the balanced labels.
+4. **Compare predictions of held-out batches.** A positive change in expected log predictive density (ELPD)
+   favors the first model named in the subtraction. Separate minus varying changes from about +11 to −11.
+   The paired standard error measures variation across the 20 batches within one assignment. Never pair the
+   two assignments. The final line lists eligible candidates without choosing weights.
+
+The batch tables keep the fixture order. Each row joins the process and count by batch key and shows both
+log scores, their difference and the two Pareto k values. For example, compare the four rows with five successes
+under the original labels. Equal counts can hide a swap of batch keys. The comparison checks both.
+
+[Independent checks](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)
+give the exact beta calculations, numerical integration and allowances for sampling error.

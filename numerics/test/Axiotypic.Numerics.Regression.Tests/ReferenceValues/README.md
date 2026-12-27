@@ -1,9 +1,9 @@
 # Reference values
 
 The Regression tests compare their results with the JSON files in this directory. R and Julia scripts write them. The
-.NET build and tests only read the files, so they need neither program. The F# examples
-[`logistic-regression.fsx`](../../../../docs/logistic-regression.fsx) and
-[`poisson-regression.fsx`](../../../../docs/poisson-regression.fsx) read `linear_models.json` too.
+.NET build and tests only read the files, so they need neither program. The
+[sample tests](../../Axiotypic.Numerics.Samples.Tests/RegressionSampleTests.cs) also use `linear_models.json`
+to check the C# and F# output for logistic and Poisson regression.
 
 | Script | Writes | Contents |
 | --- | --- | --- |

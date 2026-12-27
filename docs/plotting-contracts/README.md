@@ -38,6 +38,7 @@ later change to the types that leave it.
 | Typography | Plot | `TextStyle`, `FontFeature`, `UnsupportedText`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TypographyException`, `DejaVuSans` |
 | Drawing | The text bridge | `PictureBuilder`, `PathBuilder`, `Path2D`, `FillRule`, `PointD`, `RectD`, `Rgba32` |
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
+| Drawing.Raster | Applications, in C# and F# | `Rasterizer`, `RasterBitmap` and `PngWriter` |
 | Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PanelLayout`, `PlotScale`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException`, `PlotSvg` and the factories that the examples call |
 
 Plot also takes `Range<T>` from Core, and `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and
@@ -149,8 +150,6 @@ These are the nine choices that the owner accepted with the first signatures.
 ## Left for later changes
 
 * **Several faces in one style.** T11 adds the ordered set of fallback faces.
-* **Bitmaps.** [Bitmap](CSharp/Bitmap.cs), [Rasterizer](CSharp/Rasterizer.cs) and [PngWriter](CSharp/PngWriter.cs) let the
-  pages compile until the bitmap work settles those types.
 
 ## When a real type arrives
 

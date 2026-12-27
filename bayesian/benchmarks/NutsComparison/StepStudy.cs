@@ -5,60 +5,20 @@ using Axiotypic.Bayesian.Sampling;
 
 namespace Axiotypic.Bayesian.Comparison;
 
-// A segment runs from one step search to the next. The transition that triggers a new search
-// contributes no optimizer update. The final segment ends at the frozen step.
-internal sealed record Segment(int Updates, double Final, int? SettledAt)
+// Reconstruct the detailed --steps trace from the same replay used by --adam.
+// After a restart the next transition uses the new search result. Sampling uses the last estimate.
+internal readonly record struct StepUpdate(int Iteration, double Step, double Acceptance, double Next, double? Estimate)
 {
-    internal static Segment Measure(ReadOnlySpan<StepUpdate> updates)
+    internal static StepUpdate[] Trace(IReadOnlyList<WarmupStep> path)
     {
-        var final = updates[^1].Estimate!.Value;
-        var first = updates.Length;
-        while (first > 0 && updates[first - 1].Estimate is double step
-            && step >= final / 1.2 && step <= final * 1.2)
+        var trace = new StepUpdate[path.Count];
+        for (var i = 0; i < path.Count; i++)
         {
-            first--;
+            var point = path[i];
+            var next = i + 1 < path.Count ? path[i + 1].StepSize : point.SmoothedStepSize!.Value;
+            trace[i] = new(i + 1, point.StepSize, point.MeanAcceptance, next, point.SmoothedStepSize);
         }
 
-        return new(updates.Length, final, updates.Length - first >= 5 ? first + 1 : null);
-    }
-}
-
-internal sealed record ChainTuning(double WarmupAcceptance, double RetainedAcceptance, Segment[] Segments);
-
-// One study per fit. Only the independent, single-worker replay logs the paths.
-internal sealed class StepStudy(StepOptimizer optimizer)
-{
-    internal StepOptimizer Optimizer { get; } = optimizer;
-    internal List<StepUpdate[]> Paths { get; } = [];
-    internal List<ChainTuning> Chains { get; } = [];
-
-    internal void Record(NutsChain chain, List<StepUpdate> observations)
-    {
-        var path = observations.ToArray();
-        var segments = new List<Segment>();
-        var start = 0;
-        for (var i = 0; i < path.Length; i++)
-        {
-            if (path[i].Estimate is null)
-            {
-                segments.Add(Segment.Measure(path.AsSpan(start, i - start)));
-                start = i + 1;
-            }
-        }
-
-        segments.Add(Segment.Measure(path.AsSpan(start)));
-        if (segments.Count != chain.MassUpdates + 1 || segments[^1].Final != chain.StepSize)
-        {
-            throw new InvalidOperationException("The tuning trace differs from the recorded warm-up.");
-        }
-
-        var acceptance = 0.0;
-        foreach (var draw in chain.Diagnostics)
-        {
-            acceptance += draw.MeanAcceptance;
-        }
-
-        Paths.Add(path);
-        Chains.Add(new(chain.WarmupMeanAcceptance, acceptance / chain.Diagnostics.Length, [.. segments]));
+        return trace;
     }
 }

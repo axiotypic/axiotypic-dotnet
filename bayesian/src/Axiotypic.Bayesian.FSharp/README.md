@@ -52,7 +52,12 @@ over [a population of trials that you choose][reference-population]. Last, it co
 of zero or ten successes in ten trials in the same new group.
 
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
-score after each visit and compares the last update with a joint refit.
+score after each visit and compares the last update with a joint refit. [CustomDistribution][custom] estimates
+a sensor's bias and the noise in a single reading.
+
+[ChangeYear][change-year] sums over the possible years of a change in the accident rate. [NormalMixture][normal-mixture]
+sums over two possible instruments for each reading. Both scripts use `addLogDensity` and record the conditional
+probabilities with `deterministic`.
 
 Run the scripts from the root of the repository with F# Interactive, which comes with the .NET SDK. The first run
 builds the local libraries. Later runs rebuild them as needed.
@@ -199,7 +204,7 @@ let counts =
 
 ## Priors
 
-`parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
+`parameter` takes any continuous distribution and declares one value. The built-in distributions are `Normal`, `HalfNormal`,
 `LogNormal`, `Beta`, `Uniform`, `Gamma`, `Exponential`, `StudentT` and `HalfStudentT`. `parameterOn` declares one value
 per element of a named dimension, and `parameterBy` one per fitted group. Inputs can be floats or expressions, except
 that `Uniform` takes two fixed finite floats in increasing order. Use `parameter "sigma" (Uniform(0., 50.))`
@@ -228,6 +233,44 @@ shows the group keys. See [Name the elements in a summary][core-names].
 - To choose between two kinds of prior, give the type of the result:
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`. The same applies to data.
 - A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
+
+## Define a distribution
+
+The [sensor sample][custom] uses a custom normal distribution for both the bias and the measurement errors. It
+also defines an exponential prior for the noise standard deviation. Run it from the repository root and compare
+the `Expected` and `Simulated` rows in [the output][custom-guide].
+
+```shell
+dotnet fsi bayesian/samples/CustomDistribution/CustomDistribution.fsx
+```
+
+Use `CustomDistribution` with `parameter`, `observeValues` and `outcomeValues`. The formula gives the log density of
+one value, including constants. For this exponential prior with rate 1, the model adds the log Jacobian for the
+positive support. The draw function uses `ExponentialDistribution` from `Axiotypic.Numerics.Distributions`.
+
+```fsharp
+let noisePrior =
+    let generator = ExponentialDistribution 1.
+    CustomDistribution(
+        "My exponential",
+        DistributionSupport.Positive,
+        [||],
+        (fun x _ -> -x),
+        draw = (fun _ rng -> generator.Sample(rng)),
+        mean = Expr.FromDouble 1.
+    )
+
+let example =
+    bayes {
+        let! sd = parameter "sd" noisePrior
+        do! observeValues "y" (Normal(0., sd)) [| 0.2; -0.3; 0.9 |]
+    }
+    |> build
+```
+
+See [Define a distribution][core-custom] for a normal distribution in both languages, optional draws and means,
+and `observeLogLikelihoods` for an expression with one score per row. A call to `addLogDensity` prevents prior
+sampling for the whole model and supplies no scores.
 
 ## Log-normal and beta priors
 
@@ -297,7 +340,7 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
-For exact counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
+For counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
 counts. Its variance is `mean + mean² / precision`.
 
 ```fsharp
@@ -309,15 +352,15 @@ let visits (events: PoissonResponse) =
     }
 ```
 
-When a table hides counts from 1 through 9, use `observeCountRanges` with `Poisson`. A single argument to `CountRange`
-gives an exact count. Each row contributes one log likelihood.
+When a table hides counts from 1 through 9, use `observeCountRanges` with `Poisson` or `NegativeBinomial`. A single
+argument to `CountRange` gives an exact count. Each row contributes one log likelihood.
 
 ```fsharp
 let hidden = CountRange(1, 9)
 let districts =
     bayes {
         let! rate = parameter "rate" (LogNormal(1., 1.))
-        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+        do! observeCountRanges "cases" (NegativeBinomial(rate, 2.)) [| CountRange 0; hidden; CountRange 12 |]
     }
     |> build
 ```
@@ -447,6 +490,15 @@ let calibration (rows: PointwiseLogLikelihood) (simulated: float[]) (uniforms: f
 
 Pass an empty array for `uniforms` with continuous data. Check warnings before interpreting the percentiles.
 
+To compare any number of models, [rank them][core-ranking] and mix their predictions by the weights of the ranking:
+
+```fsharp
+let rank (scores: (string * PredictiveScore) list) (predictions: (string * Predictions) list) =
+    let ranking = ModelRanking.Create(dict scores)
+    printfn $"{ranking}"
+    ranking.MixPredictions(dict predictions, 3UL)
+```
+
 ## Save and reload draws
 
 F# saves and loads draws with the same members as C#, and each language can read the files of the other:
@@ -495,11 +547,16 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
+[custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
+[custom-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md#read-the-output
+[change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx
+[normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixture.fsx
 [core-mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#simulate-a-mediator-and-an-outcome
 [core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
 [core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types
 [core-names]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary
 [core-pairs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution
+[core-custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#define-a-distribution
 [core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial
 [core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories
@@ -514,5 +571,6 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic
 [core-weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
 [core-groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
+[core-ranking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#rank-several-models
 [core-pit]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo
 [core-saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws

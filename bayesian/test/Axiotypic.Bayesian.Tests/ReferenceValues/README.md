@@ -10,9 +10,29 @@ The [NetMC files](netmc/README.md) have their own page.
 | `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
+| `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
+
+## Coal mining counts
+
+[`coal.json`](../../../samples/ChangeYear/coal.json) records the 111 annual counts in Code 1 of
+[Abril-Pla et al. (2023)](https://doi.org/10.7717/peerj-cs.1516), published September 1, 2023. We transcribed the
+measurements on December 27, 2026 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+See the [notice](../THIRD-PARTY-NOTICES.txt). The code's year range excludes 1962. The two missing counts in 1890 and
+1934 are null. The 109 observed counts total 188.
+
+[`MarginalizationTests`](../MarginalizationTests.cs) gives each year from 1851 through 1961 the same chance of being
+the first year at the new rate. With independent exponential priors of rate one, a segment with n observations
+and s events contributes s! / (n + 1)^(s + 1) after integrating out its rate. The omitted count factorials are the
+same for every split. Multiply the two segment contributions and normalize over the 111 years.
+
+For seed 279 and four chains of 1,000 retained draws, allow absolute errors of 0.18 years in the mean, 0.20 years
+in the standard deviation, 0.012 in each year probability and 0.05 and 0.025 in the two mean rates. For scale, the
+conditional standard deviations near the change are about 0.28 and 0.12 events per year. With 1,000 independent
+draws the errors allowed for the rates are about six standard errors. Averaging conditional probabilities removes
+the variation from sampling a year at each draw.
 
 ## Update the values
 
@@ -23,6 +43,7 @@ uv run --locked distributions.py
 uv run --locked multivariate_normal.py
 uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
+uv run --locked --group arviz stacking.py
 uv run --locked nist_mcmc.py
 ```
 
@@ -145,6 +166,9 @@ The same factor of 16 × ε applies to these distributions:
   For positive counts it also includes 1 and the logs of r and k + 1. The log mean derivative scale is
   `(k + μ) r / (r + μ)`. Divide by μ for a mean. The precision derivative scale is
   `k / (r (k + r)) + d(r, (r + k) r / (r + μ)) / r`. Both terms tend to zero as r grows.
+- For a negative binomial range, sum the masses and their derivatives at 700 digits. Use the upper limit for k in the
+  log probability scale and average the derivative scales over the counts conditional on the range. For a range from
+  zero, use the absolute log probability and absolute derivatives so that losing a small tail fails the check.
 
 ### Extreme counts in a new group
 
@@ -226,6 +250,19 @@ the file, the versions and the values that identify a case must match exactly. F
 relative difference of 1e-13, because NumPy picks its code to suit the processor. For the same reason, writing the file
 on another processor can change the last digits. After you move to newer packages, run the check and explain any value
 that moved before you write the file.
+
+## Stacking weights
+
+The script makes pointwise scores from normal densities and passes them to `compare` in ArviZ Stats 1.4.0. The file holds
+the order, the differences from the best model, their standard errors and the weights.
+
+ArviZ stops its optimizer when a step changes the total score by less than 1e-6, so its weights are not exact. The script
+therefore solves each case again with mpmath at 40 digits. It proves that solution from the slope of the score, which
+must be one for each model with a weight and less than one for the others. The largest error in ArviZ is 3.5e-6. The
+script stops if one is above 1e-5, and the .NET test allows 1e-5 from ArviZ. It also allows 1e-9 from the weights at 40
+digits, and a relative difference of 1e-12 in the differences and standard errors.
+
+To compare the file with new results, run `uv run --locked --group arviz stacking.py --check`.
 
 ## Published posteriors
 

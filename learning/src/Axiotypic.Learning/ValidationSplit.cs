@@ -13,13 +13,16 @@ namespace Axiotypic.Learning;
 public class ValidationSplit
 {
     private readonly Func<int, Philox?, int[]> _assign;
+    private readonly Func<int[], ValidationSplit>? _subset;
 
-    internal ValidationSplit(int folds, bool usesSeed, int? rowCount, Func<int, Philox?, int[]> assign)
+    internal ValidationSplit(int folds, bool usesSeed, int? rowCount, Func<int, Philox?, int[]> assign,
+        Func<int[], ValidationSplit>? subset = null)
     {
         Folds = folds;
         UsesSeed = usesSeed;
         RowCount = rowCount;
         _assign = assign;
+        _subset = subset;
     }
 
     /// <summary>Gets the number of folds, which is the number of times that a model is fitted. A holdout has one.</summary>
@@ -30,6 +33,17 @@ public class ValidationSplit
 
     // The number of labels, or null for a split that suits any number of rows.
     internal int? RowCount { get; }
+
+    // Group and class holdouts must be drawn afresh from the rows of the current fit.
+    internal ValidationSplit HoldoutForRows(int sourceCount, int[] rows)
+    {
+        if (RowCount is { } expected && expected != sourceCount)
+        {
+            throw new ArgumentException($"The holdout is for {expected} rows, but the data have {sourceCount}.");
+        }
+
+        return _subset is null ? this : _subset(rows);
+    }
 
     // A new array with the fold that holds out each row, or NotHeldOut.
     internal int[] Assign(int rows, ulong seed) =>

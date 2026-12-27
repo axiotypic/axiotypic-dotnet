@@ -34,10 +34,10 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
     // The driver records every start, the completed warm-ups and every retained step. It does not timestamp the
     // boundary. Replay the same warm-ups separately, with the stream immediately after each chain's random starts.
     internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
-        CancellationToken token) => Measure(target, record, sample, totalCalls, null, token);
+        CancellationToken token) => Measure(target, record, sample, totalCalls, useFisher: false, token);
 
     internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
-        StepStudy? study, CancellationToken token)
+        bool useFisher, CancellationToken token, StepTrial? trial = null)
     {
         var options = record.Options;
         var counter = new Counter(target);
@@ -71,10 +71,10 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
 
             var start = integrator.CreateState(attempts[^1].Position.AsSpan(), zero);
             var before = counter.Calls;
-            var path = study is null ? null : new List<StepUpdate>(options.Warmup);
+            List<WarmupStep>? path = trial is null ? null : new(options.Warmup);
             var clock = Stopwatch.GetTimestamp();
-            var warm = NutsWarmup.RunChain(start, rng, options, study?.Optimizer ?? StepOptimizer.Dual,
-                path is null ? null : path.Add, token);
+            var warm = NutsWarmup.RunChain(start, rng, options, useFisher, token, trial?.Optimizer,
+                path is null ? null : path.Add);
             elapsed += Stopwatch.GetElapsedTime(clock);
             warmCalls += counter.Calls - before;
             if (history.Warmup is not { } saved || warm.InitialStepSize != saved.InitialStepSize
@@ -86,7 +86,11 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
                 throw new InvalidOperationException("The warm-up replay changed the tuning or step count.");
             }
 
-            study?.Record(chain, path!);
+            if (path is not null)
+            {
+                trial!.Record(chain, [.. path]);
+            }
+
             updates += warm.MassUpdates;
             warmSteps += warm.LeapfrogSteps;
             divergences += warm.Divergences;

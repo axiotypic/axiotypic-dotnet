@@ -72,6 +72,11 @@ module ModelProgram =
     /// Register a likelihood with any continuous distribution for a snapshot of an array.
     val observeValues: name: string -> distribution: RealDistribution -> observed: float array -> Step<unit>
 
+    /// Register one log probability or log density per row, including all constants. Copies the observations.
+    /// This supports scoring and prior sampling. Simulation and expected responses need a distribution.
+    val observeLogLikelihoods:
+        name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> Step<unit>
+
     /// Copy a matrix and give each row one joint normal likelihood. NaN marks a missing measurement.
     val observeMultivariateNormal: name: string -> distribution: MultivariateNormal -> observed: float[,] -> Step<unit>
 
@@ -95,7 +100,7 @@ module ModelProgram =
     /// Register counts with no known upper limit. Use Poisson or NegativeBinomial.
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
-    /// Copy exact counts and, for Poisson, inclusive ranges. Each row contributes one log probability.
+    /// Copy exact counts and inclusive ranges for Poisson or NegativeBinomial. Each row contributes one log probability.
     /// Simulate returns full counts.
     val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
 

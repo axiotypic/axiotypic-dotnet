@@ -98,6 +98,11 @@ public sealed partial class UpdateModel
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
         _graph.Observe(name, distribution, observed);
 
+    /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>
+    public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
+        ReadOnlySpan<int> trials = default) =>
+        _graph.ObserveLogLikelihoods(name, logLikelihoods, kind, observed, trials);
+
     /// <summary>Converts new observations of any number type to doubles and adds them.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
     /// <exception cref="ArgumentException">
@@ -172,6 +177,7 @@ public sealed partial class UpdateModel
     /// <paramref name="source"/> lacks a required input, has incompatible parameters or does not come from
     /// an application of this batch's current evidence.
     /// </exception>
+    /// <exception cref="InvalidOperationException">An observation or outcome has no mean.</exception>
     public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
@@ -180,6 +186,7 @@ public sealed partial class UpdateModel
     /// <paramref name="source"/> lacks a required input, has incompatible parameters or does not come from
     /// an application of this batch's current evidence.
     /// </exception>
+    /// <exception cref="InvalidOperationException">An observation or outcome has no draw function.</exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Generate(source, seed, cancellationToken);
 
@@ -200,6 +207,7 @@ public sealed partial class UpdateModel
     /// In a draw that still has weight, a log likelihood is not a number or is plus infinity, or a continuous distribution
     /// has an input that it does not accept, such as a scale that rounded to zero.
     /// </exception>
+    /// <exception cref="InvalidOperationException">A new parameter has a prior without a draw function.</exception>
     public UpdatedPosterior Update(int drawsEach = 1, ulong? seed = null, bool smooth = true,
         CancellationToken cancellationToken = default)
     {

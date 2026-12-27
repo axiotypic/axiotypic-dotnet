@@ -95,7 +95,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 | --- | --- |
 | `Axiotypic.Numerics` | Series, data frames, matrices, linear algebra, random numbers, and summaries such as `Mean`, `Quantile` and `PearsonCorrelation` |
 | `Axiotypic.Numerics.Distributions` | [Probability distributions](#distributions) |
-| `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Numerics.Optimization` | [Optimization and root finding](#optimization-and-root-finding) |
 | `Axiotypic.Numerics.Integration` | [Numerical integration](#numerical-integration) |
 | `Axiotypic.Numerics.DifferentialEquations` | [Ordinary differential equations](#ordinary-differential-equations) |
@@ -122,9 +122,9 @@ var output = new double[600];
 NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42));
 ```
 
-- Statistics, correlations, t-tests, goodness of fit, Shapiro–Wilk, statistical resampling and `NaNumberPrimitives`
-  take rank-one samples. Pass a `ReadOnlyTensorSpan<T>` for generic type inference. On a writable view,
-  call `view.AsReadOnlyTensorSpan()`. Contiguous samples use the span kernels directly. Strided samples
+- Statistics, correlations, t-tests, goodness of fit, Shapiro–Wilk, PIT values, statistical resampling and
+  `NaNumberPrimitives` take rank-one samples. Pass a `ReadOnlyTensorSpan<T>` for generic type inference. On a writable
+  view, call `view.AsReadOnlyTensorSpan()`. Contiguous samples use the span kernels directly. Strided samples
   can use a pooled copy in logical order so that rounding, ties and missing-value rules stay the same.
 - `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
   overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
@@ -241,6 +241,113 @@ same has neither, and gives NaN.
 
 `Describe` returns the count, mean, sample standard deviation, extrema, quartiles, skewness and kurtosis. A statistic
 that needs more values than the sample has is NaN. A missing value makes every statistic except the count NaN.
+
+## Shape of a sample
+
+These statistics are for figures and summaries. They are in `Axiotypic.Numerics.Statistics`, and each accepts a span,
+a rank-one tensor or a series.
+
+| Call | Result |
+| --- | --- |
+| `EmpiricalDistribution.Create(sample)` | The share of the values at or below each point |
+| `SampleShape.QuantileDots(sample, count)` | Positions of dots that each stand for an equal share of the values |
+| `SampleShape.BinEdges(sample)` | Edges for the bins of a histogram |
+| `SampleShape.MedianAbsoluteDeviation(sample)` | The median distance of the values from their median |
+| `SampleShape.InterquartileRange(sample)` | The distance between the quantiles at 0.25 and 0.75 |
+
+```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
+double[] sample = [3, 1, 2, 3, 3];
+var distribution = EmpiricalDistribution.Create(sample);
+// Points: 1, 2, 3. Probabilities: 0.2, 0.4, 1.
+var share = distribution.CumulativeProbability(2.5);                       // 0.4
+var weighted = EmpiricalDistribution.Create([5, 1, 5], [1.0, 2.0, 1.0]);   // 0.5 at 1, and 1 at 5
+var dots = SampleShape.QuantileDots([4, 1, 3, 2], 4);                      // 1.375, 2.125, 2.875, 3.625
+var edges = SampleShape.BinEdges(sample);                                  // 0.5, 1.5, 2.5, 3.5
+
+double[] skewed = [1, 2, 3, 4, 100];
+var deviation = SampleShape.MedianAbsoluteDeviation(skewed);               // 1
+var likeSigma = SampleShape.MedianAbsoluteDeviation(skewed, matchNormal: true); // 1.4826
+var range = SampleShape.InterquartileRange(skewed);                        // 4 - 2 = 2
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
+
+let sample = [| 3.0; 1.0; 2.0; 3.0; 3.0 |]
+let distribution = EmpiricalDistribution.Create(ReadOnlySpan sample)
+let share = distribution.CumulativeProbability 2.5
+let dots = SampleShape.QuantileDots(ReadOnlySpan sample, 20)
+let edges = SampleShape.BinEdges(ReadOnlySpan sample)
+let likeSigma = SampleShape.MedianAbsoluteDeviation(ReadOnlySpan sample, matchNormal = true)
+let range = SampleShape.InterquartileRange(ReadOnlySpan sample, QuantileMethod.Weibull)
+```
+
+**Empirical distribution.** Equal values make one point with one larger step. Each weight must be finite and not
+negative, and only the ratios between weights matter. A missing value throws an exception.
+
+**Quantile dots.** Dot `i` of `n`, counting from one, is the quantile at `(i - 1/2)/n`. With 20 dots, each stands for 5%
+of the values. To put each dot on a value of the sample, use `QuantileMethod.InvertedCdf`.
+
+**Bins.** The bins hold every value of the sample. In Plot, pass the edges to `Bins.Edges`. If every value is a whole
+number, each bin is one wide with that number in its middle, unless this needs more than 1,000 bins. Other values get
+bins of equal width, and their number follows `bins="auto"` in NumPy 2.5, up to 1,000. A missing or infinite value
+throws an exception.
+
+**Median absolute deviation.** It is not scaled unless you set `matchNormal`. The result then estimates the standard
+deviation of normal data. R's `mad` scales by default, by 1.4826. This uses the same factor with more digits.
+
+**Interquartile range.** The rule for the two quantiles is `Linear` unless you name another. R's `IQR` has the same
+default. A missing value makes this, the median absolute deviation and every dot NaN.
+
+## Density curves
+
+`KernelDensity.Estimate` turns a sample into a smooth curve that shows its shape. It replaces each value by a normal
+curve centered on it, and averages them. The area under the result is 1 to within 0.0001.
+
+```csharp
+using Axiotypic.Numerics.Statistics;
+
+double[] deviations = [0.2, 0.4, 0.5, 0.9, 1.1, 1.6, 2.5];
+var curve = KernelDensity.Estimate(deviations, new KernelDensityOptions { Lower = 0 });
+ReadOnlyMemory<double> x = curve.Points;   // 512 points from 0 to about 4.14
+ReadOnlyMemory<double> y = curve.Heights;
+var bandwidth = curve.Bandwidth;           // 0.4096
+var mode = curve.Mode;                     // 0.1975, the position of the highest peak
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.Statistics
+
+let deviations = [| 0.2; 0.4; 0.5; 0.9; 1.1; 1.6; 2.5 |]
+let curve = KernelDensity.Estimate(ReadOnlySpan deviations, KernelDensityOptions(Lower = 0.0))
+let mode = curve.Mode // 0.1975
+```
+
+- **Limits.** Set `Lower` or `Upper` if the quantity has a limit, such as zero for a standard deviation. Without one, the
+  curve goes past the limit and shows values that cannot occur. With one, the part of each normal curve that would
+  fall outside is [reflected back inside](https://doi.org/10.1080/03610928508828965). The curve is then flat at the limit,
+  so it is less accurate there if the true density is steep.
+- **Bandwidth.** This is the standard deviation of each normal curve. A larger one gives a smoother result and hides
+  more detail. The default, `BandwidthRule.Silverman`, is equation 3.31 of
+  [Silverman (1986)](https://doi.org/10.1201/9781315140919), which R calls `nrd0`. `BandwidthRule.NormalReference` is best
+  for a normal population, and is wider.
+- **Separate peaks.** Both rules choose a bandwidth that is too wide for them. For 1,000 values from two normal
+  populations whose means are 8 standard deviations apart, the default drew the peaks 25% too low in one trial. Set
+  `Bandwidth` to a smaller value and compare the curves.
+- **Weights.** Pass them after the sample. A weight of 3 gives the same curve as three copies of the value. A rule
+  treats the total weight as the size of the sample, so it refuses weights that add up to less than 2. Multiply shares by
+  the number of independent values that the sample is worth.
+- **Cases without a curve.** A missing or infinite value gives a curve with no points, whose bandwidth and mode are NaN.
+  So do one value or equal values, unless you set `Bandwidth`. A value outside the limits throws.
+- **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
+  long stretches without values, where its height is zero. Join the points with straight lines, and do not assume equal
+  steps.
 
 ## Correlation
 
@@ -1482,6 +1589,110 @@ for both W and its probability because the sample has no spread.
 `LinearRegression.Fit` and `ShapiroWilkTest.Normality` calculate in `double`. A missing or infinite observation gives
 NaN for the estimated quantities. `LeastSquares` and `MultipleLinearRegression` throw `NumericsArgumentException` for
 one. Remove unwanted observations before calling any of them, keeping pairs together.
+
+## Tests of an even spread
+
+If a model predicts well, its probability integral transform (PIT) values spread evenly between 0 and 1. The PIT value of
+an observation is the probability that the model gave to a value at or below it. If the chains of a sampler agree, the
+ranks of each chain among all the draws spread evenly too. The two need different methods:
+
+| Values | Call | Allows for |
+| --- | --- | --- |
+| PIT values, including leave-one-out ones | `UniformityTest.PitValues` | Values where a high one makes others lower, but not values that rise and fall together |
+| Ranks of two or more chains or other samples | `RankBand` | Ranks that depend on each other between samples, but not draws that do within one |
+
+### PIT values
+
+```csharp
+using Axiotypic.Numerics.Statistics;
+
+double[] pit = [0.42, 0.003, 0.88, 0.991, 0.17, 0.996, 0.65, 0.008];
+var test = UniformityTest.PitValues(pit);
+var p = test.PValue;                     // 0.0142
+var contributions = test.Contributions;  // -5.50, -3.04, -4.58, 21.44, -5.20, -3.66, -5.50, 28.46
+```
+
+```fsharp
+open Axiotypic.Numerics.Statistics
+
+let test = UniformityTest.PitValues [| 0.42; 0.003; 0.88; 0.991; 0.17; 0.996; 0.65; 0.008 |]
+let p = test.PValue // 0.0142
+```
+
+A small p-value is evidence against an even spread. `Contributions` shows where the evidence comes from, and adds up to
+`Statistic`. Look first at the largest. A few large contributions can make the others negative, even for a value as
+unusual as 0.003 here.
+
+This is the POT-C test of [Tesso and Vehtari (2026)](https://arxiv.org/abs/2603.02928). Before you rely on it, know its
+limits:
+
+- **The p-value is approximate.** At a nominal 5%, the test rejected 6% to 7% of 10,000 good samples of each of the
+  sizes 20, 100 and 1,000.
+- **Some dependence makes it reject good models.** Leave-one-out values depend on each other. If a high value makes the
+  others lower, as when the rows of a group share an unknown mean, the test is cautious. It rejected less than 2% of such
+  samples. If the values rise and fall together, it rejects too often. With 100 values and a correlation of 0.05 between
+  every two, it rejected about 40% of good samples.
+- **The p-value is at most 0.5.** Compare it with a small level. A value near 0.5 is not strong support for the model.
+- **It finds predictions that are too narrow more easily than ones that are too wide.** With 20 values, it rejected 97%
+  of samples from a model with half the true spread, and 33% from one with twice the true spread.
+- **The values must be continuous.** For counts, choose a random point inside each step. A value of exactly 0 or 1 makes
+  the p-value almost 0.
+- **A share of simulated draws needs a correction.** Calculate PIT values from the distribution of the model where you
+  can. The share of S draws at or below an observation is 0 or 1 by chance about twice in S + 1 times. With 1,000
+  observations and 4,000 draws, the test then rejected about 40% of good samples. Pass a corrected share instead:
+
+```csharp
+// share holds the part of the 4,000 draws for each observation that is at or below it.
+var corrected = Array.ConvertAll(share, s => ((4_000 * s) + rng.NextDouble()) / 4_001);
+```
+
+### Ranks of several chains
+
+`RankBand.Create` simulates samples that share a distribution, and finds the band that holds all of their rank curves
+together with the chosen probability. The band depends only on the number and size of the samples, so create it once and
+use it for every quantity. `Compare` ranks the draws and gives a curve for each sample.
+
+```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
+var rng = new Philox(42);
+var band = RankBand.Create(sampleCount: 4, sampleSize: 250, rng); // holds every curve with probability 0.95
+
+// 250 draws of the first chain, then 250 of the second, and so on. The third chain is out of place.
+var draws = new double[1_000];
+rng.Fill(draws.AsSpan());
+for (var i = 500; i < 750; i++)
+{
+    draws[i] += 0.3;
+}
+
+var curves = band.Compare(draws, rng);
+var agree = curves.AreInside;     // false
+var third = curves.GetCurve(2);   // its height at each of band.Points, between band.Lower and band.Upper if it agrees
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
+
+let rng = Philox 42
+let band = RankBand.Create(4, 250, rng)
+let draws = Array.init 1_000 (fun i -> rng.NextDouble() + (if i / 250 = 2 then 0.3 else 0.0))
+let curves = band.Compare(ReadOnlySpan draws, rng)
+let agree = curves.AreInside // false
+```
+
+- **The draws of a chain must be nearly independent.** Draws that resemble the ones before them make good chains leave the
+  band too often. Keep only every kth draw first.
+- **One chain that differs moves the ranks of the others.** In the example, all four curves leave the band. Compare the
+  curves to see which one goes the other way.
+- **Equal draws are put in a random order,** so that no chain is favored. This is what `Compare` needs the generator for.
+- **Do not use the band for leave-one-out PIT values.** It assumes that they are independent.
+
+This is the simulation method for several samples of
+[Säilynoja et al. (2022)](https://doi.org/10.1007/s11222-022-10090-6).
 
 ## Resampling
 

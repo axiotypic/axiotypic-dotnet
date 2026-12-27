@@ -23,7 +23,7 @@ public static class NutsWarmup
         double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)
         => RunCore(start, rng, iterations, targetAcceptance, initialStepSize, maxDepth, maxEnergyIncrease,
-            adaptMass: false, StepOptimizer.Dual, null, cancellationToken);
+            adaptMass: false, useFisher: false, cancellationToken);
 
     /// <summary>Adapts the inverse mass from position variances in expanding windows during warm-up.</summary>
     /// <remarks>
@@ -34,16 +34,18 @@ public static class NutsWarmup
         double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)
         => RunCore(start, rng, iterations, targetAcceptance, initialStepSize, maxDepth, maxEnergyIncrease,
-            adaptMass: true, StepOptimizer.Dual, null, cancellationToken);
+            adaptMass: true, useFisher: false, cancellationToken);
 
     internal static NutsWarmupResult RunChain(LeapfrogState start, IRandomSource rng, NutsOptions options,
-        StepOptimizer optimizer, Action<StepUpdate>? observe, CancellationToken cancellationToken) =>
-        RunCore(start, rng, options.Warmup, options.TargetAcceptance, options.InitialStepSize, options.MaxDepth,
-            options.MaxEnergyIncrease, options.AdaptMass, optimizer, observe, cancellationToken);
+        bool useFisher, CancellationToken cancellationToken, StepFactory? optimizer = null,
+        Action<WarmupStep>? observe = null)
+        => RunCore(start, rng, options.Warmup, options.TargetAcceptance, options.InitialStepSize, options.MaxDepth,
+            options.MaxEnergyIncrease, options.AdaptMass, useFisher, cancellationToken, optimizer, observe);
 
     private static NutsWarmupResult RunCore(LeapfrogState start, IRandomSource rng, int iterations,
         double targetAcceptance, double? initialStepSize, int maxDepth, double maxEnergyIncrease,
-        bool adaptMass, StepOptimizer optimizer, Action<StepUpdate>? observe, CancellationToken cancellationToken)
+        bool adaptMass, bool useFisher, CancellationToken cancellationToken, StepFactory? optimizer = null,
+        Action<WarmupStep>? observe = null)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(rng);
@@ -63,13 +65,13 @@ public static class NutsWarmup
             sampler = new NutsTrajectory(start.Integrator, step, maxDepth, maxEnergyIncrease);
         }
 
-        IStepAdaptation Start(double step) => optimizer == StepOptimizer.Adam
-            ? new DiscountedAdam(step, targetAcceptance)
-            : new DualAveraging(step, targetAcceptance);
-
         var initial = sampler.StepSize;
+        IStepAdaptation Start(double step) => optimizer is null
+            ? new DualAveraging(step, targetAcceptance) : optimizer(step, targetAcceptance);
+
         var adaptation = Start(initial);
-        var mass = adaptMass && iterations >= 20 ? new MassAdaptation(start.Integrator.CoordinateCount, iterations) : null;
+        var mass = adaptMass && iterations >= 20
+            ? new MassAdaptation(start.Integrator.CoordinateCount, iterations, useFisher) : null;
         var state = start;
         var acceptance = 0.0;
         var divergences = 0;
@@ -91,26 +93,27 @@ public static class NutsWarmup
                 depthHits++;
             }
 
-            if (mass?.Observe(i + 1, state.Position) is { } inverseMass)
+            if (mass?.Observe(i + 1, state) is { } inverseMass)
             {
                 var integrator = state.Integrator.WithInverseMass(inverseMass);
                 state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
                 var search = new NutsTrajectory(integrator, 1, maxDepth, maxEnergyIncrease);
                 var step = FindStepSize(search.RefreshMomentum(state, rng), cancellationToken);
+                // The transition belongs to the old metric. It never updates the new optimizer.
+                observe?.Invoke(new(sampler.StepSize, transition.MeanAcceptance, null));
                 adaptation = Start(step);
-                observe?.Invoke(new(i + 1, sampler.StepSize, transition.MeanAcceptance, step, null));
                 sampler = new NutsTrajectory(integrator, step, maxDepth, maxEnergyIncrease);
                 continue;
             }
 
             adaptation.Update(transition.MeanAcceptance);
+            observe?.Invoke(new(sampler.StepSize, transition.MeanAcceptance, adaptation.SmoothedStepSize));
             var next = i == iterations - 1 ? adaptation.SmoothedStepSize : adaptation.StepSize;
             if (!double.IsFinite(next) || 0.5 * next == 0)
             {
                 throw new InvalidOperationException("Step-size adaptation left the representable range. Check the target and mass.");
             }
 
-            observe?.Invoke(new(i + 1, sampler.StepSize, transition.MeanAcceptance, next, adaptation.SmoothedStepSize));
             sampler = new NutsTrajectory(state.Integrator, next, maxDepth, maxEnergyIncrease);
         }
 
@@ -157,6 +160,11 @@ public static class NutsWarmup
         }
     }
 }
+
+// Only the comparison supplies a different optimizer or collects tuning paths.
+internal delegate IStepAdaptation StepFactory(double initial, double target);
+
+internal readonly record struct WarmupStep(double StepSize, double MeanAcceptance, double? SmoothedStepSize);
 
 internal interface IStepAdaptation
 {

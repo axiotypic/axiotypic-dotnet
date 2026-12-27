@@ -2,7 +2,7 @@
 
 `Axiotypic.Drawing` records pictures for reuse at different sizes and writes them as SVG. A picture can be a small
 symbol, an illustration or a complete page. It holds no application callbacks or platform handles. See the
-[family plan](drawing-typography-plan.md) for the package boundaries and the planned bitmap renderer.
+[family plan](drawing-typography-plan.md) for the package boundaries and the [bitmap renderer](#bitmaps) for PNG export.
 
 ## A standalone drawing
 
@@ -231,8 +231,8 @@ The writer carries labels as outlines. Two other ways can come later.
 
 ### Bitmaps
 
-Bitmaps arrive in the increment after the first SVG release. The contract is set out now because
-the same picture must serve both writers.
+Add [Axiotypic.Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) to render the same picture as
+pixels or PNG. SVG alone needs only Drawing.
 
 ```csharp
 using Axiotypic.Drawing.Raster;
@@ -257,8 +257,8 @@ require `stride >= 4 * width` and at least `(height - 1) * stride + 4 * width` b
 read or write caller padding. Specify transparent black when alpha is zero. For a solid background, composite before
 quantizing. Keep streams open. A partial write on cancellation must be reported.
 
-The owned bitmap provides synchronous read-only row access until disposal. Offer `RenderInto` for applications
-that already own the destination. A PNG writer can process bands of rows without an entire image buffer. The
+The owned bitmap provides synchronous read-only row access until disposal. Use `Rasterizer.RenderInto` to draw
+into an existing buffer. `PngWriter.Write` processes bands of rows without an entire image buffer. The
 [dense plot comparison](plotting-rendering.md#a-file-size-comparison) gives a starting workload.
 
 ### Geometry and pixels

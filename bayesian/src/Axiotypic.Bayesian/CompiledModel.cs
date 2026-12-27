@@ -63,7 +63,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     }
 
     // Lists every operand before the nodes that use it.
-    private static List<Expr> Order(Expr[] roots)
+    internal static List<Expr> Order(Expr[] roots)
     {
         // Iterative postorder avoids consuming the call stack for a long sum of likelihoods.
         var order = new List<Expr>();
@@ -697,7 +697,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.NegativeBinomial:
                 case Operation.NegativeBinomialLog:
                     NegativeBinomialKernels.Evaluate(node.Operation == Operation.NegativeBinomialLog,
-                        Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length), x, y, output);
+                        Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        node.Indices is null ? default : node.Indices.AsSpan(first, output.Length), x, y, output);
                     return;
                 case Operation.BetaLogit:
                     // The right operand joins the first shape to the second.
@@ -909,7 +910,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.NegativeBinomial:
                 case Operation.NegativeBinomialLog:
                     NegativeBinomialKernels.Evaluate(node.Operation == Operation.NegativeBinomialLog,
-                        Rows(node, 0, first, upstream.Length), default, x, y, default, upstream, dx, dy);
+                        Rows(node, 0, first, upstream.Length), default,
+                        node.Indices is null ? default : node.Indices.AsSpan(first, upstream.Length),
+                        x, y, default, upstream, dx, dy);
                     return;
                 case Operation.BetaLogit:
                     var split = node.Right!.Left!.Length;

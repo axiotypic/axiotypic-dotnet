@@ -111,8 +111,8 @@ one. `Validation.CrossValidate` accepts the plan and learns the words inside eac
 * **Same words on every machine.** .NET takes its rules for case and equal characters from the operating system, and has
   few of them with invariant globalization. The counter uses `Meziantou.Framework.Unicode`, which has its own data.
 
-Row weights are a capability that a plan declares through `IWeightedRegressor<TModel>`. This is a second interface,
-because applications already implement `IRegressor<TModel>`.
+Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
+`IWeightedBinaryClassifier<TModel>`. These extend the interfaces that applications already implement.
 
 ```csharp
 public interface IWeightedRegressor<out TModel> : IRegressor<TModel> where TModel : IRegressionModel
@@ -123,10 +123,10 @@ public interface IWeightedRegressor<out TModel> : IRegressor<TModel> where TMode
 }
 ```
 
-`AcceptsWeights` can differ between two plans of one type. `Regressor<TModel>` implements the interface and answers
-`false`, and a pipeline gives the answer of its last step. `Regressor<TModel>` leaves out the rows with weight zero
-before it calls `FitWeightedCore`. If every other weight is one, it calls `FitCore`, so those weights give the same bits
-as none.
+`AcceptsWeights` can differ between two plans of one type. `Regressor<TModel>` and `BinaryClassifier<TModel>` answer
+`false` by default, and a pipeline gives the answer of its last step. Both base classes check every row and leave out
+rows with weight zero before calling `FitWeightedCore`. If every other weight is one, they call `FitCore`, so those
+weights give the same bits as none.
 
 `FitWeighted` and `CrossValidateWeighted` have names of their own. An overload of `Fit` would make the existing call
 `Fit(x, y, null)` ambiguous between the weights and the options. F# also cannot choose between two overloads when a
@@ -201,10 +201,13 @@ public interface IBinaryClassificationModel
 * **Sparse features.** `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel` have the same members with
   a `SparseMatrix<double>` in place of the tensor. One classifier can implement both contracts, and so can its model.
   `Classifiers.Logistic` does, so the kind of features does not decide the name of the plan or of the model.
-* **One label.** A fit refuses training rows that all have the same label. `CrossValidate` checks every fold before the
-  first fit and names the fold.
+* **One label.** Both labels must occur among the training rows that count toward the fit. The logistic and positive
+  share classifiers accept dense row weights. Each label then needs positive total weight. Validation checks every fold
+  before the first fit and names the first fold that fails.
 * **Validation.** `CrossValidate` returns held-out probabilities. Metrics get 1 and 0 as targets, whatever the labels are,
-  so a `RegressionMetric` can score a classifier.
+  so a `RegressionMetric` can score a classifier. `CrossValidateWeighted` uses a `WeightedRegressionMetric` and the same
+  weights for fitting and scoring. `WeightUse.FitOnly` gives each held-out row weight one, and `WeightUse.ScoreOnly`
+  permits any dense plan. Neither the weights nor their use changes the split.
 * **Overloads.** `CrossValidate` has optional parameters for a classifier but not for a regressor. If an F# 11 function
   passes on a plan without a type, the compiler prefers an overload that leaves no parameter out, so most such functions
   still get the one for a regressor.
@@ -269,12 +272,12 @@ wide problems. `Regressors.SparseRidge` solves the same problem by iteration and
 A later dual solver must agree with both on the loss and the intercept. Keep inferential tests for unpenalized models
 out of the ridge result.
 
-**Logistic regression.** With targets of 0 and 1 and log odds `ηᵢ = b + zᵢ·w`, minimize
-`Σ[log(1 + exp(ηᵢ)) − yᵢ ηᵢ] + (λ/2)||w||²`. The intercept has no penalty. The half follows scikit-learn. It also makes
+**Logistic regression.** With targets of 0 and 1, weights `aᵢ` (one by default) and log odds `ηᵢ = b + zᵢ·w`, minimize
+`Σ aᵢ [log(1 + exp(ηᵢ)) − yᵢ ηᵢ] + (λ/2)||w||²`. The intercept has no penalty. The half follows scikit-learn. It makes
 `λ` mean the same as in ridge for errors with a variance of one, because half the ridge loss is then the negative log
 likelihood plus the same penalty. The fit is iterative, and it reports a bound on its error instead of the size of the
-last step. Let `g` be the gradient for the slopes at the best intercept for them. The root mean square difference
-between the `n` training probabilities and those of the exact fit is at most `||g|| / (4√(λn))`. The comments in
+last step. Let `g` be the gradient for the slopes at the best intercept for them. The weighted root mean square
+difference from the exact training probabilities is at most `||g|| / (4√(λ Σ aᵢ))`. The comments in
 [LogisticSolver](../learning/src/Axiotypic.Learning/LogisticSolver.cs) prove it. The bound stays the same if a feature
 changes its unit and its penalty changes to match. It relies on the penalty alone, so it is of no use for a feature
 whose penalty is very weak on its own scale. Such a fit throws an exception.
@@ -297,16 +300,18 @@ operands with exact sums.
 
 ## Named data
 
-Use the existing `Series<T>` and `ReadOnlyDataFrame` as column sources. Plan an optional adapter
-to the statistical modeling work. A user requests predictors, response and optional metadata by
-role. Bind by unique ordinal name and exact type, even if the frame allows duplicate names.
-Exclude the target and split keys from predictors unless explicitly selected as valid inputs.
-Keep an input schema distinct from the encoded feature layout and the design's coefficient order.
+The [data frame design](data-frames.md#fit-a-recipe-on-training-rows) shows how to combine these rules in C# and F#.
+The [implementation plan](data-frames-plan.md#stage-3-fit-and-reuse-a-model) covers validation and saved recipes.
 
-The proposed boundary is a reusable **recipe** that binds a fresh `DesignMatrixBuilder` to training
-rows. The builder can learn centers at registration time. Registering the full dataset before
-splitting leaks information. Carry the resulting schema into prediction and call `TransformInto`
-for new frames. Bind an explicit intercept exactly once and keep offsets separate.
+Use `Series<T>` and `IReadOnlyDataFrame` as column sources. Bind predictors, response and optional metadata by
+unique ordinal name and exact type, even if a frame allows duplicate names. Keep the input schema distinct from
+the encoded feature layout and coefficient order. The first adapter rejects the target, split keys and weights
+as predictors. Any future option to reuse a split key must explain when it is available at prediction time.
+
+A reusable **recipe** binds a fresh `DesignMatrixBuilder` to training rows. The builder can learn centers at
+registration time, so split first. Apply fitted preparation steps to each new frame before calling the schema's
+`TransformInto`. Give the intercept to one component only. For example, ridge fits its own intercept, so leave
+it out of the design matrix. Keep offsets separate.
 
 Preserve the scaling policy of the step that owns the transformation. For a Learning scaler,
 request unscaled continuous columns from Modeling. For a recipe that specifies Modeling's
@@ -352,8 +357,9 @@ Keep the whole fitted pipeline so the model uses the same training means and sca
    errors separately from the average fold RMSE. Specify undefined cases such as R² for constant targets.
 4. Search over typed candidate plans with an explicit optimization direction and rule for ties. Refit the selected
    plan on all development rows. Use an untouched test set or nested validation for a performance estimate. Never score
-   a silently reduced set of successful folds. [`SelectBest`](#compare-plans) does this for a list of plans. Random
-   search, budgets and nested search remain proposals.
+   a silently reduced set of successful folds. Use [`SelectBest`](#compare-plans) to fit a model and
+   [`EvaluateSelection`](#test-the-selection-procedure) to estimate how well the search predicts new rows.
+   Random search and budgets remain proposals.
 
 A decisive leakage test holds out `1000` from `[0, 2, 1000]`. The training scaler must have mean 1
 and scale 1. Changing the held-out value must leave both and the fitted coefficients unchanged.
@@ -374,6 +380,25 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 | Failures | Stop at the first plan that fails or has a score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
 | Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
 | Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
+
+### Test the selection procedure
+
+[`EvaluateSelection`](../learning/src/Axiotypic.Learning/README.md#test-the-selection-procedure) takes the same
+candidate lists, metric and comparison rules as `SelectBest`. It takes two split arguments. The outer split sets aside
+test rows. The inner split function runs once per outer fold. It receives a read-only list of the remaining source
+indices in order. Use these indices to select group or class labels. The returned split indexes only that list.
+
+Each search compares the candidates on the same inner folds, fits the winner to the outer training rows and predicts
+the outer test rows once. Every fit includes all pipeline steps. For a tree plan with early stopping, supply a holdout
+for the original rows. Each fit selects its own group labels, classes or fixed assignments before it divides its rows.
+If a split becomes impossible, the run fails. It never drops a group or substitutes a different split.
+
+`NestedValidationResult.Outer` gives the usual `CrossValidationResult` in source order. To compare a fixed baseline,
+pass `Splits.FromAssignments(result.Outer.FoldAssignments)` to `CrossValidate`. Each entry in `Selections` gives the
+test indices, seed, winning plan index and inner scores for one outer fold. Different folds can choose different plans.
+The result keeps no models. Run `SelectBest` separately on all development rows to choose and fit a model for use.
+If early stopping uses group labels, class labels or fixed assignments, repeat the final search by hand. For each
+fit, build the stopping holdout from that fit's training rows. Only `EvaluateSelection` maps those rows for you.
 
 ### Divide the rows
 
