@@ -121,7 +121,7 @@ public sealed class Source
         }
     }
 
-    // Stops at the last name that it shows, because a caller can ask a wide frame for many names that it does not have.
+    // Use the index so a frame with repeated or absent names still takes at most MaxNamesShown entries to describe.
     private string DescribeNames()
     {
         if (_columns.NameCount == 0)
@@ -129,8 +129,7 @@ public sealed class Source
             return "None of its columns has a name.";
         }
 
-        var names = Enumerable.Range(0, _columns.Count).Select(i => _columns[i].Name)
-            .OfType<string>().Distinct(StringComparer.Ordinal).Take(MaxNamesShown);
+        var names = _columns.Names.Take(MaxNamesShown);
         var shown = string.Join(", ", names.Select(name => $"'{Preparation.Shorten(name)}'"));
         var more = _columns.NameCount > MaxNamesShown ? $" and {_columns.NameCount - MaxNamesShown} more" : "";
         return $"It has {shown}{more}.";

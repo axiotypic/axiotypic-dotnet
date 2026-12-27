@@ -40,8 +40,15 @@ public sealed class Panel
     /// <exception cref="ArgumentException">A layer is null, or two layers have the same key.</exception>
     public static Panel Create(params ReadOnlySpan<Layer> layers)
     {
+        // Plots makes one layer. There is no earlier key to check in that case.
+        if (layers.Length == 1 && layers[0] is { } single)
+        {
+            return new([single.HasOwnKey ? single : single.WithDefaultKey("layer-1")], null, null);
+        }
+
         var keyed = ImmutableArray.CreateBuilder<Layer>(layers.Length);
         var positions = new Dictionary<string, int>(layers.Length, StringComparer.Ordinal);
+        Func<string, bool> inUse = positions.ContainsKey;
         var nextNumber = 1;
         foreach (var layer in layers)
         {
@@ -50,9 +57,14 @@ public sealed class Panel
                 throw new ArgumentException($"Layer {keyed.Count + 1} is null.", nameof(layers));
             }
 
-            var added = GiveKey(
-                layer, keyed.Count, key => positions.GetValueOrDefault(key, -1), ref nextNumber, nameof(layers));
-            positions.Add(added.Key!, keyed.Count);
+            // Every smaller number is already in use or below this layer's place.
+            nextNumber = Math.Max(nextNumber, keyed.Count + 1);
+            var added = layer.HasOwnKey ? layer : layer.WithDefaultKey(NextKey(ref nextNumber, inUse));
+            if (!positions.TryAdd(added.Key!, keyed.Count))
+            {
+                throw UsedTwice(added.Key!, positions[added.Key!], keyed.Count, nameof(layers));
+            }
+
             keyed.Add(added);
         }
 
@@ -65,9 +77,30 @@ public sealed class Panel
     public Panel Add(Layer layer)
     {
         ArgumentNullException.ThrowIfNull(layer);
-        var nextNumber = 1;
-        return new(
-            Layers.Add(GiveKey(layer, Layers.Length, key => IndexOf(Layers, key), ref nextNumber, nameof(layer))), X, Y);
+        if (!layer.HasOwnKey)
+        {
+            var nextNumber = Layers.Length + 1;
+            var key = DefaultKey(nextNumber++);
+            if (IndexOf(key) >= 0)
+            {
+                // A run of reserved numbers would otherwise scan the panel once per candidate.
+                var keys = new HashSet<string>(Layers.Length, StringComparer.Ordinal);
+                foreach (var item in Layers)
+                {
+                    keys.Add(item.Key!);
+                }
+
+                key = NextKey(ref nextNumber, keys.Contains);
+            }
+
+            layer = layer.WithDefaultKey(key);
+        }
+        else if (IndexOf(layer.Key!) is >= 0 and var used)
+        {
+            throw UsedTwice(layer.Key!, used, Layers.Length, nameof(layer));
+        }
+
+        return new(Layers.Add(layer), X, Y);
     }
 
     /// <summary>Returns a panel with another layer in the place of the one that has a key.</summary>
@@ -83,7 +116,7 @@ public sealed class Panel
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(layer);
-        var index = IndexOf(Layers, key);
+        var index = IndexOf(key);
         if (index < 0)
         {
             var keys = string.Join(", ", Layers.Select(item => $"'{item.Key}'"));
@@ -96,7 +129,7 @@ public sealed class Panel
         {
             layer = layer.WithKeyOf(Layers[index]);
         }
-        else if (IndexOf(Layers, layer.Key!) is >= 0 and var used && used != index)
+        else if (IndexOf(layer.Key!) is >= 0 and var used && used != index)
         {
             throw UsedTwice(layer.Key!, used, index, nameof(layer));
         }
@@ -144,34 +177,25 @@ public sealed class Panel
         return hash.ToHashCode();
     }
 
-    // Looks only at earlier layers, so adding a layer never changes a key that the caller has seen. Each number below the
-    // next one is used or below the layer's place, so a list of many layers tries each number once.
-    private static Layer GiveKey(
-        Layer layer, int position, Func<string, int> positionOf, ref int nextNumber, string parameter)
-    {
-        if (layer.HasOwnKey)
-        {
-            var used = positionOf(layer.Key!);
-            return used < 0 ? layer : throw UsedTwice(layer.Key!, used, position, parameter);
-        }
+    private static string DefaultKey(int number) => string.Create(CultureInfo.InvariantCulture, $"layer-{number}");
 
-        nextNumber = Math.Max(nextNumber, position + 1);
+    private static string NextKey(ref int nextNumber, Func<string, bool> inUse)
+    {
         string key;
         do
         {
-            key = string.Create(CultureInfo.InvariantCulture, $"layer-{nextNumber}");
-            nextNumber++;
+            key = DefaultKey(nextNumber++);
         }
-        while (positionOf(key) >= 0);
+        while (inUse(key));
 
-        return layer.WithDefaultKey(key);
+        return key;
     }
 
-    private static int IndexOf(IReadOnlyList<Layer> layers, string key)
+    private int IndexOf(string key)
     {
-        for (var i = 0; i < layers.Count; i++)
+        for (var i = 0; i < Layers.Length; i++)
         {
-            if (layers[i].Key == key)
+            if (Layers[i].Key == key)
             {
                 return i;
             }
