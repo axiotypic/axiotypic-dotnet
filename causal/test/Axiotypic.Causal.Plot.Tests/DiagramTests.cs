@@ -137,8 +137,13 @@ public sealed class DiagramTests
         var after = builder.Arrow(first, second).Build();
         Assert.False(after.IsDSeparated(first, second, [], out var trail));
         var diagram = CausalPlot.Diagram(before);
-        var foreign = new DagBuilder().Observed("x");
-        Assert.Throws<ArgumentException>(() => diagram.Highlight(trail));
+        var other = new DagBuilder();
+        var foreign = other.Observed("x");
+        var target = other.Observed("y");
+        var graph = other.Arrow(foreign, target).Build();
+        Assert.False(graph.IsDSeparated(foreign, target, [], out var foreignTrail));
+        Assert.Throws<ArgumentException>("trail", () => diagram.Highlight(trail));
+        Assert.Throws<ArgumentException>("trail", () => diagram.Highlight(foreignTrail));
         Assert.Throws<ArgumentException>(() => diagram.WithLayout(DagLayout.Layered(after)));
         Assert.Throws<ArgumentException>(() => diagram.WithLabel(foreign, "X"));
         Assert.Throws<ArgumentException>(() => DagLayout.Layered(before).Pin(foreign, 20, 20));
