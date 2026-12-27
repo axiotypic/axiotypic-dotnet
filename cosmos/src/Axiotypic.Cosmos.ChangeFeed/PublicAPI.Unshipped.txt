@@ -1,1 +1,2 @@
 #nullable enable
+static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.TryRead(System.Text.Json.JsonElement document, string! databaseName, string! containerName, string! partitionKeyPath, string? leaseToken, out Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance? provenance) -> bool
