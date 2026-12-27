@@ -33,6 +33,58 @@ let ``survey arrays preserve ordering and unused levels`` () =
     let ok, median = result.TryQuantile(0.5)
     Assert.True(ok)
     Assert.Equal(40uy, median)
+    let found, observed = result.TryObservedQuantile(0.5)
+    Assert.True(found)
+    Assert.Equal(median, observed)
+
+[<Fact>]
+let ``present values distinguish a missing answer from zero and quantiles name the rule`` () =
+    let score = Variable.Numeric(DefinitionId("score", 1), MeasurementScale.Interval, NumericDomain(0.0, 10.0))
+    let project values present = MeasuredColumn.Project(score, values, present, "score", MissingPolicy.Preserve)
+    let missing = project [| 10.0; 0.0 |] [| true; false |]
+    let zero = project [| 10.0; 0.0 |] [| true; true |]
+    Assert.Equal(10.0, missing.PresentValues().Mean<float>())
+    Assert.Equal(5.0, zero.PresentValues().Mean<float>())
+    let empty = project [||] [||]
+    let absent = project [| 0.0 |] [| false |]
+    Assert.Empty(empty.PresentValues())
+    Assert.Empty(absent.PresentValues())
+    for column in [ empty; absent; missing ] do
+        let ok, _ = column.TryObservedQuantile(0.5)
+        Assert.False(ok)
+    let pair = project [| 1.0; 2.0 |] [| true; true |]
+    let ok, observed = pair.TryObservedQuantile(0.5)
+    Assert.True(ok)
+    Assert.Equal(1.0, observed)
+    Assert.Equal(observed, pair.Values.Quantile<float>(0.5, QuantileMethod.InvertedCdf))
+    Assert.Equal(1.5, pair.Values.Quantile<float>(0.5, QuantileMethod.Linear))
+
+[<Fact>]
+let ``complete cases require aligned attempts and keep the original row indices`` () =
+    let count = Variable.Numeric(DefinitionId("count", 1), MeasurementScale.Absolute, NumericDomain(0, 10))
+    let batch values =
+        values
+        |> Array.mapi (fun i value ->
+            let context = ObservationContext("case", $"attempt-{i}")
+            match value with
+            | Some n -> Observation.RecordStored(count, context, n)
+            | None -> Observation.Missing(count, context, MissingReason.Unknown))
+        |> fun rows -> ObservationBatch.Create(count, rows)
+    let x = batch [| Some 1; None; Some 4; Some 9 |]
+    let y = batch [| Some 2; Some 5; None; Some 10 |]
+    let keys (rows: ObservationBatch<int>) =
+        rows |> Seq.map (fun row -> row.Context.CaseKey, row.Context.RecordKey) |> Seq.toArray
+    Assert.True(keys x = keys y)
+    let frame =
+        MeasuredFrame.CreateCompleteCases(
+            MeasuredColumn.Project(x, "x", MissingPolicy.Preserve),
+            MeasuredColumn.Project(y, "y", MissingPolicy.Omit)
+        )
+    Assert.Equal<int>([| 0; 3 |], frame.Columns[0].SourceIndices)
+    Assert.Equal<int>([| 0; 3 |], frame.Columns[1].SourceIndices)
+    let last = frame.Data.Rows[1]
+    Assert.Equal(9, last[0].ToInt32())
+    Assert.Equal(10, last[1].ToInt32())
 
 [<Fact>]
 let ``measured means use the storage unit before attaching a measure`` () =

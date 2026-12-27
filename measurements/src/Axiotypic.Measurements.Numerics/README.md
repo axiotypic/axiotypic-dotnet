@@ -72,24 +72,98 @@ applying the missing policy. The exclusion report distinguishes unselected rows 
 | `Omit` | Reports the exclusion and retains the order of all remaining rows. |
 | `Preserve` | Sets the separate `Present` bit to false. Fails if the default placeholder is outside the domain. |
 
-A valid zero can have the same stored representation as a placeholder. Apply the validity mask before using the value
-series on its own. For a string column, the default placeholder is null, so `Preserve` fails at the first selected
-missing row. Use `Omit` to keep only the answers.
+For a string column, the default placeholder is null, so `Preserve` fails at the first selected missing row. Use `Omit`
+to keep only the answers.
+
+## Summarize one column
+
+With `Preserve`, a missing answer and a genuine zero can both appear as zero in `Values`. For a summary, use
+`PresentValues()`. It checks the `Present` bits, just as pandas `mean(skipna=True)` and R `mean(x, na.rm = TRUE)`
+skip missing entries. The mean of 10 and a missing answer is 10. The mean of 10 and a recorded zero is 5.
+
+`PresentValues()` reuses the series when every output row is present. Otherwise it copies just the present values in
+source order. Empty and all-missing columns give an empty series. Check its length before calling `Mean()`, which
+throws `EmptySequenceException` on empty input. If you already use `Omit`, you can keep calling `Values.Mean()`.
+
+```csharp
+var score = Variable.Numeric(new DefinitionId("score", 1), MeasurementScale.Interval,
+    new NumericDomain<double>(0, 10));
+var column = MeasuredColumn.Project(score, [10.0, 0.0], [true, false], "score", MissingPolicy.Preserve);
+double mean = column.PresentValues().Mean(); // 10
+
+var pair = MeasuredColumn.Bind(score, [1.0, 2.0], "score");
+bool found = pair.TryObservedQuantile(0.5, out var observed); // true, 1
+double interpolated = pair.Values.Quantile(0.5, QuantileMethod.Linear); // 1.5
+```
+
+```fsharp
+open Axiotypic.Measurements
+open Axiotypic.Measurements.Numerics
+open Axiotypic.Numerics
+
+let score = Variable.Numeric(DefinitionId("score", 1), MeasurementScale.Interval, NumericDomain(0.0, 10.0))
+let column = MeasuredColumn.Project(score, [| 10.0; 0.0 |], [| true; false |], "score", MissingPolicy.Preserve)
+let mean = column.PresentValues().Mean<float>() // 10
+
+let pair = MeasuredColumn.Bind(score, [| 1.0; 2.0 |], "score")
+let found, observed = pair.TryObservedQuantile(0.5) // true, 1
+let interpolated = pair.Values.Quantile<float>(0.5, QuantileMethod.Linear) // 1.5
+```
+
+`TryObservedQuantile` and the original `TryQuantile` select an observed value. On complete numeric data they use the
+rank rule of `QuantileMethod.InvertedCdf` and return the projected type. With `ProjectDouble`, they rank the rounded
+values. Use `QuantileMethod.Linear` on a numeric series when you want interpolation.
+
+For ordered categories the declared order determines the rank, even when the codes run backwards. Both Try methods
+reject unordered definitions. They return false for an empty ordered column or **any retained missing row**. Project
+with `Omit` to get an observed quantile of just the answers.
 
 Call `CategoryCounts()` on the projection to skip missing rows. It returns counts in declaration order, including zeros
 for unused categories. Calling it on `Values` alone also counts placeholders. The adapter rejects element types with a
 built-in NA value and category codes that are NaN.
 
-`TryQuantile` requires an ordered numeric or categorical definition. It returns false for an empty column or any
-retained missing row. It selects an observed value without interpolation. For example, the median of four values is the
-second in order. With `ProjectDouble`, it ranks the rounded values.
-
 ## Combine variables
 
-Align source rows by identity, compute one common selection across predictors and responses,
-then use that same selection for each projection. `MeasuredFrame.Create(x, y)` checks original
-lengths, source indices and unique output names. Equal positions alone cannot prove that two
-samples contain the same cases. Keep successes and trials in separate count columns.
+Check identity before projection. In this example, both batches use the same case keys and share a unique record key
+for each attempt within a case. If your protocol distinguishes targets, include the target key too. If the keys are
+missing or ambiguous, resolve them first. If the order differs, stop or reorder by verified keys and keep a map back
+to each original batch. Equal positions alone cannot establish identity.
+
+```csharp
+// predictor and response are ObservationBatch<int> with shared attempt keys.
+static (string, string) Key(Observation<int> row) =>
+    (row.Context.CaseKey, row.Context.RecordKey ?? throw new InvalidOperationException("Missing attempt key."));
+
+if (!predictor.Select(Key).SequenceEqual(response.Select(Key)))
+    throw new InvalidOperationException("Case or attempt order differs.");
+
+var x = MeasuredColumn.Project(predictor, "x", MissingPolicy.Omit);
+var y = MeasuredColumn.Project(response, "y", MissingPolicy.Omit);
+var frame = MeasuredFrame.CreateCompleteCases(x, y);
+var indices = frame.Columns[0].SourceIndices;
+```
+
+```fsharp
+open Axiotypic.Observations
+
+let key (row: Observation<int>) = row.Context.CaseKey, nonNull row.Context.RecordKey
+let keys (batch: ObservationBatch<int>) = batch |> Seq.map key |> Seq.toArray
+if keys predictor <> keys response then invalidArg "response" "Case or attempt order differs."
+
+let x = MeasuredColumn.Project(predictor, "x", MissingPolicy.Omit)
+let y = MeasuredColumn.Project(response, "y", MissingPolicy.Omit)
+let frame = MeasuredFrame.CreateCompleteCases(x, y)
+let indices = frame.Columns[0].SourceIndices
+```
+
+Use the columns in the resulting frame for the model. `CreateCompleteCases` applies one selection across all inputs.
+If `x` lacks row 1 and `y` lacks row 2 of four rows, both outputs keep source indices 0 and 3. A row previously
+excluded or marked missing in any input becomes `NotSelected` in every output. The frame uses `Reject` and has no
+validity columns. Keep the inputs for the original missing reasons.
+
+Use `MeasuredFrame.Create(x, y)` when the projections already have identical source indices and you want to keep any
+validity masks. Both factories require equal source lengths and unique output names. Keep successes and trials in
+separate count columns.
 
 `Data` contains each value series followed by its optional `<name>.present` series. Keep
 `Columns` alongside it for the definition, category keys, storage unit, precision, policy and
