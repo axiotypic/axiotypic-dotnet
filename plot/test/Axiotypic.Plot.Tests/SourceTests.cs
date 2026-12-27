@@ -14,7 +14,7 @@ public class SourceTests
         var source = Source.FromFrame(MakeFrame());
         var dose = source.Column<double>("dose");
         var response = source.Column<double>("response");
-        var figure = Figure.Single(Plot.Points(dose, response));
+        var figure = Figure.Single(Plots.Points(dose, response));
 
         // Written by hand from the values in the frame.
         const string Expected = """
@@ -37,7 +37,7 @@ public class SourceTests
     {
         var frame = MakeFrame();
         var source = Source.FromFrame(frame);
-        var figure = Figure.Single(Plot.Points(source.Column<double>("dose"), source.Column<double>("response")));
+        var figure = Figure.Single(Plots.Points(source.Column<double>("dose"), source.Column<double>("response")));
         var before = TableEmitter.Write(figure.Prepare());
 
         ((Series<double>)frame["dose"]!).AsSpan().Fill(99);
@@ -101,7 +101,7 @@ public class SourceTests
 
         Assert.Equal([0, 1, 10], dose.Values);
         Assert.Equal(("dose", "response"), (dose.Name, response.Name));
-        var panel = Assert.Single(Figure.Single(Plot.Points(dose, response)).Prepare().Panels);
+        var panel = Assert.Single(Figure.Single(Plots.Points(dose, response)).Prepare().Panels);
         Assert.Equal(("dose", "response"), (panel.X.Title, panel.Y.Title));
     }
 
@@ -286,7 +286,7 @@ public class SourceTests
     {
         var source = Source.FromFrame(MakeFrame());
         var (dose, response) = (source.Column<double>("dose"), source.Column<double>("response"));
-        var panel = Plot.Points(dose, response);
+        var panel = Plots.Points(dose, response);
 
         AssertTitles("dose", "response", panel);
         AssertTitles("Dose (mg)", "response", panel.WithX(Axis.Linear().WithTitle("Dose (mg)")));
@@ -302,7 +302,7 @@ public class SourceTests
         AssertTitles("dose", null, panel.Add(Mark.Points(dose, dose)).Add(Mark.Points(dose, response)));
 
         // A column with no text in its name does not name an axis.
-        AssertTitles(null, null, Plot.Line(new Series<int>([1]).WithName(" "), new Series<int>([1])));
+        AssertTitles(null, null, Plots.Line(new Series<int>([1]).WithName(" "), new Series<int>([1])));
 
         static void AssertTitles(string? x, string? y, Panel panel)
         {

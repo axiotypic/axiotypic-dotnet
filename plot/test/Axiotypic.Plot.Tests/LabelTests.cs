@@ -16,7 +16,7 @@ public class LabelTests
     [Fact]
     public void ADeclinedScriptStopsLayout()
     {
-        var panel = Plot.Points([1, 2], [0, 1]).WithX(Axis.Linear().WithTitle("Dose 漢"));
+        var panel = Plots.Points([1, 2], [0, 1]).WithX(Axis.Linear().WithTitle("Dose 漢"));
         var prepared = Figure.Single(panel).Prepare();
 
         Assert.False(prepared.TryLayout(new SizeD(640, 480), new TextStyle(DejaVuSans.Regular, 12), out var layout, out var problems));
@@ -34,7 +34,7 @@ public class LabelTests
     public void ReplacementsAreReportedForEachLabelWithTheOriginalRange()
     {
         var axis = Axis.Linear().WithTitle("a漢");
-        var figure = Figure.Single(Plot.Line([0, 1], [1, 2]).WithX(axis).WithY(axis));
+        var figure = Figure.Single(Plots.Line([0, 1], [1, 2]).WithX(axis).WithY(axis));
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
         Assert.True(figure.Prepare().TryLayout(new(640, 480), style, out var layout, out var diagnostics));
         Assert.Equal(diagnostics, layout.Diagnostics);
@@ -50,7 +50,7 @@ public class LabelTests
     public void TheBundledFaceProducesTheSameBytesOnEveryRunner()
     {
         using var stream = new MemoryStream();
-        PlotSvg.Write(Figure.Single(Plot.Line([0, 1], [1, 0])).WithTitle("Dose & response"), stream);
+        PlotSvg.Write(Figure.Single(Plots.Line([0, 1], [1, 0])).WithTitle("Dose & response"), stream);
         var bytes = stream.ToArray();
         stream.Position = 0;
         var root = XDocument.Load(stream).Root!;
@@ -64,7 +64,7 @@ public class LabelTests
     [Fact]
     public void RotatedAndNegativeLabelsProduceTheSameBytesOnEveryRunner()
     {
-        var panel = Plot.Line([-1.5, 1.5], [-2.5, 2.5])
+        var panel = Plots.Line([-1.5, 1.5], [-2.5, 2.5])
             .WithX(Axis.Linear().WithTitle("Dose (mg)"))
             .WithY(Axis.Linear().WithTitle("Response"));
         var figure = Figure.Single(panel);
@@ -87,18 +87,18 @@ public class LabelTests
         var style = new TextStyle(DejaVuSans.Regular, 12);
         var size = new SizeD(640, 480);
 
-        var decimals = Figure.Single(Plot.Points([0, 1], [0, 1])).Prepare();
+        var decimals = Figure.Single(Plots.Points([0, 1], [0, 1])).Prepare();
         Assert.False(decimals.TryLayout(size, style, culture, out _, out var problems));
         Assert.All(problems, problem => Assert.Equal(TextDiagnosticCode.UnsupportedScript, problem.Text!.Code));
 
-        var integers = Figure.Single(Plot.Points([0, 100], [0, 100])).Prepare();
+        var integers = Figure.Single(Plots.Points([0, 100], [0, 100])).Prepare();
         Assert.True(integers.TryLayout(size, style, culture, out _, out _));
     }
 
     [Fact]
     public void OnlyTickLabelsUseTheSelectedCulture()
     {
-        var figure = Figure.Single(Plot.Points([0, 1], [0, 1]));
+        var figure = Figure.Single(Plots.Points([0, 1], [0, 1]));
         var style = new TextStyle(DejaVuSans.Regular, 12);
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NumberDecimalSeparator = ",";

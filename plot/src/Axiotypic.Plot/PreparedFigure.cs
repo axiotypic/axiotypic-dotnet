@@ -72,7 +72,7 @@ public sealed class PreparedFigure
     /// <exception cref="ArgumentException">
     /// No layer has the key, or the layer draws the caller's own values and so has no table.
     /// </exception>
-    public PreparedTable Table(string key)
+    public PreparedTable GetTable(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
 
@@ -91,6 +91,18 @@ public sealed class PreparedFigure
         throw new ArgumentException(
             $"{problem} {(keys.Length == 0 ? "No layer has a table." : $"The layers with a table are {keys}.")}",
             nameof(key));
+    }
+
+    /// <summary>Looks for the statistics behind the layer with the given key.</summary>
+    /// <param name="key">The layer key, with the same capitalization.</param>
+    /// <param name="table">The table on success, or null otherwise.</param>
+    /// <returns>False for an unknown key or a layer without a statistic.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
+    public bool TryGetTable(string key, [NotNullWhen(true)] out PreparedTable? table)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        table = Panels.Single().Layers.FirstOrDefault(layer => layer.Key == key)?.Table;
+        return table is not null;
     }
 
     /// <summary>Chooses the ticks and margins for a page, and draws the figure on it.</summary>

@@ -21,7 +21,7 @@ public class GalleryTests
         int[] x = [0, 1, 10];
         double[] y = [10, -7, 22];
         var domain = new Range<int>(0, 10);
-        var panel = Plot.Points(x, y)
+        var panel = Plots.Points(x, y)
             .Add(Mark.FittedLine(LinearRegression.Fit(x, y), domain).WithTitle("Least squares"))
             .WithX(Axis.Linear(domain).WithTitle("Dose"))
             .WithY(Axis.Linear().WithTitle("Response"));
@@ -37,7 +37,7 @@ public class GalleryTests
     {
         var stages = CategorySet.CreateOrdered(40, 10, 70);
         var answers = Series.Create([70, 40, 70], "stage", stages);
-        var figure = Figure.Single(Plot.Counts(answers)).WithTitle("Responses by stage");
+        var figure = Figure.Single(Plots.Counts(answers)).WithTitle("Responses by stage");
 
         Compare("stages", figure, Gallery.stages());
     }
@@ -64,7 +64,7 @@ public class GalleryTests
     [Fact]
     public void DecimalSecondsAndLargeIntegers()
     {
-        var panel = Plot.Line([1L << 53, (1L << 53) + 1], [1m, 1.0000000000000001m]).WithX(Axis.Linear().Reverse());
+        var panel = Plots.Line([1L << 53, (1L << 53) + 1], [1m, 1.0000000000000001m]).WithX(Axis.Linear().Reverse());
 
         Compare("precise", Figure.Single(panel), Gallery.precise());
     }
@@ -73,7 +73,7 @@ public class GalleryTests
     public void MaskAndOption()
     {
         ReadOnlySpan<int> x = [1, 2, 3];
-        var panel = Plot.Line(Column.Copy(x), Column.Copy([3.0, 0, 5], [true, false, true]));
+        var panel = Plots.Line(Column.Copy(x), Column.Copy([3.0, 0, 5], [true, false, true]));
 
         Compare("gap", Figure.Single(panel), Gallery.gap());
     }
@@ -81,7 +81,7 @@ public class GalleryTests
     [Fact]
     public void NoCompleteRows()
     {
-        var panel = Plot.Points(Column.Copy([1]), Column.FromNullable<double>([null]));
+        var panel = Plots.Points(Column.Copy([1]), Column.FromNullable<double>([null]));
 
         Compare("empty", Figure.Single(panel), Gallery.empty());
     }
@@ -89,7 +89,7 @@ public class GalleryTests
     [Fact]
     public void MeasuredLimits()
     {
-        var panel = Plot.Line([0.0, 1], [1.0, 3])
+        var panel = Plots.Line([0.0, 1], [1.0, 3])
             .WithX(Axis.Linear().WithTitle("Time (s)"))
             .WithY(Axis.Linear(new Range<double>(0, 4)).WithTitle("Distance (m)"));
 
@@ -101,7 +101,7 @@ public class GalleryTests
     {
         var source = Source.FromFrame(new DataFrame([new Series<double>([2, 4]).WithName("dose")]));
         var values = new ReadOnlyTensorSpan<double>([3, 7, 5, 9], [2], [2]);
-        var panel = Plot.Points(source.Column<double>("dose"), Column.FromTensor(values));
+        var panel = Plots.Points(source.Column<double>("dose"), Column.FromTensor(values));
 
         Compare("frame", Figure.Single(panel), Gallery.frame());
     }
@@ -122,7 +122,7 @@ public class GalleryTests
     [Fact]
     public void BothLanguagesReportTheSameDeclinedAndReplacedLabel()
     {
-        var first = Figure.Single(Plot.Line(Column.Copy([1, 2, 3]), Column.FromNullable<double>([3, null, 5]))).WithTitle("a漢");
+        var first = Figure.Single(Plots.Line(Column.Copy([1, 2, 3]), Column.FromNullable<double>([3, null, 5]))).WithTitle("a漢");
         var second = FSharp.Figure.withTitle("a漢", Gallery.gap());
         using var output = new MemoryStream();
         var left = Assert.Throws<PlotException>(() => PlotSvg.Write(first, output));

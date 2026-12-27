@@ -19,7 +19,7 @@ let fit () =
     let y = [| 10.; -7.; 22. |]
     let domain = Range<int>(0, 10)
     let model = LinearRegression.Fit(ReadOnlySpan<int>(x), ReadOnlySpan<float>(y))
-    Plot.points x y
+    Plots.points x y
     |> Panel.add (Mark.fittedLine model domain |> Mark.withTitle "Least squares")
     |> Panel.withX (Axis.linearBetween domain |> Axis.withTitle "Dose")
     |> Panel.withY (Axis.linear |> Axis.withTitle "Response")
@@ -29,7 +29,7 @@ let fit () =
 let stages () =
     let levels = CategorySet.CreateOrdered(ReadOnlySpan<int>([| 40; 10; 70 |]))
     let stages = Series.Create([| 70; 40; 70 |], "stage", levels)
-    Plot.counts stages |> Figure.single |> Figure.withTitle "Responses by stage"
+    Plots.counts stages |> Figure.single |> Figure.withTitle "Responses by stage"
 
 let histogram () =
     [| 0.; 1.; 1.; 2.; 4. |]
@@ -45,16 +45,16 @@ let intervals () =
     |> Figure.single
 
 let precise () =
-    Plot.line [| 9007199254740992L; 9007199254740993L |] [| 1M; 1.0000000000000001M |]
+    Plots.line [| 9007199254740992L; 9007199254740993L |] [| 1M; 1.0000000000000001M |]
     |> Panel.withX (Axis.linear |> Axis.reverse)
     |> Figure.single
 
 let gap () =
     let readings = Column.ofOptions [| Some 3.; None; Some 5. |]
-    Plot.lineColumns (Column.ofArray [| 1; 2; 3 |]) readings |> Figure.single
+    Plots.lineColumns (Column.ofArray [| 1; 2; 3 |]) readings |> Figure.single
 
 let empty () =
-    Plot.pointsColumns (Column.ofArray [| 1 |]) (Column.ofValueOptions [| (ValueNone: float voption) |])
+    Plots.pointsColumns (Column.ofArray [| 1 |]) (Column.ofValueOptions [| (ValueNone: float voption) |])
     |> Figure.single
 
 let measured () =
@@ -68,7 +68,7 @@ let frame () =
     let frame = DataFrame()
     frame.Add(Series<float>([| 2.; 4. |], name = "dose"))
     let view = ReadOnlyTensorSpan<float>([| 3.; 7.; 5.; 9. |], ReadOnlySpan [| 2n |], ReadOnlySpan [| 2n |])
-    Plot.pointsColumns (Source.ofFrame frame |> Source.column<float> "dose") (Column.ofTensor &view) |> Figure.single
+    Plots.pointsColumns (Source.ofFrame frame |> Source.column<float> "dose") (Column.ofTensor &view) |> Figure.single
 
 let shared () =
     let categories = [| "West"; "East" |]

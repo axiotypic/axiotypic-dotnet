@@ -129,7 +129,7 @@ names, the axis has no title.
 | `PreparedFigure.IsEmpty` | An axis with fixed limits has a scale, so a caller could not tell that a figure has no data. |
 
 The examples use the library for `PlotSvg`, `PlotDiagnostic.Label`, `PlotDiagnostic.Text`, `UnsupportedLabel`,
-`Bins.Edges`, `HistogramScale`, `Mark.Histogram` and `Plot.Counts`. The overloads of `Layout`, `TryLayout` and
+`Bins.Edges`, `HistogramScale`, `Mark.Histogram` and `Plots.Counts`. The overloads of `Layout`, `TryLayout` and
 `PlotSvg.Write` that take a culture apply it only to the tick labels. The mapping to glyphs uses the supplied style.
 
 These are the nine choices that the owner accepted with the first signatures.

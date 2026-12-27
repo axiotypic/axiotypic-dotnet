@@ -5,7 +5,7 @@ using System.Collections.Immutable;
 
 namespace Axiotypic.Plot;
 
-/// <summary>The exact values behind a statistic that a layer draws. Get one from <see cref="PreparedFigure.Table"/>.</summary>
+/// <summary>The exact values behind a statistic that a layer draws. Get one from <see cref="PreparedFigure.GetTable"/>.</summary>
 /// <remarks>The table of a fitted line has one row, with the intercept and the slope.</remarks>
 public sealed class PreparedTable
 {

@@ -66,7 +66,7 @@ public class PreparationTests
     [Fact]
     public void PrepareThrowsTheSameFaultsThatTryPrepareReturns()
     {
-        var figure = Figure.Single(Plot.Points(["a"], [double.PositiveInfinity]));
+        var figure = Figure.Single(Plots.Points(["a"], [double.PositiveInfinity]));
 
         var error = Assert.Throws<PlotException>(figure.Prepare);
         Assert.False(figure.TryPrepare(out var prepared, out var diagnostics));
@@ -78,7 +78,7 @@ public class PreparationTests
             string.Join(Environment.NewLine, ["The figure has 2 problems.", .. diagnostics.Select(item => $"- {item.Message}")]),
             error.Message);
 
-        var one = Assert.Throws<PlotException>(Figure.Single(Plot.Points(["a"], [1])).Prepare);
+        var one = Assert.Throws<PlotException>(Figure.Single(Plots.Points(["a"], [1])).Prepare);
         Assert.Equal(Assert.Single(one.Diagnostics).Message, one.Message);
     }
 
@@ -87,7 +87,7 @@ public class PreparationTests
     {
         var y = Enumerable.Repeat(double.NegativeInfinity, 25).ToArray();
 
-        var error = Assert.Throws<PlotException>(Figure.Single(Plot.Line(Enumerable.Range(0, 25).ToArray(), y)).Prepare);
+        var error = Assert.Throws<PlotException>(Figure.Single(Plots.Line(Enumerable.Range(0, 25).ToArray(), y)).Prepare);
 
         Assert.Equal(Enumerable.Range(0, 25), error.Diagnostics.Select(item => item.Row!.Value));
         Assert.Equal(12, error.Message.Split(Environment.NewLine).Length);
@@ -97,7 +97,7 @@ public class PreparationTests
     [Fact]
     public void SuccessGivesAFigureAndNoDiagnostics()
     {
-        Assert.True(Figure.Single(Plot.Points(_x, _y)).TryPrepare(out var prepared, out var diagnostics));
+        Assert.True(Figure.Single(Plots.Points(_x, _y)).TryPrepare(out var prepared, out var diagnostics));
 
         Assert.NotNull(prepared);
         Assert.False(diagnostics.IsDefault);
@@ -117,13 +117,13 @@ public class PreparationTests
         AssertRejected("KeyValuePair<Int32, String>", KeyValuePair.Create(1, "a"));
 
         // The type is wrong even when there is no value to place.
-        Assert.False(Figure.Single(Plot.Points(Array.Empty<string>(), _y[..0])).TryPrepare(out _, out _));
+        Assert.False(Figure.Single(Plots.Points(Array.Empty<string>(), _y[..0])).TryPrepare(out _, out _));
 
         static void AssertRejected<T>(string name, T value)
             where T : notnull
         {
             AssertFaults(
-                Plot.Points([value], [1]),
+                Plots.Points([value], [1]),
                 new Fault(PlotDiagnosticCode.AxisTypeMismatch, "layer-1", "x", null,
                     $"The x axis of panel 'panel-1' is not set, so it is linear, but layer 'layer-1' has {name} values"));
         }
@@ -141,7 +141,7 @@ public class PreparationTests
                 "The x axis of panel 'panel-1' is linear, but layer 'layer-1' has categories of type Int32 in its x channel."));
 
         // A copy of the values alone is a column of numbers.
-        AssertDomain("40", "70", Prepare(Plot.Points(column.Values.ToArray(), [1, 2])).X);
+        AssertDomain("40", "70", Prepare(Plots.Points(column.Values.ToArray(), [1, 2])).X);
     }
 
     [Fact]
@@ -198,15 +198,15 @@ public class PreparationTests
         double[] x = [0, 900, 2, 3, double.NaN, 5];
         double[] y = [1, double.NaN, 3, 2, 900, 4];
 
-        var panel = Prepare(Plot.Line(x, y));
+        var panel = Prepare(Plots.Line(x, y));
 
         AssertDomain("0", "5", panel.X);
         AssertDomain("1", "4", panel.Y);
         Assert.Equal([new RowRun(0, 1), new RowRun(2, 2), new RowRun(5, 1)], panel.Layers[0].Runs);
-        Assert.Equal(panel.Layers[0].Runs, Prepare(Plot.Points(x, y)).Layers[0].Runs);
+        Assert.Equal(panel.Layers[0].Runs, Prepare(Plots.Points(x, y)).Layers[0].Runs);
 
         // The row is missing, so nothing reads the infinite value beside it.
-        Assert.Equal([new RowRun(1, 1)], Prepare(Plot.Line([double.NaN, 1], [double.PositiveInfinity, 2])).Layers[0].Runs);
+        Assert.Equal([new RowRun(1, 1)], Prepare(Plots.Line([double.NaN, 1], [double.PositiveInfinity, 2])).Layers[0].Runs);
     }
 
     [Fact]
@@ -215,8 +215,8 @@ public class PreparationTests
         Panel[] panels =
         [
             Panel.Create(),
-            Plot.Points(Array.Empty<int>(), Array.Empty<double>()),
-            Plot.Line([1, 2], [double.NaN, double.NaN]),
+            Plots.Points(Array.Empty<int>(), Array.Empty<double>()),
+            Plots.Line([1, 2], [double.NaN, double.NaN]),
         ];
 
         Assert.All(panels, panel =>
@@ -251,7 +251,7 @@ public class PreparationTests
         // One step past the type does not overflow.
         AssertConstant("9223372036854775806", "9223372036854775808", long.MaxValue);
         AssertConstant("71305346262837903834189555301.5", "87150978765690771352898345368.5", decimal.MaxValue);
-        var tiny = Prepare(Plot.Points([double.Epsilon], [double.MaxValue]));
+        var tiny = Prepare(Plots.Points([double.Epsilon], [double.MaxValue]));
         Assert.True(tiny.X.Domain!.Start.CompareTo(tiny.X.Domain.End) < 0);
         Assert.True(tiny.Y.Domain!.Start.CompareTo(tiny.Y.Domain.End) < 0);
 
@@ -260,12 +260,12 @@ public class PreparationTests
         AssertDomain("18", "22", Prepare(mixed).X);
 
         // Limits that the caller gave stay.
-        AssertDomain("0", "10", Prepare(Plot.Points([5], [1]).WithX(Axis.Linear(new Range<int>(0, 10)))).X);
+        AssertDomain("0", "10", Prepare(Plots.Points([5], [1]).WithX(Axis.Linear(new Range<int>(0, 10)))).X);
 
         static void AssertConstant<T>(string start, string end, T value)
             where T : notnull
         {
-            AssertDomain(start, end, Prepare(Plot.Points([value, value], [1, 2])).X);
+            AssertDomain(start, end, Prepare(Plots.Points([value, value], [1, 2])).X);
         }
     }
 
@@ -291,7 +291,7 @@ public class PreparationTests
         var x = Column.Copy([decimal.MaxValue, 0.0000000000000000000000000001m]);
         var y = Column.Copy([ulong.MaxValue, 1UL]);
 
-        var channels = Prepare(Plot.Points(x, y)).Layers[0].Channels;
+        var channels = Prepare(Plots.Points(x, y)).Layers[0].Channels;
 
         Assert.Equal(["x", "y"], channels.Select(channel => channel.Name));
         Assert.Same(x, Assert.IsType<PreparedColumn<decimal>>(channels[0]).Values);
@@ -301,7 +301,7 @@ public class PreparationTests
     [Fact]
     public void FixedLimitsDoNotFollowTheData()
     {
-        var panel = Plot.Points(_x, _y).WithX(Axis.Linear(new Range<decimal>(0.5m, 2)).WithTitle("Dose"));
+        var panel = Plots.Points(_x, _y).WithX(Axis.Linear(new Range<decimal>(0.5m, 2)).WithTitle("Dose"));
 
         // The y limits still come from every row, so changing the view of x does not move the data.
         AssertDomain("0.5", "2", Prepare(panel).X);
@@ -355,7 +355,7 @@ public class PreparationTests
     [Fact]
     public void AFittedLineCountsForBothLimits()
     {
-        var panel = Prepare(Plot.Points([1], [2]).Add(Mark.FittedLine(_fit, new Range<int>(-5, 40))));
+        var panel = Prepare(Plots.Points([1], [2]).Add(Mark.FittedLine(_fit, new Range<int>(-5, 40))));
 
         AssertDomain("-5", "40", panel.X);
         AssertDomain("-9", "81", panel.Y);
@@ -378,12 +378,12 @@ public class PreparationTests
     public void ATableIsFoundByTheKeyOfItsLayer()
     {
         var line = Mark.FittedLine(_fit, new Range<int>(0, 10));
-        var prepared = Figure.Single(Plot.Points(_x, _y).Add(line.WithKey("fit")).Add(line.WithKey("again"))).Prepare();
+        var prepared = Figure.Single(Plots.Points(_x, _y).Add(line.WithKey("fit")).Add(line.WithKey("again"))).Prepare();
 
-        Assert.Same(prepared.Panels[0].Layers[1].Table, prepared.Table("fit"));
-        Assert.Equal(["intercept", "slope"], prepared.Table("fit").Columns.Select(column => column.Name));
+        Assert.Same(prepared.Panels[0].Layers[1].Table, prepared.GetTable("fit"));
+        Assert.Equal(["intercept", "slope"], prepared.GetTable("fit").Columns.Select(column => column.Name));
 
-        Assert.Throws<ArgumentNullException>("key", () => prepared.Table(null!));
+        Assert.Throws<ArgumentNullException>("key", () => prepared.GetTable(null!));
         AssertMessage("The figure has no layer with the key 'Fit'. The layers with a table are 'fit', 'again'.", prepared, "Fit");
         AssertMessage(
             "The layer 'layer-1' draws the values that it was given, so it has no table. The layers with a table are 'fit', 'again'.",
@@ -394,7 +394,7 @@ public class PreparationTests
 
         static void AssertMessage(string expected, PreparedFigure prepared, string wanted)
         {
-            var error = Assert.Throws<ArgumentException>("key", () => prepared.Table(wanted));
+            var error = Assert.Throws<ArgumentException>("key", () => prepared.GetTable(wanted));
             Assert.StartsWith(expected, error.Message, StringComparison.Ordinal);
         }
     }
@@ -402,8 +402,8 @@ public class PreparationTests
     [Fact]
     public void PreparingAgainGivesTheSameTextAndLeavesTheFigureAlone()
     {
-        var figure = Figure.Single(Plot.Points(_x, _y).Add(Mark.FittedLine(_fit, new Range<int>(0, 10))));
-        var same = Figure.Single(Plot.Points(_x, _y).Add(Mark.FittedLine(_fit, new Range<int>(0, 10))));
+        var figure = Figure.Single(Plots.Points(_x, _y).Add(Mark.FittedLine(_fit, new Range<int>(0, 10))));
+        var same = Figure.Single(Plots.Points(_x, _y).Add(Mark.FittedLine(_fit, new Range<int>(0, 10))));
 
         Assert.Equal(TableEmitter.Write(figure.Prepare()), TableEmitter.Write(figure.Prepare()));
         Assert.Equal(same, figure);
@@ -411,7 +411,7 @@ public class PreparationTests
 
     private static IEnumerable<double> ReadTable(Panel panel)
     {
-        return Figure.Single(panel).Prepare().Table("layer-1").Columns
+        return Figure.Single(panel).Prepare().GetTable("layer-1").Columns
             .Select(column => Assert.Single(Assert.IsType<PreparedColumn<double>>(column).Values.Values));
     }
 
