@@ -96,7 +96,7 @@ as a backlog. Read each row from left to right. The last column needs separate d
 | --- | --- | --- | --- |
 | Data and preprocessing | Dense batches, feature selection by column, finite checks, standardization, explicit mean imputation | Learned categorical encoding, column composition, min/max and robust scaling, sparse rows, polynomial and interaction terms | Text tokenization, hashing, TF-IDF, image transforms, large streaming datasets |
 | Supervised | Constant baseline, ridge and ordinary least squares adapter | Binary then multinomial logistic, elastic net, nearest neighbors, naive Bayes, kernel ridge and linear SVM | Nonlinear SVM, discriminant analysis, multilabel and multioutput models |
-| Trees and ensembles | Deterministic regression and classification tree once the two task contracts work | Bootstrap forests, histogram boosting, out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
+| Trees and ensembles | [One regression tree](machine-learning-api.md#regression-trees) that handles missing values | [Histogram boosting](#boosted-trees), standalone classification trees, bootstrap forests and out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
 | Unsupervised | Existing hierarchy and cuts, k-means++ using blocked distances | PCA, random projection, density clustering and Gaussian mixtures | Manifold methods, novelty detection, semi-supervised models |
 | Validation and selection | Holdout, K-fold, out-of-fold predictions, MAE, RMSE, R² | Stratified, group and forward splits, log loss, confusion, ROC/PR, calibration, typed grid and random search | Nested search, feature selection, permutation importance, partial dependence, resource-bounded AutoML |
 | Probabilistic | Exact GP marginals and joint predictions, HSGP migration | Optimized kernels, posterior integration, inducing points, predictive log scores | Non-Gaussian and multi-output GPs, approximate inference |
@@ -104,6 +104,22 @@ as a backlog. Read each row from left to right. The last column needs separate d
 | Special tasks | Interoperate with existing ML.NET models and ONNX predictors | Lagged features and rolling evaluation, anomaly scores | Native forecasting, survival, recommendation, vision and language models where justified |
 
 A separate [plan](forecasting-plan.md) covers forecasts of one series over time, and tests of them on past data.
+
+### Boosted trees
+
+[Decision #447](https://github.com/axiotypic/axiotypic-dotnet/issues/447) calls for a separate package,
+`Axiotypic.Learning.Trees`. Use managed .NET for training and prediction so both work on Arm64 without a native
+LightGBM library. The two implementations can choose different splits and give different predictions. Importing saved
+LightGBM models is a separate decision.
+
+Boosting fits many trees in sequence, so the cost of fitting one tree matters. Before adding boosting,
+[compare one regression tree](https://github.com/axiotypic/axiotypic-dotnet/issues/449) with LightGBM. Use the same
+hardware, tree limits and synthetic data with 2.4 million rows and 48 columns. Measure training time and peak memory for
+both. If the managed tree takes more than 1.5 times as long to train as LightGBM, pause and review the design.
+
+For regression, offer squared error, absolute error and Huber loss. Keep the number of trees that gives the best score
+on held-out rows. Extend boosting to binary classification, then to splits on categories and training on tens of
+millions of rows.
 
 ## Parallel workstreams
 

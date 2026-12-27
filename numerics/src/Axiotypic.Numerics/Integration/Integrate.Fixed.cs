@@ -38,6 +38,49 @@ public static partial class Integrate
         return Estimate(fine, Math.Abs(fine - coarse), evaluations);
     }
 
+    /// <summary>Averages a function over a normal distribution with exactly <paramref name="order"/> Gauss–Hermite nodes.</summary>
+    /// <remarks>
+    /// This is the integral over the real line of the function times the normal density. It is accurate if a polynomial of
+    /// degree 2n − 1 follows the function closely where the density is not negligible, so it does not suit steps, corners
+    /// or narrow peaks. Orders 1 through 256 are supported. A standard deviation of zero takes one call, at the mean. The
+    /// result is never outside the range of the samples. A node or sample that is not finite returns NaN.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mean"/> is not finite,
+    /// <paramref name="standardDeviation"/> is negative or not finite, or <paramref name="order"/> is outside 1 through
+    /// 256.</exception>
+    public static double GaussHermite(Func<double, double> function, double mean = 0, double standardDeviation = 1,
+        int order = 16)
+    {
+        ValidateNormal(function, mean, standardDeviation);
+        var evaluations = 0;
+        return Average(function, mean, standardDeviation, GaussHermiteRule.Create(order), ref evaluations);
+    }
+
+    /// <summary>Averages a function over a normal distribution with Gauss–Hermite orders n and floor(n/2), using the
+    /// absolute difference to estimate error.</summary>
+    /// <remarks>The higher order must be between 2 and 256. See
+    /// <see cref="GaussHermite(Func{double, double}, double, double, int)"/> for the functions that it suits.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mean"/> is not finite,
+    /// <paramref name="standardDeviation"/> is negative or not finite, or <paramref name="order"/> is outside 2 through
+    /// 256.</exception>
+    public static QuadratureEstimate EstimateGaussHermite(Func<double, double> function, double mean = 0,
+        double standardDeviation = 1, int order = 16)
+    {
+        ValidateNormal(function, mean, standardDeviation);
+        ArgumentOutOfRangeException.ThrowIfLessThan(order, 2);
+        var evaluations = 0;
+        var fine = Average(function, mean, standardDeviation, GaussHermiteRule.Create(order), ref evaluations);
+        if (standardDeviation == 0 || !double.IsFinite(fine))
+        {
+            return Estimate(fine, 0, evaluations);
+        }
+
+        var coarse = Average(function, mean, standardDeviation, GaussHermiteRule.Create(order / 2), ref evaluations);
+        return Estimate(fine, Math.Abs(fine - coarse), evaluations);
+    }
+
     /// <summary>Composite trapezoidal integration on a finite interval with an error estimate from nested grids.</summary>
     /// <remarks>Use a positive even number of intervals. The estimate is one third of the absolute change on halving the spacing.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
@@ -76,6 +119,56 @@ public static partial class Integrate
         }
     }
 
+    private static void ValidateNormal(Func<double, double> function, double mean, double standardDeviation)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        if (!double.IsFinite(mean))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mean));
+        }
+
+        if (!double.IsFinite(standardDeviation) || standardDeviation < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(standardDeviation));
+        }
+    }
+
+    private static double Average(Func<double, double> function, double mean, double standardDeviation,
+        GaussHermiteRule rule, ref int evaluations)
+    {
+        var nodes = standardDeviation == 0 ? [0] : rule.Nodes;
+        Span<double> samples = stackalloc double[nodes.Length];
+        var least = double.PositiveInfinity;
+        var greatest = double.NegativeInfinity;
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            var x = Math.FusedMultiplyAdd(standardDeviation, nodes[i], mean);
+            if (!double.IsFinite(x))
+            {
+                return double.NaN;
+            }
+
+            var sample = function(x);
+            evaluations++;
+            if (!double.IsFinite(sample))
+            {
+                return double.NaN;
+            }
+
+            samples[i] = sample;
+            least = Math.Min(least, sample);
+            greatest = Math.Max(greatest, sample);
+        }
+
+        if (least == greatest)
+        {
+            return least;
+        }
+
+        // The weights add up to 1 only to within rounding. Keep an average of probabilities between 0 and 1.
+        return Math.Clamp(WeightedSum(samples, rule.Weights), least, greatest);
+    }
+
     private static double Gaussian(Func<double, double> function, double a, double b, GaussLegendreRule rule,
         ref int evaluations)
     {
@@ -89,7 +182,6 @@ public static partial class Integrate
         var lower = Math.Min(a, b);
         var upper = Math.Max(a, b);
         var nodes = rule.Nodes;
-        var weights = rule.Weights;
         Span<double> samples = stackalloc double[nodes.Length];
         var magnitude = 0.0;
         for (var i = 0; i < nodes.Length; i++)
@@ -113,13 +205,18 @@ public static partial class Integrate
             ScaleSamples(samples, exponent);
         }
 
+        return ScaleByHalfWidth(a, b, WeightedSum(samples, rule.Weights), exponent);
+    }
+
+    private static double WeightedSum(ReadOnlySpan<double> samples, ReadOnlySpan<double> weights)
+    {
         var sum = NewSum();
         for (var i = 0; i < samples.Length; i++)
         {
             sum.Add(samples[i] * weights[i]);
         }
 
-        return ScaleByHalfWidth(a, b, sum.GetSum(), exponent);
+        return sum.GetSum();
     }
 
     private static QuadratureEstimate Composite(Func<double, double> function, double a, double b,

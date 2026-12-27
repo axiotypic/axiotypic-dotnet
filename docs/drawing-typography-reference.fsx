@@ -46,7 +46,7 @@ check
     (close first (Vector2(36.f, 59.f)) && close last (Vector2(54.f, 71.f)))
 
 // Premultiplied RGBA with encoded sRGB components, the working space SVG viewers use by default.
-// Transparent blue under half-covered red.
+// Half-opaque blue under half-opaque red.
 let over (source: Vector4) (backdrop: Vector4) = source + backdrop * (1.f - source.W)
 let red = Vector4(0.5f, 0.f, 0.f, 0.5f)
 let blue = Vector4(0.f, 0.f, 0.5f, 0.5f)

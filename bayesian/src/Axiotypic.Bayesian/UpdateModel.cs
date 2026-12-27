@@ -103,6 +103,10 @@ public sealed partial class UpdateModel
     public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
         _graph.Observe(name, distribution, counts);
 
+    /// <summary>Adds a log probability for each row of category counts.</summary>
+    public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts) =>
+        _graph.Observe(name, distribution, counts);
+
     /// <summary>Adds new counts with no known upper limit.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
@@ -133,6 +137,10 @@ public sealed partial class UpdateModel
 
     /// <summary>Declares future counts of successes in known trials, without adding evidence.</summary>
     public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
+        _graph.Outcome(name, distribution, trials);
+
+    /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>
+    public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials) =>
         _graph.Outcome(name, distribution, trials);
 
     /// <summary>Declares future counts with no known upper limit, without adding evidence.</summary>

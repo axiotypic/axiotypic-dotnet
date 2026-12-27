@@ -14,14 +14,15 @@ public abstract class Table
     /// <summary>A line before the rows, or <see langword="null"/> for none.</summary>
     public string? Title { get; init => field = value is null ? null : DisplayText.Escape(value); }
 
-    /// <summary>Lines after the rows.</summary>
+    /// <summary>Lines after the rows. The table copies them when set.</summary>
+    /// <exception cref="ArgumentException">A note is null.</exception>
     public IReadOnlyList<string> Notes
     {
         get;
         init
         {
             ArgumentNullException.ThrowIfNull(value);
-            field = [.. value.Select(DisplayText.Escape)];
+            field = [.. value.Select(note => DisplayText.Escape(note ?? throw new ArgumentException("A note is missing.", nameof(value))))];
         }
     } = [];
 
@@ -43,12 +44,15 @@ public abstract class Table
 public sealed class Table<TRow> : Table
 {
     private readonly IEnumerable<TRow> _items;
-    private readonly TableColumn<TRow>[] _columns;
+    private readonly IReadOnlyList<TableColumn<TRow>> _columns;
 
     /// <summary>Makes a table.</summary>
-    /// <param name="items">The items, in the order of the rows.</param>
-    /// <param name="columns">The columns, from left to right.</param>
-    /// <exception cref="ArgumentException">There is no column.</exception>
+    /// <param name="items">
+    /// The table keeps a reference to this sequence. The first read of <see cref="Rows"/> formats the items in order
+    /// with the current culture and saves the rows for later reads.
+    /// </param>
+    /// <param name="columns">The columns, from left to right. The table copies the array.</param>
+    /// <exception cref="ArgumentException">There are no columns or a column is null.</exception>
     public Table(IEnumerable<TRow> items, params TableColumn<TRow>[] columns)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -56,6 +60,11 @@ public sealed class Table<TRow> : Table
         if (columns.Length is 0)
         {
             throw new ArgumentException("A table needs a column.", nameof(columns));
+        }
+
+        if (Array.Exists(columns, column => column is null))
+        {
+            throw new ArgumentException("A column is missing.", nameof(columns));
         }
 
         _items = items;
@@ -66,5 +75,7 @@ public sealed class Table<TRow> : Table
     public override IReadOnlyList<TableColumn> Columns => _columns;
 
     /// <inheritdoc/>
-    public override IReadOnlyList<IReadOnlyList<string>> Rows => field ??= [.. _items.Select(item => _columns.Select(column => column.TextOf(item)).ToArray())];
+    public override IReadOnlyList<IReadOnlyList<string>> Rows => field ??= [.. _items.Select(FormatRow)];
+
+    private IReadOnlyList<string> FormatRow(TRow item) => [.. _columns.Select(column => column.TextOf(item))];
 }

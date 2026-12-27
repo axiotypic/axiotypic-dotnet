@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Typography;
 
 namespace Axiotypic.Drawing.Text;
@@ -15,17 +16,15 @@ public static class TextDrawing
     /// <summary>Draws a line of text.</summary>
     /// <remarks>
     /// <para>
-    /// A line that paints nothing, such as one of spaces, records nothing. To turn or scale a text, draw it into a
-    /// picture of its own and place that with <see cref="PictureBuilder.DrawPicture(Picture, Affine2D)"/>.
+    /// A transparent line or a line with no ink records nothing. To turn or scale a label, draw it into a picture of
+    /// its own and place that with <see cref="PictureBuilder.DrawPicture(Picture, Affine2D)"/>.
     /// </para>
     /// <para>
-    /// The picture also holds the original text, and <see cref="SvgWriter"/> writes it as a title on the glyphs and in the
-    /// description of the file. A file shows U+FFFD for each character that XML does not allow, such as a control
-    /// character. The style must ask for <see cref="UnsupportedText.Replace"/> to have one in a line.
+    /// <see cref="SvgWriter"/> includes the original text in the label's title and the file's description, even when
+    /// a clip hides the label in a visible picture. It replaces characters that XML forbids with U+FFFD.
     /// </para>
     /// <para>
-    /// An SVG file defines each glyph once, whatever the number of its uses, sizes and calls. Two glyphs are the same if
-    /// they come from the same <see cref="FontFace"/> object, so load each font once.
+    /// An SVG file defines each glyph once per <see cref="FontFace"/> object and glyph ID, across all sizes and calls.
     /// </para>
     /// </remarks>
     /// <param name="picture">The builder to draw into.</param>
@@ -36,7 +35,7 @@ public static class TextDrawing
     /// <paramref name="picture"/> or <paramref name="line"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// The size of the text is below about 1e-150 or above about 1e150.
+    /// The scale from font units to page units is too small or too large for <see cref="Affine2D.TryInvert"/>.
     /// </exception>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public static void DrawText(this PictureBuilder picture, TextLine line, PointD baseline, Rgba32 color)
@@ -44,47 +43,80 @@ public static class TextDrawing
         ArgumentNullException.ThrowIfNull(picture);
         ArgumentNullException.ThrowIfNull(line);
 
+        if (color.A == 0 || line.InkBounds is null)
+        {
+            // An invisible line has the same size limits as a visible one.
+            foreach (var run in line.Runs)
+            {
+                _ = ScaleOf(run);
+            }
+
+            return;
+        }
+
         // The size of a page does not limit what a nested picture shows, so these need none.
         var label = new PictureBuilder(default);
 
         // A glyph stays in font units, and the picture around it is scaled. One shape then serves every size.
-        foreach (var runs in line.Runs.GroupBy(run => run.Size / run.Face.UnitsPerEm))
+        foreach (var runs in line.Runs.GroupBy(ScaleOf))
         {
-            var scaling = Affine2D.Scaling(runs.Key);
-            if (!scaling.TryInvert(out _))
+            // Keep the order of first use for the SVG definitions. Only the origins need to survive this pass.
+            var copies = new OrderedDictionary<(FontFace Face, int GlyphId), List<PointD>>();
+            foreach (var run in runs)
+            {
+                foreach (var glyph in run.Glyphs)
+                {
+                    var key = (run.Face, glyph.GlyphId);
+                    if (!copies.TryGetValue(key, out var origins))
+                    {
+                        origins = [];
+                        copies.Add(key, origins);
+                    }
+
+                    origins.Add(new(
+                        (glyph.OriginX + glyph.OffsetX) / runs.Key,
+                        (glyph.OriginY + glyph.OffsetY) / runs.Key));
+                }
+            }
+
+            var glyphs = new PictureBuilder(default);
+            foreach (var (key, origins) in copies)
+            {
+                glyphs.DrawSymbols(GlyphShapes.Of(key.Face, key.GlyphId), CollectionsMarshal.AsSpan(origins), color);
+            }
+
+            label.DrawPicture(glyphs.Build(), Affine2D.Scaling(runs.Key));
+        }
+
+        picture.DrawOutlinedText(label.Build(), baseline, line.Text);
+
+        static double ScaleOf(GlyphRun run)
+        {
+            var scale = run.Size / run.Face.UnitsPerEm;
+            if (!Affine2D.Scaling(scale).TryInvert(out _))
             {
                 throw new ArgumentException("The size of the text is too large or too small to draw.", nameof(line));
             }
 
-            var glyphs = new PictureBuilder(default);
-            var copies = runs.SelectMany(run => run.Glyphs, (run, glyph) => (run.Face, Glyph: glyph))
-                .GroupBy(copy => (copy.Face, copy.Glyph.GlyphId), copy => copy.Glyph);
-            foreach (var copy in copies)
-            {
-                PointD[] origins =
-                [
-                    .. copy.Select(glyph => new PointD(
-                        (glyph.OriginX + glyph.OffsetX) / runs.Key,
-                        (glyph.OriginY + glyph.OffsetY) / runs.Key)),
-                ];
-                glyphs.DrawSymbols(GlyphShapes.Of(copy.Key.Face, copy.Key.GlyphId), origins, color);
-            }
-
-            label.DrawPicture(glyphs.Build(), scaling);
+            return scale;
         }
-
-        picture.DrawOutlinedText(label.Build(), baseline, line.Text);
     }
 
-    /// <summary>Turns the edges of what a line paints into a rectangle of the picture.</summary>
+    /// <summary>Moves the ink bounds of a line to its baseline in the picture.</summary>
+    /// <remarks>The edges round outward so the rectangle covers the ink even far from the origin.</remarks>
     /// <param name="bounds">The edges, such as <see cref="TextLine.InkBounds"/>.</param>
     /// <param name="baseline">Where the baseline starts, as in <see cref="DrawText"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">An edge is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An edge of <paramref name="bounds"/> is not finite.</exception>
     /// <exception cref="OverflowException">The result is too large for a coordinate.</exception>
     public static RectD ToRectD(this TextBounds bounds, PointD baseline)
     {
+        var left = Finite.Argument(bounds.Left, nameof(bounds));
+        var top = Finite.Argument(bounds.Top, nameof(bounds));
+        var right = Finite.Argument(bounds.Right, nameof(bounds));
+        var bottom = Finite.Argument(bounds.Bottom, nameof(bounds));
+
         return RectD.FromCorners(
-            baseline + new VectorD(bounds.Left, bounds.Top),
-            baseline + new VectorD(bounds.Right, bounds.Bottom));
+            new(Outward.AddDown(baseline.X, Math.Min(left, right)), Outward.AddDown(baseline.Y, Math.Min(top, bottom))),
+            new(Outward.AddUp(baseline.X, Math.Max(left, right)), Outward.AddUp(baseline.Y, Math.Max(top, bottom))));
     }
 }

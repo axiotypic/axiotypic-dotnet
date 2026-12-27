@@ -8,6 +8,16 @@ namespace Axiotypic.Values;
 /// </summary>
 public static class ValueExtensions
 {
+    // FromValue always names its own parameter, "value". Constructors must name the caller's argument.
+    internal static TValue Create<TValue, T>(T value, string paramName)
+        where T : IEquatable<T>
+        where TValue : struct, IValue<TValue, T>
+    {
+        return TValue.TryFromValue(value, out var result)
+            ? result
+            : throw new ArgumentOutOfRangeException(paramName, $"Invalid {typeof(TValue).Name} value.");
+    }
+
     /// <summary>
     /// Casts a primitive <typeparamref name="T"/> to a <typeparamref name="TValue"/>,
     /// throwing <see cref="InvalidCastException"/> if the primitive is not a valid value.
