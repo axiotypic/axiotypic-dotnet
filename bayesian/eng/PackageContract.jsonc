@@ -26,8 +26,8 @@
 
   "fixtures": "test/Fixtures",
 
-  // Every consumer must resolve exactly the common graph plus its own additions. Gaussian.Tests adds nothing, so it
-  // shows that a C# program restores neither the companion nor FSharp.Core. The F# consumers reference only the
+  // Every consumer must resolve exactly the common graph plus its own additions. The two C# consumers add nothing, so
+  // they show that a C# program restores neither the companion nor FSharp.Core. The F# consumers reference only the
   // companion, so they show that it brings in the core.
   "commonGraph": [
     "Axiotypic.Bayesian",
@@ -41,6 +41,7 @@
   "consumers": {
     "Gaussian.Tests": [],
     "Gaussian.FSharp.Tests": ["Axiotypic.Bayesian.FSharp", "FSharp.Core"],
+    "Migration.Tests": [],
     "Schools.FSharp.Tests": ["Axiotypic.Bayesian.FSharp", "FSharp.Core"]
   },
 

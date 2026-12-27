@@ -35,6 +35,33 @@ and the test checks that the distance is within that bound, for tolerances from 
 rounding in the predictions, which are about 40. That bound does not cover held-out rows, so the test of cross-validation
 allows 10⁻⁹.
 
+## Logistic regression
+
+[`LogisticClassifierTests`](../LogisticClassifierTests.cs) compares our logistic regression with `logistic.json`. The
+script finds each fit by Newton's method in 60-digit arithmetic, until a step is smaller than 10⁻⁴⁰. It then checks the
+results against scikit-learn's
+[`LogisticRegression`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html).
+The two agree to 10⁻⁷ on every probability, so the penalty and the intercept mean the same in both.
+
+The example data is made up, from a fixed seed. The seven problems have:
+
+- more rows than columns;
+- more columns than rows;
+- columns on scales from 0.001 to 1,000;
+- a column of years, which vary little beside their size;
+- a constant column and a column that is a multiple of another;
+- labels that a plane separates perfectly, with a small penalty;
+- few positive rows.
+
+The script also runs cross-validation with four folds of neighboring rows, with and without standardized columns.
+`cross_val_predict` agrees with it to 10⁻⁷ again.
+
+As for ridge, the test of a single fit checks that the error is within the bound that the fit reports, for tolerances
+from 0.1 to 10⁻¹². It allows 10⁻¹⁴ for rounding in the probabilities. The test of cross-validation allows 10⁻⁸.
+
+The script also writes how much log(1 + exp(x)) changes when x moves, for moves from 10⁻³⁰ to 1,000. The solver needs
+these changes to more digits than the difference of two rounded values would have.
+
 ## Yes-or-no predictions
 
 [`ClassificationMetricsTests`](../ClassificationMetricsTests.cs) compares the areas, curves, calibration groups, log
@@ -67,6 +94,7 @@ Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directo
 
 ```shell
 uv run --locked sparse_ridge.py
+uv run --locked logistic.py
 uv run --locked classification.py
 uv run --locked weights.py
 ```

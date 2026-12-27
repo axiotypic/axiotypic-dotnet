@@ -279,6 +279,27 @@ public sealed class PlanSelectionTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void ThePenaltyOfALogisticPipelineCanBeChosen(int workers)
+    {
+        var (x, _, y) = Data();
+        double[] labels = [.. y.Select(target => target > 4 ? 2.0 : 1.0)];
+        var split = Splits.StratifiedKFold(4, labels);
+        var rule = new LabelRule(positiveLabel: 2, negativeLabel: 1);
+        ClassificationPipeline<LogisticClassificationModel>[] plans = [.. new[] { 0.1, 1, 10 }.Select(
+            penalty => Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(penalty, rule)))];
+        var selection = Validation.SelectBest(plans, x, labels, split, Metrics.LogLoss, BestScore.Smallest,
+            options: new() { MaxDegreeOfParallelism = workers }, cancellationToken: Token);
+        var options = new FitOptions { Seed = selection.Seed };
+        CheckScores(selection, null,
+            [.. plans.Select(plan => Validation.CrossValidate(plan, x, labels, split, Metrics.LogLoss, options, Token))]);
+        var model = plans[selection.BestIndex].Fit(x, labels, options, Token).Model;
+        var chosen = selection.Model.Model;
+        Assert.Equal(Bits([model.Intercept, .. model.Slopes]), Bits([chosen.Intercept, .. chosen.Slopes]));
+    }
+
     [Fact]
     public void ClassifiersNeedTheSameLabelsAndBothOfThemInEveryFold()
     {

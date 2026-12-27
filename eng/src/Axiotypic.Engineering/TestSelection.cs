@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -15,8 +14,6 @@ namespace Axiotypic.Engineering;
 /// </remarks>
 internal static partial class TestSelection
 {
-    private const string Solution = "Axiotypic.slnx";
-
     /// <summary>These tests read files of every family, such as contracts and READMEs, so they always run.</summary>
     private const string EngineeringTests =
         "eng/test/Axiotypic.Engineering.Tests/Axiotypic.Engineering.Tests.csproj";
@@ -38,7 +35,7 @@ internal static partial class TestSelection
     /// <summary>Lists the test projects in the solution, in its order.</summary>
     public static IReadOnlyList<string> List(Checkout checkout)
     {
-        return [.. ReadSolution(checkout).Where(IsTest)];
+        return [.. SolutionFile.Projects(checkout.Root).Where(IsTest)];
     }
 
     /// <summary>Finds the test projects that the changes since a commit can affect.</summary>
@@ -83,31 +80,16 @@ internal static partial class TestSelection
         return FindReferences(ReadProjects(checkout), project);
     }
 
-    /// <summary>Writes a solution filter that holds some projects of the solution.</summary>
-    public static void WriteFilter(Checkout checkout, string file, IReadOnlyList<string> projects)
-    {
-        var directory = Path.GetDirectoryName(Path.GetFullPath(file))!;
-        var path = Path.GetRelativePath(directory, checkout.PathTo(Solution)).Replace('\\', '/');
-        Directory.CreateDirectory(directory);
-        File.WriteAllText(file, JsonSerializer.Serialize(new { solution = new { path, projects } }));
-    }
-
     private static bool IsTest(string project)
     {
         return Path.GetFileNameWithoutExtension(project).EndsWith(".Tests", StringComparison.Ordinal);
-    }
-
-    private static IEnumerable<string> ReadSolution(Checkout checkout)
-    {
-        return XDocument.Load(checkout.PathTo(Solution)).Descendants("Project").Select(
-            project => project.Attribute("Path")!.Value.Replace('\\', '/'));
     }
 
     /// <summary>Reads the projects in the solution and those that they reference, by path.</summary>
     private static Dictionary<string, Project> ReadProjects(Checkout checkout)
     {
         var projects = new Dictionary<string, Project>(StringComparer.Ordinal);
-        var pending = new Queue<string>(ReadSolution(checkout));
+        var pending = new Queue<string>(SolutionFile.Projects(checkout.Root));
         while (pending.TryDequeue(out var path))
         {
             if (projects.ContainsKey(path))

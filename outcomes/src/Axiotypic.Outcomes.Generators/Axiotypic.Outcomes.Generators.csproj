@@ -8,10 +8,6 @@
     <DebugType>embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
-    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
-  </ItemGroup>
-  <ItemGroup>
     <Compile Include="../../../eng/generators/BuildProperty.cs" Link="Shared/BuildProperty.cs" />
     <Compile Include="../../../eng/generators/HintDigest.cs" Link="Shared/HintDigest.cs" />
     <Compile Include="../../../eng/generators/TypeFormat.cs" Link="Shared/TypeFormat.cs" />
