@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -10,6 +12,8 @@ public sealed class PredictiveCheck
 {
     private readonly double[] _observed;
     private readonly VariableDraws _response;
+
+    private bool IsDiscrete => _response.Simulation!.Kind == LikelihoodKind.Probability;
 
     internal PredictiveCheck(string name, double[] observed, ObservationTarget? target, Predictions simulations,
         PredictionGroups? groups, bool supplied)
@@ -103,6 +107,86 @@ public sealed class PredictiveCheck
         cancellationToken.ThrowIfCancellationRequested();
         return new PredictiveStatistic(this, [], statistic(_observed),
             (chain, draw) => statistic(_response.Row(chain, draw)), cancellationToken);
+    }
+
+    /// <summary>Returns a central predictive interval for each element of <see cref="Observed"/>, in order.</summary>
+    /// <remarks>
+    /// The endpoints are the two equal-tail quantiles of the replicated responses. Ordinary continuous samples
+    /// use linear interpolation. Counts and weighted draws use the inverse empirical CDF. CoveredMass includes
+    /// all ties at either endpoint. Each cell of a joint response gets its own marginal interval.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
+    public IReadOnlyList<CredibleInterval> Intervals(double level = 0.9, CancellationToken cancellationToken = default)
+    {
+        if (level is not (> 0 and < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var tail = (1 - level) / 2;
+        var method = IsDiscrete ? QuantileMethod.InvertedCdf : QuantileMethod.Linear;
+        var result = new CredibleInterval[_observed.Length];
+        var values = new double[checked(Simulations.Chains * Simulations.Draws)];
+        var column = new TensorSpan<double>(values, [Simulations.Chains, Simulations.Draws]);
+        var weights = Simulations.Importance?.Normalized;
+        var scratch = weights is null ? [] : new double[values.Length];
+        Span<double> bounds = stackalloc double[2];
+        for (var i = 0; i < result.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _response.CopyDrawsTo(i, column);
+            if (weights is null)
+            {
+                Stats.Quantiles<double>(values, [tail, 1 - tail], bounds, method);
+            }
+            else
+            {
+                // Sorting one marginal must leave the weights in joint draw order for the next.
+                weights.CopyTo(scratch, 0);
+                (bounds[0], bounds[1]) = ImportanceWeights.Quantiles(values, scratch, tail, 1 - tail);
+            }
+
+            var lower = bounds[0];
+            var upper = bounds[1];
+            var mass = _response.Probability(x => x >= lower && x <= upper, i);
+            result[i] = new CredibleInterval(lower, upper, mass);
+        }
+
+        return Array.AsReadOnly(result);
+    }
+
+    /// <summary>Returns the predictive probability integral transform for each element of <see cref="Observed"/>.</summary>
+    /// <remarks>
+    /// For a density, take the share of replications at or below the observation. For a count, take the share
+    /// strictly below plus an independent uniform fraction of the ties. See Dunn and Smyth (1996),
+    /// https://doi.org/10.1080/10618600.1996.10474708. Both shares use the simulation weights.
+    /// The seed controls only the uniforms, one per count in row order. Joint responses give marginal values.
+    /// Posterior checks reuse the training observations. For held-out calibration see <see cref="PointwiseLogLikelihood.LooPit"/>.
+    /// </remarks>
+    public IReadOnlyList<double> Pit(ulong seed, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = new double[_observed.Length];
+        // A root stream stays separate from the model's child streams even with the same seed.
+        var uniforms = IsDiscrete ? new Philox(seed) : null;
+        for (var i = 0; i < result.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var observed = _observed[i];
+            if (uniforms is null)
+            {
+                result[i] = _response.Probability(x => x <= observed, i);
+            }
+            else
+            {
+                var below = _response.Probability(x => x < observed, i);
+                var tied = _response.Probability(x => x == observed, i);
+                result[i] = Math.Min(1, below + uniforms.NextDouble() * tied);
+            }
+        }
+
+        return Array.AsReadOnly(result);
     }
 
     /// <summary>Applies one statistic within each group, keeping the joint draw indices.</summary>

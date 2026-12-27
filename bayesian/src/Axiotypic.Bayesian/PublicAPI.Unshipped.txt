@@ -14,10 +14,12 @@ Axiotypic.Bayesian.PredictionGroups.RowKeys.get -> System.Collections.Generic.IR
 Axiotypic.Bayesian.PredictiveCheck
 Axiotypic.Bayesian.PredictiveCheck.ByGroup(Axiotypic.Bayesian.DataStatistic! statistic, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.GroupedStatistics!
 Axiotypic.Bayesian.PredictiveCheck.Groups.get -> Axiotypic.Bayesian.PredictionGroups?
+Axiotypic.Bayesian.PredictiveCheck.Intervals(double level = 0.9, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.CredibleInterval>!
 Axiotypic.Bayesian.PredictiveCheck.IsSupplied.get -> bool
 Axiotypic.Bayesian.PredictiveCheck.Name.get -> string!
 Axiotypic.Bayesian.PredictiveCheck.Observed.get -> System.ReadOnlySpan<double>
 Axiotypic.Bayesian.PredictiveCheck.Offset.get -> Axiotypic.Modeling.Offset?
+Axiotypic.Bayesian.PredictiveCheck.Pit(ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Bayesian.PredictiveCheck.Simulations.get -> Axiotypic.Bayesian.Predictions!
 Axiotypic.Bayesian.PredictiveCheck.Statistic(Axiotypic.Bayesian.DataStatistic! statistic, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.PredictiveStatistic!
 Axiotypic.Bayesian.PredictiveCheck.Target.get -> Axiotypic.Bayesian.ObservationTarget?
