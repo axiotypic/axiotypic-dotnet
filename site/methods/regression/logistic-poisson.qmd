@@ -1,0 +1,209 @@
+---
+title: Logistic and Poisson regression
+description: Fit regressions for yes-or-no outcomes and for counts by maximum likelihood.
+apis:
+  - Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitBinomial(Axiotypic.Modeling.RegressionSpec,System.Int32,System.Double)
+  - Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Modeling.RegressionSpec,System.Int32,System.Double)
+  - Axiotypic.Numerics.Regression.CountFit
+  - Axiotypic.Numerics.Regression.BinomialFit
+  - Axiotypic.Numerics.Regression.PoissonFit
+  - Axiotypic.Numerics.Regression.CountFitOptions
+  - Axiotypic.Numerics.Regression.NotConverged
+---
+
+## Definition
+
+A regression describes how a response depends on predictors. The two models on this page are for responses that are
+counts. Row $i$ of the data has a vector $x_i$ of $p$ predictors, which is row $i$ of the design $X$. It can also have an
+*offset* $o_i$, a known number that is added without a coefficient. The coefficients $\beta$ are the same for every row.
+They enter through the *linear predictor*
+
+$$ \eta_i = o_i + x_i^\top \beta . $$ {#eq-count-predictor}
+
+- **Logistic regression** is for $y_i$ successes in $n_i$ trials. With one trial in each row, this is a yes-or-no
+  outcome. Each trial succeeds with probability $p_i$, and $\log \{ p_i / (1 - p_i) \} = \eta_i$. The left side is the
+  *log odds* of success.
+- **Poisson regression** is for a count $y_i$ of events that has no upper limit. The count has a Poisson distribution
+  with mean $\mu_i$, and $\log \mu_i = \eta_i$. If row $i$ was observed for a time $t_i$, the offset $\log t_i$ makes
+  the mean proportional to that time.
+
+For logistic regression, write $\mu_i = n_i p_i$ for the mean number of successes. The rows are independent.
+
+The fit is the $\hat\beta$ that gives the data the highest probability, which is called *maximum likelihood*. The
+code reports how close the fit is to the data as the *deviance*. This is twice the gap between the log-likelihood of the
+fit and that of a model whose means equal the responses, so the highest likelihood gives the smallest deviance. Let
+
+$$ u(y, \mu) = y \log (y / \mu) - (y - \mu) , $$ {#eq-count-unit}
+
+where the first term is zero if $y = 0$. The deviance of a Poisson regression is $2 \sum_i u(y_i, \mu_i)$. A logistic
+regression counts the failures too, so its deviance is
+
+$$ D = 2 \sum_i \{ u(y_i, \mu_i) + u(n_i - y_i, n_i - \mu_i) \} . $$ {#eq-count-deviance}
+
+@nelder1972 [section 2.3] give both formulas. They leave out the parts of the second one that cancel.
+
+### Where the methods come from
+
+Both models are *generalized linear models*. @nelder1972 introduced this class of models, gave one algorithm that fits
+all of them, and proposed the name *deviance*. They say that the algorithm extends a known method for one kind of model,
+probit analysis. @green1984 [section 1.3] traces the use of that method in regression to R. A. Fisher's appendix to a
+paper of 1935 by Bliss. We did not read that paper.
+
+The code follows Nelder and Wedderburn for the model, the steps and the deviance. It follows Green for the way to
+calculate each step. We read the [copy of Green's paper](https://people.maths.bris.ac.uk/~mapjg/papers/IRLS.pdf) on the
+author's site.
+
+## Algorithm
+
+No formula gives $\hat\beta$ directly, so the code improves an estimate step by step.
+
+### One step
+
+Let $r_i = y_i - \mu_i$ be the residual of row $i$ at the current estimate. Let $w_i$ be the variance that the model
+gives the response, which is $\mu_i$ for Poisson regression and $n_i p_i (1 - p_i)$ for logistic regression. Let $W$ be
+the diagonal matrix of the $w_i$. The change $d$ of the coefficients solves [@nelder1972, equation 9]
+
+$$ X^\top W X \, d = X^\top r . $$ {#eq-count-step}
+
+Newton's method finds a maximum from the first and second derivatives of the log-likelihood. *Fisher scoring* puts the
+expected values of the second derivatives in their place. In these two models the second derivatives do not depend on
+the responses, so the two methods are the same [@nelder1972, equation 11].
+
+@eq-count-step also describes a least-squares problem with the weights $w_i$ [@nelder1972, section 2.1]. Its solution $d$
+is the regression of $r_i / \sqrt{w_i}$ on the rows $\sqrt{w_i} \, x_i$ [@green1984, equation 6]. The weights change at
+every step, so the method is called *iteratively reweighted least squares*.
+
+### The whole fit
+
+1. **Scale.** Divide each column of $X$ by a power of two, so that its largest absolute value is at least 1 and less
+   than 2. This division is exact.
+2. **Change the basis.** Factor $X = U S V^\top$ with the [SVD](../linear-algebra/svd.qmd), and replace $X$ by
+   $Q = X V S^{-1}$. Apart from rounding, its columns have length 1 and are at right angles. Later steps use $Q$ in
+   place of $X$. The next section says how the code calculates it.
+3. **Start.** Make a rough value of each $\eta_i$ from the data, subtract the offset, and fit the results by least
+   squares without weights, as @green1984 [section 2.3] suggests. For logistic regression, the rough value is
+   $\log \{ (y_i + 0.5) / (n_i - y_i + 0.5) \}$. For Poisson regression, it is $\log (y_i + 0.5)$. A Poisson model with
+   an intercept starts from one rate for all rows instead, which is the total count divided by the total exposure.
+4. **Step.** Solve the least-squares problem for $d$ with the SVD of the weighted rows.
+5. **Test for separation.** If $d$ shows that no finite estimate exists, stop. See [separation](separation.qmd).
+6. **Shorten the step.** While the deviance would rise by more than rounding can explain, halve the step. A step within
+   the tolerance of step 7 needs no such test. Green credits Jørgensen (1983) with the remark that a shorter step can
+   always make the likelihood increase [@green1984, section 2.3]. We did not read Jørgensen.
+7. **Stop or repeat.** Stop if the step was not shortened and changed no $\eta_i$ by more than the tolerance, which is
+   $10^{-9}$ by default. Otherwise go back to step 4.
+8. **Finish.** Factor the weighted rows once more, and convert the results to the original columns.
+
+In step 6, a rise of up to $10^{-13}$ times the deviance, or $10^{-13}$ if the deviance is below 1, counts as
+rounding. If no $\eta_i$ changes by more than 1, the code also allows $10^{-13} \sum_i |r_i|$. Such a step cannot raise
+the exact deviance. The reason is that $w_i$ changes by a factor of at most $e^{|\delta|}$ when $\eta_i$ changes by
+$\delta$. By Taylor's theorem, the slope of the deviance then lowers it by some amount, and its curvature raises it by at
+most $e - 2 \approx 0.72$ of that amount.
+
+### Compensated products
+
+Each entry of $Q$ is a sum of products. If the values in a column are large and close together, such as calendar years,
+the products are large and nearly cancel. The rounding error of an ordinary sum could then be larger than the result.
+
+The code therefore keeps the rounding error of each product and of each sum. It adds these errors up in a second
+variable, and adds that to the result at the end. This is the dot product of @ogita2005 [algorithm 5.3]. The error of a
+product comes from a fused multiply-add (algorithm 3.5). The error of a sum comes from algorithm 3.1, which the authors
+credit to a book by Knuth that we did not read. If no product underflows, the result is about as accurate as if it had
+been calculated with twice the digits and then rounded (proposition 5.5). We read the
+[authors' version](https://www.tuhh.de/ti3/paper/rump/OgRuOi05.pdf) of the paper.
+
+### Deviances and probabilities
+
+If a fitted mean is close to its response, the terms of @eq-count-unit nearly cancel. Write $\rho = (\mu - y) / y$. For
+$|\rho| \le 0.1$, the code uses the power series
+
+$$ u(y, \mu) = y \, ( \rho^2 / 2 - \rho^3 / 3 + \rho^4 / 4 - \cdots ) $$ {#eq-count-series}
+
+up to $\rho^{20}$. The first term that it leaves out is less than $10^{-19}$ of the result. The source code names no
+source for this.
+
+For logistic regression, let $t = e^{-|\eta_i|}$. The code calculates the larger of $p_i$ and $1 - p_i$ as $1 / (1 + t)$
+and the smaller as $t / (1 + t)$, so the smaller keeps its digits. The logarithms of both need $\log(1 + t)$. For small
+$t$, the sum $1 + t$ loses most of the digits of $t$. The code multiplies $\log(1 + t)$ by $t / ((1 + t) - 1)$, with the
+same rounded sum in both places, and the errors nearly cancel. This is the formula of @goldberg1991 [theorem 4]. We read
+the [edited reprint](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html) that Oracle publishes. The source
+code does not name this source.
+
+### Results for the coefficients and rows
+
+The covariance matrix of $\hat\beta$ is $(X^\top W X)^{-1}$ [@green1984, section 1.2], with $W$ from the fitted means.
+The standard errors are the square roots of its diagonal. The code keeps the matrix as a product $L L^\top$, which it
+gets from the last SVD.
+
+For each row, the code gives:
+
+- the *Pearson residual* $r_i / \sqrt{w_i}$
+- the *deviance residual*, which has the sign of $r_i$ and the square root of the row's part of the deviance as its size
+- the *leverage* $h_i = w_i \, x_i^\top (X^\top W X)^{-1} x_i$, which says how strongly the row pulls the fit toward
+  itself.
+
+@green1984 [section 5.1] describes both kinds of residual.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| @green1984 [section 2.5] recommends Householder transformations for the least-squares problems. The code uses the SVD. | Not recorded in the source code. The code also uses the SVD to find columns that depend on each other. |
+| The code replaces $X$ by $Q$ before the first step. Neither paper does. | With predictors far from zero, or strongly correlated, the terms of $x_i^\top \beta$ would cancel. This would hide the last decreases of the deviance. |
+| The least-squares problems of both papers give the new estimate. The code solves for the change. | This keeps the offset out of the problem. |
+| @nelder1972 [section 2.1] start with a weighted regression. For logistic regression, they suggest changing a count only if it is 0 or $n_i$, by one half. The code uses no weights, and adds one half to every count of successes, failures and events. | Not recorded in the source code. Green says that a regression without weights usually gives a suitable start, and that the choice is not particularly critical. |
+| A Poisson model with an intercept starts from one rate for all rows, not from a regression on transformed data. | Not recorded in the source code. |
+| R's `glm` stops when the deviance changes by a small enough fraction [@marschner2011]. The code stops when no $\eta_i$ changes by more than the tolerance. | Not recorded in the source code. A comment there says that a step within the tolerance can change the deviance by less than its rounding error. |
+| R's `glm` shortens a step only if the deviance is not finite or a fitted value is not valid [@marschner2011]. The code shortens a step whenever the deviance rises. | Not recorded in the source code. Marschner shows fits for which `glm` does not converge, and gets them to converge with a rule like the one here. |
+| If $w_i$ is almost zero but $r_i$ is not, the code adds $x_i r_i$ to the right side of @eq-count-step separately. | The quotient $r_i / \sqrt{w_i}$ would be too large. This happens if the model is almost certain of the wrong outcome. |
+| @ogita2005 add the two parts of a sum's error first, and then the error of the product. The code starts with the error of the product. | Not recorded in the source code. This adds a rounding error to terms that are themselves rounding errors. The proof in the paper does not cover this order. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+Marschner describes `glm` as it was in 2011.
+
+## Accuracy and limits
+
+- **Some data have no finite estimate.** The result is then `Separated` or `NotConverged`. See
+  [separation](separation.qmd).
+- **The variance follows from the mean.** Neither model has a parameter for extra variation. Counts in practice often
+  vary more than the Poisson model says, and its tests then reject a true hypothesis too often
+  [@zeileis2008, section 2.1]. [Robust standard errors](robust-standard-errors.qmd) are one remedy.
+- **Standard errors need enough data.** The covariance matrix is an approximation that improves as the data grow
+  [@green1984, section 1.2].
+- **The columns must be independent.** If a column is a combination of others, or if there are more columns than rows,
+  the result is `RankDeficient`. The code removes no columns. Missing values give `MissingData`. A logistic row without
+  trials throws an exception.
+- **Very large origins and offsets can prevent a fit.** Subtract the center of a predictor whose distance from zero is
+  many millions of times its spread. Remove the common part of offsets above about 1,000.
+- **The code stops after 50 steps by default.** The result is then `NotConverged`, which holds the number of steps.
+
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression)
+has examples in C#.
+
+## Validation
+
+The tests compare the results with `glm` in R 4.6.2 and with calculations in mpmath, a Python library that can use any
+number of digits. The scripts for R set the tolerance of `glm` to $10^{-13}$, because its default leaves errors in the
+last digits.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| A logistic fit of nine groups of 10 trials, with an interaction | `glm` | $5 \times 10^{-11}$ in a coefficient, $5 \times 10^{-10}$ in a covariance, $5 \times 10^{-12}$ in the deviance |
+| A Poisson fit of eight counts with different exposures | `glm` | $5 \times 10^{-12}$ in a coefficient and the deviance, $5 \times 10^{-10}$ in a covariance and a leverage, $5 \times 10^{-11}$ in a residual |
+| The table of 20 counts in @nelder1972 [section 3.2], without and with a term for a trend | The two deviances and the coefficient in that paper | Half a unit in the last printed digit |
+| Six datasets published between 1873 and 1910, with three logistic and three Poisson fits | `glm`, checked with mpmath to 50 digits | $5 \times 10^{-12}$ of a standard error in a coefficient, $5 \times 10^{-12}$ of the deviance |
+| A Poisson fit on the years 2000 to 2020 and their squares | mpmath, 60 digits | $10^{-9}$ of a coefficient and of its standard error |
+| Fits with a predictor moved by up to $1.7 \times 10^{9}$ from zero | mpmath, 60 digits | $10^{-8}$ in the slope and its standard error |
+| Compensated products whose large terms cancel | The exact result | None |
+
+: Comparisons with other calculations {tbl-colwidths="[40,25,35]"}
+
+See the tests for [logistic fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs),
+[Poisson fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs),
+[published data](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/RealDataTests.cs),
+[predictors far from zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/CountOriginTests.cs)
+and [compensated products](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/CountRotationTests.cs).
+The [notes on the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md)
+give the source of each dataset.
+
+## References {.unnumbered}

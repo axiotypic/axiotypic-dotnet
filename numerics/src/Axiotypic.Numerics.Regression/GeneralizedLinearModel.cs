@@ -9,7 +9,8 @@ namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Fits fixed-effect specifications.</summary>
 /// <remarks>
-/// Gaussian fits solve one least-squares problem. Binomial and Poisson fits use iteratively reweighted least squares.
+/// Gaussian fits solve one least-squares problem. Binomial and Poisson fits use iteratively reweighted least squares. See
+/// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>.
 /// </remarks>
 public static class GeneralizedLinearModel
 {
@@ -103,7 +104,11 @@ public static class GeneralizedLinearModel
         FitFormat.Load<TFit>(source, limits ?? SavedFileLimits.Default);
 
     /// <summary>Fits a Bernoulli or grouped binomial response by iteratively reweighted least squares.</summary>
-    /// <remarks>Tolerance bounds the largest change in a fitted log odds at a full Newton step.</remarks>
+    /// <remarks>
+    /// <para>Tolerance bounds the largest change in a fitted log odds at a full Newton step.</para>
+    /// <para>See sections 2.1 and 3.3 of
+    /// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>.</para>
+    /// </remarks>
     /// <exception cref="ArgumentException">The response is not binomial, or a row has no trials.</exception>
     public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec,
         int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance)
@@ -135,7 +140,11 @@ public static class GeneralizedLinearModel
     }
 
     /// <summary>Fits a log-linear Poisson model with optional exposure using Fisher scoring.</summary>
-    /// <remarks>Tolerance bounds the largest full-step change in a fitted log mean.</remarks>
+    /// <remarks>
+    /// <para>Tolerance bounds the largest full-step change in a fitted log mean.</para>
+    /// <para>See sections 2.1 and 3.2 of
+    /// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>.</para>
+    /// </remarks>
     public static FitResult<PoissonFit> FitPoisson(RegressionSpec spec,
         int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance)
     {
