@@ -10,8 +10,8 @@ In a .NET 11 project named `Example`, add both packages and the resource files t
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="Axiotypic.Localization.Resources" Version="0.22.0" />
-  <PackageReference Include="Axiotypic.Localization.Generators" Version="0.22.0" PrivateAssets="all" />
+  <PackageReference Include="Axiotypic.Localization.Resources" Version="0.23.0" />
+  <PackageReference Include="Axiotypic.Localization.Generators" Version="0.23.0" PrivateAssets="all" />
   <EmbeddedResource Include="Resources/*.restext" />
   <AdditionalFiles Include="Resources/Strings.restext" />
 </ItemGroup>
