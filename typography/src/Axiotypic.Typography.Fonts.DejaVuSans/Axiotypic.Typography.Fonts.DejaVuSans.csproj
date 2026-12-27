@@ -3,9 +3,7 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <RootNamespace>Axiotypic.Typography.Fonts</RootNamespace>
     <Description>The DejaVu Sans font, for text when the caller has no font to supply.</Description>
-    <!-- Hold the first release until Typography, Drawing and Plot can ship together. See docs/plotting-implementation-plan.md. -->
-    <IsPackable>false</IsPackable>
-    <RequireDocumentation>true</RequireDocumentation>
+    <IsPackable>true</IsPackable>
     <!-- The font has its own license, and NuGet.org accepts no expression for it. The file holds both licenses. The
          release check accepts only its exact text. See ReleasePackages.cs. -->
     <PackageLicenseExpression />

@@ -1,0 +1,155 @@
+#nullable enable
+Axiotypic.Typography.FontFace
+Axiotypic.Typography.FontFace.GetOutline(int glyphId) -> Axiotypic.Typography.GlyphOutline!
+Axiotypic.Typography.FontFace.UnitsPerEm.get -> int
+Axiotypic.Typography.FontFeature
+Axiotypic.Typography.FontFeature.<Clone>$() -> Axiotypic.Typography.FontFeature!
+Axiotypic.Typography.FontFeature.Equals(Axiotypic.Typography.FontFeature? other) -> bool
+Axiotypic.Typography.FontFeature.FontFeature(string! tag, int value = 1) -> void
+Axiotypic.Typography.FontFeature.Tag.get -> string!
+Axiotypic.Typography.FontFeature.Value.get -> int
+Axiotypic.Typography.GlyphOutline
+Axiotypic.Typography.GlyphOutline.Segments.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.OutlineSegment>
+Axiotypic.Typography.GlyphRun
+Axiotypic.Typography.GlyphRun.Face.get -> Axiotypic.Typography.FontFace!
+Axiotypic.Typography.GlyphRun.Glyphs.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.PositionedGlyph>
+Axiotypic.Typography.GlyphRun.Size.get -> double
+Axiotypic.Typography.GlyphRun.TextRanges.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextRange>
+Axiotypic.Typography.OutlineSegment
+Axiotypic.Typography.OutlineSegment.Control1X.get -> double
+Axiotypic.Typography.OutlineSegment.Control1X.init -> void
+Axiotypic.Typography.OutlineSegment.Control1Y.get -> double
+Axiotypic.Typography.OutlineSegment.Control1Y.init -> void
+Axiotypic.Typography.OutlineSegment.Control2X.get -> double
+Axiotypic.Typography.OutlineSegment.Control2X.init -> void
+Axiotypic.Typography.OutlineSegment.Control2Y.get -> double
+Axiotypic.Typography.OutlineSegment.Control2Y.init -> void
+Axiotypic.Typography.OutlineSegment.Deconstruct(out Axiotypic.Typography.OutlineSegmentKind Kind, out double X, out double Y, out double Control1X, out double Control1Y, out double Control2X, out double Control2Y) -> void
+Axiotypic.Typography.OutlineSegment.Equals(Axiotypic.Typography.OutlineSegment other) -> bool
+Axiotypic.Typography.OutlineSegment.Kind.get -> Axiotypic.Typography.OutlineSegmentKind
+Axiotypic.Typography.OutlineSegment.Kind.init -> void
+Axiotypic.Typography.OutlineSegment.OutlineSegment() -> void
+Axiotypic.Typography.OutlineSegment.OutlineSegment(Axiotypic.Typography.OutlineSegmentKind Kind, double X, double Y, double Control1X, double Control1Y, double Control2X, double Control2Y) -> void
+Axiotypic.Typography.OutlineSegment.X.get -> double
+Axiotypic.Typography.OutlineSegment.X.init -> void
+Axiotypic.Typography.OutlineSegment.Y.get -> double
+Axiotypic.Typography.OutlineSegment.Y.init -> void
+Axiotypic.Typography.OutlineSegmentKind
+Axiotypic.Typography.OutlineSegmentKind.Close = 4 -> Axiotypic.Typography.OutlineSegmentKind
+Axiotypic.Typography.OutlineSegmentKind.Cubic = 3 -> Axiotypic.Typography.OutlineSegmentKind
+Axiotypic.Typography.OutlineSegmentKind.Line = 1 -> Axiotypic.Typography.OutlineSegmentKind
+Axiotypic.Typography.OutlineSegmentKind.Move = 0 -> Axiotypic.Typography.OutlineSegmentKind
+Axiotypic.Typography.OutlineSegmentKind.Quadratic = 2 -> Axiotypic.Typography.OutlineSegmentKind
+Axiotypic.Typography.PositionedGlyph
+Axiotypic.Typography.PositionedGlyph.Advance.get -> double
+Axiotypic.Typography.PositionedGlyph.Advance.init -> void
+Axiotypic.Typography.PositionedGlyph.Deconstruct(out int GlyphId, out double OriginX, out double OriginY, out double OffsetX, out double OffsetY, out double Advance) -> void
+Axiotypic.Typography.PositionedGlyph.Equals(Axiotypic.Typography.PositionedGlyph other) -> bool
+Axiotypic.Typography.PositionedGlyph.GlyphId.get -> int
+Axiotypic.Typography.PositionedGlyph.GlyphId.init -> void
+Axiotypic.Typography.PositionedGlyph.IsHidden.get -> bool
+Axiotypic.Typography.PositionedGlyph.OffsetX.get -> double
+Axiotypic.Typography.PositionedGlyph.OffsetX.init -> void
+Axiotypic.Typography.PositionedGlyph.OffsetY.get -> double
+Axiotypic.Typography.PositionedGlyph.OffsetY.init -> void
+Axiotypic.Typography.PositionedGlyph.OriginX.get -> double
+Axiotypic.Typography.PositionedGlyph.OriginX.init -> void
+Axiotypic.Typography.PositionedGlyph.OriginY.get -> double
+Axiotypic.Typography.PositionedGlyph.OriginY.init -> void
+Axiotypic.Typography.PositionedGlyph.PositionedGlyph() -> void
+Axiotypic.Typography.PositionedGlyph.PositionedGlyph(int GlyphId, double OriginX, double OriginY, double OffsetX, double OffsetY, double Advance) -> void
+Axiotypic.Typography.TextBounds
+Axiotypic.Typography.TextBounds.Bottom.get -> double
+Axiotypic.Typography.TextBounds.Bottom.init -> void
+Axiotypic.Typography.TextBounds.Deconstruct(out double Left, out double Top, out double Right, out double Bottom) -> void
+Axiotypic.Typography.TextBounds.Equals(Axiotypic.Typography.TextBounds other) -> bool
+Axiotypic.Typography.TextBounds.Left.get -> double
+Axiotypic.Typography.TextBounds.Left.init -> void
+Axiotypic.Typography.TextBounds.Right.get -> double
+Axiotypic.Typography.TextBounds.Right.init -> void
+Axiotypic.Typography.TextBounds.TextBounds() -> void
+Axiotypic.Typography.TextBounds.TextBounds(double Left, double Top, double Right, double Bottom) -> void
+Axiotypic.Typography.TextBounds.Top.get -> double
+Axiotypic.Typography.TextBounds.Top.init -> void
+Axiotypic.Typography.TextDiagnostic
+Axiotypic.Typography.TextDiagnostic.Code.get -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnostic.Faces.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.FontFace!>
+Axiotypic.Typography.TextDiagnostic.Length.get -> int
+Axiotypic.Typography.TextDiagnostic.Message.get -> string!
+Axiotypic.Typography.TextDiagnostic.Script.get -> string?
+Axiotypic.Typography.TextDiagnostic.Start.get -> int
+Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.InvalidText = 0 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.LimitExceeded = 8 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.LineBreak = 1 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.MissingGlyph = 2 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.UnsupportedFeature = 6 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.UnsupportedFont = 4 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.UnsupportedLanguage = 5 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.UnsupportedLookup = 7 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.UnsupportedPresentation = 9 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextDiagnosticCode.UnsupportedScript = 3 -> Axiotypic.Typography.TextDiagnosticCode
+Axiotypic.Typography.TextLayout
+Axiotypic.Typography.TextLine
+Axiotypic.Typography.TextLine.Advance.get -> double
+Axiotypic.Typography.TextLine.Ascent.get -> double
+Axiotypic.Typography.TextLine.Descent.get -> double
+Axiotypic.Typography.TextLine.Diagnostics.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!>
+Axiotypic.Typography.TextLine.InkBounds.get -> Axiotypic.Typography.TextBounds?
+Axiotypic.Typography.TextLine.Runs.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.GlyphRun!>
+Axiotypic.Typography.TextLine.Text.get -> string!
+Axiotypic.Typography.TextRange
+Axiotypic.Typography.TextRange.Deconstruct(out int Start, out int Length) -> void
+Axiotypic.Typography.TextRange.Equals(Axiotypic.Typography.TextRange other) -> bool
+Axiotypic.Typography.TextRange.Length.get -> int
+Axiotypic.Typography.TextRange.Length.init -> void
+Axiotypic.Typography.TextRange.Start.get -> int
+Axiotypic.Typography.TextRange.Start.init -> void
+Axiotypic.Typography.TextRange.TextRange() -> void
+Axiotypic.Typography.TextRange.TextRange(int Start, int Length) -> void
+Axiotypic.Typography.TextStyle
+Axiotypic.Typography.TextStyle.Face.get -> Axiotypic.Typography.FontFace!
+Axiotypic.Typography.TextStyle.FallbackFaces.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.FontFace!>
+Axiotypic.Typography.TextStyle.FallbackFaces.init -> void
+Axiotypic.Typography.TextStyle.Features.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.FontFeature!>
+Axiotypic.Typography.TextStyle.Features.init -> void
+Axiotypic.Typography.TextStyle.Language.get -> string?
+Axiotypic.Typography.TextStyle.Language.init -> void
+Axiotypic.Typography.TextStyle.Size.get -> double
+Axiotypic.Typography.TextStyle.TextStyle(Axiotypic.Typography.FontFace! face, double size) -> void
+Axiotypic.Typography.TextStyle.UnsupportedText.get -> Axiotypic.Typography.UnsupportedText
+Axiotypic.Typography.TextStyle.UnsupportedText.init -> void
+Axiotypic.Typography.TypographyException
+Axiotypic.Typography.TypographyException.Diagnostics.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!>
+Axiotypic.Typography.UnsupportedText
+Axiotypic.Typography.UnsupportedText.Reject = 0 -> Axiotypic.Typography.UnsupportedText
+Axiotypic.Typography.UnsupportedText.Replace = 1 -> Axiotypic.Typography.UnsupportedText
+override Axiotypic.Typography.FontFeature.Equals(object? obj) -> bool
+override Axiotypic.Typography.FontFeature.GetHashCode() -> int
+override Axiotypic.Typography.FontFeature.ToString() -> string!
+override Axiotypic.Typography.OutlineSegment.GetHashCode() -> int
+override Axiotypic.Typography.PositionedGlyph.GetHashCode() -> int
+override Axiotypic.Typography.TextBounds.GetHashCode() -> int
+override Axiotypic.Typography.TextRange.GetHashCode() -> int
+static Axiotypic.Typography.FontFace.Load(System.IO.Stream! stream) -> Axiotypic.Typography.FontFace!
+static Axiotypic.Typography.FontFeature.operator !=(Axiotypic.Typography.FontFeature? left, Axiotypic.Typography.FontFeature? right) -> bool
+static Axiotypic.Typography.FontFeature.operator ==(Axiotypic.Typography.FontFeature? left, Axiotypic.Typography.FontFeature? right) -> bool
+static Axiotypic.Typography.OutlineSegment.operator !=(Axiotypic.Typography.OutlineSegment left, Axiotypic.Typography.OutlineSegment right) -> bool
+static Axiotypic.Typography.OutlineSegment.operator ==(Axiotypic.Typography.OutlineSegment left, Axiotypic.Typography.OutlineSegment right) -> bool
+static Axiotypic.Typography.PositionedGlyph.operator !=(Axiotypic.Typography.PositionedGlyph left, Axiotypic.Typography.PositionedGlyph right) -> bool
+static Axiotypic.Typography.PositionedGlyph.operator ==(Axiotypic.Typography.PositionedGlyph left, Axiotypic.Typography.PositionedGlyph right) -> bool
+static Axiotypic.Typography.TextBounds.operator !=(Axiotypic.Typography.TextBounds left, Axiotypic.Typography.TextBounds right) -> bool
+static Axiotypic.Typography.TextBounds.operator ==(Axiotypic.Typography.TextBounds left, Axiotypic.Typography.TextBounds right) -> bool
+static Axiotypic.Typography.TextLayout.SingleLine(string! text, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Typography.TextLine!
+static Axiotypic.Typography.TextLayout.SingleLine(string! text, Axiotypic.Typography.TextStyle! style, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Typography.TextLine!
+static Axiotypic.Typography.TextLayout.TrySingleLine(string! text, Axiotypic.Typography.TextStyle! style, out Axiotypic.Typography.TextLine? line, out System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!> diagnostics) -> bool
+static Axiotypic.Typography.TextRange.operator !=(Axiotypic.Typography.TextRange left, Axiotypic.Typography.TextRange right) -> bool
+static Axiotypic.Typography.TextRange.operator ==(Axiotypic.Typography.TextRange left, Axiotypic.Typography.TextRange right) -> bool
+~override Axiotypic.Typography.OutlineSegment.Equals(object obj) -> bool
+~override Axiotypic.Typography.OutlineSegment.ToString() -> string
+~override Axiotypic.Typography.PositionedGlyph.Equals(object obj) -> bool
+~override Axiotypic.Typography.PositionedGlyph.ToString() -> string
+~override Axiotypic.Typography.TextBounds.Equals(object obj) -> bool
+~override Axiotypic.Typography.TextBounds.ToString() -> string
+~override Axiotypic.Typography.TextRange.Equals(object obj) -> bool
+~override Axiotypic.Typography.TextRange.ToString() -> string
