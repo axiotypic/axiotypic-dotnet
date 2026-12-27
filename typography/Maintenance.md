@@ -41,6 +41,10 @@ Feature and language requests have a separate comparison. Narrow a failure with
 dotnet test --project typography/test/Axiotypic.Typography.Tests --filter-class Axiotypic.Typography.Tests.RunShaperTests
 ```
 
+The assertion prints a list of differing cases. Find each added pair of font and text, even if the console
+makes two strings look identical. The JSON escapes invisible characters. To see them, search by font name
+and compare the text one UTF-16 unit at a time in the debugger. Check the source ranges before comparing glyphs.
+
 Find the font and exact text in `ReferenceValues/shaping-cases.json` or `feature-cases.json`. Check the script,
 direction, language and features. Each tuple is a glyph ID, UTF-16 cluster start, horizontal advance, x offset and
 y offset. The last three values are font units. Compare the first differing tuple in `ShapeMapped` with `ShapeRaw`
@@ -85,12 +89,12 @@ Reviewed December 27, 2026. Review again by June 27, 2027, before any earlier re
 - [SharpAstro 3.2.1951](https://github.com/SharpAstro/Fonts.Lib/compare/65775137a7d716babd806a7e3e2272225644741b...c92076b36eac9e275f97aa0edf76e6340724d872)
   was pinned at the December 19 revision, eight days old. The ten later commits cover color rendering, tint,
   distance field measurements, tests and documentation. None changes a copied file. Keep the MIT notice with the fork.
-- [Meziantou.Framework.Unicode 2.0.19](https://github.com/meziantou/Meziantou.Framework/tree/de261ee39564e5013e41dcd582e4bcfdcb5473f0/src/Meziantou.Framework.Unicode)
-  came from December 6, 21 days earlier. Through `f12d81a8`, the
-  [Unicode change](https://github.com/meziantou/Meziantou.Framework/commit/bf064dfd6000b3a7f64e42f3af9584068d8d0309)
-  covers names, normalization speed, dictionaries, line breaking, hyphenation and notices. This preview uses
-  Unicode 18 properties and supplies no dictionary or hyphenation service. Keep the current pin and check the
-  updated notices on the next dependency review. The dependency carries its own [Unicode notice](https://www.unicode.org/license.txt).
+- [Meziantou.Framework.Unicode 2.0.20](https://github.com/meziantou/Meziantou.Framework/tree/653a199b592532d75d99e669efd78a4973e69b31/src/Meziantou.Framework.Unicode)
+  came from December 24, three days earlier. It includes the
+  [changes since 2.0.19](https://github.com/meziantou/Meziantou.Framework/commit/bf064dfd6000b3a7f64e42f3af9584068d8d0309)
+  to names, normalization speed, dictionaries, line breaking, hyphenation and notices. No later change to the
+  Unicode project appeared through `f12d81a8`. This preview uses Unicode 18 properties and supplies no dictionary
+  or hyphenation service. The dependency carries its own [Unicode notice](https://www.unicode.org/license.txt).
 - The unchanged DejaVu Sans 2.35 file comes from
   [Matplotlib 3.10.7](https://github.com/matplotlib/matplotlib/tree/v3.10.7/lib/matplotlib/mpl-data/fonts/ttf),
   dated October 8, 2025, about 14 months earlier. Verify its hash against the font inventory and keep the
