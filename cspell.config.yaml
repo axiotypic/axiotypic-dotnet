@@ -85,6 +85,7 @@ words:
   - bfgs
   - bfmi
   - bidi
+  - bidirected
   - binom
   - Biometrika
   - biserial
@@ -118,6 +119,8 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - counterfactuals
+  - covariates
   - Cramér
   - cramer
   - cramers
@@ -230,6 +233,7 @@ words:
   - hazen
   - hbopen
   - hermitenorm
+  - Hernán
   - Higham
   - Hillstrom
   - hinkley
@@ -518,6 +522,7 @@ words:
   - subtable
   - subtags
   - supersampled
+  - supersets
   - svgp
   - syrk
   - Székely
