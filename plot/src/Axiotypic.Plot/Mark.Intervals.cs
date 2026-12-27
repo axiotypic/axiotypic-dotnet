@@ -115,7 +115,7 @@ public static partial class Mark
     }
 }
 
-public static partial class Plot
+public static partial class Plots
 {
     /// <summary>Copies a series and counts its categories. Missing rows fail preparation.</summary>
     public static Panel Counts<T>(IReadOnlySeries<T> values)

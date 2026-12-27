@@ -10,7 +10,7 @@ open Axiotypic.Plot
 
 /// Makes a panel with one layer in a single call. Each function raises ArgumentException for different lengths.
 [<RequireQualifiedAccess>]
-module Plot =
+module Plots =
     /// A point for each pair of values. Copies both arrays.
     val points: x: 'X array -> y: 'Y array -> Panel when 'X: not null and 'Y: not null
 
