@@ -94,6 +94,17 @@ module ModelProgram =
         Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<CountRange>(data)))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
+
+    let coefficientsByColumn
+        name
+        schema
+        (priors: (DesignColumn * RealDistribution) array)
+        (defaultPrior: RealDistribution option)
+        =
+        let assignments = priors |> Array.map (fun (column, prior) -> struct (column, prior))
+        Step(fun context ->
+            context.CoefficientsByColumn(name, schema, ReadOnlySpan assignments, Option.toObj defaultPrior))
+
     let designColumn design column = Functions.DesignColumn(design, column)
     let byRow groups effect = Functions.ByRow(groups, effect)
     let correlationMatrix name order prior = Step(fun context -> context.CorrelationMatrix(name, order, prior))

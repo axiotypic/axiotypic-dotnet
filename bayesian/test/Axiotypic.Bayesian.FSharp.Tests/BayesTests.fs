@@ -53,6 +53,38 @@ let ``A caller can score rows and groups, use refits and check calibration`` () 
     Assert.Equal(0.25, randomized[0].Value)
 
 [<Fact>]
+let ``A normal intercept and log-normal slope match separate parameters`` () =
+    let x = [| -2.; 0.; 1. |]
+    let heights = [| 152.; 155.; 157. |]
+    let design = DesignMatrixBuilder().Intercept().Continuous<float>("weight", x).Build()
+    let spec = RegressionSpec(design, Response.Gaussian(heights), Link.Identity)
+    let schema = design.Schema
+    let assignments: (DesignColumn * RealDistribution) array =
+        [| schema.Columns[1], LogNormal(0., 0.5); schema.Columns[0], Normal(155., 10.) |]
+    let block =
+        build (
+            bayes {
+                let! beta = coefficientsByColumn "beta" schema assignments None
+                do! observeGaussian "height" spec beta (Expr.FromDouble 3.)
+            }
+        )
+    let separate =
+        build (
+            bayes {
+                let! a = parameter "a" (Normal(155., 10.))
+                let! b = parameter "b" (LogNormal(0., 0.5))
+                let mean = a + b * Expr.Constant(x)
+                do! observeValues "height" (Normal(mean, 3.)) heights
+            }
+        )
+    let point = [| 154.; -0.4 |]
+    let expected, gradient = evaluate separate point
+    let actual, derivatives = evaluate block point
+    Assert.Equal(expected, actual, 11)
+    Array.iter2 (fun (a: float) b -> Assert.Equal(a, b, 11)) gradient derivatives
+    Assert.Equal(ParameterTransform.Log, block.Compile().Parameters[0].TransformAt(1))
+
+[<Fact>]
 let ``Declarations are delayed and a bound expression is shared once per build`` () =
     let mutable executions = 0
     let part =
@@ -708,6 +740,27 @@ let ``A scoped prediction draws one deviation per new school in the same graph``
     let means = model.PredictExpectedResponseWithNewGroups(draws, 42UL)
     Assert.Equal<float>(means["future.counts"].Draws(0), means["future.counts"].Draws(1))
     Assert.Equal<float>(means["y"].Draws(1), means["future.counts"].Draws(2))
+
+[<Fact>]
+let ``Mean and concentration give the same beta prior and counts as two shapes`` () =
+    let counts = Response.Binomial(ReadOnlySpan<int>([| 1; 9 |]), 10)
+    let actual =
+        bayes {
+            let! rate = parameter "rate" (Beta.FromMeanAndConcentration(0.25, 8.))
+            do! observeSuccesses "hits" (BetaBinomial.FromMeanAndConcentration(rate, 8.)) counts
+        }
+        |> build
+    let expected = Model()
+    let rate = expected.Parameter("rate", Beta(2., 6.))
+    let alpha, beta = rate * 8., (1. - rate) * 8.
+    expected.Observe("hits", BetaBinomial(alpha, beta), counts)
+    let density, gradient = evaluate actual [| 0. |]
+    let reference, slopes = evaluate expected [| 0. |]
+    Assert.Equal(reference, density)
+    Assert.Equal<float>(slopes, gradient)
+    let prior = actual.SamplePrior(20, 7UL)
+    let corePrior = expected.SamplePrior(20, 7UL)
+    Assert.Equal<float>(corePrior["rate"].Draws(), prior["rate"].Draws())
 
 [<Fact>]
 let ``Log-normal, beta and beta-binomial steps match the core for a fit and an update`` () =

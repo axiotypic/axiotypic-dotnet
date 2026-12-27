@@ -44,7 +44,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
 | `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
-| `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Three or four categories, empty cells, a row with no trials and up to 2,147,483,647 trials |
+| `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Two to eight categories, empty cells, rows with no trials, shapes from 1e-300 to 1e300 and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
 | `poissonRate` | Log probability, and the derivative for the rate | No events, rates from 1e-300 to 1e300, and up to 2,147,483,647 events |
@@ -80,6 +80,9 @@ these symbols:
 - For the Dirichlet-multinomial, `K` is the number of categories, `A` the sum of the shapes and `L` the log probability.
   The derivative for shape `α` with count `k` is the gain `ψ(α + k) - ψ(α)` less the loss `ψ(A + n) - ψ(A)` for the
   whole row of `n` trials. Allow for rounding at each split. With no trials every tolerance is zero.
+  No case has an empty cell whose shape and later shapes are all tiny, after a cell with counts. The splits then add
+  terms near `1 / α` that cancel. With counts 2, 4 and 0 and shapes 1, 1e-200 and 1e-200, the last derivative is 0 and
+  not -2.45. The error times `α` stays near one rounding error, so the derivative for `ln α` is still accurate.
 - For the derivatives, `q(z)` is `(1 + |ln min(z, 1)|) / (1 + z)`, the size of `ln z - ψ(z) - 1 / z`. The reciprocals in
   the digamma values can be huge and nearly equal, and `c` is the size of what is left of them. It is `β / (α (α + β))`,
   or `n / ((α + β) N)` without successes.

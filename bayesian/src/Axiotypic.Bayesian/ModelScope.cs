@@ -44,6 +44,11 @@ public sealed partial class ModelScope
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
 
+    /// <inheritdoc cref="Model.CoefficientsByColumn"/>
+    public CoefficientExpr CoefficientsByColumn(string name, DesignSchema schema,
+        ReadOnlySpan<(DesignColumn Column, RealDistribution Prior)> priors, RealDistribution? defaultPrior = null) =>
+        _model.CoefficientsByColumn(Qualify(name), schema, priors, defaultPrior);
+
     /// <summary>Records an expression in this scope.</summary>
     public Expr Deterministic(string name, Expr value, Dimension? dimension = null) =>
         _model.Deterministic(Qualify(name), value, dimension);
