@@ -2,9 +2,26 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-#r "../../src/Axiotypic.Causal/bin/Release/net11.0/Axiotypic.Causal.dll"
-#load "Survey.fs"
+#load "../Build.fs"
+#load "../References.fsx"
 
-open Axiotypic.Causal.Samples
+open System
+open Axiotypic.Causal
 
-printfn "%s" (Survey.explain ())
+let builder = DagBuilder()
+let invitation = builder.Observed "invitation"
+let interest = builder.Latent "interest"
+let reply = builder.Observed "reply"
+let followUp = builder.Observed "follow-up"
+let dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, followUp).Build()
+
+// The arrows meet at reply. Conditioning on its descendant opens the trail.
+let separated = dag.IsDSeparated(invitation, interest, [||])
+printfn "Separated before conditioning? %O" separated
+let mutable trail: OpenTrail | null = null
+
+if not (dag.IsDSeparated(invitation, interest, [| followUp |], &trail)) then
+    let witness = nonNull trail
+    let collider = Seq.exactlyOne witness.Colliders
+    printfn "Open trail given follow-up through %s" (String.Join(", ", witness.Variables))
+    printfn "Opened by %s" (String.Join(" -> ", witness.OpeningRoute collider))

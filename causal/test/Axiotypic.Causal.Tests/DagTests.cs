@@ -6,13 +6,6 @@ namespace Axiotypic.Causal;
 public sealed class DagTests
 {
     [Fact]
-    public void TheSurveySampleExplainsTheOpenTrail()
-    {
-        Assert.Equal("Separated before conditioning? True\nOpen trail given follow-up through invitation, reply, interest\n"
-            + "Opened by reply -> follow-up", Samples.Survey.Explain());
-    }
-
-    [Fact]
     public void AConditionedDescendantOpensTheTrailThroughALatentCollider()
     {
         var builder = new DagBuilder();

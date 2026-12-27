@@ -4,17 +4,20 @@ An invitation and someone's interest both affect whether they reply. Only people
 The graph implies that the invitation and interest are independent. When we condition on follow-up, the graph allows
 an association between them. The two arrows meet at the reply, and follow-up is a descendant of the reply.
 
-[Survey.cs](Survey.cs) and [Survey.fs](Survey.fs) build the same graph and ask for the trail that explains the change.
-Run both examples from the repository root with the .NET SDK in `global.json`. The F# script loads the Release build.
+## Run the sample
+
+From the repository root, run [Graph.cs](Graph.cs) or [Graph.fsx](Graph.fsx) with the .NET SDK in `global.json`.
+Either command builds the local library as needed, even in a fresh checkout.
 
 ```shell
 dotnet run --file causal/samples/Graph/Graph.cs -c Release --
-dotnet build causal/src/Axiotypic.Causal -c Release
 dotnet fsi causal/samples/Graph/Graph.fsx
 ```
 
-Both print the same three lines. The middle line lists the variables in traversal order. The last line follows a
-directed arrow.
+On macOS and Linux, you can also run `./causal/samples/Graph/Graph.cs` or `./causal/samples/Graph/Graph.fsx` directly.
+
+Both programs print the same three lines. The second lists the variables in traversal order. The third follows the
+arrow from the reply to the follow-up.
 
 ```text
 Separated before conditioning? True

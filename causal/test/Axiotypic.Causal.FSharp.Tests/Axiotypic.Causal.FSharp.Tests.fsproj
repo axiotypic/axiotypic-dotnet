@@ -4,7 +4,6 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../samples/Graph/Survey.fs" Link="Survey.fs" />
     <Compile Include="GraphTests.fs" />
   </ItemGroup>
   <ItemGroup>

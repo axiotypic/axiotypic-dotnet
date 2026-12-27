@@ -7,14 +7,6 @@ open Axiotypic.Causal
 open Xunit
 
 [<Fact>]
-let ``The survey sample explains the open trail`` () =
-    let expected =
-        "Separated before conditioning? True\nOpen trail given follow-up through invitation, reply, interest\n"
-        + "Opened by reply -> follow-up"
-
-    Assert.Equal(expected, Samples.Survey.explain ())
-
-[<Fact>]
 let ``A conditioned descendant opens the trail through a latent collider`` () =
     let builder = DagBuilder()
     let a = builder.Observed "A"
