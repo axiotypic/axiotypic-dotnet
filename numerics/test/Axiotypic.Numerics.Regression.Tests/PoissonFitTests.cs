@@ -58,6 +58,27 @@ public sealed class PoissonFitTests
     }
 
     [Fact]
+    public void TheContingencyTableMatchesThePublishedAnalysis()
+    {
+        // Table 4 and section 3.2 of Nelder and Wedderburn (1972), https://doi.org/10.2307/2344614. Each group of four
+        // counts is an age group, with the ratings 4, 3, 2 and 1. The paper prints every result that this test expects.
+        int[] boys = [7, 3, 4, 7, 13, 11, 15, 10, 7, 11, 9, 23, 10, 12, 9, 28, 3, 4, 5, 32];
+        var ages = Enumerable.Range(0, 20).Select(i => i / 4 - 2).ToArray();
+        var ratings = Enumerable.Range(0, 20).Select(i => 4 - i % 4).ToArray();
+        var design = new DesignMatrixBuilder().Intercept().Categorical("age", ages, [-2, -1, 0, 1, 2])
+            .Categorical("rating", ratings, [4, 3, 2, 1])
+            .Continuous("trend", ages.Zip(ratings, (age, rating) => (double)(age * rating)).ToArray()).Build();
+        var spec = new RegressionSpec(design, Response.Poisson(boys), Link.Log);
+        var fit = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow();
+        var reduced = GeneralizedLinearModel.FitPoisson(spec.Without(design.Schema.Term("trend"))).GetFitOrThrow();
+        Assert.Equal(-0.205, fit.Coefficients[8], 3);
+        Assert.Equal(14.08, fit.Deviance, 2);
+        Assert.Equal(11, fit.DegreesOfFreedom);
+        Assert.Equal(32.46, reduced.Deviance, 2);
+        Assert.Equal(18.38, LikelihoodRatioTest.Compare(reduced, fit).Statistic, 2);
+    }
+
+    [Fact]
     public void ScoreTestUsesTheRestrictedFitEvenWhenTheLargerFitHasNoFiniteMaximum()
     {
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1]).Build();
