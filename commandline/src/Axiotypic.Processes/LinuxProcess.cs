@@ -22,6 +22,9 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
     private const int OpenProcess = 434;
     private const int SignalProcess = 424;
 
+    // ENOSYS, returned by kernels without pidfd_open.
+    public const int NotImplemented = 38;
+
     /// <summary>
     /// Whether it has not ended yet. Linux also lists a process that has ended until its parent collects it, and in a
     /// container nothing may. One whose first thread has ended while others go on looks the same, but for their number.
@@ -145,9 +148,14 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
 
     /// <summary>
     /// A handle that stays with the process that has the number now, even if that one ends and the number goes to another. It
-    /// is invalid if there is no such process, and always on Linux before 5.3.
+    /// is invalid on failure, in which case <paramref name="error"/> gives the system's error number.
     /// </summary>
-    public static SafeFileHandle Open(int id) => new(SystemCall(OpenProcess, id, 0, 0, 0), ownsHandle: true);
+    public static SafeFileHandle Open(int id, out int error)
+    {
+        var descriptor = SystemCall(OpenProcess, id, 0, 0, 0);
+        error = Marshal.GetLastPInvokeError();
+        return new SafeFileHandle(descriptor, ownsHandle: true);
+    }
 
     /// <summary>
     /// Sends a signal to the process that a handle is of, and says whether that worked. If not,

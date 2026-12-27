@@ -131,7 +131,7 @@ internal sealed partial class UnixSession
 
         // The process can end now, and its number can go to another one. The handle stays with the process that it was
         // opened for, so look at the session again once there is a handle, and signal through that.
-        using var handle = LinuxProcess.Open(id);
+        using var handle = LinuxProcess.Open(id, out _);
         if (!IsMember(id, isLinux: true) || (hasProgramEnded && IsNumberInUse()))
         {
             return false;

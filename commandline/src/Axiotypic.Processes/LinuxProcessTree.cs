@@ -46,7 +46,7 @@ internal static class LinuxProcessTree
         try
         {
             // What is at rest starts nothing more. So when a look finds nothing new, that was all.
-            while (StopChildren())
+            while (stopped.Count > 0 && StopChildren())
             {
             }
 
@@ -146,9 +146,17 @@ internal static class LinuxProcessTree
         void Stop(int id, Func<bool> isStillIt)
         {
             // The handle stays with one process, so check that it is the right one once there is a handle.
-            var handle = LinuxProcess.Open(id);
+            var handle = LinuxProcess.Open(id, out var error);
             try
             {
+                // Fall back to a number only on kernels without process handles. A failed open can mean
+                // that the process has already gone and the number belongs to someone else.
+                if (handle.IsInvalid && error is not LinuxProcess.NotImplemented)
+                {
+                    isInReach &= error is UnixSignal.NoSuchProcess;
+                    return;
+                }
+
                 if (!isStillIt())
                 {
                     return;
