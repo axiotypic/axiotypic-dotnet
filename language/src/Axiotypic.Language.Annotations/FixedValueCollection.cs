@@ -28,12 +28,20 @@ internal sealed class FixedValueCollection<T>(List<T> items)
     }
 
     /// <summary>
-    /// Returns a collection with the same items that refuses edits. It is a copy, unless <paramref name="value"/>
-    /// refuses them already.
+    /// Returns a snapshot of the items. Only collections known to own their storage can be reused.
     /// </summary>
     public static ReadOnlyValueCollection<T> From(ReadOnlyValueCollection<T> value)
     {
-        return ((ICollection<T>)value).IsReadOnly ? value : new FixedValueCollection<T>([.. value.AsSpan()]);
+        // A read-only view can reflect changes to the list behind it.
+        return value is FixedValueCollection<T> || ReferenceEquals(value, Empty)
+            ? value
+            : new FixedValueCollection<T>([.. value.AsSpan()]);
+    }
+
+    public static FixedValueCollection<T> CopyOf(IEnumerable<T> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return new([.. values]);
     }
 
     [DoesNotReturn]

@@ -23,6 +23,7 @@ public sealed class VariableCatalog
         var definitions = ImmutableArray.CreateBuilder<IVariableDefinition>(capacity);
         if (previous is not null) definitions.AddRange(previous.Definitions);
 
+        var copies = new DefinitionCopies();
         for (int i = 0; i < additions.Length; i++)
         {
             var definition = additions[i];
@@ -37,8 +38,11 @@ public sealed class VariableCatalog
                 continue;
             }
 
+            var registered = index[definition.Id];
+            if (!copies.NeedsComparison(registered, definition)) continue;
+
             // The report gives positions in its first argument, and the caller needs those in the rejected definition.
-            var comparison = DefinitionCompatibility.Compare(definition, index[definition.Id]);
+            var comparison = DefinitionCompatibility.Compare(definition, registered);
             if (!comparison.HasSameRepresentation)
             {
                 throw new DefinitionConflictException(definition.Id, i, comparison, parameter);

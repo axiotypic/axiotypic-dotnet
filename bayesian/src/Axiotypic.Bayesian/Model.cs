@@ -342,6 +342,30 @@ public sealed partial class Model
         AddSuccesses(name, distribution, counts);
     }
 
+    /// <summary>Adds one log probability per row of category counts, including all constants.</summary>
+    /// <remarks>
+    /// The shapes follow the category order of <paramref name="counts"/>. A row without trials adds zero.
+    /// Predictions put the counts of each row together in the same order as <see cref="MultinomialResponse.Counts"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, or the shapes do not match the model, the rows or the number of categories.
+    /// </exception>
+    public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        ArgumentNullException.ThrowIfNull(counts);
+        if (distribution.Inputs.Length != counts.CategoryCount)
+        {
+            throw new ArgumentException("Supply one shape per category.", nameof(distribution));
+        }
+
+        distribution.Validate(_owner, counts.Count, nameof(distribution));
+        var terms = distribution.LogTerms(counts);
+        var trials = counts.Trials.ToArray();
+        CategoryOutcome(name, distribution, trials);
+        AddProbabilities(name, nameof(DirichletMultinomial), terms, counts.Counts, trials);
+    }
+
     /// <summary>
     /// Copies counts with no known upper limit and adds their independent log likelihoods, with every constant.
     /// </summary>

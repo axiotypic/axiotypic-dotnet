@@ -26,8 +26,8 @@ public sealed class ResultWriter<T>
     public Func<T, Table>? Table { get; init; }
 
     /// <summary>
-    /// How to write the result as JSON. The document is exactly what <see cref="JsonSerializer"/> makes with this, and a line
-    /// ending follows it.
+    /// The type information for <see cref="JsonSerializer"/>. The writer supplies the encoding and line ending.
+    /// For legacy encodings, the library escapes non-ASCII characters in the JSON.
     /// </summary>
     public JsonTypeInfo<T>? Json { get; init; }
 
@@ -51,8 +51,8 @@ public sealed class ResultWriter<T>
     public Action<Table, TextWriter>? TableWriter { get; init; }
 
     /// <summary>
-    /// How many characters wide a table can be before its values go over more lines. If this is <see langword="null"/>, the
-    /// limit is the width of the terminal, and there is none if the output is not a terminal.
+    /// The target width in terminal cells. By default the writer leaves one cell free on the terminal and sets no limit
+    /// for redirected output. It never narrows a column below ten cells or wraps the title, notes or empty message.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public int? TableWidth
@@ -105,7 +105,9 @@ public sealed class ResultWriter<T>
     /// <param name="output">
     /// Gets the result, and nothing else. In a command this is <see cref="InvocationConfiguration.Output"/>.
     /// </param>
-    /// <param name="cancellationToken">Stops the call before it writes. It never cuts a result short.</param>
+    /// <param name="cancellationToken">
+    /// Checked before making the result and again before writing it or calling <see cref="TableWriter"/>.
+    /// </param>
     /// <returns>A task that ends when the result is written.</returns>
     /// <exception cref="ArgumentException">The format is not set here.</exception>
     public async Task WriteAsync(T result, OutputFormat format, TextWriter output, CancellationToken cancellationToken = default)
@@ -118,7 +120,8 @@ public sealed class ResultWriter<T>
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if ((format == OutputFormat.Json ? JsonText.Make(result, Json!, output) : Show(result, format, output)) is not { } text)
+        var text = format == OutputFormat.Json ? JsonText.Make(result, Json!, output) : Show(result, format, output, cancellationToken);
+        if (text is null)
         {
             return;
         }
@@ -128,7 +131,7 @@ public sealed class ResultWriter<T>
     }
 
     /// <summary>Makes text or a table. The result is <see langword="null"/> if the tool's own table writer has written it.</summary>
-    private string? Show(T result, OutputFormat format, TextWriter output)
+    private string? Show(T result, OutputFormat format, TextWriter output, CancellationToken cancellationToken)
     {
         var previous = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = Culture;
@@ -136,7 +139,9 @@ public sealed class ResultWriter<T>
         {
             if (format == OutputFormat.Table && TableWriter is { } own)
             {
-                own(EncodedTable.Of(Table!(result), output.Encoding), output);
+                var table = EncodedTable.Of(Table!(result), output.Encoding);
+                cancellationToken.ThrowIfCancellationRequested();
+                own(table, output);
                 return null;
             }
 

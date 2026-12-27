@@ -11,12 +11,11 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Values;
 
 /// <summary>
-/// A tag containing ASCII letters, digits, '-', '/', ':', '(' or ')', with a letter or digit
-/// at each end. A '/' in the value separates URI path segments.
+/// A tag of 2 to 120 ASCII letters, digits, '-', '/', ':', '(' or ')', with a letter or digit at each end.
 /// </summary>
 /// <remarks>
-///     See: <see href="https://www.ietf.org/rfc/rfc3986.html">RFC 3986: Uniform Resource
-///     Identifier (URI): Generic Syntax</see>
+/// In a <see href="https://datatracker.ietf.org/doc/html/rfc3986#section-3.3">URI path</see>,
+/// each '/' in a tag separates segments. Escape the tag to use it as a single segment.
 /// </remarks>
 [ComparableValue]
 [StructLayout(LayoutKind.Sequential)]
@@ -144,13 +143,14 @@ public readonly partial struct Tag
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Tag result)
     {
-        if (utf8Text.Length is < MinLength or > MaxLength || !System.Text.Ascii.IsValid(utf8Text))
+        if (!IsValidBytes(utf8Text) || !AsciiString.TryParse(utf8Text, provider, out var value))
         {
             result = default;
             return false;
         }
 
-        return ValueParser.TryParse<Tag, AsciiString>(utf8Text, provider, out result);
+        result = new Tag(value, skipValidation: true);
+        return true;
     }
 
     private const string ValidChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:/()";
@@ -164,10 +164,15 @@ public readonly partial struct Tag
     /// </summary>
     public static bool IsValidValue(AsciiString value)
     {
+        return IsValidBytes(value.AsBytes());
+    }
+
+    private static bool IsValidBytes(ReadOnlySpan<byte> value)
+    {
         return value.Length is >= MinLength and <= MaxLength
-            && AsciiChar.IsLetterOrDigit(value[0])
-            && AsciiChar.IsLetterOrDigit(value[^1])
-            && !value.AsBytes().ContainsAnyExcept(s_validBytes);
+            && char.IsAsciiLetterOrDigit((char)value[0])
+            && char.IsAsciiLetterOrDigit((char)value[^1])
+            && !value.ContainsAnyExcept(s_validBytes);
     }
 
     /// <summary>

@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 jobs:
-  # The same five builds as ci.yml, but each one runs the analyzers and the F# scripts. The job is not called build,
-  # because the rules for main require checks with the names that ci.yml gives.
+  # The same five builds as ci.yml, but each one runs the analyzers, every test and the F# scripts. The job is not
+  # called build, because the rules for main require checks with the names that ci.yml gives.
   solution:
     strategy:
       fail-fast: false
@@ -37,7 +37,6 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       runner: ${{ matrix.runner }}
-      solution: Axiotypic.slnx
       hardware-intrinsics: ${{ matrix.hardware-intrinsics }}
 
   sql-server:

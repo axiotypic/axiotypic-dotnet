@@ -92,6 +92,7 @@ public class ObservationJsonTests
     [InlineData("""{"case":"x","value":1,"missing":"declined"}""", "")]
     [InlineData("""{"case":"x","value":null}""", ".value")]
     [InlineData("""{"case":"x","value":1,"value":1}""", ".value")]
+    [InlineData("""{"case":"x","value":1,"v\u0061lue":2}""", ".value")]
     [InlineData("""{"case":"x","value":1e-29}""", ".value")]
     [InlineData("""{"case":"x","value":240.0000000000000000000000000001}""", ".value")]
     [InlineData("""{"case":"x","value":241}""", ".value")]

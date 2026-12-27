@@ -33,7 +33,8 @@ public class AgeInMonthsTests
     public void ToString_outputs_correct_format(int years, int months, string expected)
     {
         var age = new AgeInMonths(years, months);
-        Assert.Equal(expected, age.ToString());
+        Assert.Equal(expected, age.ToString(null, CultureInfo.InvariantCulture));
+        Assert.Equal(age, AgeInMonths.Parse(age.ToString(), CultureInfo.CurrentCulture));
     }
 
     [Theory]
@@ -43,7 +44,7 @@ public class AgeInMonthsTests
     [InlineData("-500:1", -5999)]
     public void Parse_parses_correctly(string value, int expectedTotalMonths)
     {
-        var age = AgeInMonths.Parse(value, null);
+        var age = AgeInMonths.Parse(value, CultureInfo.InvariantCulture);
         Assert.Equal(expectedTotalMonths, age.TotalMonths);
     }
 
@@ -53,7 +54,7 @@ public class AgeInMonthsTests
     [InlineData("178956971:-5", int.MaxValue)]
     public void Parse_accepts_total_month_limits(string value, int expectedTotalMonths)
     {
-        Assert.True(AgeInMonths.TryParse(value, null, out var age));
+        Assert.True(AgeInMonths.TryParse(value, CultureInfo.InvariantCulture, out var age));
         Assert.Equal(expectedTotalMonths, age.TotalMonths);
         Assert.Equal(age, AgeInMonths.Parse(age.ToString(), null));
     }
@@ -65,9 +66,9 @@ public class AgeInMonthsTests
     [InlineData("-2147483648:0")]
     public void Parse_rejects_total_month_overflow(string value)
     {
-        Assert.False(AgeInMonths.TryParse(value, null, out var age));
+        Assert.False(AgeInMonths.TryParse(value, CultureInfo.InvariantCulture, out var age));
         Assert.Equal(default, age);
-        _ = Assert.Throws<FormatException>(() => AgeInMonths.Parse(value, null));
+        _ = Assert.Throws<FormatException>(() => AgeInMonths.Parse(value, CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -116,7 +117,7 @@ public class AgeInMonthsTests
         Assert.Equal(minAge, JsonSerializer.Deserialize<AgeInMonths>(minJson));
 
         var maxLenAge = new AgeInMonths(-100_000_000, -11);
-        Assert.Equal("-100000000:-11", maxLenAge.ToString());
+        Assert.Equal("-100000000:-11", maxLenAge.ToString(null, CultureInfo.InvariantCulture));
         var maxLenJson = JsonSerializer.Serialize(maxLenAge);
         Assert.Equal("\"-100000000:-11\"", maxLenJson);
         Assert.Equal(maxLenAge, JsonSerializer.Deserialize<AgeInMonths>(maxLenJson));

@@ -142,12 +142,14 @@ The overloads without a method always add from left to right. For a span of the 
 in another order, so its result can differ. The difference can be large if large values cancel.
 
 Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
-64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
-opposite infinities produce NaN. An unknown method is rejected even for empty input. Finite values never give NaN.
+64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and opposite infinities
+produce NaN. An unknown method is rejected even for empty input.
 
-A sum can overflow on the way although the final sum fits. A sum from left to right then stays infinite, and it is NaN
-if an infinity of the other sign follows. A tensor sum and a pairwise sum are added again at a smaller scale instead,
-so they are infinite only if the final sum does not fit or a value is infinite.
+A subtotal can overflow even when the final sum fits. A sum from left to right then stays infinite, or becomes NaN if
+an infinity of the other sign follows. A tensor sum retries if it overflows. A pairwise sum keeps a second sum as it
+goes, so it can recover without reading the input twice. For `Decimal64` and `Decimal128`, the second sum counts whole
+multiples of the largest finite value separately. For the other built-in types it works at a smaller scale, which can
+round the smallest values to zero.
 
 ## Quantiles
 
@@ -668,6 +670,7 @@ for systems, error control, event detection and F# examples.
 Use `Axiotypic.Numerics.Integration` for double-precision integrals. For samples, supply the observed values first and
 either a constant spacing or the coordinates. For a function, `GaussLegendre` uses a fixed number of evaluations and
 `GaussKronrod` refines the intervals with the largest estimated errors. The adaptive rule also accepts infinite limits.
+`GaussHermite` averages a function over a normal distribution.
 
 ```csharp
 using Axiotypic.Numerics.Integration;
@@ -676,6 +679,7 @@ double[] y = [0, 1, 4, 9, 16];
 var area = Integrate.Simpson(y, dx: 1);
 var running = Integrate.CumulativeTrapezoid(y);
 var fixedOrder = Integrate.GaussLegendre(Math.Sin, 0, Math.PI, order: 16);
+var average = Integrate.GaussHermite(Math.Exp, mean: 1, standardDeviation: 0.5); // exp(1.125)
 var result = Integrate.GaussKronrod(Math.Log, 0, 1);
 if (!result.Converged)
 {

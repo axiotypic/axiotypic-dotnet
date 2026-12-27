@@ -106,10 +106,22 @@ public partial class ValueTypesGenerator
                                     """);
             }
 
+            // A direct call can bind to an unrelated overload when the value implements IsValidValue explicitly.
+            var validate = "IsValidValue";
+            if (spec.UseExplicitValidation)
+            {
+                validate = $"__IsValidValue<{spec.ValueTypeName}>";
+                writer.WriteBlock($$"""
+                                    private static bool __IsValidValue<__TSelf>({{spec.ContainedValueTypeName}} value)
+                                        where __TSelf : struct, {{Namespaces.Values}}.IValue<__TSelf, {{spec.ContainedValueTypeName}}>
+                                        => __TSelf.IsValidValue(value);
+                                    """);
+            }
+
             writer.WriteBlock($$"""
                                 private static void EnsureIsValidValue({{spec.ContainedValueTypeName}} value)
                                 {
-                                    if (!IsValidValue(value))
+                                    if (!{{validate}}(value))
                                     {
                                         throw new {{GlobalTypes.ArgumentOutOfRangeException}}(nameof(value),
                                             $"Invalid {nameof({{spec.ValueTypeName}})} value.");
@@ -120,7 +132,7 @@ public partial class ValueTypesGenerator
             if (spec.RejectDefault)
             {
                 var isUninitialized = spec.ContainedTypeIsValueType
-                    ? $"{GlobalTypes.EqualityComparer}<{spec.ContainedValueTypeName}>.Default.Equals(_value, default) && !IsValidValue(_value)"
+                    ? $"{GlobalTypes.EqualityComparer}<{spec.ContainedValueTypeName}>.Default.Equals(_value, default) && !{validate}(_value)"
                     : "_value is null";
 
                 writer.WriteBlock($$"""
@@ -151,7 +163,7 @@ public partial class ValueTypesGenerator
                                 /// <returns><see langword="true"/> if <paramref name="value"/> is a valid <see cref="{{spec.ValueTypeName}}"/> value; otherwise <see langword="false"/>.</returns>
                                 public static bool TryFromValue({{spec.ContainedValueTypeName}} value, out {{spec.ValueTypeName}} result)
                                 {
-                                    if (IsValidValue(value))
+                                    if ({{validate}}(value))
                                     {
                                         result = new {{spec.ValueTypeName}}(value, true);
                                         return true;
