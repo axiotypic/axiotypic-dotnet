@@ -45,6 +45,18 @@ let intervals () =
     |> Panel.add (Mark.ruleY 0)
     |> Figure.single
 
+let ranges () =
+    let levels = CategorySet.CreateOrdered(ReadOnlySpan<int>([| 40; 10; 70 |]))
+    let stage = Column.FromSeries(Series.Create([| 10; 70; 40 |], "stage", levels))
+    let lower = Column.ofArray [| 1; 2; 4 |]
+    let upper = Column.ofArray [| 3; 2; 7 |]
+    Mark.rangeXColumns true stage lower upper
+    |> Mark.withKey "limits"
+    |> Panel.single
+    |> Panel.add (Mark.pointsColumns (Column.ofArray [| 2; 2; 5 |]) stage)
+    |> Figure.single
+    |> Figure.withTitle "Estimates by stage"
+
 let precise () =
     Plots.line [| 9007199254740992L; 9007199254740993L |] [| 1M; 1.0000000000000001M |]
     |> Panel.withX (Axis.linear |> Axis.reverse)

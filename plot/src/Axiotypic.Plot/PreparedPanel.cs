@@ -45,13 +45,13 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End);
 /// <param name="Key">The key of the layer within its panel.</param>
 /// <param name="Kind">What the layer draws.</param>
 /// <param name="Title">The caller's title, or null.</param>
-/// <param name="Channels">Position columns in paint order. A rule has one, a rectangle has four and other marks have two.</param>
+/// <param name="Channels">Position columns in paint order. A range has its position first, then the lower and upper endpoints.</param>
 /// <param name="Runs">
-/// The rows to draw, in order. A row with a missing value in either channel is in none of them. A line joins the rows of one
+/// The rows to draw, in order. A row with a missing value in any channel is in none of them. A line joins the rows of one
 /// run and leaves a gap before the next.
 /// </param>
 /// <param name="Source">Where the rows of the channels come from.</param>
-/// <param name="Table">The exact values behind a statistic, or null for a layer that draws the caller's own values.</param>
+/// <param name="Table">The exact values behind a statistic or range, or null for other marks.</param>
 internal sealed record PreparedLayer(
     string Key,
     MarkKind Kind,
@@ -64,6 +64,12 @@ internal sealed record PreparedLayer(
     public int Series { get; init; }
 
     public LayerStyle Style { get; init; } = LayerStyle.Default;
+
+    public bool Caps { get; init; }
+
+    public bool IsRange => Kind is MarkKind.RangeX or MarkKind.RangeY;
+
+    public bool UsesStroke => IsRange || Kind is MarkKind.Line or MarkKind.RuleX or MarkKind.RuleY;
 }
 
 /// <summary>Neighboring rows of a layer.</summary>

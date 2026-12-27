@@ -14,7 +14,7 @@ internal abstract record MarkData
     public abstract PreparedLayer Prepare(Layer layer, PanelPreparation panel);
 }
 
-/// <summary>How a layer draws a pair of columns.</summary>
+/// <summary>How a layer draws its columns.</summary>
 internal enum MarkKind
 {
     Points,
@@ -23,6 +23,8 @@ internal enum MarkKind
     Rectangles,
     RuleX,
     RuleY,
+    RangeX,
+    RangeY,
 }
 
 /// <summary>Two columns of equal length. The same row of each gives one position.</summary>

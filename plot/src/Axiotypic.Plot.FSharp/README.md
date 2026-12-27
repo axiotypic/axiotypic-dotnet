@@ -14,7 +14,7 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
-Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines and rules also take
+Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, ranges and rules also take
 `Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
 
 `Figure.prepare` checks a figure and raises `PlotException` if it has a problem. `Figure.tryPrepare` returns a
