@@ -956,9 +956,53 @@ let detector =
 - The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the Poisson
   regression with the same logarithm.
 
-`Poisson` is a `CountDistribution`, and its data are a `PoissonResponse`. `Binomial` and `BetaBinomial` are a
-`SuccessDistribution`. Their data are a `BinomialResponse`, which holds the number of trials of each row. A distribution
-with the other kind of data does not compile.
+`Poisson` is a `CountDistribution`. It accepts a `PoissonResponse` or
+[counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` are a `SuccessDistribution`.
+Their data are a `BinomialResponse`, which holds the number of trials of each row. A distribution with the other kind of
+data does not compile.
+
+## Fit counts reported as ranges
+
+Suppose a table gives the number of cases in each of three districts with the same population. It reports zero in the
+first district and 12 in the third. To protect privacy, the publisher replaces any count from 1 through 9 with the same
+label. The second district has that label. The model adds the probabilities of all nine possible counts and takes the
+logarithm of the sum.
+
+```csharp
+var hidden = new CountRange(1, 9);
+var districts = new Model();
+var rate = districts.Parameter("rate", new LogNormal(1, 1));
+districts.Observe("cases", new Poisson(rate), [new CountRange(0), hidden, new CountRange(12)]);
+
+var prior = districts.SamplePrior(500, 41);
+var simulated = districts.Simulate(prior, 42)["cases"].Draws(1);
+var wouldHide = simulated.Count(hidden.Contains);
+```
+
+```fsharp
+let hidden = CountRange(1, 9)
+let districts =
+    bayes {
+        let! rate = parameter "rate" (LogNormal(1., 1.))
+        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+    }
+    |> build
+
+let prior = districts.SamplePrior(500, 41UL)
+let simulated = districts.Simulate(prior, 42UL).["cases"].Draws(1)
+let wouldHide = simulated |> Seq.filter hidden.Contains |> Seq.length
+```
+
+Both limits are inclusive. `CountRange(12, 12)` means the same as `CountRange(12)`. Every range needs a finite upper
+limit. The model treats the rows as independent given the rate. It does not enforce a published total across districts.
+
+`Simulate` draws a new count for each district, which can fall outside the published range. The examples count how
+often the publisher would hide the second district's simulated count. Apply the same rule to any row, even if the
+table gave its exact count. To check the fitted model, pass posterior draws to `Simulate` in place of the prior draws.
+
+For [leave-one-out scoring](#compare-predictive-accuracy), each district contributes one log likelihood.
+`ModelComparison.Compare` checks both limits. An exact count of 5 and a report of 1 through 9 describe different
+observations, even if the underlying count was 5.
 
 ## Add up probabilities stored as logarithms
 
@@ -2013,9 +2057,10 @@ conditioning data when one unit of this response is held out. Check that they do
 `AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order.
 `CopyTo(destination)` accepts a writable view of that shape, including strided storage.
 The tensor needs eight bytes per value. The posterior's equal weights remain separate in
-`Source`. One continuous value, one Poisson count or one entire binomial or beta-binomial count is one observation.
-To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`.
-This sums the log likelihoods within each draw before scoring. Group keys follow first appearance.
+`Source`. Each continuous value, Poisson count or range, or binomial or beta-binomial count is one observation.
+
+To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`. This sums the log
+likelihoods within each draw before scoring. Group keys follow first appearance.
 
 - [PSIS-LOO](https://jmlr.org/papers/v25/19-556.html) estimates predictive density with one unit held out. It
   uses the [relative efficiency](https://mc-stan.org/loo/reference/psis.html) of each unit's likelihood and a

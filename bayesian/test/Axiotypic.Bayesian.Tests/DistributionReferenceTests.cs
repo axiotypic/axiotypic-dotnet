@@ -22,6 +22,7 @@ public sealed class DistributionReferenceTests
     public static TheoryData<string> BinomialLogit => ReferenceFile.Names(s_data.GetProperty("binomialLogit"));
     public static TheoryData<string> PoissonRate => ReferenceFile.Names(s_data.GetProperty("poissonRate"));
     public static TheoryData<string> PoissonLog => ReferenceFile.Names(s_data.GetProperty("poissonLog"));
+    public static TheoryData<string> PoissonRanges => ReferenceFile.Names(s_data.GetProperty("poissonRanges"));
     public static TheoryData<string> LogNormal => ReferenceFile.Names(s_data.GetProperty("logNormal"));
 
     public static TheoryData<string> HalfNormalData => ReferenceFile.Names(s_data.GetProperty("halfNormalData"));
@@ -96,6 +97,19 @@ public sealed class DistributionReferenceTests
     [MemberData(nameof(PoissonLog))]
     public void ThePoissonLikelihoodOfALogarithmMatches(string name) =>
         CheckPoisson(Find("poissonLog", name), log => new Poisson(Functions.Exp(log)));
+
+    [Theory]
+    [MemberData(nameof(PoissonRanges))]
+    public void TheProbabilityOfAPoissonRangeAndItsDerivativeMatch(string name)
+    {
+        var test = Find("poissonRanges", name);
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        var rate = test.GetProperty("isLog").GetBoolean() ? Functions.Exp(x) : x;
+        model.Observe("events", new Poisson(rate), [new CountRange((int)inputs[0], (int)inputs[1])]);
+        Check(test, model, inputs[2..]);
+    }
 
     private static void CheckPoisson(JsonElement test, Func<Expr, Poisson> create)
     {

@@ -54,17 +54,21 @@ public sealed class Poisson : CountDistribution
     internal override Expr Mean => Inputs[0];
     internal override string InputName => "rate";
 
-    internal override Expr LogTerms(PoissonResponse counts)
+    internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null)
     {
         var rows = counts.Count;
-        var data = new double[checked(2 * rows)];
+        var data = new double[checked((upper is null ? 2 : 3) * rows)];
         for (var i = 0; i < rows; i++)
         {
             data[i] = counts.Counts[i];
             data[rows + i] = counts.LogFactorial(i);
+            if (upper is not null)
+            {
+                data[(2 * rows) + i] = upper[i];
+            }
         }
 
-        return new Expr(Operation.Poisson, rows, Inputs[0], _log, data);
+        return new Expr(upper is null ? Operation.Poisson : Operation.PoissonRange, rows, Inputs[0], _log, data);
     }
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] >= 0;
