@@ -3,6 +3,7 @@
 
 namespace Axiotypic.Plot.FSharp
 
+open System
 open Axiotypic.Numerics
 open Axiotypic.Plot
 
@@ -16,7 +17,11 @@ module Plots =
 
     let ofPoints (points: DataPoint<'T> array) : Panel = Plots.Points points
 
-    let pointsBy (x: 'T -> 'X) (y: 'T -> 'Y) (rows: 'T seq) : Panel = Plots.Points(rows, x, y)
+    let pointsBy (x: 'T -> 'X) (y: 'T -> 'Y) (rows: 'T seq) : Panel =
+        // The delegates passed to C# are non-null even when the functions they wrap are null.
+        ArgumentNullException.ThrowIfNull(x, nameof x)
+        ArgumentNullException.ThrowIfNull(y, nameof y)
+        Plots.Points(rows, x, y)
 
     let line (x: 'X array) (y: 'Y array) : Panel = Plots.Line(x, y)
 

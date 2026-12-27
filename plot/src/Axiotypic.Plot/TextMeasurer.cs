@@ -9,7 +9,7 @@ using Axiotypic.Typography;
 
 namespace Axiotypic.Plot;
 
-/// <summary>Says how much room a line of text needs. The layout asks nothing else about text.</summary>
+/// <summary>Formats tick labels and measures, checks and draws each line of text.</summary>
 internal abstract class TextMeasurer
 {
     /// <summary>Gets the height above the baseline that every line needs.</summary>
@@ -46,8 +46,14 @@ internal sealed class LabelMeasurer(TextStyle style, NumberFormatInfo numbers) :
 
     public override string Format(string number)
     {
-        return number.Replace("-", numbers.NegativeSign, StringComparison.Ordinal)
-            .Replace(".", numbers.NumberDecimalSeparator, StringComparison.Ordinal);
+        // A custom sign can contain a period, and the separator can contain a hyphen.
+        // Replace signs only in the original mantissa and exponent.
+        var point = number.IndexOf('.', StringComparison.Ordinal);
+        return point < 0 || numbers.NumberDecimalSeparator == "."
+            ? Signs(number)
+            : string.Concat(Signs(number[..point]), numbers.NumberDecimalSeparator, Signs(number[(point + 1)..]));
+
+        string Signs(string part) => part.Replace("-", numbers.NegativeSign, StringComparison.Ordinal);
     }
 
     public override double Measure(string text)

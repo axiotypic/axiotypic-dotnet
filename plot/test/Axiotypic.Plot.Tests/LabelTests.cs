@@ -96,6 +96,53 @@ public class LabelTests
     }
 
     [Fact]
+    public void ABlankLegendTitleKeepsTheLayerKeyInTheSummary()
+    {
+        var layer = Mark.RuleX(1).WithKey("reference");
+        var panel = Panel.Create(layer);
+        var blank = Panel.Create(layer.WithTitle("  "));
+        var summary = Figure.Single(panel).Prepare().Summary;
+        Assert.Contains("reference", summary, StringComparison.Ordinal);
+        Assert.Equal(summary, Figure.Single(blank).Prepare().Summary);
+    }
+
+    [Fact]
+    public void SvgMetadataReplacesCharactersThatXmlCannotRepresent()
+    {
+        var layer = Mark.RuleX(1).WithKey("x\u0001<one>\U0001F4C8");
+        var figure = Figure.Single(Panel.Create(layer)).WithTitle("A\u0002B");
+        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
+        using var output = new MemoryStream();
+        PlotSvg.Write(figure, output, new(640, 480), style, CultureInfo.InvariantCulture);
+        output.Position = 0;
+        var root = XDocument.Load(output).Root!;
+        Assert.Equal("A\uFFFDB", root.Element(root.Name.Namespace + "title")!.Value);
+        Assert.Contains("x\uFFFD<one>\U0001F4C8", root.Element(root.Name.Namespace + "desc")!.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain(root.Descendants(), item => item.Name.LocalName == "one");
+    }
+
+    [Fact]
+    public void ACustomSignAndDecimalSeparatorAreEachInsertedOnce()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "neg.";
+        culture.NumberFormat.NumberDecimalSeparator = "-";
+        var text = new LabelMeasurer(new(DejaVuSans.Regular, 12), culture.NumberFormat);
+        Assert.Equal("neg.1-25eneg.10", text.Format("-1.25e-10"));
+    }
+
+    [Fact]
+    public void EachDistinctLegendSampleReportsItsReplacedLabel()
+    {
+        var rule = Mark.RuleY(1).WithTitle("Value 漢");
+        var panel = Panel.Create(rule, rule, rule.WithLineWidth(4));
+        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
+        var layout = Figure.Single(panel).Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture);
+        Assert.Equal(2, layout.Labels.Count(label => label.Role == LabelRole.Legend));
+        Assert.Equal(["legend", "legend"], layout.Diagnostics.Select(problem => problem.Channel));
+    }
+
+    [Fact]
     public void OnlyTickLabelsUseTheSelectedCulture()
     {
         var figure = Figure.Single(Plots.Points([0, 1], [0, 1]));

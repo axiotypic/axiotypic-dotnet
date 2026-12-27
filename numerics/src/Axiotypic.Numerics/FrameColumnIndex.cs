@@ -32,6 +32,7 @@ internal sealed class FrameColumnIndex
     internal int Count => _columns.Length;
     internal int RowCount { get; }
     internal int NameCount => _positions.Count;
+    internal IEnumerable<string> Names => _positions.Keys;
     internal (string? Name, IReadOnlySeries Series) this[int index] => _columns[index];
     internal bool TryFind(string name, out (int First, int? Second) match) => _positions.TryGetValue(name, out match);
 

@@ -11,8 +11,8 @@ namespace Axiotypic.Plot;
 
 /// <summary>A checked figure, with its limits and tables worked out. Make one with <see cref="Figure.Prepare"/>.</summary>
 /// <remarks>
-/// It keeps every value in the caller's own type, and has no sizes or positions on a page. It never changes, and threads can
-/// share one.
+/// Original numeric values retain their types. Category positions use zero-based indices. Page sizes and positions
+/// are chosen at layout. Threads can share a prepared figure.
 /// </remarks>
 public sealed class PreparedFigure
 {
@@ -26,9 +26,8 @@ public sealed class PreparedFigure
 
     /// <summary>Gets whether the figure has no data to draw.</summary>
     /// <remarks>
-    /// A figure is empty when no layer has a row in which every value is present. It can have no layers, layers with no rows,
-    /// or only missing values. Limits that the caller gives an axis do not change this. A figure whose rows are all outside its
-    /// limits has data, so it is not empty.
+    /// A figure is empty when preparation leaves no rows to draw. For example, a histogram contributes no rows if all
+    /// observations fall outside its bin edges. Clipping marks to fixed axis limits during layout does not affect this value.
     /// </remarks>
     public bool IsEmpty => Panels.All(panel => panel.Layers.All(layer => layer.Runs.IsEmpty));
 
@@ -38,7 +37,8 @@ public sealed class PreparedFigure
 
     internal PlotTheme Theme { get; }
 
-    /// <summary>Gets a description of the axes and layers, including the number of rows that each draws.</summary>
+    /// <summary>Gets the axis limits or categories and the number of prepared rows per layer, before clipping.</summary>
+    /// <remarks>Includes the layer key for an untitled layer. Counts and histograms describe the groups they draw.</remarks>
     public string Summary
     {
         get
@@ -47,7 +47,7 @@ public sealed class PreparedFigure
             var layers = panel.Layers.Select(layer =>
             {
                 var count = layer.Runs.Sum(run => run.Length);
-                var name = layer.Title ?? layer.Key;
+                var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
                 if (layer.IsRange || layer.Kind == MarkKind.Band)
                 {
                     var kind = layer.Kind switch
@@ -165,7 +165,9 @@ public sealed class PreparedFigure
     }
 
     /// <summary>Draws with the given decimal separator and negative sign on numerical ticks.</summary>
+    /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
     /// <exception cref="PlotException">A label is unsupported or the page is too small.</exception>
+    /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
     public PlotLayout Layout(SizeD size, TextStyle style, CultureInfo culture)
     {
         return TryLayout(size, style, culture, out var layout, out var diagnostics) ? layout : throw new PlotException(diagnostics);
@@ -173,6 +175,7 @@ public sealed class PreparedFigure
 
     /// <summary>Tries to draw with the given number culture. On success, diagnostics lists warnings only.</summary>
     /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
+    /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
     public bool TryLayout(
         SizeD size,
         TextStyle style,

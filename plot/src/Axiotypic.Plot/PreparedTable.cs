@@ -6,7 +6,11 @@ using System.Collections.Immutable;
 namespace Axiotypic.Plot;
 
 /// <summary>The exact values behind a statistic, range or band. Get one from <see cref="PreparedFigure.GetTable"/>.</summary>
-/// <remarks>A fitted line has one row with the intercept and slope. Ranges and bands keep a position and two bounds per complete row.</remarks>
+/// <remarks>
+/// A fitted line has one row with the intercept and slope. Counts have one row per category. A histogram has one row
+/// per bin if any observation falls within the edges, otherwise it has no columns and no rows. Ranges and bands keep
+/// a position and two bounds per complete row.
+/// </remarks>
 public sealed class PreparedTable
 {
     internal PreparedTable(ImmutableArray<PreparedColumn> columns)

@@ -7,9 +7,31 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
 
+/// <summary>The marks that share one legend sample. The first layer supplies its title and style.</summary>
+internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, bool Pattern, bool Lines, bool Points)
+{
+    // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
+    public double MinimumHeight => Points ? PanelPainter.MarkerHeight : Lines ? Layer.Style.LineWidth : 0;
+
+    public static ImmutableArray<LegendEntry> Group(ImmutableArray<PreparedLayer> layers)
+    {
+        return [.. layers.Where(layer => !string.IsNullOrWhiteSpace(layer.Title))
+            .GroupBy(layer => (layer.Series, layer.Style))
+            .Select(group => new LegendEntry(
+                group.First(),
+                group.Any(layer => layer.UsesFill),
+                group.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles),
+                group.Any(layer => layer.UsesStroke),
+                group.Any(layer => layer.Kind == MarkKind.Points)))];
+    }
+}
+
 /// <summary>Draws a prepared panel once its place on the page is known.</summary>
 internal static partial class PanelPainter
 {
+    // A triangle's mitered tip reaches 4 + 0.75 × √58 / 3 units from the center, just under six.
+    public const double MarkerHeight = 12;
+
     private const double PointRadius = 3;
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
@@ -60,6 +82,11 @@ internal static partial class PanelPainter
         foreach (var layer in panel.Layers)
         {
             var color = Color(layer, theme);
+            if (color.A == 0)
+            {
+                continue;
+            }
+
             if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
             {
                 var vertical = layer.Kind == MarkKind.RuleX;
@@ -106,31 +133,34 @@ internal static partial class PanelPainter
         static byte Lighten(byte component) => (byte)(100 + (component * 155 / 255));
     }
 
-    public static void Sample(
-        PictureBuilder builder, IGrouping<(int Series, LayerStyle Style), PreparedLayer> layers, PlotTheme theme, RectD row)
+    public static void Sample(PictureBuilder builder, LegendEntry entry, PlotTheme theme, RectD row)
     {
-        // All marks in this sample have the same series and style.
-        var first = layers.First();
+        var first = entry.Layer;
         var color = Color(first, theme);
+        if (color.A == 0)
+        {
+            return;
+        }
+
         var (left, width, y) = (row.X, row.Width, row.Y + (row.Height / 2));
-        if (layers.Any(layer => layer.UsesFill))
+        if (entry.Fills)
         {
             // Small text has rows that are lower than the usual sample.
             var height = Math.Min(SampleHeight, row.Height);
             var box = new RectD(left, y - (height / 2), width, height);
             builder.FillRectangle(box, color);
-            if (layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles) && MakePattern(first, box, theme, color) is { } pattern)
+            if (entry.Pattern && MakePattern(first, box, theme, color) is { } pattern)
             {
                 builder.DrawPicture(pattern, Affine2D.Identity, box);
             }
         }
 
-        if (layers.Any(layer => layer.UsesStroke))
+        if (entry.Lines)
         {
             builder.DrawLine(new(left, y), new(left + width, y), Stroke(first, color));
         }
 
-        if (layers.Any(layer => layer.Kind == MarkKind.Points))
+        if (entry.Points)
         {
             builder.DrawSymbols(Symbol(first.Series), new PointD[] { new(left + (width / 2), y) }, color, Outline(theme, color));
         }

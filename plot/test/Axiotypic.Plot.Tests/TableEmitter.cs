@@ -7,10 +7,10 @@ using System.Text;
 
 namespace Axiotypic.Plot.Tests;
 
-/// <summary>Writes everything that a prepared figure holds as text.</summary>
+/// <summary>Writes the prepared axes, layer data, row runs and statistics as text.</summary>
 /// <remarks>
 /// It is a second reader of the prepared panel, beside the layout. It never sees the figure, and it uses nothing from
-/// Drawing or Typography. If the layout needs a new member of the panel, print that member here too.
+/// Drawing or Typography. The gallery checks style and appearance separately in the SVG.
 /// </remarks>
 internal static class TableEmitter
 {

@@ -27,8 +27,8 @@ module Figure =
     /// Checks the figure as prepare does. The error holds every problem found.
     val tryPrepare: figure: Figure -> Result<PreparedFigure, ImmutableArray<PlotDiagnostic>>
 
-    /// Chooses the ticks and margins for a page and draws the figure on it, as the Layout method does. The error lists each
-    /// title that does not fit and each axis that is too short.
+    /// Draws the figure with invariant tick labels. Errors describe unsupported text and space constraints.
+    /// On success, PlotLayout.Diagnostics lists any warnings.
     val tryLayout:
         size: SizeD -> style: TextStyle -> figure: PreparedFigure -> Result<PlotLayout, ImmutableArray<PlotDiagnostic>>
 

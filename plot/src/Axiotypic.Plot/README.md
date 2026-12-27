@@ -61,8 +61,9 @@ let points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
 let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) // true
 ```
 
-Both languages use the same types, so either can change a figure that the other made. Two figures are equal when they
-have the same titles, axes, layers and keys, and equal data.
+Both languages use the same types, so either can change a figure that the other made. Equality compares the title,
+description, theme, axes and layers in paint order. For each layer it includes the data, style, title, key and whether
+the caller chose the key.
 
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
@@ -99,9 +100,9 @@ let second = first |> Figure.replaceLayer "fit" byEye
 let keys = [ for layer in second.Panels[0].Layers -> layer.Key ] // layer-1, fit
 ```
 
-Each layer of a panel has its own key. `Panel.Create`, `Add` and `ReplaceLayer` throw an `ArgumentException` that names
-a key used twice. A layer with no key gets one from its place in the panel, such as `layer-1` for the first. Give a key
-of your own to a layer that you want to find again after you change the figure.
+Each layer has its own key. `Panel.Create`, `Add` and `ReplaceLayer` reject duplicate keys with an `ArgumentException`.
+Automatic keys start at the layer's position, such as `layer-1` for the first, and skip numbers already in use. Give a
+layer an explicit key to keep it when moving it to another panel.
 
 The new layer takes over the key, unless `WithKey` gave it one of its own.
 
@@ -166,10 +167,8 @@ A linear axis takes the integer types, `BigInteger`, `Half`, `BFloat16`, `float`
 `NaInt<T>` and `NaFloat<T>`. It takes no other type, even one that implements `INumber<T>`, because a conversion might
 round it without saying so.
 
-`Prepare` never rounds a value or a limit. A column stays in its own type, and a limit such as 2⁵³ + 1 stays exact. Only
-the height of a fitted line is rounded, once, to the nearest `double`. A fit is already in that type. If the domain of the
-line has a limit that a `double` cannot hold, the height is calculated at the exact limit. `Predict` would round the limit
-first.
+`Prepare` keeps input values and limits exact, including integers such as 2⁵³ + 1. It evaluates a fitted line at the
+exact limits and rounds each height once to the nearest `double`. Calling `Predict` would round the limits first.
 
 `PreparedFigure.GetTable` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
 slope. Read them with `table.Values<double>("intercept")` and `table.Values<double>("slope")`. For an unknown key
@@ -311,6 +310,7 @@ double[] edges = [0, 1, 4];
 var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).WithKey("heights");
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
 var counts = figure.Prepare().GetTable("heights").Values<int>("count");
+using var output = File.Create("heights.svg");
 PlotSvg.Write(figure, output);
 ```
 
@@ -329,12 +329,18 @@ let figure =
     |> Figure.withTitle "Heights"
 
 let counts = (Figure.prepare figure).GetTable("heights").Values<int>("count")
-PlotSvg.Write(figure, output)
+
+let writeHistogram () =
+    use output = System.IO.File.Create "heights.svg"
+    PlotSvg.Write(figure, output)
+
+writeHistogram ()
 ```
 
 Read the original edges with `Values<T>` on "lower" and "upper". Read "density" with `ExactValues` for decimal or
 fraction text, or with `Values<double>` for an approximation. `SourceRows` lists the observations in each interval.
-`UnderflowRows` and `OverflowRows` list the rows outside the edges. They do not contribute to density.
+`UnderflowRows` and `OverflowRows` list the rows outside the edges. They do not contribute to density. If no observation
+falls inside the edges, the table has no columns or source groups. The lists of outside and omitted rows remain available.
 
 `Plots.Counts` keeps the declared order and includes zero counts. With no declared categories it uses the first
 appearance of each value. Counts and histograms reject missing values. To omit them, pass a column and
@@ -400,7 +406,9 @@ the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled 
 not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `PlotSvg.Write` supplies the SVG title and description. Give the
-figure a description with `WithDescription` or let it use `PreparedFigure.Summary`.
+figure a description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category
+labels and uses the layer key when there is no title. In the SVG title and generated summary, characters that XML
+cannot represent become U+FFFD. An explicit description must already be valid XML text.
 
 ## Draw ranges and error bars
 
@@ -474,8 +482,8 @@ without relying on color.
 
 ## Hold the data in columns
 
-A column is a figure's own copy of a list of values. Changing the source afterwards does not change the column. The two
-columns of a plot can have different types, such as dates and decimals.
+The two columns can have different types. These examples use a category axis to space the dates evenly in order of
+first appearance. The vertical axis measures decimal prices.
 
 ```csharp
 using System.Collections.Immutable;
@@ -490,7 +498,7 @@ var x = Column.Copy(days);
 var lastTwo = Column.Copy(days.AsSpan(1, 2));
 var y = Column.FromSeries(prices);
 var shared = Column.Share(readings); // no copy
-var panel = Plots.Line(x, y);
+var panel = Plots.Line(x, y).WithX(Axis.Category());
 ```
 
 ```fsharp
@@ -508,7 +516,7 @@ let x = Column.ofArray days
 let lastTwo = Column.ofArray days[1..2]
 let y = Column.FromSeries prices
 let shared = Column.ofImmutableArray readings // no copy
-let panel = Plots.lineColumns x y
+let panel = Plots.lineColumns x y |> Panel.withX Axis.category
 ```
 
 In C#, `Plots.Points` and `Plots.Line` each take two arrays, two columns or two series. F# has a function for each,
@@ -572,9 +580,8 @@ An infinite value is not missing. `Prepare` reports it, because it often comes f
 zero. To leave it out on purpose, give it a false flag, as in
 `Column.Copy(values, Array.ConvertAll(values, double.IsFinite))`.
 
-`IsEmpty` is true when no row is complete, so there is nothing to draw. The figure can have no layers, no rows or only
-missing values. An axis with no limits of its own then gets none. A figure whose rows are all outside its limits is not
-empty.
+`IsEmpty` is true when no layer has a row to draw after preparation. Declared categories and fixed limits still apply.
+Clipping rows to the axis limits during layout does not change `IsEmpty`.
 
 ## Take columns from a data frame
 

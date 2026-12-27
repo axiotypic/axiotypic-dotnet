@@ -227,6 +227,15 @@ public class RangeTests
     }
 
     [Fact]
+    public void RangeFactoriesNameTheMissingArray()
+    {
+        int[] missing = null!;
+        Assert.Throws<ArgumentNullException>("positions", () => Mark.RangeX(missing, [0], [1], caps: false));
+        Assert.Throws<ArgumentNullException>("lower", () => Mark.RangeY([1], missing, [1], caps: true));
+        Assert.Throws<ArgumentNullException>("upper", () => Mark.RangeX([1], [0], missing, caps: true));
+    }
+
+    [Fact]
     public void ShapeAndInfiniteValuesFailAtTheSameStagesAsPoints()
     {
         Assert.Throws<ArgumentException>(() => Mark.RangeX([1, 2], [0], [1], caps: true));
