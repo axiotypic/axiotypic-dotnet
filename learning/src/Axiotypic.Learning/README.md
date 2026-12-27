@@ -861,6 +861,80 @@ development rows as above and use `final.Model`. Changing the plans after seeing
 split function and metric must allow concurrent calls. An inner fit failure names the outer fold, plan and inner fold.
 A failed or canceled run returns no partial result.
 
+### Score the same predictions several ways
+
+Choose the primary measure before you compare plans. Here 0 means the event happened and 7 means it did not.
+We choose the logistic penalty with the smallest pooled log loss. We also want to know how close the probabilities
+come to the outcomes and how well they rank the positive rows above the negative ones. The classifier gives one
+probability per visit. All four measures use it. The examples use the [fit options above](#validate-a-plan).
+
+```csharp
+var input = Tensor.Create(new double[] { 1, 4, 2, 1, 3, 5, 2, 3, 6, 1, 3, 7 }, [12, 1]);
+double[] labels = [7, 0, 7, 7, 0, 0, 7, 7, 0, 7, 0, 0];
+var rule = new LabelRule(positiveLabel: 0, negativeLabel: 7);
+var plans = new[] { Classifiers.Logistic(1, rule), Classifiers.Logistic(10, rule) };
+var folds = Splits.KFold(4, shuffle: false);
+var scores = new ValidationScores(ValidationScore.LogLoss, ValidationScore.BrierScore,
+    ValidationScore.AreaUnderRocCurve, ValidationScore.AveragePrecision);
+
+var choice = Validation.SelectBest(scores, plans, input, labels, folds, options);
+var winner = choice.Scores[choice.BestIndex].Metrics;
+double loss = winner[0].PooledScore.Value;
+double area = winner[2].MeanFoldScore;
+```
+
+```fsharp
+let input = column [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1.; 3.; 7. |]
+let labels = [| 7.; 0.; 7.; 7.; 0.; 0.; 7.; 7.; 0.; 7.; 0.; 0. |]
+let rule = LabelRule(positiveLabel = 0., negativeLabel = 7.)
+let plans: IBinaryClassifier<_> list = [ Classifiers.Logistic(1., rule); Classifiers.Logistic(10., rule) ]
+let folds = Splits.KFold(4, shuffle = false)
+let scores =
+    ValidationScores(
+        ValidationScore.LogLoss,
+        ValidationScore.BrierScore,
+        ValidationScore.AreaUnderRocCurve,
+        ValidationScore.AveragePrecision
+    )
+
+let choice = Validation.SelectBest(scores, plans, input, labels, folds, options)
+let winner = choice.Scores[choice.BestIndex].Metrics
+let loss = winner[0].PooledScore.Value
+let area = winner[2].MeanFoldScore
+```
+
+The penalty of 1 wins. Its pooled log loss is 0.358. Its mean area under the ROC curve is 1 because the model ranks
+every positive row above every negative row within each fold. That tells us the order was right. It tells us little
+about how close the probabilities were to 0 and 1. The two candidates took eight fits and the winner took one more.
+Only the first measure chooses the winner. A tie still goes to the first plan.
+
+Pass the same `scores` first to `Validation.CrossValidate` to score a fixed plan or to `Validation.EvaluateSelection`
+to [test the search](#test-the-selection-procedure). Read `report.Metrics` for a fixed plan, `result.Outer.Metrics`
+for the outer test scores and `result.Selections[i].Scores[j].Metrics` for candidate `j` in search `i`. Each list
+follows the order you supplied. The original `PooledScore`, `MeanFoldScore` and `FoldScores` give the primary results.
+
+**Read the scores.** For a measure `m`, `m.FoldScores[i]` gives the value and sample count on test fold `i`.
+`m.PooledScore` scores all test predictions together. `m.MeanFoldScore` gives every fold equal weight.
+`m.ComparedValue` uses the summary specified by `m.Score.Compared`. The two ranking measures use the mean by default
+because different folds use different models. They share one [ranking](#score-yes-or-no-predictions) per set of rows.
+
+**Check undefined scores.** A fold with just one class has no positive and negative pair to compare. Its ROC area is
+`NaN`, and `m.FoldScores[i].UndefinedReason` explains why. The mean stays undefined, even when the pooled area exists.
+A search stops if any primary test score is undefined. A secondary `NaN` leaves the choice alone. A fit or metric
+that throws stops the whole run.
+
+**Choose what to keep.** Set these properties on `ValidationScores` when you construct it. All default to false.
+
+| Option | Effect |
+| --- | --- |
+| `IncludeTrainingScores` | Predict the training rows with each fitted model. Read `m.TrainingScores[i]` to compare the training and test scores for fold `i`. |
+| `IncludeTimings` | Read `Timings[i].Fit` and `Timings[i].Prediction` for each plan. For an outer fold these time the refit and the test predictions. |
+| `KeepModels` | Keep the models that made the returned predictions in `FoldModels`. Selection keeps the winner's fold models. Nested validation keeps only the outer models. |
+
+For a custom measure, give `ValidationScore` a unique name, a `RegressionMetric`, a direction and a comparison rule.
+Use `ScoreInput.Probabilities` if the metric needs probabilities. A classifier supplies 1 for the positive label and
+0 for the other. Use `ValidationScore.FromRanking` to compute a custom measure from the shared `ScoreRanking`.
+
 ## Score yes-or-no predictions
 
 `Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a

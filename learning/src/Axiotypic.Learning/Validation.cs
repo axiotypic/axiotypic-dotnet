@@ -112,12 +112,24 @@ public static partial class Validation
     private static FoldFit<TModel> FoldFitOf<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         CancellationToken cancellationToken, bool bindRows = false)
         where TModel : IRegressionModel
-        => (_, trainRows, trainTargets, testRows, fitOptions) =>
+        => (_, trainRows, trainTargets, testRows, fitOptions, measurements) =>
         {
             var local = bindRows && plan is IRowSubsetRegressor<TModel> subset
                 ? subset.ForRows((int)features.Lengths[0], trainRows) : plan;
-            var model = local.Fit(SelectRows(features, trainRows, cancellationToken), trainTargets, fitOptions, cancellationToken);
-            return (model, Predict(model, features, testRows, cancellationToken));
+            var training = SelectRows(features, trainRows, cancellationToken);
+            measurements?.StartFit();
+            var model = local.Fit(training, trainTargets, fitOptions, cancellationToken);
+            measurements?.StartPrediction();
+            var estimates = Predict(model, features, testRows, cancellationToken);
+            measurements?.EndPrediction();
+            if (measurements is { IncludeTraining: true })
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                measurements.TrainingPredictions = new double[trainRows.Length];
+                model.PredictInto(training.AsReadOnlyTensorSpan(), measurements.TrainingPredictions);
+            }
+
+            return (model, estimates);
         };
 
     private static double[] Predict<TModel>(TModel model, Tensor<double> features, int[] rows,
@@ -135,7 +147,7 @@ public static partial class Validation
 
     // Fits to the training rows and returns one prediction for each test row. Both sets of rows are in source order.
     private delegate (TModel, double[]) FoldFit<TModel>(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
-        FitOptions fitOptions);
+        FitOptions fitOptions, FoldMeasurements? measurements);
 
     // Scores the predictions for some rows, which are in source order. The positions of the rows give their weights.
     private delegate double RowMetric(double[] targets, double[] predictions, int[] rows);
@@ -148,7 +160,8 @@ public static partial class Validation
         var seed = run.Seed!.Value;
         var assignments = AssignFolds(split, rows, seed);
         checkAssignments?.Invoke(assignments);
-        return RunFolds(assignments, split.Folds, targets, score, run, fitAndPredict, keepModels, null, cancellationToken);
+        return RunFolds(assignments, split.Folds, targets, new Scoring(score), run, fitAndPredict, keepModels, null,
+            cancellationToken);
     }
 
     private static int[] AssignFolds(ValidationSplit split, int rows, ulong seed,
@@ -170,9 +183,11 @@ public static partial class Validation
 
     // Runs one plan on folds that are already drawn. A plan index is given if the run is one of several that are compared.
     // A failure then names the plan and the fold, and a score of NaN is a failure.
-    private static CrossValidationResult RunFolds<TModel>(int[] assignments, int folds, double[] targets, RowMetric score,
-        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, int? planIndex, CancellationToken cancellationToken)
+    private static CrossValidationResult RunFolds<TModel>(int[] assignments, int folds, double[] targets, Scoring scoring,
+        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, int? planIndex, CancellationToken cancellationToken,
+        FoldSelection[]? selections = null)
     {
+        var details = scoring.Scores is { } measures ? new ScoreRun(measures, folds) : null;
         var rows = assignments.Length;
         var heldOutCounts = FoldAssignment.CountHeldOut(assignments, folds);
         var predictions = new double[rows];
@@ -224,12 +239,29 @@ public static partial class Validation
         cancellationToken.ThrowIfCancellationRequested();
         int[] heldOut = [.. Enumerable.Range(0, rows).Where(row => assignments[row] != FoldAssignment.NotHeldOut)];
         var pooled = Score(planIndex, "on the held-out rows of all folds together", () => heldOut.Length == rows
-            ? score(targets, predictions, heldOut)
-            : score(RowWeights.Select(targets, heldOut), RowWeights.Select(predictions, heldOut), heldOut), cancellationToken);
+            ? Measure(targets, predictions, heldOut, null)
+            : Measure(RowWeights.Select(targets, heldOut), RowWeights.Select(predictions, heldOut), heldOut, null),
+            cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return models is null
+        return models is null && details is null
             ? new CrossValidationResult(run.Seed!.Value, assignments, predictions, scores, pooled)
-            : new CrossValidationResult<TModel>(run.Seed!.Value, assignments, predictions, scores, pooled, models);
+            : new CrossValidationResult<TModel>(run.Seed!.Value, assignments, predictions, scores, pooled, models ?? [],
+                details?.Results(), details?.Timings);
+
+        double Measure(double[] actual, double[] estimates, int[] indices, int? fold)
+        {
+            try
+            {
+                return scoring.Measure(actual, estimates, indices, fold, planIndex.HasValue, details, cancellationToken);
+            }
+            catch (Exception error) when (selections is not null
+                && (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
+            {
+                var place = fold is { } i ? $"outer fold {i} for the plan at index {selections[i].BestIndex}"
+                    : "the pooled outer predictions";
+                throw new InvalidOperationException($"Scoring {place} failed: {error.Message}", error);
+            }
+        }
 
         void RunFold(int fold) =>
             scores[fold] = Score(planIndex, $"on fold {fold}", () => EvaluateFold(fold), cancellationToken);
@@ -258,7 +290,8 @@ public static partial class Validation
                 }
             }
 
-            var (model, estimates) = fitAndPredict(fold, trainRows, trainTargets, testRows, fitOptions);
+            var measurements = details?.StartFold(fold);
+            var (model, estimates) = fitAndPredict(fold, trainRows, trainTargets, testRows, fitOptions, measurements);
             cancellationToken.ThrowIfCancellationRequested();
             if (models is not null)
             {
@@ -270,7 +303,13 @@ public static partial class Validation
                 predictions[testRows[i]] = estimates[i];
             }
 
-            return score(testTargets, estimates, testRows);
+            var result = Measure(testTargets, estimates, testRows, fold);
+            if (measurements?.TrainingPredictions is { } training)
+            {
+                details!.MeasureTraining(fold, trainTargets, training, cancellationToken);
+            }
+
+            return result;
         }
     }
 
