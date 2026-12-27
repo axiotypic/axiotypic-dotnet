@@ -20,7 +20,8 @@ reuse the final derivative of an accepted step and keep the starting derivative 
 
 For a fixed grid set `InitialStep` to a positive magnitude or supply a finite `MaxStep`. The last step can be shorter to
 reach the requested time exactly. Halve the step and compare solutions to check accuracy. Fixed methods have no embedded
-error estimate. Excessive step counts can indicate stiffness. These solvers do not switch to an implicit method.
+error estimate. Excessive step counts can indicate a [stiff problem](#stiff-problems). These solvers do not switch to an
+implicit method.
 
 ## Scalar decay
 
@@ -134,6 +135,62 @@ occasionally stop there too. A fixed-step method cannot shorten a step, so it st
 
 The result retains the last accepted time and state. Invalid inputs throw
 before solving and exceptions from user callbacks propagate.
+
+## Stiff problems
+
+A problem is stiff when some parts of its solution settle much faster than others. An explicit method must keep each
+step short enough for the fastest part, even after that part has settled. Otherwise small errors grow from step to step.
+The solve can then need far more steps than the shape of the solution suggests, and stop with `StepLimit` or
+`EvaluationLimit`.
+
+A long or rapidly changing problem can reach the same limits without being stiff. To tell them apart, solve a shorter
+range twice, the second time with both tolerances 100 times smaller. If accuracy decides the step size, RK45 needs about
+2.5 times as many steps. If the number of steps hardly changes, and `MaxStep` is not holding it, the problem is stiff. A
+mildly stiff problem can give either answer, because stiffness decides the step size at loose tolerances and accuracy
+decides it at tight ones. Robertson's chemical reactions are a standard example of a very stiff problem.
+
+```csharp
+using Axiotypic.Numerics.DifferentialEquations;
+
+OdeFunction reactions = (t, y, dy) =>
+{
+    dy[0] = -0.04 * y[0] + 1e4 * y[1] * y[2];
+    dy[2] = 3e7 * y[1] * y[1];
+    dy[1] = -dy[0] - dy[2];
+};
+var tight = new OdeOptions { RelativeTolerance = 1e-8, AbsoluteTolerance = 1e-11 };
+var usual = Ode.Solve(reactions, 0, [1, 0, 0], 40);          // about 40,500 attempted steps
+var tighter = Ode.Solve(reactions, 0, [1, 0, 0], 40, tight); // about 40,300, so the problem is stiff
+var ratio = (double)(tighter.AcceptedSteps + tighter.RejectedSteps) / (usual.AcceptedSteps + usual.RejectedSteps);
+```
+
+RK45 is still accurate on this problem, but slow. If the time is acceptable, raise both limits.
+
+```csharp
+var raised = new OdeOptions { MaxSteps = 10_000_000, MaxEvaluations = 100_000_000, DenseOutput = false };
+var final = Ode.Solve(reactions, 0, [1, 0, 0], 1000, raised); // Converged, after about 2,000,000 attempted steps
+```
+
+```fsharp
+let reactions = OdeFunction(fun _ y dy ->
+    dy[0] <- -0.04 * y[0] + 1e4 * y[1] * y[2]
+    dy[2] <- 3e7 * y[1] * y[1]
+    dy[1] <- -dy[0] - dy[2])
+let raised = OdeOptions(MaxSteps = 10_000_000, MaxEvaluations = 100_000_000, DenseOutput = false)
+let final = Ode.Solve(reactions, 0.0, ReadOnlySpan<float>([| 1.0; 0.0; 0.0 |]), 1000.0, raised)
+```
+
+- **Estimate the work first.** `FinalTime` shows how far a stopped solve got. With the default limits this one stops
+  near t = 85, which suggests about 1,200,000 steps to reach t = 1,000. It needs more, because it becomes stiffer on the
+  way.
+- **Turn off dense output.** It would keep almost 300 MB here.
+- **Keep the absolute tolerance well below every component that matters.** Here `y[1]` never exceeds 0.00004. With an
+  absolute tolerance of 1e-6 and a relative tolerance of 1e-3, it becomes negative. The calculated values then grow
+  without limit, and the solver stops with `StepSizeUnderflow`.
+- **Know when to use another solver.** Raising the limits does not help enough if the equations are slow to evaluate, or
+  if you solve them many times, as in a fit. An implicit method suits those, and this library has none. SciPy's
+  [`solve_ivp`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.solve_ivp.html) has several, such
+  as `Radau` and `BDF`.
 
 ## Sampling the solution
 
