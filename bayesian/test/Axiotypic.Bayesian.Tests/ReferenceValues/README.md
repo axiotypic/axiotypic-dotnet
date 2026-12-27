@@ -159,6 +159,11 @@ The inputs come from a formula in the script. Only the `arviz` group needs the
 [Pillow build prerequisites](../../../arviz-export/README.md#run-it). The following command installs that group
 and checks the saved results:
 
+For 125 draws the script also runs `arviz.loo_pit` with the fitted log weights. The observation is 2 and the
+predictions repeat 0 through 6 as floating-point values, so the result includes ties and exercises the continuous
+calculation. The .NET test reverses the order of both the likelihoods and the predictions and allows 5e-11, the same
+absolute tolerance as for the Pareto fit.
+
 ```shell
 uv run --locked --group arviz pareto_smoothing.py --check
 ```
