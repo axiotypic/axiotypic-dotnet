@@ -4,7 +4,7 @@
 
 The [core implementation](../learning/src/Axiotypic.Learning/README.md) supports the dense regression and validation
 examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic independently. Named
-data, search and the later extensions remain proposals. Keep the public vocabulary small. Configure an estimator,
+data and the later extensions remain proposals. Keep the public vocabulary small. Configure an estimator,
 fit it, inspect the result and predict. A fitted transform can change the features. A fitted predictor answers a
 task-specific question. Training a neural network step by step and sampling a posterior need their own stateful APIs.
 
@@ -189,6 +189,12 @@ public interface IBinaryClassificationModel
 
 * **Labels.** They are two different finite doubles, 1 and 0 by default. `LabelRule` holds both, says which one is
   positive, and gives the threshold and what happens at a tie. The plan and the fitted model expose the same rule.
+  `EncodeTargets` returns a new array of 1 for the positive label and 0 for the negative one. It accepts a sample
+  with just one label for scoring and reports the row of any unknown label. Numeric targets convert to doubles as
+  in `FitNumeric`.
+* **Numeric prediction.** The dense prediction methods and their span forms accept the numeric features used for
+  `FitNumeric`. Extension methods on `IBinaryClassificationModel` share the regression checks for shape, conversion,
+  missing values and overlap. A matrix of doubles needs no copy.
 * **Raw score.** It is always the log odds of the positive label, so a score has one meaning for every classifier. It can
   be infinite, because a tree can give a probability of exactly 0 or 1. A model whose score is something else, such as
   the distance to a boundary, needs a step that turns its score into a probability before it can use these contracts.
@@ -327,13 +333,30 @@ Keep the whole fitted pipeline so the model uses the same training means and sca
    For ordinary K-fold, each row is held out once. A row that no fold holds out has the assignment −1 and the prediction
    NaN, and no score includes it. For repeated or rolling splits include the split ID. Report pooled RMSE from squared
    errors separately from the average fold RMSE. Specify undefined cases such as R² for constant targets.
-4. Search over typed candidate plans with explicit optimization direction, tie-breaking and budgets.
-   Refit the selected plan on all development rows. Use an untouched test set or nested validation
-   for a performance estimate. Never score a silently reduced set of successful folds.
+4. Search over typed candidate plans with an explicit optimization direction and rule for ties. Refit the selected
+   plan on all development rows. Use an untouched test set or nested validation for a performance estimate. Never score
+   a silently reduced set of successful folds. [`SelectBest`](#compare-plans) does this for a list of plans. Random
+   search, budgets and nested search remain proposals.
 
 A decisive leakage test holds out `1000` from `[0, 2, 1000]`. The training scaler must have mean 1
 and scale 1. Changing the held-out value must leave both and the fitted coefficients unchanged.
 Repeat with a held-out-only category, duplicate column names, a missing target and a permuted row map.
+
+### Compare plans
+
+`SelectBest` takes a list of plans, and returns the best one fitted to all rows.
+[The README](../learning/src/Axiotypic.Learning/README.md#compare-plans-and-keep-the-best) shows it in both languages.
+
+| Choice | Rule | Reason |
+| --- | --- | --- |
+| Candidates | The caller lists the plans. The list holds an interface, such as `IRegressor<TModel>`. | Penalties need no special support, and the model keeps its type. F# has no conversion from a list of one type to a list of its interface, so F# callers give the list a type. |
+| Folds | Draw them once, from the run seed. | Two plans with different folds differ by chance as well. |
+| Direction | The caller says whether a small or a large score is best. | `RegressionMetric` is a published delegate, so it cannot say. |
+| Compared score | The pooled score, or the mean of the fold scores if the caller asks. | Some metrics, such as the area under the ROC curve, compare rows with each other, and pooling mixes rows from different models. |
+| Equal scores | The first plan in the list wins. | The caller can put the simplest plan first. |
+| Failures | Stop at the first plan that fails or has a score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
+| Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
+| Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
 
 ### Divide the rows
 
@@ -358,8 +381,9 @@ folds that a seed gives.
 
 ### Score yes-or-no predictions
 
-[The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers, not a fitted
-classifier. They can score the output of any program, and did not have to wait for the contracts of a classifier.
+[The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers and can score
+the output of any program. For a fitted classifier, use `model.LabelRule.EncodeTargets(targets)` once and reuse the
+result for every metric. Give `CrossValidate` the original labels. It applies the same rule before scoring each fold.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
@@ -369,7 +393,7 @@ classifier. They can score the output of any program, and did not have to wait f
 | Area under the ROC curve | Count pairs of rows with integers, and divide once. | No rounding builds up, however many rows there are. |
 | Average precision | Add precision times the increase in recall. Do not join the points with straight lines. | [Straight lines between the points are too optimistic](https://doi.org/10.1145/1143844.1143874). |
 | Log loss | Return infinity if an outcome with probability 0 happened. | Moving the probability would hide the fault, and the size of the loss would depend on how far it moved. |
-| Calibration groups | Give every group the same number of rows, and divide equal scores between groups by the rule above. | The groups are the first rows, then the next, so one method describes both. |
+| Shares and calibration groups | Without weights, `TopShare` rounds to whole rows and `Divide` gives the first groups any extra rows. With weights, both cut by total weight, even for weights of 1. Leave out rows of weight 0. | Rescaling all weights must preserve precision and recall. Use `Top(count)` for a fixed number of rows. |
 
 `double.LogP1` rounds 1 + x before it takes the logarithm. At a probability of 10⁻¹² the result is wrong in the fifth
 digit, so the log loss uses the function in Numerics instead.

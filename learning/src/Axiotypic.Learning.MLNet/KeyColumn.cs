@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Collections.Generic;
 using Microsoft.ML;
 using Microsoft.ML.Data;
 
@@ -8,36 +9,36 @@ namespace Axiotypic.Learning.MLNet;
 
 /// <summary>A category for each row, as ML.NET stores it in a key column.</summary>
 /// <remarks>ML.NET stores 0 for a missing key, and counts the labels from 1. Here a missing key is null, and
-/// <see cref="Rows"/> holds positions in <see cref="Labels"/>, which start at 0.</remarks>
+/// <see cref="Rows"/> holds positions in <see cref="Labels"/>, which start at 0. Both lists are read-only.
+/// To change a column, copy the lists with <c>ToArray()</c>, edit the copies and construct a new column.</remarks>
 public sealed class KeyColumn
 {
-    private readonly string[] _labels;
-    private readonly int?[] _rows;
-
     /// <summary>Copies the labels and the rows.</summary>
     /// <exception cref="ArgumentException">There are no labels, a label repeats, or a row has no such label.</exception>
     public KeyColumn(IEnumerable<string> labels, IEnumerable<int?> rows)
     {
         ArgumentNullException.ThrowIfNull(labels);
         ArgumentNullException.ThrowIfNull(rows);
-        _labels = [.. labels];
-        _rows = [.. rows];
-        if (_labels.Length == 0 || _labels.Distinct(StringComparer.Ordinal).Count() != _labels.Length)
+
+        // An array wrapped with Array.AsReadOnly can still be changed through ICollection.SyncRoot.
+        Labels = new ReadOnlyListCollection<string>(labels);
+        Rows = new ReadOnlyListCollection<int?>(rows);
+        if (Labels.Count == 0 || Labels.Distinct(StringComparer.Ordinal).Count() != Labels.Count)
         {
             throw new ArgumentException("Supply at least one label, and each label once.", nameof(labels));
         }
 
-        if (Array.Exists(_rows, row => row < 0 || row >= _labels.Length))
+        if (Rows.Any(row => row < 0 || row >= Labels.Count))
         {
             throw new ArgumentException("A row has no label at its position.", nameof(rows));
         }
     }
 
     /// <summary>The labels, in the order of their keys.</summary>
-    public IReadOnlyList<string> Labels => _labels;
+    public IReadOnlyList<string> Labels { get; }
 
     /// <summary>The position of each row's label, or null if the key is missing.</summary>
-    public IReadOnlyList<int?> Rows => _rows;
+    public IReadOnlyList<int?> Rows { get; }
 
     /// <summary>Reads a key column and the text labels of its keys.</summary>
     /// <param name="view">The view to read.</param>
@@ -92,11 +93,11 @@ public sealed class KeyColumn
     public IDataView ToDataView(string column)
     {
         var annotations = new DataViewSchema.Annotations.Builder();
-        DataViews.AddNames(annotations, "KeyValues", _labels);
-        return new ArrayDataView(_rows.Length,
+        DataViews.AddNames(annotations, "KeyValues", Labels);
+        return new ArrayDataView(Rows.Count,
         [
-            ArrayColumn.Create(column, new KeyDataViewType(typeof(uint), _labels.Length),
-                (int row, ref uint value) => value = _rows[row] is { } label ? (uint)label + 1 : 0,
+            ArrayColumn.Create(column, new KeyDataViewType(typeof(uint), Labels.Count),
+                (int row, ref uint value) => value = Rows[row] is { } label ? (uint)label + 1 : 0,
                 annotations.ToAnnotations()),
         ]);
     }

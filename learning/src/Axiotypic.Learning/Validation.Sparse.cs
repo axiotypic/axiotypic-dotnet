@@ -123,11 +123,14 @@ public static partial class Validation
 
         var run = FitOptions.Resolve(options);
         SparseData.ValidateTraining(features, targets, plan.AcceptsMissingFeatures);
-        return Run<TModel>(features.RowCount, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
-            FitAndPredict, keepModels, cancellationToken);
+        return Run(features.RowCount, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
+            FoldFitOf(plan, features, cancellationToken), keepModels, cancellationToken);
+    }
 
-        (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
-            FitOptions fitOptions)
+    private static FoldFit<TModel> FoldFitOf<TModel>(ISparseRegressor<TModel> plan, SparseMatrix<double> features,
+        CancellationToken cancellationToken)
+        where TModel : ISparseRegressionModel
+        => (_, trainRows, trainTargets, testRows, fitOptions) =>
         {
             var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), trainTargets, fitOptions,
                 cancellationToken);
@@ -135,8 +138,7 @@ public static partial class Validation
             var estimates = new double[testRows.Length];
             model.PredictInto(SelectRows(features, testRows, cancellationToken), estimates);
             return (model, estimates);
-        }
-    }
+        };
 
     private static SparseMatrix<double> SelectRows(SparseMatrix<double> features, int[] selected,
         CancellationToken cancellationToken)
