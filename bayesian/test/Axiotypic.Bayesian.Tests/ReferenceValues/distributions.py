@@ -492,6 +492,39 @@ def negative_binomial_case(events, mean, precision, is_log=False):
     )
 
 
+def negative_binomial_range_case(lower, upper, mean, precision, is_log=False):
+    m, r = mpf(mean), mpf(precision)
+    if is_log:
+        m = exp(m)
+    # Sum the textbook masses and their partial derivatives before taking the logarithm.
+    p = r / (r + m)
+    q = m / (r + m)
+    total = dm = dr = scale_r = mpf(0)
+    for k in range(lower, upper + 1):
+        mass = mp.binomial(k + r - 1, k) * p**r * q**k
+        total += mass
+        dm += mass * (k - m) * p
+        dr += mass * (psi(0, r + k) - psi(0, r) + log(p) + (m - k) / (r + m))
+        scale_r += mass * (k / (r * (k + r)) + misfit(r, (r + k) * p) / r)
+    name = f"events={lower}..{upper} {'log' if is_log else 'mean'}={mean!r} precision={precision!r}"
+    if upper < 1e4 and 0.01 < r < 100 and 0.01 < m < 100:
+        check(name, log(total), log(float(stats.nbinom.pmf(range(lower, upper + 1), precision, float(p)).sum())))
+    dm /= total
+    dr /= total
+    # A range from zero can have an almost certain outcome. Check the omitted tail on its own scale.
+    scale = fabs(log(total)) + (1 + fabs(log(r)) + log(1 + upper) if lower else 0)
+    scale_m = dm + 2 * m * p if lower else fabs(dm)
+    return case(
+        name,
+        [lower, upper, mean, precision],
+        log(total),
+        scale,
+        [dm if is_log else dm / m, dr],
+        [scale_m if is_log else scale_m / m, scale_r / total if lower else fabs(dr)],
+        isLog=is_log,
+    )
+
+
 def main():
     # A log gamma value near 1e303 minus another must keep the digits of a double after the point.
     mp.dps = 700
@@ -568,6 +601,28 @@ def main():
         ],
         "negativeBinomialLog": [
             negative_binomial_case(*c, is_log=True) for c in [(3, -1000, 2), (2, 1000, 1.5), (4, 0.2, 0.1)]
+        ],
+        "negativeBinomialRanges": [
+            negative_binomial_range_case(*c)
+            for c in [
+                (1, 9, 4, 2.5),
+                (1, 9, 1e-300, 0.1),
+                (1, 9, 1e300, 2),
+                (1, 9, 1e5, 1e10),
+                (1, 9, 3, 1e100),
+                (1, 9, 4, 1e-100),
+                (0, 2, 1e-6, 2),
+                (0, 9, 15, 0.5),
+                (0, 1, -20, 3, True),
+                (100, 107, 1e-10, 4),
+                (990, 1010, 1000, 52),
+                (LARGEST_COUNT - 4, LARGEST_COUNT, 2147483646, 1e10),
+                (1, 9, -1000, 2, True),
+                (1, 9, -740, 3, True),
+                (1, 9, 1000, 1.5, True),
+                (1, 9, 0.9, 0.4, True),
+                (37, 43, 3.7, 8, True),
+            ]
         ],
     }
     path = Path(__file__).with_name("distributions.json")

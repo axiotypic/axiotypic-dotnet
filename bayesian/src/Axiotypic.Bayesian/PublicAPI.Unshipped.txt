@@ -9,11 +9,20 @@ Axiotypic.Bayesian.ElementDraws.Element.get -> int
 Axiotypic.Bayesian.ElementDraws.Name.get -> string!
 Axiotypic.Bayesian.ElementDraws.Source.get -> Axiotypic.Bayesian.DrawSet!
 Axiotypic.Bayesian.ElementDraws.Variable.get -> Axiotypic.Bayesian.VariableDraws!
+Axiotypic.Bayesian.MixedPredictions
+Axiotypic.Bayesian.MixedPredictions.Models.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Bayesian.MixedPredictions.Seed.get -> ulong
 Axiotypic.Bayesian.Model.IdentifyObservations(Axiotypic.Bayesian.ObservationTarget! target) -> void
 Axiotypic.Bayesian.ModelComparison.ByUnit() -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.PairedScore!>!
 Axiotypic.Bayesian.ModelComparison.ByUnit<T>(System.Collections.Generic.IReadOnlyDictionary<string!, T>! predictor, System.Func<System.Collections.Generic.IReadOnlyList<T>!, T>? summarize = null) -> System.Collections.Generic.IReadOnlyList<(Axiotypic.Bayesian.PairedScore! Pair, T Predictor)>!
 Axiotypic.Bayesian.ModelComparison.Criterion.get -> Axiotypic.Bayesian.PredictiveCriterion
 Axiotypic.Bayesian.ModelComparison.Target.get -> Axiotypic.Bayesian.ObservationTarget?
+Axiotypic.Bayesian.ModelRanking
+Axiotypic.Bayesian.ModelRanking.Criterion.get -> Axiotypic.Bayesian.PredictiveCriterion
+Axiotypic.Bayesian.ModelRanking.HasClearBest.get -> bool
+Axiotypic.Bayesian.ModelRanking.MixPredictions(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, Axiotypic.Bayesian.Predictions!>>! predictions, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.MixedPredictions!
+Axiotypic.Bayesian.ModelRanking.Models.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.RankedModel!>!
+Axiotypic.Bayesian.ModelRanking.ToString(System.IFormatProvider? provider) -> string!
 Axiotypic.Bayesian.ModelScope.IdentifyObservations(Axiotypic.Bayesian.ObservationTarget! target) -> void
 Axiotypic.Bayesian.ObservationTarget
 Axiotypic.Bayesian.ObservationTarget.Conditioning.get -> string!
@@ -27,6 +36,14 @@ Axiotypic.Bayesian.PairedScore.Candidate.get -> Axiotypic.Bayesian.PointwiseScor
 Axiotypic.Bayesian.PairedScore.ElpdDifference.get -> double
 Axiotypic.Bayesian.PairedScore.Reference.get -> Axiotypic.Bayesian.PointwiseScore
 Axiotypic.Bayesian.PairedScore.RowKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Bayesian.RankedModel
+Axiotypic.Bayesian.RankedModel.Comparison.get -> Axiotypic.Bayesian.ModelComparison!
+Axiotypic.Bayesian.RankedModel.IsClearlyWorse.get -> bool
+Axiotypic.Bayesian.RankedModel.Name.get -> string!
+Axiotypic.Bayesian.RankedModel.Score.get -> Axiotypic.Bayesian.PredictiveScore!
+Axiotypic.Bayesian.RankedModel.Weight.get -> double
+override Axiotypic.Bayesian.ModelRanking.ToString() -> string!
+static Axiotypic.Bayesian.ModelRanking.Create(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, Axiotypic.Bayesian.PredictiveScore!>>! scores) -> Axiotypic.Bayesian.ModelRanking!
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.LikelihoodKind kind, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.LikelihoodKind kind, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<int> groups) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, Axiotypic.Modeling.BinomialResponse! counts, System.ReadOnlySpan<int> groups) -> Axiotypic.Bayesian.PointwiseLogLikelihood!

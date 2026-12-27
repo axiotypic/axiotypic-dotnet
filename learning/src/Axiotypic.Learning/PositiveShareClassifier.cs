@@ -14,6 +14,9 @@ public sealed class PositiveShareClassifier : BinaryClassifier<PositiveShareClas
     {
     }
 
+    /// <summary>Dense fits accept row weights.</summary>
+    public override bool AcceptsWeights => true;
+
     /// <inheritdoc/>
     public PositiveShareClassificationModel Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets,
         FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -31,10 +34,15 @@ public sealed class PositiveShareClassifier : BinaryClassifier<PositiveShareClas
         ReadOnlySpan<double> targets, FitOptions options, CancellationToken cancellationToken)
         => CreateModel(checked((int)features.Lengths[1]), targets);
 
-    private PositiveShareClassificationModel CreateModel(int featureCount, ReadOnlySpan<double> encoded)
+    /// <inheritdoc/>
+    protected override PositiveShareClassificationModel FitWeightedCore(in ReadOnlyTensorSpan<double> features,
+        ReadOnlySpan<double> targets, ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
+        => CreateModel(checked((int)features.Lengths[1]), targets, weights);
+
+    private PositiveShareClassificationModel CreateModel(int featureCount, ReadOnlySpan<double> encoded,
+        ReadOnlySpan<double> weights = default)
     {
-        var positive = BinaryTargets.CountPositive(encoded);
-        return new PositiveShareClassificationModel(featureCount, LabelRule, (double)positive / encoded.Length,
-            LogOdds.FromCounts(positive, encoded.Length - positive));
+        var counts = new BinaryWeights(encoded, weights);
+        return new PositiveShareClassificationModel(featureCount, LabelRule, counts.PositiveShare, counts.InitialLogOdds);
     }
 }

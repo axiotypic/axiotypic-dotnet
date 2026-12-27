@@ -1345,7 +1345,7 @@ let detector =
   regression with the same logarithm.
 
 `Poisson` and `NegativeBinomial` both derive from `CountDistribution` and take a `PoissonResponse` for exact counts.
-`Poisson` also accepts [counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive
+Both also accept [counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive
 from `SuccessDistribution` and take a `BinomialResponse`, which holds the number of trials of each row. A distribution
 with the other kind of data does not compile.
 
@@ -1382,7 +1382,12 @@ let wouldHide = simulated |> Seq.filter hidden.Contains |> Seq.length
 ```
 
 Both limits are inclusive. `CountRange(12, 12)` means the same as `CountRange(12)`. Every range needs a finite upper
-limit. The model treats the rows as independent given the rate. It does not enforce a published total across districts.
+limit. The model treats the rows as independent given the parameters. It does not enforce a published total across
+districts.
+
+If counts vary more than a Poisson model allows, use a [negative binomial](#fit-counts-that-vary-more-than-a-poisson)
+with the same observations. For example, to set the precision to 2, replace `new Poisson(rate)` with
+`new NegativeBinomial(rate, 2)` in C# or `Poisson rate` with `NegativeBinomial(rate, 2.)` in F#.
 
 `Simulate` draws a new count for each district, which can fall outside the published range. The examples count how
 often the publisher would hide the second district's simulated count. Apply the same rule to any row, even if the
@@ -2679,9 +2684,10 @@ likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave 
 response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,
 the file holds one total for each group, and the group keys.
 
-**A reloaded score cannot be compared.** `ModelComparison.Compare` checks that both models have the same responses. The
-file does not hold them, so it throws an exception that starts with `TrainingDataRequired`. Compare the models before you
-save. If you know that both files have the same rows in the same order, `Pointwise` gives the values to compare yourself.
+**A reloaded score cannot be compared.** `ModelComparison.Compare` and `ModelRanking.Create` check that the models have
+the same responses. The file does not hold them, so both throw an exception that starts with `TrainingDataRequired`.
+Compare the models before you save. If you know that both files have the same rows in the same order, `Pointwise` gives
+the values to compare yourself.
 
 `Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
 damaged or unknown file throws `FormatException` with a word for the reason. The [file layout][saved-fields] describes
@@ -2804,7 +2810,7 @@ conditioning data when one unit of this response is held out. Check that they do
 
 `AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order. `CopyTo(destination)` accepts a
 writable view of that shape, including strided storage. The tensor needs eight bytes per value. The posterior's equal
-weights remain separate in `Source`. Each continuous value, exact count or Poisson range is one observation. A binomial
+weights remain separate in `Source`. Each continuous value, exact count or count range is one observation. A binomial
 or beta-binomial count includes all trials in its row.
 
 To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`. This sums the log
@@ -2900,6 +2906,69 @@ For groups, append their labels. For successes out of known trials, use
 `PointwiseLogLikelihood.FromValues(fit, target, values, counts, groups)` with a `BinomialResponse` and an empty
 span for ungrouped rows. Bind the keys to the original rows when computing the terms. Both models must supply
 keys or neither may. A reloaded file lacks the original observations. Verify the inputs and recompute before pairing.
+
+### Rank several models
+
+`ModelRanking` takes any number of scores and compares each model with the best one. Here three distributions describe
+the same 20 waiting times.
+
+```csharp
+double[] minutes = [0.4, 0.9, 1.1, 1.3, 1.6, 1.8, 2.0, 2.3, 2.5, 2.9, 3.2, 3.6, 4.1, 4.8, 5.5, 6.3, 7.9, 9.6, 14.2, 21.5];
+var scores = new Dictionary<string, PredictiveScore>();
+var next = new Dictionary<string, Predictions>();
+Fit("exponential", m => new Exponential(m.Parameter("rate", new HalfNormal(1))));
+Fit("log-normal", m => new LogNormal(m.Parameter("center", new Normal(1, 1)), m.Parameter("spread", new HalfNormal(1))));
+Fit("normal", m => new Normal(m.Parameter("mean", new Normal(5, 5)), m.Parameter("sd", new HalfNormal(5))));
+
+var ranking = ModelRanking.Create(scores);
+Console.WriteLine(ranking);
+
+void Fit(string name, Func<Model, RealDistribution> declare)
+{
+    var model = new Model();
+    model.Observe("wait", declare(model), minutes);
+    var fit = model.Sample(new NutsOptions(1));
+    scores[name] = model.LogLikelihood(fit, "wait").Loo();
+    next[name] = model.Simulate(fit, seed: 2);
+}
+```
+
+```text
+Models ranked by PSIS-LOO on 20 units, best first.
+
+               ELPD  Difference  Paired SE  Weight  Warnings
+log-normal   -52.17        0.00       0.00    0.93         0
+exponential  -52.90       -0.73       1.27    0.07         0
+normal       -64.30      -12.13       4.48    0.00         1
+
+The score of 'normal' is unreliable. 1 of 20 units has a Pareto k above the limit. The largest is 1.01.
+Not clearly worse than 'log-normal': 'exponential'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
+The best of several models tends to look better than it is, because luck helps to decide which one comes first.
+```
+
+- **Differences.** `Models` runs from best to worst. The `Comparison` of each model is the result of
+  `ModelComparison.Compare` with the best model as the reference, and the same checks apply. If the data of two models
+  differ, the exception names both.
+- **Clearly worse.** `IsClearlyWorse` needs a difference above 4 and above two standard errors. When two models make
+  similar predictions, their difference is small and its standard error is [unreliable](https://doi.org/10.1214/25-BA1569).
+  This is a rule of thumb and not a test.
+- **Luck.** Each score has some error. The more models you compare, the more likely it is that one of them comes first
+  because its error is large. Its score is then [too high](https://doi.org/10.1007/s11222-024-10442-4). If no model is
+  clearly best, use the mix below or choose for another reason, such as simplicity.
+- **Weights.** [Stacking](https://doi.org/10.1214/17-BA1091) finds the mix of the models that predicts left-out data best.
+  A weight is not the probability that a model is true. A close second can have a weight near zero, if the first model
+  already predicts everything that it does. Two copies of a model share the weight of one.
+
+To predict with every model at once, mix their predictions by the weights:
+
+```csharp
+var mix = ranking.MixPredictions(next, seed: 3);
+Console.WriteLine($"Chance of a wait over 10 minutes: {mix["wait"].Probability(wait => wait > 10):P0}");
+```
+
+This gives 13%. Each draw of the mix comes whole from one model, and `mix.Models` names it. The mix has as many draws as
+the model with the fewest, in random order, so its summaries have no R-hat or effective sample size. Check those for each
+model. Predict the same rows in the same order with every model. The mix keeps the variables that all of them predict.
 
 ### Score an entire new group
 
@@ -3043,12 +3112,12 @@ positive mean takes a gamma draw and then a Poisson count.
 `ResampleAndMove` gives the recorded sweeps of chain c the child index c of operation 3. Tuning uses the next index,
 which is the number of chains. It takes one value to pick its starts, then the values of its transitions.
 
-Global resampling uses child zero of operation 6. For moves, chain c uses child c. Update prediction uses the
-declaring batch's update number. For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per joint
-draw, with child index `chain * drawsPerChain + draw`. Allocate deviations in outcome declaration order, then
-block order, first occurrence of the new key and local column order. Matching keys in the same block reuse the
-original slots. Operation 8 supplies only new deviations. Operation 9 supplies observation noise for all rows of
-these outcomes, including fitted keys.
+Global resampling uses child zero of operation 6. For moves, chain c uses child c. `MixPredictions` uses child zero of
+operation 6 with update zero, which no resampling uses. Update prediction uses the declaring batch's update number. For
+`OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per joint draw, with child index
+`chain * drawsPerChain + draw`. Allocate deviations in outcome declaration order, then block order, first occurrence of
+the new key and local column order. Matching keys in the same block reuse the original slots. Operation 8 supplies only
+new deviations. Operation 9 supplies observation noise for all rows of these outcomes, including fitted keys.
 
 For `PredictGaussianProcess`, operation 10 uses the same joint draw index. Advance the Philox counter by the zero-based
 observation declaration index times 2¹²⁸ blocks before drawing the curve and its observation noise. This separates

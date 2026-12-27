@@ -3,7 +3,8 @@
 ## Supported versions
 
 Only the latest release is supported, as the [versioning policy](docs/versioning.md#version-numbers) says. Fixes go
-into the next release. To hear about new releases, watch this repository on GitHub.
+into the next release. The maintainers can also [release a fix for an older line](docs/versioning.md#fix-an-older-line),
+but do not promise one. To hear about new releases, watch this repository on GitHub.
 
 ## What to report
 

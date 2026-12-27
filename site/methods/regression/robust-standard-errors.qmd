@@ -1,0 +1,178 @@
+---
+title: Robust standard errors
+description: Estimate the errors of a fitted regression when its rows have unequal variances or depend on each other.
+apis:
+  - Axiotypic.Numerics.Regression.ErrorMethod
+  - Axiotypic.Numerics.Regression.LeverageCorrection
+  - Axiotypic.Numerics.Regression.RobustInference
+  - Axiotypic.Numerics.Regression.RobustTest
+  - Axiotypic.Numerics.Regression.RobustWaldTest
+---
+
+## Definition
+
+A regression estimates $p$ coefficients $\beta$ from $n$ rows of data. Row $i$ has a response $y_i$ and a vector $x_i$
+of predictors, which is row $i$ of the design $X$. The *standard error* of an estimated coefficient says how far it
+typically is from the true value. It is the standard deviation that the estimate would have over many sets of data.
+
+The usual standard errors make two assumptions. The rows are independent, and each has the variance that the model gives
+it. The methods on this page keep the estimates and drop one or both of these assumptions:
+
+- **Unequal variance.** The rows are independent, but each can have a variance of its own.
+- **Groups.** Rows of the same group can depend on each other in any way and have any variances. Rows of different
+  groups are independent. Many texts call a group a *cluster*.
+
+Write $u_i$ for the error of row $i$ and $\Omega$ for the covariance matrix of all the errors. The least-squares
+estimate $\hat\beta$ then has the covariance matrix [@zeileis2004, equation 4]
+
+$$ V = (X^\top X)^{-1} \, X^\top \Omega X \, (X^\top X)^{-1} . $$ {#eq-robust-sandwich}
+
+With independent rows and one variance $\sigma^2$, this is $\sigma^2 (X^\top X)^{-1}$, the usual result. The methods
+here leave $\Omega$ open and estimate the product in the middle, $M = X^\top \Omega X$. The standard errors are the
+square roots of the diagonal of $V$. The result is called a *sandwich*, because $M$ is between two equal matrices.
+
+The same form applies to logistic and Poisson regression [@zeileis2006, section 2]. Write $\mu_i$ for the fitted mean of
+row $i$ and $w_i$ for the variance that the model gives its response. The matrix $X^\top W X$ then replaces
+$X^\top X$, where $W$ is the diagonal matrix of the $w_i$, and $M$ is the covariance matrix of
+$\sum_i x_i (y_i - \mu_i)$. For a Gaussian fit, take every $w_i$ as 1.
+
+## Algorithm
+
+Write $r_i = y_i - \mu_i$ for the residual of row $i$. The code estimates $M$ from products of residuals and leaves the
+two outer matrices as they are.
+
+### Unequal variance
+
+For independent rows, the estimate is
+
+$$ \hat M = \sum_{i=1}^{n} c_i \, r_i^2 \, x_i x_i^\top . $$ {#eq-robust-rows}
+
+A fit pulls itself toward each row, so residuals tend to be smaller than the errors that they stand for. The size of the
+pull is the *leverage* of the row,
+
+$$ h_i = w_i \, x_i^\top (X^\top W X)^{-1} x_i , $$ {#eq-robust-leverage}
+
+which is between 0 and 1. The caller chooses one of four corrections [@zeileis2004, section 3.1]:
+
+| Name | $c_i$ |
+| --- | --- |
+| `HC0` | $1$ |
+| `HC1` | $n / (n - p)$ |
+| `HC2` | $1 / (1 - h_i)$ |
+| `HC3`, the default | $1 / (1 - h_i)^2$ |
+
+: Corrections for leverage {tbl-colwidths="[40,60]"}
+
+Zeileis says that @white1980 introduced `HC0` to econometrics, after earlier work by Eicker, and that @mackinnon1985
+suggested the other three for small samples. Zeileis also reports that @long2000 found `HC3` best in small samples. We
+did not read these papers.
+
+@zeileis2006 [section 4.2] extends the corrections to other models, if the derivative of the log-likelihood of a row
+depends on the coefficients only through $x_i^\top \beta$. That is true of the logistic and Poisson fits here.
+
+### Groups of rows
+
+For groups $g = 1, \dots, G$, the code first adds up the products $x_i r_i$ of each group. It then multiplies each sum
+by itself:
+
+$$ \hat M = c \sum_{g=1}^{G} s_g s_g^\top , \qquad s_g = \sum_{i \in g} x_i r_i . $$ {#eq-robust-groups}
+
+This is equation 11 of @cameron2015, with the factor $c$. We read the
+[authors' version](https://cameron.econ.ucdavis.edu/research/Cameron_Miller_JHR_2015_February.pdf) of that paper. The
+authors name @liang1986 as the first to derive the equation for groups of different sizes. We did not read Liang and
+Zeger. @zeileis2020 [equations 11 and 12] give the same form for logistic and Poisson fits.
+
+A Gaussian fit has the factor [@cameron2015, equation 12]
+
+$$ c = \frac{G}{G - 1} \cdot \frac{n - 1}{n - p} . $$ {#eq-robust-factor}
+
+A logistic or Poisson fit has $c = G / (G - 1)$. @cameron2015 [section II.C] report that Stata makes the same choices.
+
+If each row is a group of its own, a Gaussian fit gives the same standard errors as `HC1`.
+
+### Tests and intervals
+
+The statistic for one coefficient, or for one sum of multiples of coefficients, is the estimate less its hypothetical
+value, divided by its standard error. The reference distribution depends on the method and the model:
+
+| Method | Gaussian fit | Logistic or Poisson fit |
+| --- | --- | --- |
+| Unequal variance | $t$ with $n - p$ degrees of freedom | Normal |
+| Groups | $t$ with $\min(G - 1, n - p)$ degrees of freedom | $t$ with $\min(G - 1, n - p)$ degrees of freedom |
+
+: Reference distributions {tbl-colwidths="[30,35,35]"}
+
+For unequal variance in a linear model, @zeileis2004 [section 4] uses either the $t$ or the normal distribution. For
+groups, @cameron2015 [section VI] recommend at least the $t$ distribution with $G - 1$ degrees of freedom.
+
+To test $q$ restrictions together, let $d$ be the vector of the $q$ estimates less their hypothetical values, and let
+$V_d$ be its covariance matrix from the method. The statistic is
+
+$$ T = d^\top V_d^{-1} d . $$ {#eq-robust-wald}
+
+If the table gives a normal distribution, the code compares $T$ with the chi-squared distribution with $q$ degrees of
+freedom. Otherwise it compares $T / q$ with an $F$ distribution, whose second number of degrees of freedom is that of
+the $t$ distribution [@cameron2015, section VII.A]. With $G$ groups, at most $G - 1$ restrictions can be tested
+together, as in the same section.
+
+### Calculation
+
+The code does not form $\hat M$. It takes from the fit a matrix $L$ for which $L L^\top$ is the usual covariance matrix,
+and stores the products in @eq-robust-rows or @eq-robust-groups in the coordinates of $L$. It keeps them as the rows of
+a matrix, and reduces this to a triangle with [QR](../linear-algebra/qr.qmd). Each variance is then a sum of squares, so
+rounding cannot make it negative. The source code names no source for this.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| Groups give $t$ and $F$ tests for logistic and Poisson fits too. @cameron2015 [section VII.A] report that Stata uses normal and chi-squared tests there. | Not recorded in the source code. @cameron2015 think the $t$ and $F$ tests reasonable for these models, because tests with few groups reject a true hypothesis too often. |
+| The degrees of freedom for groups are $n - p$ if that is less than $G - 1$. | Not recorded in the source code. It matters only if $n - G < p - 1$, such as when nearly every row is a group of its own. |
+| For groups, @zeileis2020 [equation 15] print $n / (n - p)$ as the second part of $c$. The code uses $(n - 1) / (n - p)$. | This is the factor of @cameron2015. The R package sandwich, which @zeileis2020 describe, also gives results with this factor. |
+| `HC2` and `HC3` throw if a leverage is above $1 - 1.5 \times 10^{-8}$. | They would divide by zero, or by a number that has lost half of its digits to rounding. The R package sandwich warns from the same value. |
+| The code throws if an error could be only rounding, or if rounding could change a test. | The products that an error depends on can add up to zero. An example is a category that only one group has. The calculated error is then a tiny number, and the effect would look certain. |
+| There is no version of `HC2` or `HC3` for groups. @cameron2015 [section VI.B] and @zeileis2020 [equations 16 and 17] describe them. | Not recorded in the source code. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The methods need many rows, or many groups.** Both estimates approach the truth as the number of rows or groups
+  grows [@zeileis2004, section 3.1; @cameron2015, section II.C]. With a limited number, the tests are approximate.
+- **With few groups, intervals are too short.** Tests then reject a true hypothesis too often, even with the factor $c$
+  and the $t$ distribution [@cameron2015, section VI]. There is no clear limit. The authors say that "few" can mean
+  fewer than 20 groups in some data and fewer than 50 in others. In our simulation with 10 groups of 10 rows, whose
+  errors had a correlation of 0.5 in each group, 95% intervals held the true value in 88% of the sets of data.
+- **Groups of different sizes make this worse** [@cameron2015, section VI.A]. The degrees of freedom do not show it.
+  With one group of 400 rows and 39 of one row, the same simulation gave 64%.
+- **`HC2` is right on average only in a special case.** This is a Gaussian fit whose rows have equal variances
+  [@cameron2015, section VI.A]. No correction is right on average for every pattern of variances.
+- **`HC1` has less support for logistic and Poisson fits.** @zeileis2006 [section 4.2] says that the factor of
+  `HC1` has no theoretical justification in nonlinear models, but that it did better in some simulations.
+- **The estimates do not change.** If the model for the mean is wrong, these methods do not correct it.
+- **Rows of different groups must be independent.** If pupils depend on others in their school, and not only on those in
+  their class, make each school a group.
+
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#choose-standard-errors)
+helps to choose a method, and has the full table of the simulation.
+
+## Validation
+
+The tests compare the results with sandwich 3.1-3 in R 4.6.2.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Four fits of 20 rows: a Gaussian one, a Gaussian one with an offset and no intercept, a logistic one and a Poisson one. Each has the four corrections, and six groups | `vcovHC` and `vcovCL` | $5 \times 10^{-11}$ in each covariance |
+| The standard errors, p-values, 95% intervals and joint tests of the same fits | The same covariances, with R's distributions | $10^{-9}$, relative |
+| The mean of three numbers | A calculation by hand | 14 decimal places |
+
+: Comparisons with other calculations {tbl-colwidths="[45,30,25]"}
+
+A second test simulates 10,000 sets of data for each of six designs. It counts how often a 95% interval holds the true
+value, and compares the counts with bounds that were set before the first run.
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/RobustErrorTests.cs),
+the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/robust_errors.R)
+and the [simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/RobustErrorSimulationTests.cs).
+
+## References {.unnumbered}

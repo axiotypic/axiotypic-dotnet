@@ -164,9 +164,11 @@ static void SelectTests(Checkout checkout, string filter, string since)
 
 static void CheckVersion(Checkout checkout, string? tag)
 {
-    var (version, commit) = ReleaseRules.CheckCheckout(checkout, string.IsNullOrEmpty(tag) ? null : tag);
-    Console.WriteLine($"Releasing {version} from {commit}");
-    WriteOutput("version", version);
+    var release = ReleaseRules.CheckCheckout(checkout, string.IsNullOrEmpty(tag) ? null : tag);
+    Console.WriteLine($"Releasing {release.Version} from {release.Commit}");
+    WriteOutput("version", release.Version);
+    WriteOutput("previous", release.Previous ?? "");
+    WriteOutput("latest", release.IsLatest ? "true" : "false");
 }
 
 void Release(Checkout checkout, string directory, string version, bool publish)

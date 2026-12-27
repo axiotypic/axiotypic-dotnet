@@ -190,16 +190,15 @@ public sealed partial class Model
 
     /// <summary>Copies exact counts and inclusive ranges and adds one log probability per row.</summary>
     /// <remarks>
-    /// For a Poisson range, the probability is the sum over all counts from the lower through the upper limit.
-    /// A <see cref="NegativeBinomial"/> requires exact counts.
+    /// For <see cref="Poisson"/> and <see cref="NegativeBinomial"/>, the probability is the sum over all counts
+    /// from the lower through the upper limit.
     /// Predictions describe the count before reporting. Use <see cref="CountRange.Contains"/> to apply a reporting
     /// rule to simulated counts. Models compared with <see cref="ModelComparison"/> must have the same limits.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The distribution is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There are no rows.</exception>
     /// <exception cref="ArgumentException">
-    /// The name is invalid or in use, the distribution does not fit the rows or model,
-    /// or a negative binomial count has different lower and upper limits.
+    /// The name is invalid or in use, or the distribution does not fit the rows or model.
     /// </exception>
     [OverloadResolutionPriority(-1)]
     public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts)
