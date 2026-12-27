@@ -110,6 +110,12 @@ public class SqlProjectSchemaTests
     [Theory]
     [InlineData("[rank] IS NOT NULL", true)]
     [InlineData("(rank is not null)", true)]
+    [InlineData("((rank)) is not null", true)]
+    [InlineData("not ((rank)) is not null", false)]
+    [InlineData("(rank + 1) is not null", false)]
+    [InlineData("coalesce(rank, 1) is not null", false)]
+    [InlineData("case when ((rank) is not null) then 1 else 0 end = 1", false)]
+    [InlineData("(([rank]) is not null) and other > 0", true)]
     [InlineData("rank is not null and rank > 0", true)]
     [InlineData("rank is not null and (rank >= 0 and rank <= 5)", true)]
     [InlineData("([rank] IS NOT NULL AND [rank]>(0))", true)]
@@ -174,12 +180,15 @@ public class SqlProjectSchemaTests
         var expression = new string('(', 512) + "rank is not null" + new string(')', 512);
 
         Assert.Throws<InvalidDataException>(() => NotNullChecks.Columns(expression));
+        Assert.Throws<InvalidDataException>(() => NotNullChecks.Columns($"case when {expression} then 1 else 0 end = 1"));
     }
 
     [Theory]
     [InlineData("rank is not null /* missing end")]
     [InlineData("case when rank is not null then 1")]
     [InlineData("(rank is not null")]
+    [InlineData("case when (rank is not null then 1 end = 1")]
+    [InlineData("case when rank is not null) then 1 end = 1")]
     [InlineData("rank is not null)")]
     [InlineData("rank is not null and [other = 1")]
     public void A_check_with_unbalanced_delimiters_fails(string expression) =>

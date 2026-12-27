@@ -12,13 +12,14 @@ internal static partial class NotNullChecks
     {
         var columns = new List<string>();
         var position = 0;
-        ReadGroup(expression, ref position, columns, 0);
+        _ = ReadGroup(expression, ref position, columns, 0);
         return columns;
     }
 
     // Each AND starts a new term. An OR can let NULL through, so it cancels all the tests in this group.
     // The AND in BETWEEN also splits a term, leaving two fragments that are not IS NOT NULL tests.
-    private static void ReadGroup(string expression, ref int position, List<string> columns, int depth)
+    // Return an identifier only if it is the entire group, as in ([column]) IS NOT NULL.
+    private static ReadOnlySpan<char> ReadGroup(string expression, scoped ref int position, List<string> columns, int depth)
     {
         if (depth > 128)
         {
@@ -28,12 +29,45 @@ internal static partial class NotNullChecks
         var groupStart = columns.Count;
         var termStart = groupStart;
         var hasOr = false;
+        var singleTerm = true;
+        var cases = 0;
         var term = Term.Empty;
         ReadOnlySpan<char> column = default;
         while (true)
         {
             var token = NextToken(expression, ref position);
-            if (token.IsEmpty || token is ")" || Is(token, "and") || Is(token, "or"))
+            if (token is "(")
+            {
+                var nested = ReadGroup(expression, ref position, columns, depth + 1);
+                if (term == Term.Empty && !nested.IsEmpty)
+                {
+                    column = nested;
+                    term = Term.Column;
+                }
+                else
+                {
+                    term = term == Term.Empty ? Term.Group : Term.Other;
+                }
+            }
+            else if (Is(token, "case"))
+            {
+                // A different branch may allow NULL. Still check the nesting of each branch.
+                cases++;
+                term = Term.Other;
+            }
+            else if (cases > 0)
+            {
+                if (token.IsEmpty || token is ")")
+                {
+                    throw new InvalidDataException("A check constraint has an unterminated CASE.");
+                }
+
+                if (Is(token, "end"))
+                {
+                    cases--;
+                }
+            }
+            else if (token.IsEmpty || token is ")" || Is(token, "and") || Is(token, "or"))
             {
                 if (term == Term.Test)
                 {
@@ -57,34 +91,13 @@ internal static partial class NotNullChecks
                         columns.RemoveRange(groupStart, columns.Count - groupStart);
                     }
 
-                    return;
+                    return singleTerm && term == Term.Column ? column : default;
                 }
 
                 hasOr |= Is(token, "or");
+                singleTerm = false;
                 term = Term.Empty;
                 termStart = columns.Count;
-            }
-            else if (token is "(")
-            {
-                ReadGroup(expression, ref position, columns, depth + 1);
-                term = term == Term.Empty ? Term.Group : Term.Other;
-            }
-            else if (Is(token, "case"))
-            {
-                // A different branch may allow NULL.
-                var branches = 1;
-                while (branches != 0)
-                {
-                    token = NextToken(expression, ref position);
-                    if (token.IsEmpty)
-                    {
-                        throw new InvalidDataException("A check constraint has an unterminated CASE.");
-                    }
-
-                    branches += Is(token, "case") ? 1 : Is(token, "end") ? -1 : 0;
-                }
-
-                term = Term.Other;
             }
             else if (term == Term.Empty && IsColumn(token))
             {
