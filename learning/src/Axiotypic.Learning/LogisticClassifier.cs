@@ -11,7 +11,8 @@ namespace Axiotypic.Learning;
 /// <para>
 /// The log odds of the positive label are an intercept plus a weighted sum of the features. The fit minimizes the summed
 /// log loss plus half the penalty times the sum of squared slopes. The log loss of a row is the negative logarithm of the
-/// probability that the model gives to its label. The intercept has no penalty.
+/// probability that the model gives to its label. The intercept has no penalty. With dense row weights, each loss
+/// counts according to its weight. Doubling every weight has the same effect as halving the penalty.
 /// </para>
 /// <para>
 /// The fit is iterative, so it is approximate. It stops once <see cref="LogisticClassificationModel.ErrorBound"/> is at
@@ -54,6 +55,9 @@ public sealed class LogisticClassifier : BinaryClassifier<LogisticClassification
     /// <summary>Largest number of iterations before a fit fails.</summary>
     public int MaxIterations { get; }
 
+    /// <summary>Dense fits accept row weights.</summary>
+    public override bool AcceptsWeights => true;
+
     /// <summary>Fits a new model from one row of sparse features and one label per observation.</summary>
     /// <remarks>
     /// The inputs are borrowed for the call. A column with the same value in every row, including one with no entries,
@@ -81,5 +85,10 @@ public sealed class LogisticClassifier : BinaryClassifier<LogisticClassification
     /// <inheritdoc/>
     protected override LogisticClassificationModel FitCore(in ReadOnlyTensorSpan<double> features,
         ReadOnlySpan<double> targets, FitOptions options, CancellationToken cancellationToken)
-        => LogisticSolver.Fit(features, targets, this, cancellationToken);
+        => LogisticSolver.Fit(features, targets, [], this, cancellationToken);
+
+    /// <inheritdoc/>
+    protected override LogisticClassificationModel FitWeightedCore(in ReadOnlyTensorSpan<double> features,
+        ReadOnlySpan<double> targets, ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
+        => LogisticSolver.Fit(features, targets, weights, this, cancellationToken);
 }
