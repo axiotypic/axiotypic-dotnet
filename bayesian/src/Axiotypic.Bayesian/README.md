@@ -215,6 +215,16 @@ additional independent noise. Use the simulated values to summarize predictive u
 means alone omits the conditional variance. Seeded predictions leave NaN for draws with zero normalized weight,
 including underflow. Unseeded predictions retain recoverable draws with finite log weights.
 
+For new locations, pass `query` and, if needed, `queryMean` to the original `Model`. Adding an `Outcome` or a
+`Deterministic` calculation also leaves the fitted density unchanged. Adding evidence changes it.
+`PredictGaussianProcess` rejects a fit from a different density with `ArgumentException` for `source`. This now
+includes reweighted, updated and resampled draws that still refer to that fit in memory. `Keep` preserves the check.
+
+To use new weights or selected rows, keep the original `Model` with its training data. Call `BeginUpdate` on the
+draws, retain all the model parameters, add the extra evidence to the batch and call `Update`. Adding that evidence
+to the base model as well requires a refit. A compiled snapshot alone cannot make Gaussian process queries.
+Prior draws have no fitted density. [Reloaded draws](#save-and-reload-draws) use the checks described below.
+
 ### Sample a latent curve
 
 For a non-Gaussian likelihood, declare the joint support up front. The curve uses one
@@ -1485,8 +1495,9 @@ declare again in the same way. A prediction cannot be supplied as new parameter 
 
 Adding `Deterministic`, `Outcome` or `OutcomeWithNewGroups` leaves the fitted density unchanged. Adding data with
 `Observe` or a factor with `AddLogDensity` changes it. After such a change, `PredictExpectedResponse`,
-`PredictExpectedResponseWithNewGroups` and `Simulate` reject the earlier in-memory `Posterior` with `ArgumentException`.
-`Keep` preserves this check. To predict from the original fit, keep the compiled model that you fitted.
+`PredictExpectedResponseWithNewGroups` and `Simulate` reject the earlier in-memory `Posterior` with
+`ArgumentException` for `source`. The same check rejects a newer fit on an older snapshot. `Keep` preserves this
+check. To predict from the original fit, keep the compiled model that you fitted.
 
 For example, with a standard normal prior on the mean and unit observation variance, observing 0 gives a posterior
 mean of 0 and variance of 1/2. Observing 9 as well gives a posterior mean of 3 and variance of 1/3. Prediction alone
@@ -1502,6 +1513,7 @@ var earlier = original.Sample(new NutsOptions(12));
 experiment.Observe("second", response, [9d]);
 var firstOnly = original.PredictExpectedResponse(earlier);
 var both = experiment.Sample(new NutsOptions(13));
+var current = experiment.PredictExpectedResponse(both);
 ```
 
 ```fsharp
@@ -1514,11 +1526,19 @@ let earlier = original.Sample(NutsOptions(12UL))
 experiment.Observe("second", response, System.ReadOnlySpan<float>([| 9. |]))
 let firstOnly = original.PredictExpectedResponse(earlier)
 let both = experiment.Sample(NutsOptions(13UL))
+let current = experiment.PredictExpectedResponse(both)
 ```
 
-Prior draws ignore observations. For [updated draws](#update-a-posterior-with-new-evidence) and resampled draws,
-prediction uses the supplied rows and weights. Check which evidence the update included. A saved file cannot establish
-that you used the same training data. [After reloading](#save-and-reload-draws), check the data and priors yourself.
+The same check now applies to [updated draws](#update-a-posterior-with-new-evidence) and resampled draws whenever
+`OriginalFit` identifies a live fit. Predict on the original snapshot with the new weights or selected rows. Use the
+update graph for outcomes declared there. Even adding the same observation separately to the base model and the update
+changes the base density. The library cannot tell whether the two batches agree.
+
+For [Gaussian process queries](#integrate-out-a-gaussian-curve), keep the original `Model` with its fitted density.
+
+Prior draws and updates that started from the prior have no fitted density to check. A
+[saved file](#save-and-reload-draws) loses the density identity. After a reload the parameter and schema checks still
+apply, including to later updates. Check the priors, formulas and training data yourself.
 
 ### Predict at new rows
 
@@ -1578,6 +1598,52 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
 - `UpdatedPosterior` supports `Keep`, summaries, joint events, prediction and further updates. For prediction on the
   original graph, retain all its parameters. `OriginalFit` holds the original NUTS fit when available, and `Sampler` its
   settings and transitions. Pointwise LOO and WAIC still require the original NUTS fit.
+
+### Predict before and after an update
+
+On an `UpdateModel`, `PredictExpectedResponse` and `Simulate` use the rows and weights you supply. They never apply
+evidence themselves. After each `Observe` or `AddLogLikelihood`, even a zero increment, call `Update()` on that
+batch. It applies all the batch's evidence once, starting from the draws you passed to `BeginUpdate`.
+
+Previously, predictions could silently use the parent draws, a result from another batch or a result from before
+you added evidence. These calls now throw `ArgumentException` for `source`, even if two batches have identical data
+or give the same weights. To predict before applying the evidence, declare an `Outcome` in a separate batch.
+Here `fit` holds draws of a mean named `mu`.
+
+```csharp
+var scenario = fit.BeginUpdate();
+scenario.Outcome("future", new Normal(scenario.Fitted("mu"), 1), 1);
+var before = scenario.PredictExpectedResponse(fit);
+
+var batch = fit.BeginUpdate();
+var law = new Normal(batch.Retain("mu"), 1);
+batch.Observe("reading", law, [1d]);
+batch.Outcome("future", law, 1);
+var updated = batch.Update();
+var after = batch.PredictExpectedResponse(updated);
+```
+
+```fsharp
+let scenario = fit.BeginUpdate()
+scenario.Outcome("future", Normal(scenario.Fitted("mu"), Expr.FromDouble 1.), 1)
+let before = scenario.PredictExpectedResponse(fit)
+
+let batch = fit.BeginUpdate()
+let law = Normal(batch.Retain("mu"), Expr.FromDouble 1.)
+batch.Observe("reading", law, [| 1. |])
+batch.Outcome("future", law, 1)
+let updated = batch.Update()
+let after = batch.PredictExpectedResponse(updated)
+```
+
+You can use any run of the unchanged batch. Adding an `Outcome` or a `Deterministic` calculation leaves those draws
+usable if you kept the inputs it needs. A batch without evidence can use any compatible draws. If it declares a
+new parameter, call `Update()` to draw that parameter first.
+
+`Keep`, `Reweight`, `Resample`, `ResampleAndMove` and later updates preserve the history of applied batches in memory.
+For example, after updating A and then B, both batches can predict from B's result. Adding evidence to A invalidates
+that result for A alone. A later `Reweight` can even cancel A's contribution. The check establishes that A ran,
+and you remain responsible for what the new weights represent.
 
 ### Add a new group
 
@@ -1913,8 +1979,11 @@ Keep the code that declares the model with the file.
   LOO or WAIC after a reload, [save the log likelihoods](#save-log-likelihoods-for-loo-and-waic).
 - **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
   transitions of the original run.
-- **An open update.** `ResampleAndMove` needs the `UpdateModel` that made the draws. Finish that step before you save,
-  or repeat the update from reloaded draws.
+- **The identities of applied batches.** After loading or importing draws,
+  [begin a new batch](#predict-before-and-after-an-update) to predict from them. Add only new evidence. The same
+  checks apply to updates made after loading.
+- **An open update.** `ResampleAndMove` needs the direct result of the `UpdateModel` that made the draws. Finish that
+  step before you save, or repeat the update from its original input draws.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
 anonymous, because group keys and element names can be names of people. The `Values` of a curve count, under any name.
