@@ -33,6 +33,7 @@ public sealed partial class VariableDraws
         {
             Origin = Origin,
             KeepsLogOdds = KeepsLogOdds,
+            ColumnSupports = ColumnSupports,
             EffectColumn = EffectColumn,
             IsImported = IsImported,
             CurveBasis = CurveBasis,
@@ -76,10 +77,20 @@ public sealed partial class VariableDraws
     // Whether the kept coordinate is the log odds. Copies carry this before they receive any rows.
     internal bool KeepsLogOdds { get; private set; }
 
+    // A mixed block keeps the whole coordinate row, even for its untransformed columns.
+    internal Support[]? ColumnSupports { get; private init; }
+
     internal static double Logistic(double logit)
     {
         var tail = Math.Exp(-Math.Abs(logit));
         return (logit < 0 ? tail : 1) / (1 + tail);
+    }
+
+    internal VariableDraws(int chains, int draws, ModelParameter block)
+        : this(chains, draws, block.Name, block.Length, block.Dimension, block.Schema, false)
+    {
+        ColumnSupports = block.ColumnSupports;
+        KeepsLogOdds = block.Transform == ParameterTransform.Logit;
     }
 
     internal VariableDraws(int chains, int draws, string name, int length, Dimension? dimension, DesignSchema? schema, bool derived)
@@ -104,14 +115,14 @@ public sealed partial class VariableDraws
             _positions ??= new double[Chains][];
             _positions[chain] ??= new double[_values[chain].Length];
             values.CopyTo(_positions[chain].AsSpan(draw * Length, Length));
-            KeepsLogOdds = transform == ParameterTransform.Logit;
         }
 
         var destination = _values[chain].AsSpan(draw * Length, Length);
         for (var i = 0; i < Length; i++)
         {
-            var value = FromCoordinate(values[i], transform, bounds);
-            if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value == 0))
+            var support = ColumnSupports?[i] ?? new Support(transform, bounds);
+            var value = FromCoordinate(values[i], support.Transform, support.Bounds);
+            if (!double.IsFinite(value) || (support.Transform == ParameterTransform.Log && value == 0))
             {
                 throw new ArithmeticException($"Invalid '{Name}' at chain {chain}, draw {draw}, element {i}.");
             }
@@ -136,7 +147,7 @@ public sealed partial class VariableDraws
 
     // An update graph applies the inverse logit to the log odds itself, because the value can round to 0 or 1.
     internal void CopyFittedInput(int chain, int draw, Span<double> destination)
-        => (KeepsLogOdds ? _positions! : _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);
+        => (KeepsLogOdds || ColumnSupports is not null ? _positions! : _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);
 
     internal void RestorePosition(int chain, int draw, Span<double> destination)
         => (_positions ?? _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);

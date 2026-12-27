@@ -651,6 +651,11 @@ let priors =
 coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one, such
 as `LogNormal`, makes every coefficient positive, and this includes the intercept.
 
+To give the intercept a normal prior and a slope a log-normal prior, use
+[`CoefficientsByColumn`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-modelling.md#assign-a-prior-to-a-design-column).
+It pairs scalar priors with columns from the design schema in any order. Assign each column once or supply a default
+for the remaining columns.
+
 ### Use a uniform prior
 
 For a height model with a known mean of 160 cm, suppose the standard deviation is between 0 and 50 cm. Give the
