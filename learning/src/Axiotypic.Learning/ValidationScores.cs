@@ -26,6 +26,59 @@ public sealed class ValidationScores
         All = Array.AsReadOnly(scores);
     }
 
+    private ValidationScores(ValidationScores source, double[] weights, WeightUse weightUse)
+    {
+        All = source.All;
+        IncludeTrainingScores = source.IncludeTrainingScores;
+        IncludeTimings = source.IncludeTimings;
+        KeepModels = source.KeepModels;
+        FitWeights = weightUse == WeightUse.ScoreOnly ? null : weights;
+        ScoreWeights = weightUse == WeightUse.FitOnly ? null : weights;
+    }
+
+    internal double[]? FitWeights { get; }
+
+    internal double[]? ScoreWeights { get; }
+
+    /// <summary>Returns a new request with a copy of the weights in source row order. It keeps the measures and options.</summary>
+    /// <remarks>
+    /// Use the request with CrossValidate, SelectBest or EvaluateSelection. The weights do not change the split.
+    /// Fitting weights apply to transforms and refits too. Scoring weights apply to every measure, including optional
+    /// training scores. A test fold with no positive weight has undefined scores. Selection requires a defined primary
+    /// score on every test fold. Use <see cref="WeightUse.ScoreOnly"/> for plans that cannot fit with weights.
+    /// </remarks>
+    /// <param name="weights">One finite, nonnegative weight per source row, with at least one above zero.</param>
+    /// <param name="weightUse">Whether the weights apply to fits, scores or both.</param>
+    /// <exception cref="ArgumentException">The weights or their use are invalid.</exception>
+    /// <exception cref="NotSupportedException">A requested score cannot use weights.</exception>
+    public ValidationScores WithWeights(double[] weights, WeightUse weightUse = WeightUse.FitAndScore)
+    {
+        ArgumentNullException.ThrowIfNull(weights);
+        if (!Enum.IsDefined(weightUse))
+        {
+            throw new ArgumentOutOfRangeException(nameof(weightUse), weightUse, "The use of the weights is unknown.");
+        }
+
+        if (weights.Length == 0)
+        {
+            throw new ArgumentException("Supply at least one weight.", nameof(weights));
+        }
+
+        RowWeights.CheckValues(weights);
+        if (weightUse != WeightUse.FitOnly)
+        {
+            foreach (var score in All)
+            {
+                if (!score.AcceptsWeights)
+                {
+                    throw new NotSupportedException($"The score '{score.Name}' does not support row weights.");
+                }
+            }
+        }
+
+        return new ValidationScores(this, [.. weights], weightUse);
+    }
+
     /// <summary>Gets the measure that chooses the plan, including its direction and comparison rule.</summary>
     public ValidationScore Primary => All[0];
 

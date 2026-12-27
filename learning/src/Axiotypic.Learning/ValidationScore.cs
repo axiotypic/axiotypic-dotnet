@@ -9,6 +9,7 @@ namespace Axiotypic.Learning;
 public sealed class ValidationScore
 {
     private readonly RegressionMetric? _metric;
+    private readonly WeightedRegressionMetric? _weighted;
     private readonly Func<ScoreRanking, double>? _ranked;
     private readonly string? _reason;
 
@@ -26,6 +27,24 @@ public sealed class ValidationScore
         }
 
         _metric = metric;
+    }
+
+    /// <summary>Names a metric with separate implementations for unweighted and weighted scores.</summary>
+    /// <remarks>The weighted implementation receives the original weights of the rows being scored, including zeros.
+    /// No metric is called when all those weights are zero. Both delegates must allow concurrent calls.</remarks>
+    /// <exception cref="ArgumentException">The name is blank, a delegate is null or a choice is invalid.</exception>
+    public static ValidationScore FromMetrics(string name, RegressionMetric metric,
+        WeightedRegressionMetric weightedMetric, BestScore best, ComparedScore compared = ComparedScore.Pooled,
+        ScoreInput input = ScoreInput.Values) =>
+        new(name, metric, weightedMetric, best, compared, input);
+
+    private ValidationScore(string name, RegressionMetric metric,
+        WeightedRegressionMetric weightedMetric, BestScore best, ComparedScore compared = ComparedScore.Pooled,
+        ScoreInput input = ScoreInput.Values)
+        : this(name, metric, best, compared, input)
+    {
+        ArgumentNullException.ThrowIfNull(weightedMetric);
+        _weighted = weightedMetric;
     }
 
     private ValidationScore(string name, BestScore best, ComparedScore compared, ScoreInput input)
@@ -63,6 +82,9 @@ public sealed class ValidationScore
     /// <summary>Gets the name used in the report.</summary>
     public string Name { get; }
 
+    /// <summary>Whether the measure supports row weights. Ranking measures use the weighted ranking.</summary>
+    public bool AcceptsWeights => _weighted is not null || _ranked is not null;
+
     /// <summary>Gets the kind of predictions the metric needs.</summary>
     public ScoreInput Input { get; }
 
@@ -74,27 +96,33 @@ public sealed class ValidationScore
 
     /// <summary>Gets root mean squared error on all held-out rows. Smaller is better.</summary>
     public static ValidationScore RootMeanSquaredError { get; } =
-        new(nameof(Metrics.RootMeanSquaredError), Metrics.RootMeanSquaredError, BestScore.Smallest);
+        new(nameof(Metrics.RootMeanSquaredError), Metrics.RootMeanSquaredError, Metrics.RootMeanSquaredError,
+            BestScore.Smallest);
 
     /// <summary>Gets mean absolute error on all held-out rows. Smaller is better.</summary>
     public static ValidationScore MeanAbsoluteError { get; } =
-        new(nameof(Metrics.MeanAbsoluteError), Metrics.MeanAbsoluteError, BestScore.Smallest);
+        new(nameof(Metrics.MeanAbsoluteError), Metrics.MeanAbsoluteError, Metrics.MeanAbsoluteError,
+            BestScore.Smallest);
 
     /// <summary>Gets median absolute error on all held-out rows. Smaller is better.</summary>
     public static ValidationScore MedianAbsoluteError { get; } =
-        new(nameof(Metrics.MedianAbsoluteError), Metrics.MedianAbsoluteError, BestScore.Smallest);
+        new(nameof(Metrics.MedianAbsoluteError), Metrics.MedianAbsoluteError, Metrics.MedianAbsoluteError,
+            BestScore.Smallest);
 
     /// <summary>Gets R² on all held-out rows. Larger is better.</summary>
     public static ValidationScore RSquared { get; } =
-        new(nameof(Metrics.RSquared), Metrics.RSquared, BestScore.Largest);
+        new(nameof(Metrics.RSquared), Metrics.RSquared, Metrics.RSquared,
+            BestScore.Largest);
 
     /// <summary>Gets pooled log loss. Smaller is better.</summary>
     public static ValidationScore LogLoss { get; } =
-        new(nameof(Metrics.LogLoss), Metrics.LogLoss, BestScore.Smallest, input: ScoreInput.Probabilities);
+        new(nameof(Metrics.LogLoss), Metrics.LogLoss, Metrics.LogLoss,
+            BestScore.Smallest, input: ScoreInput.Probabilities);
 
     /// <summary>Gets the pooled Brier score. Smaller is better.</summary>
     public static ValidationScore BrierScore { get; } =
-        new(nameof(Metrics.BrierScore), Metrics.BrierScore, BestScore.Smallest, input: ScoreInput.Probabilities);
+        new(nameof(Metrics.BrierScore), Metrics.BrierScore, Metrics.BrierScore,
+            BestScore.Smallest, input: ScoreInput.Probabilities);
 
     /// <summary>Gets the mean of the areas under the ROC curves of the folds. Larger is better.</summary>
     public static ValidationScore AreaUnderRocCurve { get; } =
@@ -106,10 +134,19 @@ public sealed class ValidationScore
         new(nameof(Metrics.AveragePrecision), ranking => ranking.AveragePrecision, BestScore.Largest,
             ComparedScore.MeanOfFolds, "Average precision needs a positive row.");
 
-    internal ScoreValue Measure(double[] targets, double[] predictions, ref ScoreRanking? ranking)
+    internal ScoreValue Measure(double[] targets, double[] predictions, double[]? weights, ref ScoreRanking? ranking)
     {
-        var value = _metric is not null ? _metric(targets, predictions)
-            : _ranked!(ranking ??= Metrics.Rank(targets, predictions));
+        double value;
+        if (_ranked is not null)
+        {
+            ranking ??= weights is null ? Metrics.Rank(targets, predictions) : Metrics.Rank(targets, predictions, weights);
+            value = _ranked(ranking);
+        }
+        else
+        {
+            value = weights is null ? _metric!(targets, predictions) : _weighted!(targets, predictions, weights);
+        }
+
         var reason = this == RSquared ? "R² needs variation in the targets." : _reason;
         return new ScoreValue(value, targets.Length, double.IsNaN(value) ? reason ?? "The metric returned NaN." : null);
     }

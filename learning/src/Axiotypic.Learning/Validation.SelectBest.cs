@@ -57,14 +57,16 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(split);
-        var candidates = CheckSelection(plans, cancellationToken);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
         var run = FitOptions.Resolve(options);
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
+        CheckFoldWeights(scoring.FitWeights, assignments, split.Folds);
         return Select(candidates, assignments, split.Folds, targets, scoring, run,
-            plan => FoldFitOf(plan, features, cancellationToken),
-            plan => plan.Fit(features, targets, run, cancellationToken), cancellationToken);
+            plan => FoldFitOf(plan, features, cancellationToken, fitWeights: scoring.FitWeights),
+            plan => FitPlan(plan, features, targets, scoring.FitWeights?.ToArray(), run, cancellationToken),
+            cancellationToken);
     }
 
     /// <summary>Tests several plans on the same folds of sparse features, and fits the one with the best score to all
@@ -99,14 +101,16 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(split);
-        var candidates = CheckSelection(plans, cancellationToken);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
         var run = FitOptions.Resolve(options);
         SparseData.ValidateTraining(features, targets,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
+        CheckFoldWeights(scoring.FitWeights, assignments, split.Folds);
         return Select(candidates, assignments, split.Folds, targets, scoring, run,
-            plan => FoldFitOf(plan, features, cancellationToken),
-            plan => plan.Fit(features, targets, run, cancellationToken), cancellationToken);
+            plan => FoldFitOf(plan, features, cancellationToken, fitWeights: scoring.FitWeights),
+            plan => FitPlan(plan, features, targets, scoring.FitWeights?.ToArray(), run, cancellationToken),
+            cancellationToken);
     }
 
     /// <summary>Tests several classifiers on the same folds, and fits the one with the best score to all
@@ -144,7 +148,7 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(split);
-        var candidates = CheckSelection(plans, cancellationToken);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(),
@@ -152,10 +156,11 @@ public static partial class Validation
         var rule = SharedLabels(candidates, plan => plan.LabelRule);
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
-        CheckFoldLabels(rule, encoded, assignments, split);
+        CheckFoldLabels(rule, encoded, assignments, split, scoring.FitWeights);
         return Select(candidates, assignments, split.Folds, encoded, scoring, run,
-            plan => FoldFitOf(plan, features, targets, cancellationToken),
-            plan => plan.Fit(features, targets, run, cancellationToken), cancellationToken);
+            plan => FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights),
+            plan => FitPlan(plan, features, targets, scoring.FitWeights?.ToArray(), run, cancellationToken),
+            cancellationToken);
     }
 
     /// <summary>Tests several classifiers on the same folds of sparse features, and fits the one with the best score to all
@@ -193,23 +198,24 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(split);
-        var candidates = CheckSelection(plans, cancellationToken);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         var rule = SharedLabels(candidates, plan => plan.LabelRule);
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
-        CheckFoldLabels(rule, encoded, assignments, split);
+        CheckFoldLabels(rule, encoded, assignments, split, scoring.FitWeights);
         return Select(candidates, assignments, split.Folds, encoded, scoring, run,
-            plan => FoldFitOf(plan, features, targets, cancellationToken),
-            plan => plan.Fit(features, targets, run, cancellationToken), cancellationToken);
+            plan => FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights),
+            plan => FitPlan(plan, features, targets, scoring.FitWeights?.ToArray(), run, cancellationToken),
+            cancellationToken);
     }
 #pragma warning restore RS0026
 
-    // Checks every argument that does not need the data, and copies the list so that nothing changes it later.
-    private static TPlan[] CheckSelection<TPlan>(IReadOnlyList<TPlan> plans,
-        CancellationToken cancellationToken)
+    // Check the whole list before fitting any candidate, including the last step of each pipeline.
+    private static TPlan[] CheckSelection<TPlan>(IReadOnlyList<TPlan> plans, Scoring scoring, int rows,
+        Action<TPlan> requireWeightedFit, CancellationToken cancellationToken)
         where TPlan : class
     {
         ArgumentNullException.ThrowIfNull(plans);
@@ -221,8 +227,21 @@ public static partial class Validation
         }
 
         var missing = Array.IndexOf(candidates, null);
-        return missing < 0 ? candidates
-            : throw new ArgumentException($"The plan at index {missing} is null.", nameof(plans));
+        if (missing >= 0)
+        {
+            throw new ArgumentException($"The plan at index {missing} is null.", nameof(plans));
+        }
+
+        scoring.CheckRows(rows);
+        if (scoring.FitWeights is not null)
+        {
+            foreach (var candidate in candidates)
+            {
+                requireWeightedFit(candidate);
+            }
+        }
+
+        return candidates;
     }
 
     // The metric gets 1 for the positive label, so scores compare only if every plan means the same label by that.
