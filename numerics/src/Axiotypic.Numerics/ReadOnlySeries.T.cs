@@ -313,7 +313,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// slice preserves the source's <see cref="IReadOnlySeries.Name"/>,
     /// <see cref="Categories"/> and <see cref="ValueLabels"/>. The category set and value
     /// labels that the source has now are <b>shared by reference</b>; any that it gains later are
-    /// not. Call <see cref="Slice(int, int, bool)"/> with <c>copy: true</c> to isolate them.
+    /// not. Call <see cref="SliceWithCopiedMetadata"/> to isolate them, or <see cref="CopySlice"/> to copy everything.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlySeries<T> Slice(int start)
@@ -327,7 +327,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// <see cref="IReadOnlySeries.Name"/>, <see cref="Categories"/> and
     /// <see cref="ValueLabels"/>. The category set and value
     /// labels that the source has now are <b>shared by reference</b>; any that it gains later are
-    /// not. Call <see cref="Slice(int, int, bool)"/> with <c>copy: true</c> to isolate them.
+    /// not. Call <see cref="SliceWithCopiedMetadata"/> to isolate them, or <see cref="CopySlice"/> to copy everything.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlySeries<T> Slice(int start, int length)
@@ -352,15 +352,34 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlySeries<T> Slice(int start, int length, bool copy)
     {
-        if (!copy)
-        {
-            return Slice(start, length);
-        }
+        return copy ? SliceWithCopiedMetadata(start, length) : Slice(start, length);
+    }
 
+    /// <summary>Returns a slice with its own elements, categories and value labels, keeping the series name.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The requested range is outside the series.</exception>
+    /// <exception cref="NumericsArgumentException">A categorical slice contains a value outside its categories.</exception>
+    public ReadOnlySeries<T> CopySlice(int start, int length)
+    {
+        return WithCopiedMetadata(_memory.Slice(start, length).ToArray());
+    }
+
+    /// <summary>
+    /// Returns a slice that shares the elements and copies the categories and value labels, keeping the series name.
+    /// Equivalent to <c>Slice(start, length, copy: true)</c>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The requested range is outside the series.</exception>
+    /// <exception cref="NumericsArgumentException">A categorical slice contains a value outside its categories.</exception>
+    public ReadOnlySeries<T> SliceWithCopiedMetadata(int start, int length)
+    {
+        return WithCopiedMetadata(_memory.Slice(start, length));
+    }
+
+    private ReadOnlySeries<T> WithCopiedMetadata(ReadOnlyMemory<T> values)
+    {
         // Copy gives the set its own storage and keeps its order. Passing a ReadOnlyCategorySet<T>
         // to the constructor would select the IReadOnlySet<T> overload, which shares the storage.
         return new ReadOnlySeries<T>(
-            _memory.Slice(start, length),
+            values,
             Name,
             CategoriesToCarry?.Copy(),
             _valueLabels is null ? null : new ReadOnlyValueLabelCollection<T>(_valueLabels),

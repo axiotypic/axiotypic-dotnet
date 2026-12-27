@@ -7,6 +7,16 @@ namespace Axiotypic.Numerics;
 
 public static partial class SeriesPrimitives
 {
+    /// <summary>Returns the arithmetic mean as a <see cref="double"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
+    /// <exception cref="EmptySequenceException">The input is empty.</exception>
+    /// <exception cref="OverflowException">An input overflows during conversion.</exception>
+    public static double MeanAsDouble<T>(this IReadOnlySeries<T> series)
+        where T : struct, INumberBase<T>
+    {
+        return Mean<T, double>(series);
+    }
+
     /// <summary>
     /// Calculates the sample arithmetic mean of a series. If the series is empty,
     /// an <see cref="EmptySequenceException"/> is thrown.

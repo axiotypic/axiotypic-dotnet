@@ -11,6 +11,55 @@ namespace Axiotypic.Numerics;
 /// </summary>
 public class DataFrameNameIndexTests
 {
+    [Fact]
+    public void SetSharedColumn_GivesEachFrameItsOwnName()
+    {
+        var column = Series.Wrap([1, 2, 3], "original");
+        var first = DataFrame.Create(column);
+        var second = new DataFrame();
+        second.SetSharedColumn("other", column);
+        first.SetSharedColumn("alias", column);
+        column[1] = 7;
+
+        Assert.Same(column, first["original"]);
+        Assert.Equal("original", column.Name);
+        Assert.Equal("other", second[0].Name);
+        Assert.Equal(7, Assert.IsType<Series<int>>(second["other"])[1]);
+        Assert.Equal(7, Assert.IsType<Series<int>>(first["alias"])[1]);
+        Assert.Throws<ArgumentNullException>("name", () => first.SetSharedColumn(null!, column));
+        Assert.Throws<ArgumentNullException>("column", () => first.SetSharedColumn<int>("alias", null!));
+        Assert.Throws<NumericsArgumentException>(() => first.SetSharedColumn("alias", Series.Wrap([1])));
+        Assert.Equal("alias", first[1].Name);
+    }
+
+    [Fact]
+    public void Dimensions_FollowTheColumnsOnBothFrames()
+    {
+        var frame = new DataFrame();
+        Check(0, 0);
+        frame.SetSharedColumn("x", Series.Wrap([1]));
+        Check(1, 1);
+        frame.SetSharedColumn("x", Series.Wrap([1, 2, 3]));
+        Check(3, 1);
+        frame.Add(Series.Repeat("red", 3));
+        Check(3, 2);
+        frame.Clear();
+        Check(0, 0);
+
+        void Check(int rows, int columns)
+        {
+            var view = frame.AsReadOnly();
+            Assert.Equal(rows, frame.RowCount);
+            Assert.Equal(columns, frame.ColumnCount);
+            Assert.Equal(frame.Rows.Count, frame.RowCount);
+            Assert.Equal(frame.Count, frame.ColumnCount);
+            Assert.Equal(rows, view.RowCount);
+            Assert.Equal(columns, view.ColumnCount);
+            Assert.Equal(view.Rows.Count, view.RowCount);
+            Assert.Equal(view.Count, view.ColumnCount);
+        }
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // DataFrame
     // ─────────────────────────────────────────────────────────────────────

@@ -1,4 +1,7 @@
 #nullable enable
+Axiotypic.Numerics.DataFrame.ColumnCount.get -> int
+Axiotypic.Numerics.DataFrame.RowCount.get -> int
+Axiotypic.Numerics.DataFrame.SetSharedColumn<T>(string! name, Axiotypic.Numerics.Series<T>! column) -> void
 Axiotypic.Numerics.PhiloxStreamRange
 Axiotypic.Numerics.PhiloxStreamRange.<Clone>$() -> Axiotypic.Numerics.PhiloxStreamRange!
 Axiotypic.Numerics.PhiloxStreamRange.Count.get -> long
@@ -14,8 +17,29 @@ Axiotypic.Numerics.RandomStreamOperation.RegressionMixedBootstrap = 1296652354 -
 Axiotypic.Numerics.RandomStreamOperation.RegressionPairsBootstrap = 1346455890 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.RegressionParametricBootstrap = 1112757328 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.RegressionPermutation = 1346720333 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.ReadOnlyDataFrame.ColumnCount.get -> int
+Axiotypic.Numerics.ReadOnlyDataFrame.RowCount.get -> int
+Axiotypic.Numerics.ReadOnlySeries<T>.CopySlice(int start, int length) -> Axiotypic.Numerics.ReadOnlySeries<T>!
+Axiotypic.Numerics.ReadOnlySeries<T>.SliceWithCopiedMetadata(int start, int length) -> Axiotypic.Numerics.ReadOnlySeries<T>!
+Axiotypic.Numerics.Series<T>.CopySlice(int start, int length) -> Axiotypic.Numerics.Series<T>!
+Axiotypic.Numerics.Series<T>.SliceWithCopiedMetadata(int start, int length) -> Axiotypic.Numerics.Series<T>!
 override Axiotypic.Numerics.PhiloxStreamRange.Equals(object? obj) -> bool
 override Axiotypic.Numerics.PhiloxStreamRange.GetHashCode() -> int
 override Axiotypic.Numerics.PhiloxStreamRange.ToString() -> string!
+static Axiotypic.Numerics.NaInt<T>.TryFromValue(T value, out Axiotypic.Numerics.NaInt<T> result) -> bool
 static Axiotypic.Numerics.PhiloxStreamRange.operator !=(Axiotypic.Numerics.PhiloxStreamRange? left, Axiotypic.Numerics.PhiloxStreamRange? right) -> bool
 static Axiotypic.Numerics.PhiloxStreamRange.operator ==(Axiotypic.Numerics.PhiloxStreamRange? left, Axiotypic.Numerics.PhiloxStreamRange? right) -> bool
+static Axiotypic.Numerics.Sequence.MeanAsDouble<T>(System.Collections.Generic.IEnumerable<T>! sequence) -> double
+static Axiotypic.Numerics.Sequence.PopulationVarianceAsDouble<T>(System.Collections.Generic.IEnumerable<T>! sequence, double? mean = null) -> double
+static Axiotypic.Numerics.Sequence.VarianceAsDouble<T>(System.Collections.Generic.IEnumerable<T>! sequence, double? mean = null) -> double
+static Axiotypic.Numerics.Series.Copy<T>(System.ReadOnlySpan<T> values) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.Series.Copy<T>(T[]! values, string? name = null, Axiotypic.Numerics.CategorySet<T>? categories = null, Axiotypic.Numerics.ValueLabelCollection<T>? valueLabels = null) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.Series.Repeat<T>(T value, int count) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.Series.Wrap<T>(System.Memory<T> values) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.Series.Wrap<T>(T[]! values, string? name = null, Axiotypic.Numerics.CategorySet<T>? categories = null, Axiotypic.Numerics.ValueLabelCollection<T>? valueLabels = null) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.MeanAsDouble<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> double
+static Axiotypic.Numerics.SeriesPrimitives.PopulationVarianceAsDouble<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, double? mean = null) -> double
+static Axiotypic.Numerics.SeriesPrimitives.VarianceAsDouble<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, double? mean = null) -> double
+static Axiotypic.Numerics.SpanPrimitives.MeanAsDouble<T>(System.ReadOnlySpan<T> span) -> double
+static Axiotypic.Numerics.SpanPrimitives.PopulationVarianceAsDouble<T>(System.ReadOnlySpan<T> span, double? mean = null) -> double
+static Axiotypic.Numerics.SpanPrimitives.VarianceAsDouble<T>(System.ReadOnlySpan<T> span, double? mean = null) -> double
