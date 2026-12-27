@@ -14,7 +14,7 @@ product. Each has an independent normal prior with mean 0 and standard deviation
 | --- | --- |
 | `data` | The number of students in each group, and how many passed |
 | `coefficients`, `prior` | The names of the coefficients in R, and the prior that they share |
-| `difference` | The posterior mean of the difference in probability, 0.127738, a bound on its error and the posterior standard deviation |
+| `difference` | The posterior mean of the difference in probability, 0.127738, an estimated bound on its error and the posterior standard deviation |
 | `differenceSquared` | The same for the square of the difference, whose mean is 0.0214596 |
 | `comparison` | How far a sampled summary may be from the reference |
 
@@ -26,14 +26,14 @@ its own before a comparison means anything.
 ## Compare a sampled summary
 
 1. Calculate the mean of the difference, or of its square, over the draws.
-2. Calculate its Monte Carlo standard error: the standard deviation of the draws divided by the square root of the
-   effective sample size.
-3. Combine that with `meanBound`, as the square root of the sum of their squares. The bound is a limit and not a standard
-   error, so this is cautious. It changes almost nothing here.
-4. The summary may differ from the reference by at most `multiple` combined standard errors, which is 3.48.
+2. Divide the standard deviation of that quantity by the square root of its effective sample size to get its Monte
+   Carlo standard error.
+3. Take the square root of the sum of the squares of that error and `meanBound`. This treats the estimated integration
+   error like a standard error. Its contribution here is negligible.
+4. The allowed difference from the reference is the combined error times `multiple` (about 3.48).
 
-The multiple follows from two choices that were made before any comparison. The nominal chance that a correct sampler
-fails either comparison is 0.001, as in the
+The multiple follows from two choices made before any comparison. The nominal chance that a correct sampler
+fails at least one comparison is at most 0.001, as in the
 [check of published posteriors](../../../../docs/numerical-validation.md#what-the-posterior-check-does). The two
 comparisons share it equally, each in two tails. If you compare more summaries, calculate a new multiple first. If a
 comparison fails, look for the cause and do not change the seed.
@@ -52,9 +52,10 @@ does this three times:
 The first two rules sum over the interaction first, because only one group of students depends on it. The direct rule uses
 no shortcut. It shares the data and the prior with them, and none of their code.
 
-**The bound.** Every value has a bound of 1e-12 on its error. The script stops if either of the other rules moves a value
-by more than a tenth of that. The largest shift was about 1e-15. The script also checks that the bound is at most a tenth
-of the Monte Carlo standard error of 4,000 independent draws, which is 0.0011 for the mean and 0.0003 for the mean square.
+**The bound.** We estimate the error in each mean to be at most 1e-12. The script stops if either of the other rules
+moves any of the first four moments by more than a tenth of that. The largest shift was about 1e-15. Agreement cannot
+rule out an error common to all three grids. The script also checks that the bound is at most a tenth of the Monte Carlo
+standard error of 4,000 independent draws, which is 0.0011 for the mean and 0.0003 for the mean square.
 
 **Why the grids are this fine.** The bound was set first, and the first grids failed it. A step of 1/4 in the
 coefficients moved the mean by 1e-8, because the likelihood of a group of 80 students is about that narrow. A direct rule

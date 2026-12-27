@@ -71,6 +71,21 @@ public sealed class DagTests
     }
 
     [Fact]
+    public void ABranchCutOffByTheCurrentPathCanBecomeReachableAfterBacktracking()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("A");
+        var b = builder.Observed("B");
+        var c = builder.Observed("C");
+        var dead = builder.Observed("dead");
+        var end = builder.Observed("end");
+        var graph = builder.Arrow(a, dead).Arrow(a, b).Arrow(a, c).Arrow(c, b).Arrow(b, end).Build();
+
+        // From A, B the route via C would have to revisit B. From A alone it can still reach the end.
+        Assert.Equal([[a, b, end], [a, c, b, end]], graph.SimplePaths(a, end, 3));
+    }
+
+    [Fact]
     public void APathLimitDoesNotRequireExploringEveryPermutationOfADeadEnd()
     {
         var builder = new DagBuilder();

@@ -28,13 +28,9 @@ var file = new Argument<string>("file") { Description = "The file to read." };
 var count = new Command("count", "Count the lines of a file.") { file };
 count.SetAction(async (parsed, cancellationToken) =>
 {
-    var lines = 0;
-    await foreach (var _ in File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken))
-    {
-        lines++;
-    }
-
-    await parsed.InvocationConfiguration.Output.WriteLineAsync($"{lines}");
+    var input = File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken);
+    var lines = await input.LongCountAsync(cancellationToken);
+    await parsed.InvocationConfiguration.Output.WriteLineAsync($"{lines}".AsMemory(), cancellationToken);
     return lines > 0 ? 0 : 1;
 });
 
@@ -55,6 +51,7 @@ The same tool in F#:
 open System
 open System.CommandLine
 open System.IO
+open System.Linq
 open System.Threading
 open System.Threading.Tasks
 open Axiotypic.CommandLine
@@ -67,9 +64,10 @@ let count =
     command.SetAction(
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
             task {
-                let! lines = File.ReadAllLinesAsync(parsed.GetRequiredValue file, cancellationToken)
-                do! parsed.InvocationConfiguration.Output.WriteLineAsync $"{lines.Length}"
-                return if lines.Length > 0 then 0 else 1
+                let input = File.ReadLinesAsync(parsed.GetRequiredValue file, cancellationToken)
+                let! lines = input.LongCountAsync(cancellationToken)
+                do! parsed.InvocationConfiguration.Output.WriteLineAsync((string lines).AsMemory(), cancellationToken)
+                return if lines > 0L then 0 else 1
             })
     )
 
@@ -138,10 +136,17 @@ var results = new ResultWriter<FileCount[]>
 var files = new Argument<string[]>("files") { Description = "The files to read." };
 var format = results.CreateOption(OutputFormat.Table);
 var list = new Command("list", "List files and how many lines they have.") { files, format };
-list.SetAction((parsed, cancellationToken) =>
+list.SetAction(async (parsed, cancellationToken) =>
 {
-    FileCount[] counts = [.. parsed.GetRequiredValue(files).Select(file => new FileCount(file, File.ReadLines(file).Count()))];
-    return results.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
+    var paths = parsed.GetRequiredValue(files);
+    var counts = new FileCount[paths.Length];
+    for (var i = 0; i < paths.Length; i++)
+    {
+        var input = File.ReadLinesAsync(paths[i], cancellationToken);
+        counts[i] = new FileCount(paths[i], await input.LongCountAsync(cancellationToken));
+    }
+
+    await results.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
 });
 
 return await new CommandLineRunner(new RootCommand("Counts what is in files.") { list })
@@ -152,7 +157,7 @@ return await new CommandLineRunner(new RootCommand("Counts what is in files.") {
     IsExpected = exception => exception is FileNotFoundException,
 }.RunAsync(args);
 
-internal sealed record FileCount(string File, int Lines);
+internal sealed record FileCount(string File, long Lines);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(FileCount[]))]
@@ -165,12 +170,13 @@ The same tool in F#:
 open System
 open System.CommandLine
 open System.IO
+open System.Linq
 open System.Text.Json
 open System.Threading
 open System.Threading.Tasks
 open Axiotypic.CommandLine
 
-type FileCount = { File: string; Lines: int }
+type FileCount = { File: string; Lines: int64 }
 
 let results =
     ResultWriter<FileCount[]>(
@@ -200,12 +206,16 @@ let list =
     command.SetAction(
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
             task {
-                let counts =
-                    [| for file in parsed.GetRequiredValue files -> { File = file; Lines = File.ReadAllLines(file).Length } |]
+                let counts = ResizeArray<FileCount>()
+
+                for file in parsed.GetRequiredValue files do
+                    let input = File.ReadLinesAsync(file, cancellationToken)
+                    let! lines = input.LongCountAsync(cancellationToken)
+                    counts.Add { File = file; Lines = lines }
 
                 do!
                     results.WriteAsync(
-                        counts,
+                        counts.ToArray(),
                         parsed.GetRequiredValue format,
                         parsed.InvocationConfiguration.Output,
                         cancellationToken
@@ -255,7 +265,8 @@ another program can read the result.
 
 The built-in writers prepare the whole result in memory. They check for cancellation before they start and again before
 they write. A formatting error or cancellation at either check leaves the output untouched. Once the write starts, the
-token cannot interrupt it. An I/O error can still leave partial output.
+token cannot interrupt it. An I/O error can still leave partial output. Limit the number and size of values from untrusted
+sources. One wide cell in a table can add padding to every row.
 
 ### Choose the formats
 
@@ -287,9 +298,10 @@ outside ASCII as `\u00C5` and similar sequences. They mean the same in JSON.
 
 - **Columns line up**, also with Chinese, Japanese and Korean text, separate accents and emoji. Terminals do not all agree
   on the width of an emoji, so a row that has one can still be out of line.
-- **Long values wrap** within their columns. The default width is one less than the terminal width. Redirected output has
-  no limit by default. Set `TableWidth` to choose a width for either. The writer leaves two spaces between columns and
-  never narrows a wide column below ten cells, so the table can exceed a small limit. It does not wrap titles or notes.
+- **Long values wrap** within their columns. For `Console.Out` on a terminal, the default width is one less than the
+  terminal width. Other writers have no limit by default. Set `TableWidth` to choose a width. The writer leaves two
+  spaces between columns and never narrows a wide column below ten cells, so the table can exceed a small limit. It
+  leaves titles, notes and the empty message on one line each.
 - **A line break in a value is shown as `\n`**, so one row never looks like two.
 - **`Title`** comes before the rows and **`Notes`** after them. **`EmptyMessage`** takes the place of the columns when there
   are no rows.
@@ -355,7 +367,8 @@ A column has a `Format`, such as `N0`, and a value in a line of text can have on
 | The user canceled the command | `Canceled.`, or the message if you expect the exception | `CancellationExitCode` |
 | The command took too long to stop | `Canceled before the command had ended.` | `CancellationExitCode` |
 
-No command runs when the command line is wrong.
+No command runs when the command line is wrong. If the error writer is closed or reports an I/O error, the runner keeps
+the exit code.
 
 Control characters in an error are shown as escapes, as they are [in a value](#values-in-text-and-tables). Line breaks and
 tabs stay, because a message can have several lines. The runner cannot tell your line breaks from those in data that the
@@ -395,8 +408,8 @@ gave up, such as an `HttpClient` whose request took too long. That is a failure.
 `RunAsync` also takes a token, for a host that has its own reason to stop. Canceling the token does what Ctrl+C does. It
 also cancels an option's asynchronous action that runs before the command, and the command then does not start.
 
-This limits a whole run to 10 minutes and writes to the console. `Tool.Create` is a method of yours that builds the
-runner:
+This example requests cancellation after 10 minutes. An asynchronous action still has `CancellationTimeout` to finish.
+The token cannot interrupt a synchronous action. `Tool.Create` is a method of yours that builds the runner.
 
 ```csharp
 using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(10));
@@ -425,8 +438,9 @@ does not see that program or its exit code.
 
 If the command runs the program with
 [Axiotypic.Processes](https://github.com/axiotypic/axiotypic-dotnet/blob/main/commandline/src/Axiotypic.Processes/README.md)
-and passes its token on, a cancellation stops the program too. The command then gets a `ProcessCanceledException`. It has
-the token, and its `Result` has the output so far and whether everything was stopped.
+and passes its token on, cancellation asks the process runner to stop the program too. If the runner throws
+`ProcessCanceledException`, it carries the token. Its `Result` has the output so far and whether everything was stopped.
+The runner can return a result if the program already succeeded.
 
 - **Catch it in the command** if you need that result, for example to report what was done.
 - **Let it go** if you do not. It is an `OperationCanceledException`, so the run ends as in
@@ -435,7 +449,8 @@ the token, and its `Result` has the output so far and whether everything was sto
 ## Arguments that start with @
 
 System.CommandLine normally replaces `@file` with the arguments in that file. This package turns that off, so an argument
-such as `@latest` reaches the command as it is. Set `AllowsResponseFiles` to `true` to turn it on.
+such as `@latest` reaches the command as it is. Set `AllowsResponseFiles` to `true` only if you trust the caller to choose
+files that the tool can read.
 
 ## Test a command line
 

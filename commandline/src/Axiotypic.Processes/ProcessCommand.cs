@@ -87,6 +87,7 @@ public sealed class ProcessCommand
 
     /// <summary>The encoding of the program's input and output. The default is UTF-8.</summary>
     /// <remarks>
+    /// The command keeps this instance. Leave it unchanged while using the command or its results.
     /// Some Windows programs use <see cref="Console.OutputEncoding"/>. When reading lines, .NET can switch encodings
     /// if a stream starts with a byte order mark. <see cref="IProcessRunner.RunForBytesAsync"/> preserves the bytes.
     /// </remarks>
@@ -107,8 +108,8 @@ public sealed class ProcessCommand
     /// <remarks>
     /// <para>A secret that has a line break reaches it in pieces. Remove each line of such a secret.</para>
     /// <para>
-    /// If it throws, the program is stopped and the run throws the same exception. If something could not be stopped, the run
-    /// throws a <see cref="ProcessStopException"/> with that exception inside it.
+    /// As with <see cref="OnLine"/>, an exception during the run stops the program. The callback can outlive the run
+    /// if <see cref="StopTimeout"/> expires.
     /// </para>
     /// </remarks>
     public Func<string, string>? Redact { get; init; }
@@ -116,8 +117,9 @@ public sealed class ProcessCommand
     /// <summary>Gets each line as it arrives. Calls within a run take turns. Calls from different runs can overlap.</summary>
     /// <remarks>
     /// <para>
-    /// If it throws, the program is stopped and the run throws the same exception. If something could not be stopped, the run
-    /// throws a <see cref="ProcessStopException"/> with that exception inside it.
+    /// If it throws during the run, the runner stops the program and rethrows the exception. If the stop is incomplete,
+    /// the runner throws a <see cref="ProcessStopException"/> with that exception inside it. The callback can outlive
+    /// the run if <see cref="StopTimeout"/> expires. The runner cannot report an exception thrown after it returns.
     /// </para>
     /// <para>
     /// It can miss lines that the program has already written if either stream cannot be read, for example because

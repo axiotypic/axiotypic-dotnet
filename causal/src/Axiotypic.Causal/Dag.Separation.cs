@@ -11,13 +11,15 @@ public sealed partial class Dag
     /// Returns whether the graph implies conditional independence of the endpoints given the supplied variables.
     /// </summary>
     /// <remarks>Reads the conditioning set once. Repeated entries have no effect. Latent variables are included.</remarks>
-    /// <exception cref="ArgumentNullException">The conditioning set is null.</exception>
+    /// <exception cref="ArgumentNullException">An endpoint, the conditioning set or one of its members is null.</exception>
     /// <exception cref="ArgumentException">
     /// A handle does not belong to this graph, the endpoints coincide, or the set contains an endpoint.
     /// </exception>
     public bool IsDSeparated(Variable first, Variable second, IEnumerable<Variable> given)
     {
-        return IsDSeparated(first, second, given, out _);
+        CheckEndpoints(first, second);
+        ArgumentNullException.ThrowIfNull(given);
+        return IsDSeparated(first, second, given, explain: false, allowColliders: true, out _);
     }
 
     /// <summary>
@@ -31,7 +33,7 @@ public sealed partial class Dag
     /// Time and space are linear in the size of the graph and the conditioning set. An open trail allows dependence
     /// without requiring it.
     /// </remarks>
-    /// <exception cref="ArgumentNullException">The conditioning set is null.</exception>
+    /// <exception cref="ArgumentNullException">An endpoint, the conditioning set or one of its members is null.</exception>
     /// <exception cref="ArgumentException">
     /// A handle does not belong to this graph, the endpoints coincide, or the set contains an endpoint.
     /// </exception>
@@ -48,26 +50,39 @@ public sealed partial class Dag
     // are open, the report can request the other kind separately without enumerating simple paths.
     internal OpenTrail? FindTrail(Variable first, Variable second, IEnumerable<Variable> given, bool allowColliders = true)
     {
+        IsDSeparated(first, second, given, explain: true, allowColliders, out var trail);
+        return trail;
+    }
+
+    private bool IsDSeparated(Variable first, Variable second, IEnumerable<Variable> given, bool explain,
+        bool allowColliders, out OpenTrail? trail)
+    {
+        trail = null;
         var towardGiven = MarkAncestors(first, second, given);
 
-        // Each arrival direction permits different moves. Queue each state at most once and retain its predecessor.
+        // Each arrival direction permits different moves. Only an explanation needs the predecessors.
         // See the traversal table in docs/causal-modeling.md#paths-and-adjustment.
-        var fromParent = new Arrival?[Variables.Count];
-        var fromChild = new Arrival?[Variables.Count];
+        var seen = new bool[checked(2 * Variables.Count)];
+        var predecessors = explain ? new Arrival[seen.Length] : null;
         Queue<Arrival> pending = new();
-        var start = new Arrival(first, FromParent: false);
-        fromChild[first.Index] = start;
+        var start = new Arrival(first.Index, FromParent: false);
+        seen[start.State] = true;
         pending.Enqueue(start);
         while (pending.TryDequeue(out var current))
         {
-            if (current.Node == second)
+            var index = current.Index;
+            if (index == second.Index)
             {
-                return Trace(current);
+                if (predecessors is not null)
+                {
+                    trail = Trace(current, predecessors);
+                }
+
+                return false;
             }
 
-            var index = current.Node.Index;
             var marked = towardGiven[index] is not null;
-            var conditioned = towardGiven[index] == current.Node;
+            var conditioned = towardGiven[index]?.Index == index;
             if (current.FromParent ? marked && allowColliders : !conditioned)
             {
                 Visit(_parents[index], false, current);
@@ -79,35 +94,40 @@ public sealed partial class Dag
             }
         }
 
-        return null;
+        return true;
 
         void Visit(IReadOnlyList<Variable> neighbors, bool forward, Arrival previous)
         {
-            var predecessors = forward ? fromParent : fromChild;
-            foreach (var neighbor in neighbors)
+            for (var i = 0; i < neighbors.Count; i++)
             {
-                if (predecessors[neighbor.Index] is null)
+                var arrival = new Arrival(neighbors[i].Index, forward);
+                if (!seen[arrival.State])
                 {
-                    predecessors[neighbor.Index] = previous;
-                    pending.Enqueue(new(neighbor, forward));
+                    seen[arrival.State] = true;
+                    if (predecessors is not null)
+                    {
+                        predecessors[arrival.State] = previous;
+                    }
+
+                    pending.Enqueue(arrival);
                 }
             }
         }
 
-        OpenTrail Trace(Arrival end)
+        OpenTrail Trace(Arrival end, Arrival[] links)
         {
-            List<Variable> variables = [end.Node];
+            List<Variable> variables = [second];
             List<Variable> colliders = [];
             while (end != start)
             {
-                var predecessors = end.FromParent ? fromParent : fromChild;
-                var previous = predecessors[end.Node.Index]!.Value;
+                var previous = links[end.State];
+                var variable = Variables[previous.Index];
                 if (previous.FromParent && !end.FromParent)
                 {
-                    colliders.Add(previous.Node);
+                    colliders.Add(variable);
                 }
 
-                variables.Add(previous.Node);
+                variables.Add(variable);
                 end = previous;
             }
 
@@ -139,8 +159,10 @@ public sealed partial class Dag
 
         while (pending.TryDequeue(out var child))
         {
-            foreach (var parent in _parents[child.Index])
+            var parents = _parents[child.Index];
+            for (var i = 0; i < parents.Count; i++)
             {
+                var parent = parents[i];
                 if (towardGiven[parent.Index] is null)
                 {
                     towardGiven[parent.Index] = child;
@@ -152,5 +174,8 @@ public sealed partial class Dag
         return towardGiven;
     }
 
-    private readonly record struct Arrival(Variable Node, bool FromParent);
+    private readonly record struct Arrival(int Index, bool FromParent)
+    {
+        public int State => 2 * Index + (FromParent ? 1 : 0);
+    }
 }

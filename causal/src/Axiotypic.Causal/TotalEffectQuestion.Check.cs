@@ -99,8 +99,7 @@ public sealed partial class TotalEffectQuestion
 
         if (collider is not null)
         {
-            IReadOnlyList<Variable> openers = [.. collider.Colliders.Select(v => collider.OpeningRoute(v)[^1]).Distinct()];
-            findings.Add(new(Graph, AdjustmentCode.OpenedCollider, openers,
+            findings.Add(new(Graph, AdjustmentCode.OpenedCollider, OpeningInputs(collider, set),
                 "Remove the inputs that open this path and check the remaining set.", collider));
         }
 
@@ -115,5 +114,24 @@ public sealed partial class TotalEffectQuestion
         }
 
         return new(this, set, findings.Count == Report.Diagnostics.Count ? Report : new([.. findings]));
+    }
+
+    private IReadOnlyList<Variable> OpeningInputs(OpenTrail trail, IReadOnlyList<Variable> set)
+    {
+        if (set.Count == 1)
+        {
+            return set;
+        }
+
+        // OpeningRoute gives just one witness per collider. Other inputs can keep that collider open,
+        // even when they lie beyond the first conditioned node. Restrict this finding to the reported trail.
+        var marked = new bool[Graph.Variables.Count];
+        foreach (var collider in trail.Colliders)
+        {
+            marked[collider.Index] = true;
+        }
+
+        Graph.MarkDescendants(marked);
+        return [.. set.Where(v => marked[v.Index])];
     }
 }

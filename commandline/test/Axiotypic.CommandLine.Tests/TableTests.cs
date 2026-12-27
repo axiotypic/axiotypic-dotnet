@@ -90,6 +90,18 @@ public sealed class TableTests
     }
 
     [Fact]
+    public async Task Only_the_rows_that_exceed_the_limit_in_cells_wrap() =>
+        await AssertWritesAsync(
+            Table([("東京東京東", 1, null), ("東京東京東京", 2, "ok"), ("short", 3, null)]),
+            23,
+            "File        Lines  Note",
+            "----------  -----  ----",
+            "東京東京東      1",
+            "東京東京東      2  ok",
+            "京",
+            "short           3");
+
+    [Fact]
     public async Task A_table_for_a_narrow_terminal_wraps_its_widest_columns_and_keeps_every_character() =>
         await AssertWritesAsync(
             Table([("a.txt", 5, "one two three four"), ("no-space-anywhere-東京", 6, "x")]),

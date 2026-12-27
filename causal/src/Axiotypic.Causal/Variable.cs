@@ -29,6 +29,7 @@ public sealed class Variable
     // The declaration itself identifies its owner. An index alone can be reused after an edit is discarded.
     internal bool BelongsTo(IReadOnlyList<Variable> variables) => Index < variables.Count && variables[Index] == this;
 
-    /// <summary>Returns the declared ID.</summary>
+    /// <summary>Returns the ID as declared, including any control characters.</summary>
+    /// <remarks>Escape an untrusted ID before writing it to a terminal or log.</remarks>
     public override string ToString() => Id;
 }

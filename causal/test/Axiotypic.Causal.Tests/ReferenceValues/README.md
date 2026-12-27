@@ -8,8 +8,8 @@ DAGitty uses the GPL. The script runs it, and this directory holds none of its c
 ## What the file holds
 
 The file starts with the command that wrote it and the versions of R and DAGitty. Each graph has a name, a source, its
-variables and its arrows. A variable is latent if a researcher cannot measure it. Every list follows the order of the
-variables. The rest are answers from DAGitty:
+variables and its arrows. Latent variables are unobserved. The answers from DAGitty list the members of each set in
+variable order.
 
 | Field | Contents |
 | --- | --- |
@@ -55,7 +55,7 @@ Each graph from the catalog also has the `verdict` that the paper gives on addin
 | --- | --- |
 | `good` | Z removes bias |
 | `neutral` | There is no bias with Z or without it |
-| `bad` | Z adds bias |
+| `bad` | Z introduces bias or, in Model 10, increases an existing bias |
 | `undecidable` | There is bias with Z and without it, and either can be larger |
 
 The paper gives the verdict in a heading, except for the variation of Model 11. There the text says that the estimate

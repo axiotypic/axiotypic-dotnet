@@ -8,6 +8,18 @@ namespace Axiotypic.Processes.Tests;
 /// <summary>Linux process records can be read without starting a program or using /proc.</summary>
 public sealed class LinuxProcessTests
 {
+    [Fact]
+    public void A_thread_that_cannot_be_read_is_distinct_from_one_that_ended()
+    {
+        using var tasks = new TestDirectory();
+        var thread = Directory.CreateDirectory(Path.Combine(tasks.FullName, "41"));
+        Assert.Equal(StopProgress.AtRest, LinuxProcess.GetStopProgress(41, tasks.FullName));
+
+        // Opening a directory as a file fails even when the tests run as root.
+        thread.CreateSubdirectory("stat");
+        Assert.Throws<UnauthorizedAccessException>(() => LinuxProcess.GetStopProgress(41, tasks.FullName));
+    }
+
     [Theory]
     [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", true)]
     // The name can look like the end of itself.

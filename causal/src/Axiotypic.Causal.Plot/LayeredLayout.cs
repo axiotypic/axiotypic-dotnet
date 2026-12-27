@@ -9,6 +9,10 @@ namespace Axiotypic.Causal.Plot;
 
 internal static class LayeredLayout
 {
+    // Computing node edges and arrow lanes from centers can lose a few digits near a boundary.
+    // Allow a trillionth of an em so the tolerance stays small compared with the gaps on any page.
+    internal static double FitTolerance(double em) => 1e-12 * em;
+
     internal static DiagramLayout Draw(DagLayout layout, ImmutableDictionary<Variable, string> labels,
         OpenTrail? trail, SizeD page, TextStyle style)
     {
@@ -70,7 +74,7 @@ internal static class LayeredLayout
         ImmutableArray<DiagramNode> nodes = [.. graph.Variables.Select(variable => placed[variable])];
         var arrows = ArrowRouting.Route(graph, trail, layers, ranks, placed, page.Width, em);
         var picture = DiagramDrawing.Draw(page, nodes, lines, arrows, em);
-        return new(picture, nodes, arrows, DiagramDrawing.Describe(graph, nodes, arrows, trail));
+        return new(picture, nodes, arrows, DiagramText.Describe(graph, nodes, arrows, trail));
     }
 
     // Include overhangs and fallback glyphs as well as the advance and the font's line metrics.
@@ -99,7 +103,7 @@ internal static class LayeredLayout
 
             double next = end ? pageHeight - margin + step : layers[i].Fixed.Min(node => node.Center.Y);
             double spacing = (next - last) / (i - previous);
-            if (spacing < step && layers.Count > 0)
+            if (spacing < step - FitTolerance(em) && layers.Count > 0)
             {
                 throw new InvalidOperationException(previous < 0 && end
                     ? "The page is too short for all layers and their arrows."
@@ -136,18 +140,21 @@ internal static class LayeredLayout
             Dictionary<Variable, double> widths, double height, double pageWidth, double em)
         {
             double edge = em / 4;
+            double tolerance = FitTolerance(em);
             double x = edge;
             int index = 0;
             foreach (var node in Fixed.OrderBy(node => node.Bounds.X))
             {
-                if (node.Bounds.X < edge || node.Bounds.Right > pageWidth - edge)
+                if (node.Bounds.X < edge - tolerance || node.Bounds.Right > pageWidth - edge + tolerance)
                 {
-                    throw new InvalidOperationException($"The page cannot contain the pinned node '{node.Variable.Id}'.");
+                    throw new InvalidOperationException(
+                        $"The page cannot contain the pinned node '{DiagramText.Escape(node.Variable.Id)}'.");
                 }
 
-                if (node.Bounds.X < Right + em / 8)
+                if (node.Bounds.X < Right + em / 8 - tolerance)
                 {
-                    throw new InvalidOperationException($"Pinned nodes overlap horizontally in the layer at '{node.Variable.Id}'.");
+                    throw new InvalidOperationException(
+                        $"Pinned nodes overlap horizontally in the layer at '{DiagramText.Escape(node.Variable.Id)}'.");
                 }
 
                 FillGap(node.Bounds.X - em);
@@ -158,7 +165,8 @@ internal static class LayeredLayout
             FillGap(pageWidth - edge);
             if (index < Free.Count)
             {
-                throw new InvalidOperationException($"The page is too narrow for '{Free[index].Id}' and its neighbors.");
+                throw new InvalidOperationException(
+                    $"The page is too narrow for '{DiagramText.Escape(Free[index].Id)}' and its neighbors.");
             }
 
             void FillGap(double end)
@@ -169,7 +177,7 @@ internal static class LayeredLayout
                 {
                     double width = widths[Free[index]];
                     double total = used + width + (index == first ? 0 : em);
-                    if (total > end - x)
+                    if (total > end - x + tolerance)
                     {
                         break;
                     }

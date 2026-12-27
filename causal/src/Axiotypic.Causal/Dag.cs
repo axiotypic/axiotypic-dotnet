@@ -74,7 +74,7 @@ public sealed partial class Dag
     {
         CheckEndpoints(first, second);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
-        return EnumeratePaths(first, second, limit);
+        return limit == 0 ? [] : EnumeratePaths(first, second, limit);
     }
 
     private int IndexOf(Variable variable, [CallerArgumentExpression(nameof(variable))] string? name = null)
@@ -124,6 +124,9 @@ public sealed partial class Dag
     {
         var onPath = new bool[Variables.Count];
         var next = new int[Variables.Count];
+        bool[]? reachable = null;
+        Queue<Variable>? pending = null;
+        var searched = false;
         List<Variable> path = [first];
         onPath[first.Index] = true;
         while (limit > 0 && path.Count > 0)
@@ -137,6 +140,7 @@ public sealed partial class Dag
                 path.RemoveAt(path.Count - 1);
                 onPath[index] = false;
                 next[index] = 0;
+                searched = false;
                 continue;
             }
 
@@ -150,40 +154,62 @@ public sealed partial class Dag
             {
                 // At a fork, rule out branches cut off by the current path. Otherwise even a limit of one
                 // could visit every permutation of a dense dead end. A chain needs no extra search.
-                if (parents.Count + children.Count > 2 && !CanFinish(neighbor, second, onPath))
+                if (parents.Count + children.Count > 2 && !CanFinish(neighbor))
                 {
                     continue;
                 }
 
                 onPath[neighbor.Index] = true;
                 path.Add(neighbor);
+                searched = false;
             }
         }
-    }
 
-    private bool CanFinish(Variable candidate, Variable end, bool[] onPath)
-    {
-        var seen = (bool[])onPath.Clone();
-        Queue<Variable> pending = new();
-        pending.Enqueue(end);
-        seen[end.Index] = true;
-        while (pending.TryDequeue(out var current))
+        bool CanFinish(Variable candidate)
         {
-            foreach (var neighbor in _parents[current.Index].Concat(_children[current.Index]))
+            // A failed search found the whole component containing the destination. Reuse it
+            // for the remaining branches until the path changes.
+            reachable ??= new bool[onPath.Length];
+            if (searched)
             {
-                if (neighbor == candidate)
+                return reachable[candidate.Index];
+            }
+
+            Array.Clear(reachable);
+            pending ??= new();
+            pending.Clear();
+            pending.Enqueue(second);
+            reachable[second.Index] = true;
+            while (pending.TryDequeue(out var current))
+            {
+                if (Visit(_parents[current.Index]) || Visit(_children[current.Index]))
                 {
                     return true;
                 }
+            }
 
-                if (!seen[neighbor.Index])
+            searched = true;
+            return false;
+
+            bool Visit(IReadOnlyList<Variable> neighbors)
+            {
+                for (var i = 0; i < neighbors.Count; i++)
                 {
-                    seen[neighbor.Index] = true;
-                    pending.Enqueue(neighbor);
+                    var neighbor = neighbors[i];
+                    if (neighbor == candidate)
+                    {
+                        return true;
+                    }
+
+                    if (!onPath[neighbor.Index] && !reachable[neighbor.Index])
+                    {
+                        reachable[neighbor.Index] = true;
+                        pending.Enqueue(neighbor);
+                    }
                 }
+
+                return false;
             }
         }
-
-        return false;
     }
 }
