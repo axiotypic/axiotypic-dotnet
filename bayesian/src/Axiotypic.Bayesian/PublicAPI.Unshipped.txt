@@ -52,6 +52,17 @@ Axiotypic.Bayesian.CorrelationExpr.Order.get -> int
 Axiotypic.Bayesian.CorrelationPrior
 Axiotypic.Bayesian.CorrelationPrior.Eta.get -> double
 Axiotypic.Bayesian.CountDistribution
+Axiotypic.Bayesian.CredibleInterval
+Axiotypic.Bayesian.CredibleInterval.CoveredMass.get -> double
+Axiotypic.Bayesian.CredibleInterval.CoveredMass.init -> void
+Axiotypic.Bayesian.CredibleInterval.CredibleInterval() -> void
+Axiotypic.Bayesian.CredibleInterval.CredibleInterval(double Lower, double Upper, double CoveredMass) -> void
+Axiotypic.Bayesian.CredibleInterval.Deconstruct(out double Lower, out double Upper, out double CoveredMass) -> void
+Axiotypic.Bayesian.CredibleInterval.Equals(Axiotypic.Bayesian.CredibleInterval other) -> bool
+Axiotypic.Bayesian.CredibleInterval.Lower.get -> double
+Axiotypic.Bayesian.CredibleInterval.Lower.init -> void
+Axiotypic.Bayesian.CredibleInterval.Upper.get -> double
+Axiotypic.Bayesian.CredibleInterval.Upper.init -> void
 Axiotypic.Bayesian.Dimension
 Axiotypic.Bayesian.Dimension.Basis.get -> Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis?
 Axiotypic.Bayesian.Dimension.Dimension(string! name, int length) -> void
@@ -618,6 +629,7 @@ Axiotypic.Bayesian.VariableDraws.Name.get -> string!
 Axiotypic.Bayesian.VariableDraws.Probability(System.Func<double, bool>! predicate, int element = 0) -> double
 Axiotypic.Bayesian.VariableDraws.Quantile(double probability, int element = 0) -> double
 Axiotypic.Bayesian.VariableDraws.Schema.get -> Axiotypic.Modeling.DesignSchema?
+Axiotypic.Bayesian.VariableDraws.ShortestInterval(double level = 0.9, int element = 0) -> Axiotypic.Bayesian.CredibleInterval
 Axiotypic.Bayesian.VariableDraws.Summaries(double level = 0.9) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ElementSummary!>!
 Axiotypic.Bayesian.VariableDraws.Summary(int element = 0, double level = 0.9) -> Axiotypic.Bayesian.ElementSummary!
 Axiotypic.Bayesian.WeightCheck
@@ -637,6 +649,7 @@ Axiotypic.Bayesian.WeightCheck.Smoothed.init -> void
 Axiotypic.Bayesian.WeightCheck.Threshold.get -> double
 Axiotypic.Bayesian.WeightCheck.Threshold.init -> void
 Axiotypic.Bayesian.WeightCheck.WeightCheck(double EffectiveSampleSize, double MaximumWeight, double ParetoK, double Threshold, bool Smoothed) -> void
+override Axiotypic.Bayesian.CredibleInterval.GetHashCode() -> int
 override Axiotypic.Bayesian.DistributionInput.GetHashCode() -> int
 override Axiotypic.Bayesian.ElementSummary.Equals(object? obj) -> bool
 override Axiotypic.Bayesian.ElementSummary.GetHashCode() -> int
@@ -692,6 +705,8 @@ static Axiotypic.Bayesian.ChainDiagnostics.SplitRHat(System.Numerics.Tensors.Rea
 static Axiotypic.Bayesian.ChainDiagnostics.TailEffectiveSampleSize(System.Collections.Generic.IReadOnlyList<double[]!>! chains) -> double
 static Axiotypic.Bayesian.ChainDiagnostics.TailEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains) -> double
 static Axiotypic.Bayesian.CorrelationPrior.Lkj(double eta) -> Axiotypic.Bayesian.CorrelationPrior!
+static Axiotypic.Bayesian.CredibleInterval.operator !=(Axiotypic.Bayesian.CredibleInterval left, Axiotypic.Bayesian.CredibleInterval right) -> bool
+static Axiotypic.Bayesian.CredibleInterval.operator ==(Axiotypic.Bayesian.CredibleInterval left, Axiotypic.Bayesian.CredibleInterval right) -> bool
 static Axiotypic.Bayesian.Dimension.ForGroups(Axiotypic.Modeling.GroupIndex! groups) -> Axiotypic.Bayesian.Dimension!
 static Axiotypic.Bayesian.DistributionInput.FromDouble(double value) -> Axiotypic.Bayesian.DistributionInput
 static Axiotypic.Bayesian.DistributionInput.FromExpr(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.DistributionInput
@@ -796,6 +811,8 @@ static Axiotypic.Bayesian.UpdateDiagnostics.operator !=(Axiotypic.Bayesian.Updat
 static Axiotypic.Bayesian.UpdateDiagnostics.operator ==(Axiotypic.Bayesian.UpdateDiagnostics? left, Axiotypic.Bayesian.UpdateDiagnostics? right) -> bool
 static Axiotypic.Bayesian.WeightCheck.operator !=(Axiotypic.Bayesian.WeightCheck? left, Axiotypic.Bayesian.WeightCheck? right) -> bool
 static Axiotypic.Bayesian.WeightCheck.operator ==(Axiotypic.Bayesian.WeightCheck? left, Axiotypic.Bayesian.WeightCheck? right) -> bool
+~override Axiotypic.Bayesian.CredibleInterval.Equals(object obj) -> bool
+~override Axiotypic.Bayesian.CredibleInterval.ToString() -> string
 ~override Axiotypic.Bayesian.DistributionInput.Equals(object obj) -> bool
 ~override Axiotypic.Bayesian.DistributionInput.ToString() -> string
 ~override Axiotypic.Bayesian.ImportedDrawDiagnostics.Equals(object obj) -> bool

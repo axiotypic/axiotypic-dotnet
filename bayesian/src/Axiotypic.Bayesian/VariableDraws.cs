@@ -392,8 +392,10 @@ public sealed partial class VariableDraws
     internal IEnumerable<ElementSummary> Summaries(double level, double[]? knownScores) =>
         Enumerable.Range(0, Length).Select(i => Summary(i, level, knownScores));
 
-    /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
+    /// <summary>Summarizes one element with a central interval, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
+    /// The default 90% interval uses the 5th and 95th percentiles from <see cref="Quantile"/>.
+    /// For the shortest contiguous interval, use <see cref="ShortestInterval"/>.
     /// The name shows the design column, the group key or the element name if there is one. Otherwise it shows the
     /// position. <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists
     /// only if there are several chains and each one selected from its own draws.
