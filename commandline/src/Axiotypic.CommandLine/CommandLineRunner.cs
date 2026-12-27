@@ -12,7 +12,8 @@ namespace Axiotypic.CommandLine;
 /// wrong, a failure and a cancellation. It writes the reason to standard error.
 /// </para>
 /// <para>
-/// Control characters in the reason are shown as escapes, because a message can quote data. Line breaks and tabs stay.
+/// The runner escapes control characters in diagnostics but keeps line breaks and tabs. A closed error writer or an I/O
+/// error while reporting a problem leaves the exit code unchanged.
 /// </para>
 /// <para>
 /// Ctrl+C and a termination signal cancel the token of a command that has one. They end the process at once if the
@@ -82,7 +83,7 @@ public sealed class CommandLineRunner
     } = _ => false;
 
     /// <summary>
-    /// How long a command has to end after a cancellation. After that the run ends without it. The default is 15 seconds.
+    /// How long an asynchronous action has to end after cancellation. The run then stops waiting. The default is 15 seconds.
     /// <see cref="Timeout.InfiniteTimeSpan"/> sets no limit.
     /// </summary>
     /// <remarks>
@@ -215,7 +216,7 @@ public sealed class CommandLineRunner
         {
             await error.WriteLineAsync(DisplayText.Message(error.Encoding, message)).ConfigureAwait(false);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
             // There is nowhere left to say so, and the exit code still tells the caller.
         }
