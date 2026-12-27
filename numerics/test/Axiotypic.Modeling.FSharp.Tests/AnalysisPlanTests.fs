@@ -138,7 +138,7 @@ let ``A fixed center gives an estimand the same prior in each study`` () =
         let effect = createPlan().Bind(data, request).Resolve "B-A-at-12"
         Assert.Equal(5.0, effect.UnitPriorVariance)
 
-/// The record that the C# half also makes: rounded estimates for the first study, and a method that did not start.
+/// The record that the C# half also makes: rounded estimates for the first study, and a method that failed.
 let private createRecord (plan: AnalysisPlan) =
     let data, request = List.head (studies ())
     let bound = plan.Bind(data, request)
@@ -148,6 +148,24 @@ let private createRecord (plan: AnalysisPlan) =
     let effect = ReportedEffect.Create("B-A-at-12", EstimateKind.MaximumLikelihood, 1.239, 0.95, -0.452, 2.930, details)
 
     run.Record(MethodOutcome.Succeeded(bound, "wald", [| effect |]))
+    run.Record(MethodOutcome.Failed(bound, "nuts", "No start had a finite density."))
+    run.Finish()
+
+/// The second study as a replication of the first, with a seed. The C# half does the same.
+let private replicate (original: RunRecord) seed =
+    let data, request = List.last (studies ())
+
+    let request =
+        RunRequest
+            .Replicate(original, seed, "Other schools and other pupils")
+            .WithExpectedGrid(nonNull request.ExpectedGrid)
+
+    original.Plan.Bind(data, request)
+
+/// The same seed as the first study, so the second method must not run.
+let private createReplication original =
+    let bound = replicate original 4101UL
+    let run = bound.StartRun()
     run.Record(MethodOutcome.Blocked(bound, "nuts", "StreamOverlap"))
     run.Finish()
 
@@ -171,8 +189,19 @@ let ``A record gives an estimate only for a method that succeeded`` () =
         ]
 
     Assert.Equal<(string * float option) list>([ "wald", Some 1.239; "nuts", None ], estimates)
-    Assert.Equal(Some "StreamOverlap", Option.ofObj record.Outcomes[1].Reason)
-    Assert.True((Option.ofObj record.Outcomes[1].Streams).IsNone)
+    Assert.Equal(Some "No start had a finite density.", Option.ofObj record.Outcomes[1].Reason)
+    Assert.True((Option.ofObj record.Outcomes[0].Streams).IsNone)
+
+[<Fact>]
+let ``A replication with the seed of the first study blocks only the random method`` () =
+    let original = createRecord (createPlan ())
+    Assert.Empty((replicate original 9203UL).Notes)
+    let bound = replicate original 4101UL
+    let note = Assert.Single bound.Notes
+    Assert.Equal((RunIssueCode.StreamOverlap, IssueScope.Method), (note.Code, note.Scope))
+    Assert.Equal(Some "nuts", Option.ofObj note.MethodId)
+    Assert.True(bound.IsBlocked "nuts")
+    Assert.False(bound.IsBlocked "wald")
 
 [<Fact>]
 let ``A setting is found by its name and type`` () =
@@ -200,6 +229,7 @@ let private saveAll folder =
     File.WriteAllBytes(Path.Combine(folder, "study.plan.json"), save plan)
     File.WriteAllBytes(Path.Combine(folder, "study.bits"), bits plan)
     File.WriteAllBytes(Path.Combine(folder, "original.run"), saveRecord (createRecord plan))
+    File.WriteAllBytes(Path.Combine(folder, "replication.run"), saveRecord (createReplication (createRecord plan)))
 
 [<Fact>]
 let Save () = inFolder (fun folder _ -> saveAll folder)
@@ -220,7 +250,12 @@ let Load () =
         let bytes = File.ReadAllBytes(Path.Combine(folder, "original.run"))
         use stream = new MemoryStream(bytes)
         Assert.Equal<byte>(bytes, saveRecord (RunRecord.Load stream))
-        Assert.Equal<byte>(bytes, saveRecord (createRecord plan)))
+        Assert.Equal<byte>(bytes, saveRecord (createRecord plan))
+
+        // The replication starts from the record in the file, which the other language can have made.
+        use stream = new MemoryStream(bytes)
+        let bytes = File.ReadAllBytes(Path.Combine(folder, "replication.run"))
+        Assert.Equal<byte>(bytes, saveRecord (createReplication (RunRecord.Load stream))))
 
 [<Theory>]
 [<Trait("Tier", "Functional")>]
@@ -232,7 +267,7 @@ let ``a plan saved in one language binds in a new process of the other`` writer 
 
         try
             do! ExchangeProcess.run writer (writerClass + ".Save") FolderVariable folder.FullName
-            Assert.Equal(3, folder.GetFiles().Length)
+            Assert.Equal(4, folder.GetFiles().Length)
             do! ExchangeProcess.run reader (readerClass + ".Load") FolderVariable folder.FullName
         finally
             folder.Delete true

@@ -6,13 +6,13 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>
     /// Gets the Pearson correlation of two sequences of the same length, with at least two pairs.
     /// </summary>
     /// <inheritdoc cref="PearsonCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
-    public static T PearsonCorrelation<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+    public static T PearsonCorrelation<T>(this ReadOnlySpan<T> x, ReadOnlySpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return PearsonCorrelation<T, T, T>(x, y);
@@ -30,7 +30,7 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// pairs.</exception>
-    public static TResult PearsonCorrelation<TX, TY, TResult>(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+    public static TResult PearsonCorrelation<TX, TY, TResult>(this ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -71,7 +71,7 @@ public static partial class SpanPrimitives
     /// Gets the Spearman rank correlation of two sequences of the same length, with at least two pairs.
     /// </summary>
     /// <inheritdoc cref="SpearmanCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
-    public static T SpearmanCorrelation<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+    public static T SpearmanCorrelation<T>(this ReadOnlySpan<T> x, ReadOnlySpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return SpearmanCorrelation<T, T, T>(x, y);
@@ -89,7 +89,7 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// pairs.</exception>
-    public static TResult SpearmanCorrelation<TX, TY, TResult>(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+    public static TResult SpearmanCorrelation<TX, TY, TResult>(this ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>

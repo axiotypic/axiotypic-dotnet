@@ -39,13 +39,13 @@ public static partial class SampleShape
     {
         EmptySequenceException.ThrowIfEmpty(sample);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        SpanPrimitives.ValidateQuantileMethod(method);
+        Stats.ValidateQuantileMethod(method);
 
         // Cut the sample into two parts for each dot. Every second cut is the middle of a share. A cut keeps its
         // probability as a fraction, so one that falls on a value is exact.
         using var buffer = new PooledBuffer<double>(checked((2 * count) - 1));
         var cuts = buffer.Values;
-        SpanPrimitives.Quantiles<T, double>(sample, cuts, method);
+        Stats.Quantiles<T, double>(sample, cuts, method);
 
         var dots = new double[count];
         for (var i = 0; i < dots.Length; i++)

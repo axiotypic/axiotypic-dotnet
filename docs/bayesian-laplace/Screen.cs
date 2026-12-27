@@ -144,7 +144,7 @@ internal sealed partial class Logistic
                 $"{(shift >= MeanLimit ? 1 : 0)}");
         }
 
-        static double Median(double[] x) => SpanPrimitives.Median<double>(x);
+        static double Median(double[] x) => Stats.Median<double>(x);
     }
 
     // Contract the third derivative of the log target with the covariance using

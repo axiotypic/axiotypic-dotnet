@@ -18,7 +18,7 @@ public static partial class SeriesPrimitives
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return SpanPrimitives.PopulationVarianceAsDouble(series.AsReadOnlySpan(), mean);
+        return Stats.PopulationVarianceAsDouble(series.AsReadOnlySpan(), mean);
     }
 
     /// <summary>
@@ -27,12 +27,12 @@ public static partial class SeriesPrimitives
     /// <param name="series">The numbers.</param>
     /// <param name="mean">The mean of the numbers, if it is known. It saves one pass over them, and the squared
     /// deviations are from this value.</param>
-    /// <inheritdoc cref="SpanPrimitives.PopulationVariance{T}(ReadOnlySpan{T}, T?)" path="/exception"/>
+    /// <inheritdoc cref="Stats.PopulationVariance{T}(ReadOnlySpan{T}, T?)" path="/exception"/>
     public static T PopulationVariance<T>(this IReadOnlySeries<T> series, T? mean = default)
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return SpanPrimitives.PopulationVariance(series.AsReadOnlySpan(), mean);
+        return Stats.PopulationVariance(series.AsReadOnlySpan(), mean);
     }
 
     /// <summary>
@@ -40,13 +40,13 @@ public static partial class SeriesPrimitives
     /// with a result of type <typeparamref name="TResult"/>.
     /// </summary>
     /// <inheritdoc cref="PopulationVariance{T}(IReadOnlySeries{T}, T?)" path="/param"/>
-    /// <inheritdoc cref="SpanPrimitives.PopulationVariance{T, TResult}(ReadOnlySpan{T}, T?)" path="/remarks"/>
-    /// <inheritdoc cref="SpanPrimitives.PopulationVariance{T, TResult}(ReadOnlySpan{T}, T?)" path="/exception"/>
+    /// <inheritdoc cref="Stats.PopulationVariance{T, TResult}(ReadOnlySpan{T}, T?)" path="/remarks"/>
+    /// <inheritdoc cref="Stats.PopulationVariance{T, TResult}(ReadOnlySpan{T}, T?)" path="/exception"/>
     public static TResult PopulationVariance<T, TResult>(this IReadOnlySeries<T> series, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return SpanPrimitives.PopulationVariance<T, TResult>(series.AsReadOnlySpan(), mean);
+        return Stats.PopulationVariance<T, TResult>(series.AsReadOnlySpan(), mean);
     }
 }

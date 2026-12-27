@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     // Prefer spans to tensors for implicit conversions, then prefer the same-type overload within
     // each pair. This keeps calls with arrays, collection expressions and default literals unambiguous.
@@ -16,7 +16,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static void Quantiles<T>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         Span<T> destination,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, IFloatingPointIeee754<T>
@@ -28,7 +28,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-2)]
     public static void Quantiles<T, TResult>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         Span<TResult> destination,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
@@ -42,7 +42,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static void Quantiles<T>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         ReadOnlySpan<double> probabilities,
         Span<T> destination,
         QuantileMethod method = QuantileMethod.Linear)
@@ -55,7 +55,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-2)]
     public static void Quantiles<T, TResult>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         ReadOnlySpan<double> probabilities,
         Span<TResult> destination,
         QuantileMethod method = QuantileMethod.Linear)
@@ -70,7 +70,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-3)]
     public static void Quantiles<T>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         TensorSpan<T> destination,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, IFloatingPointIeee754<T>
@@ -82,7 +82,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-4)]
     public static void Quantiles<T, TResult>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         TensorSpan<TResult> destination,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
@@ -98,7 +98,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-3)]
     public static void Quantiles<T>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         ReadOnlySpan<double> probabilities,
         TensorSpan<T> destination,
         QuantileMethod method = QuantileMethod.Linear)
@@ -111,7 +111,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-4)]
     public static void Quantiles<T, TResult>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         ReadOnlySpan<double> probabilities,
         TensorSpan<TResult> destination,
         QuantileMethod method = QuantileMethod.Linear)
@@ -128,7 +128,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-5)]
     public static void Quantiles<T>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         ReadOnlyTensorSpan<double> probabilities,
         TensorSpan<T> destination,
         QuantileMethod method = QuantileMethod.Linear)
@@ -141,7 +141,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-6)]
     public static void Quantiles<T, TResult>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         ReadOnlyTensorSpan<double> probabilities,
         TensorSpan<TResult> destination,
         QuantileMethod method = QuantileMethod.Linear)

@@ -74,9 +74,9 @@ public sealed class RegressionLoss
 
         DenseData.CheckTargets(targets);
         var distances = new double[targets.Length];
-        TensorPrimitives.Subtract(targets, SpanPrimitives.Median(targets), distances);
+        TensorPrimitives.Subtract(targets, Stats.Median(targets), distances);
         TensorPrimitives.Abs(distances, distances);
-        var median = SpanPrimitives.Median<double>(distances);
+        var median = Stats.Median<double>(distances);
         var usesMean = median == 0;
         var threshold = usesMean
             ? TuningConstant * TrainingMean.Compute(distances).Mean
@@ -148,7 +148,7 @@ public sealed class RegressionLoss
     // The mean or median of values with positive weights, or of values that all count once.
     internal double GetCenter(ReadOnlySpan<double> values, ReadOnlySpan<double> weights) => (UsesMedian, weights.IsEmpty) switch
     {
-        (true, true) => SpanPrimitives.Median(values),
+        (true, true) => Stats.Median(values),
         (true, false) => WeightedMoments.Median(values, weights),
         (false, true) => TrainingMean.Compute(values).Mean,
         (false, false) => WeightedMoments.Mean(values, weights).Mean,

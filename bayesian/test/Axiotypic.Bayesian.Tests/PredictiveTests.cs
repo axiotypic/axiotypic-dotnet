@@ -91,8 +91,8 @@ public sealed class PredictiveTests
         var other = repeated["y"].Draws(1);
         // Marginal variance 4 + 1. Differencing cancels mu and leaves two independent errors.
         Assert.InRange(y.Average(), 2.94, 3.06);
-        Assert.InRange(SpanPrimitives.Variance<double>(y), 4.75, 5.25);
-        Assert.InRange(SpanPrimitives.Variance<double>(y.Zip(other, (a, b) => a - b).ToArray()), 1.9, 2.1);
+        Assert.InRange(Stats.Variance<double>(y), 4.75, 5.25);
+        Assert.InRange(Stats.Variance<double>(y.Zip(other, (a, b) => a - b).ToArray()), 1.9, 2.1);
     }
 
     [Fact]
@@ -138,8 +138,8 @@ public sealed class PredictiveTests
         }
 
         // p | y ~ Beta(12,12). Var(20p) = 4 and E[20p(1-p)] = 4.8.
-        Assert.InRange(SpanPrimitives.Variance<double>(expected["future"].Draws()), 3.5, 4.5);
-        Assert.InRange(SpanPrimitives.Variance<double>(counts), 8.1, 9.5);
+        Assert.InRange(Stats.Variance<double>(expected["future"].Draws()), 3.5, 4.5);
+        Assert.InRange(Stats.Variance<double>(counts), 8.1, 9.5);
         Assert.Throws<ArgumentException>(() => model.Simulate(fit.Keep("p"), 1, token));
         Assert.Throws<ArgumentException>(() => model.Outcome("invalid", spec, design.Schema.Transform(1), beta));
         Assert.Throws<InvalidOperationException>(() => target.SamplePrior(1, 5, token));
@@ -205,8 +205,8 @@ public sealed class PredictiveTests
         var values = compiled.Simulate(fit, 17, token)["next"].Draws();
         // Posterior precision diag(4,3), mean (9/4,1). Evaluate the row (1,2).
         Assert.InRange(Math.Abs(means.Average() - 17.0 / 4), 0, 0.1);
-        Assert.InRange(Math.Abs(SpanPrimitives.Variance<double>(means) - 19.0 / 12), 0, 0.2);
-        Assert.InRange(Math.Abs(SpanPrimitives.Variance<double>(values) - 31.0 / 12), 0, 0.25);
+        Assert.InRange(Math.Abs(Stats.Variance<double>(means) - 19.0 / 12), 0, 0.2);
+        Assert.InRange(Math.Abs(Stats.Variance<double>(values) - 31.0 / 12), 0, 0.25);
     }
 
     [Fact]

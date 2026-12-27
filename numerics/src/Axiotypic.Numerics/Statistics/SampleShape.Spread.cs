@@ -50,7 +50,7 @@ public static partial class SampleShape
             return double.NaN;
         }
 
-        var median = SpanPrimitives.Median<double>(values);
+        var median = Stats.Median<double>(values);
         for (var i = 0; i < values.Length; i++)
         {
             // A distance can be too large for a double, but one in the middle cannot. The values on the same side of zero as
@@ -58,7 +58,7 @@ public static partial class SampleShape
             values[i] = Math.Abs(values[i] - median);
         }
 
-        return SpanPrimitives.Median<double>(values) * (matchNormal ? NormalScale : 1.0);
+        return Stats.Median<double>(values) * (matchNormal ? NormalScale : 1.0);
     }
 
     /// <summary>Gets the median absolute deviation of a rank-one sample.</summary>
@@ -97,7 +97,7 @@ public static partial class SampleShape
         where T : struct, INumberBase<T>
     {
         Span<double> quartiles = stackalloc double[2];
-        SpanPrimitives.Quantiles<T, double>(sample, [0.25, 0.75], quartiles, method);
+        Stats.Quantiles<T, double>(sample, [0.25, 0.75], quartiles, method);
         return quartiles[1] - quartiles[0];
     }
 

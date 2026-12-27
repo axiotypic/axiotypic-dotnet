@@ -69,7 +69,7 @@ public static partial class Sequence
         if (sequence.TryGetSpan(out var span))
         {
             size = span.Length;
-            return SpanPrimitives.SumChecked<T, TResult>(span);
+            return Stats.SumChecked<T, TResult>(span);
         }
 
         var result = TResult.AdditiveIdentity;
@@ -118,7 +118,7 @@ public static partial class Sequence
 
         if (sequence.TryGetSpan(out var span))
         {
-            return SpanPrimitives.SumChecked<T, TResult>(span, summation);
+            return Stats.SumChecked<T, TResult>(span, summation);
         }
 
         var accumulator = new FloatingPointSummation<TResult>(summation);

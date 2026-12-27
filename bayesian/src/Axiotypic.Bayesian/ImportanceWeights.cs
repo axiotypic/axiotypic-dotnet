@@ -141,7 +141,7 @@ internal sealed class ImportanceWeights
             }
         }
 
-        var mass = SpanPrimitives.SumChecked<double, double>(weights, SummationCompensation.KahanBabushkaNeumaier);
+        var mass = Stats.SumChecked<double, double>(weights, SummationCompensation.KahanBabushkaNeumaier);
         var squares = 0.0;
         for (var i = 0; i < n; i++)
         {

@@ -45,7 +45,7 @@ public sealed class SeededResamplingTests
         var expected = ReferenceFile.Doubles(entry.GetProperty("replicates"));
         var seed = entry.GetProperty("seed").GetUInt64();
         var mean = entry.GetProperty("statistic").GetString() == "mean";
-        var statistic = mean ? (Func<ReadOnlySpan<double>, double>)SpanPrimitives.Mean : s => SpanPrimitives.Median(s);
+        var statistic = mean ? (Func<ReadOnlySpan<double>, double>)Stats.Mean : s => Stats.Median(s);
 
         AssertClose(expected, Bootstrap.Replicates(sample, statistic, expected.Length, seed, Unlimited, Token));
         if (mean)
@@ -96,12 +96,12 @@ public sealed class SeededResamplingTests
     public void TheNumberOfWorkersDoesNotChangeABootstrap(int workers)
     {
         const int Iterations = 2_000;
-        static double Median(ReadOnlySpan<double> sample) => SpanPrimitives.Median(sample);
+        static double Median(ReadOnlySpan<double> sample) => Stats.Median(sample);
 
         Assert.Equal(Bootstrap.Mean(s_x, Iterations, 7, 1, Token), Bootstrap.Mean(s_x, Iterations, 7, workers, Token));
         // Both draw the same samples, but they add the values in a different order.
         AssertClose(Bootstrap.Mean(s_x, Iterations, 7, 1, Token),
-            Bootstrap.Replicates(s_x, SpanPrimitives.Mean, Iterations, 7, workers, Token));
+            Bootstrap.Replicates(s_x, Stats.Mean, Iterations, 7, workers, Token));
         Assert.Equal(Bootstrap.Replicates(s_x, Median, Iterations, 7, 1, Token),
             Bootstrap.Replicates(s_x, Median, Iterations, 7, workers, Token));
         foreach (var method in Enum.GetValues<BootstrapIntervalMethod>())
@@ -118,14 +118,14 @@ public sealed class SeededResamplingTests
     public void AnIntervalFollowsTheRulesForItsReplicates()
     {
         // The delete-one estimates also run on the workers, so compare with those that Jackknife finds.
-        var values = Bootstrap.Replicates(s_x, SpanPrimitives.Mean, 999, 31, Unlimited, Token);
-        var omitted = Jackknife.Replicates(s_x, SpanPrimitives.Mean);
-        var estimate = SpanPrimitives.Mean<double>(s_x);
+        var values = Bootstrap.Replicates(s_x, Stats.Mean, 999, 31, Unlimited, Token);
+        var omitted = Jackknife.Replicates(s_x, Stats.Mean);
+        var estimate = Stats.Mean<double>(s_x);
         foreach (var alternative in Enum.GetValues<AlternativeHypothesis>())
         {
             var expected = Bootstrap.ConfidenceIntervalFromReplicates(estimate, values, 0.9, Bca, alternative, omitted);
             var actual = Bootstrap.ConfidenceInterval(
-                s_x, SpanPrimitives.Mean, 999, 31, Unlimited, 0.9, Bca, alternative, Token);
+                s_x, Stats.Mean, 999, 31, Unlimited, 0.9, Bca, alternative, Token);
             Assert.Equal(expected, actual);
             Assert.True(double.IsFinite(actual.Lower) || double.IsFinite(actual.Upper));
         }
@@ -134,9 +134,9 @@ public sealed class SeededResamplingTests
     [Fact]
     public void OneStreamReplaysOneReplicate()
     {
-        var values = Bootstrap.Replicates(s_x, SpanPrimitives.Mean, 60, 811, Unlimited, Token);
+        var values = Bootstrap.Replicates(s_x, Stats.Mean, 60, 811, Unlimited, Token);
         var rng = PhiloxStreams.Create(811, RandomStreamOperation.NumericsBootstrap, job: 37);
-        Assert.Equal(values[37], Bootstrap.Replicates(s_x, SpanPrimitives.Mean, 1, rng)[0]);
+        Assert.Equal(values[37], Bootstrap.Replicates(s_x, Stats.Mean, 1, rng)[0]);
     }
 
     [Theory]
@@ -244,7 +244,7 @@ public sealed class SeededResamplingTests
         var x = new ReadOnlyTensorSpan<double>(mixed, [11], [2]);
         var y = new ReadOnlyTensorSpan<double>(mixed.AsSpan(1), [11], [2]);
         var (a, b) = (Series.Create(s_x), Series.Create(s_y));
-        static double Median(ReadOnlySpan<double> s) => SpanPrimitives.Median(s);
+        static double Median(ReadOnlySpan<double> s) => Stats.Median(s);
 
         var means = Bootstrap.Mean(s_x, 50, 9, 2, Token);
         Assert.Equal(means, Bootstrap.Mean(x, 50, 9, 2, Token));
@@ -277,7 +277,7 @@ public sealed class SeededResamplingTests
         Assert.Contains(double.NaN, means);
         Assert.Contains(means, double.IsFinite);
         Assert.Equal(means,
-            Bootstrap.Replicates(sample, SpanPrimitives.Mean<NaInt<int>, double>, 200, 18, Unlimited, Token));
+            Bootstrap.Replicates(sample, Stats.Mean<NaInt<int>, double>, 200, 18, Unlimited, Token));
 
         Assert.Empty(Bootstrap.Mean(s_x, 0, 18, Unlimited, Token));
         Assert.Empty(Bootstrap.Replicates(s_x, _ => throw new InvalidOperationException(), 0, 18, Unlimited, Token));
@@ -290,7 +290,7 @@ public sealed class SeededResamplingTests
         double Check(ReadOnlySpan<double> sample)
         {
             Assert.Equal(caller, Environment.CurrentManagedThreadId);
-            return SpanPrimitives.Mean(sample);
+            return Stats.Mean(sample);
         }
 
         _ = Bootstrap.ConfidenceInterval(s_x, Check, 500, 1, 1, method: Bca, cancellationToken: Token);
@@ -335,7 +335,7 @@ public sealed class SeededResamplingTests
     {
         // The second of two workers starts halfway, beyond the first replicate to fail.
         const int Iterations = 600;
-        var means = Bootstrap.Replicates(s_x, SpanPrimitives.Mean, Iterations, 7, 1, Token);
+        var means = Bootstrap.Replicates(s_x, Stats.Mean, Iterations, 7, 1, Token);
         var limit = means.Order().ElementAt(Iterations - 40);
         var first = Array.FindIndex(means, mean => mean > limit);
         Assert.InRange(first, 1, Iterations / 2);
@@ -344,7 +344,7 @@ public sealed class SeededResamplingTests
         var failed = 0;
         double Statistic(ReadOnlySpan<double> sample)
         {
-            var mean = SpanPrimitives.Mean(sample);
+            var mean = Stats.Mean(sample);
             if (laterFailsFirst && mean == means[0])
             {
                 // The first replicate to fail comes after this one, so it cannot start yet. The pause lets the loop
@@ -736,8 +736,8 @@ public sealed class SeededResamplingTests
 
     private static Func<ReadOnlySpan<double>, ReadOnlySpan<double>, double> Statistic(string kind) =>
         kind == "pairings"
-            ? SpanPrimitives.PearsonCorrelation
-            : (a, b) => SpanPrimitives.Mean(a) - SpanPrimitives.Mean(b);
+            ? Stats.PearsonCorrelation
+            : (a, b) => Stats.Mean(a) - Stats.Mean(b);
 
     private static Func<ReadOnlySpan<double>, ReadOnlySpan<double>, double> Record(
         Func<ReadOnlySpan<double>, ReadOnlySpan<double>, double> statistic, List<double> values) => (a, b) =>

@@ -7,13 +7,13 @@ using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     // Prefer the span overloads for calls with arrays, collection expressions or default literals.
     /// <inheritdoc cref="Mean{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T Mean<T>(ReadOnlyTensorSpan<T> span)
+    public static T Mean<T>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
     {
         return Mean<T, T>(span);
@@ -22,7 +22,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Mean{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult Mean<T, TResult>(ReadOnlyTensorSpan<T> span)
+    public static TResult Mean<T, TResult>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
@@ -33,7 +33,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="GeometricMean{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T GeometricMean<T>(ReadOnlyTensorSpan<T> sequence)
+    public static T GeometricMean<T>(this ReadOnlyTensorSpan<T> sequence)
         where T : struct, ILogarithmicFunctions<T>, IExponentialFunctions<T>
     {
         return GeometricMean<T, T>(sequence);
@@ -42,7 +42,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="GeometricMean{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult GeometricMean<T, TResult>(ReadOnlyTensorSpan<T> sequence)
+    public static TResult GeometricMean<T, TResult>(this ReadOnlyTensorSpan<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, ILogarithmicFunctions<TResult>, IExponentialFunctions<TResult>
     {
@@ -53,7 +53,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="HarmonicMean{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T HarmonicMean<T>(ReadOnlyTensorSpan<T> sequence)
+    public static T HarmonicMean<T>(this ReadOnlyTensorSpan<T> sequence)
         where T : struct, IFloatingPoint<T>
     {
         return HarmonicMean<T, T>(sequence);
@@ -62,7 +62,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="HarmonicMean{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult HarmonicMean<T, TResult>(ReadOnlyTensorSpan<T> sequence)
+    public static TResult HarmonicMean<T, TResult>(this ReadOnlyTensorSpan<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPoint<TResult>
     {
@@ -73,7 +73,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Median{T}(ReadOnlySpan{T}, MedianMethod)"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T Median<T>(ReadOnlyTensorSpan<T> span, MedianMethod median = MedianMethod.MeanOfMiddleTwo)
+    public static T Median<T>(this ReadOnlyTensorSpan<T> span, MedianMethod median = MedianMethod.MeanOfMiddleTwo)
         where T : struct, INumber<T>
     {
         return Median<T, T>(span, median);
@@ -83,7 +83,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static TResult Median<T, TResult>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         MedianMethod median = MedianMethod.MeanOfMiddleTwo)
         where T : struct, INumber<T>
         where TResult : struct, INumberBase<TResult>
@@ -95,7 +95,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Mode{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T Mode<T>(ReadOnlyTensorSpan<T> span)
+    public static T Mode<T>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
     {
         return Mode<T, T>(span);
@@ -104,7 +104,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Mode{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult Mode<T, TResult>(ReadOnlyTensorSpan<T> span)
+    public static TResult Mode<T, TResult>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
@@ -115,7 +115,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Variance{T}(ReadOnlySpan{T}, T?)"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T Variance<T>(ReadOnlyTensorSpan<T> span, T? mean = default)
+    public static T Variance<T>(this ReadOnlyTensorSpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
     {
         return Variance<T, T>(span, mean);
@@ -124,7 +124,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Variance{T, TResult}(ReadOnlySpan{T}, T?)"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult Variance<T, TResult>(ReadOnlyTensorSpan<T> span, T? mean = default)
+    public static TResult Variance<T, TResult>(this ReadOnlyTensorSpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
@@ -135,7 +135,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PopulationVariance{T}(ReadOnlySpan{T}, T?)"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T PopulationVariance<T>(ReadOnlyTensorSpan<T> span, T? mean = default)
+    public static T PopulationVariance<T>(this ReadOnlyTensorSpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
     {
         return PopulationVariance<T, T>(span, mean);
@@ -144,7 +144,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PopulationVariance{T, TResult}(ReadOnlySpan{T}, T?)"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult PopulationVariance<T, TResult>(ReadOnlyTensorSpan<T> span, T? mean = default)
+    public static TResult PopulationVariance<T, TResult>(this ReadOnlyTensorSpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
@@ -155,7 +155,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="StandardDeviation{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T StandardDeviation<T>(ReadOnlyTensorSpan<T> span)
+    public static T StandardDeviation<T>(this ReadOnlyTensorSpan<T> span)
         where T : struct, IRootFunctions<T>
     {
         return StandardDeviation<T, T>(span);
@@ -164,7 +164,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="StandardDeviation{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult StandardDeviation<T, TResult>(ReadOnlyTensorSpan<T> span)
+    public static TResult StandardDeviation<T, TResult>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IRootFunctions<TResult>
     {
@@ -175,7 +175,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PopulationStandardDeviation{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T PopulationStandardDeviation<T>(ReadOnlyTensorSpan<T> span)
+    public static T PopulationStandardDeviation<T>(this ReadOnlyTensorSpan<T> span)
         where T : struct, IRootFunctions<T>
     {
         return PopulationStandardDeviation<T, T>(span);
@@ -184,7 +184,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PopulationStandardDeviation{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult PopulationStandardDeviation<T, TResult>(ReadOnlyTensorSpan<T> span)
+    public static TResult PopulationStandardDeviation<T, TResult>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IRootFunctions<TResult>
     {
@@ -195,7 +195,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Skewness{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T Skewness<T>(ReadOnlyTensorSpan<T> span)
+    public static T Skewness<T>(this ReadOnlyTensorSpan<T> span)
         where T : struct, IFloatingPointIeee754<T>
     {
         return Skewness<T, T>(span);
@@ -204,7 +204,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Skewness{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult Skewness<T, TResult>(ReadOnlyTensorSpan<T> span)
+    public static TResult Skewness<T, TResult>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
@@ -215,7 +215,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PopulationSkewness{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T PopulationSkewness<T>(ReadOnlyTensorSpan<T> span)
+    public static T PopulationSkewness<T>(this ReadOnlyTensorSpan<T> span)
         where T : struct, IFloatingPointIeee754<T>
     {
         return PopulationSkewness<T, T>(span);
@@ -224,7 +224,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PopulationSkewness{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult PopulationSkewness<T, TResult>(ReadOnlyTensorSpan<T> span)
+    public static TResult PopulationSkewness<T, TResult>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
@@ -235,7 +235,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Kurtosis{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T Kurtosis<T>(ReadOnlyTensorSpan<T> span)
+    public static T Kurtosis<T>(this ReadOnlyTensorSpan<T> span)
         where T : struct, IFloatingPointIeee754<T>
     {
         return Kurtosis<T, T>(span);
@@ -244,7 +244,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Kurtosis{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult Kurtosis<T, TResult>(ReadOnlyTensorSpan<T> span)
+    public static TResult Kurtosis<T, TResult>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
@@ -255,7 +255,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PopulationKurtosis{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T PopulationKurtosis<T>(ReadOnlyTensorSpan<T> span)
+    public static T PopulationKurtosis<T>(this ReadOnlyTensorSpan<T> span)
         where T : struct, IFloatingPointIeee754<T>
     {
         return PopulationKurtosis<T, T>(span);
@@ -264,7 +264,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PopulationKurtosis{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult PopulationKurtosis<T, TResult>(ReadOnlyTensorSpan<T> span)
+    public static TResult PopulationKurtosis<T, TResult>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
@@ -276,7 +276,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static DescriptiveStatistics<T> Describe<T>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -287,7 +287,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static DescriptiveStatistics<TResult> Describe<T, TResult>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -299,7 +299,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="SumChecked{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T SumChecked<T>(ReadOnlyTensorSpan<T> span)
+    public static T SumChecked<T>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
     {
         return SumChecked<T, T>(span);
@@ -308,7 +308,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="SumChecked{T, TResult}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult SumChecked<T, TResult>(ReadOnlyTensorSpan<T> span)
+    public static TResult SumChecked<T, TResult>(this ReadOnlyTensorSpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
@@ -320,7 +320,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static T SumChecked<T>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         SummationCompensation summation = SummationCompensation.None)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -331,7 +331,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static TResult SumChecked<T, TResult>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         SummationCompensation summation = SummationCompensation.None)
         where T : struct, IFloatingPointIeee754<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -344,7 +344,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static T Quantile<T>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         double probability,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, IFloatingPointIeee754<T>
@@ -356,7 +356,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static TResult Quantile<T, TResult>(
-        ReadOnlyTensorSpan<T> span,
+        this ReadOnlyTensorSpan<T> span,
         double probability,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
@@ -369,7 +369,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PearsonCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T PearsonCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+    public static T PearsonCorrelation<T>(this ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return PearsonCorrelation<T, T, T>(x, y);
@@ -378,7 +378,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="PearsonCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult PearsonCorrelation<TX, TY, TResult>(ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+    public static TResult PearsonCorrelation<TX, TY, TResult>(this ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -392,7 +392,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="SpearmanCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T SpearmanCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+    public static T SpearmanCorrelation<T>(this ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return SpearmanCorrelation<T, T, T>(x, y);
@@ -401,7 +401,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="SpearmanCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult SpearmanCorrelation<TX, TY, TResult>(ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+    public static TResult SpearmanCorrelation<TX, TY, TResult>(this ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -415,7 +415,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="KendallCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T KendallCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+    public static T KendallCorrelation<T>(this ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return KendallCorrelation<T, T, T>(x, y);
@@ -424,7 +424,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="KendallCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult KendallCorrelation<TX, TY, TResult>(ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+    public static TResult KendallCorrelation<TX, TY, TResult>(this ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -438,7 +438,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="DistanceCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T DistanceCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+    public static T DistanceCorrelation<T>(this ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return DistanceCorrelation<T, T, T>(x, y);
@@ -447,7 +447,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult DistanceCorrelation<TX, TY, TResult>(ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+    public static TResult DistanceCorrelation<TX, TY, TResult>(this ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -461,7 +461,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="BiasCorrectedSquaredDistanceCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T BiasCorrectedSquaredDistanceCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+    public static T BiasCorrectedSquaredDistanceCorrelation<T>(this ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return BiasCorrectedSquaredDistanceCorrelation<T, T, T>(x, y);
@@ -471,7 +471,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static TResult BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(
-        ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+        this ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -485,7 +485,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="ConcordanceCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T ConcordanceCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+    public static T ConcordanceCorrelation<T>(this ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return ConcordanceCorrelation<T, T, T>(x, y);
@@ -494,7 +494,9 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="ConcordanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static TResult ConcordanceCorrelation<TX, TY, TResult>(ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+    public static TResult ConcordanceCorrelation<TX, TY, TResult>(
+        this ReadOnlyTensorSpan<TX> x,
+        ReadOnlyTensorSpan<TY> y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -508,7 +510,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="CorrelationRatio{TGroup, T}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static T CorrelationRatio<TGroup, T>(ReadOnlyTensorSpan<TGroup> groups, ReadOnlyTensorSpan<T> values)
+    public static T CorrelationRatio<TGroup, T>(this ReadOnlyTensorSpan<TGroup> groups, ReadOnlyTensorSpan<T> values)
         where TGroup : IEquatable<TGroup>
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -519,7 +521,7 @@ public static partial class SpanPrimitives
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
     public static TResult CorrelationRatio<TGroup, T, TResult>(
-        ReadOnlyTensorSpan<TGroup> groups, ReadOnlyTensorSpan<T> values)
+        this ReadOnlyTensorSpan<TGroup> groups, ReadOnlyTensorSpan<T> values)
         where TGroup : IEquatable<TGroup>
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>

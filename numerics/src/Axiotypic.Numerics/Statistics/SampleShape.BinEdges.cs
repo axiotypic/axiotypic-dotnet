@@ -146,7 +146,7 @@ public static partial class SampleShape
         for (var i = 1; i < bins; i++)
         {
             // If the values are only a few units in the last place apart, two edges can round to the same number.
-            var edge = SpanPrimitives.WeightedMean(minimum, maximum, (double)i / bins);
+            var edge = Stats.WeightedMean(minimum, maximum, (double)i / bins);
             if (edge > edges[last] && edge < maximum)
             {
                 edges[++last] = edge;
@@ -166,7 +166,7 @@ public static partial class SampleShape
         // The distance between two finite values can be too large for a double. A quarter of it is not.
         var scale = double.IsFinite(maximum - minimum) ? 1.0 : 0.25;
         Span<double> quartiles = stackalloc double[2];
-        SpanPrimitives.Quantiles(values, [0.25, 0.75], quartiles);
+        Stats.Quantiles(values, [0.25, 0.75], quartiles);
         var range = (maximum * scale) - (minimum * scale);
         var middle = (quartiles[1] * scale) - (quartiles[0] * scale);
 
