@@ -1,8 +1,24 @@
 #nullable enable
 abstract Axiotypic.Modeling.GroupIndex.Count.get -> int
 abstract Axiotypic.Modeling.GroupIndex.SharesLevels(Axiotypic.Modeling.GroupIndex! other) -> bool
+Axiotypic.Modeling.AnalysisPlan
+Axiotypic.Modeling.AnalysisPlan.Bind(Axiotypic.Modeling.StudyData! data, Axiotypic.Modeling.RunRequest! request) -> Axiotypic.Modeling.BoundAnalysis!
+Axiotypic.Modeling.AnalysisPlan.Check(Axiotypic.Modeling.StudyData! data, Axiotypic.Modeling.RunRequest! request) -> Axiotypic.Modeling.PlanCheck!
+Axiotypic.Modeling.AnalysisPlan.Estimands.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Estimand!>!
+Axiotypic.Modeling.AnalysisPlan.Formula.get -> Axiotypic.Modeling.RegressionFormula!
+Axiotypic.Modeling.AnalysisPlan.Id.get -> string!
+Axiotypic.Modeling.AnalysisPlan.Sample.get -> Axiotypic.Modeling.SampleRule?
+Axiotypic.Modeling.AnalysisPlan.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Modeling.AnalysisPlan.Units.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Axiotypic.Modeling.AnalysisPlan.WithEstimand(Axiotypic.Modeling.Estimand! quantity) -> Axiotypic.Modeling.AnalysisPlan!
+Axiotypic.Modeling.AnalysisPlan.WithSample(Axiotypic.Modeling.SampleRule! rule) -> Axiotypic.Modeling.AnalysisPlan!
+Axiotypic.Modeling.AnalysisPlan.WithUnit(string! column, string! unit) -> Axiotypic.Modeling.AnalysisPlan!
 Axiotypic.Modeling.BinomialColumn
 Axiotypic.Modeling.BinomialColumn.On(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Link link = Axiotypic.Modeling.Link.Logit, Axiotypic.Modeling.OffsetColumn? offset = null) -> Axiotypic.Modeling.RegressionFormula!
+Axiotypic.Modeling.BinomialGrid
+Axiotypic.Modeling.BinomialGrid.Groups.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Modeling.BinomialGrid.TrialsPerCell.get -> int
+Axiotypic.Modeling.BinomialGrid.Values.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Modeling.BinomialResponse
 Axiotypic.Modeling.BinomialResponse.LogCombinations(int row) -> double
 Axiotypic.Modeling.BinomialResponse.MissingSuccesses.get -> System.ReadOnlySpan<bool>
@@ -10,6 +26,21 @@ Axiotypic.Modeling.BinomialResponse.MissingTrials.get -> System.ReadOnlySpan<boo
 Axiotypic.Modeling.BinomialResponse.Successes.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.BinomialResponse.Trials.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.BinomialResponse.TrialsName.get -> string?
+Axiotypic.Modeling.BoundAnalysis
+Axiotypic.Modeling.BoundAnalysis.Data.get -> Axiotypic.Modeling.StudyData!
+Axiotypic.Modeling.BoundAnalysis.Notes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.RunIssue!>!
+Axiotypic.Modeling.BoundAnalysis.Plan.get -> Axiotypic.Modeling.AnalysisPlan!
+Axiotypic.Modeling.BoundAnalysis.Request.get -> Axiotypic.Modeling.RunRequest!
+Axiotypic.Modeling.BoundAnalysis.Resolve(string! id) -> Axiotypic.Modeling.BoundEstimand!
+Axiotypic.Modeling.BoundAnalysis.RowKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Modeling.BoundAnalysis.Specification.get -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.BoundEstimand
+Axiotypic.Modeling.BoundEstimand.Contrast.get -> Axiotypic.Modeling.Contrast!
+Axiotypic.Modeling.BoundEstimand.Estimand.get -> Axiotypic.Modeling.Estimand!
+Axiotypic.Modeling.BoundEstimand.First.get -> Axiotypic.Modeling.ProfileSupport!
+Axiotypic.Modeling.BoundEstimand.IsExtrapolation.get -> bool
+Axiotypic.Modeling.BoundEstimand.Second.get -> Axiotypic.Modeling.ProfileSupport!
+Axiotypic.Modeling.BoundEstimand.UnitPriorVariance.get -> double
 Axiotypic.Modeling.CategoricalInput<T>
 Axiotypic.Modeling.CategoricalInput<T>.Kind.get -> Axiotypic.Modeling.CodingKind
 Axiotypic.Modeling.CategoricalInput<T>.Levels.get -> Axiotypic.Numerics.CategoryLookup<T>!
@@ -92,6 +123,12 @@ Axiotypic.Modeling.DesignSchema.TrainingData.get -> Axiotypic.Numerics.Serializa
 Axiotypic.Modeling.DesignSchema.Transform(Axiotypic.Numerics.IReadOnlyDataFrame! data) -> Axiotypic.Modeling.DesignMatrix!
 Axiotypic.Modeling.DesignSchema.Transform(int rowCount) -> Axiotypic.Modeling.DesignMatrix!
 Axiotypic.Modeling.DesignSchema.TransformInto(Axiotypic.Numerics.IReadOnlyDataFrame! data, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Modeling.Estimand
+Axiotypic.Modeling.Estimand.AllowExtrapolation() -> Axiotypic.Modeling.Estimand!
+Axiotypic.Modeling.Estimand.AllowsExtrapolation.get -> bool
+Axiotypic.Modeling.Estimand.First.get -> Axiotypic.Modeling.Profile!
+Axiotypic.Modeling.Estimand.Id.get -> string!
+Axiotypic.Modeling.Estimand.Second.get -> Axiotypic.Modeling.Profile!
 Axiotypic.Modeling.Family
 Axiotypic.Modeling.Family.Binomial = 1 -> Axiotypic.Modeling.Family
 Axiotypic.Modeling.Family.Gaussian = 0 -> Axiotypic.Modeling.Family
@@ -148,12 +185,22 @@ Axiotypic.Modeling.MultinomialResponse.CategoryCount.get -> int
 Axiotypic.Modeling.MultinomialResponse.Count.get -> int
 Axiotypic.Modeling.MultinomialResponse.Counts.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.MultinomialResponse.Trials.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.ObservedRange
+Axiotypic.Modeling.ObservedRange.Column.get -> string!
+Axiotypic.Modeling.ObservedRange.IsObserved.get -> bool
+Axiotypic.Modeling.ObservedRange.Maximum.get -> double
+Axiotypic.Modeling.ObservedRange.Minimum.get -> double
+Axiotypic.Modeling.ObservedRange.Value.get -> double
 Axiotypic.Modeling.Offset
 Axiotypic.Modeling.Offset.Count.get -> int
 Axiotypic.Modeling.Offset.IsLogExposure.get -> bool
 Axiotypic.Modeling.Offset.Name.get -> string!
 Axiotypic.Modeling.Offset.Values.get -> System.ReadOnlySpan<double>
 Axiotypic.Modeling.OffsetColumn
+Axiotypic.Modeling.PlanCheck
+Axiotypic.Modeling.PlanCheck.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.RunIssue!>!
+Axiotypic.Modeling.PlanCheck.IsValid.get -> bool
+Axiotypic.Modeling.PlanCheck.ThrowIfInvalid() -> void
 Axiotypic.Modeling.PoissonColumn
 Axiotypic.Modeling.PoissonColumn.On(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Link link = Axiotypic.Modeling.Link.Log, Axiotypic.Modeling.OffsetColumn? offset = null) -> Axiotypic.Modeling.RegressionFormula!
 Axiotypic.Modeling.PoissonResponse
@@ -161,6 +208,15 @@ Axiotypic.Modeling.PoissonResponse.Counts.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.PoissonResponse.LogFactorial(int row) -> double
 Axiotypic.Modeling.PoissonResponse.Missing.get -> System.ReadOnlySpan<bool>
 Axiotypic.Modeling.PoissonResponse.SaturatedLogLikelihood(int row) -> double
+Axiotypic.Modeling.Profile
+Axiotypic.Modeling.Profile.Names.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Axiotypic.Modeling.Profile.TryGetValue<T>(string! name, out T value) -> bool
+Axiotypic.Modeling.Profile.With<T>(string! name, T value) -> Axiotypic.Modeling.Profile!
+Axiotypic.Modeling.ProfileSupport
+Axiotypic.Modeling.ProfileSupport.IsObserved.get -> bool
+Axiotypic.Modeling.ProfileSupport.Profile.get -> Axiotypic.Modeling.Profile!
+Axiotypic.Modeling.ProfileSupport.Ranges.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.ObservedRange!>!
+Axiotypic.Modeling.ProfileSupport.RowCount.get -> int
 Axiotypic.Modeling.RegressionFormula
 Axiotypic.Modeling.RegressionFormula.Bind(Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> Axiotypic.Modeling.RegressionSpec!
 Axiotypic.Modeling.RegressionSpec
@@ -185,9 +241,51 @@ Axiotypic.Modeling.Response
 Axiotypic.Modeling.Response.Count.get -> int
 Axiotypic.Modeling.Response.Family.get -> Axiotypic.Modeling.Family
 Axiotypic.Modeling.Response.Name.get -> string!
+Axiotypic.Modeling.RunIssue
+Axiotypic.Modeling.RunIssue.Code.get -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssue.Column.get -> string?
+Axiotypic.Modeling.RunIssue.EstimandId.get -> string?
+Axiotypic.Modeling.RunIssue.IsBlocking.get -> bool
+Axiotypic.Modeling.RunIssue.Message.get -> string!
+Axiotypic.Modeling.RunIssue.Row.get -> int?
+Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.ColumnUnavailable = 3 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.DesignUnavailable = 13 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.DuplicateCell = 10 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.DuplicateRowKey = 6 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.EstimandUnsupported = 16 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.ExpectedGridRequired = 1 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.ExpectedGridUnused = 2 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.InvalidValue = 7 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.MissingCell = 9 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.MissingValue = 5 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.OutsideObservedRange = 17 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.PlanIncomplete = 0 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.RequiredGroupMissing = 15 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.TransformLearned = 14 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.TrialCountMismatch = 12 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.UnexpectedCell = 11 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.UnexpectedLevel = 8 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.UnitMismatch = 4 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunRequest
+Axiotypic.Modeling.RunRequest.ExpectedGrid.get -> Axiotypic.Modeling.BinomialGrid?
+Axiotypic.Modeling.RunRequest.Seed.get -> ulong
+Axiotypic.Modeling.RunRequest.WithExpectedGrid(Axiotypic.Modeling.BinomialGrid! grid) -> Axiotypic.Modeling.RunRequest!
+Axiotypic.Modeling.SampleRule
+Axiotypic.Modeling.SampleRule.GroupColumn.get -> string?
+Axiotypic.Modeling.SampleRule.KeyColumn.get -> string!
+Axiotypic.Modeling.SampleRule.RequireBinomialGrid(string! groupColumn, string! valueColumn, string! trialsColumn) -> Axiotypic.Modeling.SampleRule!
+Axiotypic.Modeling.SampleRule.TrialsColumn.get -> string?
+Axiotypic.Modeling.SampleRule.ValueColumn.get -> string?
 Axiotypic.Modeling.Scale
 Axiotypic.Modeling.Scale.Equals(Axiotypic.Modeling.Scale other) -> bool
 Axiotypic.Modeling.Scale.Scale() -> void
+Axiotypic.Modeling.StudyData
+Axiotypic.Modeling.StudyData.Revision.get -> string!
+Axiotypic.Modeling.StudyData.RowCount.get -> int
+Axiotypic.Modeling.StudyData.StudyId.get -> string!
+Axiotypic.Modeling.StudyData.Units.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Axiotypic.Modeling.StudyData.WithUnit(string! column, string! unit) -> Axiotypic.Modeling.StudyData!
 Axiotypic.Modeling.Term
 Axiotypic.Modeling.Term.ColumnIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.Modeling.Term.Id.get -> int
@@ -212,8 +310,13 @@ override Axiotypic.Modeling.DesignColumn.ToString() -> string!
 override Axiotypic.Modeling.GroupIndex<T>.Count.get -> int
 override Axiotypic.Modeling.GroupIndex<T>.SharesLevels(Axiotypic.Modeling.GroupIndex! other) -> bool
 override Axiotypic.Modeling.MissingObservation.GetHashCode() -> int
+override Axiotypic.Modeling.Profile.ToString() -> string!
+override Axiotypic.Modeling.RunIssue.ToString() -> string!
 override Axiotypic.Modeling.Scale.GetHashCode() -> int
 override Axiotypic.Modeling.Term.ToString() -> string!
+static Axiotypic.Modeling.AnalysisPlan.Create(string! id, Axiotypic.Modeling.RegressionFormula! formula) -> Axiotypic.Modeling.AnalysisPlan!
+static Axiotypic.Modeling.AnalysisPlan.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Modeling.AnalysisPlan!
+static Axiotypic.Modeling.BinomialGrid.Create(string![]! groups, double[]! values, int trialsPerCell) -> Axiotypic.Modeling.BinomialGrid!
 static Axiotypic.Modeling.Center.At(double value) -> Axiotypic.Modeling.Center
 static Axiotypic.Modeling.Center.Mean.get -> Axiotypic.Modeling.Center
 static Axiotypic.Modeling.Center.operator !=(Axiotypic.Modeling.Center left, Axiotypic.Modeling.Center right) -> bool
@@ -229,6 +332,7 @@ static Axiotypic.Modeling.Contrast.ForTerm(Axiotypic.Modeling.Term! term) -> Axi
 static Axiotypic.Modeling.Contrast.Linear(Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<double> weights, string! label = "Linear contrast") -> Axiotypic.Modeling.Contrast!
 static Axiotypic.Modeling.Contrast.Stack(params Axiotypic.Modeling.Contrast![]! rows) -> Axiotypic.Modeling.Contrast!
 static Axiotypic.Modeling.DesignSchema.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Modeling.DesignSchema!
+static Axiotypic.Modeling.Estimand.LogOddsRatio(string! id, Axiotypic.Modeling.Profile! first, Axiotypic.Modeling.Profile! second) -> Axiotypic.Modeling.Estimand!
 static Axiotypic.Modeling.Formula.Bernoulli(string! outcomes) -> Axiotypic.Modeling.BinomialColumn!
 static Axiotypic.Modeling.Formula.Binomial(string! successes, int trials) -> Axiotypic.Modeling.BinomialColumn!
 static Axiotypic.Modeling.Formula.Binomial(string! successes, string! trials) -> Axiotypic.Modeling.BinomialColumn!
@@ -301,6 +405,7 @@ static Axiotypic.Modeling.Offset.Fixed<T>(System.ReadOnlySpan<T> values) -> Axio
 static Axiotypic.Modeling.Offset.LogExposure(System.ReadOnlySpan<double> exposure) -> Axiotypic.Modeling.Offset!
 static Axiotypic.Modeling.Offset.LogExposure<T>(Axiotypic.Numerics.IReadOnlySeries<T>! exposure) -> Axiotypic.Modeling.Offset!
 static Axiotypic.Modeling.Offset.LogExposure<T>(System.ReadOnlySpan<T> exposure) -> Axiotypic.Modeling.Offset!
+static Axiotypic.Modeling.Profile.Empty.get -> Axiotypic.Modeling.Profile!
 static Axiotypic.Modeling.Response.Bernoulli(System.ReadOnlySpan<int> outcomes) -> Axiotypic.Modeling.BinomialResponse!
 static Axiotypic.Modeling.Response.Bernoulli<T>(Axiotypic.Numerics.IReadOnlySeries<T>! outcomes) -> Axiotypic.Modeling.BinomialResponse!
 static Axiotypic.Modeling.Response.Bernoulli<T>(System.ReadOnlySpan<T> outcomes) -> Axiotypic.Modeling.BinomialResponse!
@@ -317,10 +422,13 @@ static Axiotypic.Modeling.Response.Multinomial(System.ReadOnlySpan<int[]!> count
 static Axiotypic.Modeling.Response.Poisson(System.ReadOnlySpan<int> counts) -> Axiotypic.Modeling.PoissonResponse!
 static Axiotypic.Modeling.Response.Poisson<T>(Axiotypic.Numerics.IReadOnlySeries<T>! counts) -> Axiotypic.Modeling.PoissonResponse!
 static Axiotypic.Modeling.Response.Poisson<T>(System.ReadOnlySpan<T> counts) -> Axiotypic.Modeling.PoissonResponse!
+static Axiotypic.Modeling.RunRequest.Original(ulong seed) -> Axiotypic.Modeling.RunRequest!
+static Axiotypic.Modeling.SampleRule.RequireComplete(string! keyColumn) -> Axiotypic.Modeling.SampleRule!
 static Axiotypic.Modeling.Scale.By(double divisor) -> Axiotypic.Modeling.Scale
 static Axiotypic.Modeling.Scale.operator !=(Axiotypic.Modeling.Scale left, Axiotypic.Modeling.Scale right) -> bool
 static Axiotypic.Modeling.Scale.operator ==(Axiotypic.Modeling.Scale left, Axiotypic.Modeling.Scale right) -> bool
 static Axiotypic.Modeling.Scale.SampleStandardDeviation.get -> Axiotypic.Modeling.Scale
+static Axiotypic.Modeling.StudyData.FromFrame(string! studyId, string! revision, Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> Axiotypic.Modeling.StudyData!
 static Axiotypic.Modeling.TermSet.Add(Axiotypic.Modeling.TermSet! left, Axiotypic.Modeling.TermSet! right) -> Axiotypic.Modeling.TermSet!
 static Axiotypic.Modeling.TermSet.BitwiseOr(Axiotypic.Modeling.TermSet! terms, Axiotypic.Modeling.Grouping! group) -> Axiotypic.Modeling.TermSet!
 static Axiotypic.Modeling.TermSet.operator +(Axiotypic.Modeling.TermSet! left, Axiotypic.Modeling.TermSet! right) -> Axiotypic.Modeling.TermSet!

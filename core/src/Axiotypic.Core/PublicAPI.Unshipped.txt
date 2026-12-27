@@ -1,6 +1,1 @@
 #nullable enable
-Axiotypic.DateTime64.LocalDateTime.get -> System.DateTime
-Axiotypic.DateTime64.UtcDate.get -> System.DateTime
-Axiotypic.Range<T>.TryGetBounds(out T start, out T end) -> bool
-static Axiotypic.NaValue<T>.TryParsePresent(string? s, System.IFormatProvider? provider, out Axiotypic.NaValue<T> result) -> bool
-static Axiotypic.NaValue<T>.TryParsePresent(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.NaValue<T> result) -> bool
