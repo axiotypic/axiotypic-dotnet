@@ -19,6 +19,18 @@ public sealed class PhiloxStreamsTests
     }
 
     [Fact]
+    public void LearningShapPermutationUsesOperation259AndThePairAsChild()
+    {
+        const ulong seed = 0xFF12_3456_789A_BCDE;
+        var expected = new Philox(((UInt128)259 << 96) | seed, 17);
+        var actual = PhiloxStreams.Create(seed, RandomStreamOperation.LearningShapPermutation, job: 17);
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.Equal(expected.NextUInt64(), actual.NextUInt64());
+        }
+    }
+
+    [Fact]
     public void RejectsUnknownOperationsAndOutOfRangeIndices()
     {
         const RandomStreamOperation Split = RandomStreamOperation.LearningSplit;
