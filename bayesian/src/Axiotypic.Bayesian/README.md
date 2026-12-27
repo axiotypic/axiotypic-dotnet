@@ -2520,6 +2520,8 @@ every field. It can still change before the first stable release.
 
 ### Import a fit from NetMC
 
+To convert a program, see the
+[guide to moving from NetMC](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Move-from-NetMC.md).
 [NetMC](https://github.com/frankbuckley/netmc) saves draws as JSON. `ParameterDraws.Load` rejects such a file, so import
 it with a call of its own and save the result to a new file:
 

@@ -345,6 +345,7 @@ words:
   - ndraws
   - nedev
   - netcore
+  - netmc
   - netstandard
   - neumaier
   - newbyteorder
