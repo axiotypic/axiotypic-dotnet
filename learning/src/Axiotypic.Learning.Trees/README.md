@@ -152,7 +152,9 @@ let scores = (nonNull stopped.EarlyStopping).Scores[0] // scores[stopped.TreeCou
   training rows. For a holdout with group or class labels, fit each fold yourself.
 - **Nested validation.** With `Validation.EvaluateSelection`, give `StopEarly` a holdout for the original rows.
   Each inner fit and each outer refit takes the matching group labels, class labels or fixed assignments from it.
-  Each fit must still have rows on both sides of the holdout.
+  Each fit must still have rows on both sides of the holdout. If only one row of a class remains, the error gives its
+  original row number. To repeat the search on all development rows with one of these holdouts, build the holdout
+  for each fit yourself. `SelectBest` can reuse a plain `Splits.Holdout` across fits.
 - **Rows of weight 0.** They have no effect with `Splits.Holdout`. With `Splits.GroupHoldout` they count toward the
   share to hold out. In a pipeline that fit fails, because a pipeline leaves these rows out first and the
   labels no longer match. Leave out the rows and their labels yourself there.

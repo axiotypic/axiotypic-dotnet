@@ -131,15 +131,26 @@ public static class Splits
         where T : notnull, IEquatable<T>
     {
         CheckShare(share);
+        ArgumentNullException.ThrowIfNull(classes);
+        return StratifiedHoldout(share, classes, sourceRows: null);
+    }
+
+    private static ValidationSplit StratifiedHoldout<T>(double share, IReadOnlyList<T> classes, int[]? sourceRows)
+        where T : notnull, IEquatable<T>
+    {
         var labels = RowLabels.Create(classes, nameof(classes));
         if (labels.FindSmallerThan(2) is { } small)
         {
-            throw new ArgumentException("A holdout needs at least two rows of each class, but class "
-                + $"'{MessageText.Describe(classes[small.Row])}' has one.", nameof(classes));
+            // A nested fit has only integer codes. The original labels can identify people, so we do not keep them.
+            var which = sourceRows is null
+                ? $"class '{MessageText.Describe(classes[small.Row])}'"
+                : $"the class of source row {sourceRows[small.Row]}";
+            throw new ArgumentException($"A holdout needs at least two rows of each class, but {which} has one.",
+                nameof(classes));
         }
 
         return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.StratifiedHoldout(share, labels, random),
-            rows => StratifiedHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row])));
+            rows => StratifiedHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row]), rows));
     }
 
     /// <summary>

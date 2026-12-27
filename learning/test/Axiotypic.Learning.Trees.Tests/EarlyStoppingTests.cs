@@ -259,6 +259,22 @@ public sealed class EarlyStoppingTests
     }
 
     [Fact]
+    public void AClassTooSmallForEarlyStoppingIdentifiesItsSourceRow()
+    {
+        // The outer split removes row 0. The inner split removes rows 1 and 4.
+        // Row 3 is now the only "wet" visit, at position 1 in the fit.
+        string[] classes = ["wet", "dry", "dry", "wet", "wet", "dry"];
+        var plan = Plan.StopEarly(Splits.StratifiedHoldout(0.5, classes));
+        double[] targets = [1, 2, 3, 4, 5, 6];
+        var error = Assert.Throws<InvalidOperationException>(() => Validation.EvaluateSelection([plan], Column(targets),
+            targets, Splits.FromAssignments([0, -1, -1, -1, -1, -1]), _ => Splits.FromAssignments([0, -1, -1, 0, -1]),
+            Metrics.MeanAbsoluteError, BestScore.Smallest, options: s_options, cancellationToken: Token));
+        Assert.Contains("outer fold 0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("plan at index 0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("source row 3", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void InvalidRequestsAreRefused()
     {
         var (x, y) = NoisyData();
