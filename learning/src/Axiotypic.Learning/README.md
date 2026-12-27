@@ -225,8 +225,8 @@ a run of letters, so it does not suit languages that are written without spaces,
 supply a rule of your own, because a saved file could not hold it.
 
 **The same on every machine.** The words do not depend on the culture, the operating system or invariant globalization.
-The columns are in the order of the character codes, so `z` comes before `é`. The order of the documents does not change
-the columns.
+They can depend on [the version of the Unicode data](#save-a-model-for-documents). The columns are in the order of the
+character codes, so `z` comes before `é`. The order of the documents does not change the columns.
 
 **Rare words.** `Transforms.CountWords(minDocuments: 2)` leaves out every word that fewer than two training documents
 contain. For the three documents above, that keeps `cat`, `sat` and `the`.
@@ -927,6 +927,11 @@ let loadText path =
 documents, so they can include names, places and account numbers. `TrainingData` is still `None`, because it only says
 that the file has no training rows. Read `textModel.WordCounter.Words` before you share a file. A higher `minDocuments`
 leaves out more of the rare words, but a name can occur in many documents.
+
+**Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
+those that Unicode has just added. A document with one of them can then split into other words, and its prediction can
+change without an error. [The rules for saved files][saved-files] give an example. To rule this out, train the model
+again when the version of that package changes.
 
 **Size.** The words count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is about 1.5
 million words of eight letters.

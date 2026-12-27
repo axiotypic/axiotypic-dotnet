@@ -737,9 +737,16 @@ one character exists for both (Unicode normalization form C). Everything else in
 order of UTF-16 codes, so none is there twice. The error for a wrong word gives its place and not the word. The words count
 toward the [limit on the manifest](#limits). In 16 MiB there is room for about 1.5 million words of eight letters.
 
-**Unicode versions.** Learning gets its character rules from a package, so they do not depend on the machine. A later
-version of Unicode could change the class of a character. A saved word with that character might then no longer be a
-word. The load fails in that case and does not leave the word without effect.
+**Unicode versions.** Learning gets its character rules from the package `Meziantou.Framework.Unicode`, so they do not
+depend on the machine. A later version of the package can use a later version of Unicode, which adds characters and can
+change the class of an old one. The file does not record the version. Two things can happen to an older file:
+
+- **A saved word is no longer valid.** It is not one word any more, or has another lower case. The load fails.
+- **Every saved word is still valid.** The load succeeds. A new document that contains such a character can then split in
+  another place, so its counts and its prediction can change without an error. For example, U+1AE0 is an accent in newer
+  versions of Unicode and belongs to the word around it. In older versions it has no class, so it ends a word.
+
+A document without such a character keeps its words.
 
 **Why a separate format.** Version 0.23.0 of Learning reads version 1 of `axiotypic.sparse-pipeline`. A new step there
 would have needed a new version, and version 0.23.0 could then have read no new sparse file.
