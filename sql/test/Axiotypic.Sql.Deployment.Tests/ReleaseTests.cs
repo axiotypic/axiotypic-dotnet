@@ -158,6 +158,23 @@ public sealed class ReleaseTests
         Assert.Contains("database id", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("shop.dacpac")]
+    [InlineData("Shop.DACPAC")]
+    [InlineData("shop.dacpac. ")]
+    public async Task A_manifest_cannot_replace_its_own_DACPAC(string file)
+    {
+        using var directory = new TestDirectory();
+        var path = await DacpacFile.WriteAsync(directory.FullName);
+        var token = TestContext.Current.CancellationToken;
+        var original = await File.ReadAllBytesAsync(path, token);
+        var manifest = BundleManifest.Parse(Manifest().ToJsonString(), "The manifest", new BundleSettings());
+        var settings = new BundleSettings { ManifestFile = file };
+
+        await Assert.ThrowsAsync<SqlDeploymentException>(() => manifest.WriteAsync(directory.FullName, settings, token));
+        Assert.Equal(original, await File.ReadAllBytesAsync(path, token));
+    }
+
     [Fact]
     public async Task A_manifest_cannot_be_written_outside_the_bundle()
     {

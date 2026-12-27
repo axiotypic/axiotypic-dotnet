@@ -113,8 +113,9 @@ var manifest = await BundleManifest.CreateAsync("bundle", settings, "example/sho
 await manifest.WriteAsync("bundle", settings);
 ```
 
-Each DACPAC is named for its database's id, here `shop.dacpac`. The release tag must fit the journal's 256 ASCII
-characters. Take the commit in a `ReleaseRequest` from your repository. The checks detect a mix-up between
+Each DACPAC is named for its database's id, here `shop.dacpac`. Give the manifest a different file name, even on a
+case-insensitive file system. The release tag must fit the journal's 256 ASCII characters. Take the commit in a
+`ReleaseRequest` from your repository. The checks detect a mix-up between
 releases. Anyone who can replace both the manifest and the DACPAC can also copy the expected commit into the manifest.
 
 ## Once-only steps
@@ -188,6 +189,7 @@ path.
 Once `environments` names any environment, no other is accepted. The built-in profile keeps extra tables but can
 drop columns from tables in the model. A profile that names a target or enables `CreateNewDatabase` is refused.
 Leave `BlockOnPossibleDataLoss` out of the sqlpackage properties. Each request controls the allowance.
+`SqlDeployer` copies the sqlpackage arguments and properties when you construct it. Create another deployer to change them.
 
 If a check constraint calls a function of yours, list values that satisfy it under `upgradeCheck.validationFunctions`,
 so that the upgrade check can generate a row.

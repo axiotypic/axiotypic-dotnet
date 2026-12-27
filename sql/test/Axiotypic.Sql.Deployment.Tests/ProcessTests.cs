@@ -66,6 +66,43 @@ public sealed class ProcessTests
     }
 
     [Fact]
+    public async Task A_deployer_keeps_the_sqlpackage_arguments_it_validated()
+    {
+        using var directory = new TestDirectory();
+        string[] arguments = ["sqlpackage"];
+        string[] properties = ["/p:CommandTimeout=60"];
+        var settings = new SqlDeploymentSettings { SqlPackage = new SqlPackageSettings { Arguments = arguments, Properties = properties } };
+        IReadOnlyList<string>? script = null;
+        var deployer = new SqlDeployer(settings, null, new StandInRunner((command, _) =>
+        {
+            if (command.Arguments.Contains("/Version"))
+            {
+                return Task.FromResult(new ProcessTextResult(command.Program, 0, [new("1.0", false)]));
+            }
+
+            script = command.Arguments;
+            return Task.FromResult(new ProcessTextResult(command.Program, 1, []));
+        }));
+        arguments[0] = "another-tool";
+        properties[0] = "/p:CreateNewDatabase=True";
+
+        var verdict = await deployer.ReportAsync(new ReportRequest
+        {
+            Database = "shop",
+            Environment = "test",
+            Target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token")),
+            DacpacPath = await DacpacFile.WriteAsync(directory.FullName),
+            OutputDirectory = Path.Combine(directory.FullName, "out"),
+        }, TestContext.Current.CancellationToken);
+
+        verdict.AssertOutcome(DeploymentOutcome.Failed);
+        Assert.NotNull(script);
+        Assert.Equal("sqlpackage", script[0]);
+        Assert.Contains("/p:CommandTimeout=60", script);
+        Assert.DoesNotContain("/p:CreateNewDatabase=True", script);
+    }
+
+    [Fact]
     public async Task The_response_file_is_private_and_removed_after_use()
     {
         using var directory = new TestDirectory();

@@ -163,6 +163,10 @@ public sealed class SqlProjectFilesTests
     }
 
     [Fact]
+    public void Extra_separators_after_the_current_directory_keep_a_project_path_relative() =>
+        Assert.Equal("deploy-steps/post", MsBuildProject.NormalizeRelativePath(".//deploy-steps/post"));
+
+    [Fact]
     public async Task A_project_with_a_wired_step_and_refactor_log_has_no_problems()
     {
         using var project = await ProjectAsync();

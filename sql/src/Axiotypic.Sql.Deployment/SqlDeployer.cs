@@ -22,7 +22,7 @@ public sealed class SqlDeployer
     private readonly SqlPackage _sqlPackage;
 
     /// <summary>Initializes a deployer.</summary>
-    /// <param name="settings">The project's settings.</param>
+    /// <param name="settings">The project's settings. The deployer copies the sqlpackage arguments and properties at construction.</param>
     /// <param name="log">
     /// Where to write progress and sqlpackage's output, with credentials removed. Nowhere by default. If it throws,
     /// nothing more is written to it and the work goes on.
@@ -36,10 +36,18 @@ public sealed class SqlDeployer
     internal SqlDeployer(SqlDeploymentSettings settings, TextWriter? log, IProcessRunner runner)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        settings.Validate();
-        _settings = settings;
+        // A caller can supply mutable lists. Validate the exact arguments used for every report and publish.
+        _settings = settings with
+        {
+            SqlPackage = settings.SqlPackage with
+            {
+                Arguments = [.. settings.SqlPackage.Arguments],
+                Properties = [.. settings.SqlPackage.Properties],
+            },
+        };
+        _settings.Validate();
         _log = BestEffortWriter.Over(log);
-        _sqlPackage = new SqlPackage(settings.SqlPackage, _log, runner);
+        _sqlPackage = new SqlPackage(_settings.SqlPackage, _log, runner);
     }
 
     /// <summary>

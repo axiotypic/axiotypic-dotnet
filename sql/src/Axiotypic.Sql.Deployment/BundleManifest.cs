@@ -249,6 +249,7 @@ public sealed partial record BundleManifest
         }
         else
         {
+            var manifestFile = settings.ManifestFile.TrimEnd(' ', '.');
             foreach (var entry in list.EnumerateArray())
             {
                 if (ReadDatabase(entry, format, problems) is { } database)
@@ -257,6 +258,11 @@ public sealed partial record BundleManifest
                     if (!ids.Add(database.Id))
                     {
                         problems.Add($"'databases' lists '{database.Id}' twice");
+                    }
+
+                    if (manifestFile.Equals(database.File, StringComparison.OrdinalIgnoreCase))
+                    {
+                        problems.Add($"the manifest would overwrite {database.File}");
                     }
 
                     databases.Add(database);

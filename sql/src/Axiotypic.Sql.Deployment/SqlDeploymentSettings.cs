@@ -209,7 +209,7 @@ public sealed record EnvironmentSettings
 /// <summary>The release bundles that may be published.</summary>
 public sealed record BundleSettings
 {
-    /// <summary>The manifest's file name in a bundle.</summary>
+    /// <summary>The manifest's file name in a bundle. It must differ from every DACPAC's name, ignoring case.</summary>
     public string ManifestFile { get; init; } = "schemas.json";
 
     /// <summary>The manifest formats that are read. The last is the one that is written.</summary>
@@ -221,7 +221,7 @@ public sealed record BundleSettings
     internal void Validate()
     {
         SqlDeploymentSettings.Require(
-            Path.GetFileName(ManifestFile) == ManifestFile && ManifestFile is not ("." or "..") && !string.IsNullOrWhiteSpace(ManifestFile),
+            !string.IsNullOrWhiteSpace(ManifestFile) && !ManifestFile.AsSpan().ContainsAny('/', '\\', ':') && !ManifestFile.AsSpan().TrimEnd(" .").IsEmpty,
             $"the manifest '{ManifestFile}' is not a file name.");
         SqlDeploymentSettings.Require(Formats.Count > 0, "no bundle format is named.");
         SqlDeploymentSettings.Require(
@@ -287,7 +287,8 @@ public sealed record StepSettings
 
     internal void Validate()
     {
-        SqlDeploymentSettings.Require(Directory.Length > 0 && !Path.IsPathRooted(Directory) && !Directory.Contains("..", StringComparison.Ordinal), $"the step directory '{Directory}' is not beneath the project.");
+        var directory = MsBuildProject.NormalizeRelativePath(Directory);
+        SqlDeploymentSettings.Require(Directory.Length > 0 && !Path.IsPathRooted(directory) && !directory.Contains("..", StringComparison.Ordinal), $"the step directory '{Directory}' is not beneath the project.");
         SqlDeploymentSettings.Require(Rules.Length > 0, "the step rules are empty, and they mark where a step's header comment ends.");
         foreach (var (name, text) in ((string, string)[])[(nameof(FileHeader), FileHeader), (nameof(Rules), Rules), (nameof(PreStepRules), PreStepRules), (nameof(HashComment), HashComment)])
         {
