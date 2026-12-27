@@ -20,6 +20,10 @@ book:
         - methods/linear-algebra/least-squares.qmd
         - methods/linear-algebra/svd.qmd
         - methods/linear-algebra/symmetric-eigenvalues.qmd
+    - part: Regression
+      chapters:
+        - methods/regression/robust-standard-errors.qmd
+        - methods/regression/permutation-tests.qmd
     - part: Bayesian model comparison
       chapters:
         - methods/bayesian-model-comparison/psis-loo.qmd
