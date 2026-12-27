@@ -35,6 +35,8 @@ internal abstract record ValueTypeSpec
 
     public bool EmitConstructor { get; set; } = true;
 
+    public bool UseExplicitValidation { get; set; }
+
     public bool EmitMaxSerializedCharLength => MaxSerializedCharLength > 0;
 
     public int MaxSerializedCharLength { get; set; }
