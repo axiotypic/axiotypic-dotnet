@@ -69,20 +69,24 @@ let prediction = predict fit
 let rates =
     [ prediction["zeroRate"].Summary(); prediction["newRate"].Summary(); prediction["populationRate"].Summary() ]
 
-// R-hat compares the chains, and should be close to 1. Draws from an update have none.
-printfn "variable           mean       sd       5%%      95%%      ess   r-hat"
+// RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
+// RHat is the classic split statistic on the original scale.
+printfn "variable           mean       sd       5%%      95%% rank-normalized R-hat  bulk ESS  tail ESS  mean ESS"
 
 for row in rows fit @ rates do
     printfn
-        "%-14s %8.4f %8.4f %8.4f %8.4f %8.0f %7.3f"
+        "%-14s %8.4f %8.4f %8.4f %8.4f %21.3f %9.0f %9.0f %9.0f"
         row.Name
         row.Mean
         row.StandardDeviation
         row.Lower
         row.Upper
+        row.RankNormalizedRHat
+        row.BulkEffectiveSampleSize
+        row.TailEffectiveSampleSize
         row.EffectiveSampleSize
-        row.RHat
 
+printfn "NaN means the update has no rank diagnostics. ESS is effective sample size."
 printfn $"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences"
 
 // Summary takes the weighted mean across draws after predict has averaged over groups within each draw.
