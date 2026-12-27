@@ -10,8 +10,9 @@ internal enum Operation
 {
     Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
-    LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, PoissonRange,
-    SpectralWeights, LogSumExp, LogAddExp,
+    LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
+    Max, Min, Sqrt, Expm1, Log1mExp, CumulativeSum,
+    PoissonRange,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
@@ -77,7 +78,8 @@ public sealed class Expr
     /// <summary>Gets the operands whose elements stay in their places, including any names from a calculation.</summary>
     internal ReadOnlySpan<Expr?> PairedOperands => _unnamed is not null || Operation is Operation.Add or Operation.Subtract or
         Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or
-        Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp ? new Expr?[] { _left, _right } : default;
+        Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp or Operation.Max or Operation.Min or
+        Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp or Operation.CumulativeSum ? new Expr?[] { _left, _right } : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
     internal Expr WithNames(Dimension names) => new(this, this, names);

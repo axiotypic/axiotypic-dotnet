@@ -5,7 +5,7 @@ namespace Axiotypic.Sql.EntityFrameworkCore.Testing;
 
 /// <summary>A difference between a model and its SQL project that is accepted for now.</summary>
 /// <remarks>
-/// A known difference that no longer occurs fails the comparison, so the change that fixes it also deletes it.
+/// Remove the entry when the difference is fixed. A stale entry fails the comparison.
 /// </remarks>
 public sealed record KnownDifference
 {
@@ -14,6 +14,7 @@ public sealed record KnownDifference
     /// <param name="objectName">
     /// The object that differs, as the comparison names it: <c>schema.table</c>, <c>schema.table.column</c>, or
     /// <c>schema.table(column, ...) -> schema.table</c> for a foreign key.
+    /// Use the exact <see cref="ModelDifference.ObjectName"/>, including any brackets.
     /// </param>
     /// <param name="reason">Why it is accepted.</param>
     /// <param name="tracking">Where the fix is tracked, such as an issue's number or URL.</param>

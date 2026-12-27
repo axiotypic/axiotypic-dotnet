@@ -238,10 +238,10 @@ minus A at age 12, with age in years centered at 10. Change always means replica
 
 ### Recompute the reference
 
-Run in this directory with base R and its stats package (target version 4.6.2 for both, as in
-[renv.lock](renv.lock)). No other packages are needed. Retain the printed session information with a regeneration.
-The first command compares all 48 numbers to absolute tolerance 1e-10. The second replaces the CSV at 17 significant
-digits. These commands are independent of the .NET tests.
+Run in this directory with base R and its stats package (4.6.2 for both, as in [renv.lock](renv.lock)). Retain the
+printed session information with a regeneration. Both commands check the 12 published posterior values and report
+the largest shifts across the two refinements. The first also compares all 48 numbers with the CSV to absolute
+tolerance 1e-10. The second replaces the CSV at 17 significant digits only after the checks pass.
 
 ```shell
 Rscript --vanilla replication.R --check
@@ -299,3 +299,25 @@ Freeze these checks before sampling.
   error of the mean. The independent calibration uses seeds 80000 through 80031, normal cohorts with (mean, SD)
   of (0.9, 0.8) and (1.02, 0.375), their analytic difference and a shifted lognormal tail check. These checks
   exercise a rare event and skewed quantiles. They cannot establish absence of bias in the fitted sampler.
+
+### Measured baseline
+
+On Windows x64, R and stats 4.6.2 reproduced all 48 values within 1.04e-13. The main grid gave 0.879621553 for the
+original probability above zero and 0.278744512 for the replication lower limit. The largest shifts across the two
+refinements were 7.026e-6 for probabilities and 5.316e-5 for interval limits.
+
+The Release run at [61315a85][replication-baseline] used .NET 11.0.1 on Windows x64. All 32 pairs completed and all
+12 comparisons passed. Across the 64 fits there were no divergences or depth hits. The largest rank-normalized R-hat
+was 1.0023. The smallest bulk and tail effective sample sizes were 2706 and 3384, and the lowest energy BFMI was
+0.903. Each entry below gives the average over pairs with its Monte Carlo standard error in parentheses.
+
+| Quantity | Mean | Probability above zero | Lower limit | Upper limit |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 0.916721 (0.002103) | 0.879605 (0.000796) | −0.598795 (0.004654) | 2.491198 (0.005022) |
+| Replication | 1.018548 (0.000813) | 0.996465 (0.000131) | 0.277383 (0.002447) | 1.787923 (0.002282) |
+| Change | 0.101827 (0.002209) | 0.549670 (0.001072) | −1.639210 (0.003527) | 1.799691 (0.003723) |
+
+The allocation test measured medians of 11,976 bytes for Wald and 90,528 bytes for serial NUTS. These measurements
+describe one build. Keep the independent CSV and the prespecified limits above as the acceptance criteria.
+
+[replication-baseline]: https://github.com/axiotypic/axiotypic-dotnet/commit/61315a85ab340f0defc0888b9deaf60cf240a6ad174dbcc0c3c8acabfd948c04

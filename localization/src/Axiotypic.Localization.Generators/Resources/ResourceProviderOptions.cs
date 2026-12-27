@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Generators;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Axiotypic.Localization.Generators.Resources;
@@ -33,7 +34,22 @@ internal sealed record ResourceProviderOptions
     public ResourceProviderOptions(string? attribute = null, string? baseType = null, string? diagnosticPrefix = null)
     {
         Attribute = TrimGlobalAlias(attribute) ?? DefaultAttribute;
-        BaseType = GlobalAlias + (TrimGlobalAlias(baseType) ?? DefaultBase).Replace('+', '.');
+        var metadataName = TrimGlobalAlias(baseType);
+        BaseType = GlobalAlias + DefaultBase;
+        if (metadataName is not null)
+        {
+            // Accept both metadata names and existing C# spellings such as App.@base or App.Base<int>.
+            var name = GlobalAlias + string.Join(".", metadataName.Split('.', '+').Select(Identifiers.Escape));
+            var syntax = SyntaxFactory.ParseName(name);
+            if (!syntax.ContainsDiagnostics && syntax.Span == syntax.FullSpan && !syntax.ContainsDirectives)
+            {
+                BaseType = name;
+            }
+            else
+            {
+                InvalidBaseType = true;
+            }
+        }
 
         if (diagnosticPrefix is null || Diagnostics.IsValidPrefix(diagnosticPrefix))
         {
@@ -53,6 +69,8 @@ internal sealed record ResourceProviderOptions
 
     /// <summary>The class each provider inherits, as C# with the <c>global::</c> alias.</summary>
     public string BaseType { get; }
+
+    public bool InvalidBaseType { get; }
 
     /// <summary>The prefix of the generator's diagnostic IDs.</summary>
     public string DiagnosticPrefix { get; }

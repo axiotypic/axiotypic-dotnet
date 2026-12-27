@@ -13,5 +13,14 @@ Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDis
 override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
 static Axiotypic.Bayesian.CountRange.operator !=(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.CountRange.operator ==(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
+static Axiotypic.Bayesian.Functions.Clip(Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Expr! lower, Axiotypic.Bayesian.Expr! upper) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Concat(params Axiotypic.Bayesian.Expr![]! values) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.CumulativeSum(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Expm1(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Log1mExp(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Max(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Min(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Softplus(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Sqrt(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 ~override Axiotypic.Bayesian.CountRange.Equals(object obj) -> bool
 ~override Axiotypic.Bayesian.CountRange.ToString() -> string

@@ -3,26 +3,23 @@
 
 using System.Data;
 using Microsoft.Data.SqlClient;
-using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>
-/// Finds changes to a different code page, for which sqlpackage raises no alert. It compares the columns the script
-/// writes with the database's own, under the name each has there. A code page that lacks a character replaces it silently, even when the column's
-/// type and length stay the same.
+/// Finds code page changes that sqlpackage does not report. A code page that lacks a character replaces it
+/// silently, even when the column's type and length stay the same.
 /// </summary>
 internal static class CollationChanges
 {
     private const int Utf8 = 65001;
 
-    public static async Task<IReadOnlyList<DataLossIssue>> ReadAsync(SqlServerTarget target, Dacpac dacpac, string scriptPath, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<DataLossIssue>> ReadAsync(SqlServerTarget target, ScriptColumns columns, CancellationToken cancellationToken)
     {
-        var script = await File.ReadAllTextAsync(scriptPath, cancellationToken).ConfigureAwait(false);
-        var writes = Collation.WrittenColumns(script, dacpac.AliasTypes())
+        var writes = columns.Characters
             .Where(column => column.Kind is "AlterColumn" or "TableRebuild" &&
-                column.CharacterType is SqlDataTypeOption.Char or SqlDataTypeOption.VarChar or SqlDataTypeOption.Text)
-            .DistinctBy(column => (column.Schema, column.Table, column.Column, column.Collation?.Value))
+                column.CharacterType is "char" or "varchar" or "text")
+            .DistinctBy(column => (column.Schema, column.Table, column.Column, column.Collation))
             .ToList();
         if (writes.Count is 0)
         {
@@ -48,7 +45,7 @@ internal static class CollationChanges
                 }
 
                 var currentType = $"{change.Type} COLLATE {change.Collation}";
-                var newType = $"{Collation.Text(column.Type)} COLLATE {change.NewCollation}";
+                var newType = $"{column.Type} COLLATE {change.NewCollation}";
                 issues.Add(new DataLossIssue
                 {
                     Classification = DataLossKind.NonUtf8CollationChange,
@@ -88,7 +85,7 @@ internal static class CollationChanges
         _ = command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = name.Schema;
         _ = command.Parameters.Add("@table", SqlDbType.NVarChar, 128).Value = name.Table;
         _ = command.Parameters.Add("@column", SqlDbType.NVarChar, 128).Value = name.Column;
-        var collation = column.Collation?.Value;
+        var collation = column.Collation;
         _ = command.Parameters.Add("@collation", SqlDbType.NVarChar, 128).Value =
             collation is null || collation.Equals("database_default", StringComparison.OrdinalIgnoreCase) ? DBNull.Value : collation;
         var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

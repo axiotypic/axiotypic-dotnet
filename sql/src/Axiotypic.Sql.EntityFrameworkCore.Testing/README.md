@@ -1,9 +1,7 @@
 # Axiotypic.Sql.EntityFrameworkCore.Testing
 
 Test that an Entity Framework Core model matches a SQL Server database project. The comparison reads the project's
-DACPAC, so it needs no database, no migration and no container, and it runs in milliseconds.
-
-It targets .NET 11 and works with any test framework.
+DACPAC without connecting to a database or running a migration. It targets .NET 11 and works with any test framework.
 
 ## Compare a context with a DACPAC
 
@@ -21,8 +19,8 @@ public void The_model_matches_the_SQL_project()
 }
 ```
 
-Build the context with every option and service that changes its model. It needs no connection string. The exception's
-message lists each difference:
+Build the context with every option and service that changes its model. It needs no connection string.
+If the comparison fails, the exception lists the differences.
 
 ```text
 The model of ShopContext does not match the SQL project.
@@ -31,7 +29,7 @@ Differences to fix, or to record as known:
   Precision shop.order.total: EF decimal(18,2), SQL decimal(9,2)
 ```
 
-To build the DACPAC with the tests, reference the SQL project from the test project and copy its output:
+To build the DACPAC with the tests, reference the SQL project from the test project and copy its output.
 
 ```xml
 <ProjectReference Include="../Shop.Database/Shop.Database.sqlproj" ReferenceOutputAssembly="false"
@@ -40,25 +38,31 @@ To build the DACPAC with the tests, reference the SQL project from the test proj
 
 ## What is compared
 
-For each table that the model maps: that it and its columns exist, each column's type, length, precision, nullability
-and identity, the primary key, and the foreign keys with the columns that they reference. A column that the project
-computes must be one that EF Core never writes, and the reverse. An alias type counts as the type it stands for. A
-`check ([column] is not null)` constraint counts as nullability. For a view, only that it and its columns exist.
+For each mapped table the comparison checks its columns, types, lengths, precision, scale, nullability, identity,
+primary key and foreign keys, including the columns they reference. An alias type counts as its underlying type.
+EF Core must not write to a computed column. A column that EF Core declares as computed must also be computed in SQL.
+For a view, the comparison only checks that the view or table and its columns exist. Both tables and views are
+checked for primitive collections accidentally mapped as scalar JSON strings.
 
-Four rules are reported and do not fail the test by default:
+A simple `check ([column] is not null)` makes the column required, even when joined to other tests by `AND`.
+The comparison does not infer nullability from alternatives joined by `OR` or from branches of a `CASE`.
+It rejects checks nested more than 128 groups deep and requires a single `model.xml` of at most 256 MiB
+uncompressed, with no document type declaration.
+
+Four rules only report differences by default.
 
 - `DeleteBehavior`: a foreign key's delete action differs.
 - `UnmodeledForeignKey`: the project has a foreign key that the model does not.
 - `FixedLength`: one side is fixed-length and the other is not.
-- `UnmappedRequiredColumn`: a required column without a default is not mapped, so an insert would fail.
+- `UnmappedRequiredColumn`: a required column without a default is missing from a writable table mapping.
 
-Indexes, unique constraints, default values, sequences, stored procedures and the text of views are not compared. Nor are
-collations: an `nvarchar` property over a `varchar` column is accepted, although the column loses characters that its
-collation cannot hold, unless that is a UTF-8 one.
+The comparison skips indexes, unique constraints, default values, sequences, stored procedures and the text of views.
+Names compare ordinally with the project's case sensitivity. The comparison does not model other collation rules.
+It accepts an `nvarchar` property over a `varchar` column even if the column's encoding cannot represent every character.
 
 ## Accept a difference
 
-Record a difference that you mean to keep, with the reason:
+Record a difference that you mean to keep and explain why.
 
 ```csharp
 var comparison = SqlProjectComparison.Create(context, "Shop.Database.dacpac", new SqlProjectComparisonOptions
@@ -71,10 +75,12 @@ var comparison = SqlProjectComparison.Create(context, "Shop.Database.dacpac", ne
 comparison.ThrowIfDifferent();
 ```
 
-A foreign key is named by its table, its columns and the table it references: `shop.order(customer_id) -> shop.customer`.
+A foreign key name includes its table, columns and the table it references, as in `shop.order(customer_id) -> shop.customer`.
+Use the exact object name from `ModelDifference.ObjectName`. Identifiers containing dots, brackets, commas or
+parentheses appear in brackets, as in `shop.[online.order].total`.
 
-A known difference that no longer occurs also fails, so the list cannot go stale. `ReportedRules` replaces the
-list of rules that are only reported. An empty list makes every rule fail the test.
+The comparison fails if you record the same rule and object twice or if a known difference no longer occurs.
+`ReportedRules` replaces the set of rules that are only reported. An empty set makes every unexpected difference fail.
 
 ## Other packages
 

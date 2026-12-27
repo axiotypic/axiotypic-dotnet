@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/DacpacParts.cs" Link="DacpacParts.cs" />
     <InternalsVisibleTo Include="Axiotypic.Sql.EntityFrameworkCore.Testing.Tests" />
   </ItemGroup>
 

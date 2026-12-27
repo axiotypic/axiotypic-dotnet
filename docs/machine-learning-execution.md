@@ -17,6 +17,7 @@ first five components in this table exist, though not with every feature named h
 | [`Axiotypic.Numerics.AutomaticDifferentiation`](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Numerics. Stream E's development assembly implements dense operation plans and reverse-mode rules. |
 | `Axiotypic.Learning` | Numerics. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Use L-BFGS for penalized logistic regression. |
 | `Axiotypic.Learning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Conditioning, approximation algorithms, diagnostics and probabilistic predictions. Use L-BFGS and L-BFGS-B for hyperparameter fitting. |
+| `Axiotypic.Learning.Trees` | Learning. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
 | `Axiotypic.Learning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
 | `Axiotypic.Learning.Modeling` | Learning and Modeling. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Numerics.Regression`. |
 | `Axiotypic.Learning.Bayesian` | Learning, Bayesian and the requisite model packages. Map priors, posterior predictions and compatible parameters. |

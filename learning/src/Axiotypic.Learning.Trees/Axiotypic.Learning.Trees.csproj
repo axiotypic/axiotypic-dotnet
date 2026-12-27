@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Regression trees with numeric and missing features.</Description>
+    <!-- Check the draft API before the package joins the Learning release. -->
+    <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Learning/Axiotypic.Learning.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.Trees.Tests" />
+  </ItemGroup>
+</Project>
