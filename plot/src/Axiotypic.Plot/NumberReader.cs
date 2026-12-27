@@ -155,7 +155,7 @@ internal static class NumberReader
 
         public override bool IsFinite(TNa value)
         {
-            return inner.IsFinite(value.Value);
+            return TNa.IsFinite(value);
         }
 
         public override ExactNumber ToExact(TNa value)
@@ -170,13 +170,14 @@ internal static class NumberReader
     }
 }
 
-/// <summary>Reads the values of one number type without rounding them. Never give it a missing value.</summary>
+/// <summary>Checks for finite values and reads them without rounding.</summary>
 internal abstract class NumberReader<T>
     where T : notnull
 {
     /// <summary>Gets whether the type holds only whole numbers.</summary>
     public abstract bool IsInteger { get; }
 
+    /// <summary>Returns false for a missing or infinite value.</summary>
     public abstract bool IsFinite(T value);
 
     /// <summary>Converts a finite value.</summary>
