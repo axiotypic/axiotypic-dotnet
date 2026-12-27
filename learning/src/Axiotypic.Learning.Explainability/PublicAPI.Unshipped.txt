@@ -12,6 +12,7 @@ Axiotypic.Learning.Explainability.ShapLimits.MaxEvaluations.init -> void
 Axiotypic.Learning.Explainability.ShapLimits.ShapLimits() -> void
 Axiotypic.Learning.Explainability.ShapMethod
 Axiotypic.Learning.Explainability.ShapMethod.Exact = 0 -> Axiotypic.Learning.Explainability.ShapMethod
+Axiotypic.Learning.Explainability.ShapMethod.Linear = 1 -> Axiotypic.Learning.Explainability.ShapMethod
 Axiotypic.Learning.Explainability.ShapOutput
 Axiotypic.Learning.Explainability.ShapOutput.LogOdds = 2 -> Axiotypic.Learning.Explainability.ShapOutput
 Axiotypic.Learning.Explainability.ShapOutput.Prediction = 0 -> Axiotypic.Learning.Explainability.ShapOutput
@@ -34,5 +35,7 @@ override Axiotypic.Learning.Explainability.ShapLimits.GetHashCode() -> int
 override Axiotypic.Learning.Explainability.ShapLimits.ToString() -> string!
 static Axiotypic.Learning.Explainability.Shap.Exact(Axiotypic.Learning.IRegressionModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, int[]![]? groups = null, Axiotypic.Learning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Explainability.ShapResult!
 static Axiotypic.Learning.Explainability.Shap.ExactBinary(Axiotypic.Learning.IBinaryClassificationModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, Axiotypic.Learning.Explainability.ShapOutput output, int[]![]? groups = null, Axiotypic.Learning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Explainability.ShapResult!
+static Axiotypic.Learning.Explainability.Shap.Linear(Axiotypic.Learning.IRegressionModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, int[]![]? groups = null, Axiotypic.Learning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Explainability.ShapResult!
+static Axiotypic.Learning.Explainability.Shap.LinearBinary(Axiotypic.Learning.IBinaryClassificationModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, Axiotypic.Learning.Explainability.ShapOutput output, int[]![]? groups = null, Axiotypic.Learning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Explainability.ShapResult!
 static Axiotypic.Learning.Explainability.ShapLimits.operator !=(Axiotypic.Learning.Explainability.ShapLimits? left, Axiotypic.Learning.Explainability.ShapLimits? right) -> bool
 static Axiotypic.Learning.Explainability.ShapLimits.operator ==(Axiotypic.Learning.Explainability.ShapLimits? left, Axiotypic.Learning.Explainability.ShapLimits? right) -> bool

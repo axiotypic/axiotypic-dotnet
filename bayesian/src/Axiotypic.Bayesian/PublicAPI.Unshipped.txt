@@ -63,6 +63,32 @@ Axiotypic.Bayesian.ElementDraws.Element.get -> int
 Axiotypic.Bayesian.ElementDraws.Name.get -> string!
 Axiotypic.Bayesian.ElementDraws.Source.get -> Axiotypic.Bayesian.DrawSet!
 Axiotypic.Bayesian.ElementDraws.Variable.get -> Axiotypic.Bayesian.VariableDraws!
+*REMOVED*Axiotypic.Bayesian.DrawSet.Summary(double level = 0.9) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ElementSummary!>!
+*REMOVED*Axiotypic.Bayesian.VariableDraws.Summaries(double level = 0.9) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ElementSummary!>!
+Axiotypic.Bayesian.DrawSet.Summary(Axiotypic.Bayesian.SummaryOptions! options) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.DrawSet.Summary() -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.DrawSet.Summary(double level) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.SummaryExtensions
+Axiotypic.Bayesian.SummaryInterval
+Axiotypic.Bayesian.SummaryInterval.Central = 0 -> Axiotypic.Bayesian.SummaryInterval
+Axiotypic.Bayesian.SummaryInterval.Shortest = 1 -> Axiotypic.Bayesian.SummaryInterval
+Axiotypic.Bayesian.SummaryOptions
+Axiotypic.Bayesian.SummaryOptions.Interval.get -> Axiotypic.Bayesian.SummaryInterval
+Axiotypic.Bayesian.SummaryOptions.Level.get -> double
+Axiotypic.Bayesian.SummaryOptions.SummaryOptions(double level = 0.9, Axiotypic.Bayesian.SummaryInterval interval = Axiotypic.Bayesian.SummaryInterval.Central) -> void
+Axiotypic.Bayesian.SummaryTable
+Axiotypic.Bayesian.SummaryTable.Count.get -> int
+Axiotypic.Bayesian.SummaryTable.GetEnumerator() -> System.Collections.Generic.IEnumerator<Axiotypic.Bayesian.ElementSummary!>!
+Axiotypic.Bayesian.SummaryTable.Options.get -> Axiotypic.Bayesian.SummaryOptions!
+Axiotypic.Bayesian.SummaryTable.this[int index].get -> Axiotypic.Bayesian.ElementSummary!
+Axiotypic.Bayesian.SummaryTable.ToDataFrame() -> Axiotypic.Numerics.DataFrame!
+Axiotypic.Bayesian.VariableDraws.Summaries(Axiotypic.Bayesian.SummaryOptions! options) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.VariableDraws.Summaries() -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.VariableDraws.Summaries(double level) -> Axiotypic.Bayesian.SummaryTable!
+override Axiotypic.Bayesian.SummaryTable.ToString() -> string!
+static Axiotypic.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities, Axiotypic.Bayesian.SummaryOptions! options) -> Axiotypic.Bayesian.SummaryTable!
+static Axiotypic.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities) -> Axiotypic.Bayesian.SummaryTable!
+static Axiotypic.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities, double level) -> Axiotypic.Bayesian.SummaryTable!
 Axiotypic.Bayesian.MixedPredictions
 Axiotypic.Bayesian.MixedPredictions.Models.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Bayesian.MixedPredictions.Seed.get -> ulong

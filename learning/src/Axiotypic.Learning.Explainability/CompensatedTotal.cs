@@ -32,12 +32,19 @@ internal struct CompensatedTotal
         _sum = next;
     }
 
-    internal readonly double DivideBy(int count)
+    internal readonly double DivideBy(int count) => Mean(count).Center;
+
+    // Retain the rounding error for callers that subtract a nearby query from the mean.
+    internal readonly (double Center, double Remainder) Mean(int count)
     {
         // Divide before adding the correction so a finite mean can survive overflow of the corrected sum.
         var quotient = _sum / count;
         var remainder = Math.FusedMultiplyAdd(-quotient, count, _sum);
-        var mean = quotient + (remainder + _correction) / count;
-        return _scaled ? Math.ScaleB(mean, 32) : mean;
+        var offset = (remainder + _correction) / count;
+        var center = quotient + offset;
+        var tail = Math.Abs(quotient) >= Math.Abs(offset)
+            ? (quotient - center) + offset
+            : (offset - center) + quotient;
+        return _scaled ? (Math.ScaleB(center, 32), Math.ScaleB(tail, 32)) : (center, tail);
     }
 }

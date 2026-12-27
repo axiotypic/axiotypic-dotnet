@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
@@ -252,6 +253,9 @@ public sealed class ValidationTests
     public void TheFirstFailedFoldIsReported(int workers)
     {
         using var laterFailure = new ManualResetEventSlim();
+
+        // The stack trace assertion needs a distinct frame for the metric in optimized builds.
+        [MethodImpl(MethodImplOptions.NoInlining)]
         double ThrowingMetric(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
         {
             if (targets[0] > 2)
