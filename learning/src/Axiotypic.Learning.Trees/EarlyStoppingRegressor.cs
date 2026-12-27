@@ -1,0 +1,191 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Learning.Trees;
+
+/// <summary>Fits boosted trees to most of the rows, and uses the others to decide how many trees to keep.</summary>
+/// <remarks>
+/// <para>Create a plan with <see cref="BoostedTreesRegressor.StopEarly"/>. The fitted model reports the scores in
+/// <see cref="BoostedTreesRegressionModel.EarlyStopping"/>.</para>
+/// <para>In cross-validation, each fit holds out part of its own training rows. A split with labels, such as
+/// <see cref="Splits.GroupHoldout"/>, has one label for each row that it was made for, so it cannot divide the smaller number
+/// of rows in a fold. Use <see cref="Splits.Holdout"/> there, or fit each fold yourself.</para>
+/// </remarks>
+public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegressionModel>
+{
+    private readonly WeightedRegressionMetric[] _metrics;
+
+    internal EarlyStoppingRegressor(BoostedTreesRegressor plan, ValidationSplit holdout, int patience,
+        WeightedRegressionMetric[] metrics, bool higherIsBetter)
+    {
+        Plan = plan;
+        Holdout = holdout;
+        Patience = patience;
+        _metrics = metrics;
+        HigherIsBetter = higherIsBetter;
+    }
+
+    /// <summary>Gets the settings of the trees. Its number of trees is the largest that a fit can keep.</summary>
+    public BoostedTreesRegressor Plan { get; }
+
+    /// <summary>Gets the split that chooses the rows to hold out.</summary>
+    public ValidationSplit Holdout { get; }
+
+    /// <summary>Gets the number of trees in a row without a better score that ends a fit.</summary>
+    public int Patience { get; }
+
+    /// <summary>Gets whether a higher value of the first metric is better.</summary>
+    public bool HigherIsBetter { get; }
+
+    /// <inheritdoc/>
+    public bool AcceptsMissingFeatures => true;
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">The data have the wrong shape, the split is for another number of rows, or a value is
+    /// not valid.</exception>
+    /// <exception cref="InvalidOperationException">The first metric gave NaN, so it cannot choose a number of trees.</exception>
+    public BoostedTreesRegressionModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
+        CancellationToken cancellationToken = default) => Fit(features, targets, null, options, cancellationToken);
+
+    /// <inheritdoc/>
+    /// <remarks>Both the trees and the scores use the weights.</remarks>
+    /// <exception cref="ArgumentException">The data have the wrong shape, the split is for another number of rows, a value is not
+    /// valid, or every training row or every held-out row has weight 0.</exception>
+    /// <exception cref="InvalidOperationException">The first metric gave NaN, so it cannot choose a number of trees.</exception>
+    public BoostedTreesRegressionModel FitWeighted(Tensor<double> features, double[] targets, double[] weights,
+        FitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(weights);
+        return Fit(features, targets, weights, options, cancellationToken);
+    }
+
+    private BoostedTreesRegressionModel Fit(Tensor<double> features, double[] targets, double[]? weights, FitOptions? options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        cancellationToken.ThrowIfCancellationRequested();
+        var settings = FitOptions.Resolve(options);
+        var view = features.AsReadOnlyTensorSpan();
+        var (rows, width) = DenseData.ValidateTraining(view, targets, acceptsMissingFeatures: true);
+        if (weights is not null)
+        {
+            RowWeights.Check(weights, rows);
+        }
+
+        if (Holdout.RowCount is { } expected && expected != rows)
+        {
+            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}.", nameof(features));
+        }
+
+        if (rows < 2)
+        {
+            throw new ArgumentException("Early stopping needs a row to train on and one to hold out.", nameof(features));
+        }
+
+        var (training, heldOut) = Divide(rows, weights, settings.Seed!.Value);
+        double[] heldOutWeights;
+        if (weights is null)
+        {
+            heldOutWeights = new double[heldOut.Length];
+            Array.Fill(heldOutWeights, 1);
+        }
+        else
+        {
+            heldOutWeights = RowWeights.Select(weights, heldOut);
+            if (!heldOutWeights.AsSpan().ContainsAnyExcept(0))
+            {
+                throw new ArgumentException("Every held-out row has weight 0.", nameof(weights));
+            }
+        }
+
+        // As in Regressor, rows that all count once give the same bits as a fit without weights.
+        var trainingWeights = weights is null ? [] : RowWeights.Select(weights, training);
+        if (!trainingWeights.AsSpan().ContainsAnyExcept(1))
+        {
+            trainingWeights = [];
+        }
+
+        var run = new BoostingRun(Plan,
+            DenseData.CopyRows(view, training, cancellationToken).AsReadOnlyTensorSpan([training.Length, width]),
+            RowWeights.Select(targets, training), trainingWeights, settings, cancellationToken);
+        var heldOutFeatures = DenseData.CopyRows(view, heldOut, cancellationToken);
+        var heldOutTargets = RowWeights.Select(targets, heldOut);
+        var predictions = new double[heldOut.Length];
+        Array.Fill(predictions, run.Start);
+        var scores = Array.ConvertAll(_metrics, _ => new List<double>());
+        var best = 0;
+        Score();
+        for (var trees = 1; trees <= Plan.Trees && trees - best <= Patience; trees++)
+        {
+            run.AddTree();
+            run.AddLastTree(heldOutFeatures, predictions);
+            Score();
+            var (score, lead) = (scores[0][trees], scores[0][best]);
+            if (HigherIsBetter ? score > lead : score < lead)
+            {
+                best = trees;
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return run.GetModel(best, new EarlyStoppingReport(heldOut, scores));
+
+        void Score()
+        {
+            for (var i = 0; i < _metrics.Length; i++)
+            {
+                scores[i].Add(_metrics[i](heldOutTargets, predictions, heldOutWeights));
+            }
+
+            if (double.IsNaN(scores[0][^1]))
+            {
+                throw new InvalidOperationException(
+                    $"The first metric gave NaN after {scores[0].Count - 1} trees, so it cannot choose a number of trees.");
+            }
+        }
+    }
+
+    // Lists the training rows with a weight above 0, and the held-out rows. Both are in source order.
+    private (int[] Training, int[] HeldOut) Divide(int rows, double[]? weights, ulong seed)
+    {
+        var assignments = Holdout.Assign(rows, seed);
+        var training = new List<int>();
+        var heldOut = new List<int>();
+        for (var row = 0; row < rows; row++)
+        {
+            if (assignments[row] != FoldAssignment.NotHeldOut)
+            {
+                heldOut.Add(row);
+            }
+            else if (weights is null || weights[row] > 0)
+            {
+                training.Add(row);
+            }
+        }
+
+        return training.Count > 0
+            ? ([.. training], [.. heldOut])
+            : throw new ArgumentException("Every training row has weight 0.", nameof(weights));
+    }
+}
+
+/// <summary>The scores on held-out rows that decided how many trees a model keeps.</summary>
+public sealed class EarlyStoppingReport
+{
+    internal EarlyStoppingReport(int[] heldOutRows, List<double>[] scores)
+    {
+        HeldOutRows = Array.AsReadOnly(heldOutRows);
+        Scores = Array.AsReadOnly(Array.ConvertAll(scores, IReadOnlyList<double> (values) => values.AsReadOnly()));
+    }
+
+    /// <summary>Gets the positions of the held-out rows, in increasing order. No tree used them.</summary>
+    public IReadOnlyList<int> HeldOutRows { get; }
+
+    /// <summary>Gets a list of scores for each metric, in the order in which the plan has them.</summary>
+    /// <remarks>In each list, the item at position n is the score with n trees. The first item is the score of the starting
+    /// value alone. The scores go on past the best number of trees, up to the last tree that was fitted.</remarks>
+    public IReadOnlyList<IReadOnlyList<double>> Scores { get; }
+}

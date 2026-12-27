@@ -380,6 +380,17 @@ For example, a two-leaf tree with `x = [1, 2, 3, 4]` and `y = [0, 0, 10, 10]` sp
 with missing `x` and target 10. The tree should now predict 10 for a missing `x`. Change both targets to 0 and fit
 again. The prediction should change to 0.
 
+Boosted trees use the same splits. With one tree of two leaves and a learning rate of 1, the first four rows above
+must give these predictions:
+
+| Loss | Penalty | For targets of 0 | For targets of 10 |
+| --- | --- | ---: | ---: |
+| Squared | None | 0 | 10 |
+| Squared | Second penalty of 2 | 2.5 | 7.5 |
+| Squared | First penalty of 2 | 1 | 9 |
+| Huber, threshold 1 | None | 4 | 6 |
+| Absolute | None | 0 | 10 |
+
 ## F# as a release criterion
 
 Follow the [F# component guidelines](https://learn.microsoft.com/en-us/dotnet/fsharp/style-guide/component-design-guidelines)

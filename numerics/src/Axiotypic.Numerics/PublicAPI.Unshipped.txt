@@ -10,6 +10,8 @@ Axiotypic.Numerics.PhiloxStreamRange.PhiloxStreamRange(ulong seed, Axiotypic.Num
 Axiotypic.Numerics.PhiloxStreamRange.Run.get -> long
 Axiotypic.Numerics.PhiloxStreamRange.Scheme.get -> string!
 Axiotypic.Numerics.PhiloxStreamRange.Seed.get -> ulong
+Axiotypic.Numerics.RandomStreamOperation.LearningBoostingColumns = 258 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.LearningBoostingRows = 257 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.RegressionMixedBootstrap = 1296652354 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.RegressionPairsBootstrap = 1346455890 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.RegressionParametricBootstrap = 1112757328 -> Axiotypic.Numerics.RandomStreamOperation
