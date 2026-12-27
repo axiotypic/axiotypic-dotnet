@@ -79,6 +79,10 @@ public sealed partial class CompiledModel
 
     internal Predictions GenerateUpdate(ParameterDraws source, ParameterDraws parent, UpdatePlan plan,
         ulong? seed, CancellationToken token)
+        => new(source, seed, GenerateUpdateRows(source, parent, plan, seed, null, token));
+
+    internal VariableDraws[] GenerateUpdateRows(ParameterDraws source, ParameterDraws parent, UpdatePlan plan,
+        ulong? seed, PredictionReduction? reduction, CancellationToken token)
     {
         var index = 0;
         foreach (var block in parent.Parameters.Concat(plan.Parameters))
@@ -89,11 +93,15 @@ public sealed partial class CompiledModel
             }
         }
 
-        return Generate(source, seed, token, plan, checked(parent.UpdateCount + 1));
+        return GenerateRows(source, seed, reduction, token, plan, checked(parent.UpdateCount + 1));
     }
 
     private Predictions Generate(ParameterDraws source, ulong? seed, CancellationToken cancellationToken,
-        UpdatePlan? update = null, uint batch = 0, ulong? groupSeed = null)
+        ulong? groupSeed = null)
+        => new(source, groupSeed ?? seed, GenerateRows(source, seed, null, cancellationToken, groupSeed: groupSeed));
+
+    private VariableDraws[] GenerateRows(ParameterDraws source, ulong? seed, PredictionReduction? reduction,
+        CancellationToken cancellationToken, UpdatePlan? update = null, uint batch = 0, ulong? groupSeed = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
@@ -122,7 +130,7 @@ public sealed partial class CompiledModel
                 "derived from it. To predict without that evidence, declare an Outcome in a separate batch.", nameof(source));
         }
 
-        var variables = new VariableDraws[outputCount + _outcomes.Length];
+        var variables = reduction is null ? new VariableDraws[outputCount + _outcomes.Length] : [];
         if (!seed.HasValue)
         {
             AllocateOutputs(Outputs, variables, 0, source.Chains, source.Draws);
@@ -130,6 +138,8 @@ public sealed partial class CompiledModel
 
         var laws = new Law[_outcomes.Length];
         var observedIndex = 0;
+        var selected = -1;
+        SimulationRows? selectedRows = null;
         var size = seed.HasValue ? 0 : OutputWorkspaceLength;
         var length = 0;
         for (var i = 0; i < laws.Length; i++)
@@ -147,13 +157,35 @@ public sealed partial class CompiledModel
 
             var kind = outcome.Successes is null && outcome.Counts is null && outcome.Categories is null
                 ? LikelihoodKind.Density : LikelihoodKind.Probability;
+            var rows = seed.HasValue
+                ? new SimulationRows(outcome.Trials, outcome.Offset, laws[i].GroupSlots != 0, observed, kind)
+                : null;
+            if (reduction is not null)
+            {
+                if (outcome.Name == reduction.Name)
+                {
+                    selected = i;
+                    selectedRows = rows;
+                }
+
+                continue;
+            }
+
             variables[outputCount + i] = new VariableDraws(source.Chains, source.Draws, outcome.Name,
                 outcome.Length, outcome.Dimension, null, !seed.HasValue)
             {
-                Simulation = seed.HasValue
-                    ? new SimulationRows(outcome.Trials, outcome.Offset, laws[i].GroupSlots != 0, observed, kind)
-                    : null,
+                Simulation = rows,
             };
+        }
+
+        if (reduction is not null)
+        {
+            if (selectedRows is null)
+            {
+                throw new InvalidOperationException($"No simulated response named '{reduction.Name}'.");
+            }
+
+            reduction.Initialize(source, seed!.Value, _outcomes[selected], selectedRows, cancellationToken);
         }
 
         var groupCount = laws.Length == 0 ? 0 : laws.Max(law => law.GroupSlots);
@@ -183,6 +215,7 @@ public sealed partial class CompiledModel
                 // row cannot affect the estimate and may exceed a count generator's domain.
                 if (source.SkipPrediction(chain, draw, seed.HasValue))
                 {
+                    reduction?.MarkExcluded(chain, draw);
                     foreach (var variable in variables)
                     {
                         variable.MarkExcluded(chain, draw);
@@ -233,8 +266,7 @@ public sealed partial class CompiledModel
 
                 for (var i = 0; i < laws.Length; i++)
                 {
-                    var variable = variables[outputCount + i];
-                    var values = buffer.AsSpan(0, variable.Length);
+                    var values = buffer.AsSpan(0, _outcomes[i].Length);
                     var noise = _outcomes[i].UseDrawStream ? future : rng;
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
                     if (noise is not null && _outcomes[i].Distribution is { } distribution)
@@ -246,12 +278,30 @@ public sealed partial class CompiledModel
                         }
                     }
 
-                    variable.Store(chain, draw, values, ParameterTransform.Identity);
+                    if (reduction is null)
+                    {
+                        variables[outputCount + i].Store(chain, draw, values, ParameterTransform.Identity);
+                        continue;
+                    }
+
+                    // Generate and validate every outcome, including unrelated ones. Only storage changes.
+                    for (var j = 0; j < values.Length; j++)
+                    {
+                        if (!double.IsFinite(values[j]))
+                        {
+                            throw new ArithmeticException($"Invalid '{_outcomes[i].Name}' at chain {chain}, draw {draw}, element {j}.");
+                        }
+                    }
+
+                    if (i == selected)
+                    {
+                        reduction.Store(chain, draw, values, cancellationToken);
+                    }
                 }
             }
         }
 
-        return new Predictions(source, groupSeed, variables);
+        return variables;
     }
 
     // A prior can depend on an omitted population variable even when the sampled effect

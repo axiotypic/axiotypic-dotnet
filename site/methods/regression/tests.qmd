@@ -1,0 +1,237 @@
+---
+title: Wald, likelihood ratio and score tests
+description: Test one or more coefficients of a regression, with t and F tests for a Gaussian response.
+apis:
+  - Axiotypic.Numerics.Regression.WaldTestResult
+  - Axiotypic.Numerics.Regression.LikelihoodRatioTest
+  - Axiotypic.Numerics.Regression.ScoreTest
+  - Axiotypic.Numerics.Regression.FTestResult
+  - Axiotypic.Numerics.Regression.ContrastEstimate
+  - Axiotypic.Numerics.Regression.MarginalEstimate
+  - Axiotypic.Numerics.Regression.FittedInterval
+  - Axiotypic.Numerics.Regression.RegressionFit.WaldTest(Axiotypic.Modeling.LinearHypothesis)
+  - Axiotypic.Numerics.Regression.GaussianFit.TTest(Axiotypic.Modeling.LinearHypothesis)
+  - Axiotypic.Numerics.Regression.GaussianFit.CompareNested(Axiotypic.Numerics.Regression.GaussianFit)
+  - Axiotypic.Numerics.Regression.GaussianFit.OverallTest
+---
+
+## Definition
+
+A regression has a vector $\beta$ of $p$ coefficients. A *hypothesis* is a statement about them that data can speak
+against. The tests on this page take $q$ statements together:
+
+$$ L \beta = d . $$ {#eq-test-hypothesis}
+
+Each row of the matrix $L$, with one number of the vector $d$, is one statement. An example is that a coefficient is
+zero, or that two coefficients are equal. No row may be a combination of the others.
+
+A common hypothesis is that some terms have no effect, so that all their coefficients are zero. The *smaller model*
+leaves these terms out, and the *larger model* has them. The smaller model is *nested* in the larger one.
+
+Each test reduces the data to one number, its *statistic*. The *p-value* is the probability of a statistic at least as
+large as the observed one if the hypothesis is true. A small p-value means that the data would be unusual under the
+hypothesis.
+
+### Three statistics
+
+Let $\hat\beta$ be the estimate of the larger model and $V$ the estimate of its covariance matrix.
+
+The *Wald test* asks how far the estimate is from the hypothesis, compared with its uncertainty [@rodriguez2001, section
+A.2.1]. With $\delta = L \hat\beta - d$, the statistic is
+
+$$ T_W = \delta^\top (L V L^\top)^{-1} \delta . $$ {#eq-test-wald}
+
+The *likelihood ratio test* asks how much better the larger model fits. The *deviance* of a model is twice the
+difference between the largest log likelihood that any model could have and the log likelihood of this one. With the
+deviances $D_0$ of the smaller model and $D_1$ of the larger one, the statistic is [@rodriguez2007b, section 3.2.3]
+
+$$ T_L = D_0 - D_1 . $$ {#eq-test-lr}
+
+The *score test* starts from the estimate of the smaller model, with zero for the coefficients that it leaves out. It
+asks how steeply the log likelihood of the larger model rises there. Let $u$ hold the slope for each of the $p$
+coefficients, called the *score*, and $J$ its covariance matrix, called the *information*. The statistic is [@bera2024,
+equation 15]
+
+$$ T_S = u^\top J^{-1} u . $$ {#eq-test-score}
+
+For logistic and Poisson models, each statistic has approximately a chi-squared distribution with $q$ degrees of freedom
+if the hypothesis is true. The approximation improves as the data grow. The three tests then agree more and more
+closely, but they give different numbers for the same data [@rodriguez2001, section A.2.3].
+
+@bera2024 [section 2.1] credit the likelihood ratio test to Neyman and Pearson (1928), the Wald test to Wald (1943) and
+the score test to Rao (1948). We did not read those three papers.
+
+### Gaussian responses
+
+A Gaussian model has one more unknown, the variance of its errors. Let $S_0$ and $S_1$ be the sums of squared residuals
+of the smaller and the larger model, for $n$ rows. The estimate of the variance is $S_1 / (n - p)$. The statistic is
+[@rodriguez2007a, equation 2.13]
+
+$$ F = \frac{(S_0 - S_1) / q}{S_1 / (n - p)} . $$ {#eq-test-f}
+
+It equals $T_W / q$, so for this model the Wald test and the comparison of two fits are the same test [@rodriguez2007a,
+section 2.3.3; @sas2015b, pp. 60--61]. If the errors are independent and normal, with one variance, $F$ has exactly an F
+distribution with $q$ and $n - p$ degrees of freedom. No large number of rows is needed.
+
+For one statement, the estimate minus its target, divided by its standard error, is a *t statistic*. Its square is $F$.
+It has Student's t distribution with $n - p$ degrees of freedom [@rodriguez2007a, section 2.3.1]. @rodriguez2007a and
+@sas2015b do not say who introduced the F test.
+
+A *confidence interval* holds every target that the test of one statement would not reject. A 95% interval holds the
+targets with a p-value of at least 0.05.
+
+## Algorithm
+
+| Method | Fits | Test |
+| --- | --- | --- |
+| `WaldTest` | Larger | F or chi-squared |
+| `GetCoefficientTest` | Larger | Student's t or normal |
+| `TTest` | Larger | Student's t |
+| `CompareNested` | Both | F |
+| `OverallTest` | Larger | F |
+| `LikelihoodRatioTest` | Both | Chi-squared |
+| `ScoreTest` | Smaller | Chi-squared |
+
+: The fits that each method needs, and the kind of test
+
+The last column names the distribution that gives the p-value. Where it has two, the first is for Gaussian fits and the
+second for logistic and Poisson fits. `TTest`, `CompareNested` and `OverallTest` are only for Gaussian fits, and the
+last two rows only for the others. `Estimate` returns the estimates, their covariance matrix and the test of each row by
+itself.
+
+### Wald statistic
+
+A fit keeps a matrix $B$ with $V = B B^\top$. The code uses it to calculate @eq-test-wald without the matrix
+$L V L^\top$:
+
+1. Calculate $L B$. The length of a row is the standard error of its estimate.
+2. Divide each row, and its element of $\delta$, by the size of the row. For one statement, the size is the standard
+   error, and the square of the result is $T_W$. For more, it is the sum of the lengths of the terms that add up to the
+   row.
+3. Factorize the transpose as $(L B)^\top P = Q R$. Here $Q$ has orthogonal columns of length one, $R$ is upper
+   triangular, and $P$ puts the columns in another order.
+4. Stop with an exception if the smallest singular value of $R$ is at most $q p \, 2^{-52}$. Within rounding, one row is
+   then a combination of the others.
+5. Solve $R^\top z = P^\top \delta$. The statistic is $T_W = z^\top z$.
+
+This gives the same number, because $L V L^\top = P R^\top R P^\top$.
+
+### Likelihood ratio statistic
+
+The code subtracts the two deviances. The larger model cannot fit worse, so a difference below zero can come only from
+rounding, or from a fit that did not reach its best estimate. The code replaces a difference down to
+$-10^{-12} \max(1, D_0)$ by zero, and throws below that.
+
+### Score statistic
+
+Let $X$ be the design of the larger model, and $y$ the responses. The smaller model gives the means $\mu$ and a diagonal
+matrix $W$ of the variances of the responses. For these models
+
+$$ u = X^\top (y - \mu) , \qquad J = X^\top W X . $$ {#eq-test-information}
+
+The code first subtracts an origin from each column if the model has an intercept, and divides the column by its largest
+absolute value. This changes no statistic. With the singular value decomposition $W^{1/2} X = U \Sigma K^\top$, the
+statistic is the squared length of $\Sigma^{-1} K^\top u$. The code throws if the columns of $W^{1/2} X$ depend on each
+other.
+
+@smyth2003 [section 2] uses only the $q$ slopes of the extra coefficients. The other slopes are zero at the estimate of
+the smaller model, so both forms give the same number.
+
+### Comparison of two Gaussian fits
+
+The fitted values of the smaller model are a projection of those of the larger one. The residuals $e_0$ and $e_1$ of the
+two fits therefore satisfy
+
+$$ S_0 - S_1 = \lVert e_0 - e_1 \rVert^2 . $$ {#eq-test-residuals}
+
+`CompareNested` adds up the squares on the right side. `OverallTest` compares the fit with a model that has only the
+intercept, or no terms if there is no intercept.
+
+### Intervals
+
+An interval adds and subtracts a multiple of the standard error. The multiple is a quantile of the t distribution
+[@rodriguez2007a, equation 2.11], or of the normal distribution for logistic and Poisson fits [@rodriguez2007b, section
+3.2.3]. `GetPredictionIntervals` is for a new observation, not for a mean. It adds the variance of one error to the
+squared standard error [@sas2015b, p. 54].
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| @rodriguez2001 and @sas2015b write the Wald statistic with the inverse of $L V L^\top$. The code factorizes $(L B)^\top$. | The factorization shows whether rows depend on each other, without forming that matrix. |
+| @sas2015b [p. 61] allow rows that depend on each other, with fewer degrees of freedom. The code refuses them. | Not recorded in the source code. |
+| Both sources of @eq-test-f subtract two sums of squares. The code uses @eq-test-residuals. | The two sums can be nearly equal, and their difference would then lose digits. |
+| @smyth2003 uses the part of the score and of the information that belongs to the extra coefficients. The code uses all of both. | The slopes for the other coefficients are zero at the estimate of the smaller model. |
+| @rodriguez2001 [section A.2.2] allows the information at either estimate. The code uses the one at the smaller model. | The test then does not need the fit of the larger model. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The chi-squared and normal distributions are approximations.** They need enough data. There is no general rule for
+  how much. @rodriguez2001 [section A.2.3] says that some simulations favor the likelihood ratio test in small samples,
+  and @yee2022 [section 1] says that it generally performs best.
+- **The Wald test can miss a large effect in a logistic model.** As an estimate moves away from zero, its standard error
+  can grow by a larger factor than the estimate, so the statistic falls [@yee2022, section 2]. Suppose that 25 of 100
+  people in one group succeed. If the second group goes from 91 to 99 successes of 100, $T_W$ falls from 66.4 to 30.5,
+  but $T_L$ rises from 99.1 to 142.0. The paper names the effect after Hauck and Donner (1977), whom we did not read.
+- **Some larger models have no finite estimate.** The Wald and likelihood ratio tests then have no fit to use. The score
+  test still works, because it needs only the smaller model. See [separation](separation.qmd).
+- **Logistic and Poisson tests assume that the model has the right variance.** If counts vary more than the model says,
+  the tests reject a true hypothesis too often [@zeileis2008, section 2.1]. [Robust standard
+  errors](robust-standard-errors.qmd) are one remedy.
+- **The t and F tests are exact only for normal errors with one variance.** Robust standard errors allow other
+  variances. [Permutation tests](permutation-tests.qmd) allow other distributions.
+- **An exact Gaussian fit has no F test.** Its residuals are all zero, so there is no variance to compare with.
+- **The code refuses a Gaussian test that rounding could change.** This happens if rounding could move the fitted values
+  by more than 0.01 of the residual standard deviation, or change a standard error by more than 1%. `OverallTest` has
+  its own rule. It answers if rounding could change the p-value by at most 1%, or if the p-value is negligible.
+- **A very small p-value can be zero.** The smallest positive number that the result can hold is about
+  $5 \times 10^{-324}$.
+
+The guide has examples for [Gaussian
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#test-coefficients-and-terms),
+[logistic
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression)
+and [Poisson
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-poisson-regression).
+
+## Validation
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Two tables of contraceptive use, with 2 and 4 groups, and a trend over the 4 groups | The Wald, likelihood ratio and Pearson statistics that @rodriguez2007b [sections 3.3 and 3.4] prints | Half a unit in the last printed digit |
+| The decline of the birth rate in 20 countries, with two predictors | The t and F statistics and the intervals that @rodriguez2007a [section 2.5] prints | Half a unit in the last printed digit |
+| A Poisson fit of eight counts, with all three tests | `anova` and `vcov` in R 4.6.2 | $5 \times 10^{-10}$ in a statistic, $5 \times 10^{-9}$ in a p-value |
+| A logistic fit of nine groups of 10 trials, with a joint test of two coefficients | `anova` and `vcov` in R 4.6.2 | $5 \times 10^{-10}$ in a statistic and a p-value |
+| Success in 3 of 10 and 7 of 10 trials | Pearson's statistic, 3.2 | 12 decimal places |
+| A table of 20 counts, with a trend | The difference of deviances that @nelder1972 [section 3.2] print, 18.38 | Half a unit in the last printed digit |
+| Eleven datasets for analysis of variance, with up to 18,009 rows | The F statistics that NIST certifies | As many digits as the data allow |
+| Small Gaussian fits | Calculations by hand | 12 decimal places |
+| Joint tests in logistic and Poisson models with a predictor far from zero | mpmath, 40 digits | $10^{-9}$ for years and $10^{-6}$ for Unix times, relative |
+
+: Comparisons with other calculations {tbl-colwidths="[40,35,25]"}
+
+Pearson's statistic is the right reference for the score test here. @smyth2003 [section 4] proves that they are equal if
+the larger model has a coefficient for every observation.
+
+@rodriguez2007b [section 3.4.3] also gives 73.9 as the square of a z statistic of 8.54. That square is 72.9, so the test
+uses the 8.54.
+
+We also compared 1,500 random fits of the three kinds with a separate calculation in 50 digits. For p-values above
+$10^{-10}$, the largest relative error of a p-value was $8 \times 10^{-12}$. It was $7 \times 10^{-11}$ for a statistic
+other than $T_L$. The error of $T_L$ was at most $3 \times 10^{-13}$, but this is an absolute error, so a value of $T_L$
+near zero has fewer correct digits. This comparison is not one of the tests.
+
+See the tests for [Gaussian
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs),
+[logistic
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs),
+[Poisson
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs),
+[the NIST
+datasets](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/NistAnovaTests.cs)
+and [joint tests far from
+zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/DependentRestrictionTests.cs).
+
+## References {.unnumbered}

@@ -44,9 +44,20 @@ public sealed class PreparedFigure
         get
         {
             var panel = Panels.Single();
-            var layers = panel.Layers.Select(layer => string.Create(
-                CultureInfo.InvariantCulture,
-                $"{layer.Title ?? layer.Key} ({layer.Kind}), {layer.Runs.Sum(run => run.Length)} rows."));
+            var layers = panel.Layers.Select(layer =>
+            {
+                var count = layer.Runs.Sum(run => run.Length);
+                var name = layer.Title ?? layer.Key;
+                if (layer.IsRange)
+                {
+                    var direction = layer.Kind == MarkKind.RangeX ? "horizontal" : "vertical";
+                    var kind = layer.Caps ? "error bars" : "ranges";
+                    var unit = count == 1 ? "interval" : "intervals";
+                    return string.Create(CultureInfo.InvariantCulture, $"{name} ({direction} {kind}), {count} {unit}.");
+                }
+
+                return string.Create(CultureInfo.InvariantCulture, $"{name} ({layer.Kind}), {count} rows.");
+            });
             return $"{(IsEmpty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {string.Join(" ", layers)}".TrimEnd();
 
             static string Describe(PreparedScale scale, string name)
@@ -67,10 +78,10 @@ public sealed class PreparedFigure
     internal ImmutableArray<PreparedPanel> Panels { get; }
 
     /// <summary>Returns the table of the layer that has a key.</summary>
-    /// <param name="key">The key of a layer that draws a statistic, such as a fitted line.</param>
+    /// <param name="key">The key of a layer that draws a statistic or a range.</param>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// No layer has the key, or the layer draws the caller's own values and so has no table.
+    /// No layer has the key, or the layer has no table.
     /// </exception>
     public PreparedTable GetTable(string key)
     {
@@ -93,10 +104,10 @@ public sealed class PreparedFigure
             nameof(key));
     }
 
-    /// <summary>Looks for the statistics behind the layer with the given key.</summary>
+    /// <summary>Looks for the table behind the layer with the given key.</summary>
     /// <param name="key">The layer key, with the same capitalization.</param>
     /// <param name="table">The table on success, or null otherwise.</param>
-    /// <returns>False for an unknown key or a layer without a statistic.</returns>
+    /// <returns>False for an unknown key or a layer without a table.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     public bool TryGetTable(string key, [NotNullWhen(true)] out PreparedTable? table)
     {

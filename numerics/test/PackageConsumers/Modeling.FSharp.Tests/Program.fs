@@ -119,6 +119,14 @@ observations.Add age
 observations.Add group
 observations.Add successes
 observations.Add trials
+let groupColumn = Col.Named<string>("group")
+let ageColumn = Col.Named<float>("age")
+let inputs = FrameSchema.Create(groupColumn, ageColumn)
+let bound = observations.Bind(inputs)
+require (obj.ReferenceEquals(bound.Column(ageColumn), age)) "The binding must retain the age series."
+require (obj.ReferenceEquals(bound.Column(groupColumn), group)) "The binding must retain the group series."
+require (observations.Check(inputs, exact = true).Issues.Count = 2) "Both response columns are extra."
+
 counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(observations) |> checkCrossed "frame formula"
 counts.On(Formula.Intercept + ageTerm + groupTerm, Link.Logit).Bind(observations)
 |> checkAdditive "additive frame formula"

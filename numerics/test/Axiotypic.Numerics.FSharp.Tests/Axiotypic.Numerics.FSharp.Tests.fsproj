@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="MeasuredTests.fs" />
     <Compile Include="DataFrameTests.fs" />
+    <Compile Include="FrameBindingTests.fs" />
     <Compile Include="NaDecimalSeriesTests.fs" />
     <Compile Include="DenseOperationsTests.fs" />
     <Compile Include="DifferentiationTests.fs" />

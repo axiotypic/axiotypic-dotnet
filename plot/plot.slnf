@@ -3,6 +3,7 @@
     "path": "../Axiotypic.slnx",
     "projects": [
       "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
+      "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
       "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
       "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
@@ -11,6 +12,7 @@
       "plot/benchmarks/Axiotypic.Plot.Benchmarks/Axiotypic.Plot.Benchmarks.csproj",
       "plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj",
       "plot/src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj",
+      "plot/test/Axiotypic.Plot.Samples.Tests/Axiotypic.Plot.Samples.Tests.csproj",
       "plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj",
       "plot/test/Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj"
     ]

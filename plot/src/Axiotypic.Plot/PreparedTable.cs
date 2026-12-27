@@ -5,8 +5,8 @@ using System.Collections.Immutable;
 
 namespace Axiotypic.Plot;
 
-/// <summary>The exact values behind a statistic that a layer draws. Get one from <see cref="PreparedFigure.GetTable"/>.</summary>
-/// <remarks>The table of a fitted line has one row, with the intercept and the slope.</remarks>
+/// <summary>The exact values behind a statistic or a range. Get one from <see cref="PreparedFigure.GetTable"/>.</summary>
+/// <remarks>A fitted line has one row with the intercept and slope. A range has a position and two endpoints per complete row.</remarks>
 public sealed class PreparedTable
 {
     internal PreparedTable(ImmutableArray<PreparedColumn> columns)
@@ -17,7 +17,7 @@ public sealed class PreparedTable
     /// <summary>Gets the names in column order. Lower and upper retain the edge type. Count is an Int32.</summary>
     public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
 
-    /// <summary>Gets the original zero-based row indices contributing to each category or bin.</summary>
+    /// <summary>Gets the original zero-based row indices contributing to each category, bin or range.</summary>
     public ImmutableArray<ImmutableArray<int>> SourceRows { get; internal init; } = [];
 
     /// <summary>Gets the indices of missing observations deliberately left out.</summary>

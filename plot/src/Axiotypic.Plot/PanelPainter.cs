@@ -11,7 +11,6 @@ namespace Axiotypic.Plot;
 internal static class PanelPainter
 {
     private const double PointRadius = 3;
-    private const double LineWidth = 2;
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
     private const double PatternWidth = 1;
@@ -60,7 +59,7 @@ internal static class PanelPainter
 
         foreach (var layer in panel.Layers)
         {
-            var color = Color(layer.Series, theme);
+            var color = Color(layer, theme);
             if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
             {
                 var vertical = layer.Kind == MarkKind.RuleX;
@@ -69,7 +68,7 @@ internal static class PanelPainter
                 {
                     var from = vertical ? new PointD(position, area.Y) : new PointD(area.X, position);
                     var to = vertical ? new PointD(position, area.Bottom) : new PointD(area.Right, position);
-                    builder.DrawLine(from, to, Stroke(layer.Series, color));
+                    builder.DrawLine(from, to, Stroke(layer, color));
                 }
             }
             else if (x is not null && y is not null)
@@ -90,18 +89,29 @@ internal static class PanelPainter
 
     private static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
 
-    private static Rgba32 Color(int series, PlotTheme theme)
+    private static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
-        var color = _colors[series % _colors.Length];
-        return theme == PlotTheme.Light ? color : new(Lighten(color.R), Lighten(color.G), Lighten(color.B), 255);
+        var color = _colors[layer.Series % _colors.Length];
+        if (layer.Style.Color is { } custom)
+        {
+            color = new(custom.R, custom.G, custom.B, custom.A);
+        }
+        else if (theme == PlotTheme.Dark)
+        {
+            color = new(Lighten(color.R), Lighten(color.G), Lighten(color.B), 255);
+        }
+
+        return color with { A = (byte)Math.Round(color.A * layer.Style.Opacity, MidpointRounding.AwayFromZero) };
 
         static byte Lighten(byte component) => (byte)(100 + (component * 155 / 255));
     }
 
     public static void Sample(
-        PictureBuilder builder, IGrouping<int, PreparedLayer> layers, PlotTheme theme, RectD row)
+        PictureBuilder builder, IGrouping<(int Series, LayerStyle Style), PreparedLayer> layers, PlotTheme theme, RectD row)
     {
-        var color = Color(layers.Key, theme);
+        // All marks in this sample have the same series and style.
+        var first = layers.First();
+        var color = Color(first, theme);
         var (left, width, y) = (row.X, row.Width, row.Y + (row.Height / 2));
         if (layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles))
         {
@@ -109,36 +119,41 @@ internal static class PanelPainter
             var height = Math.Min(SampleHeight, row.Height);
             var box = new RectD(left, y - (height / 2), width, height);
             builder.FillRectangle(box, color);
-            if (MakePattern(layers.Key, box, theme) is { } pattern)
+            if (MakePattern(first, box, theme, color) is { } pattern)
             {
                 builder.DrawPicture(pattern, Affine2D.Identity, box);
             }
         }
 
-        if (layers.Any(layer => layer.Kind is MarkKind.Line or MarkKind.RuleX or MarkKind.RuleY))
+        if (layers.Any(layer => layer.UsesStroke))
         {
-            builder.DrawLine(new(left, y), new(left + width, y), Stroke(layers.Key, color));
+            builder.DrawLine(new(left, y), new(left + width, y), Stroke(first, color));
         }
 
         if (layers.Any(layer => layer.Kind == MarkKind.Points))
         {
-            builder.DrawSymbols(Symbol(layers.Key), new PointD[] { new(left + (width / 2), y) }, color, new(Background(theme), 1.5));
+            builder.DrawSymbols(Symbol(first.Series), new PointD[] { new(left + (width / 2), y) }, color, Outline(theme, color));
         }
     }
 
-    private static Pen Stroke(int series, Rgba32 color)
+    private static Pen Outline(PlotTheme theme, Rgba32 color) => new(Background(theme) with { A = color.A }, 1.5);
+
+    private static Pen Stroke(PreparedLayer layer, Rgba32 color)
     {
-        return new(color, LineWidth)
+        // Leave room for both round caps so a wide dashed stroke still has gaps.
+        var width = layer.Style.LineWidth;
+        var gap = 4 + Math.Max(0, width - LayerStyle.Default.LineWidth);
+        return new(color, width)
         {
             Cap = LineCap.Round,
             Join = LineJoin.Round,
-            Dashes = Style(series) switch
+            Dashes = Style(layer.Series) switch
             {
-                1 => [6, 4],
-                2 => [1, 4],
-                3 => [14, 5],
-                4 => [8, 4, 1, 4],
-                5 => [8, 4, 1, 4, 1, 4],
+                1 => [6, gap],
+                2 => [1, gap],
+                3 => [14, gap + 1],
+                4 => [8, gap, 1, gap],
+                5 => [8, gap, 1, gap, 1, gap],
                 _ => [],
             },
         };
@@ -151,9 +166,9 @@ internal static class PanelPainter
     /// none, so a figure with one series has plain bars.
     /// </summary>
     /// <remarks>The lines run across the whole area. Clip them to each mark, so that they continue from one bin to the next.</remarks>
-    private static Picture? MakePattern(int series, RectD area, PlotTheme theme)
+    private static Picture? MakePattern(PreparedLayer layer, RectD area, PlotTheme theme, Rgba32 color)
     {
-        var style = Style(series);
+        var style = Style(layer.Series);
         if (style == 0)
         {
             return null;
@@ -182,9 +197,14 @@ internal static class PanelPainter
             }
         }
 
-        // The fills are light in the dark theme, so the color of the page is the dark ink there. Black in the light theme and this
-        // ink in the dark one both have a contrast of at least 4 to 1 with every fill.
+        // Keep the theme's ink for its own palette. On a custom fill use a contrasting light or dark pattern.
         var ink = theme == PlotTheme.Light ? Colors.Black : Background(theme);
+        if (layer.Style.Color is not null)
+        {
+            ink = (299 * color.R) + (587 * color.G) + (114 * color.B) < 128000 ? Colors.White : Colors.Black;
+        }
+
+        ink = ink with { A = color.A };
         var pen = style == 3
             ? new Pen(ink, 2 * PatternWidth) { Cap = LineCap.Round, Dashes = [0, gap] }
             : new Pen(ink, PatternWidth);
@@ -248,19 +268,23 @@ internal static class PanelPainter
                 else
                 {
                     // A series can use a point over a bar or line of its own color.
-                    builder.DrawSymbols(symbol, points, color, new(Background(theme), 1.5));
+                    builder.DrawSymbols(symbol, points, color, Outline(theme, color));
                 }
 
                 break;
             case MarkKind.Line:
                 // Round ends show a row that has a gap on each side as a dot. A pen with square ends would leave it out.
-                builder.DrawPath(MakeLine(layer, x, y), Stroke(layer.Series, color));
+                builder.DrawPath(MakeLine(layer, x, y), Stroke(layer, color));
+                break;
+            case MarkKind.RangeX:
+            case MarkKind.RangeY:
+                PaintRanges(builder, layer, x, y, Stroke(layer, color));
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
                 var boxes = FindRectangles(layer, x, y);
                 builder.FillPath(MakeRectangles(boxes), color);
-                if (boxes.Count > 0 && MakePattern(layer.Series, area, theme) is { } pattern)
+                if (boxes.Count > 0 && MakePattern(layer, area, theme, color) is { } pattern)
                 {
                     foreach (var (first, last) in boxes)
                     {
@@ -338,6 +362,83 @@ internal static class PanelPainter
         }
 
         return points.AsSpan(0, count);
+    }
+
+    // Each row stands alone. Cut the stem at the limits, keeping caps only at the original endpoints.
+    private static void PaintRanges(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Pen stroke)
+    {
+        const double HalfCap = 4;
+        var horizontal = layer.Kind == MarkKind.RangeX;
+        var (positions, endpoints) = horizontal ? (y, x) : (x, y);
+        var path = new PathBuilder();
+        // A dash gap can split a short crossbar. Use a separate solid stroke only when the stem is dashed.
+        var caps = layer.Caps && !stroke.Dashes.IsEmpty ? new PathBuilder() : path;
+        foreach (var run in layer.Runs)
+        {
+            for (var row = run.Start; row < run.Start + run.Length; row++)
+            {
+                if (positions.Place(layer.Channels[0], row, out var at) != 0)
+                {
+                    continue;
+                }
+
+                var lowSide = endpoints.Place(layer.Channels[1], row, out var low);
+                var highSide = endpoints.Place(layer.Channels[2], row, out var high);
+                if (lowSide != 0 && lowSide == highSide)
+                {
+                    continue;
+                }
+
+                if (lowSide != 0)
+                {
+                    low = endpoints.Clamped(layer.Channels[1].ReadExact(row));
+                }
+
+                if (highSide != 0)
+                {
+                    high = endpoints.Clamped(layer.Channels[2].ReadExact(row));
+                }
+
+                // A zero-width range has one cap, or a dot from the round end of a zero-length stroke.
+                if (low != high || !layer.Caps)
+                {
+                    path.MoveTo(Point(low, at));
+                    path.LineTo(Point(high, at));
+                }
+
+                // A dash starts at the lower end but can leave the upper end in a gap. Finish a plain
+                // range with a round dot in the same stroke so overlapping ink keeps the same opacity.
+                if (!layer.Caps && !stroke.Dashes.IsEmpty && highSide == 0 && low != high)
+                {
+                    path.MoveTo(Point(high, at));
+                    path.LineTo(Point(high, at));
+                }
+
+                if (layer.Caps && lowSide == 0)
+                {
+                    Cap(low, at);
+                }
+
+                if (layer.Caps && highSide == 0 && (lowSide != 0 || low != high))
+                {
+                    Cap(high, at);
+                }
+            }
+        }
+
+        builder.DrawPath(path.Build(), stroke);
+        if (caps != path)
+        {
+            builder.DrawPath(caps.Build(), new(stroke.Color, stroke.Width) { Cap = stroke.Cap });
+        }
+
+        PointD Point(double value, double at) => horizontal ? new(value, at) : new(at, value);
+
+        void Cap(double value, double at)
+        {
+            caps.MoveTo(Point(value, at - HalfCap));
+            caps.LineTo(Point(value, at + HalfCap));
+        }
     }
 
     /// <summary>Makes one contour for each part of the line that has no gap and stays inside the limits.</summary>

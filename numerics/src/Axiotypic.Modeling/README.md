@@ -214,7 +214,9 @@ schema.TransformInto(frame, destination); // Two unused entries at the end of ea
 ```
 
 Columns match by ordinal name and exact element type. Extra series are ignored. Use
-`frame.RequireUniqueSeries<double>("age")` to select a named training column with the same checks.
+`frame.Column<double>("age")` to select a named training column with the same checks.
+Modeling's `RequireUniqueSeries<double>("age")` forwards to this Numerics lookup.
+
 Supply a model name explicitly for unnamed series or aliases. A design needs a positive row count.
 For an intercept alone use `new DesignMatrixBuilder(9).Intercept().Build()` and `schema.Transform(rowCount: 2)`
 on its schema. The tensor and row views borrow immutable storage. A writable destination must have the

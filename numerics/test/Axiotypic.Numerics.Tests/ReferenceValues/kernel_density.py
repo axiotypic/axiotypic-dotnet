@@ -2,7 +2,8 @@
 
 SciPy's gaussian_kde gives the heights of each curve at a fixed bandwidth, and a direct NumPy sum of the kernels checks
 them. For a sample with limits, both also add the reflections of each point. SciPy gives the bandwidth of the normal
-reference rule. NumPy's standard deviation and quartiles give Silverman's, from its definition. Run
+reference rule. NumPy's standard deviation and quartiles give Silverman's, from its definition. The bandwidth of
+Sheather and Jones comes from sums over every pair of values, and SciPy's brentq solves its equation. Run
 `uv run --locked kernel_density.py` in this directory.
 """
 
@@ -11,7 +12,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
-from scipy import stats
+from scipy import optimize, stats
 
 # Enough for half a bandwidth or less between points, so that KernelDensity uses the same ones.
 POINTS = 101
@@ -67,6 +68,32 @@ def curve(sample, bandwidth, lower, upper):
     return points, heights
 
 
+def sheather_jones(sample):
+    """Returns the largest solution of the equation of Sheather and Jones, with the constants of bw.SJ in R."""
+    size = len(sample)
+    low, high = np.quantile(sample, [0.25, 0.75])
+    scale = min(np.std(sample, ddof=1), (high - low) / 1.349)
+    differences = sample[:, None] - sample[None, :]
+
+    def integral(width, order):
+        """Estimates the integral of the density times its derivative of this order."""
+        z = differences / width
+        polynomial = np.polynomial.hermite_e.hermeval(z, [0] * order + [1])
+        return np.sum(polynomial * stats.norm.pdf(z)) / (size * (size - 1) * width ** (order + 1))
+
+    second = integral(1.24 * scale * size ** (-1 / 7), 4)
+    third = -integral(1.23 * scale * size ** (-1 / 9), 6)
+    ratio = 1.357 * (second / third) ** (1 / 7)
+
+    def excess(logarithm):
+        roughness = integral(ratio * np.exp(5 * logarithm / 7), 4)
+        return -np.log(2 * np.sqrt(np.pi) * size * roughness) / 5 - logarithm
+
+    grid = np.log(scale) + np.linspace(-8, 3, 400)
+    last = np.flatnonzero([excess(x) > 0 for x in grid])[-1]
+    return float(np.exp(optimize.brentq(excess, grid[last], grid[last + 1], xtol=1e-13)))
+
+
 def case(name, sample, weights, bandwidth, lower, upper):
     repeated = sample if weights is None else np.repeat(sample, weights)
     points, heights = curve(repeated, bandwidth, lower, upper)
@@ -83,6 +110,7 @@ def case(name, sample, weights, bandwidth, lower, upper):
         "heights": heights.tolist(),
         "silverman": float(0.9 * min(deviation, (high - low) / 1.34) * len(repeated) ** -0.2),
         "normalReference": float(stats.gaussian_kde(repeated, bw_method="silverman").factor * deviation),
+        "sheatherJones": sheather_jones(repeated),
     }
 
 

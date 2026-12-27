@@ -1,0 +1,115 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text;
+using Axiotypic.Drawing;
+using Axiotypic.Processes;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+namespace Axiotypic.Causal.Plot;
+
+public sealed class DiagramTests
+{
+    private static readonly TextStyle Style = new(DejaVuSans.Regular, 14);
+    private static readonly SizeD Page = new(320, 180);
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public async Task TheFSharpProgramDrawsTheSamePictureAsCSharp()
+    {
+        var builder = new DagBuilder();
+        var interest = builder.Latent("interest");
+        var study = builder.Observed("study");
+        var result = builder.Observed("result");
+        var graph = builder.Arrow(interest, study).Arrow(interest, result).Build();
+        var layout = DagLayout.Layered(graph).Pin(interest, x: 160, y: 40);
+        var diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time");
+        Assert.False(graph.IsDSeparated(study, result, [], out var trail));
+        var view = diagram.Highlight(trail).Layout(Page, Style);
+
+        var script = Path.Combine(AppContext.BaseDirectory, "Diagram.fsx");
+        var command = new ProcessCommand("dotnet", ["fsi", "--warnaserror+", "--exec", script])
+        {
+            Timeout = TimeSpan.FromMinutes(2),
+        };
+        var output = await new ProcessRunner().RunAsync(command, TestContext.Current.CancellationToken).ConfigureAwait(true);
+        output.EnsureSuccess();
+        Assert.Equal(Convert.ToBase64String(Svg(view)), output.StandardOutput);
+    }
+
+    [Fact]
+    public void HighlightingABackwardStepKeepsTheArrowheadsAtTheEffects()
+    {
+        var builder = new DagBuilder();
+        var cause = builder.Latent("interest");
+        var left = builder.Observed("study");
+        var right = builder.Observed("result");
+        var isolated = builder.Observed("other");
+        var graph = builder.Arrow(cause, left).Arrow(cause, right).Build();
+        var diagram = CausalPlot.Diagram(graph).WithLabel(left, "Study time");
+        Assert.False(graph.IsDSeparated(left, right, [], out var trail));
+        var highlighted = diagram.Highlight(trail).Layout(Page, Style);
+        var plain = diagram.Layout(Page, Style);
+
+        Assert.Equal("Variables\ninterest [latent]\nstudy (Study time) [observed]\nresult [observed]\nother [observed]\n"
+            + "Arrows\ninterest -> study\ninterest -> result\nHighlighted trail\nstudy <- interest -> result\n", highlighted.Summary);
+        Assert.Equal(isolated, highlighted.Nodes[^1].Variable);
+        Assert.All(plain.Arrows, arrow => Assert.False(arrow.IsHighlighted));
+        Assert.All(highlighted.Arrows, arrow =>
+        {
+            Assert.True(arrow.IsHighlighted);
+            Assert.Same(cause, arrow.From);
+            Assert.Equal(highlighted.Nodes.Single(node => node.Variable == arrow.To).Bounds.Y, arrow.Points[^1].Y);
+        });
+        Assert.Equal(plain.Arrows.SelectMany(arrow => arrow.Points), highlighted.Arrows.SelectMany(arrow => arrow.Points));
+        Assert.NotEqual(Svg(plain), Svg(highlighted));
+    }
+
+    [Fact]
+    public void MissingLabelsUseIdsAndOnlyLatentNodesHaveDashedOutlines()
+    {
+        var builder = new DagBuilder();
+        var measured = builder.Observed("speed");
+        var hidden = builder.Latent("skill");
+        var graph = builder.Arrow(hidden, measured).Build();
+        var diagram = CausalPlot.Diagram(graph);
+        var view = diagram.Layout(Page, Style);
+        Assert.Equal("speed", view.Nodes[0].Label);
+        Assert.Equal("skill", view.Nodes[1].Label);
+        Assert.Throws<ArgumentException>(() => diagram.WithLabel(measured, " "));
+        Assert.Throws<ArgumentNullException>(() => diagram.WithLabel(measured, null!));
+
+        var svg = Encoding.UTF8.GetString(Svg(view));
+        Assert.Contains("<title>speed</title>", svg, StringComparison.Ordinal);
+        Assert.Contains("<title>skill</title>", svg, StringComparison.Ordinal);
+        Assert.Equal(2, svg.Split("stroke-dasharray", StringSplitOptions.None).Length);
+        Assert.Equal(Page, view.Picture.Size);
+        var ink = view.Picture.InkBounds!.Value;
+        Assert.True(ink.X >= 0 && ink.Right <= Page.Width && ink.Y >= 0 && ink.Bottom <= Page.Height);
+    }
+
+    [Fact]
+    public void ADiagramRefusesAnotherGraphAndATrailWithAnAbsentEdge()
+    {
+        var builder = new DagBuilder();
+        var first = builder.Observed("x");
+        var second = builder.Observed("y");
+        var before = builder.Build();
+        var after = builder.Arrow(first, second).Build();
+        Assert.False(after.IsDSeparated(first, second, [], out var trail));
+        var diagram = CausalPlot.Diagram(before);
+        var foreign = new DagBuilder().Observed("x");
+        Assert.Throws<ArgumentException>(() => diagram.Highlight(trail));
+        Assert.Throws<ArgumentException>(() => diagram.WithLayout(DagLayout.Layered(after)));
+        Assert.Throws<ArgumentException>(() => diagram.WithLabel(foreign, "X"));
+        Assert.Throws<ArgumentException>(() => DagLayout.Layered(before).Pin(foreign, 20, 20));
+    }
+
+    internal static byte[] Svg(DiagramLayout view)
+    {
+        using var stream = new MemoryStream();
+        SvgWriter.Write(view.Picture, stream);
+        return stream.ToArray();
+    }
+}

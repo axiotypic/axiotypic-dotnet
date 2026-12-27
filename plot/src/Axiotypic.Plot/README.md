@@ -173,7 +173,7 @@ first.
 
 `PreparedFigure.GetTable` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
 slope. Read them with `table.Values<double>("intercept")` and `table.Values<double>("slope")`. For an unknown key
-or a layer without a statistic, `GetTable` throws `ArgumentException`. Use `TryGetTable` to get false and a null table
+or a layer without a table, `GetTable` throws `ArgumentException`. Use `TryGetTable` to get false and a null table
 instead. Both methods reject a null key.
 
 ## Draw a figure
@@ -344,13 +344,100 @@ Use `Mark.Bars` for one numeric height per category. Heights need a linear axis 
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
-Layers with the same nonblank title are one series. They share a color, a style and one legend entry. The style sets
-the dashes of lines, the shape of points and the pattern on bars and rectangles, so series differ without their color.
-There are six styles. If two titled series with the same kinds of marks need the same one, the layout succeeds and
-reports `IndistinctSeries` once. Untitled layers count toward the six but are not checked.
+## Style a layer
+
+Use thin, translucent strokes for simulated curves and draw the observations last. Each call returns a new layer with
+the same data. Repeating a call replaces its previous setting.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+
+var day = Column.Copy([1, 2, 3]);
+var simulated = Mark.Line(day, Column.Copy([2, 4, 3])).WithTitle("Simulated")
+    .WithColor(Colors.SteelBlue).WithOpacity(0.5).WithLineWidth(1);
+var observed = Mark.Line(day, Column.Copy([1, 3, 5])).WithTitle("Observed")
+    .WithColor(Colors.Maroon).WithLineWidth(3);
+var figure = Figure.Single(Panel.Create(simulated, observed));
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Plot.FSharp
+
+let day = Column.ofArray [| 1; 2; 3 |]
+
+let simulated =
+    Mark.lineColumns day (Column.ofArray [| 2; 4; 3 |])
+    |> Mark.withTitle "Simulated"
+    |> Mark.withColor Colors.SteelBlue
+    |> Mark.withOpacity 0.5
+    |> Mark.withLineWidth 1.
+
+let observed =
+    Mark.lineColumns day (Column.ofArray [| 1; 3; 5 |])
+    |> Mark.withTitle "Observed"
+    |> Mark.withColor Colors.Maroon
+    |> Mark.withLineWidth 3.
+
+let figure = Panel.create [ simulated; observed ] |> Figure.single
+```
+
+| Setting | Applies to | Values and default |
+| --- | --- | --- |
+| `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
+| `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
+| `WithLineWidth` | Lines, fitted lines, ranges and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+
+Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
+fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
+raster output use the same recorded picture.
+
+Layers with the same nonblank title are one series. Layers in a series with the same settings share a legend entry.
+Different settings get separate samples under the same title. Line dashes, point shapes and fill patterns still
+distinguish series without color. There are six such styles. If two titled series with the same kinds of marks need
+the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers count toward the six but are
+not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `PlotSvg.Write` supplies the SVG title and description. Give the
 figure a description with `WithDescription` or let it use `PreparedFigure.Summary`.
+
+## Draw ranges and error bars
+
+Use `Mark.RangeY` to draw a vertical interval at each horizontal position. Set `caps` to true for error bars.
+Add a point layer when you also have estimates. Here the second interval has equal endpoints.
+
+```csharp
+using Axiotypic.Plot;
+
+int[] positions = [1, 2, 3];
+var bars = Mark.RangeY(positions, [1, 2, 4], [3, 2, 7], caps: true).WithKey("limits");
+var estimates = Mark.Points(Column.Copy(positions), Column.Copy<int>([2, 2, 5]));
+var figure = Figure.Single(Panel.Create(bars, estimates));
+var upper = figure.Prepare().GetTable("limits").Values<int>("upper");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let positions = [| 1; 2; 3 |]
+let bars = Mark.rangeY true positions [| 1; 2; 4 |] [| 3; 2; 7 |] |> Mark.withKey "limits"
+let estimates = Mark.pointsColumns (Column.ofArray positions) (Column.ofArray [| 2; 2; 5 |])
+let figure = Panel.create [ bars; estimates ] |> Figure.single
+let upper = (Figure.prepare figure).GetTable("limits").Values<int>("upper")
+```
+
+For horizontal intervals use `Mark.RangeX` (`Mark.rangeX` in F#). Both orientations take arrays or columns.
+In F# use `Mark.rangeXColumns` or `Mark.rangeYColumns` for columns. A position can be numeric or categorical.
+Use `Axis.Category()` on the position axis for plain category keys. A column from an ordered series keeps its order.
+
+Both endpoints contribute to the numeric limits. A missing position or endpoint leaves the whole row out.
+A lower endpoint above its upper endpoint fails preparation, even on a reversed axis. Limits cut the line and
+hide caps beyond the limits. Equal endpoints draw a single cap or, without caps, a dot.
+
+The table keeps the original types in `position`, `lower` and `upper`. Each complete interval has one row in
+source order, even when outside the plot. `SourceRows` holds its original index and `OmittedRows` lists missing rows.
 
 ## Hold the data in columns
 

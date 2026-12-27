@@ -1,12 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Drawing;
+
 namespace Axiotypic.Plot;
 
 /// <summary>A mark and its data. Make one with a method of <see cref="Mark"/>.</summary>
 /// <remarks>
 /// A layer never changes, and threads can share one. Two layers are equal when they draw the same kind of mark from equal
-/// data, with the same title and key, and the caller chose both keys or neither. A panel can replace a key that it chose.
+/// data, with the same style, title and key, and the caller chose both keys or neither. A panel can replace a key that it chose.
 /// </remarks>
 public sealed class Layer
 {
@@ -14,16 +16,17 @@ public sealed class Layer
     private readonly bool _hasDefaultKey;
 
     internal Layer(MarkData data)
-        : this(data, null, null, false)
+        : this(data, null, null, false, LayerStyle.Default)
     {
     }
 
-    private Layer(MarkData data, string? title, string? key, bool hasDefaultKey)
+    private Layer(MarkData data, string? title, string? key, bool hasDefaultKey, LayerStyle style)
     {
         Data = data;
         Title = title;
         Key = key;
         _hasDefaultKey = hasDefaultKey;
+        Style = style;
     }
 
     /// <summary>Gets the key that names the layer within its panel, or null when it has none yet.</summary>
@@ -36,6 +39,8 @@ public sealed class Layer
 
     internal string? Title { get; }
 
+    internal LayerStyle Style { get; }
+
     /// <summary>Gets whether the caller chose the key.</summary>
     internal bool HasOwnKey => Key is not null && !_hasDefaultKey;
 
@@ -45,7 +50,44 @@ public sealed class Layer
     public Layer WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Data, title, Key, _hasDefaultKey);
+        return new(Data, title, Key, _hasDefaultKey, Style);
+    }
+
+    /// <summary>Returns a layer with this stroke or fill color in both themes.</summary>
+    /// <param name="color">An sRGB color with straight alpha. By default the theme chooses a series color.</param>
+    public Layer WithColor(Rgba32 color) => WithStyle(Style with { Color = (color.R, color.G, color.B, color.A) });
+
+    /// <summary>Returns a layer with this opacity for each stroke and fill, including patterns and point outlines.</summary>
+    /// <param name="opacity">A factor from 0 to 1 inclusive. It multiplies the color's alpha and defaults to 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="opacity"/> is outside this range or not finite.</exception>
+    public Layer WithOpacity(double opacity)
+    {
+        if (opacity is not (>= 0 and <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(opacity), opacity, "Use an opacity from 0 to 1.");
+        }
+
+        return WithStyle(Style with { Opacity = opacity });
+    }
+
+    /// <summary>Returns a line, fitted line, range or rule with this stroke width.</summary>
+    /// <param name="width">The width in logical units, greater than 0 and at most 8. The default is 2.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is outside this range or not finite.</exception>
+    /// <exception cref="InvalidOperationException">The layer has no configurable stroke.</exception>
+    public Layer WithLineWidth(double width)
+    {
+        // A round cap can extend into the four-unit gap between a legend sample and its label.
+        if (width is not (> 0 and <= 8))
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), width, "Use a width greater than 0 and at most 8.");
+        }
+
+        if (!Data.SupportsLineWidth)
+        {
+            throw new InvalidOperationException("Only a line, fitted line, range or rule has a line width.");
+        }
+
+        return WithStyle(Style with { LineWidth = width });
     }
 
     /// <summary>Returns a layer with this key and the same data.</summary>
@@ -56,10 +98,10 @@ public sealed class Layer
     public Layer WithKey(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        return new(Data, Title, key, false);
+        return new(Data, Title, key, false, Style);
     }
 
-    /// <summary>Says whether another layer draws the same mark from equal data, with the same title and key.</summary>
+    /// <summary>Says whether another layer draws the same mark from equal data, with the same style, title and key.</summary>
     /// <remarks>
     /// A key that the caller chose differs from the same key when a panel chose it, because another panel keeps only the
     /// first.
@@ -71,23 +113,32 @@ public sealed class Layer
                 && Key == other.Key
                 && _hasDefaultKey == other._hasDefaultKey
                 && Title == other.Title
+                && Style == other.Style
                 && Data.Equals(other.Data));
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Key, _hasDefaultKey, Title, Data);
+        return HashCode.Combine(Key, _hasDefaultKey, Title, Style, Data);
     }
 
     internal Layer WithDefaultKey(string key)
     {
-        return new(Data, Title, key, true);
+        return new(Data, Title, key, true, Style);
     }
 
     /// <summary>Returns this layer with the key of the layer that it replaces.</summary>
     internal Layer WithKeyOf(Layer replaced)
     {
-        return new(Data, Title, replaced.Key, replaced._hasDefaultKey);
+        return new(Data, Title, replaced.Key, replaced._hasDefaultKey, Style);
     }
+
+    private Layer WithStyle(LayerStyle style) => new(Data, Title, Key, _hasDefaultKey, style);
+}
+
+/// <summary>The caller's choices for a layer. A null color leaves the choice to the theme.</summary>
+internal readonly record struct LayerStyle((byte R, byte G, byte B, byte A)? Color, double Opacity, double LineWidth)
+{
+    public static LayerStyle Default => new(null, 1, 2);
 }

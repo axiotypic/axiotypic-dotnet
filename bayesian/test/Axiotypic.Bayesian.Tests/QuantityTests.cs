@@ -32,6 +32,40 @@ public sealed class QuantityTests
 
     [Theory]
     [MemberData(nameof(Kinds))]
+    public void TablesKeepEveryBitOfTheIndividualSummaries(string kind)
+    {
+        var draws = s_kinds[kind]();
+        var table = draws.Summary();
+        var selected = draws.Quantities.Summary();
+        var variables = draws.Variables.SelectMany(variable => variable.Summaries()).ToArray();
+        var shortest = draws.Summary(new SummaryOptions(0.75, SummaryInterval.Shortest));
+        for (var i = 0; i < draws.Quantities.Count; i++)
+        {
+            var q = draws.Quantities[i];
+            var expected = q.Variable.Summary(q.Element);
+            Check(expected, table[i]);
+            Check(expected, selected[i]);
+            Check(expected, variables[i]);
+            var interval = q.Variable.ShortestInterval(0.75, q.Element);
+            Check(expected with { Lower = interval.Lower, Upper = interval.Upper }, shortest[i]);
+        }
+
+        static void Check(ElementSummary expected, ElementSummary actual)
+        {
+            Assert.Equal(expected.Name, actual.Name);
+            Assert.Equal(Bits(expected), Bits(actual));
+        }
+
+        static long[] Bits(ElementSummary row)
+        {
+            double[] values = [row.Mean, row.StandardDeviation, row.Lower, row.Upper, row.MonteCarloStandardError,
+                row.EffectiveSampleSize, row.RHat, row.RankNormalizedRHat, row.BulkEffectiveSampleSize, row.TailEffectiveSampleSize];
+            return Array.ConvertAll(values, BitConverter.DoubleToInt64Bits);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
     public void EveryKindOfDrawsListsItsElementsInTheOrderOfTheSummary(string kind)
     {
         var draws = s_kinds[kind]();

@@ -75,10 +75,12 @@ words:
   - axiotypic
   - backpressure
   - backslashreplace
+  - backtests
   - Bakirov
   - Bateman
   - baydin
   - bdiag
+  - Bera
   - betabinom
   - betainc
   - betaln
@@ -170,6 +172,7 @@ words:
   - eckerle
   - efron
   - Eicker
+  - eigendecomposition
   - eigenpairs
   - eigenproblems
   - eigensolver
@@ -204,6 +207,7 @@ words:
   - findroot
   - finfo
   - fixef
+  - flatnonzero
   - fontconfig
   - Forney
   - frequentist
@@ -241,8 +245,10 @@ words:
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
+  - Hauck
   - hazen
   - hbopen
+  - hermeval
   - hermitenorm
   - Hernán
   - Hestenes
@@ -263,6 +269,7 @@ words:
   - ILGPU
   - indelvi
   - indptr
+  - INLA
   - inlines
   - inspectable
   - interp
@@ -288,6 +295,7 @@ words:
   - keepdims
   - kendalltau
   - kenward
+  - KFAS
   - kidiq
   - kidscore
   - Kingma
@@ -334,6 +342,7 @@ words:
   - lotka
   - lstsq
   - mackinnon
+  - majumdar
   - marginaleffects
   - Margossian
   - marquardt
@@ -376,6 +385,7 @@ words:
   - multilabel
   - multinomial
   - multioutput
+  - multiscale
   - multiword
   - mvvm
   - nbinom
@@ -389,6 +399,7 @@ words:
   - neumaier
   - newbyteorder
   - nextafter
+  - Neyman
   - nfev
   - nfkc
   - nlme
@@ -424,6 +435,7 @@ words:
   - Nutpie
   - Nychka
   - Ogita
+  - Oijen
   - Olsson
   - opset
   - opsets
@@ -431,6 +443,7 @@ words:
   - ordinally
   - Orthodont
   - orthogonalizes
+  - orthonormality
   - overfit
   - Paananen
   - parameterization
@@ -477,6 +490,7 @@ words:
   - pytestmark
   - pᵀaᵀr
   - quadpack
+  - Rabee
   - Raftery
   - ranef
   - rankdata
@@ -510,6 +524,7 @@ words:
   - rhoend
   - Riutort
   - Rizzo
+  - Rodríguez
   - rootogram
   - rootograms
   - rosen
@@ -562,11 +577,13 @@ words:
   - standardizer
   - Stata
   - statespace
+  - stationarity
   - statsforecast
   - strang
   - strd
   - subinterval
   - subintervals
+  - submatrix
   - submodel
   - subpaths
   - subpicture
@@ -615,6 +632,7 @@ words:
   - unregularized
   - unsmoothed
   - unstored
+  - untimed
   - upem
   - uplo
   - vander

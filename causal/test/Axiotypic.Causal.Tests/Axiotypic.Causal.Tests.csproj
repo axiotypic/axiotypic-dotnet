@@ -5,16 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
-    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
-    <Sample Include="../../samples/Graph/Graph.cs" />
-    <Content Include="../../samples/Graph/Graph.fsx" Link="programs/Graph/Graph.fsx" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../samples/Build.fs;../../samples/References.fsx"
-             Link="programs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-
-  <!-- Publish the file-based app as JIT. The staged F# script loads the same library from programs/bin. -->
-  <Target Name="StagePrograms" AfterTargets="Build">
-    <Exec Command='dotnet publish "@(Sample)" -c Release -p:PublishAot=false -p:RunAnalyzers=$(RunAnalyzers) -o "$(TargetDir)programs/bin"' />
-  </Target>
 </Project>

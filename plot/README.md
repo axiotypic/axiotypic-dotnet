@@ -1,10 +1,21 @@
 # Plot gallery
 
+## Run a sample
+
+Choose [Fitted line](samples/FittedLine/), [Histogram](samples/Histogram/) or [Ordered counts](samples/OrderedCounts/).
+Each folder has a C# app, an F# script and instructions. Both programs write the same SVG in `artifacts/plots`.
+On macOS and Linux you can also run either file directly, for example `./plot/samples/Histogram/Histogram.fsx`.
+
+## Test the gallery
+
 Run the gallery with `dotnet test --solution plot/plot.slnf`. The [C# figures](test/Axiotypic.Plot.Tests/GalleryTests.cs)
 and [F# figures](test/Axiotypic.Plot.FSharp.Tests/Gallery.fs) share the types in
 [Axiotypic.Plot](src/Axiotypic.Plot/README.md). Each pair runs in one process. The tests compare both tables with the
 expected file, then compare the summaries, labels, diagnostics and SVG bytes. Each language also writes the figure it
 receives from the other using the bundled font.
+
+The [sample tests](test/Axiotypic.Plot.Samples.Tests/PlotSampleTests.cs) run each program in a separate process.
+They check the SVG page size, title and description and compare the file byte for byte with the gallery figure.
 
 | C# test | F# function | What to look for | Expected table |
 | --- | --- | --- | --- |
@@ -12,12 +23,14 @@ receives from the other using the bundled font.
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
 | `RulesAndRectangles` | `intervals` | Intervals and two reference lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
+| `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
 | `DecimalSecondsAndLargeIntegers` | `precise`, `readPositions` | Map page positions back to neighbors at 2⁵³ on a reversed axis and to a decimal midpoint | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
 | `MaskAndOption` | `gap` | A missing row breaks a line in two | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
 | `RecordSelectorsKeepOnlyCompletePairs` | `records` | Missing coordinates in different rows leave only rows 0 and 3 | [Text](test/Axiotypic.Plot.Tests/ExpectedText/records.txt) |
 | `NoCompleteRows` | `empty` | A null and an absent value option give no limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/empty.txt) |
 | `MeasuredLimits` | `measured` | Set titles and limits with F# units in either order | [Text](test/Axiotypic.Plot.Tests/ExpectedText/measured.txt) |
 | `FrameAndTensor` | `frame` | A named frame column and a strided tensor | [Text](test/Axiotypic.Plot.Tests/ExpectedText/frame.txt) |
+| `StyledLines` | `styled` | A thin, translucent simulation and a heavier observed line | [Text](test/Axiotypic.Plot.Tests/ExpectedText/styled.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
 
 The gallery also checks where each language refuses an input. Unequal column lengths fail at construction.

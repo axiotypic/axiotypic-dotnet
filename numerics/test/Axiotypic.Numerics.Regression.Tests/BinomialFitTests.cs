@@ -18,6 +18,42 @@ public sealed class BinomialFitTests
     }
 
     [Fact]
+    public void ContraceptiveUseMatchesThePublishedTests()
+    {
+        // Tables 3.2 and 3.4 of Rodríguez (2007), https://grodri.github.io/glms/notes/c3.pdf. Sections 3.3 and 3.4 print every
+        // result that this test expects. They also give 73.9 as the square of 8.54, but that is 72.9, so it is not used here.
+        var desire = Compare([219, 288], [972, 635], builder => builder.Categorical<int>("desire", [0, 1], [0, 1]));
+        Assert.Equal(1.049, desire.Fit.Coefficients[1], 3);
+        Assert.Equal(91.7, desire.Ratio.Statistic, 1);
+        Assert.Equal(89.8, desire.Wald.Statistic, 1);
+        Assert.Equal(92.6, desire.Score.Statistic, 1);
+
+        int[] users = [72, 105, 237, 93];
+        int[] women = [397, 404, 612, 194];
+        var age = Compare(users, women, builder => builder.Categorical<int>("age", [0, 1, 2, 3], [0, 1, 2, 3]));
+        Assert.Equal(3, age.Ratio.DegreesOfFreedom);
+        Assert.Equal(79.2, age.Ratio.Statistic, 1);
+        Assert.Equal(74.4, age.Wald.Statistic, 1);
+
+        var trend = Compare(users, women, builder => builder.Continuous<double>("age", [20, 27.5, 35, 45]));
+        Assert.Equal(2.40, trend.Fit.Deviance, 2);
+        Assert.Equal(76.8, trend.Ratio.Statistic, 1);
+        Assert.Equal(8.54, trend.Fit.GetCoefficientTest(1).Statistic, 2);
+
+        static (BinomialFit Fit, LikelihoodRatioTest Ratio, WaldTestResult Wald, ScoreTest Score) Compare(
+            int[] successes, int[] trials, Func<DesignMatrixBuilder, DesignMatrixBuilder> add)
+        {
+            var design = add(new DesignMatrixBuilder().Intercept()).Build();
+            var term = design.Schema.Terms[1];
+            var spec = new RegressionSpec(design, Response.Binomial(successes, trials), Link.Logit);
+            var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+            var reduced = GeneralizedLinearModel.FitBinomial(spec.Without(term)).GetFitOrThrow();
+            return (fit, LikelihoodRatioTest.Compare(reduced, fit), fit.WaldTest(Contrast.ForTerm(term).EqualTo()),
+                ScoreTest.Compare(reduced, spec));
+        }
+    }
+
+    [Fact]
     public void GroupedInteractionMatchesRGlm()
     {
         var reference = ModelReference.Linear("binomial");

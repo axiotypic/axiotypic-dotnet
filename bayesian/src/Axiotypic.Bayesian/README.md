@@ -30,14 +30,36 @@ model.Observe("water", new Binomial(p), Response.Binomial([6], 9));
 var prior = model.SamplePrior(20_000, 1);
 var before = model.Simulate(prior, 2)["water"].Draws();
 var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000 });
-var summary = fit["p"].Summary();
 var expected = model.PredictExpectedResponse(fit)["water"].Draws();
 var after = model.Simulate(fit, 4)["water"].Draws();
-Console.WriteLine($"Divergences {fit.Divergences}, rank-normalized R-hat {summary.RankNormalizedRHat}");
-Console.WriteLine($"Bulk ESS {summary.BulkEffectiveSampleSize}, tail ESS {summary.TailEffectiveSampleSize}");
-Console.WriteLine($"Mean p {summary.Mean}");
+Console.WriteLine($"Divergences {fit.Divergences}");
+Console.WriteLine(fit.Summary());
 Console.WriteLine($"Mean hits before observing the data {before.Average():F2}");
 Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicated hits {after.Average():F2}");
+```
+
+In F#, the same graph gives the same table.
+
+```fsharp
+open System
+open Axiotypic.Bayesian
+open Axiotypic.Modeling
+
+let model = Model()
+let p = model.Parameter("p", Beta(1., 1.))
+model.Observe("water", Binomial(p), Response.Binomial(ReadOnlySpan<int> [| 6 |], 9))
+let fit = model.Sample(NutsOptions(3UL, Chains = 4, Draws = 2000))
+printfn "Divergences %d" fit.Divergences
+printfn "%O" (fit.Summary())
+```
+
+One run gave this table. The draws of p had a standard deviation of 0.137. The Monte Carlo standard error of the
+estimated mean was much smaller, about 0.0026.
+
+```text
+90% central interval
+name   mean     sd      5%     95%    mcse  ess bulk  ess tail   rhat
+p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
 ```
 
 - `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on
@@ -52,7 +74,8 @@ Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicate
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
   a calculation, such as the probability of at least one hit. Neither operation adds evidence.
 
-See the [F# version][fsharp-globe] and the [checks against exact results][globe-tests].
+See the [F# version with predictions][fsharp-globe], [how to read the table](#read-a-summary-table) and the
+[checks against exact results][globe-tests].
 
 ## Start with a complete program
 
@@ -1984,6 +2007,21 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 - If a calculation has the same names as a parameter or a named calculation in it, or the same group keys, they must be
   in the same order. Another order gives an error. To change the order of the values, use `Functions.Gather`.
 
+### Read a summary table
+
+`fit.Summary()` prints one row per quantity. To limit the table to one variable, use `fit["rate"].Summaries()`.
+The default central 90% interval runs from the 5th to the 95th percentile. The table uses the draw weights after an
+update. It prints a dash for each unavailable statistic.
+
+- `mean` and `sd` describe the draws. `mcse` estimates the Monte Carlo standard error of the mean. For example, an
+  error of 0.05 calls for two decimal places in the printed mean. The row keeps the unrounded number.
+- `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rhat` is the rank-normalized
+  R-hat. See [convergence and sampling precision](#check-convergence-and-sampling-precision).
+
+The result is a `SummaryTable`. It still implements `IReadOnlyList<ElementSummary>`, so indexing and loops work as
+before. Rebuild compiled callers of `DrawSet.Summary` and `VariableDraws.Summaries` for the new return type. If you
+need an array, call `ToArray()` in C# or `Seq.toArray` in F#.
+
 ### Choose quantities
 
 `Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
@@ -1992,6 +2030,9 @@ in F#. This example uses the model above.
 ```csharp
 var prior = labeled.SamplePrior(draws: 100, seed: 7);
 var chosen = prior.Quantities.Where(q => q.Variable.Name is "rate" or "effect").ToArray();
+var table = chosen.Summary(new SummaryOptions(0.8, SummaryInterval.Shortest));
+Console.WriteLine(table);
+var frame = table.ToDataFrame();
 var south = prior.Quantities.Single(q => q.Name == "rate[South]");
 double firstDraw = south.ChainValues(0)[0];
 double average = south.Draws().Average();
@@ -2005,10 +2046,17 @@ let chosen =
     |> Seq.filter (fun q -> List.contains q.Variable.Name [ "rate"; "effect" ])
     |> Seq.toArray
 
+let table = chosen.Summary(SummaryOptions(0.8, SummaryInterval.Shortest))
+printfn "%O" table
+let frame = table.ToDataFrame()
 let south = prior.Quantities |> Seq.find (fun q -> q.Name = "rate[South]")
 let firstDraw = south.ChainValues(0)[ReadOnlySpan [| 0n |]]
 let average = south.Draws() |> Array.average
 ```
+
+This table shows the shortest contiguous interval covering at least 80% of the weight. The rows follow the order of
+the selection. `ToDataFrame()` copies every unrounded statistic, including the classic `rHat` and the effective sample
+size for the mean, into a new data frame. Unavailable values are `NaN`.
 
 Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
 took it from. Prior draws, posteriors, updated draws and predictions all have the list.
@@ -2019,6 +2067,80 @@ has the same order as `Draws()`, and add the products. Leave out any draw with a
 and that would make the whole sum NaN.
 
 ## Check convergence and sampling precision
+
+Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up. Print both lists so that a
+missing record does not look like a clean run.
+
+```csharp
+var check = posterior.CheckSampling();
+foreach (var finding in check.Findings)
+{
+    Console.WriteLine(finding);
+}
+foreach (var missing in check.Unavailable)
+{
+    Console.WriteLine(missing);
+}
+```
+
+```fsharp
+let check = posterior.CheckSampling()
+check.Findings |> Seq.iter (printfn "%O")
+check.Unavailable |> Seq.iter (printfn "%O")
+```
+
+`Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
+every region.** For example, all the chains can miss the same mode. Use several chains with different starting points.
+
+| For each | The default check warns when |
+| --- | --- |
+| Chain | Any transition diverges or stops at the depth limit |
+| Chain | [E-BFMI](#check-that-the-chains-reach-the-edges) is below 0.3 |
+| Quantity | Rank-normalized split R-hat is above 1.01 |
+| Quantity | Bulk or tail ESS is below 100 times the number of chains, so below 400 for four chains |
+
+A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. Each
+element of a vector counts as a quantity, including deterministic outputs. An undefined estimate also gives a finding.
+For example, constant energy gives an E-BFMI of `NaN`. To change a limit for one call, use
+`posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.005))` in C# or
+`posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.005))` in F#.
+
+Each check that lacks data appears in `Unavailable` with its `Reason`. For example, a NetMC file records divergences
+but omits energies and the reason each trajectory stopped. Reloading those draws cannot restore the missing checks.
+Check the original fit before an importance update. Weights change the target, and selection by importance loses the
+time order of the draws. Both make the checks unavailable.
+
+### How often good chains raise a warning
+
+If R-hat is high, **run longer first**. If it stays high, compare the chains and where they started. Even chains
+sampling the right distribution can raise a warning, especially when you check many quantities.
+
+The [seeded simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/SamplingWarnings.cs)
+starts four chains of 1,000 draws in the standard normal distribution. Each draw has correlation `r` with the previous
+one in a Gaussian AR(1) process. The first column is the approximate ESS of the mean, `4000 × (1 − r) / (1 + r)`.
+The first row uses independent draws. The last reaches the default minimum ESS.
+
+| Mean ESS | Warnings in 20,000 trials | 1 quantity | Any of 100 | Any of 1,000 |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,000 | 0 | 0% | 0% | 0% |
+| 1,333 | 12 | 0.060% | 5.83% | 45.13% |
+| 1,000 | 184 | 0.920% | 60.32% | 99.99% |
+| 706 | 1,119 | 5.595% | 99.68% | >99.99% |
+| 444 | 7,610 | 38.050% | >99.99% | >99.99% |
+| 400 | 11,919 | 59.595% | >99.99% | >99.99% |
+
+Each trial counts once if rank R-hat, bulk ESS or tail ESS warns. The simulation has no NUTS transitions or energies.
+For a measured rate `p`, the chance of at least one warning among `m` independent quantities is estimated by
+`1 − (1 − p)^m`. Zero means none observed. Rare warnings are hard to estimate, and quantities in a model often move
+together. The last two columns illustrate the effect of checking many quantities under independence.
+
+Run the simulation from the repository root.
+
+```shell
+dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release --
+```
+
+### Inspect one quantity
 
 ```csharp
 var values = new double[posterior.Chains * posterior.Draws];
@@ -2084,9 +2206,9 @@ for (var chain = 0; chain < posterior.Chains; chain++)
 
 It is the sum of squared changes in energy between consecutive draws, divided by the sum of squared distances from the
 mean energy. The method is from [Betancourt (2016)](https://arxiv.org/abs/1604.00695). Independent normal parameters give
-about 1. [ArviZ](https://python.arviz.org/) gives a rule of thumb that a value below 0.3 points to poor sampling. The
-library applies no limit and gives no warning. The value is `NaN` for a chain with one draw, or with the same energy at
-every draw.
+about 1. Following the rule of thumb from [ArviZ](https://python.arviz.org/), `CheckSampling()` warns by default if
+E-BFMI is below 0.3. With only one draw the check is unavailable. With constant energy it reports an undefined value.
+In both cases `Ebfmi(chain)` returns `NaN`.
 
 If a value is low:
 
@@ -2242,6 +2364,50 @@ draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memo
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
 
+### Check each observed response
+
+Does the model predict a plausible range for each observation? Call `CheckPredictions` with prior draws before
+fitting, or with posterior draws after checking the fit. For example, for a model with an observed response
+named `y`, compare the first observation with its central 90% predictive interval.
+
+```csharp
+var prior = model.SamplePrior(1000, 91);
+var check = model.CheckPredictions(prior, "y", 92);
+var intervals = check.Intervals(0.90);
+var pit = check.Pit(93);
+var first = intervals[0];
+Console.WriteLine($"{check.Observed[0]} in [{first.Lower}, {first.Upper}]? PIT {pit[0]}");
+```
+
+```fsharp
+let prior = model.SamplePrior(1000, 91UL)
+let check = model.CheckPredictions(prior, "y", 92UL)
+let intervals = check.Intervals(0.90)
+let pit = check.Pit(93UL)
+let first = intervals[0]
+printfn "%g in [%g, %g]? PIT %g" check.Observed[0] first.Lower first.Upper pit[0]
+```
+
+Both methods reuse the same replications. Each result follows `check.Observed` in row order. For a multivariate
+response or a table of category counts, each cell gets a marginal check. A 90% interval for each cell does
+not give 90% simultaneous coverage. Use [a statistic](#check-a-statistic-within-and-across-groups) to check
+relationships between cells.
+
+- `Intervals` takes the two equal-tail quantiles. At the default level of 0.9 these are the 5th and 95th
+  percentiles. Ordinary continuous draws use linear interpolation. For counts and weighted draws each endpoint
+  is the first simulated value whose cumulative probability reaches the requested percentile. `CoveredMass`
+  gives the actual share between the endpoints, including ties. This can exceed 90% for counts.
+- The probability integral transform (PIT) places each observation in its predictive distribution. For a
+  continuous outcome it gives the share of replications at or below the observation. For a count it picks a
+  uniform point in the step between the shares strictly below and at or below the count. For example, if 20%
+  fall below and 30% tie, the PIT lies between 0.2 and 0.5. The seed supplies one Philox uniform per count
+  in row order. Repeating the seed reproduces those values. It has no effect on continuous outcomes.
+
+Both methods use the simulation weights and ignore zero-weight draws. A posterior check uses the observations
+twice, for fitting and for checking, so the model can look better calibrated than it is. Use
+[`LooPit`](#check-calibration-with-loo) to check held-out predictions. A [saved file](#save-and-reload-draws)
+omits the observations. Rebuild the model after a reload and verify the responses and row order yourself.
+
 ### Check a statistic within and across groups
 
 Can a model reproduce the overall spread and still miss a difference between processes? Give the observed rows
@@ -2290,6 +2456,45 @@ subtracting one inclusive tail from one gives the opposite **strict** tail.
 Repeat with a fit in place of the prior. The posterior check uses the observations twice, for fitting and for
 checking. For calibration on held-out observations, see [LOO PIT](#check-calibration-with-loo). A saved file
 omits the observed data. Rebuild the model with the verified responses and row keys before checking.
+
+#### Keep only the statistics
+
+For a large data set, decide which statistics to check before simulating. With the same `compiled`, `prior`
+and `groups` as above, keep the absolute difference between the first and last rows and the two group means.
+The contrast can wait until later.
+
+```csharp
+var reduced = compiled.CheckStatistics(prior, "y", 92,
+    x => Math.Abs(x[0] - x[3]), groups, x => (x[0] + x[1]) / 2);
+var gap = reduced.Grouped.Contrast("B", "A", (b, a) => b - a);
+Console.WriteLine($"{reduced.Pooled.AtLeastObserved} {gap.AtMostObserved}");
+```
+
+```fsharp
+let reduced =
+    compiled.CheckStatistics(prior, "y", 92UL,
+        (fun x -> abs (x[0] - x[3])), groups, (fun x -> (x[0] + x[1]) / 2.))
+let gap = reduced.Grouped.Contrast("B", "A", fun b a -> b - a)
+printfn "%g %g" reduced.Pooled.AtLeastObserved gap.AtMostObserved
+```
+
+Supply `statistic` for the whole response, `groups` and `byGroup` for the groups, or both. Choose functions that
+depend only on their inputs. They run on the observations first, then on each replicated dataset in joint draw
+order, skipping zero weights. The model still simulates the other outcomes in declaration order. The same source
+and seed reproduce the statistics from `CheckPredictions`, including ties and the effects shared by new groups.
+
+For an update, call `IdentifyObservations` on the batch before `Update` to set the keys for grouped checks. Call
+`CheckStatistics` on that batch with draws that include its evidence. For a prediction-only outcome, use
+`model.CheckSuppliedStatistics(source, target, measured, simulationKeys, seed, statistic, groups, byGroup)`.
+The measurements and keys follow the [same rules as supplied simulations](#what-was-simulated).
+
+`reduced.Check` keeps the observations, design, source draws and seed. Each requested statistic retains one
+value per draw. For 5,000 batches and 8,000 draws, retaining the counts alone would cost 320 million bytes.
+See the [memory comparison][predictive-memory]. When `HasSimulations` is false, asking for the responses,
+intervals, PIT or a new statistic throws. Rerun `CheckPredictions` or use `PredictiveCheck.FromSimulations`
+if you need the individual responses.
+
+[predictive-memory]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/benchmarks/PredictiveMemory/README.md
 
 #### What was simulated?
 

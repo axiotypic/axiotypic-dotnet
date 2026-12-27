@@ -4,6 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open Axiotypic
+open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
@@ -24,6 +25,12 @@ module Mark =
 
     let withTitle (title: string) (layer: Layer) : Layer = layer.WithTitle title
 
+    let withColor (color: Rgba32) (layer: Layer) : Layer = layer.WithColor color
+
+    let withOpacity (opacity: float) (layer: Layer) : Layer = layer.WithOpacity opacity
+
+    let withLineWidth (width: float) (layer: Layer) : Layer = layer.WithLineWidth width
+
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key
 
     let histogram (bins: Bins) (scale: HistogramScale) (values: 'T array) : Layer =
@@ -41,3 +48,15 @@ module Mark =
     let ruleY (value: 'T) : Layer = Mark.RuleY value
 
     let rectangles (x0: 'X array) (x1: 'X array) (y0: 'Y array) (y1: 'Y array) : Layer = Mark.Rectangles(x0, x1, y0, y1)
+
+    let rangeXColumns (caps: bool) (positions: Column<'P>) (lower: Column<'T>) (upper: Column<'T>) : Layer =
+        Mark.RangeX(positions, lower, upper, caps)
+
+    let rangeX (caps: bool) (positions: 'P array) (lower: 'T array) (upper: 'T array) : Layer =
+        Mark.RangeX(positions, lower, upper, caps)
+
+    let rangeYColumns (caps: bool) (positions: Column<'P>) (lower: Column<'T>) (upper: Column<'T>) : Layer =
+        Mark.RangeY(positions, lower, upper, caps)
+
+    let rangeY (caps: bool) (positions: 'P array) (lower: 'T array) (upper: 'T array) : Layer =
+        Mark.RangeY(positions, lower, upper, caps)

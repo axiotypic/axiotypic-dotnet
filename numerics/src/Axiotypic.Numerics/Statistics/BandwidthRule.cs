@@ -10,9 +10,9 @@ namespace Axiotypic.Numerics.Statistics;
 /// standard deviation.
 /// </para>
 /// <para>
-/// Both rules start from the best bandwidth for a normal population. For a population with separate peaks they choose
-/// one that is too wide, and make the peaks look lower and broader than they are. Set
-/// <see cref="KernelDensityOptions.Bandwidth"/> to see more detail.
+/// <see cref="Silverman"/> and <see cref="NormalReference"/> start from the best bandwidth for a normal population. For a
+/// population with separate peaks they choose one that is too wide, and make the peaks look lower and broader than they
+/// are. Use <see cref="SheatherJones"/> for such a population, or set <see cref="KernelDensityOptions.Bandwidth"/>.
 /// </para>
 /// </remarks>
 public enum BandwidthRule
@@ -34,4 +34,20 @@ public enum BandwidthRule
     /// of Silverman (1986), https://doi.org/10.1201/9781315140919, derives it. SciPy calls it <c>silverman</c>.
     /// </remarks>
     NormalReference = 1,
+
+    /// <summary>Estimates from the sample how sharply the density bends, and solves an equation for the bandwidth.</summary>
+    /// <remarks>
+    /// <para>
+    /// This is the method of Sheather and Jones (1991), A reliable data-based bandwidth selection method for kernel
+    /// density estimation, https://doi.org/10.1111/j.2517-6161.1991.tb01857.x. R calls it <c>bw.SJ</c>. It follows
+    /// separate peaks that <see cref="Silverman"/> smooths away, but it takes longer and changes more from one sample to
+    /// the next.
+    /// </para>
+    /// <para>
+    /// The equation can have several solutions if the values are rounded to a few distinct numbers. The rule then takes
+    /// the largest, where R can return a smaller one. If only a small one exists, the curve shows a peak at each number.
+    /// Use another rule for such a sample.
+    /// </para>
+    /// </remarks>
+    SheatherJones = 2,
 }

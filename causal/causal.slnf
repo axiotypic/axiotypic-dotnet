@@ -3,8 +3,19 @@
     "path": "../Axiotypic.slnx",
     "projects": [
       "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
+      "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
+      "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
+      "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
+      "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
+      "typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj",
+      "drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj",
+      "drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj",
+      "plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj",
       "causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj",
+      "causal/src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj",
+      "causal/test/Axiotypic.Causal.Samples.Tests/Axiotypic.Causal.Samples.Tests.csproj",
       "causal/test/Axiotypic.Causal.Tests/Axiotypic.Causal.Tests.csproj",
+      "causal/test/Axiotypic.Causal.Plot.Tests/Axiotypic.Causal.Plot.Tests.csproj",
       "causal/test/Axiotypic.Causal.FSharp.Tests/Axiotypic.Causal.FSharp.Tests.fsproj",
       "causal/benchmarks/Axiotypic.Causal.Benchmarks/Axiotypic.Causal.Benchmarks.csproj"
     ]

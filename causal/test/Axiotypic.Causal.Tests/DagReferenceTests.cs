@@ -131,7 +131,7 @@ public sealed class DagReferenceTests
         }
     }
 
-    private static Dag Build(GraphRecord graph)
+    internal static Dag Build(GraphRecord graph)
     {
         var builder = new DagBuilder();
         var variables = graph.Variables.ToDictionary(item => item.Name,

@@ -5,6 +5,7 @@ namespace Axiotypic.Plot.FSharp
 
 open System.Numerics
 open Axiotypic
+open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
@@ -32,6 +33,15 @@ module Mark =
     /// The layer with a title for the reader.
     val withTitle: title: string -> layer: Layer -> Layer
 
+    /// The layer with this sRGB stroke or fill color in both themes. The theme chooses the default.
+    val withColor: color: Rgba32 -> layer: Layer -> Layer
+
+    /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
+    val withOpacity: opacity: float -> layer: Layer -> Layer
+
+    /// A line, fitted line, range or rule with a width greater than 0 and at most 8 logical units. The default is 2.
+    val withLineWidth: width: float -> layer: Layer -> Layer
+
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.
     val withKey: key: string -> layer: Layer -> Layer
 
@@ -57,3 +67,23 @@ module Mark =
     /// Copies opposite corners and draws each complete rectangle.
     val rectangles:
         x0: 'X array -> x1: 'X array -> y0: 'Y array -> y1: 'Y array -> Layer when 'X: not null and 'Y: not null
+
+    /// Draws a horizontal interval per complete row, with optional end caps.
+    val rangeXColumns:
+        caps: bool -> positions: Column<'P> -> lower: Column<'T> -> upper: Column<'T> -> Layer
+            when 'P: not null and 'T: not null
+
+    /// Copies the arrays and draws a horizontal interval per complete row, with optional end caps.
+    val rangeX:
+        caps: bool -> positions: 'P array -> lower: 'T array -> upper: 'T array -> Layer
+            when 'P: not null and 'T: not null
+
+    /// Draws a vertical interval per complete row, with optional end caps.
+    val rangeYColumns:
+        caps: bool -> positions: Column<'P> -> lower: Column<'T> -> upper: Column<'T> -> Layer
+            when 'P: not null and 'T: not null
+
+    /// Copies the arrays and draws a vertical interval per complete row, with optional end caps.
+    val rangeY:
+        caps: bool -> positions: 'P array -> lower: 'T array -> upper: 'T array -> Layer
+            when 'P: not null and 'T: not null

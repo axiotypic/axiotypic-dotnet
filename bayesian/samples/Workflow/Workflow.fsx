@@ -66,28 +66,31 @@ let run assignment label =
     printfn
         "Model | Purpose | Priors | Seed | Prior spread gap-high gap-low | Divergences Depth E-BFMI R-hat Bulk Tail | Posterior spread gap-high gap-low | Expected B-A | LOO ELPD | Warnings"
 
-    let check (check: PredictiveCheck) =
-        // Equal group sizes let us compare totals. Integer multiples of the variance and gap keep ties exact.
-        let spread =
-            check.Statistic(fun values ->
-                let mutable sum, squares = 0., 0.
-                for x in values do
-                    sum <- sum + x
-                    squares <- squares + x * x
-                float values.Length * squares - sum * sum)
-        let totals =
-            check.ByGroup(fun values ->
-                let mutable total = 0.
-                for x in values do
-                    total <- total + x
-                total)
+    // Integer multiples of variance and gap keep ties exact.
+    let spread =
+        DataStatistic(fun values ->
+            let mutable sum, squares = 0., 0.
+            for x in values do
+                sum <- sum + x
+                squares <- squares + x * x
+            float values.Length * squares - sum * sum)
+    let total =
+        DataStatistic(fun values ->
+            let mutable result = 0.
+            for x in values do
+                result <- result + x
+            result)
+    let check (spread: PredictiveStatistic) (totals: GroupedStatistics) =
+        // Equal group sizes let us compare totals within each draw.
         let gap = totals.Contrast("B", "A", fun b a -> abs (b - a))
         sprintf "%.5f %.5f %.5f" spread.AtLeastObserved gap.AtLeastObserved gap.AtMostObserved
 
     let examine name purpose priors seed maxDepth (builder: Model) =
         builder.IdentifyObservations target
         let model = builder.Compile()
-        let prior = check (model.CheckPredictions(model.SamplePrior(8000, seed), "y", seed + 1UL, groups))
+        let draws = model.SamplePrior(8000, seed)
+        let statistics = model.CheckStatistics(draws, "y", seed + 1UL, spread, groups, total)
+        let prior = check statistics.Pooled statistics.Grouped
         let options =
             NutsOptions(seed + 2UL, Chains = 4, Warmup = 500, Draws = 2000, TargetAcceptance = 0.8, MaxDepth = maxDepth)
         let fit = model.Sample options
@@ -118,11 +121,23 @@ let run assignment label =
             printfn "unavailable | unavailable | unavailable | failed sampling check"
             None
         else
-            let posterior = check (model.CheckPredictions(fit, "y", seed + 3UL, groups))
+            // The posterior interval and PIT below need the replicated counts.
+            let predictions = model.CheckPredictions(fit, "y", seed + 3UL, groups)
+            let posterior = check (predictions.Statistic spread) (predictions.ByGroup total)
             let expected =
                 if name = "separate" then sprintf "%.5f" (fit["difference"].Summary().Mean) else "0 structural"
             let score = model.LogLikelihood(fit, "y").Loo()
             printfn "%s | %s | %.5f | %d" posterior expected score.Elpd score.WarningCount
+            let first = predictions.Intervals()[0]
+            let pit = predictions.Pit(seed + 4UL)
+            printfn
+                "Batch %s | %s | observed %.0f | 90%% interval [%.0f, %.0f] | PIT %.5f"
+                batches[0].Key
+                name
+                predictions.Observed[0]
+                first.Lower
+                first.Upper
+                pit[0]
             Some score
 
     // Reuse seeds across assignments to isolate the change of labels. Fit fresh models each time.
@@ -174,6 +189,7 @@ let run assignment label =
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 printfn "Each batch has ten trials. Shares include ties for spread (upper tail) and gap (upper and lower tails)."
 printfn "Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions."
+printfn "Offset 4 randomizes the posterior PIT within tied counts. Each interval covers one batch at a time."
 printfn "4 chains, 500 warm-up steps, 2000 draws per chain, target acceptance 0.8."
 printfn "R-hat is the maximum. E-BFMI and effective sample sizes are minima."
 printfn "Expected B-A is signed. The observed gap is absolute. Structural means zero by construction."

@@ -66,10 +66,12 @@ Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
 
 // Summary takes the weighted mean across draws after GroupPrediction has averaged over groups within each draw.
 var before = GroupPrediction.Predict(prior)["allOrNone"].Summary().Mean;
-var after = prediction["allOrNone"].Summary().Mean;
+var after = prediction["allOrNone"].Summaries(new SummaryOptions(interval: SummaryInterval.Shortest));
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
     $"Probability of zero or ten successes in ten trials in one new group{Environment.NewLine}" +
-    $"prior {before:F4}{Environment.NewLine}posterior {after:F4}"));
+    $"prior {before:F4}{Environment.NewLine}posterior {after[0].Mean:F4}{Environment.NewLine}" +
+    $"Uncertainty about this probability after fitting"));
+Console.WriteLine(after);
 
 // Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
 var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());

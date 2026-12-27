@@ -12,46 +12,46 @@ public partial class Series
     private static readonly FrozenDictionary<SeriesDataType, ElementTypeInfo> s_elementTypes =
         new Dictionary<SeriesDataType, ElementTypeInfo>
         {
-            [SeriesDataType.Float64] = new(typeof(double), SeriesDataTypeLabel.Float64, IsNumeric: true),
-            [SeriesDataType.Float32] = new(typeof(float), SeriesDataTypeLabel.Float32, IsNumeric: true),
-            [SeriesDataType.Float16] = new(typeof(Half), SeriesDataTypeLabel.Float16, IsNumeric: true),
-            [SeriesDataType.Int64] = new(typeof(long), SeriesDataTypeLabel.Int64, IsNumeric: true),
-            [SeriesDataType.UInt64] = new(typeof(ulong), SeriesDataTypeLabel.UInt64, IsNumeric: true),
-            [SeriesDataType.Int32] = new(typeof(int), SeriesDataTypeLabel.Int32, IsNumeric: true),
-            [SeriesDataType.UInt32] = new(typeof(uint), SeriesDataTypeLabel.UInt32, IsNumeric: true),
-            [SeriesDataType.Int16] = new(typeof(short), SeriesDataTypeLabel.Int16, IsNumeric: true),
-            [SeriesDataType.UInt16] = new(typeof(ushort), SeriesDataTypeLabel.UInt16, IsNumeric: true),
-            [SeriesDataType.Int8] = new(typeof(sbyte), SeriesDataTypeLabel.Int8, IsNumeric: true),
-            [SeriesDataType.UInt8] = new(typeof(byte), SeriesDataTypeLabel.UInt8, IsNumeric: true),
-            [SeriesDataType.DateTime64] = new(typeof(DateTime64), SeriesDataTypeLabel.DateTime64, IsNumeric: true),
-            [SeriesDataType.DateTime] = new(typeof(DateTime), SeriesDataTypeLabel.DateTime, IsNumeric: false),
-            [SeriesDataType.DateTimeOffset] = new(typeof(DateTimeOffset), SeriesDataTypeLabel.DateTimeOffset, IsNumeric: false),
-            [SeriesDataType.Bool] = new(typeof(bool), SeriesDataTypeLabel.Bool, IsNumeric: false),
-            [SeriesDataType.Char] = new(typeof(char), SeriesDataTypeLabel.Char, IsNumeric: false),
-            [SeriesDataType.String] = new(typeof(string), SeriesDataTypeLabel.String, IsNumeric: false),
-            [SeriesDataType.NaFloat64] = new(typeof(NaFloat<double>), SeriesDataTypeLabel.NaFloat64, IsNumeric: true),
-            [SeriesDataType.NaFloat32] = new(typeof(NaFloat<float>), SeriesDataTypeLabel.NaFloat32, IsNumeric: true),
-            [SeriesDataType.NaFloat16] = new(typeof(NaFloat<Half>), SeriesDataTypeLabel.NaFloat16, IsNumeric: true),
-            [SeriesDataType.NaInt64] = new(typeof(NaInt<long>), SeriesDataTypeLabel.NaInt64, IsNumeric: true),
-            [SeriesDataType.NaUInt64] = new(typeof(NaInt<ulong>), SeriesDataTypeLabel.NaUInt64, IsNumeric: true),
-            [SeriesDataType.NaInt32] = new(typeof(NaInt<int>), SeriesDataTypeLabel.NaInt32, IsNumeric: true),
-            [SeriesDataType.NaUInt32] = new(typeof(NaInt<uint>), SeriesDataTypeLabel.NaUInt32, IsNumeric: true),
-            [SeriesDataType.NaInt16] = new(typeof(NaInt<short>), SeriesDataTypeLabel.NaInt16, IsNumeric: true),
-            [SeriesDataType.NaUInt16] = new(typeof(NaInt<ushort>), SeriesDataTypeLabel.NaUInt16, IsNumeric: true),
-            [SeriesDataType.NaInt8] = new(typeof(NaInt<sbyte>), SeriesDataTypeLabel.NaInt8, IsNumeric: true),
-            [SeriesDataType.NaUInt8] = new(typeof(NaInt<byte>), SeriesDataTypeLabel.NaUInt8, IsNumeric: true),
-            [SeriesDataType.NaDateTime64] = new(typeof(NaInt<DateTime64>), SeriesDataTypeLabel.NaDateTime64, IsNumeric: true),
-            [SeriesDataType.NaDateTime] = new(typeof(NaValue<DateTime>), SeriesDataTypeLabel.NaDateTime, IsNumeric: false),
-            [SeriesDataType.NaDateTimeOffset] = new(typeof(NaValue<DateTimeOffset>), SeriesDataTypeLabel.NaDateTimeOffset, IsNumeric: false),
-            [SeriesDataType.NaBool] = new(typeof(NaValue<bool>), SeriesDataTypeLabel.NaBool, IsNumeric: false),
-            [SeriesDataType.NaChar] = new(typeof(NaValue<char>), SeriesDataTypeLabel.NaChar, IsNumeric: false),
-            [SeriesDataType.NaString] = new(typeof(NaValue<string>), SeriesDataTypeLabel.NaString, IsNumeric: false),
-            [SeriesDataType.Int128] = new(typeof(Int128), SeriesDataTypeLabel.Int128, IsNumeric: true),
-            [SeriesDataType.UInt128] = new(typeof(UInt128), SeriesDataTypeLabel.UInt128, IsNumeric: true),
-            [SeriesDataType.NaInt128] = new(typeof(NaInt<Int128>), SeriesDataTypeLabel.NaInt128, IsNumeric: true),
-            [SeriesDataType.NaUInt128] = new(typeof(NaInt<UInt128>), SeriesDataTypeLabel.NaUInt128, IsNumeric: true),
-            [SeriesDataType.Decimal] = new(typeof(decimal), SeriesDataTypeLabel.Decimal, IsNumeric: true),
-            [SeriesDataType.NaDecimal] = new(typeof(NaValue<decimal>), SeriesDataTypeLabel.NaDecimal, IsNumeric: true),
+            [SeriesDataType.Float64] = Element<double>(SeriesDataTypeLabel.Float64, isNumeric: true),
+            [SeriesDataType.Float32] = Element<float>(SeriesDataTypeLabel.Float32, isNumeric: true),
+            [SeriesDataType.Float16] = Element<Half>(SeriesDataTypeLabel.Float16, isNumeric: true),
+            [SeriesDataType.Int64] = Element<long>(SeriesDataTypeLabel.Int64, isNumeric: true),
+            [SeriesDataType.UInt64] = Element<ulong>(SeriesDataTypeLabel.UInt64, isNumeric: true),
+            [SeriesDataType.Int32] = Element<int>(SeriesDataTypeLabel.Int32, isNumeric: true),
+            [SeriesDataType.UInt32] = Element<uint>(SeriesDataTypeLabel.UInt32, isNumeric: true),
+            [SeriesDataType.Int16] = Element<short>(SeriesDataTypeLabel.Int16, isNumeric: true),
+            [SeriesDataType.UInt16] = Element<ushort>(SeriesDataTypeLabel.UInt16, isNumeric: true),
+            [SeriesDataType.Int8] = Element<sbyte>(SeriesDataTypeLabel.Int8, isNumeric: true),
+            [SeriesDataType.UInt8] = Element<byte>(SeriesDataTypeLabel.UInt8, isNumeric: true),
+            [SeriesDataType.DateTime64] = Element<DateTime64>(SeriesDataTypeLabel.DateTime64, isNumeric: true),
+            [SeriesDataType.DateTime] = Element<DateTime>(SeriesDataTypeLabel.DateTime, isNumeric: false),
+            [SeriesDataType.DateTimeOffset] = Element<DateTimeOffset>(SeriesDataTypeLabel.DateTimeOffset, isNumeric: false),
+            [SeriesDataType.Bool] = Element<bool>(SeriesDataTypeLabel.Bool, isNumeric: false),
+            [SeriesDataType.Char] = Element<char>(SeriesDataTypeLabel.Char, isNumeric: false),
+            [SeriesDataType.String] = Element<string>(SeriesDataTypeLabel.String, isNumeric: false),
+            [SeriesDataType.NaFloat64] = Element<NaFloat<double>>(SeriesDataTypeLabel.NaFloat64, isNumeric: true),
+            [SeriesDataType.NaFloat32] = Element<NaFloat<float>>(SeriesDataTypeLabel.NaFloat32, isNumeric: true),
+            [SeriesDataType.NaFloat16] = Element<NaFloat<Half>>(SeriesDataTypeLabel.NaFloat16, isNumeric: true),
+            [SeriesDataType.NaInt64] = Element<NaInt<long>>(SeriesDataTypeLabel.NaInt64, isNumeric: true),
+            [SeriesDataType.NaUInt64] = Element<NaInt<ulong>>(SeriesDataTypeLabel.NaUInt64, isNumeric: true),
+            [SeriesDataType.NaInt32] = Element<NaInt<int>>(SeriesDataTypeLabel.NaInt32, isNumeric: true),
+            [SeriesDataType.NaUInt32] = Element<NaInt<uint>>(SeriesDataTypeLabel.NaUInt32, isNumeric: true),
+            [SeriesDataType.NaInt16] = Element<NaInt<short>>(SeriesDataTypeLabel.NaInt16, isNumeric: true),
+            [SeriesDataType.NaUInt16] = Element<NaInt<ushort>>(SeriesDataTypeLabel.NaUInt16, isNumeric: true),
+            [SeriesDataType.NaInt8] = Element<NaInt<sbyte>>(SeriesDataTypeLabel.NaInt8, isNumeric: true),
+            [SeriesDataType.NaUInt8] = Element<NaInt<byte>>(SeriesDataTypeLabel.NaUInt8, isNumeric: true),
+            [SeriesDataType.NaDateTime64] = Element<NaInt<DateTime64>>(SeriesDataTypeLabel.NaDateTime64, isNumeric: true),
+            [SeriesDataType.NaDateTime] = Element<NaValue<DateTime>>(SeriesDataTypeLabel.NaDateTime, isNumeric: false),
+            [SeriesDataType.NaDateTimeOffset] = Element<NaValue<DateTimeOffset>>(SeriesDataTypeLabel.NaDateTimeOffset, isNumeric: false),
+            [SeriesDataType.NaBool] = Element<NaValue<bool>>(SeriesDataTypeLabel.NaBool, isNumeric: false),
+            [SeriesDataType.NaChar] = Element<NaValue<char>>(SeriesDataTypeLabel.NaChar, isNumeric: false),
+            [SeriesDataType.NaString] = Element<NaValue<string>>(SeriesDataTypeLabel.NaString, isNumeric: false),
+            [SeriesDataType.Int128] = Element<Int128>(SeriesDataTypeLabel.Int128, isNumeric: true),
+            [SeriesDataType.UInt128] = Element<UInt128>(SeriesDataTypeLabel.UInt128, isNumeric: true),
+            [SeriesDataType.NaInt128] = Element<NaInt<Int128>>(SeriesDataTypeLabel.NaInt128, isNumeric: true),
+            [SeriesDataType.NaUInt128] = Element<NaInt<UInt128>>(SeriesDataTypeLabel.NaUInt128, isNumeric: true),
+            [SeriesDataType.Decimal] = Element<decimal>(SeriesDataTypeLabel.Decimal, isNumeric: true),
+            [SeriesDataType.NaDecimal] = Element<NaValue<decimal>>(SeriesDataTypeLabel.NaDecimal, isNumeric: true),
         }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<string, SeriesDataType> s_dataTypeByLabel =
@@ -60,7 +60,15 @@ public partial class Series
     private static readonly FrozenDictionary<Type, SeriesDataType> s_dataTypeByType =
         s_elementTypes.ToFrozenDictionary(entry => entry.Value.Type, entry => entry.Key);
 
-    private readonly record struct ElementTypeInfo(Type Type, string Label, bool IsNumeric);
+    private readonly record struct ElementTypeInfo(Type Type, string Label, bool IsNumeric, Func<string, ColumnRef> Reference);
+
+    // Keep the typed check for a field known only by its runtime type in the same table as all supported types.
+    // This also works under Native AOT without constructing a generic type at run time.
+    private static ElementTypeInfo Element<T>(string label, bool isNumeric) where T : IEquatable<T> =>
+        new(typeof(T), label, isNumeric, static name => new ColumnRef<T>(name));
+
+    internal static ColumnRef CreateColumnReference(string name, SeriesDataType dataType) =>
+        s_elementTypes[dataType].Reference(name);
 
     /// <summary>Gets the label of every data type.</summary>
     internal static ImmutableArray<string> DataTypeLabels => s_dataTypeByLabel.Keys;

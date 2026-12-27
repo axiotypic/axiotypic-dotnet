@@ -30,6 +30,8 @@ internal sealed class CountScore
 
         // At the restricted maximum the retained coefficients have zero score.
         // With sqrt(W) X = U S Vᵀ, the efficient quadratic form is ||S⁻¹ Vᵀ Xᵀ(y − μ)||².
+        // It equals the form in section 2 of Smyth (2003), https://doi.org/10.1214/lnms/1215091138, which has only the
+        // scores of the omitted coefficients.
         var matrix = new double[checked(n * p)];
         _design = new double[matrix.Length];
         var rows = fit.Rows;
