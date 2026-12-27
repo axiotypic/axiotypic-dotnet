@@ -329,6 +329,12 @@ public sealed class ModelRankingTests
         Assert.Equal(20, ranking.MixPredictions([KeyValuePair.Create("low", Named("z", "a", "b")),
             KeyValuePair.Create("high", Named("z", "a", "b"))], 1, token).Draws);
 
+        // Both have six elements. The first value of the second row is element 3 in one and element 2 in the other.
+        Assert.Contains("each row", Refuse(("low", Counts(2, 3)), ("high", Counts(3, 2))), StringComparison.Ordinal);
+        Assert.Contains("each row", Refuse(("low", Counts(2, 3)), ("high", Single(6))), StringComparison.Ordinal);
+        Assert.Equal(20, ranking.MixPredictions([KeyValuePair.Create("low", Counts(2, 3)),
+            KeyValuePair.Create("high", Counts(2, 3))], 1, token).Draws);
+
         var weighted = model.Simulate(prior.Reweight(draw => draw["mu"], cancellationToken: token), 2, token);
         Assert.Contains("Resample", Refuse(("low", weighted), ("high", weighted)), StringComparison.Ordinal);
         Assert.Throws<OperationCanceledException>(() => ranking.MixPredictions(
@@ -343,6 +349,22 @@ public sealed class ModelRankingTests
             var center = other.Parameter("mu", new Normal(0, 1));
             other.Outcome("y", new Normal(center, 1), simulated["y"].Length);
             return other.PredictExpectedResponse(other.SamplePrior(20, 1, token), token);
+        }
+
+        Predictions Counts(int rows, int categories)
+        {
+            var other = new Model();
+            var shapes = Enumerable.Range(0, categories)
+                .Select(k => (DistributionInput)other.Parameter($"shape {k}", new HalfNormal(1))).ToArray();
+            other.Outcome("counts", new DirichletMultinomial(shapes), Enumerable.Repeat(10, rows).ToArray());
+            return other.Simulate(other.SamplePrior(20, 1, token), 2, token);
+        }
+
+        Predictions Single(int rows)
+        {
+            var other = new Model();
+            other.Outcome("counts", new Poisson(other.Parameter("rate", new HalfNormal(1))), rows);
+            return other.Simulate(other.SamplePrior(20, 1, token), 2, token);
         }
 
         Predictions Named(string name, params string[] elements)

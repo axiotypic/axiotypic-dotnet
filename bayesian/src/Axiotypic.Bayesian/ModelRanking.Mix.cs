@@ -20,8 +20,8 @@ public sealed partial class ModelRanking
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The names are not those of the ranking, or a model has weighted draws. Or the models have no variable in common,
-    /// or a variable has another length or other element names in one of them, or is an expected response in one and a
-    /// simulated or observed quantity in another.
+    /// or a variable has another length, another number of values in each row or other element names in one of them, or
+    /// is an expected response in one and a simulated or observed quantity in another.
     /// </exception>
     public MixedPredictions MixPredictions(IEnumerable<KeyValuePair<string, Predictions>> predictions, ulong seed,
         CancellationToken cancellationToken = default)
@@ -93,6 +93,13 @@ public sealed partial class ModelRanking
         if (first.Length != second.Length)
         {
             return $"One has {first.Length} elements and the other has {second.Length}.";
+        }
+
+        // Rows of several values are side by side, so another row length would pair values of different rows.
+        var (columns, others) = (first.Dimension?.RowLength ?? 1, second.Dimension?.RowLength ?? 1);
+        if (columns != others)
+        {
+            return $"The number of values in each row is {columns} in one and {others} in the other.";
         }
 
         if (first.IsDeterministic != second.IsDeterministic)
