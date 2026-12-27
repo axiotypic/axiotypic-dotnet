@@ -253,13 +253,15 @@ internal static class DenseMatrix
         }
     }
 
+    // Even a normal sum can lose precision if individual products round in the subnormal range.
+    // Above this magnitude, the combined error from underflow is negligible for any span length.
+    internal const double SmallProductSum = 1e-290;
+
     /// <summary>Returns the Euclidean norm, rescaling when the squares overflow or underflow.</summary>
     public static double Norm(ReadOnlySpan<double> values)
     {
         var squares = TensorPrimitives.Dot(values, values);
-        // Many squares can each round below the normal range and still have a normal sum. Above this
-        // limit, what they lose is insignificant for a span of any length.
-        if (squares > 1e-290 && double.IsFinite(squares))
+        if (squares > SmallProductSum && double.IsFinite(squares))
         {
             return Math.Sqrt(squares);
         }

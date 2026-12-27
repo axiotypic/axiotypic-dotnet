@@ -49,9 +49,8 @@ public sealed partial class CholeskyFactorization
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // The rows above the diagonal hold the part of the matrix that remains, and then the columns of L. Each column
-        // of an invalid matrix is read only once it is needed, so that the first fault in the order of the pivots is
-        // reported. A single block needs no other column before then.
+        // The rows above the diagonal hold the part of the matrix that remains, and then the columns of L. If the
+        // initial copy or symmetry check fails, retry one column at a time in pivot order to report the first fault.
         var values = new double[n * n];
         var isValid = TryCopy(matrix, n, triangle, values, cancellationToken)
             && (triangle is not null || IsSymmetric(values, n, cancellationToken));
