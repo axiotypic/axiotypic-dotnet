@@ -12,7 +12,8 @@ dependencies = [
 [dependency-groups]
 # For pareto_smoothing.py. uv installs a group only on request, so the other scripts do not install ArviZ.
 arviz = [
-    "arviz==0.22.0",
+    # Like ParetoLeaveOneOut, ArviZ 0.23.4 rounds the tail length up. ArviZ Stats 1.4.0 rounds it down.
+    "arviz==0.23.4",
     "numpy==2.5.5",
     "scipy==1.18.1",
 ]
