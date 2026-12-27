@@ -1,4 +1,14 @@
 #nullable enable
+Axiotypic.Bayesian.CountRange
+Axiotypic.Bayesian.CountRange.Contains(double count) -> bool
+Axiotypic.Bayesian.CountRange.CountRange() -> void
+Axiotypic.Bayesian.CountRange.CountRange(int count) -> void
+Axiotypic.Bayesian.CountRange.CountRange(int lower, int upper) -> void
+Axiotypic.Bayesian.CountRange.Equals(Axiotypic.Bayesian.CountRange other) -> bool
+Axiotypic.Bayesian.CountRange.Lower.get -> int
+Axiotypic.Bayesian.CountRange.Upper.get -> int
+Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.Posterior.Record.get -> Axiotypic.Bayesian.Sampling.SamplingRecord?
 Axiotypic.Bayesian.Sampling.NutsSample.Record.get -> Axiotypic.Bayesian.Sampling.SamplingRecord?
 Axiotypic.Bayesian.Sampling.SamplingChainRecord
@@ -57,6 +67,8 @@ Axiotypic.Bayesian.Sampling.WarmupRecord.MeanAcceptance.init -> void
 Axiotypic.Bayesian.Sampling.WarmupRecord.StepSize.get -> double
 Axiotypic.Bayesian.Sampling.WarmupRecord.StepSize.init -> void
 Axiotypic.Bayesian.Sampling.WarmupRecord.WarmupRecord(double InitialStepSize, double StepSize, System.Collections.Immutable.ImmutableArray<double> InverseMass, int MassUpdates, double MeanAcceptance, int Divergences, int MaximumDepthHits, long LeapfrogSteps) -> void
+Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
 override Axiotypic.Bayesian.Sampling.SamplingChainRecord.Equals(object? obj) -> bool
 override Axiotypic.Bayesian.Sampling.SamplingChainRecord.GetHashCode() -> int
 override Axiotypic.Bayesian.Sampling.SamplingChainRecord.ToString() -> string!
@@ -66,6 +78,8 @@ override Axiotypic.Bayesian.Sampling.StartAttempt.ToString() -> string!
 override Axiotypic.Bayesian.Sampling.WarmupRecord.Equals(object? obj) -> bool
 override Axiotypic.Bayesian.Sampling.WarmupRecord.GetHashCode() -> int
 override Axiotypic.Bayesian.Sampling.WarmupRecord.ToString() -> string!
+static Axiotypic.Bayesian.CountRange.operator !=(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
+static Axiotypic.Bayesian.CountRange.operator ==(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.Functions.Clip(Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Expr! lower, Axiotypic.Bayesian.Expr! upper) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.Concat(params Axiotypic.Bayesian.Expr![]! values) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.Functions.CumulativeSum(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
@@ -83,3 +97,5 @@ static Axiotypic.Bayesian.Sampling.StartAttempt.operator !=(Axiotypic.Bayesian.S
 static Axiotypic.Bayesian.Sampling.StartAttempt.operator ==(Axiotypic.Bayesian.Sampling.StartAttempt? left, Axiotypic.Bayesian.Sampling.StartAttempt? right) -> bool
 static Axiotypic.Bayesian.Sampling.WarmupRecord.operator !=(Axiotypic.Bayesian.Sampling.WarmupRecord? left, Axiotypic.Bayesian.Sampling.WarmupRecord? right) -> bool
 static Axiotypic.Bayesian.Sampling.WarmupRecord.operator ==(Axiotypic.Bayesian.Sampling.WarmupRecord? left, Axiotypic.Bayesian.Sampling.WarmupRecord? right) -> bool
+~override Axiotypic.Bayesian.CountRange.Equals(object obj) -> bool
+~override Axiotypic.Bayesian.CountRange.ToString() -> string
