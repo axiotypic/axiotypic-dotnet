@@ -45,6 +45,22 @@ public sealed class LooPitTests
     }
 
     [Fact]
+    public void EqualLikelihoodsKeepEqualWeightAfterSmoothing()
+    {
+        const int draws = 100;
+        // Each likelihood occurs twice, once on each side of the observation.
+        var terms = Enumerable.Range(0, draws).Select(i => -Math.Log(1 + i / 2)).ToArray();
+        var predictions = Enumerable.Range(0, draws).Select(i => i % 2 == 0 ? -1d : 1d).ToArray();
+        var likelihood = PointwiseLogLikelihood.FromValues(Fit(draws), "y", LikelihoodKind.Density,
+            new ReadOnlyTensorSpan<double>(terms, [1, draws, 1]), [0]);
+        var pit = Assert.Single(likelihood.LooPit(new ReadOnlyTensorSpan<double>(predictions, [1, draws, 1]),
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.True(double.IsFinite(pit.ParetoK));
+        Assert.Equal(0.5, pit.Value, 1e-14);
+    }
+
+    [Fact]
     public void CountsRandomizeOnlyTheMassAtTheObservationAcrossAllChains()
     {
         var token = TestContext.Current.CancellationToken;

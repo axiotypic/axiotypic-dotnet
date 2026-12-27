@@ -18,6 +18,7 @@ public sealed partial class PointwiseLogLikelihood
     /// Uses the same smoothed importance ratios and warnings as <see cref="Loo"/>. For a density, the value is the
     /// weighted fraction of predictions at or below the observation. For a probability, it is the fraction strictly
     /// below plus the supplied uniform draw times the fraction tied, randomizing within the step of the distribution.
+    /// Draws with equal likelihoods have equal weights after smoothing.
     /// For a reported count range, all predictions between the inclusive limits count as ties.
     /// See Dunn and Smyth (1996), https://doi.org/10.1080/10618600.1996.10474708.
     /// Supply simulated responses, not conditional means. Exact refit scores do not change the predictions or weights.
@@ -95,6 +96,7 @@ public sealed partial class PointwiseLogLikelihood
         // Keep each prediction paired with its draw. FitTail scales the smoothed weights to the largest raw ratio.
         column.Sort(indicators);
         var (shape, tail) = ParetoLeaveOneOut.FitTail(column, efficiency);
+        ParetoLeaveOneOut.AverageTies(column, tail);
         var selected = new CompensatedSum();
         var total = new CompensatedSum();
         for (var i = 0; i < column.Length; i++)
