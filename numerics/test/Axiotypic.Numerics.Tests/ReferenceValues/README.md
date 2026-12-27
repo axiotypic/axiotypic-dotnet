@@ -44,6 +44,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `tensor_reductions.py` | `tensor_reductions.json` | NumPy and SciPy [statistics along each dimension](../../../Tensor-reductions.md) of a tensor. |
 | `linear_algebra.py` | `linear_algebra.json` | NumPy and SciPy factors and solutions for [QR, LU, Cholesky and triangular systems](../../../Linear-algebra.md). |
 | `dense_operations.py` | `dense_operations.json` | NumPy and SciPy BLAS and LAPACK references for [matrix products, symmetric updates and batched solves](../../../Linear-algebra.md#matrix-products), including scaled systems and log determinants. |
+| `reciprocal_condition.py` | `reciprocal_condition.json` | Reciprocal condition numbers in the 1-norm from exact fractions, with LAPACK estimates from LU and Cholesky factors. |
 | `sparse_matrices.py` | `sparse_matrices.json` | SciPy [sparse matrices](../../../Sparse-matrices.md) from entries that repeat, their products, selected rows and scaled columns, checked against dense NumPy arrays. |
 | `spectral.py` | `svd.json`, `symmetric_eigen.json` | [Singular values](../../../Linear-algebra.md#singular-value-decomposition) and [symmetric eigenproblems](../../../Linear-algebra.md#symmetric-eigenproblems) from NumPy, checked against SciPy, with rank, pseudoinverses and minimum-norm solutions. |
 | `tall_svd.py` | `tall_svd.json` | [Singular values](../../../Linear-algebra.md#singular-value-decomposition) and minimum-norm solutions of tall matrices, which mpmath calculates with at least 60 digits more than the scales of their rows and columns span. It stops if the normal equations disagree. |
@@ -64,7 +65,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `stochastic_optimizers.py` | `stochastic_optimizers.json` | NumPy [SGD and Adam steps](../../../Optimization.md#stochastic-gradient-updates) with Gaussian and logistic gradients checked by SciPy. |
 | `levenberg_marquardt.py` | `levenberg_marquardt.json` | SciPy's nonlinear least-squares fits. NumPy checks the linear cases. |
 | `nist_nonlinear.py` | `nist_nonlinear.json` | The observations, starting points and certified results of NIST's 27 nonlinear regression datasets. |
-| `optimization_models.py` | `optimization_models.json` | Gaussian fits from NumPy and logistic fits from SciPy, with their likelihoods. |
+| `optimization_models.py` | `optimization_models.json` | Gaussian fits from NumPy and logistic and Poisson fits from SciPy, with their objective values. |
 | `scalar_minimization.py` | `scalar_minimization.json` | Minima on an interval from SciPy, checked against NumPy. |
 | `root_finding.py` | `root_finding.json` | Zeros between two bounds from SciPy. NumPy checks the polynomials. |
 

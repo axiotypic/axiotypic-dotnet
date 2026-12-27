@@ -20,7 +20,7 @@ def gradient(x, y, point, logistic):
         residual = (special.expit(scores) if logistic else scores) - y
         return (x.T @ residual) / len(y)
 
-    if optimize.check_grad(loss, derivative, point) > 1e-6:
+    if not optimize.check_grad(loss, derivative, point) <= 1e-6:
         raise RuntimeError("Gradient disagrees with finite differences.")
     return derivative(point)
 

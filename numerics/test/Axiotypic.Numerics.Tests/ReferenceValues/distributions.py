@@ -91,7 +91,7 @@ class ChiSquared:
 
     def tails(self, x):
         a, half = self.a, x / 2
-        # The upper tail is one less the lower, which needs as many more digits as the upper tail has zeros.
+        # Subtract the lower tail from one, keeping an extra digit for each leading zero in the upper tail.
         zeros = int((half - a - a * log(half / a)) / log(10)) if half > a else 0
         with workdps(mp.dps + zeros):
             series = positive_series(lambda n: half / (a + n))
@@ -126,7 +126,7 @@ class Beta:
         far = x * total > a
         zeros = int((a * log(a / (total * x)) + b * log(b / (total * y))) / log(10)) if far else 0
         with workdps(mp.dps + zeros):
-            # The other argument is one less this one to the digits it came with, so recover the rest.
+            # The two arguments sum to one only at the original precision. Normalize at the higher precision.
             x = x / (x + y) if zeros else x
             series = positive_series(lambda n: (total + n - 1) / (a + n) * x)
             lower = x**a * (1 - x) ** b / (a * beta(a, b)) * series
@@ -299,13 +299,13 @@ def log_density(distribution, x):
 
 
 def agree(ours, theirs, what):
-    if abs(ours - theirs) > 1e-7 * abs(ours):
+    if not (mp.isfinite(ours) and abs(ours - theirs) <= 1e-7 * abs(ours)):
         raise ValueError(f"{what}: {float(ours)!r}, but SciPy gives {theirs!r}")
 
 
 def agree_on_log(ours, theirs, what):
     # The logarithm can be near zero, so the difference is absolute there, as it is for the density.
-    if abs(ours - theirs) > 1e-7 * max(1, abs(ours)):
+    if not (mp.isfinite(ours) and abs(ours - theirs) <= 1e-7 * max(1, abs(ours))):
         raise ValueError(f"{what}: {float(ours)!r}, but SciPy gives {theirs!r}")
 
 
@@ -456,10 +456,10 @@ def fit(name, create, scipy_tails, start, bounds):
         return [float(log(max(below, 1e-300) / tail)), float(log(max(above, 1e-300) / tail))]
 
     found = optimize.root(scipy_misses, [float(log(p)) for p in start], method="hybr", tol=1e-12)
-    if max(map(abs, scipy_misses(found.x))) > 1e-6:
+    if not all(abs(miss) <= 1e-6 for miss in scipy_misses(found.x)):
         raise ValueError(f"SciPy found no {name} for {bounds}: {found.message}")
     solution = findroot(misses, [mpf(p) for p in found.x], tol=1e-60, maxsteps=30)
-    if max(abs(a - b) for a, b in zip(solution, found.x, strict=True)) > 1e-5:
+    if not all(abs(a - b) <= 1e-5 for a, b in zip(solution, found.x, strict=True)):
         raise ValueError(f"SciPy disagrees about the {name} for {bounds}.")
 
     # How far a relative error in the tails moves the logarithms of the parameters.

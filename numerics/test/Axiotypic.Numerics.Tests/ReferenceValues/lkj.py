@@ -87,7 +87,7 @@ def log_constant(order, eta):
 
 
 def close(first, second, scale, what):
-    if fabs(first - second) > mpf(10) ** -25 * (1 + scale):
+    if not (mp.isfinite(scale) and fabs(first - second) <= mpf(10) ** -25 * (1 + scale)):
         raise ValueError(f"{what}: {first} and {second}")
 
 
@@ -185,7 +185,7 @@ def check_integrals():
         for eta in (mpf(1) / 2, mpf(1), mpf(2), mpf(7) / 2):
             constant = exp(log_constant(2, eta))
             total = quad(lambda r, eta=eta: (1 - r * r) ** (eta - 1), [-1, 0, 1]) / constant
-            if fabs(total - 1) > mpf(10) ** -8:
+            if not fabs(total - 1) <= mpf(10) ** -8:
                 raise ValueError(f"Order 2, eta {eta}: {total}")
         for eta in (mpf(1), mpf(2), mpf(3)):
             # At order three, integrate over the third correlation between the limits that the first two set.
@@ -194,7 +194,7 @@ def check_integrals():
                 return quad(lambda c: (half * half - (c - a * b) ** 2) ** (eta - 1), [a * b - half, a * b + half])
 
             total = quad(inner, [-1, 1], [-1, 1], maxdegree=5) / exp(log_constant(3, eta))
-            if fabs(total - 1) > mpf(10) ** -6:
+            if not fabs(total - 1) <= mpf(10) ** -6:
                 raise ValueError(f"Order 3, eta {eta}: {total}")
 
 
@@ -222,10 +222,13 @@ if __name__ == "__main__":
         value = log_beta_half(shape)
         if 1e-10 < shape < 1e5:
             theirs = float(special.betaln(0.5, shape))
-            if fabs(value - theirs) > 1e-10:
+            if not fabs(value - theirs) <= 1e-10:
                 raise ValueError(f"log B(1/2, {shape}): {float(value)!r}, but SciPy gives {theirs!r}")
         log_betas.append({"shape": shape, "value": float(value)})
-    if fabs(log_beta_half(0.5) - log(pi)) > mpf(10) ** -40 or fabs(log_beta_half(1) - log(beta(0.5, 1))) > 1e-40:
+    if not (
+        fabs(log_beta_half(0.5) - log(pi)) <= mpf(10) ** -40
+        and fabs(log_beta_half(1) - log(beta(0.5, 1))) <= 1e-40
+    ):
         raise ValueError("The log beta function disagrees with its known values.")
     document = {
         "versions": {p: version(p) for p in ("mpmath", "scipy")},

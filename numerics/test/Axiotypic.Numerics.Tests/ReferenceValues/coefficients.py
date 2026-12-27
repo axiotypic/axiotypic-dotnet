@@ -31,7 +31,7 @@ def upper_normal(y):
 
 
 def scaled_upper_normal(t):
-    """(y + 5) exp(y^2 / 2) Q(y), where t = (y - 5) / (y + 5) takes every y from zero up to [-1, 1]."""
+    """(y + 5) exp(y^2 / 2) Q(y), where t = (y - 5) / (y + 5) maps nonnegative y to [-1, 1)."""
     y = 5 * (1 + t) / (1 - t)
     if y < 1000:
         return (y + 5) * exp(y * y / 2) * upper_normal(y)
@@ -74,10 +74,6 @@ def tail_quantile(r):
         y += step
         if abs(step) < mpf(10) ** -45:
             return y
-
-
-def multiply(a, b, length):
-    return [sum(a[i] * b[n - i] for i in range(n + 1)) for n in range(length)]
 
 
 def divide(a, b, length):
