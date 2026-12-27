@@ -5,6 +5,7 @@ module Axiotypic.Bayesian.FSharp.Tests.BayesTests
 
 open System
 open System.IO
+open System.Numerics.Tensors
 open Xunit
 open Axiotypic.Numerics
 open Axiotypic.Modeling
@@ -19,6 +20,37 @@ let private evaluate (model: Model) (q: float array) =
     density, gradient
 
 let private prior = Normal(0., 1.)
+
+[<Fact>]
+let ``A caller can score rows and groups, use refits and check calibration`` () =
+    let model =
+        bayes {
+            let! mu = parameter "mu" prior
+            do! observeValues "y" (Normal(mu, 1.)) [| 0.; 1. |]
+        }
+        |> build
+    let fit = model.Sample(NutsOptions(73UL, Chains = 1, Warmup = 50, Draws = 40))
+    let rows = model.LogLikelihood(fit, "y")
+    let y = ReadOnlySpan [| 0.; 1. |]
+    let copy = PointwiseLogLikelihood.FromValues(fit, "y", rows.Kind, rows.AsTensorSpan(), y)
+    Assert.Equal(rows.Loo().Elpd, copy.Loo().Elpd)
+    Assert.Equal(rows.Waic().Elpd, copy.Waic().Elpd)
+    let keys = ReadOnlySpan [| 7; 7 |]
+    let joint = rows.ByGroup(keys)
+    let grouped = PointwiseLogLikelihood.FromValues(fit, "y", rows.Kind, joint.AsTensorSpan(), y, groups = keys)
+    let score = grouped.Loo()
+    let replaced = score.WithExactRefits(readOnlyDict [ 7, -3. ])
+    Assert.Equal(1, replaced.ExactRefitCount)
+    Assert.True(replaced.Pointwise[0].IsExactRefit)
+    Assert.True(ModelComparison.Compare(joint.Loo(), replaced).HasExactRefits)
+    let shape = ReadOnlySpan [| 1n; 40n; 2n |]
+    let predictions = ReadOnlyTensorSpan<float>(Array.zeroCreate 80, shape)
+    let pit = copy.LooPit(predictions)
+    Assert.Equal(1., pit[0].Value)
+    Assert.Equal(rows.Loo().Pointwise[1].ParetoK.Value, pit[1].ParetoK)
+    let counts = PointwiseLogLikelihood.FromValues(fit, "hits", LikelihoodKind.Probability, predictions, y)
+    let randomized = counts.LooPit(predictions, ReadOnlySpan [| 0.25; 0.75 |])
+    Assert.Equal(0.25, randomized[0].Value)
 
 [<Fact>]
 let ``Declarations are delayed and a bound expression is shared once per build`` () =
