@@ -104,6 +104,18 @@ public sealed class FixedIntegrationTests
     }
 
     [Fact]
+    public void SimpsonKeepsAFiniteErrorWhenTheGridDifferenceOverflows()
+    {
+        // The fine grid gives height / 3 and the coarse grid gives -height. Their difference
+        // exceeds double.MaxValue, but the error estimate divides that difference by 15.
+        const double height = 1.5e308;
+        var estimate = Integrate.Simpson(x => x is 0.25 or 0.75 ? height : -height, 0, 1, 4);
+        Assert.Equal(5, estimate.Evaluations);
+        Assert.Equal(height / 3, estimate.Value, 1e292);
+        Assert.Equal(height * (4.0 / 45), estimate.EstimatedAbsoluteError, 3e291);
+    }
+
+    [Fact]
     public void SmootherGridsReduceTruncationErrorAtTheExpectedOrders()
     {
         var coarse = Integrate.Trapezoid(Math.Sin, 0, Math.PI, 32);
@@ -246,6 +258,16 @@ public sealed class FixedIntegrationTests
         Assert.Equal(1, Integrate.GaussHermite(Logistic, 0.7, 2) + Integrate.GaussHermite(Logistic, -0.7, 2), 1e-15);
 
         static double Logistic(double x) => 1 / (1 + Math.Exp(-x));
+    }
+
+    [Fact]
+    public void HermitePreservesASubnormalMeanAcrossSymmetricNodes()
+    {
+        // E[Z²] = 1. The two outer nodes of the three-point rule contribute half a unit each.
+        static double Square(double z) => z * z * double.Epsilon;
+        Assert.Equal(double.Epsilon, Integrate.GaussHermite(Square, order: 3));
+        Assert.Equal(new QuadratureEstimate(double.Epsilon, double.Epsilon, 4),
+            Integrate.EstimateGaussHermite(Square, order: 3));
     }
 
     [Fact]
