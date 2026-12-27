@@ -42,8 +42,12 @@ public readonly partial struct UniversalPosTag
     /// <summary>
     /// Initializes a new <see cref="UniversalPosTag"/> from the specified value.
     /// </summary>
-    public UniversalPosTag(string value) : this((AsciiString)value)
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="value"/> contains a non-ASCII character.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The ASCII text is not a valid <see cref="UniversalPosTag"/>.</exception>
+    public UniversalPosTag(string value)
     {
+        this = AsciiTag.Create<UniversalPosTag>(value);
     }
 
     private UniversalPosTag(string value, bool skipValidation) : this((AsciiString)value, skipValidation)

@@ -11,7 +11,7 @@ namespace Axiotypic.Language.Annotations;
 /// </summary>
 internal sealed class ConlluTokenBuilder
 {
-    // The parts of a multiword token that needs more rows.
+    // Retain the range row until all of its words have arrived.
     private TokenIndex _range;
     private TokenText _text;
     private ReadOnlyAttributeValueCollection? _attributes;
@@ -24,7 +24,7 @@ internal sealed class ConlluTokenBuilder
     public bool IsIncomplete => _words is not null;
 
     /// <summary>
-    /// The error for a token that does not have its next word, whether the next row is another one or there is none.
+    /// Identifies the next expected word when a range ends early or a row is out of order.
     /// </summary>
     public ConlluError MissingWordError => new(ConlluError.IdField, ExpectedWord: NextIndex);
 

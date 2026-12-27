@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using Axiotypic.Language.Annotations.Serialization;
 
 namespace Axiotypic.Language.Annotations;
 
@@ -49,5 +50,28 @@ public class ReadOnlyAttributeValueCollectionTests
         var col = JsonSerializer.Deserialize<ReadOnlyAttributeValueCollection>("[\"Lang=en\",\"SpaceAfter=No\"]");
 
         Assert.Equal(ReadOnlyAttributeValueCollection.ParseInvariant("Lang=en|SpaceAfter=No"), col);
+    }
+
+    [Fact]
+    public void DuplicateNameIsAbsentFromTheJsonError()
+    {
+        const string json = """["PrivateName=a","PrivateName=b"]""";
+
+        var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlyAttributeValueCollection>(json));
+
+        Assert.DoesNotContain("PrivateName", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_RefusesAnArrayWithoutAClosingBracket()
+    {
+        var converter = new JsonKeyedCollectionConverter<ReadOnlyAttributeValueCollection, AttributeValue, JsonStringAttributeValueConverter>();
+
+        Assert.Throws<JsonException>(() =>
+        {
+            var reader = new Utf8JsonReader("[\"Lang=en\""u8, isFinalBlock: false, state: default);
+            Assert.True(reader.Read());
+            _ = converter.Read(ref reader, typeof(ReadOnlyAttributeValueCollection), JsonSerializerOptions.Default);
+        });
     }
 }
