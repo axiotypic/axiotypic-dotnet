@@ -148,6 +148,15 @@ public sealed class RunRecordTests
     }
 
     [Fact]
+    public void AReasonHasNoControlCharacters()
+    {
+        var bound = Bind(Original);
+        Assert.Equal("one\\u000D\\u000Atwo\\u001B[31m", MethodOutcome.Failed(bound, Wald, "one\r\ntwo\u001b[31m").Reason);
+        Assert.Equal("a\\u0007", Finish(bound, MethodOutcome.Blocked(bound, Nuts, "a\a")).Outcomes[1].Reason);
+        Assert.Null(MethodOutcome.Canceled(bound, Wald).Reason);
+    }
+
+    [Fact]
     public void AnEstimateNeedsFiniteNumbersInOrder()
     {
         Assert.Throws<ArgumentOutOfRangeException>("estimate", () => Create(estimate: double.NaN));

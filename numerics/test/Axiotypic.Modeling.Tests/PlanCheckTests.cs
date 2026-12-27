@@ -182,6 +182,68 @@ public sealed class PlanCheckTests
     }
 
     [Fact]
+    public void AListOfMissingCellsStopsAndCountsTheRest()
+    {
+        // The grid has three groups at 5,000 ages, and nine of its cells have a row.
+        var grid = BinomialGrid.Create(["A", "B", "C"], [8, 10, 12, .. Enumerable.Range(100, 4_997)], 10);
+        var issues = Refuse(Plan(), Data(Original), RunRequest.Original(1).WithExpectedGrid(grid));
+        Assert.All(issues, issue => Assert.Equal(MissingCell, issue.Code));
+        Assert.InRange(issues.Length, 2_000, 3_000);
+        Assert.Equal("No row has 'group' = 'A' and 'age' = 100.", issues[0].Message);
+        Assert.Equal(FormattableString.Invariant(
+            $"More cells of the expected grid have no row. This list leaves out {14_991 - (issues.Length - 1)} of them."), issues[^1].Message);
+    }
+
+    [Fact]
+    public void AListOfUnknownGroupsStopsAndCountsTheRest()
+    {
+        var grid = BinomialGrid.Create(["A", "B", "C", .. Enumerable.Range(0, 5_000).Select(i => $"g{i}")], [8, 10, 12], 10);
+        var issues = Refuse(Plan(), Data(Original), RunRequest.Original(1).WithExpectedGrid(grid));
+        var groups = issues.Where(issue => issue.Code == UnexpectedLevel).ToArray();
+        Assert.All(groups, issue => Assert.Equal("group", issue.Column));
+        Assert.InRange(groups.Length, 1_000, 2_000);
+        Assert.Equal(FormattableString.Invariant(
+            $"More groups of the expected grid are not levels of 'group' in the plan. This list leaves out {5_000 - (groups.Length - 1)} of them."),
+            groups[^1].Message);
+
+        // The cells of those groups have a list of their own.
+        Assert.Contains("'group' = 'g0' and 'age' = 8", issues[groups.Length].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALongNameIsNotRepeatedForEachCell()
+    {
+        // Each message repeats the name, so a list with all of them would have 500 million characters.
+        var grid = BinomialGrid.Create(["A", "B", "C", new string('g', 1_000_000)], [8, 10, 12, .. Enumerable.Range(100, 497)], 10);
+        var issues = Refuse(Plan(), Data(Original), RunRequest.Original(1).WithExpectedGrid(grid));
+        Assert.InRange(issues.Sum(issue => (long)issue.Message.Length), 1_000_000, 3_000_000);
+        Assert.StartsWith("More cells", issues[^1].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGridOfNumbersThatShareAHashTakesLinearTime()
+    {
+        // The default hash of a double is its high half XOR its low half.
+        var values = new double[150_000];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var high = 0x40000000u + (uint)i;
+            values[i] = BitConverter.UInt64BitsToDouble(((ulong)high << 32) | (high ^ 12345));
+        }
+
+        Assert.Single(values.Select(value => value.GetHashCode()).Distinct());
+
+        // Comparing each number with all those before it takes about half a minute, and a hash with a key takes milliseconds.
+        var start = TimeProvider.System.GetTimestamp();
+        var grid = BinomialGrid.Create(["A"], values, 10);
+        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+
+        start = TimeProvider.System.GetTimestamp();
+        Assert.False(Plan().Check(Data(Original), RunRequest.Original(1).WithExpectedGrid(grid)).IsValid);
+        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public void ACategorySetInTheFrameHasNoEffect()
     {
         // The formula alone would refuse this order of the levels, and this set would accept "a" for "A".

@@ -335,6 +335,7 @@ The check stops before the last group if an earlier one has an issue. Correct th
 
 - **A grid finds a row that is absent.** Eight complete rows can fit the model above even though the ninth was lost. Write
   the grid from the protocol. A grid made from the data cannot show that a row is missing.
+  The check names about the first 2,000 missing cells. One more issue then says how many it leaves out.
 - **A unit is a statement about the data.** The check compares the text exactly, so `year` and `years` differ. It does not
   convert values. Use `1` for a number with no unit.
 - **An estimand can be impossible to calculate.** If every row has age 10, the rows say nothing about a change with age.
@@ -432,6 +433,8 @@ for outcome in original.Outcomes do
   independent studies can also have equal counts by chance.
 - **Keep a record as private as the data.** It has no rows. With a small study, someone can still try each possible count
   until a fingerprint matches.
+- **A record from someone else can have control characters in its names.** A reason and the text of a set of values show
+  them as escapes. A name such as `MethodId` keeps them, so check it before you print it to a terminal.
 
 A record says what the caller reported. It does not check that the estimate came from these rows or from these settings.
 [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-run-record)

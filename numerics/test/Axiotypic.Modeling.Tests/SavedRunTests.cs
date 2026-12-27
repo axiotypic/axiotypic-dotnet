@@ -222,6 +222,26 @@ public sealed class SavedRunTests
     }
 
     [Fact]
+    public void AReasonInAFileFromAnotherProgramHasNoControlCharacters()
+    {
+        var file = Build(s_versionOne.Replace("\"reason\":\"StreamOverlap\"", "\"reason\":\"a\\n\\u001b[31mb\"", StringComparison.Ordinal));
+        Assert.Equal("a\\u000A\\u001B[31mb", Load(file).Outcomes[1].Reason);
+    }
+
+    [Fact]
+    public void ASmallFileWithManyCellsGivesAShortListOfIssues()
+    {
+        // The file has less than 40 kB. Its grid has four million cells, and one issue for each takes 700 MB.
+        const int side = 2_000;
+        var file = Build(s_versionOne.Replace("\"rows\":9", "\"rows\":4000000", StringComparison.Ordinal)
+            .Replace("[\"A\",\"B\",\"C\"]", $"[{string.Join(',', Enumerable.Range(0, side).Select(i => $"\"g{i}\""))}]", StringComparison.Ordinal)
+            .Replace("[8,10,12]", $"[{string.Join(',', Enumerable.Range(0, side))}]", StringComparison.Ordinal));
+        Assert.InRange(file.Length, 0, 40_000);
+        var record = Load(file);
+        Assert.InRange(record.Plan.Check(Data(Original), record.Request).Issues.Count, 1, 10_000);
+    }
+
+    [Fact]
     public void AMessageDoesNotQuoteTheFile()
     {
         foreach (var (old, replacement) in new[]

@@ -106,6 +106,9 @@ public sealed class MethodSpecTests
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
             Assert.Equal("a = 0.5 and b = true and c = 'x\\u000A'", MethodValues.Empty.With("b", true).With("a", 0.5).With("c", "x\n").ToString());
+
+            // A name can come from someone else's file too.
+            Assert.Equal("a\\u001B[31m\\u000Ab = 1", MethodValues.Empty.With("a\u001b[31m\nb", 1).ToString());
         }
         finally
         {

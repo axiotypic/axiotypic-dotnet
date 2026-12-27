@@ -16,7 +16,9 @@ public sealed class MethodOutcome
     {
         MethodId = method.Id;
         Status = status;
-        Reason = reason;
+
+        // The text can come from someone else's file or program, and a reason is there to be shown.
+        Reason = reason is null ? null : PlanText.Escape(reason);
         Details = details;
         Source = source;
         _effects = effects;
@@ -32,6 +34,7 @@ public sealed class MethodOutcome
     public MethodStatus Status { get; }
 
     /// <summary>Gets why the method failed or was blocked, or null for another status. It can quote the study.</summary>
+    /// <remarks>Each control character is an escape, such as \u000A for a line feed.</remarks>
     public string? Reason { get; }
 
     /// <summary>Gets one estimate for each estimand of the method, in the order of the plan. It is empty without success.</summary>

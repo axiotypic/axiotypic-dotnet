@@ -59,7 +59,9 @@ public sealed class MethodValues
     public bool TryGetText(string name, [NotNullWhen(true)] out string? value) => TryGet(name, out value);
 
     /// <summary>Lists the names and values in ordinal order of the names, in the same form in every culture.</summary>
-    public override string ToString() => string.Join(" and ", _values.Select(item => $"{item.Key} = {PlanText.Show(item.Value)}"));
+    /// <remarks>Each control character is an escape, such as \u000A for a line feed.</remarks>
+    public override string ToString() =>
+        string.Join(" and ", _values.Select(item => $"{PlanText.Escape(item.Key)} = {PlanText.Show(item.Value)}"));
 
     /// <summary>Gets each name with its value, which is a double, a bool or a string.</summary>
     internal IEnumerable<KeyValuePair<string, object>> Items => _values;
