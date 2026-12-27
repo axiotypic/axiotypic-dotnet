@@ -338,6 +338,7 @@ public sealed partial class CompiledModel
         private static bool CanSplit(Expr node) => node.Operation switch
         {
             Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or Operation.Negate => true,
+            Operation.Max or Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp => true,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.ScaledLogistic
                 or Operation.LogGamma => true,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
@@ -353,7 +354,9 @@ public sealed partial class CompiledModel
         private static long Work(Expr node) => node.Operation switch
         {
             Operation.Dot => node.Left!.Length,
-            Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.ScaledLogistic => 8,
+            Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.ScaledLogistic
+                or Operation.Expm1 => 8,
+            Operation.Log1mExp => 16,
             Operation.BinomialOfLogit => 16,
             // The logarithm of the rate leaves one product and two differences.
             Operation.Poisson => node.Right is null ? 16 : 3,

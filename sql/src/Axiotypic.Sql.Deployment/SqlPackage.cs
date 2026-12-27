@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using Axiotypic.Processes;
@@ -90,7 +92,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
             File.Delete(deployReportPath);
         }
 
-        await target.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        var targetArguments = await target.SqlPackageArgumentsAsync(cancellationToken).ConfigureAwait(false);
         await log.WriteLineAsync($"sqlpackage /Action:{action} -> {Path.GetFileName(outputPath)}".AsMemory(), cancellationToken).ConfigureAwait(false);
         string[] outputs = deployReportPath is null
             ? [$"/OutputPath:{outputPath}"]
@@ -104,7 +106,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
             "/OverwriteFiles:True",
             .. overrides,
         ];
-        var (exitCode, output) = await RunAsync(arguments, target.SqlPackageArguments(), target.Redact, cancellationToken).ConfigureAwait(false);
+        var (exitCode, output) = await RunAsync(arguments, targetArguments, target.Redact, cancellationToken).ConfigureAwait(false);
         await log.WriteAsync(output.AsMemory(), cancellationToken).ConfigureAwait(false);
         if (exitCode is not 0)
         {
@@ -132,7 +134,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         string logPath,
         CancellationToken cancellationToken)
     {
-        await target.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        var targetArguments = await target.SqlPackageArgumentsAsync(cancellationToken).ConfigureAwait(false);
         await log.WriteLineAsync($"sqlpackage /Action:Publish -> {target.Database}".AsMemory(), cancellationToken).ConfigureAwait(false);
         string[] arguments =
         [
@@ -146,7 +148,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         {
             var (exitCode, output) = await RunAsync(
                 arguments,
-                target.SqlPackageArguments(),
+                targetArguments,
                 target.Redact,
                 cancellationToken,
                 line =>
@@ -171,35 +173,39 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
     /// </summary>
     internal static string Explain(string output)
     {
+        const int MaximumMessages = 3;
         // Progress comes from another stream, so it can be anywhere, even between an error and its script.
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(line => !ProgressLine().IsMatch(line))
-            .ToList();
-        // Each with the lines that follow it, because the text of an error can have several.
-        var messages = new List<string>();
-        var inMessage = false;
-        foreach (var line in lines)
+            .ToArray();
+        var errors = new List<string>();
+        var warnings = new List<string>();
+        var index = 0;
+        while (index < lines.Length)
         {
-            if (MessageStart().IsMatch(line))
+            var start = index++;
+            var line = lines[start];
+            // SQL72045 gives the script, and no reason.
+            if (!MessageStart().IsMatch(line) || line.StartsWith("Error SQL72045:", StringComparison.Ordinal))
             {
-                // SQL72045 gives the script, and no reason.
-                inMessage = !line.StartsWith("Error SQL72045:", StringComparison.Ordinal);
-                if (inMessage)
-                {
-                    messages.Add(line);
-                }
+                continue;
             }
-            else if (inMessage)
+
+            // Join the continuation lines once. Appending to a string would copy a long error for every line.
+            while (index < lines.Length && !MessageStart().IsMatch(lines[index]))
             {
-                messages[^1] += $" {line}";
+                index++;
+            }
+
+            var messages = line.StartsWith("Error ", StringComparison.Ordinal) ? errors : warnings;
+            if (messages.Count < MaximumMessages)
+            {
+                messages.Add(string.Join(' ', lines, start, index - start));
             }
         }
 
-        var errors = messages.Where(message => message.StartsWith("Error ", StringComparison.Ordinal)).ToList();
-        // Without one, such as when it cannot sign in, sqlpackage gives the reason last.
-        var chosen = errors.Count > 0
-            ? errors.Concat(messages.Where(message => message.StartsWith("Warning ", StringComparison.Ordinal))).Take(3)
-            : lines.TakeLast(5);
+        // Without a numbered error, such as when it cannot sign in, sqlpackage gives the reason last.
+        var chosen = errors.Count > 0 ? errors.Concat(warnings).Take(MaximumMessages) : lines.TakeLast(5);
         var explanation = string.Join(' ', chosen);
         return explanation is [.., not ('.' or '!' or '?')] ? $"{explanation}." : explanation;
     }
@@ -271,13 +277,23 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
 
     private static FileStream CreateResponseFile(string path)
     {
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
-        if (!OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows())
         {
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            // A shared temporary directory can grant other accounts read access at creation.
+            using var identity = WindowsIdentity.GetCurrent();
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.AddAccessRule(new FileSystemAccessRule(identity.User!, FileSystemRights.FullControl, AccessControlType.Allow));
+            return new FileInfo(path).Create(FileMode.CreateNew, FileSystemRights.Write, FileShare.None, 4096, FileOptions.None, security);
         }
 
-        return new FileStream(path, options);
+        return new FileStream(path, new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+        });
     }
 
     private static byte[] EncodeResponseFile(IEnumerable<string> arguments)
@@ -303,8 +319,10 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
     {
         var trimmed = argument.TrimEnd('\\');
         var trailingBackslashes = argument[trimmed.Length..];
-        return $"\"{trimmed.Replace("\"", "\\\"\"", StringComparison.Ordinal)}\"{trailingBackslashes}";
+        return $"\"{EscapeResponseQuotes(trimmed)}\"{trailingBackslashes}";
     }
+
+    internal static string EscapeResponseQuotes(string argument) => argument.Replace("\"", "\\\"\"", StringComparison.Ordinal);
 
     [GeneratedRegex(
         @"^(?:Time elapsed \d|An error occurred while the batch was being executed\.$|(?:Initializing deployment|Analyzing deployment plan|Updating database) \((?:Start|Complete|Failed)\)$)",

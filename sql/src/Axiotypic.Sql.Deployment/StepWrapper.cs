@@ -89,12 +89,12 @@ internal sealed class StepWrapper(StepSettings settings, JournalSettings journal
         var normalized = Lf(body);
         var indentedBody = string.Join('\n', normalized.TrimEnd('\n').Split('\n').Select(line => HasText(line) ? BodyIndent + line : line));
 
-        // The hash covers the body as it stands between the markers, indentation included.
-        var hash = OnceOnlySteps.BodyHash($"{OnceOnlySteps.BodyBegin}\n{indentedBody}\n{BodyIndent}{OnceOnlySteps.BodyEnd}", id);
+        // Include the indentation before the end marker. Marker text in a literal or comment is part of the body.
+        var hash = OnceOnlySteps.BodyHash($"{indentedBody}\n{BodyIndent}");
         var authored = comment.Length > 0
             ? comment
             : settings.DefaultComment.Replace("{id}", id, StringComparison.Ordinal).Replace("{side}", side.Name(), StringComparison.Ordinal);
-        var header = string.Join('\n', Lf(authored).Split('\n').Select(line => $"-- {line}".TrimEnd()));
+        var header = string.Join('\n', authored.ReplaceLineEndings("\n").Split('\n').Select(line => $"-- {line}".TrimEnd()));
         var guard = pre ? "if @step_journaled = 0" : $"if not exists (select 1 from {journal.Steps} where step_id = @step_id)";
 
         var text = new StringBuilder()
@@ -167,10 +167,10 @@ internal sealed class StepWrapper(StepSettings settings, JournalSettings journal
                     : throw new SqlDeploymentException($"the header line '{line}' is not a comment."));
         }
 
-        var lines = normalized.Split('\n');
+        var lines = normalized[rulesAt..].Split('\n');
         var beginAt = Array.FindIndex(lines, line => line.Trim() == OnceOnlySteps.BodyBegin);
-        var endAt = beginAt < 0 ? -1 : Array.FindIndex(lines, beginAt + 1, line => line.Trim() == OnceOnlySteps.BodyEnd);
-        if (beginAt < 0 || endAt < 0)
+        var endAt = Array.FindLastIndex(lines, line => line.Trim() == OnceOnlySteps.BodyEnd);
+        if (beginAt < 0 || endAt <= beginAt)
         {
             throw new SqlDeploymentException($"the step-body markers ('{OnceOnlySteps.BodyBegin}' then '{OnceOnlySteps.BodyEnd}') are missing or out of order.");
         }
@@ -192,7 +192,7 @@ internal sealed class StepWrapper(StepSettings settings, JournalSettings journal
     private string Preamble => settings.FileHeader.Length > 0 ? Lf(settings.FileHeader).TrimEnd('\n') + "\n\n" : "";
 
     // A checkout with CRLF line endings gives the literals above CRLF too.
-    private static string Lf(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+    private static string Lf(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
     private static bool HasText(string text) => text.Any(character => !char.IsWhiteSpace(character));
 }

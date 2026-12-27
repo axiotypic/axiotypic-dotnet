@@ -96,11 +96,13 @@ words:
   - bobyqa
   - bogacki
   - brentq
+  - brms
   - broyden
   - bvls
   - byref
   - cdist
   - Chandrupatla
+  - chebyfit
   - chisquare
   - chwirut
   - citeproc
@@ -370,6 +372,7 @@ words:
   - opset
   - opsets
   - optout
+  - ordinally
   - Orthodont
   - orthogonalizes
   - overfit
