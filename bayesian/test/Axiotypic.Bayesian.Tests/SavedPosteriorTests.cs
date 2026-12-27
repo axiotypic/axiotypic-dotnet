@@ -1248,6 +1248,20 @@ public sealed class SavedPosteriorTests
     }
 
     [Fact]
+    public void EachMoveEndsForOnlyOneReason()
+    {
+        var bytes = Save(s_examples["moved"]());
+        var atLimit = Change(bytes, (manifest, _) =>
+        {
+            var moves = manifest["content"]!["moves"]!;
+            moves["divergences"] = moves["transitions"]!.GetValue<long>() - 1;
+            moves["maximumDepthHits"] = 1;
+        });
+        AssertWord("InvalidValue", Change(Save(atLimit()), (manifest, _) =>
+            manifest["content"]!["moves"]!["maximumDepthHits"] = 2));
+    }
+
+    [Fact]
     public void ANewerImportGivesItsVersionAndNotItsFields() =>
         AssertWord("UnknownVersion", Change(Save(s_examples["imported"]()), (manifest, _) =>
         {
