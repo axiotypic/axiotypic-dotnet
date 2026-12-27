@@ -32,42 +32,43 @@ internal static class StudyFingerprint
     private static readonly SearchValues<char> s_digits = SearchValues.Create("0123456789abcdef");
 
     /// <summary>Hashes the names of the columns, and then the key, the inputs, the successes and the trials of each row.</summary>
-    public static string OfRows(BoundAnalysis bound)
+    public static string OfRows(AnalysisPlan plan, StudyData data)
     {
-        var formula = bound.Plan.Description;
+        var formula = plan.Description;
+        var keys = Labels(plan, data, plan.Sample!.KeyColumn);
         using var hash = new Writer();
-        hash.Add(bound.RowKeys.Count);
+        hash.Add(keys.Length);
         hash.Add(formula.Inputs.Count);
-        hash.Add(bound.Plan.Sample!.KeyColumn);
+        hash.Add(plan.Sample.KeyColumn);
         var inputs = new List<Action<int>>();
         foreach (var input in formula.Inputs)
         {
             hash.Add(input.Name);
             if (input is PlanNumber)
             {
-                if (Digits(bound, input.Name) is { } digits)
+                if (Digits(plan, data, input.Name) is { } digits)
                 {
                     inputs.Add(row => hash.Add(digits[row]));
                 }
                 else
                 {
-                    var numbers = Numbers(bound, input.Name);
+                    var numbers = Numbers(plan, data, input.Name);
                     inputs.Add(row => hash.Add(numbers[row]));
                 }
             }
             else
             {
-                var labels = Labels(bound, input.Name);
+                var labels = Labels(plan, data, input.Name);
                 inputs.Add(row => hash.Add(labels[row]!));
             }
         }
 
-        var (successes, trials) = Counts(bound);
+        var (successes, trials) = Counts(plan, data);
         hash.Add(formula.Response.Successes.Name);
         hash.Add(formula.Response.Trials.Name);
-        for (var row = 0; row < bound.RowKeys.Count; row++)
+        for (var row = 0; row < keys.Length; row++)
         {
-            hash.Add(bound.RowKeys[row]);
+            hash.Add(keys[row]!);
             foreach (var add in inputs)
             {
                 add(row);
@@ -82,16 +83,16 @@ internal static class StudyFingerprint
 
     /// <summary>Hashes the group, number, trials and successes of each row, sorted by group and then by number.</summary>
     /// <returns>The hash, or null if the plan has no grid. Without one, two rows can have the same group and number.</returns>
-    public static string? OfObservedCells(BoundAnalysis bound)
+    public static string? OfObservedCells(AnalysisPlan plan, StudyData data)
     {
-        if (bound.Plan.Sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn })
+        if (plan.Sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn })
         {
             return null;
         }
 
-        var groups = Labels(bound, groupColumn);
-        var values = Numbers(bound, valueColumn);
-        var (successes, trials) = Counts(bound);
+        var groups = Labels(plan, data, groupColumn);
+        var values = Numbers(plan, data, valueColumn);
+        var (successes, trials) = Counts(plan, data);
         using var hash = new Writer();
         hash.Add(groups.Length);
         foreach (var row in Enumerable.Range(0, groups.Length).OrderBy(row => groups[row], StringComparer.Ordinal).ThenBy(row => values[row]))
@@ -114,13 +115,13 @@ internal static class StudyFingerprint
     }
 
     // The study passed its checks, so each column is there once, has the right type and has no missing value.
-    private static double[] Numbers(BoundAnalysis bound, string column) =>
-        ((PlanNumber)bound.Plan.Description.Find(column)!).TryRead(bound.Data.Find(column).Single().Values!)!;
+    private static double[] Numbers(AnalysisPlan plan, StudyData data, string column) =>
+        ((PlanNumber)plan.Description.Find(column)!).TryRead(data.Find(column).Single().Values!)!;
 
     /// <summary>Gets the exact text of each whole number or decimal, or null for a type that a double holds exactly.</summary>
-    private static string[]? Digits(BoundAnalysis bound, string column)
+    private static string[]? Digits(AnalysisPlan plan, StudyData data, string column)
     {
-        var series = bound.Data.Find(column).Single().Values!;
+        var series = data.Find(column).Single().Values!;
         return series is IReadOnlySeries<decimal> decimals ? [.. decimals.AsReadOnlySpan().ToArray().Select(Text)]
             : SavedKeyType.TryReadLabels(series) is { } labels ? [.. labels.Select(label => label!)]
             : null;
@@ -133,15 +134,15 @@ internal static class StudyFingerprint
         }
     }
 
-    private static string?[] Labels(BoundAnalysis bound, string column) =>
-        SavedKeyType.TryReadLabels(bound.Data.Find(column).Single().Values!)!;
+    private static string?[] Labels(AnalysisPlan plan, StudyData data, string column) =>
+        SavedKeyType.TryReadLabels(data.Find(column).Single().Values!)!;
 
-    private static (int[] Successes, int[] Trials) Counts(BoundAnalysis bound)
+    private static (int[] Successes, int[] Trials) Counts(AnalysisPlan plan, StudyData data)
     {
-        var response = bound.Plan.Description.Response;
+        var response = plan.Description.Response;
         return (Read(response.Successes), Read(response.Trials));
 
-        int[] Read(CountColumn column) => column.TryRead(bound.Data.Find(column.Name).Single().Values!)!;
+        int[] Read(CountColumn column) => column.TryRead(data.Find(column.Name).Single().Values!)!;
     }
 
     private sealed class Writer : IDisposable

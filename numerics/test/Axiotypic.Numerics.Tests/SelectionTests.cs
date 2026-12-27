@@ -84,10 +84,10 @@ public class SelectionTests
                     // Every type holds these values exactly.
                     var values = sample.Select(value => T.CreateChecked(value % 100)).ToArray();
                     var sorted = values.Order().ToArray();
-                    var actual = SpanPrimitives.Median<T, double>(values, method);
+                    var actual = Stats.Median<T, double>(values, method);
 
                     // The form with a comparer sorts all of its input.
-                    var expected = SpanPrimitives.Median<T, double, Comparer<T>>(sorted, Comparer<T>.Default, method);
+                    var expected = Stats.Median<T, double, Comparer<T>>(sorted, Comparer<T>.Default, method);
                     Assert.True(expected == actual, $"{typeof(T)}, {name}, {length}: {actual}, not {expected}");
                 }
             }
@@ -115,11 +115,11 @@ public class SelectionTests
             {
                 // This many quantiles come from sorted values.
                 var values = sample.Select(value => value / 3.0).ToArray();
-                SpanPrimitives.Quantiles(values, probabilities, together, method);
+                Stats.Quantiles(values, probabilities, together, method);
 
                 for (var i = 0; i < probabilities.Length; i++)
                 {
-                    var alone = SpanPrimitives.Quantile(values, probabilities[i], method);
+                    var alone = Stats.Quantile(values, probabilities[i], method);
                     Assert.True(together[i] == alone,
                         $"{name}, {length}, {probabilities[i]}: {alone}, not {together[i]}");
                 }
@@ -128,14 +128,14 @@ public class SelectionTests
                 foreach (var few in new[] { probabilities[..4], probabilities[3..7], probabilities[6..], [0.2, 0.2, 0.2001] })
                 {
                     var selected = new double[few.Length];
-                    SpanPrimitives.Quantiles(values, few, selected, method);
-                    Assert.Equal(few.Select(p => SpanPrimitives.Quantile(values, p, method)), selected);
+                    Stats.Quantiles(values, few, selected, method);
+                    Assert.Equal(few.Select(p => Stats.Quantile(values, p, method)), selected);
                 }
 
                 // The order of the probabilities does not matter.
                 var descending = new double[3];
-                SpanPrimitives.Quantiles(values, [0.75, 0.5, 0.25], descending, method);
-                var summary = SpanPrimitives.Describe<double>(values, method);
+                Stats.Quantiles(values, [0.75, 0.5, 0.25], descending, method);
+                var summary = Stats.Describe<double>(values, method);
                 Assert.Equal([summary.UpperQuartile, summary.Median, summary.LowerQuartile], descending);
                 Assert.Equal(values.Min(), summary.Minimum);
                 Assert.Equal(values.Max(), summary.Maximum);

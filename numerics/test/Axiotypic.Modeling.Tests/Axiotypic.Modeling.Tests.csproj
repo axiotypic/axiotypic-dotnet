@@ -11,6 +11,7 @@
     <Content Include="../ModelingReference/study.plan.json" Link="study.plan.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../ModelingReference/study.plan.v1.json" Link="study.plan.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../ModelingReference/original.v1.run" Link="original.v1.run" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../ModelingReference/replication.v1.run" Link="replication.v1.run" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
   </ItemGroup>
 </Project>

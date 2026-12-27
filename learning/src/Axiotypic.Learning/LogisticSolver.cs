@@ -208,7 +208,7 @@ internal sealed class LogisticSolver
             TensorPrimitives.Multiply(_signedBase, _signs, _signedBase);
             WriteResiduals(_signedBase);
             var curvature = WeightResidualsAndGetCurvature();
-            var excess = SpanPrimitives.SumChecked<double>(_residuals, SummationCompensation.KahanBabushkaNeumaier);
+            var excess = Stats.SumChecked<double>(_residuals, SummationCompensation.KahanBabushkaNeumaier);
             if (excess > 0)
             {
                 upper = intercept;

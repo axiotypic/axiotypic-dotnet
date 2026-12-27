@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// LINQ-friendly numeric reductions over <see cref="IEnumerable{T}"/> sequences.
-/// The corresponding span-based primitives live on <see cref="SpanPrimitives"/>.
+/// <see cref="Stats"/> has the corresponding methods for arrays and spans.
 /// </summary>
 public static partial class Sequence
 {
@@ -33,7 +33,7 @@ public static partial class Sequence
         ArgumentNullException.ThrowIfNull(sequence);
         if (sequence.TryGetSpan(out var span))
         {
-            return SpanPrimitives.GeometricMean<T, TResult>(span);
+            return Stats.GeometricMean<T, TResult>(span);
         }
 
         if (NumericsNumberHelper.IsNarrowerThanDouble<TResult>())

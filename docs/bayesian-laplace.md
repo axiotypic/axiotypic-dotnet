@@ -1,9 +1,17 @@
 # A Laplace approximation for Bayesian models
 
-**Recommendation for [#476](https://github.com/axiotypic/axiotypic-dotnet/issues/476) — proceed with a focused trial.**
-After [publication](https://github.com/axiotypic/axiotypic-dotnet/issues/77), try an opt-in approximation for repeated
-predictions in well supported regressions. Check it against NUTS on representative data, including the tails that
-matter to the user. Keep NUTS as the default and defer a general public API.
+**Recommendation for [#591](https://github.com/axiotypic/axiotypic-dotnet/issues/591): stop.** Add no Laplace method to
+the library and keep NUTS. The [trial](bayesian-laplace/trial.md) supports only fast approximate means and 90% intervals
+in a logistic regression, judged over batches of 512 rows. The maintainer has decided that users do not need fast
+answers for single rows, and the trial did not show that single answers are accurate.
+
+The trial fitted 165 models and compared 348 sets of regression predictions with long NUTS runs. The approximation met
+both accuracy limits on 136 sets, and on 89 of the 90 sets without a warning. Even then, 59 of the 89 held at least one
+row whose mean was off by 0.2 percentage points or more. Every set missed the limits for tail probabilities. Through
+mean prediction it was at least four times as fast as NUTS in every timed pair, including the checks.
+
+The rest of this page is the earlier case for [#476](https://github.com/axiotypic/axiotypic-dotnet/issues/476), which
+led to the trial.
 
 In the [logistic benchmark](bayesian-laplace/README.md), fitting 4,096 observations and predicting 512 new probabilities
 took 14 ms with Laplace and 916 ms with four parallel NUTS chains. The mean absolute gap from a longer NUTS run was
@@ -37,10 +45,11 @@ their relative mass before trusting a single Gaussian.
 | Try an opt-in method on regressions | Many draws share one factorization. Users can check a prediction with NUTS on the same model. | A public method would need a reliable mode search, curvature checks and support for approximate draws in both languages and the file format. |
 | Rule it out | Keeps one inference path to support. | Gives up the measured time saving on a common model. |
 
-For a trial, establish how predictions change with priors and with predictors outside the training distribution.
-Set limits before each comparison and count failed fits and retries. Check whether users need joint draws or only
-marginal predictions. For the latter, integrating each Gaussian projection directly was faster and removed draw noise.
-Any wider proposal would also need the failure reports and safeguards below.
+The [trial](bayesian-laplace/trial.md) took the second option with code outside the library. It varied the priors,
+predicted outside the training distribution and counted failed fits. Integrating each Gaussian projection directly was
+faster than drawing and removed draw noise. That is enough for each row, and for the mean of an average over a
+population. The interval for that average depends on the rows together, so it needs joint draws. Any wider proposal
+would also need the failure reports and safeguards below.
 
 ## Which density to approximate
 
@@ -126,7 +135,8 @@ The number of starts reaching each one does not estimate its posterior mass.
 
 ## Keeping approximate draws distinct
 
-These are possible contracts for a future API. The benchmark works with arrays of unconstrained coordinates.
+These contracts were possible designs for an API that returns joint draws. None is planned. The trial works with arrays
+of unconstrained coordinates.
 
 - **Prediction.** Add `LaplaceDraws` as a kind of [`ParameterDraws`](../bayesian/src/Axiotypic.Bayesian/ParameterDraws.cs).
   Reserve `Posterior` for NUTS. Preserve the kind through `Keep`. For `PredictExpected` and `Simulate`, expose it

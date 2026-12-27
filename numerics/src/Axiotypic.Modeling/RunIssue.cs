@@ -17,7 +17,15 @@ public sealed class RunIssue
     /// <summary>Gets the kind of issue.</summary>
     public RunIssueCode Code { get; }
 
-    /// <summary>Gets whether the issue stops the study from being bound to the plan. If not, it is a note to report.</summary>
+    /// <summary>Gets what the issue is about.</summary>
+    public IssueScope Scope => Code switch
+    {
+        RunIssueCode.StreamOverlap => IssueScope.Method,
+        RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked => IssueScope.Comparison,
+        _ => IssueScope.Plan,
+    };
+
+    /// <summary>Gets whether the issue stops what <see cref="Scope"/> names. If not, it is a note to report.</summary>
     public bool IsBlocking { get; }
 
     /// <summary>Gets a description of the issue for a person, in English and in the same form in every culture.</summary>
@@ -31,6 +39,12 @@ public sealed class RunIssue
 
     /// <summary>Gets the name of the estimand, or null if the issue is not about one.</summary>
     public string? EstimandId { get; internal init; }
+
+    /// <summary>Gets the name of the method, or null if the issue is not about one.</summary>
+    public string? MethodId { get; internal init; }
+
+    /// <summary>Gets whether the issue stops the study from being bound to the plan.</summary>
+    internal bool StopsBinding => IsBlocking && Scope == IssueScope.Plan;
 
     /// <summary>Gives the kind of issue and its description.</summary>
     public override string ToString() => $"{Code}: {Message}";

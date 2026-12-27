@@ -47,7 +47,7 @@ public static partial class SeriesPrimitives
         ArgumentNullException.ThrowIfNull(series);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 2);
         var result = Series.NewArray<TResult>(series.Length);
-        SpanPrimitives.RollingVariance(series.AsReadOnlySpan(), window, result);
+        Stats.RollingVariance(series.AsReadOnlySpan(), window, result);
         return new Series<TResult>(result, series.Name);
     }
 
@@ -95,7 +95,7 @@ public static partial class SeriesPrimitives
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 2);
         var result = Series.NewArray<TResult>(x.Length);
-        SpanPrimitives.RollingCorrelation(x.AsReadOnlySpan(), y.AsReadOnlySpan(), window, result);
+        Stats.RollingCorrelation(x.AsReadOnlySpan(), y.AsReadOnlySpan(), window, result);
         return new Series<TResult>(result, x.Name);
     }
 }

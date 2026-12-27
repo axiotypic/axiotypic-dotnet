@@ -7,7 +7,7 @@ namespace Axiotypic.Modeling;
 /// <remarks>
 /// AnalysisPlanTests.fs in the F# test project starts each test here in a new process, and gives both languages one folder.
 /// It holds the plan, <c>study.bits</c> for the design and the weights of each study as they were before the plan was
-/// saved, and a record of the first study. Run alone, each test uses its own folder and does both halves.
+/// saved, a record of the first study, and a record of the second as its replication. Run alone, each test uses its own folder and does both halves.
 /// </remarks>
 public sealed class PlanExchangeTests
 {
@@ -38,6 +38,10 @@ public sealed class PlanExchangeTests
         using var recordStream = new MemoryStream(recordBytes);
         Assert.Equal(recordBytes, RecordBytes(RunRecord.Load(recordStream)));
         Assert.Equal(recordBytes, RecordBytes(Record(plan)));
+
+        // The replication starts from the record in the file, which the other language can have made.
+        recordStream.Position = 0;
+        Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "replication.run")), RecordBytes(Replicate(RunRecord.Load(recordStream))));
     });
 
     private static void SaveAll(string folder)
@@ -46,13 +50,21 @@ public sealed class PlanExchangeTests
         File.WriteAllBytes(Path.Combine(folder, "study.plan.json"), Bytes(plan));
         File.WriteAllBytes(Path.Combine(folder, "study.bits"), Bits(plan));
         File.WriteAllBytes(Path.Combine(folder, "original.run"), RecordBytes(Record(plan)));
+        File.WriteAllBytes(Path.Combine(folder, "replication.run"), RecordBytes(Replicate(Record(plan))));
     }
 
     private static RunRecord Record(AnalysisPlan plan)
     {
         var bound = plan.Bind(ReplicationStudy.Data(ReplicationStudy.Original, "original"), ReplicationStudy.OriginalRequest);
         return RunRecordTests.Finish(bound, MethodOutcome.Succeeded(bound, ReplicationStudy.Wald, [RunRecordTests.WaldEffect()]),
-            MethodOutcome.Blocked(bound, ReplicationStudy.Nuts, "StreamOverlap"));
+            MethodOutcome.Failed(bound, ReplicationStudy.Nuts, "No start had a finite density."));
+    }
+
+    // The same seed as the first study, so the second method must not run.
+    private static RunRecord Replicate(RunRecord original)
+    {
+        var bound = original.Plan.Bind(ReplicationStudy.Data(ReplicationStudy.Replication, "replication"), ReplicateTests.Replicate(original, 4101));
+        return RunRecordTests.Finish(bound, MethodOutcome.Blocked(bound, ReplicationStudy.Nuts, "StreamOverlap"));
     }
 
     private static byte[] RecordBytes(RunRecord record)

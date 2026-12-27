@@ -1,0 +1,20 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Modeling;
+
+/// <summary>What an issue is about, and so what it stops if it blocks.</summary>
+public enum IssueScope
+{
+    /// <summary>The study and the plan. A blocking issue stops the study from being bound, so no method can run.</summary>
+    Plan,
+
+    /// <summary>One method. A blocking issue stops that method, and the others can run.</summary>
+    Method,
+
+    /// <summary>
+    /// The comparison with the run that the study replicates. Every method can run. With a blocking issue, do not treat the two
+    /// studies as independent.
+    /// </summary>
+    Comparison,
+}

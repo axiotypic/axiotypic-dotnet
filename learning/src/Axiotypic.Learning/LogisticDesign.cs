@@ -161,7 +161,7 @@ internal sealed class DenseLogisticDesign : LogisticDesign
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var total = weights.IsEmpty ? Rows : SpanPrimitives.SumChecked(weights, SummationCompensation.KahanBabushkaNeumaier);
+        var total = weights.IsEmpty ? Rows : Stats.SumChecked(weights, SummationCompensation.KahanBabushkaNeumaier);
         var sums = new double[Columns];
         for (var i = 0; i < Rows; i++)
         {

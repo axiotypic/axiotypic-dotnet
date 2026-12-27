@@ -52,19 +52,19 @@ public sealed class StatisticsReferenceTests
 
         var sum = sample.GetProperty("sum").GetDouble();
         AssertRelative(
-            sum, SpanPrimitives.SumChecked<double>(values), series.Sum(), Sequence.SumChecked(Lazy(values)));
+            sum, Stats.SumChecked<double>(values), series.Sum(), Sequence.SumChecked(Lazy(values)));
 
         foreach (var compensation in Enum.GetValues<SummationCompensation>())
         {
             AssertRelative(
                 sum,
-                SpanPrimitives.SumChecked<double>(values, compensation),
+                Stats.SumChecked<double>(values, compensation),
                 Sequence.SumChecked(Lazy(values), compensation));
         }
 
         AssertRelative(
             sample.GetProperty("mean").GetDouble(),
-            SpanPrimitives.Mean<double>(values),
+            Stats.Mean<double>(values),
             series.Mean(),
             Sequence.Mean(Lazy(values)));
 
@@ -73,12 +73,12 @@ public sealed class StatisticsReferenceTests
         {
             AssertRelative(
                 geometric.GetDouble(),
-                SpanPrimitives.GeometricMean<double>(values),
+                Stats.GeometricMean<double>(values),
                 series.GeometricMean(),
                 Sequence.GeometricMean(Lazy(values)));
             AssertRelative(
                 sample.GetProperty("harmonicMean").GetDouble(),
-                SpanPrimitives.HarmonicMean<double>(values),
+                Stats.HarmonicMean<double>(values),
                 series.HarmonicMean(),
                 Sequence.HarmonicMean(Lazy(values)));
         }
@@ -93,12 +93,12 @@ public sealed class StatisticsReferenceTests
         var series = Series.Create(values);
 
         AssertRelative(
-            sample.GetProperty("median").GetDouble(), SpanPrimitives.Median<double>(values), series.Median());
+            sample.GetProperty("median").GetDouble(), Stats.Median<double>(values), series.Median());
 
         // The mode is recorded only where one value is the most frequent.
         if (sample.GetProperty("mode") is { ValueKind: JsonValueKind.Number } mode)
         {
-            Assert.Equal(mode.GetDouble(), SpanPrimitives.Mode<double>(values));
+            Assert.Equal(mode.GetDouble(), Stats.Mode<double>(values));
             Assert.Equal(mode.GetDouble(), series.Mode());
             Assert.Equal(mode.GetDouble(), Sequence.Mode(Lazy(values)));
         }
@@ -114,22 +114,22 @@ public sealed class StatisticsReferenceTests
 
         AssertRelative(
             sample.GetProperty("variance").GetDouble(),
-            SpanPrimitives.Variance<double>(values),
+            Stats.Variance<double>(values),
             series.Variance(),
             Sequence.Variance(Lazy(values)));
         AssertRelative(
             sample.GetProperty("populationVariance").GetDouble(),
-            SpanPrimitives.PopulationVariance<double>(values),
+            Stats.PopulationVariance<double>(values),
             series.PopulationVariance(),
             Sequence.PopulationVariance(Lazy(values)));
         AssertRelative(
             sample.GetProperty("standardDeviation").GetDouble(),
-            SpanPrimitives.StandardDeviation<double>(values),
+            Stats.StandardDeviation<double>(values),
             series.StandardDeviation(),
             Sequence.StandardDeviation(Lazy(values)));
         AssertRelative(
             sample.GetProperty("populationStandardDeviation").GetDouble(),
-            SpanPrimitives.PopulationStandardDeviation<double>(values),
+            Stats.PopulationStandardDeviation<double>(values),
             series.PopulationStandardDeviation(),
             Sequence.PopulationStandardDeviation(Lazy(values)));
     }
@@ -171,7 +171,7 @@ public sealed class StatisticsReferenceTests
                 Assert.True(
                     Math.Abs(expected[i] - actual[i]) <= Tolerance * Math.Abs(expected[i]),
                     $"{method} at {probabilities[i]}: expected {expected[i]:R}, got {actual[i]:R}.");
-                Assert.Equal(actual[i], SpanPrimitives.Quantile<double>(values, probabilities[i], method));
+                Assert.Equal(actual[i], Stats.Quantile<double>(values, probabilities[i], method));
             }
         }
     }
@@ -183,12 +183,12 @@ public sealed class StatisticsReferenceTests
         var sample = Find("samples", name);
         var values = ReferenceFile.Doubles(sample.GetProperty("values"));
 
-        AssertClose(sample.GetProperty("skewness").GetDouble(), SpanPrimitives.Skewness<double>(values));
+        AssertClose(sample.GetProperty("skewness").GetDouble(), Stats.Skewness<double>(values));
         AssertClose(
-            sample.GetProperty("populationSkewness").GetDouble(), SpanPrimitives.PopulationSkewness<double>(values));
-        AssertClose(sample.GetProperty("kurtosis").GetDouble(), SpanPrimitives.Kurtosis<double>(values));
+            sample.GetProperty("populationSkewness").GetDouble(), Stats.PopulationSkewness<double>(values));
+        AssertClose(sample.GetProperty("kurtosis").GetDouble(), Stats.Kurtosis<double>(values));
         AssertClose(
-            sample.GetProperty("populationKurtosis").GetDouble(), SpanPrimitives.PopulationKurtosis<double>(values));
+            sample.GetProperty("populationKurtosis").GetDouble(), Stats.PopulationKurtosis<double>(values));
     }
 
     [Theory]
@@ -209,11 +209,11 @@ public sealed class StatisticsReferenceTests
         Assert.Equal(1.0, summary.Mean / mean, Tolerance);
         Assert.Equal(1.0, summary.StandardDeviation / deviation, Tolerance);
 
-        Assert.Equal(SpanPrimitives.Quantile<double>(values, 0.25), summary.LowerQuartile);
-        Assert.Equal(SpanPrimitives.Quantile<double>(values, 0.5), summary.Median);
-        Assert.Equal(SpanPrimitives.Quantile<double>(values, 0.75), summary.UpperQuartile);
-        Assert.Equal(SpanPrimitives.Skewness<double>(values), summary.Skewness);
-        Assert.Equal(SpanPrimitives.Kurtosis<double>(values), summary.Kurtosis);
+        Assert.Equal(Stats.Quantile<double>(values, 0.25), summary.LowerQuartile);
+        Assert.Equal(Stats.Quantile<double>(values, 0.5), summary.Median);
+        Assert.Equal(Stats.Quantile<double>(values, 0.75), summary.UpperQuartile);
+        Assert.Equal(Stats.Skewness<double>(values), summary.Skewness);
+        Assert.Equal(Stats.Kurtosis<double>(values), summary.Kurtosis);
     }
 
     [Theory]
@@ -239,20 +239,20 @@ public sealed class StatisticsReferenceTests
         where T : struct, INumber<T>
     {
         AssertRelative(
-            sample.GetProperty("sum").GetDouble(), SpanPrimitives.SumChecked<T, double>((ReadOnlySpan<T>)values));
-        AssertRelative(sample.GetProperty("mean").GetDouble(), SpanPrimitives.Mean<T, double>(values));
+            sample.GetProperty("sum").GetDouble(), Stats.SumChecked<T, double>((ReadOnlySpan<T>)values));
+        AssertRelative(sample.GetProperty("mean").GetDouble(), Stats.Mean<T, double>(values));
         AssertRelative(
-            sample.GetProperty("geometricMean").GetDouble(), SpanPrimitives.GeometricMean<T, double>(values));
-        AssertRelative(sample.GetProperty("harmonicMean").GetDouble(), SpanPrimitives.HarmonicMean<T, double>(values));
-        AssertRelative(sample.GetProperty("median").GetDouble(), SpanPrimitives.Median<T, double>(values));
-        AssertRelative(sample.GetProperty("variance").GetDouble(), SpanPrimitives.Variance<T, double>(values));
+            sample.GetProperty("geometricMean").GetDouble(), Stats.GeometricMean<T, double>(values));
+        AssertRelative(sample.GetProperty("harmonicMean").GetDouble(), Stats.HarmonicMean<T, double>(values));
+        AssertRelative(sample.GetProperty("median").GetDouble(), Stats.Median<T, double>(values));
+        AssertRelative(sample.GetProperty("variance").GetDouble(), Stats.Variance<T, double>(values));
         AssertRelative(
-            sample.GetProperty("populationVariance").GetDouble(), SpanPrimitives.PopulationVariance<T, double>(values));
+            sample.GetProperty("populationVariance").GetDouble(), Stats.PopulationVariance<T, double>(values));
         AssertRelative(
-            sample.GetProperty("standardDeviation").GetDouble(), SpanPrimitives.StandardDeviation<T, double>(values));
+            sample.GetProperty("standardDeviation").GetDouble(), Stats.StandardDeviation<T, double>(values));
         AssertRelative(
             sample.GetProperty("populationStandardDeviation").GetDouble(),
-            SpanPrimitives.PopulationStandardDeviation<T, double>(values));
+            Stats.PopulationStandardDeviation<T, double>(values));
     }
 
     /// <summary>Compares each result with the expected value, relative to its size.</summary>

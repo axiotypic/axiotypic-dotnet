@@ -248,14 +248,14 @@ public sealed class RankDiagnosticsTests
         {
             var first = Math.ScaleB(halves[h][0], shift);
             var shifted = halves[h].Select(value => Math.ScaleB(value, shift) - first).ToArray();
-            var mean = SpanPrimitives.Mean<double>(shifted);
+            var mean = Stats.Mean<double>(shifted);
             means.Add(first - origin + mean);
             halves[h] = [.. shifted.Select(value => value - mean)];
             squares += TensorPrimitives.Dot<double>(halves[h], halves[h]);
         }
 
         var within = squares / halves.Length / (n - 1);
-        var variance = squares / (n * halves.Length) + SpanPrimitives.Variance<double>([.. means]);
+        var variance = squares / (n * halves.Length) + Stats.Variance<double>([.. means]);
         var rHat = Math.Sqrt(variance / within);
         if (!(variance > 0) || (rankEstimate && n < 3))
         {

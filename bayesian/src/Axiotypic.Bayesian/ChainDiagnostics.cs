@@ -105,14 +105,14 @@ public static partial class ChainDiagnostics
             Scale(Half(values, count, h), shift, row);
             var first = row[0];
             TensorPrimitives.Subtract(row, first, row);
-            var mean = SpanPrimitives.Mean<double>(row);
+            var mean = Stats.Mean<double>(row);
             means[h] = first - origin + mean;
             TensorPrimitives.Subtract<double>(row, mean, row);
             sumSquares += TensorPrimitives.Dot<double>(row, row);
         }
 
         var w = sumSquares / halves / (n - 1);
-        var variance = sumSquares / data.Length + SpanPrimitives.Variance<double>(means);
+        var variance = sumSquares / data.Length + Stats.Variance<double>(means);
         var rHat = Math.Sqrt(variance / w);
         return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance, rankEstimate) : double.NaN);
     }

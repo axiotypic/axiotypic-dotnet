@@ -261,13 +261,13 @@ public static class Resampler
 
             Add(period, method switch
             {
-                ResamplingMethod.Mean => SpanPrimitives.Mean(span),
+                ResamplingMethod.Mean => Stats.Mean(span),
                 ResamplingMethod.Min => ElementwiseKernels.Min(span),
                 ResamplingMethod.Max => ElementwiseKernels.Max(span),
                 ResamplingMethod.First => span[0],
                 ResamplingMethod.Last => span[^1],
                 // The kernel wraps integers around, so check them.
-                ResamplingMethod.Sum when NumericsNumberHelper.IsIntegerType<TValue>() => SpanPrimitives.SumChecked(span),
+                ResamplingMethod.Sum when NumericsNumberHelper.IsIntegerType<TValue>() => Stats.SumChecked(span),
                 ResamplingMethod.Sum => ElementwiseKernels.Sum(span),
                 _ => throw new NotSupportedException($"Unsupported method: {method}"),
             });

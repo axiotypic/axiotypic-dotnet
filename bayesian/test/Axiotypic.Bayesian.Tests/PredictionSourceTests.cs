@@ -72,9 +72,9 @@ public sealed class PredictionSourceTests
         var first = original.PredictExpectedResponse(earlier, token)["first"].Draws();
         var both = model.PredictExpectedResponse(refit, token)["second"].Draws();
         Assert.InRange(Math.Abs(first.Average()), 0, 0.1);
-        Assert.InRange(Math.Abs(SpanPrimitives.Variance<double>(first) - 0.5), 0, 0.1);
+        Assert.InRange(Math.Abs(Stats.Variance<double>(first) - 0.5), 0, 0.1);
         Assert.InRange(Math.Abs(both.Average() - 3), 0, 0.1);
-        Assert.InRange(Math.Abs(SpanPrimitives.Variance<double>(both) - 1.0 / 3), 0, 0.08);
+        Assert.InRange(Math.Abs(Stats.Variance<double>(both) - 1.0 / 3), 0, 0.08);
         AssertRejected(original, refit);
     }
 
