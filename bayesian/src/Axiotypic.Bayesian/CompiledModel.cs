@@ -664,6 +664,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Logistic:
                     VectorFunctions.Logistic(x, output);
                     return;
+                case Operation.BetaShapeFromLogit:
+                    BetaShapes.FromLogit(x, y, output);
+                    return;
                 case Operation.ScaledLogistic:
                     var interval = new Interval(node.Data![0], node.Data[1]);
                     for (var i = 0; i < output.Length; i++)
@@ -869,6 +872,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.LogAddExp:
                     LogSumKernels.AccumulateLogAddExpDerivatives(upstream, x, y, dx, dy);
+                    return;
+                case Operation.BetaShapeFromLogit:
+                    BetaShapes.AccumulateDerivatives(upstream, x, output, dx, dy);
                     return;
                 case Operation.Max:
                 case Operation.Min:
