@@ -11,6 +11,7 @@ internal static class GroupPrediction
         var next = draws.BeginUpdate();
         var average = next.Fitted("average");
         var spread = next.Fitted("spread");
+        next.Retain("rate");
         next.Deterministic("zeroRate", Functions.Logistic(average));
 
         // One fresh deviation per joint draw. The interval includes the variation between groups.

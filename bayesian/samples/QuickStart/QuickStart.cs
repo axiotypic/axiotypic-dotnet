@@ -1,6 +1,7 @@
 #!/usr/bin/env -S dotnet --
 #:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
 #:include GroupPrediction.cs
+#:include ReferencePopulation.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -35,9 +36,33 @@ var fit = model.Sample(new NutsOptions(Seed: 1) { Chains = 4, Warmup = 1000, Dra
 
 // Compare rate[0], which uses the first group's fitted deviation, with three rates based on average and spread.
 var prediction = GroupPrediction.Predict(fit);
+
+// Now choose a population of trials and average the rate over it within each draw. The study has the 296 trials above.
+// The plan has 200, half of them in new groups. Index 8 stands for every group that the model did not fit.
+(int Group, int Trials)[] study = [.. trials.Index()];
+(int Group, int Trials)[] plan = [(2, 60), (4, 40), (8, 100)];
+var next = prediction.BeginUpdate();
+var fitted = next.Fitted("rate");
+next.Deterministic("studyRate", ReferencePopulation.RatePerTrial(fitted, study));
+
+// Each trial in a new group gets the mean over all possible groups. Without this argument the call throws.
+var newGroups = next.Fitted("populationRate");
+var planRate = next.Deterministic("planRate", ReferencePopulation.RatePerTrial(fitted, plan, newGroups));
+var planned = plan.Sum(cell => cell.Trials);
+next.Deterministic("planCount", planned * planRate);
+var populations = next.Update();
+
 Print([.. fit.Summary(), prediction["zeroRate"].Summary(), prediction["newRate"].Summary(),
-    prediction["populationRate"].Summary()]);
+    prediction["populationRate"].Summary(), .. populations.Summary()]);
 Console.WriteLine($"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences");
+var unfitted = plan.Where(cell => cell.Group >= trials.Length).Sum(cell => cell.Trials);
+Console.WriteLine($"{unfitted} of the {planned} planned trials are in groups that the model did not fit");
+
+// Cell counts weight the groups within a draw. Draw weights then average the results across draws.
+var example = ReferencePopulation.TwoDraws([(0, 1), (1, 3)])["average"];
+Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+    $"Cell counts 1 and 3 within each draw {example.Draws()[0]:F4} {example.Draws()[1]:F4}{Environment.NewLine}" +
+    $"Draw weights 3 and 1 across draws {example.Summary().Mean:F4}"));
 
 // Summary takes the weighted mean across draws after GroupPrediction has averaged over groups within each draw.
 var before = GroupPrediction.Predict(prior)["allOrNone"].Summary().Mean;
