@@ -12,6 +12,7 @@ internal enum Operation
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
     LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
     Max, Min, Sqrt, Expm1, Log1mExp, CumulativeSum,
+    PoissonRange,
     GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
 }
 

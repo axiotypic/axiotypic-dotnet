@@ -79,6 +79,8 @@ public sealed class RowBlockTests
     [InlineData("student data")]
     [InlineData("half student prior")]
     [InlineData("gamma prior")]
+    [InlineData("ranges, common rate")]
+    [InlineData("ranges, logarithm by row")]
     [InlineData("beta, common shapes")]
     [InlineData("beta, one shape by row")]
     [InlineData("half-normal data")]
@@ -125,6 +127,8 @@ public sealed class RowBlockTests
                 "student data" => new StudentT(Exp(a), a, 2).ObservedTerms(shares),
                 "half student prior" => new HalfStudentT(3, Exp(a)).LogDensity(row, positive).Left!,
                 "gamma prior" => new Gamma(Exp(a), 2).LogDensity(row, positive).Left!,
+                "ranges, common rate" => new Poisson(Exp(a) + 1).LogTerms(events, [.. counts.Trials]),
+                "ranges, logarithm by row" => new Poisson(Exp(row)).LogTerms(events, [.. counts.Trials]),
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),
                 "beta, one shape by row" => new Expr(Operation.BetaLogit, Rows, row,
                     new Expr(Operation.Concat, Rows + 1, positive, 2)),

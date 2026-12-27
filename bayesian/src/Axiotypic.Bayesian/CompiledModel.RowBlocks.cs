@@ -343,7 +343,7 @@ public sealed partial class CompiledModel
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
             Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit or Operation.Poisson => true,
             Operation.NegativeBinomial or Operation.NegativeBinomialLog => true,
-            Operation.Gather or Operation.Dot or Operation.LogAddExp => true,
+            Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
             // The right operand joins the distribution inputs. They must all be common to every row.
             Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => node.Right!.Length == 2,
             Operation.StudentT or Operation.HalfStudentTLog => node.Right!.Length == 3,
@@ -364,7 +364,7 @@ public sealed partial class CompiledModel
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
                 or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
                 or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
-                or Operation.NegativeBinomialLog => 64,
+                or Operation.NegativeBinomialLog or Operation.PoissonRange => 64,
             _ => 1,
         };
 

@@ -11,6 +11,7 @@ namespace Axiotypic.Bayesian;
 /// For mean μ and precision r, the variance is μ + μ² / r. As r increases the distribution approaches a
 /// <see cref="Poisson"/> with the same mean. Use <see cref="Functions.Exp"/> of a log mean to keep its logarithm
 /// in the likelihood even where the mean rounds to zero. A mean of zero gives only zero counts.
+/// Observations must be exact counts.
 /// </remarks>
 public sealed class NegativeBinomial : CountDistribution
 {
@@ -36,8 +37,13 @@ public sealed class NegativeBinomial : CountDistribution
     internal override Expr Mean => Inputs[0];
     internal override string InputName => "mean or precision";
 
-    internal override Expr LogTerms(PoissonResponse counts)
+    internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null)
     {
+        if (upper is not null)
+        {
+            throw new ArgumentException("A negative binomial observation needs an exact count.", nameof(counts));
+        }
+
         var (logit, logarithm) = Functions.ProbabilityInputs(Mean);
         var log = logit is null ? logarithm : Functions.LogLogistic(logit);
         var data = new double[checked(2 * counts.Count)];

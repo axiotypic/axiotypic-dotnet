@@ -75,6 +75,8 @@ saved draws. Run either as above, replacing `QuickStart` with the name of the sa
 - **Updating** ([C#][updating-csharp], [F#][updating-fsharp]) predicts for a new child before any tests and again
   after each of three tests. Compare the last prediction with a fit that includes all the children.
 
+The [Mediation example](#simulate-a-mediator-and-an-outcome) follows a change in one input through two responses.
+
 ## Compile Gaussian regression
 
 ```csharp
@@ -1160,9 +1162,53 @@ let detector =
 - The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the Poisson
   regression with the same logarithm.
 
-`Poisson` and `NegativeBinomial` are both a `CountDistribution` and take a `PoissonResponse`. `Binomial` and `BetaBinomial`
-are a `SuccessDistribution`. They take a `BinomialResponse`, which holds the number of trials of each row. A distribution
+`Poisson` and `NegativeBinomial` both derive from `CountDistribution` and take a `PoissonResponse` for exact counts.
+`Poisson` also accepts [counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive
+from `SuccessDistribution` and take a `BinomialResponse`, which holds the number of trials of each row. A distribution
 with the other kind of data does not compile.
+
+## Fit counts reported as ranges
+
+Suppose a table gives the number of cases in each of three districts with the same population. It reports zero in the
+first district and 12 in the third. To protect privacy, the publisher replaces any count from 1 through 9 with the same
+label. The second district has that label. The model adds the probabilities of all nine possible counts and takes the
+logarithm of the sum.
+
+```csharp
+var hidden = new CountRange(1, 9);
+var districts = new Model();
+var rate = districts.Parameter("rate", new LogNormal(1, 1));
+districts.Observe("cases", new Poisson(rate), [new CountRange(0), hidden, new CountRange(12)]);
+
+var prior = districts.SamplePrior(500, 41);
+var simulated = districts.Simulate(prior, 42)["cases"].Draws(1);
+var wouldHide = simulated.Count(hidden.Contains);
+```
+
+```fsharp
+let hidden = CountRange(1, 9)
+let districts =
+    bayes {
+        let! rate = parameter "rate" (LogNormal(1., 1.))
+        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+    }
+    |> build
+
+let prior = districts.SamplePrior(500, 41UL)
+let simulated = districts.Simulate(prior, 42UL).["cases"].Draws(1)
+let wouldHide = simulated |> Seq.filter hidden.Contains |> Seq.length
+```
+
+Both limits are inclusive. `CountRange(12, 12)` means the same as `CountRange(12)`. Every range needs a finite upper
+limit. The model treats the rows as independent given the rate. It does not enforce a published total across districts.
+
+`Simulate` draws a new count for each district, which can fall outside the published range. The examples count how
+often the publisher would hide the second district's simulated count. Apply the same rule to any row, even if the
+table gave its exact count. To check the fitted model, pass posterior draws to `Simulate` in place of the prior draws.
+
+For [leave-one-out scoring](#compare-predictive-accuracy), each district contributes one log likelihood.
+`ModelComparison.Compare` checks both limits. An exact count of 5 and a report of 1 through 9 describe different
+observations, even if the underlying count was 5.
 
 ## Calculate with model expressions
 
@@ -1650,6 +1696,52 @@ outputs keep its weights and joint indices. Use `ChainValues` for [draw, observa
 draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memory work only with the model that made
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
+
+### Simulate a mediator and an outcome
+
+If we increase A by one unit, how much does D change? A can affect D directly and through a mediator M. The
+Mediation sample ([C#][mediation-csharp], [F#][mediation-fsharp]) fits two equations to synthetic data, with
+independent, zero-mean Gaussian errors of known standard deviations 1 and 0.5.
+
+```text
+M = a + b A       + εM
+D = c + d A + e M + εD
+```
+
+During fitting, the second equation uses the observed M in each row. Calling `Simulate` on that model would keep
+those observations in the predictor for D. Registering M first does not pass its simulated value to D.
+Instead, [read the coefficients together][mediation-scenario] with `GetDraw(chain, draw)`. For each draw, choose A,
+compute M once and use that very value in D. To hold M fixed, substitute the caller's value for the first equation.
+
+```csharp
+var low = Scenario.Simulate(fit, 0, seed: 2);
+var high = Scenario.Simulate(fit, 1, seed: 2);
+var heldLow = Scenario.Simulate(fit, 0, seed: 2, fixedM: 1);
+var heldHigh = Scenario.Simulate(fit, 1, seed: 2, fixedM: 1);
+var total = Scenario.MeanD(high) - Scenario.MeanD(low);
+var direct = Scenario.MeanD(heldHigh) - Scenario.MeanD(heldLow);
+```
+
+Each result keeps the original joint draw and its normalized weight. `MeanD` sums `Weight * D` over positive weights.
+The two errors have separate random streams. Repeating the seed pairs the noise across scenarios, even for D when
+we skip M. Use different seeds for independent noise. No scenario adds evidence or changes the fit.
+
+- **Let M respond.** At fixed coefficients, increasing A by one changes M by b on average. The expected change in D is
+  `d + e b`. In the sample the path through M more than offsets a negative direct effect.
+- **Set M to 1 at both inputs.** The expected change is just `d`. With paired noise these differences hold in each
+  draw. Average the differences with their weights, keeping each draw's b and e together.
+
+At fixed A and coefficients, `Var(D) = e² σM² + σD²` and `Cov(M,D) = e σM²` when M responds. Drawing M again for D
+would preserve the variance but lose the covariance. The [numerical checks][mediation-tests] cover both.
+
+**When is the comparison causal?** Assume A precedes M and both precede D, with no unmeasured common causes of A and
+either response or of M and D. The equations must describe how the responses are generated, and setting one variable
+must leave the other mechanisms unchanged. Assume well-defined settings, no effects between units and data that
+support the values compared. Otherwise the comparison depends on extrapolation or other unverified assumptions.
+
+Observing M selects cases where M took that value and can inform the parameters through its likelihood. Setting M
+replaces its equation and gives no such evidence. With these independent errors and known coefficients, the two can
+give the same distribution of D at a given A and M. That agreement need not hold with a shared unobserved cause.
 
 ### Predict with an earlier fit
 
@@ -2163,11 +2255,14 @@ A Python script opens a saved file in [ArviZ](https://python.arviz.org/), to plo
 uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
 ```
 
-The tree has the group keys, column names and element names as labels. The script refuses weighted draws, because ArviZ
-would ignore the weights. Call `Resample()` first and save the result. The script does not read draws that began with an
-import from NetMC, even after `Resample()`. The
-[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to use the
-tree in Python, and explains why some diagnostics differ from those of .NET.
+The tree has the group keys, column names and element names as labels. If you
+[save log likelihoods](#save-log-likelihoods-for-loo-and-waic), the script includes them for `az.loo` and `az.compare`.
+They can reveal the responses. Use `--no-log-likelihood` to leave them out. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to supply
+predictions and observed values in Python for a posterior predictive check and explains differences from .NET.
+
+The script refuses weighted draws, because ArviZ would ignore the weights. Call `Resample()` first and save the result.
+The script does not read draws that began with an import from NetMC, even after `Resample()`.
 
 ### Save log likelihoods for LOO and WAIC
 
@@ -2317,12 +2412,13 @@ Use the fitted density and keep every parameter block. You can add predictions a
 priors, Jacobians, custom log factors, other observations and prediction-only outcomes. Other factors remain in the
 conditioning data when one unit of this response is held out. Check that they do not leak that unit's outcome.
 
-`AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order.
-`CopyTo(destination)` accepts a writable view of that shape, including strided storage.
-The tensor needs eight bytes per value. The posterior's equal weights remain separate in
-`Source`. One continuous value or one count is one observation, including all trials in a binomial or beta-binomial row.
-To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`.
-This sums the log likelihoods within each draw before scoring. Group keys follow first appearance.
+`AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order. `CopyTo(destination)` accepts a
+writable view of that shape, including strided storage. The tensor needs eight bytes per value. The posterior's equal
+weights remain separate in `Source`. Each continuous value, exact count or Poisson range is one observation. A binomial
+or beta-binomial count includes all trials in its row.
+
+To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`. This sums the log
+likelihoods within each draw before scoring. Group keys follow first appearance.
 
 - [PSIS-LOO](https://jmlr.org/papers/v25/19-556.html) estimates predictive density with one unit held out. It
   uses the [relative efficiency](https://mc-stan.org/loo/reference/psis.html) of each unit's likelihood and a
@@ -2416,6 +2512,10 @@ exact and published posteriors. The [validation page][validation] says what thes
 [growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
 [updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating/Program.cs
 [updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
+[mediation-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Program.cs
+[mediation-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation.FSharp/Program.fs
+[mediation-scenario]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Mediation/Scenario.cs
+[mediation-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/MediationTests.cs
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
 [curve-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs
 [basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs

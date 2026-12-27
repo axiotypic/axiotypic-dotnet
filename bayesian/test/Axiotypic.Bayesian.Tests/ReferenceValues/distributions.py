@@ -86,6 +86,15 @@ POISSON_LOG = [
     (LARGEST_COUNT, 21.4875), (LARGEST_COUNT, -700.0), (0, 700.0), (7, 700.0),
 ]  # fmt: skip
 
+# Inclusive limits, then the rate or its logarithm.
+POISSON_RANGES = [
+    (1, 9, 4.0, False), (1, 9, 1e-300, False), (1, 9, 1e5, False), (1, 9, 1e300, False),
+    (0, 2, 1e-6, False), (0, 9, 15.0, False), (5, 8, 1.3, False), (100, 107, 1e-10, False),
+    (990, 1010, 1000.0, False), (LARGEST_COUNT - 4, LARGEST_COUNT, 2147483646.0, False),
+    (1, 9, -1000.0, True), (1, 9, -740.0, True), (1, 9, 0.9, True), (1, 9, 12.0, True),
+    (1, 9, 700.0, True), (0, 1, -20.0, True), (37, 43, 3.7, True), (100, 107, -1000.0, True),
+]  # fmt: skip
+
 # Log mean, log standard deviation, then the logarithm of the value.
 LOG_NORMAL = [
     (0.0, 1.0, 0.0), (0.3, 0.5, 1.7), (-2.0, 3.0, -9.0), (0.0, 1e-8, 3e-8), (5.0, 1e-3, 5.01), (0.0, 1e6, 600.0),
@@ -290,6 +299,29 @@ def poisson_case(events, parameter, is_log):
     )
 
 
+def poisson_range_case(lower, upper, parameter, is_log):
+    rate = exp(mpf(parameter)) if is_log else mpf(parameter)
+    counts = range(lower, upper + 1)
+    # Factor out exp(-rate) and differentiate the remaining polynomial term by term.
+    terms = [rate**k / mp.factorial(k) for k in counts]
+    total = sum(terms)
+    value = log(total) - rate
+    mean = sum(k * term for k, term in zip(counts, terms, strict=True)) / total
+    slope = mean - rate if is_log else mean / rate - 1
+    name = f"events={lower}..{upper} {'log' if is_log else 'rate'}={parameter!r}"
+    if upper < 1e4 and 1e-5 < rate < 100:
+        check(name, value, log(float(stats.poisson.pmf(list(counts), float(rate)).sum())))
+    return case(
+        name,
+        [lower, upper, parameter],
+        value,
+        fabs(value) + (fabs(slope) if is_log and lower > 0 else 0),
+        [slope],
+        [fabs(slope) if lower == 0 else mean + rate if is_log else mean / rate + 1],
+        isLog=is_log,
+    )
+
+
 def log_normal_case(log_mean, log_sd, log_value):
     mu, sigma, u = mpf(log_mean), mpf(log_sd), mpf(log_value)
     x = exp(u)
@@ -459,6 +491,7 @@ def main():
         "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
         "poissonRate": [poisson_case(*c, is_log=False) for c in POISSON_RATE],
         "poissonLog": [poisson_case(*c, is_log=True) for c in POISSON_LOG],
+        "poissonRanges": [poisson_range_case(*c) for c in POISSON_RANGES],
         "logNormal": [log_normal_case(*c) for c in LOG_NORMAL],
         "halfNormalData": [half_normal_data_case(*c) for c in HALF_NORMAL_DATA],
         "logNormalData": [log_normal_data_case(*c) for c in LOG_NORMAL_DATA],
