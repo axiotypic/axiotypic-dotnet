@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Include="SchoolModel.fs" />
     <Compile Include="Program.fs" />
+    <EmbeddedResource Include="$(FixtureDirectory)/posterior-v1.axiotypic" LogicalName="posterior-v1.axiotypic" />
     <PackageReference Include="Axiotypic.Bayesian.FSharp" />
   </ItemGroup>
 

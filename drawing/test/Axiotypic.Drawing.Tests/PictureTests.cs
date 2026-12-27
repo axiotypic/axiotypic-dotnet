@@ -10,6 +10,46 @@ public class PictureTests
     private static readonly SizeD s_page = new(100, 100);
 
     [Fact]
+    public void InvisibleBatchesNeedNoPathOrBounds()
+    {
+        var builder = new PictureBuilder(s_page);
+        RectD[] rectangles = [new(0, 0, 1, 2), new(1, 2, 3, 4)];
+        PointD[] points = [new(0, 0), new(1, 1)];
+        var hidden = new Pen(Colors.Transparent, 1);
+        var hairline = new Pen(Colors.Red, 0);
+        var shape = Disc(2);
+        Draw();
+
+        var before = AllocationCounter.Start();
+        Draw();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Empty(builder.Build().Commands);
+
+        void Draw()
+        {
+            builder.FillRectangles(rectangles, Colors.Transparent);
+            builder.DrawPolyline(points, hidden);
+            builder.DrawPolyline(points, hairline);
+            builder.FillPath(shape, Colors.Transparent);
+            builder.DrawPath(shape, hidden);
+        }
+    }
+
+    [Fact]
+    public void AShapeWithNoCopiesNeedsNoStrokeBounds()
+    {
+        var builder = new PictureBuilder(s_page);
+        var pen = new Pen(Colors.Black, double.MaxValue);
+
+        // The miter limit would put the corners beyond the largest double if we drew any copies.
+        builder.DrawSymbols(Disc(2), [], Colors.Red, pen);
+
+        Assert.Empty(builder.Build().Commands);
+    }
+
+    [Fact]
     public void AnEmptyPictureHasASizeAndNoInk()
     {
         var picture = new PictureBuilder(new(30, 20)).Build();

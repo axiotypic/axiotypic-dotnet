@@ -3,7 +3,7 @@
   <!-- Every package shares this version. Change it only in a release pull request, as the versioning policy in
        docs/versioning.md describes. The release tag is v followed by this version. -->
   <PropertyGroup>
-    <AxiotypicVersion>0.22.0</AxiotypicVersion>
+    <AxiotypicVersion>0.23.0</AxiotypicVersion>
   </PropertyGroup>
 
 </Project>

@@ -8,7 +8,7 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Axiotypic.CommandLine;
 
-/// <summary>Makes a JSON document that is UTF-8 whatever the encoding of the console.</summary>
+/// <summary>Escapes non-ASCII characters in JSON for writers that use a legacy encoding.</summary>
 internal static class JsonText
 {
     public static string Make<T>(T result, JsonTypeInfo<T> typeInfo, TextWriter output)
@@ -28,7 +28,7 @@ internal static class JsonText
             return json;
         }
 
-        var escaped = new StringBuilder(json.Length * 2);
+        var escaped = new StringBuilder(json.Length);
         foreach (var character in json)
         {
             _ = char.IsAscii(character) ? escaped.Append(character) : escaped.Append(CultureInfo.InvariantCulture, $"\\u{(int)character:X4}");

@@ -181,7 +181,7 @@ it.
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway, and
   the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its version
   1 can change in place, because no stable release has written one. Version 2 of `axiotypic.regression-fit` also changed
-  in place once, before any release had written it. From its first release, it follows the rule.
+  in place twice, before any release had written it. From its first release, it follows the rule.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
@@ -470,7 +470,8 @@ The field `method` marks a mixed fit. With p population coefficients, a block of
 
 | Field | Content |
 | --- | --- |
-| `method` | `maximumLikelihood` or `restrictedMaximumLikelihood` for `gaussian`, and `laplace` for the others |
+| `method` | `maximumLikelihood` or `restrictedMaximumLikelihood` for `gaussian`, and `laplace` or `adaptiveQuadrature` for the others |
+| `quadratureOrder` | The number of nodes, from 1 through 256. Only `adaptiveQuadrature` has it, and always. That method also needs one varying block with one column. |
 | `family`, `link`, `offset`, `observations` | As in a fixed-effect fit |
 | `iterations` and `projectedGradientNorm` | The convergence record |
 | `factorization` | `dense` or `sparse` |

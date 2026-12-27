@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Learning.Trees</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Using Include="Axiotypic.Testing" />
+    <ProjectReference Include="../../src/Axiotypic.Learning.Trees/Axiotypic.Learning.Trees.csproj" />
+  </ItemGroup>
+</Project>

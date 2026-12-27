@@ -13,6 +13,8 @@ public sealed class ValueConverterTests
     public static TheoryData<ValueConverter, object, object> StoredForms => new()
     {
         { AgeInMonthsToInt16Converter.Default, new AgeInMonths(3, 6), (short)42 },
+        { AgeInMonthsToInt16Converter.Default, new AgeInMonths(short.MinValue), short.MinValue },
+        { AgeInMonthsToInt16Converter.Default, new AgeInMonths(short.MaxValue), short.MaxValue },
         { AgeInMonthsToInt32Converter.Default, new AgeInMonths(3, 6), 42 },
         { AlphaCodeToStringConverter.Default, AlphaCode.ParseInvariant("Abc"), "Abc" },
         { AlphaNumericCodeToStringConverter.Default, AlphaNumericCode.ParseInvariant("A1b2"), "A1b2" },
@@ -28,6 +30,8 @@ public sealed class ValueConverterTests
         { TagToStringConverter.Default, new Tag("stage:(2)/b"), "stage:(2)/b" },
         { UriAsciiPathToStringConverter.Default, UriAsciiPath.ParseInvariant("home/subdir"), "home/subdir" },
         { UriSlugToStringConverter.Default, UriSlug.ParseInvariant("home-page"), "home-page" },
+        { YearDateToStringConverter.Default, YearDate.Empty, "" },
+        { YearDateToStringConverter.Default, new YearDate(1), "0001" },
         { YearDateToStringConverter.Default, new YearDate(2026), "2026" },
         { YearDateToStringConverter.Default, new YearDate(2026, 12, 22), "2026-12-22" },
     };
@@ -68,8 +72,12 @@ public sealed class ValueConverterTests
     {
         byte[] bytes = [0, 1, 255];
 
-        Assert.Equal(bytes, BinaryValueToByteArrayConverter.ToStore(new BinaryValue(bytes)));
-        Assert.Equal(new BinaryValue(bytes), BinaryValueToByteArrayConverter.FromStore(bytes));
+        var value = BinaryValueToByteArrayConverter.FromStore(bytes);
+        bytes[0] = 99;
+        var stored = BinaryValueToByteArrayConverter.ToStore(value);
+        Assert.Equal(new byte[] { 0, 1, 255 }, stored);
+        stored[1] = 99;
+        Assert.Equal(new BinaryValue([0, 1, 255]), value);
     }
 
     public static TheoryData<ValueConverter, string> InvalidText => new()
@@ -92,10 +100,22 @@ public sealed class ValueConverterTests
         Assert.Throws<FormatException>(() => converter.ConvertFromProvider(stored));
     }
 
-    [Fact]
-    public void Age_too_large_for_the_column_throws_rather_than_wrapping()
+    [Theory]
+    [InlineData(short.MaxValue + 1)]
+    [InlineData(short.MinValue - 1)]
+    public void Age_outside_the_column_range_throws(int months)
     {
-        Assert.Throws<OverflowException>(() => AgeInMonthsToInt16Converter.ToStore(new AgeInMonths(short.MaxValue + 1)));
+        Assert.Throws<OverflowException>(() => AgeInMonthsToInt16Converter.ToStore(new AgeInMonths(months)));
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void Nonfinite_stored_quantities_are_rejected(double amount)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => LengthToDoubleConverter.FromStore(amount));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MassToDoubleConverter.FromStore(amount));
     }
 
     [Fact]

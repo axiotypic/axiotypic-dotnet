@@ -14,8 +14,7 @@ internal sealed class SvgPlan
     // Neither type compares by value, so each object counts as itself.
     private readonly Dictionary<Picture, Part> _pictures = [];
     private readonly Dictionary<Path2D, Part> _symbols = [];
-    private readonly Dictionary<string, string> _clips = [];
-    private readonly int _depth;
+    private readonly Dictionary<PictureCommand.Nested, string> _clipIds = new(ReferenceEqualityComparer.Instance);
 
     internal SvgPlan(Picture root)
     {
@@ -29,7 +28,7 @@ internal sealed class SvgPlan
         foreach (var picture in order)
         {
             var part = _pictures[picture];
-            _depth = Math.Max(_depth, part.Depth);
+            Depth = Math.Max(Depth, part.Depth);
             foreach (var command in picture.Commands)
             {
                 switch (command)
@@ -38,6 +37,7 @@ internal sealed class SvgPlan
                         AddSymbol(symbols, part.Scale);
                         break;
                     case PictureCommand.Nested nested:
+                        HasText |= nested.Text is not null;
                         _pictures[nested.Picture].Place(nested, part);
                         break;
                     default:
@@ -46,6 +46,7 @@ internal sealed class SvgPlan
             }
         }
 
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var picture in order)
         {
             var part = _pictures[picture];
@@ -55,15 +56,33 @@ internal sealed class SvgPlan
                 part.Id = $"picture{Shared.Count}";
             }
 
-            foreach (var nested in picture.Commands.OfType<PictureCommand.Nested>())
+            foreach (var command in picture.Commands)
             {
-                if (ClipOf(nested) is { } shape && _clips.TryAdd(shape, $"clip{Clips.Count + 1}"))
+                if (command is not PictureCommand.Nested { Clip: { } clip } nested)
                 {
-                    Clips.Add((shape, _clips[shape]));
+                    continue;
                 }
+
+                // Clips with the same path share a definition. Save the name so writing a copy need not format
+                // its four edges again.
+                var shape = ClipOf(nested.Picture, clip);
+                if (!ids.TryGetValue(shape, out var id))
+                {
+                    id = $"clip{Clips.Count + 1}";
+                    ids.Add(shape, id);
+                    Clips.Add((shape, id));
+                }
+
+                _clipIds[nested] = id;
             }
         }
     }
+
+    /// <summary>Gets the most pictures nested inside one another, excluding the page itself.</summary>
+    internal int Depth { get; }
+
+    /// <summary>Gets whether any picture has labels to include in the description.</summary>
+    internal bool HasText { get; }
 
     /// <summary>Gets the shapes that symbols repeat, in the order of their names.</summary>
     internal List<Path2D> Symbols { get; } = [];
@@ -76,9 +95,8 @@ internal sealed class SvgPlan
 
     /// <summary>Lists the texts of a picture and the pictures inside it, in paint order.</summary>
     /// <remarks>A picture that is placed more than once counts only the first time.</remarks>
-    internal static List<string> TextsOf(Picture root)
+    internal static IEnumerable<string> TextsOf(Picture root)
     {
-        var texts = new List<string>();
         var seen = new HashSet<Picture> { root };
         var open = new Stack<(Picture Picture, int Next)>();
         open.Push((root, 0));
@@ -95,7 +113,7 @@ internal sealed class SvgPlan
             {
                 if (nested.Text is not null)
                 {
-                    texts.Add(nested.Text);
+                    yield return nested.Text;
                 }
 
                 if (seen.Add(nested.Picture))
@@ -104,11 +122,9 @@ internal sealed class SvgPlan
                 }
             }
         }
-
-        return texts;
     }
 
-    /// <summary>Gets the most that a picture is enlarged on the page. It can be too high, but never too low.</summary>
+    /// <summary>Gets an upper estimate of how much the picture is enlarged on the page.</summary>
     internal double ScaleOf(Picture picture)
     {
         return _pictures[picture].Scale;
@@ -145,7 +161,7 @@ internal sealed class SvgPlan
     /// <summary>Gets the name of the clip around a nested picture, or <see langword="null"/>.</summary>
     internal string? IdOfClip(PictureCommand.Nested nested)
     {
-        return ClipOf(nested) is { } shape ? _clips[shape] : null;
+        return nested.Clip is null ? null : _clipIds[nested];
     }
 
     /// <summary>
@@ -156,34 +172,40 @@ internal sealed class SvgPlan
     {
         var (inner, outer) = (_pictures[nested.Picture], _pictures[parent]);
         var transform = SvgOrigin.Move(nested.Transform, inner.Origin, outer.Origin);
-        var decimals =
-            SvgNumber.TransformDecimals(outer.Scale, nested.Picture.InkBounds!.Value, inner.Origin, _depth);
-        double[] numbers =
-            [transform.M11, transform.M12, transform.M21, transform.M22, transform.OffsetX, transform.OffsetY];
+        var decimals = SvgNumber.TransformDecimals(
+            transform, outer.Scale, nested.Picture.InkBounds!.Value, inner.Origin, Depth);
+        var (a, b) = (Format(transform.M11), Format(transform.M12));
+        var (c, d) = (Format(transform.M21), Format(transform.M22));
+        var (x, y) = (Format(transform.OffsetX), Format(transform.OffsetY));
 
         // Compare the rounded text. A turn and its opposite can leave a factor one digit away from 1 on some platforms.
-        return Array.ConvertAll(numbers, number => SvgNumber.Format(number, decimals)) switch
+        if ((a, b, c, d) == ("1", "0", "0", "1"))
         {
-            ["1", "0", "0", "1", "0", "0"] => null,
-            ["1", "0", "0", "1", var x, var y] => $"translate({x} {y})",
-            var all => $"matrix({string.Join(' ', all)})",
-        };
+            return x == "0" && y == "0" ? null : $"translate({x} {y})";
+        }
+
+        return $"matrix({a} {b} {c} {d} {x} {y})";
+
+        string Format(double value)
+        {
+            return value switch
+            {
+                0 => "0",
+                1 => "1",
+                _ => SvgNumber.Format(value, decimals),
+            };
+        }
     }
 
-    /// <summary>Gets the path data of the clip around a nested picture, or <see langword="null"/>.</summary>
+    /// <summary>Gets the path data of the clip around a nested picture.</summary>
     /// <remarks>
     /// A huge number is the way to leave one side of a clip open, but viewers lose a clip with such an edge. Edges far
     /// outside the ink therefore move closer to it. They stay too far away to share a pixel with it.
     /// </remarks>
-    private string? ClipOf(PictureCommand.Nested nested)
+    private string ClipOf(Picture picture, RectD clip)
     {
-        if (nested.Clip is not { } clip)
-        {
-            return null;
-        }
-
-        var part = _pictures[nested.Picture];
-        var ink = nested.Picture.InkBounds!.Value;
+        var part = _pictures[picture];
+        var ink = picture.InkBounds!.Value;
         var margin = Math.Max(10_000 / part.Scale, 10 * Math.Max(ink.Width, ink.Height));
         var decimals = SvgNumber.PositionDecimals(part.Scale);
         var left = SvgNumber.Format(Math.Max(clip.X, ink.X - margin) - part.Origin.X, decimals);
