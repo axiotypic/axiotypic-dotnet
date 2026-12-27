@@ -28,10 +28,14 @@ public sealed class RegressionSpecTests
         Assert.Equal(3, spec.Response.Count);
         Assert.Equal([1, 2, 3], offset.Values.ToArray());
         Assert.Equal([1, 2], beta.AsReadOnlySpan().ToArray());
+        Assert.Equal([0, 3, 6], spec.LinearPredictor(beta));
+        Assert.Equal(-2, spec.InverseLink(-2));
         Assert.Equal([0, 3, 6], spec.PredictMean(beta));
 
         ReadOnlyDataFrame frame = [ReadOnlySeries.Create([2d], name: "x")];
         var rows = design.Schema.Transform(frame);
+        Assert.Throws<ArgumentException>("offset", () => spec.LinearPredictor(rows, beta));
+        Assert.Equal([8], spec.LinearPredictor(rows, beta, Offset.Fixed([3d])));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(design, beta));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, offset));
@@ -69,7 +73,10 @@ public sealed class RegressionSpecTests
         Assert.Contains(new MissingObservation("x", 2), spec.Missing);
         Assert.Contains(new MissingObservation("score", 1), spec.Missing);
         Assert.Contains(new MissingObservation("baseline", 0), spec.Missing);
-        var means = spec.PredictMean(design.Schema.BindCoefficients([2]));
+        var beta = design.Schema.BindCoefficients([2]);
+        var means = spec.PredictMean(beta);
+        Assert.Equal(means, spec.LinearPredictor(beta));
+        Assert.True(double.IsNaN(spec.InverseLink(double.NaN)));
         Assert.True(double.IsNaN(means[0]));
         Assert.Equal(4, means[1]);
         Assert.True(double.IsNaN(means[2]));
@@ -82,6 +89,7 @@ public sealed class RegressionSpecTests
             .Continuous("x", new[] { 1e308 }).Continuous("z", new[] { 1e308 }).Build();
         var spec = new RegressionSpec(design, Response.Gaussian([0d]), Link.Identity);
         var beta = design.Schema.BindCoefficients([2, -2]);
+        Assert.Throws<OverflowException>(() => spec.LinearPredictor(beta));
         Assert.Throws<OverflowException>(() => spec.PredictMean(beta));
         Assert.Throws<OverflowException>(() => spec.PredictMean(design.Schema.BindCoefficients([2, 2])));
         var missing = new RegressionSpec(design, spec.Response, spec.Link, Offset.Fixed([double.NaN]));
@@ -250,6 +258,9 @@ public sealed class RegressionSpecTests
         var other = GaussianDesign();
         var beta = other.Schema.BindCoefficients([1, 2]);
         var row = Contrast.ForColumn(schema.Columns[0]);
+        Assert.Throws<ArgumentNullException>("coefficients", () => spec.LinearPredictor(null!));
+        Assert.Throws<ArgumentException>("coefficients", () => spec.LinearPredictor(beta));
+        Assert.Throws<ArgumentException>("rows", () => spec.LinearPredictor(other, schema.BindCoefficients([1, 2])));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(beta));
         Assert.Throws<ArgumentException>(() => spec.PredictMean(other, schema.BindCoefficients([1, 2])));
         Assert.Throws<ArgumentException>(() => row.Evaluate(beta));

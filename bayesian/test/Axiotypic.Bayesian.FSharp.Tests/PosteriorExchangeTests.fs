@@ -77,7 +77,11 @@ let private predictSchools (model: Model) (draws: ParameterDraws) =
 
     batch.Deterministic("eta", eta) |> ignore
     Array.concat
-        [ bits (model.PredictExpected draws); bits (model.Simulate(draws, 71UL)); bits (batch.PredictExpected draws) ]
+        [
+            bits (model.PredictExpectedResponse draws)
+            bits (model.Simulate(draws, 71UL))
+            bits (batch.PredictExpectedResponse draws)
+        ]
 
 /// The reader declares each model again. It shares no objects with the one that made the draws.
 let private declareProcess () =

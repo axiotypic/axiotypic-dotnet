@@ -10,6 +10,10 @@ namespace Axiotypic.Learning;
 /// <typeparam name="TModel">Type of the fitted predictor.</typeparam>
 public interface IRegressor<out TModel> where TModel : IRegressionModel
 {
+    /// <summary>Whether the plan and its fitted model accept NaN for a missing feature. The default is false.</summary>
+    /// <remarks>Every step of a pipeline must accept NaN. Infinities and nonfinite targets are always invalid.</remarks>
+    bool AcceptsMissingFeatures => false;
+
     /// <summary>Fits a fresh model from rows of features and one target per row. Inputs are borrowed.</summary>
     TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
         CancellationToken cancellationToken = default);
@@ -19,6 +23,9 @@ public interface IRegressor<out TModel> where TModel : IRegressionModel
 /// <typeparam name="TModel">Type of the fitted predictor.</typeparam>
 public abstract class Regressor<TModel> : IRegressor<TModel> where TModel : IRegressionModel
 {
+    /// <inheritdoc/>
+    public virtual bool AcceptsMissingFeatures => false;
+
     /// <inheritdoc/>
     public TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -34,7 +41,7 @@ public abstract class Regressor<TModel> : IRegressor<TModel> where TModel : IReg
     {
         cancellationToken.ThrowIfCancellationRequested();
         var run = FitOptions.Resolve(options);
-        DenseData.ValidateTraining(features, targets);
+        DenseData.ValidateTraining(features, targets, AcceptsMissingFeatures);
         var model = FitCore(features, targets, run, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return model;
@@ -68,7 +75,7 @@ public abstract class Regressor<TModel> : IRegressor<TModel> where TModel : IReg
         return FitSpan(x.AsReadOnlyTensorSpan([rows, columns]), y, run, cancellationToken);
     }
 
-    /// <summary>Fits validated finite data. Copy any state needed after this call returns.</summary>
+    /// <summary>Fits checked features and finite targets. Copy any state needed after this call returns.</summary>
     protected abstract TModel FitCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
         FitOptions options, CancellationToken cancellationToken);
 }

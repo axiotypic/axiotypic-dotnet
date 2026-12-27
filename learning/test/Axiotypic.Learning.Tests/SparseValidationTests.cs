@@ -93,9 +93,10 @@ public sealed class SparseValidationTests
     {
         var (_, features, targets) = Data(rows: 23, columns: 9);
         var plan = new RecordingRegressor(Regressors.SparseRidge(1));
-        var report = Validation.CrossValidate(plan, features, targets, Splits.KFold(5),
+        var report = Validation.CrossValidateWithModels(plan, features, targets, Splits.KFold(5),
             new() { MaxDegreeOfParallelism = workers }, Token);
         Assert.Equal(5, plan.Fits.Count);
+        Assert.Equal(5, report.FoldModels.Count);
         for (var fold = 0; fold < 5; fold++)
         {
             int[] training = [.. Enumerable.Range(0, 23).Where(row => report.FoldAssignments[row] != fold)];
@@ -117,6 +118,8 @@ public sealed class SparseValidationTests
             var predictions = Regressors.SparseRidge(1).Fit(features.SelectRows(training), trainingTargets,
                 cancellationToken: Token).Predict(features.SelectRows(heldOut));
             Assert.Equal(predictions, heldOut.Select(row => report.Predictions[row]));
+            var replay = report.FoldModels[fold].Predict(features.SelectRows(heldOut));
+            Assert.Equal(predictions.Select(BitConverter.DoubleToInt64Bits), replay.Select(BitConverter.DoubleToInt64Bits));
             Assert.Equal(Metrics.RootMeanSquaredError([.. heldOut.Select(row => targets[row])], predictions),
                 report.FoldScores[fold]);
         }

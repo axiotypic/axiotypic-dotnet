@@ -152,7 +152,7 @@ public sealed class LuFactorization
     /// <summary>Original zero-based index of each factored row.</summary>
     public ReadOnlySpan<int> RowPermutation => _permutation;
 
-    /// <summary>Factors a finite, nonempty rectangular matrix in double precision.</summary>
+    /// <summary>Factors a real, finite, nonempty rectangular matrix in double precision.</summary>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static LuFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {

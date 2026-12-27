@@ -21,7 +21,7 @@ public sealed class UpdatePredictionTests
         group.Observe("observed", new Normal(e, 1), [1.5]);
         var weighted = group.Update(4, 84, cancellationToken: token);
         group.Outcome("future", new Normal(e, 1), 2);
-        var expected = group.PredictExpected(weighted, token);
+        var expected = group.PredictExpectedResponse(weighted, token);
         var replicated = group.Simulate(weighted, 53, token);
         Assert.Same(weighted, expected.Source);
         Assert.Equal(weighted.Weights(), replicated.Weights());
@@ -35,7 +35,7 @@ public sealed class UpdatePredictionTests
         Assert.InRange(Math.Abs(expected["future"].Summary().Mean - 1), 0, 0.04);
         Assert.InRange(Math.Abs(Math.Pow(expected["future"].Summary().StandardDeviation, 2) - 2.0 / 3), 0, 0.05);
         Assert.InRange(Math.Abs(Math.Pow(replicated["future"].Summary().StandardDeviation, 2) - 5.0 / 3), 0, 0.09);
-        Assert.Throws<ArgumentException>(() => group.PredictExpected(prior, token));
+        Assert.Throws<ArgumentException>(() => group.PredictExpectedResponse(prior, token));
         group.Outcome("requiresCenter", new Normal(group.Fitted("c"), 1), 1);
         Assert.Throws<ArgumentException>(() => group.Simulate(weighted, 53, token));
     }
@@ -57,7 +57,7 @@ public sealed class UpdatePredictionTests
         group.Outcome("copy", new Normal(parent, 1), 1);
         group.Outcome("positive", new Normal(spread + scale, parent), 1);
         var weighted = group.Update(2, cancellationToken: token);
-        var predicted = group.PredictExpected(weighted, token);
+        var predicted = group.PredictExpectedResponse(weighted, token);
         var simulated = group.Simulate(weighted, 36, token);
         Assert.NotEqual(model.Simulate(weighted, 36, token)["base"].Draws(), simulated["copy"].Draws());
         for (var i = 0; i < weighted.Draws; i++)
@@ -76,7 +76,7 @@ public sealed class UpdatePredictionTests
         }
 
         var repeated = weighted.Reweight(_ => 0, cancellationToken: token).Resample(cancellationToken: token);
-        Assert.Equal(repeated["x"].Draws(), group.PredictExpected(repeated, token)["copy"].Draws());
+        Assert.Equal(repeated["x"].Draws(), group.PredictExpectedResponse(repeated, token)["copy"].Draws());
         Assert.All(group.Simulate(repeated, 36, token)["positive"].Draws(), v => Assert.True(double.IsFinite(v)));
     }
 
@@ -94,7 +94,7 @@ public sealed class UpdatePredictionTests
         batch.Observe("count", spec, beta, additionalPredictor: effect);
         batch.Outcome("future", spec, design, beta, additionalPredictor: effect);
         var updated = batch.Update(8, 129, cancellationToken: token);
-        var means = batch.PredictExpected(updated, token)["future"].Draws();
+        var means = batch.PredictExpectedResponse(updated, token)["future"].Draws();
         var weights = updated.Weights();
         var large = Array.FindIndex(means, x => x > int.MaxValue);
         Assert.True(large >= 0);
@@ -135,7 +135,7 @@ public sealed class UpdatePredictionTests
             trials: [7], additionalPredictor: Expr.Constant([1d, 2])));
         var updated = group.Update(cancellationToken: token);
         var moved = group.ResampleAndMove(updated, 2, 0.2, cancellationToken: token);
-        var predicted = group.PredictExpected(moved, token);
+        var predicted = group.PredictExpectedResponse(moved, token);
         var simulated = group.Simulate(moved, 17, token);
         Assert.Same(design.Schema, moved["beta"].Schema);
         for (var i = 0; i < moved.Draws; i++)

@@ -123,7 +123,7 @@ public sealed class MultivariateNormalTests
         var vx = factors ? 2 + rho : 0.64;
         var vy = factors ? 6 - 4 * rho : 2.56;
         var cov = factors ? 1.5 : 1.28 * rho;
-        var prediction = model.PredictExpected(prior, token);
+        var prediction = model.PredictExpectedResponse(prior, token);
         Assert.Equal([2.0, -1, 2, -1], prediction["future"].Row(0, 0).ToArray());
         var simulation = model.Simulate(prior, SimulationSeed, token);
         var values = simulation["y"].Row(0, 0);
@@ -178,7 +178,7 @@ public sealed class MultivariateNormalTests
         var grouped = likelihood.ByGroup([7, 7, 8]);
         Assert.Equal(2, grouped.Loo(token).Pointwise.Count);
         var terms = likelihood.AsTensorSpan();
-        var prediction = model.PredictExpected(fit, token)["y"].ChainValues(0);
+        var prediction = model.PredictExpectedResponse(fit, token)["y"].ChainValues(0);
         for (var d = 0; d < fit.Draws; d++)
         {
             var location = fit.GetDraw(0, d)["mu"];
@@ -231,7 +231,7 @@ public sealed class MultivariateNormalTests
         update.Observe("y", normal, new([double.NaN, 2], [1, 2]));
         update.Outcome("next", normal, 2);
         var fit = update.Update(smooth: false, cancellationToken: token);
-        var means = update.PredictExpected(fit, token)["next"];
+        var means = update.PredictExpectedResponse(fit, token)["next"];
         Assert.Equal(4, means.Length);
         Assert.Equal(2, update.Simulate(fit, 174, token)["y"].Length);
         for (var d = 0; d < fit.Draws; d++)
@@ -309,6 +309,6 @@ public sealed class MultivariateNormalTests
 
         var prior = model.SamplePrior(50, 54, token);
         Assert.Throws<ArithmeticException>(() => model.Simulate(prior, 55, token));
-        Assert.Throws<ArithmeticException>(() => model.PredictExpected(prior, token));
+        Assert.Throws<ArithmeticException>(() => model.PredictExpectedResponse(prior, token));
     }
 }
