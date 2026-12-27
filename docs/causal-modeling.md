@@ -8,9 +8,10 @@ The central choice is **what the model claims to describe**. A model for how a s
 practice as an input. A regression for the total effect of tutoring should leave practice out if tutoring changes how
 much the student practices. A single `IsConsistent(model)` cannot give a useful answer to both questions.
 
-The [worked calculation](#check-the-calculation-with-existing-libraries) runs today. All causal types and methods
-below are proposals. The [design choices](#design-choices) compare alternatives. The
-[implementation sequence](#implementation-sequence) gives the scope and tests for each part.
+The [worked calculation](#check-the-calculation-with-existing-libraries) runs today. All causal types and methods below
+are proposals. The [design choices](#design-choices) compare alternatives. The
+[implementation sequence](#implementation-sequence) gives the scope and tests for each part. The
+[implementation plan](causal-modeling-plan.md) gives each stage its tasks, its references and its exit test.
 
 ## One graph, two checks
 
@@ -63,17 +64,17 @@ var dag = graph.Arrow(prior, tutoring)
     .Arrow(passed, reply)
     .Build();
 
-var parents = dag.Parents(passed);                  // prior, tutoring, practice
+var parents = dag.Parents(passed);                    // prior, tutoring, practice
 var question = dag.TotalEffect(tutoring, passed);
-var choices = question.BackDoorSets(maxResults: 8); // One minimal set, {prior}
-var check = question.CheckBackDoor(prior);          // Pass
+var choices = question.AdjustmentSets(maxResults: 8); // One minimal set, {prior}
+var check = question.CheckAdjustment(prior);          // Pass
 ```
 
 An observed variable is one the researcher can measure. Only a check that uses it needs a column. To explore the
 alternative explanation, declare `graph.Latent("resources")` and add arrows from it to tutoring and passing before
-building the graph. A latent variable stays in every path search. For back-door adjustment, the researcher must
-observe the treatment, the outcome and every variable in the adjustment set. In this alternative graph no observed
-set blocks the path through resources.
+building the graph. A latent variable stays in every path search. For adjustment, the researcher must observe the
+treatment, the outcome and every variable in the adjustment set. In this alternative graph no observed set blocks the
+path through resources.
 
 ### Check an existing formula
 
@@ -87,7 +88,7 @@ var s = Formula.Continuous<int>("prior");
 var recipe = Formula.Bernoulli("passed").On(Formula.Intercept + t * s);
 var spec = recipe.Bind(students);
 
-var outcome = question.CheckOutcome(spec);        // Pass for back-door adjustment
+var outcome = question.CheckOutcome(spec);        // Pass for adjustment
 var local = dag.CheckMechanism(passed, spec);     // Parent "practice" omitted
 ```
 
@@ -98,15 +99,16 @@ equation. Neither call runs a fit.
 
 | Predictors for passing, besides an intercept | Total effect of tutoring by adjustment | Direct inputs to the passing mechanism |
 | --- | --- | --- |
-| Tutoring | Fails. The path `tutoring <- prior -> passed` remains open. | Omits prior attainment and practice. |
-| Tutoring, prior | Passes. Prior attainment blocks that path. | Omits practice. |
-| Tutoring, prior, practice | Fails. Holding practice fixed blocks part of the effect. | Matches all parents. |
-| Tutoring, prior, reply | Fails. Conditioning on a survey reply can create an association between its causes. | Includes a child of the outcome and omits practice. |
-| Prior, practice | Fails. There is no tutoring input to vary. | Omits tutoring. |
+| Tutoring | Fails with `OpenBackDoor`. The path `tutoring <- prior -> passed` remains open. | `OmittedParent` for prior attainment and for practice. |
+| Tutoring, prior | Passes. Prior attainment blocks that path. | `OmittedParent` for practice. |
+| Tutoring, prior, practice | Fails with `BlockedCausalPath`. Holding practice fixed blocks part of the effect. | Matches all parents. |
+| Tutoring, prior, reply | Fails with `OutcomeDescendant` and `OpenedCollider`. Conditioning on a survey reply can create an association between its causes. | `UnexpectedInput` for the reply, a child of the outcome, and `OmittedParent` for practice. |
+| Prior, practice | Fails with `TreatmentAbsent`. There is no tutoring input to vary. | `OmittedParent` for tutoring. |
 
-The checks concern variables. A correct set of inputs can still give poor predictions. The graph alone cannot choose
-a link function, decide which interactions to fit or establish that a coefficient differs from zero. Adding practice
-to the regression does not by itself identify a direct effect.
+The [catalog](#codes-for-the-first-release) defines each code in the table. The checks concern variables. A correct set
+of inputs can still give poor predictions. The graph alone cannot choose a link function, decide which interactions to
+fit or establish that a coefficient differs from zero. Adding practice to the regression does not by itself identify a
+direct effect.
 
 ### Fit the comparison
 
@@ -209,33 +211,53 @@ This takes linear time and space in the number of nodes and arrows. Keep predece
 collider opened by a descendant, also retain the directed route to that descendant. Limit any separate request for
 all simple paths. Their number can grow exponentially.
 
-For one treatment T and one outcome Y, implement [Pearl's back-door criterion, definition 3](https://www.cs.columbia.edu/~blei/fogm/2020F/readings/Pearl2009a.pdf#page=19)
-first. The rule is sufficient. It can reject a set that a more general rule permits.
+For one treatment T and one outcome Y, implement the [adjustment criterion](https://arxiv.org/abs/1203.3515). It is
+complete. A set that passes gives the effect for every distribution that the graph allows, and a set that fails gives a
+different answer for at least one of them. A **causal path** follows arrows forward from T to Y.
 
-1. Require distinct, observed endpoints T and Y before checking a supplied set or searching for sets. If either
-   endpoint is latent, report an unsupported query and name that endpoint. The adjustment formula needs
-   `P(Y | T, Z)`, which the observed data cannot supply in that case. Return no formula or estimation plan.
-2. Check that every member of Z is observed, distinct from both endpoints and outside the descendants of T in the
-   original graph. In the example, both practice and reply fail this check.
-3. Temporarily hide **outgoing** arrows from T. Test whether Z d-separates T and Y in that graph. This leaves the
-   paths entering T to check. Keep latent variables in the traversal.
-4. On success, return Z, the rule, the graph and the formula for averaging the outcome predictions. On failure, show
-   a forbidden descendant or an open path with its arrow directions. Explain the original graph separately when a
-   descendant also opens a path, as reply does here.
+1. Require distinct, observed endpoints T and Y before checking a supplied set or searching for sets. If either endpoint
+   is latent, report an unsupported query and name that endpoint. The adjustment formula needs `P(Y | T, Z)`, which the
+   observed data cannot supply in that case. Return no formula or estimation plan.
+2. Find the **forbidden** variables. These are the variables on a causal path, other than T, and all their descendants.
+   Y is one of them. Check that every member of Z is observed, distinct from T and outside this set. In the example,
+   practice lies on a causal path and reply is a descendant of passing, so both fail this check.
+3. Temporarily hide the **first arrow of each causal path**. Each is an arrow out of T that leads on to Y. Keep the
+   other arrows out of T. Test whether Z d-separates T and Y in that graph, where only non-causal paths remain. Keep
+   latent variables in the traversal.
+4. On success, return Z, the rule, the graph and the formula for averaging the outcome predictions. On failure, show a
+   forbidden variable or an open path with its arrow directions. Explain the original graph separately when a forbidden
+   variable also opens a path, as reply does here.
 
 An intervention view hides **incoming** arrows to T. Reversing these two graph operations would invalidate the check.
 
-Start with checking a supplied set. For small graphs, enumerate eligible sets in increasing size and stable ID order,
-including the empty set. Skip supersets of a known valid set when seeking only minimal sets. Never skip supersets of
-an invalid set just because it failed. A minimal set has no valid proper subset. Different minimal sets can have
-different sizes, costs and precision. Adding a variable to a valid set can open a path.
+[Pearl's back-door criterion, definition 3](https://www.cs.columbia.edu/~blei/fogm/2020F/readings/Pearl2009a.pdf#page=19)
+is the rule that most texts teach. It forbids every descendant of T and hides every arrow out of T. Each set that passes
+it also passes the adjustment criterion, so a report can still name an open back-door path. The back-door criterion is
+sufficient only. In `T -> Y` with `T -> D`, the set {D} is valid, and that criterion rejects it. Accept such a set and
+attach an advisory, because D usually costs precision.
 
-Bound both work and output. Distinguish a valid empty set, no set under this rule after exhaustive search, a
-truncated search and an unsupported query. A failed search under one rule does not establish that the effect is
-unidentifiable. Never choose the first set silently. For larger graphs use a
-[constrained separator algorithm](https://proceedings.mlr.press/v115/van-der-zander20a.html) with a separate
-operation for finding one set. Offer the [complete adjustment criterion](https://jmlr.org/papers/v18/16-319.html)
-as a named rule with its own tests before expanding the graph types.
+Start with checking a supplied set. One more test then says whether any set exists. Take the observed ancestors of T and
+Y, and remove T, Y and the forbidden variables. If any observed set is valid,
+[this one is](https://doi.org/10.1016/j.artint.2018.12.006). The answer is exact and takes linear time, so no search has
+to finish before the library can say that adjustment fails.
+
+List minimal sets with the search for separators that the same paper describes and DAGitty uses. It produces each
+minimal set in turn without trying every subset. Add a separate operation for finding one set, with a
+[constrained separator algorithm](https://proceedings.mlr.press/v115/van-der-zander20a.html). Keep the enumeration of
+eligible sets in increasing size and stable ID order, including the empty set, as a test oracle for small graphs. The
+oracle must never skip supersets of an invalid set just because it failed. A minimal set has no valid proper subset.
+Different minimal sets can have different sizes, costs and precision. Adding a variable to a valid set can open a path.
+
+Bound both work and output. Distinguish a valid empty set, no valid set, a list that a limit cut short and an
+unsupported query. Only the list can be incomplete, because the test for existence needs no search. A graph with no
+adjustment set can still identify the effect by another rule. Never choose the first set silently.
+
+Offer the [optimal set](https://doi.org/10.1111/rssb.12451) as a named choice. It holds the parents of the variables on
+a causal path, other than T, less T itself and the forbidden variables. In the example it is {prior}. Where every
+variable is observed and some set is valid, this set is valid too, and no valid set gives a smaller asymptotic variance
+in a linear model fitted by least squares. If one of those parents is latent, return no optimal set, because the graph
+may not have one. The [same criterion](https://jmlr.org/papers/v18/16-319.html) extends to graph types that stand for
+several DAGs. Add those with their own tests.
 
 ### Check mechanisms and whole models
 
@@ -341,9 +363,9 @@ Offer two levels of support.
 ### Diagnostics and data checks
 
 Return a typed report with a scope, rule, outcome, severity, stable code, involved variables, model term or row,
-directed edges for a path, and a sentence explaining a possible correction. Distinguish `Pass`, `Fail` and
-`Unverified`. Report unsupported operations and incomplete searches explicitly. Do not give an unchecked plan the
-same type as a plan ready to fit.
+directed edges for a path, and a sentence explaining a possible correction. Distinguish `Pass`, `Fail` and `Unverified`.
+Report unsupported operations and incomplete searches explicitly. Do not give an unchecked plan the same type as a plan
+ready to fit. The [catalog](#codes-for-the-first-release) lists the codes.
 
 ```text
 OpenBackDoor       Tutoring <- Prior attainment -> Passed remains open.
@@ -364,6 +386,50 @@ variables. Start with partial correlations under a joint Gaussian model or tests
 counts. Report effect sizes, uncertainty, sample size, conditioning set, method, multiplicity policy and skipped tests.
 A violation may reflect measurement, selection or a bad statistical test. Agreement cannot establish direction. For
 example, `A -> B -> C` and `A <- B -> C` imply the same separation of A and C given B.
+
+### Codes for the first release
+
+A diagnostic carries one of three results. `Fail` means that the model or the question does not give the stated effect
+under this graph. `Unverified` means that the check could not decide. An **advisory** leaves a pass in place and says
+something about precision or about the meaning of a coefficient. A report fails if any diagnostic fails. Otherwise it is
+unverified if any diagnostic is. Tests compare codes, variables and paths, never sentences.
+
+| Code | Raised by | Result | Meaning |
+| --- | --- | --- | --- |
+| `EmptyId`, `DuplicateId`, `ForeignHandle`, `SelfLoop`, `DuplicateArrow` | `TryBuild` | `Fail` | The builder rejects a declaration, and the diagnostic names it. |
+| `Cycle` | `TryBuild` | `Fail` | Arrows lead from a variable back to itself. The diagnostic holds one such cycle. |
+| `TimeOrder` | `TryBuild` | `Fail` | An arrow points from a later measurement to an earlier one. |
+| `LatentEndpoint` | `TotalEffect`, and every operation on the question | `Fail` | The treatment or the outcome is latent, so adjustment cannot give the effect. This is the unsupported query. |
+| `NoAdjustmentSet` | `AdjustmentSets`, `CheckOutcome` | `Fail` | No set of observed variables passes the criterion. Another rule may still identify the effect. |
+| `ResponseMismatch` | `CheckOutcome`, `CheckMechanism` | `Fail` | The response is not the outcome of the question, or not the variable of the mechanism. |
+| `TreatmentAbsent` | `CheckOutcome` | `Fail` | No input holds the treatment, so there is nothing to vary. |
+| `UnknownInput` | `CheckOutcome`, `CheckMechanism` | `Fail` | An input matches no variable. The graph says nothing about it. |
+| `LatentInput` | `CheckOutcome`, `CheckMechanism` | `Fail` | An input matches a variable that the graph declares latent. |
+| `SetMismatch` | `CheckOutcome` after `AdjustFor` | `Fail` | The inputs differ from the set that the researcher declared. The diagnostic lists the differences. |
+| `OpenBackDoor` | `CheckAdjustment`, `CheckOutcome` | `Fail` | A path with no collider stays open. Such a path enters the treatment. The diagnostic lists observed variables that would block it. |
+| `OpenedCollider` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input is a collider on a path, or a descendant of one, and opens that path. |
+| `BlockedCausalPath` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input lies on a causal path, so the model holds part of the effect fixed. |
+| `OutcomeDescendant` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input is a descendant of the outcome. |
+| `MediatorDescendant` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input is a descendant of a variable on a causal path, and not of the outcome. It holds part of the effect fixed too. |
+| `UnexpectedInput` | `CheckMechanism` | `Fail` | An input is not a parent of the response. |
+| `OmittedParent` | `CheckMechanism` | `Fail`, or an advisory in review mode | A parent of the response is not an input, which restricts the factor. |
+| `MissingValues` | `CheckOutcome`, `BindOutcome` | `Fail` | A row lacks a value that the comparison needs. No row is dropped. |
+| `EmptyStratum` | `BindOutcome` | `Fail` | A target stratum holds one treatment level only, so the comparison has no support there. |
+| `UnnamedResponse` | `CheckOutcome`, `CheckMechanism` | `Unverified` | The response came from values with no name, so it carries a default name such as `response` or `successes`. Map it to a variable. |
+| `UnsupportedTerm` | `CheckOutcome` | `Unverified` | The specification has an offset, a count of trials or a varying term. The first release declines to judge it. |
+| `UnverifiedInput` | The Bayesian adapter | `Unverified` | A predictor comes from code that the check cannot read, and it has no declared sources. |
+| `TreatmentDescendant` | `CheckAdjustment`, `CheckOutcome` | Advisory | An input is a descendant of the treatment that is not forbidden and opens no path. It adds no bias, and it usually costs precision. |
+| `InstrumentAdjusted` | `CheckAdjustment`, `CheckOutcome` | Advisory | An input reaches the outcome only through the treatment. It costs precision, and it amplifies the bias from any unmeasured common cause. |
+| `OmittedPrecisionVariable` | `CheckAdjustment`, `CheckOutcome` | Advisory | An observed cause of the outcome is left out, and the set stays valid with it. Adding it would usually narrow the interval. |
+| `TreatmentInteraction` | `CheckOutcome` | Advisory | The treatment interacts with another input, so its coefficient is the effect at one value of that input. Average the predictions instead. |
+| `ConditionalOddsRatio` | `CheckOutcome` | Advisory | With a logit link the treatment coefficient is an odds ratio at fixed values of the other inputs. It is not the change in the population's rate. |
+
+Give each input one code for what it is, in this order: `BlockedCausalPath`, `OutcomeDescendant`, `MediatorDescendant`.
+Add `OpenedCollider` where the input also opens a path. Report at most one path for each of the two path codes, the
+first in a stable order, because a graph can have very many open paths. The formula of the example passes with
+`TreatmentInteraction` and `ConditionalOddsRatio`, which is why the example averages predictions. The
+[catalog of good and bad controls](https://doi.org/10.1177/00491241221099552) supplies test graphs for the codes that
+concern an input. Later stages add codes with their features.
 
 ## Check the calculation with existing libraries
 
@@ -473,6 +539,7 @@ of drawing an effect at zero.
 | Define an independent DAG and check existing models | Review assumptions without data and reuse a graph across questions and fitters. | Requires a reliable map between variables and model inputs. | Start here. |
 | Generate equations from the DAG | Avoid omissions in simulations and whole-system models. | The graph cannot determine a distribution, functional form, coding, prior or disturbance model. | Later, offer editable templates with explicit choices. |
 | Start with a text language | Copy diagrams from other tools. | Parsing, quoting, positions and unsupported edge types complicate error handling. | Start with handles and named methods. Add a strict import and export subset later. |
+| Start with the back-door criterion | Follow most textbooks, with a short proof to review. | It rejects some valid sets, so its answers differ from DAGitty's. A second rule would arrive later with a second set of names. | Use the adjustment criterion from the start. Name back-door paths in the reports. |
 
 [DAGitty](https://dagitty.net/manual-3.x.pdf) is a useful reference for minimal sets, paths and implied independencies.
 [DoWhy](https://www.pywhy.org/dowhy/v0.13/user_guide/causal_tasks/estimating_causal_effects/index.html) separates
@@ -504,18 +571,20 @@ unshipped baselines when the API is drafted.
 | Stage | Feature set | Evidence needed |
 | --- | --- | --- |
 | Graph and review | Builder, latent causes, time order, graph queries, separation, path explanations and a labeled diagram | Cycle witness, isolated node, chain, fork, collider, descendant of a collider and stable layout. |
-| Check existing models | Single-treatment total effect, supplied and minimal back-door sets, formula and builder inputs, local parent checks, typed reports | Both languages reproduce the tutoring table. Unknown inputs, unsupported models and incomplete searches cannot pass. |
+| Check existing models | Single-treatment total effect, supplied, minimal and optimal adjustment sets, formula and builder inputs, local parent checks, typed reports with their [codes](#codes-for-the-first-release) | Both languages reproduce the tutoring table. Unknown inputs, unsupported models and incomplete searches cannot pass. |
 | First end-to-end estimate | One binary treatment, measured discrete baseline variables, independent complete rows, fixed target mix, Bernoulli logistic regression, two inference methods and probability plot | Match the four hand calculations, including the standard error. Show diagnostics for an empty cell, separation in the fit and an invalid mapping. |
 | Wider estimation | Gaussian outcomes, counts with explicit denominators and exposure rules, continuous covariates, new targets, bootstrap, subgroup effects and model diagnostics | Verify units, weights, overlap, paired uncertainty and failure behavior for each addition. |
 | Structural models | Whole-system review, simulation from explicit mechanisms, interventions, implied independence tests and sensitivity across graphs | Check a small discrete model by exact enumeration. Confirm that changing treatment replaces only its own equation. |
 
 For the first release, aim through the third stage. The first useful change is smaller. Given an existing
-`RegressionSpec`, return the checked inputs, an explanation and one path, with no fitting required.
+`RegressionSpec`, return the checked inputs, an explanation and one path, with no fitting required. The
+[implementation plan](causal-modeling-plan.md) puts a stage before these that fixes the reference answers, and it gives
+every stage its tasks and an exit test.
 
 ### Tests that can expose a wrong answer
 
-For the graph `T -> Y`, hiding the arrow always separates the endpoints. Test both `CheckBackDoor` with an empty set
-and `BackDoorSets` in each case. Only the first case should return an adjustment formula. Check that `CheckOutcome`
+For the graph `T -> Y`, hiding the arrow always separates the endpoints. Test both `CheckAdjustment` with an empty set
+and `AdjustmentSets` in each case. Only the first case should return an adjustment formula. Check that `CheckOutcome`
 and `BindOutcome` report the same unsupported queries even if a column happens to match the latent variable's name.
 
 | Treatment T | Outcome Y | Expected result |
@@ -524,13 +593,19 @@ and `BindOutcome` report the same unsupported queries even if a column happens t
 | Latent | Observed | Unsupported query. Identify T as the latent treatment. |
 | Observed | Latent | Unsupported query. Identify Y as the latent outcome. |
 
-- Fix an order on five nodes. Each of the ten possible forward arrows can be present or absent. Compare the queue
-  with a separate simple-path search for all 1,024 graphs, 20 ordered endpoint pairs and eight subsets of the other
-  nodes. That gives 163,840 checks. Verify each trail and its arrows. Compare selected sets with DAGitty under
-  equivalent rules. Store fixtures locally so the .NET tests need no external program.
+- Fix an order on five nodes. Each of the ten possible forward arrows can be present or absent. Compare the queue with a
+  separate simple-path search for all 1,024 graphs, 20 ordered endpoint pairs and eight subsets of the other nodes. That
+  gives 163,840 checks. Verify each trail and its arrows. Apply the adjustment criterion from its definition with the
+  same path search, and compare it with `CheckAdjustment` for the same graphs, pairs and subsets. Compare minimal sets
+  with DAGitty, which uses the same criterion. Store fixtures locally so the .NET tests need no external program.
 - Include `T <- A -> C <- B -> Y`. With no other back-door paths the empty set works. Adding C alone opens the path.
-  Adding only a child of C can open it too. In `T <- U -> Y` with latent U, no observed set works. Keep these
-  outcomes distinct from a search stopped by a limit.
+  Adding only a child of C can open it too. In `T <- U -> Y` with latent U, no observed set works. Keep these outcomes
+  distinct from a list that a limit cut short.
+- Include the graphs where the two criteria differ. In `T -> Y` with `T -> D`, the set {D} passes with
+  `TreatmentDescendant`. In `T -> M -> Y` with `M -> D`, it fails with `MediatorDescendant`.
+- Check each accepted set against a linear model, with no simulation. Give every arrow a coefficient and every variable
+  its own variance. The implied covariance gives the coefficient of T in a regression of Y on T and Z. For a valid Z it
+  equals the sum, over the causal paths, of the products of their coefficients.
 - Bind equivalent formulas and builders with aliases, centered terms, categorical levels and interactions. Include
   a literal column named `a:b` alongside an interaction of a and b. Change the original frame after binding. Verify
   that the plan, diagram and target rows keep their original values.
