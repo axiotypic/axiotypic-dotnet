@@ -36,6 +36,9 @@ public class SeparationBenchmarks
     public bool Blocked() => _dag.IsDSeparated(_dag.Variables[0], _dag.Variables[^1], _middle);
 
     [Benchmark]
+    public bool OpenWithoutTrail() => _dag.IsDSeparated(_dag.Variables[0], _dag.Variables[^1], []);
+
+    [Benchmark]
     public OpenTrail? Open()
     {
         _dag.IsDSeparated(_dag.Variables[0], _dag.Variables[^1], [], out var trail);
