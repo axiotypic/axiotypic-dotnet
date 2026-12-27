@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>Marginal sample statistics, a central interval and diagnostics for one element.</summary>
+/// <summary>Marginal sample statistics, an interval and diagnostics for one element.</summary>
 /// <remarks>
 /// <see cref="RHat"/> is the classic split R-hat on the original scale. Start with <see cref="RankNormalizedRHat"/>,
 /// which can detect differences in spread even when chain means agree.

@@ -13,6 +13,7 @@
       "plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj",
       "causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj",
       "causal/src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj",
+      "causal/test/Axiotypic.Causal.Samples.Tests/Axiotypic.Causal.Samples.Tests.csproj",
       "causal/test/Axiotypic.Causal.Tests/Axiotypic.Causal.Tests.csproj",
       "causal/test/Axiotypic.Causal.Plot.Tests/Axiotypic.Causal.Plot.Tests.csproj",
       "causal/test/Axiotypic.Causal.FSharp.Tests/Axiotypic.Causal.FSharp.Tests.fsproj",

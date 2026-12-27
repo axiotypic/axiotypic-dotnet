@@ -4,7 +4,7 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// The type-tag helpers of <see cref="Series"/> for all 39 tags, and the tags a series of each
+/// The type-tag helpers of <see cref="Series"/> for all tags, and the tags a series of each
 /// element type reports.
 /// </summary>
 public sealed class SeriesTypeTagCoverageTests
@@ -53,14 +53,15 @@ public sealed class SeriesTypeTagCoverageTests
         { SeriesDataType.NaInt128, typeof(NaInt<Int128>), "na_int128", true, true },
         { SeriesDataType.NaUInt128, typeof(NaInt<UInt128>), "na_uint128", true, true },
         { SeriesDataType.Decimal, typeof(decimal), "decimal", true, false },
+        { SeriesDataType.NaDecimal, typeof(NaValue<decimal>), "na_decimal", true, true },
     };
 
     [Fact]
-    public void TheTable_HasARowForEachOfThe39Tags()
+    public void TheTable_HasARowForEachTag()
     {
         var tags = Tags.Select(row => row.Data.Item1).ToArray();
 
-        Assert.Equal(39, Enum.GetValues<SeriesDataType>().Length);
+        Assert.Equal(40, Enum.GetValues<SeriesDataType>().Length);
         Assert.Equal(Enum.GetValues<SeriesDataType>().Order(), tags.Order());
     }
 
@@ -157,6 +158,7 @@ public sealed class SeriesTypeTagCoverageTests
     public void ASeries_ReportsTheTagsOfItsElementType()
     {
         AssertTags<decimal>(SeriesDataType.Decimal, numeric: true, nullable: false);
+        AssertTags<NaValue<decimal>>(SeriesDataType.NaDecimal, numeric: true, nullable: true);
         AssertTags<double>(SeriesDataType.Float64, numeric: true, nullable: false);
         AssertTags<float>(SeriesDataType.Float32, numeric: true, nullable: false);
         AssertTags<Half>(SeriesDataType.Float16, numeric: true, nullable: false);

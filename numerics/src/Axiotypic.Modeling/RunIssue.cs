@@ -21,7 +21,7 @@ public sealed class RunIssue
     public IssueScope Scope => Code switch
     {
         RunIssueCode.StreamOverlap => IssueScope.Method,
-        RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked => IssueScope.Comparison,
+        RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked => IssueScope.Comparison,
         _ => IssueScope.Plan,
     };
 

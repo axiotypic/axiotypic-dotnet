@@ -1,0 +1,80 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Learning.Explainability;
+
+/// <summary>Predictions and their signed contributions, in the order of the query rows.</summary>
+/// <remarks>The result owns its arrays. It retains neither the model nor the caller's data.</remarks>
+public sealed class ShapResult
+{
+    private readonly int[] _columns;
+    private readonly int[] _offsets;
+    private readonly double[] _predictions;
+    private readonly double[] _values;
+
+    internal ShapResult(double baseValue, double[] predictions, double[] values, int[] columns, int[] offsets,
+        ShapOutput output, double? positiveLabel, int referenceCount, long evaluationCount, long batchCount)
+    {
+        BaseValue = baseValue;
+        _predictions = predictions;
+        _values = values;
+        _columns = columns;
+        _offsets = offsets;
+        Output = output;
+        PositiveLabel = positiveLabel;
+        ReferenceCount = referenceCount;
+        EvaluationCount = evaluationCount;
+        BatchCount = batchCount;
+    }
+
+    /// <summary>Mean prediction over the supplied reference rows, on the selected scale.</summary>
+    public double BaseValue { get; }
+
+    /// <summary>One prediction per query row, on the selected scale.</summary>
+    public ReadOnlySpan<double> Predictions => _predictions;
+
+    /// <summary>Signed contributions indexed by query row and input.</summary>
+    /// <remarks>Each row sums to its prediction minus the base value, up to rounding.</remarks>
+    public ReadOnlyTensorSpan<double> Values => _values.AsReadOnlyTensorSpan([_predictions.Length, InputCount]);
+
+    /// <summary>Returns the contributions for one query row in input order.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The row index is outside the predictions.</exception>
+    public ReadOnlySpan<double> GetValues(int row)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, _predictions.Length);
+        return _values.AsSpan(row * InputCount, InputCount);
+    }
+
+    /// <summary>Number of inputs after grouping. Each input gets one contribution per row.</summary>
+    public int InputCount => _offsets.Length - 1;
+
+    /// <summary>Returns the zero-based column indices for this input in the supplied order.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The index is outside the inputs.</exception>
+    public ReadOnlySpan<int> GetColumns(int input)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(input);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(input, InputCount);
+        return _columns.AsSpan(_offsets[input], _offsets[input + 1] - _offsets[input]);
+    }
+
+    /// <summary>The output whose changes the contributions measure.</summary>
+    public ShapOutput Output { get; }
+
+    /// <summary>The positive label for a classifier, or null for a regressor.</summary>
+    public double? PositiveLabel { get; }
+
+    /// <summary>The method used for every row.</summary>
+    public ShapMethod Method { get; } = ShapMethod.Exact;
+
+    /// <summary>Number of equally weighted reference rows.</summary>
+    public int ReferenceCount { get; }
+
+    /// <summary>Total number of rows scored, including the reference and the query rows.</summary>
+    public long EvaluationCount { get; }
+
+    /// <summary>Number of calls to the predictor.</summary>
+    public long BatchCount { get; }
+}

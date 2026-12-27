@@ -51,7 +51,7 @@ public closed class DrawSet
     public int Draws => Variables[0].DrawsPerChain;
     /// <summary>Gets the variables in declaration order within each kind.</summary>
     public IReadOnlyList<VariableDraws> Variables { get; }
-    /// <summary>Gets each element of each variable, in the order of <see cref="Summary"/>.</summary>
+    /// <summary>Gets each element of each variable, in the order of <see cref="Summary(double)"/>.</summary>
     /// <remarks>
     /// Choose some of them with LINQ in C# or <c>Seq</c> in F#. The first call makes the list, and every call returns the
     /// same objects.
@@ -128,12 +128,21 @@ public closed class DrawSet
         return weights is null ? count / ((double)chains * draws) : mass.Probability;
     }
 
-    /// <summary>Summarizes all elements with equal-tailed intervals and diagnostics for the current weights.</summary>
-    public IReadOnlyList<ElementSummary> Summary(double level = 0.9)
+    /// <summary>Summarizes all elements with central 90% intervals and diagnostics for the current weights.</summary>
+    public SummaryTable Summary() => Summary(new SummaryOptions());
+
+    /// <summary>Summarizes all elements with central intervals at the requested level.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
+    public SummaryTable Summary(double level) => Summary(new SummaryOptions(level));
+
+    /// <summary>Summarizes all elements in declaration order with the requested intervals.</summary>
+    /// <exception cref="ArgumentNullException">The options are null.</exception>
+    public SummaryTable Summary(SummaryOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         // Every element has the same draw order and count, so all can share the normal scores of the ranks.
         var knownScores = Variables[0].CreateRankCache();
-        return Variables.SelectMany(v => v.Summaries(level, knownScores)).ToArray();
+        return new SummaryTable(Variables.SelectMany(v => v.Summaries(options, knownScores)), options);
     }
 
     /// <summary>Exports normalized weights in chain-major order.</summary>

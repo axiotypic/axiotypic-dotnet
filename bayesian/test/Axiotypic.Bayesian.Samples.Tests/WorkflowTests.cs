@@ -68,8 +68,13 @@ public sealed class WorkflowTests
             Assert.InRange(Numbers(separate[6])[0], 0, 0.002);
             foreach (var row in new[] { common, varying, separate })
             {
-                Assert.Equal(1, Numbers(row[4])[1]);
-                Assert.Equal(1, Numbers(row[6])[1]);
+                foreach (var field in new[] { row[4], row[6] })
+                {
+                    var tails = Numbers(field);
+                    Assert.Equal(1, tails[1]);
+                    // With a zero observed gap, the lower tail is exactly the mass of ties.
+                    Assert.InRange(tails[2], 0.00001, 0.25);
+                }
             }
         }
         else
@@ -86,7 +91,7 @@ public sealed class WorkflowTests
     {
         var rows = table.SkipWhile(line => !line.StartsWith(pair + " | ", StringComparison.Ordinal)).Skip(1).ToArray();
         Assert.StartsWith("Batch | Process | Count |", rows[0], StringComparison.Ordinal);
-        var fixture = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "programs", "Workflow", "Batches.csv"));
+        var fixture = File.ReadAllLines(Path.Combine(SampleProgram.DirectoryFor("Workflow"), "Batches.csv"));
         double first = 0, second = 0, total = 0;
         for (var i = 1; i < fixture.Length; i++)
         {
