@@ -19,6 +19,7 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true

@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/TutoringExample.cs" LinkBase="Scripts" />
+    <Compile Include="../../SolutionFormatter.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/ApiReference.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/Bibliography.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/MethodPages.cs" LinkBase="Scripts" />

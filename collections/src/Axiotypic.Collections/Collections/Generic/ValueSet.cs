@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// A set of initialization methods for instances of <see cref="ValueSet{T}"/>.
+/// Creates <see cref="ValueSet{T}"/> instances.
 /// </summary>
 public static class ValueSet
 {
@@ -46,8 +46,7 @@ public static class ValueSet
         var comparer = items.Comparer;
         foreach (var item in items)
         {
-            // Mix each hash first, so that structured hashes do not cancel each other. Then add rather than XOR,
-            // because two different items can have the same hash, and XOR would cancel the pair.
+            // Mix each hash before addition. Order does not matter and XOR would cancel equal hashes in pairs.
             hash = unchecked(hash + HashCode.Combine(item is null ? 0 : comparer.GetHashCode(item)));
         }
 
@@ -236,7 +235,7 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     public void UnionWith(IEnumerable<T> other)
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
-        _set.UnionWith(other);
+        _set.UnionWith(BackingSet.ForUnion(_set, other));
     }
 
     /// <inheritdoc/>

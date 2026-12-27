@@ -10,17 +10,17 @@ namespace Axiotypic.Numerics;
 public enum SummationCompensation
 {
     /// <summary>
-    /// No error compensation. Values are added from left to right, except that a span, array or series summed in its
-    /// own type may be added in any order.
+    /// Adds from left to right. A span, array or series summed in its own type can use a different order
+    /// and retry after overflow.
     /// </summary>
     None,
 
-    /// <summary>Pairwise (cascade) summation; lower error than <see cref="None"/>.</summary>
+    /// <summary>Combines adjacent blocks of equal size. Keeps a second sum in case a block overflows.</summary>
     Pairwise,
 
-    /// <summary>Kahan–Babuška compensated summation; tracks a running correction term.</summary>
+    /// <summary>Kahan–Babuška summation tracks a running correction term.</summary>
     KahanBabushka,
 
-    /// <summary>Kahan–Babuška–Neumaier compensated summation; handles addends larger than the running sum.</summary>
+    /// <summary>Kahan–Babuška–Neumaier summation also handles addends larger than the running sum.</summary>
     KahanBabushkaNeumaier
 }

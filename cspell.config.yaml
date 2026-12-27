@@ -61,6 +61,7 @@ words:
   - Alefeld
   - allclose
   - analyzer
+  - André
   - anova
   - anticorrelation
   - arctan
@@ -97,11 +98,14 @@ words:
   - bobyqa
   - bogacki
   - brentq
+  - brms
   - broyden
+  - Businger
   - bvls
   - byref
   - cdist
   - Chandrupatla
+  - chebyfit
   - chisquare
   - chwirut
   - citeproc
@@ -132,6 +136,7 @@ words:
   - datatree
   - davison
   - ddof
+  - Demmel
   - dendrogram
   - dendrograms
   - densification
@@ -139,6 +144,7 @@ words:
   - dgecon
   - dgetrf
   - diag
+  - dismissable
   - docfx
   - dois
   - dormand
@@ -146,6 +152,7 @@ words:
   - dpocon
   - dpotrf
   - drit
+  - drmac
   - dxsm
   - ebfmi
   - ecdf
@@ -161,6 +168,7 @@ words:
   - elpd
   - Enright
   - enso
+  - entrywise
   - epsabs
   - epsrel
   - erfinv
@@ -172,6 +180,7 @@ words:
   - expon
   - exponentials
   - exponentiate
+  - exponentiates
   - exponentiating
   - fantomas
   - fcluster
@@ -206,11 +215,13 @@ words:
   - gmean
   - golay
   - goldfarb
+  - Golub
   - Gosset
   - gpos
   - gsub
   - gtol
   - haemacytometer
+  - Hager
   - halekoh
   - halfnorm
   - Hamiltonians
@@ -218,6 +229,7 @@ words:
   - harfbuzzjs
   - hazen
   - hbopen
+  - hermitenorm
   - Hernán
   - Higham
   - Hillstrom
@@ -252,6 +264,7 @@ words:
   - jacobians
   - jsonlite
   - kahan
+  - Kallioinen
   - KaTeX
   - keepdims
   - kendalltau
@@ -273,6 +286,7 @@ words:
   - levenberg
   - Lewandowski
   - lfilter
+  - libjpeg
   - licence
   - liga
   - linalg
@@ -318,6 +332,7 @@ words:
   - misalign
   - misra
   - missingness
+  - mnorm
   - Modrák
   - momiq
   - monic
@@ -330,6 +345,7 @@ words:
   - multioutput
   - multiword
   - mvvm
+  - nbinom
   - ncdf
   - ndraws
   - nedev
@@ -340,6 +356,7 @@ words:
   - nextafter
   - nfev
   - nfkc
+  - nlme
   - nocedal
   - nologo
   - nonblank
@@ -371,18 +388,21 @@ words:
   - opset
   - opsets
   - optout
+  - ordinally
   - Orthodont
   - orthogonalizes
   - overfit
   - parameterization
   - parameterizations
   - parseval
+  - pathspecs
   - pbkrtest
   - pchip
   - pdist
   - pearsonr
   - philox
   - phipson
+  - pinheiro
   - pinv
   - Plackett
   - pointwise
@@ -433,7 +453,9 @@ words:
   - resvg
   - reweight
   - reweighted
+  - reweighting
   - reweightings
+  - reweights
   - rfft
   - rfftfreq
   - rgba
@@ -484,6 +506,7 @@ words:
   - statespace
   - statsforecast
   - strang
+  - strd
   - subinterval
   - subintervals
   - submodel
@@ -529,10 +552,12 @@ words:
   - unpivoted
   - unprofiled
   - unsmoothed
+  - unstored
   - upem
   - uplo
   - vander
   - vehtari
+  - Veselić
   - volterra
   - Wahba
   - wampler

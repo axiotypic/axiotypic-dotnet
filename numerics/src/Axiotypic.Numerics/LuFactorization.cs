@@ -11,6 +11,7 @@ namespace Axiotypic.Numerics;
 /// LU factorization with partial row pivoting. The rows of the input in <see cref="RowPermutation"/>
 /// order equal L times U. The factorization owns its storage.
 /// </summary>
+/// <remarks>See <see href="https://doi.org/10.1002/wics.164">Higham (2011)</see>.</remarks>
 public sealed class LuFactorization
 {
     // The number of columns to factor before their products are subtracted from the rest of the matrix, and the fewest
@@ -152,7 +153,7 @@ public sealed class LuFactorization
     /// <summary>Original zero-based index of each factored row.</summary>
     public ReadOnlySpan<int> RowPermutation => _permutation;
 
-    /// <summary>Factors a finite, nonempty rectangular matrix in double precision.</summary>
+    /// <summary>Factors a real, finite, nonempty rectangular matrix in double precision.</summary>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static LuFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {
@@ -215,6 +216,10 @@ public sealed class LuFactorization
     /// is below 1e-270, it can also be zero for a condition number above 1e250.
     /// </para>
     /// <para>The method takes as long as several solves with one right-hand side, and does not keep the result.</para>
+    /// <para>
+    /// See <see href="https://doi.org/10.1137/0911047">Higham (1990)</see> for the method and
+    /// <see href="https://doi.org/10.1137/S0895479899356080">Higham and Tisseur (2000)</see> for its accuracy.
+    /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The matrix is rectangular.</exception>
     public double EstimateReciprocalConditionNumber()

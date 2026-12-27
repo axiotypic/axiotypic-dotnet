@@ -12,6 +12,49 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
     {
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("public static bool IsValidValue(long value) => true;")]
+    public void Construction_and_default_checks_use_the_explicit_validation_rule(string overload)
+    {
+        var type = GenerateAndLoad(
+            $$"""
+            [EquatableValue(MaxSerializedCharLength = 11, RejectDefault = true)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>
+            {
+                static bool IValue<Sample, int>.IsValidValue(int value) => value > 0;
+
+                {{overload}}
+            }
+            """);
+
+        Assert.Equal("1", Create(type, 1).ToString());
+        Assert.Equal(false, Invoke(type, "TryFromValue", [typeof(int), type.MakeByRefType()], null, 0, null));
+        var error = Assert.Throws<TargetInvocationException>(() => Create(type, 0));
+        Assert.IsType<ArgumentOutOfRangeException>(error.InnerException);
+        Assert.Throws<InvalidOperationException>(() => Activator.CreateInstance(type)!.ToString());
+    }
+
+    [Fact]
+    public void Validation_uses_the_underlying_type_of_the_marked_interface()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IValue<Sample, long>, IEquatableValue<Sample, int>
+            {
+                static bool IValue<Sample, int>.IsValidValue(int value) => value > 0;
+
+                public static bool IsValidValue(long value) => throw new InvalidOperationException();
+                public static long ConvertTo(Sample value) => throw new InvalidOperationException();
+                public static bool TryFromValue(long value, out Sample result) => throw new InvalidOperationException();
+                public static explicit operator Sample(long value) => throw new InvalidOperationException();
+            }
+            """);
+
+        Assert.Equal("1", Create(type, 1).ToString());
+    }
+
     [Fact]
     public void Explicit_equality_is_used_by_every_generated_equality_member()
     {

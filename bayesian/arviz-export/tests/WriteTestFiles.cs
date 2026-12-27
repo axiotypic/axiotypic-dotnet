@@ -28,6 +28,17 @@ var weighted = Expand(mixed.Reweight(draw => 0.3 * draw["beta", 0]), out var bat
 var scored = Mixed();
 var fit = scored.Sample(new NutsOptions(7) { Chains = 2, Warmup = 30, Draws = 20 });
 
+// The same y as Mixed, with only an intercept. A separate response tests totals in first-appearance order.
+var pooled = new Model();
+pooled.Observe("y", new Normal(pooled.Parameter("mean", new Normal(0, 1)), 1), [0.5, 1.5, 1.0]);
+pooled.Observe("visits", new Poisson(pooled.Parameter("rate", new HalfNormal(2))), Response.Poisson([1, 2, 0, 3]));
+var intercept = pooled.Sample(new NutsOptions(17) { Chains = 2, Warmup = 100, Draws = 50 });
+var likelihoods = new Dictionary<string, PointwiseLogLikelihood[]>
+{
+    ["scored"] = [scored.LogLikelihood(fit, "y")],
+    ["pooled"] = [pooled.LogLikelihood(intercept, "y"), pooled.LogLikelihood(intercept, "visits").ByGroup([8, -3, 8, -3])],
+};
+
 // Odd chains, and 201 draws in all, so that a quantile at 5% falls on a draw.
 var dimensions = Dimensions().Sample(new NutsOptions(5) { Chains = 3, Warmup = 200, Draws = 67 });
 var draws = new Dictionary<string, ParameterDraws>
@@ -38,7 +49,8 @@ var draws = new Dictionary<string, ParameterDraws>
             "school.slope2.effect"),
     ["dimensions"] = dimensions,
     ["divergent"] = Divergent(),
-    ["scored"] = fit.WithLogLikelihoods(scored.LogLikelihood(fit, "y")),
+    ["scored"] = fit.WithLogLikelihoods(likelihoods["scored"]),
+    ["pooled"] = intercept.WithLogLikelihoods(likelihoods["pooled"]),
     ["weighted"] = weighted,
     ["resampled"] = weighted.Resample(5),
     ["moved"] = batch.ResampleAndMove(weighted, 2, 0.2),
@@ -54,6 +66,26 @@ foreach (var (name, item) in draws)
     }
 
     expected[name] = Describe(item);
+    if (likelihoods.TryGetValue(name, out var responses))
+    {
+        var scores = new JsonObject();
+        foreach (var response in responses)
+        {
+            var values = new double[item.Chains * item.Draws * response.Units.Count];
+            response.CopyTo(new TensorSpan<double>(values, [item.Chains, item.Draws, response.Units.Count]));
+            var loo = response.Loo();
+            scores[response.Name] = new JsonObject
+            {
+                ["sha256"] = Hash(values),
+                ["units"] = new JsonArray([.. response.Units.Select(unit => JsonValue.Create(unit))]),
+                ["elpd"] = Number(loo.Elpd),
+                ["pointwise"] = new JsonArray([.. loo.Pointwise.Select(score => Number(score.Elpd))]),
+                ["paretoK"] = new JsonArray([.. loo.Pointwise.Select(score => Number(score.ParetoK!.Value))]),
+            };
+        }
+
+        expected[name]!["logLikelihoods"] = scores;
+    }
 }
 
 var options = new JsonWriterOptions { Indented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

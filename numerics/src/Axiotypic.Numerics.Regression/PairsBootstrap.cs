@@ -46,6 +46,10 @@ public sealed class PairsBootstrap
 
     /// <summary>Gets the seed used for resampling.</summary>
     public ulong Seed { get; }
+    /// <summary>Gets the controls and ordered bootstrap and delete-one outcomes when recorded.</summary>
+    public BootstrapRefits? Refits { get; private init; }
+    /// <summary>Gets the resampling streams. Delete-one fits use none.</summary>
+    public PhiloxStreamRange Streams => new(Seed, RandomStreamOperation.RegressionPairsBootstrap, Replicates.Count);
     /// <summary>Gets coefficient names or contrast row labels.</summary>
     public IReadOnlyList<string> Labels { get; }
     /// <summary>Gets the intervals in label order.</summary>
@@ -72,7 +76,26 @@ public sealed class PairsBootstrap
         Contrast? contrast = null, double level = 0.95,
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default) =>
+        ConfidenceIntervalsCore(fit, replicates, seed, contrast, level, method, alternative, maxDegreeOfParallelism,
+            null, cancellationToken);
+
+    /// <summary>Records the controls and outcomes of all resampled and BCa delete-one fits.</summary>
+    public static PairsBootstrap ConfidenceIntervalsRecorded(RegressionFit fit, int replicates, ulong seed,
+        RefitPolicy policy, CountFitOptions? options = null, Contrast? contrast = null, double level = 0.95,
+        BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(fit);
+        var deleted = method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated ? fit.ObservationCount : 0;
+        return ConfidenceIntervalsCore(fit, replicates, seed, contrast, level, method, alternative, maxDegreeOfParallelism,
+            BootstrapRefits.Resolve(fit, policy, options, replicates, deleted), cancellationToken);
+    }
+
+    private static PairsBootstrap ConfidenceIntervalsCore(RegressionFit fit, int replicates, ulong seed,
+        Contrast? contrast, double level, BootstrapIntervalMethod method, AlternativeHypothesis alternative,
+        int maxDegreeOfParallelism, BootstrapRefits? capture, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fit);
         ArgumentOutOfRangeException.ThrowIfLessThan(replicates, 2);
@@ -119,14 +142,14 @@ public sealed class PairsBootstrap
         Parallel.For(0, samples.Length, options, i =>
         {
             // PAIR occupies a separate Philox seed domain from parametric bootstrap and Bayesian sampling.
-            var rng = new Philox(((UInt128)0x50414952 << 96) | seed, (uint)i);
+            var rng = PhiloxStreams.Create(seed, RandomStreamOperation.RegressionPairsBootstrap, job: i);
             var indices = new int[n];
             for (var j = 0; j < n; j++)
             {
                 indices[j] = rng.NextInt32(n);
             }
 
-            (samples[i], sampleDifferences[i]) = Refit(spec, indices, contrast, restore, estimates);
+            (samples[i], sampleDifferences[i]) = Refit(spec, indices, contrast, restore, estimates, capture, i);
         });
 
         Parallel.For(0, jackknife.Length, options, omitted =>
@@ -137,7 +160,8 @@ public sealed class PairsBootstrap
                 indices[j] = j < omitted ? j : j + 1;
             }
 
-            (jackknife[omitted], jackknifeDifferences[omitted]) = Refit(spec, indices, contrast, restore, estimates);
+            (jackknife[omitted], jackknifeDifferences[omitted]) =
+                Refit(spec, indices, contrast, restore, estimates, capture, omitted, deleteOne: true);
         });
 
         var intervals = new BootstrapResult[estimates.Length];
@@ -238,7 +262,7 @@ public sealed class PairsBootstrap
             ReplaceColumn(jackknife, j, deletedDifferences, origin);
         }
 
-        return new PairsBootstrap(seed, labels, intervals, samples, jackknife);
+        return new PairsBootstrap(seed, labels, intervals, samples, jackknife) { Refits = capture };
     }
 
     private static void CopyColumn(PairsBootstrapReplicate[] samples, int j, Span<double> destination)
@@ -279,7 +303,8 @@ public sealed class PairsBootstrap
         // If the columns nearly depend on each other, a fit can need the correction although one number for each coefficient has
         // enough digits.
         if (fit is GaussianFit { IsCorrected: false } gaussian && !(gaussian.LimitEstimateError().Error <= GaussianFit.SmallError) &&
-            GeneralizedLinearModel.FitCore(spec, correct: true, restore, allowed: 0).Value is RegressionFit corrected)
+            GeneralizedLinearModel.FitCore(spec, correct: true, restore, allowed: 0, checkColumns: false).Value
+                is RegressionFit corrected)
         {
             fit = corrected;
         }
@@ -375,14 +400,15 @@ public sealed class PairsBootstrap
     }
 
     private static (PairsBootstrapReplicate Replicate, Differences? Differences) Refit(RegressionSpec spec,
-        ReadOnlySpan<int> indices, Contrast? contrast, bool restore, double[] origins)
+        ReadOnlySpan<int> indices, Contrast? contrast, bool restore, double[] origins,
+        BootstrapRefits? capture, int index, bool deleteOne = false)
     {
         FitStatus? status = null;
         try
         {
             // If the fit to all the rows keeps the digits that the offsets take from the response, these do too.
             var rows = spec.SelectRows(indices);
-            var fit = GeneralizedLinearModel.FitCore(rows, correct: true, restore);
+            var fit = BootstrapRefits.Fit(rows, true, restore, capture, index, deleteOne);
             status = fit.Status;
             if (fit.Value is not RegressionFit refit)
             {

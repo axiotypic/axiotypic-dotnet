@@ -4,7 +4,7 @@
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// A set of initialization methods for instances of <see cref="ReadOnlyValueCollection{T}"/>.
+/// Creates <see cref="ReadOnlyValueCollection{T}"/> instances.
 /// </summary>
 public static class ReadOnlyValueCollection
 {
@@ -39,7 +39,7 @@ public static class ReadOnlyValueCollection
     }
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlyValueCollection{T}"/> populated with the contents of the specified sequence.
+    /// Copies the sequence into an independent list, even if the source is a <see cref="ReadOnlyValueCollection{T}"/>.
     /// </summary>
     /// <typeparam name="T">The type of element stored in the collection.</typeparam>
     /// <param name="items">The elements to store in the collection.</param>
@@ -53,8 +53,7 @@ public static class ReadOnlyValueCollection
     }
 
     /// <summary>
-    /// Unsafely creates a <see cref="ReadOnlyValueCollection{T}"/> using the provided list as its backing store.
-    /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
+    /// Takes ownership of the list without copying it. Give up all other references to the list.
     /// </summary>
 #pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
     public static ReadOnlyValueCollection<T> CreateUnsafe<T>(List<T> items)

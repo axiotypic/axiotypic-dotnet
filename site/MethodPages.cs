@@ -201,6 +201,31 @@ internal static partial class MethodPages
         return broken;
     }
 
+    /// <summary>
+    /// Marks each finished page so that search engines leave it out. Lists the pages that it could not mark.
+    /// </summary>
+    public static IReadOnlyList<string> HideFromSearch(string site)
+    {
+        const string Head = "<head>";
+        var unmarked = new List<string>();
+        foreach (var page in Directory.EnumerateFiles(site, "*.html", SearchOption.AllDirectories)
+            // docfx loads these parts of a page into its sidebar. They have no head.
+            .Where(static page => Path.GetFileName(page) != "toc.html"))
+        {
+            var text = File.ReadAllText(page);
+            var start = text.IndexOf(Head, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                unmarked.Add($"{Path.GetRelativePath(site, page).Replace('\\', '/')} has no {Head} for the robots tag.");
+                continue;
+            }
+
+            File.WriteAllText(page, text.Insert(start + Head.Length, "<meta name=\"robots\" content=\"noindex\">"));
+        }
+
+        return unmarked;
+    }
+
     private static string Unquote(string value)
     {
         return value switch

@@ -136,8 +136,9 @@ intervals throw `InvalidOperationException`.
 The fit also checks the columns of its design, whatever the response is. If one column is almost a combination of the
 others, rounding changes the standard errors themselves. The rounding error of a `double` is at most about 1.1e-16 of
 its value, and the condition number of the design says how much the solver can magnify it. The tests throw the same
-exception if the two multiplied together are more than 0.01. Without an intercept, that happens if the mean of a
-predictor is more than about 3e13 times its standard deviation. Unix times in seconds are far below this.
+exception if the two multiplied together are more than 0.01. `FitGaussian` [refuses most such
+designs](#handle-a-failed-fit) before that. The others have several columns that nearly repeat each other, or come from
+`FitEstimable` with a smaller tolerance.
 
 Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
 model again. With an intercept, the solver subtracts origins itself, so this error is rare. If two predictors nearly
@@ -363,13 +364,15 @@ predictions by fresh denominators for expected counts. The estimated probability
 predicted probabilities for their difference. Exponentiating a contrast gives an odds ratio for equal offsets.
 
 The [solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs)
-uses iteratively reweighted least squares. It scales columns by their maximum absolute entries, factors
-the design by SVD and iterates on coefficients of the orthonormal left factor. This preserves precision when
-predictors have large origins, such as calendar years, or are strongly correlated. The start is a projection of
-finite empirical logits after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
-for a change in coefficients and halves the step if deviance increases by more than rounding can explain. The default
-relative rank threshold is the larger matrix dimension times machine epsilon. A singular original design fails
-before iteration. Loss of numerical rank during iteration prevents inference.
+uses iteratively reweighted least squares. It divides each nonzero column by a power of two so its largest absolute
+entry is at least 1 and less than 2. It then factors the design by SVD and works in the coordinates of the left
+singular vectors. This preserves precision when predictors have large origins, such as calendar years, or are
+strongly correlated. The start is a projection of finite empirical logits after subtracting offsets.
+
+Each iteration factors the square-root weighted design by SVD, solves for a change in coefficients and halves the step
+if deviance increases by more than rounding can explain. The default relative rank threshold is the larger matrix
+dimension times machine epsilon. A singular original design fails before iteration. Loss of numerical rank during
+iteration prevents inference.
 
 The time of each iteration grows with the number of rows and the square of the number of coefficients. For a design with
 many rows, each SVD [rotates the columns in blocks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#singular-value-decomposition)
@@ -510,6 +513,9 @@ the group estimate and both limits to report a rate ratio. Each replicate draws 
 using the default solver controls. The original centers, scales, category levels and coding stay fixed, so the contrast
 keeps the same meaning. See Efron and Tibshirani, *An Introduction to the Bootstrap* (1993), chapters 9 and 14.
 
+If a refit fails, the intervals have no limits. A sample can leave out the only rows in which a predictor differs, or
+differs enough for its size. The refit is then `RankDeficient`, although the fit to all the rows is not.
+
 The default is a two-sided 95% percentile interval. Use `level`, `alternative` and `method` as in
 [Numerics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#bootstrap-jackknife-and-permutation-tests).
 The basic interval reflects the quantiles about the estimate. BCa also needs n delete-one refits and may
@@ -606,9 +612,9 @@ The effect depends on the response and on the other values:
 ## Estimate contrasts of an aliased design
 
 A design is aliased when a column is a combination of others. With an intercept and a column for every group, the data
-give the group means and their differences, but no single coefficient. `Fit` refuses this design. In other designs,
-rounding can hide a combination [from its check](#handle-a-failed-fit). Call `FitEstimable` to get the contrasts that
-have one value.
+give the group means and their differences, but no single coefficient. `Fit` refuses this design. In a logistic or
+Poisson model, rounding can hide a combination [from its check](#handle-a-failed-fit). Call `FitEstimable` to get the
+contrasts that have one value.
 
 ```csharp
 var design = new DesignMatrixBuilder().Intercept()
@@ -698,6 +704,7 @@ var message = GeneralizedLinearModel.Fit(spec) switch
 {
     RegressionFit success => $"{success.Rank} coefficients",
     MissingData missing => $"Missing input values: {missing.Observations.Count}",
+    RankDeficient { AliasedColumn: { } column } => $"'{column.DisplayName}' repeats the columns before it",
     RankDeficient => "The columns are linearly dependent, or there are too few rows",
     Separated => "There is no finite estimate",
     NotConverged stopped => $"The solver stopped after {stopped.Iterations} iterations",
@@ -730,26 +737,70 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | Case | Meaning |
 | --- | --- |
 | `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
-| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). That section says what to do if it fails too. |
+| `RankDeficient` | The design is wide, a column is a combination of the others apart from rounding, or the QR or SVD rank check failed. `AliasedColumn` names the column if the fit knows it. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). That section says what to do if it fails too. |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
 
-With an intercept, `FitGaussian` also gives `RankDeficient` if another column is constant apart from rounding. An
-example is a total of shares that is 1 in some rows and 0.9999999999999999 in others. The limit is a range of
-8 × 2.2e−16 times the largest absolute value in the column. A time stamp in milliseconds that varies within one minute is
-far above it. The check misses two cases:
+`FitGaussian` refuses a column that is a combination of the columns before it, apart from rounding. Examples are a time
+in seconds beside the same time in milliseconds, and the total of shares that add up to 1. Without this check, rounding
+decides the coefficients of such columns. `RankDeficient.AliasedColumn` is the first column that the check finds, and the
+message of `GetFitOrThrow` names it. The [rule](#estimate-contrasts-of-an-aliased-design) is that of `DesignRank.Find` at
+its default tolerance of 1e-13, so `DesignRank.Find(design).AliasedColumns` lists all of them. A Gaussian mixed-effects
+model checks its population columns in the same way.
 
-- A total of about 50 or more shares can collect more rounding than this and still fit.
-- It looks at one column at a time. A column that repeats another in different units, such as a time stamp in
-  milliseconds and in seconds, can still fit with coefficients that have no meaning.
+The rule also refuses two kinds of independent columns:
 
-`DesignRank.Find` [finds both](#estimate-contrasts-of-an-aliased-design).
+- **Values that are close together for their size, beside an intercept.** As a rough guide for many evenly spaced times
+  in 2025, they must span more than about 1.2 ms in Unix time or 44 ms in .NET ticks. Subtract the first value from each
+  before you convert to `double`.
+- **A start beside an end time.** The standard deviation of the duration must be more than about 0.35 ms in Unix time or
+  13 ms in .NET ticks. Use the duration instead of the end time.
+
+The cause can be a column before the one that is named. For example, the rule can just accept a time that hardly varies
+for its size, and then name a small predictor after it that partly follows the time. Subtract the first value from the
+time. If you know that the columns are independent, you can also call `FitEstimable` with a smaller tolerance, such as
+1e-15.
+
+`AliasedColumn` is null in these cases:
+
+- **The design has more columns than rows.**
+- **Only the solver refuses the design.** The limit of the solver grows with the number of rows. It refuses a row number
+  beside a clock that adds 0.1 for each of 100,000 rows. Rounding that builds up in the clock hides this from the rule.
+- **The model is logistic or Poisson.** Those fits use only the check of the solver, and rounding can hide a combination
+  from it. Call `DesignRank.Find` first if you are not sure of the columns.
 
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
 Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
 or [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs)
 for executable checks.
+
+## Record fit controls
+
+Pass a `CountFitOptions` or `MixedFitOptions` to keep the requested controls and the decisions made by the solver. The
+result still gives the reason for a failed fit. Save the record separately from the estimates.
+
+```csharp
+var controls = new CountFitOptions { MaxIterations = 80, Tolerance = 1e-10 };
+var run = GeneralizedLinearModel.FitBinomial(spec, controls);
+run.Record.Save(destination);
+var fit = run.GetFitOrThrow();
+```
+
+```fsharp
+let controls = CountFitOptions(MaxIterations = 80, Tolerance = 1e-10)
+let run = GeneralizedLinearModel.FitBinomial(spec, controls)
+run.Record.Save(destination)
+let fit = run.GetFitOrThrow()
+```
+
+`FitRecord.Load(source)` recovers the controls and outcome. The ordinary fit file carries no optimizer record or
+training rows. For a mixed model, inspect `Preliminary` for the fixed fit and `EffectiveTolerance` for the outer search.
+
+Use `ParametricBootstrapTest.CompareRecorded`, `CompareMixedRecorded` or `PairsBootstrap.ConfidenceIntervalsRecorded`
+to record each refit. Choose `RefitPolicy.LibraryDefaults` for the usual behavior, `InheritObserved` to reuse the
+controls of each recorded fit or `Explicit` to supply replacements. BCa uses this choice for delete-one fits too.
+Replicate indices identify the children of `Streams`. An exact permutation test has no streams.
 
 ## Save and load a fit
 
@@ -840,13 +891,80 @@ for slope-only variation. The same solver accepts specifications built with `Wit
 | Response | Default method | Alternative |
 | --- | --- | --- |
 | Gaussian, identity | Restricted maximum likelihood (REML) | `MixedModelMethod.MaximumLikelihood` |
-| Binomial, logit | Laplace approximation | Includes Bernoulli and grouped counts |
-| Poisson, log | Laplace approximation | Supports log exposure |
+| Binomial, logit, with Bernoulli and grouped counts | Laplace approximation | `MixedModelMethod.AdaptiveQuadrature` for one effect per group |
+| Poisson, log, with an optional log exposure | Laplace approximation | `MixedModelMethod.AdaptiveQuadrature` for one effect per group |
 
 `LogLikelihood` includes normalizing constants. Use ML when comparing Gaussian models with different fixed effects. REML
 integrates out the population coefficients and depends on the population design. `Dispersion` is the fitted Gaussian
 residual variance and is one for counts. `Covariance` estimates population coefficient uncertainty conditional on the
 fitted variance parameters. It uses the final working information for counts.
+
+### Counts with few observations per group
+
+The likelihood of a count model averages over the unknown deviation of each group. The Laplace approximation evaluates
+that average at one point per group, the most likely deviation. With few observations per group, this can make the groups
+look more alike than they are. Adaptive quadrature evaluates it at several points around the most likely one.
+
+Here 25 people each answer two questions. Eight get none right, nine get one right and eight get both right.
+
+```csharp
+int[] right = [.. Enumerable.Repeat(0, 8), .. Enumerable.Repeat(1, 9), .. Enumerable.Repeat(2, 8)];
+var correct = Series.Create(right, name: "correct");
+int[] people = [.. Enumerable.Range(1, 25)];
+var person = Series.Create(people, name: "person", categories: new CategorySet<int>(people));
+var tests = Binomial(correct, 2).On(Intercept + Varying(Intercept, person));
+
+var laplace = GeneralizedLinearMixedModel.Fit(tests).GetFitOrThrow();
+var better = GeneralizedLinearMixedModel.Fit(tests, MixedModelMethod.AdaptiveQuadrature).GetFitOrThrow();
+var narrow = Math.Sqrt(laplace.Varying[0].Covariance[0, 0]); // 1.05
+var spread = Math.Sqrt(better.Varying[0].Covariance[0, 0]);  // 1.44
+```
+
+With a standard deviation of 1.44, the model expects 36% of people to get one right, and 9 of 25 did. With 1.05, it
+expects 41%.
+
+In F#, the same call names the optional argument:
+
+```fsharp
+let better =
+    GeneralizedLinearMixedModel
+        .Fit(tests, MixedModelMethod.AdaptiveQuadrature, quadratureOrder = 25)
+        .GetFitOrThrow()
+```
+
+- **When it applies.** The model needs one varying block with one column, such as an intercept for each person. For other
+  blocks, `Fit` throws `ArgumentException`. Use Laplace for those.
+- **How much it changes.** We simulated 1,000 data sets for each row below, with 200 groups, yes/no answers and a true
+  standard deviation of 2. The table gives the average estimates.
+
+  | Answers per group | Laplace | 25 nodes |
+  | ---: | ---: | ---: |
+  | 2 | 1.57 | 2.01 |
+  | 5 | 1.90 | 2.00 |
+  | 10 | 1.96 | 2.00 |
+  | 30 | 1.99 | 2.00 |
+
+- **How many nodes.** `quadratureOrder` sets the number, from 1 through 256. The default is 25, and one node is the
+  Laplace approximation. Two or three nodes can be less accurate than one. Groups that differ widely need more nodes. For
+  each standard deviation below we simulated 60 data sets of 200 groups with five yes/no answers. The table gives the
+  largest error of the log likelihood, compared with 256 nodes.
+
+  | Standard deviation | Laplace | 25 nodes | 50 nodes |
+  | ---: | ---: | ---: | ---: |
+  | 2 | 7 | 0.00001 | 0.000000005 |
+  | 3 | 10 | 0.002 | 0.000009 |
+  | 4 | 13 | 0.03 | 0.0002 |
+  | 6 | 21 | 0.5 | 0.01 |
+  | 8 | 24 | 0.9 | 0.1 |
+
+  To check a fit, repeat it with twice as many nodes and compare `LogLikelihood`.
+- **Time.** With 500 people and five yes/no answers from each, a fit took 17 ms with Laplace and 36 ms with 25 nodes. With
+  counts it took 26 ms and 40 ms. The [mixed-model benchmarks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/Axiotypic.Numerics.Benchmarks/MixedModelBenchmarks.cs)
+  measure this.
+- **What stays the same.** Group modes are still the most likely deviations. `Covariance` still uses the working
+  information at those modes, so its standard errors depend on the quadrature only through the estimates.
+- **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
+  of nodes. `fit.QuadratureOrder` gives that number.
 
 ### Small-sample inference
 
@@ -935,7 +1053,8 @@ checks both approximations against [lmerTest](https://doi.org/10.18637/jss.v082.
 
 For a nested comparison of population terms, use a parametric bootstrap of the likelihood
 ratio. Start with a full specification containing a population term named `x`. Fit both
-Gaussian models by ML. For binomial or Poisson models, use `MixedModelMethod.Laplace`.
+Gaussian models by ML. For binomial or Poisson models, use `MixedModelMethod.Laplace`, or
+`MixedModelMethod.AdaptiveQuadrature` with the same number of nodes for both. The refits use the same method.
 
 ```csharp
 var reduced = spec.Without(spec.Design.Schema.Term("x"));
@@ -957,7 +1076,7 @@ times lower than without groups.
 
 For replay, replicate i uses Philox child i with the seed in the low 64 bits and 0x4D495842 in the high 32 bits.
 Both refits use the default solver controls. In observed and simulated comparisons, likelihood ratios within
-`1e-12 × (1 + |reduced log likelihood|)` of zero count as ties. For Laplace fits the tie tolerance is at least `1e-8` to
+`1e-12 × (1 + |reduced log likelihood|)` of zero count as ties. For counts the tie tolerance is at least `1e-8` to
 allow for the inner and outer optimizations. A larger negative difference invalidates the comparison.
 
 ### Predict for fitted groups
@@ -1052,7 +1171,9 @@ group deviations as a repeated lower triangular factor times spherical coordinat
 the population coefficients and the residual variance. For counts a damped Newton iteration finds the conditional
 mode at each outer trial. The Laplace criterion includes the log determinant of the conditional curvature. Its
 analytic gradient accounts for changes in the mode. This approximation can be inaccurate with few observations
-per group, especially for binary data.
+per group, especially for binary data. [Adaptive quadrature](#counts-with-few-observations-per-group) adds the
+correction of [Pinheiro and Bates (1995)](https://doi.org/10.1080/10618600.1995.10474663) to it, with nodes that follow
+the mode and the curvature of each group. Its gradient includes the movement of the nodes.
 
 The solver factors the population design as `X = QR`, works with the
 [orthonormal columns](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/PopulationColumns.cs)
@@ -1090,8 +1211,8 @@ var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFact
 var dense = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Dense).GetFitOrThrow();
 ```
 
-`Factorization` reports the resolved choice. Both strategies support Gaussian ML and REML, binomial and Poisson Laplace
-fits, and preserve the fitted group order. Bootstrap refits use each original fit's strategy.
+`Factorization` reports the resolved choice. Both strategies support every method and preserve the fitted group order.
+Bootstrap refits use each original fit's strategy.
 
 Both strategies factor the system of the group coordinates alone and then project the population
 columns off the group effects. The sparse path orders group coordinates by minimum degree, breaking

@@ -23,6 +23,14 @@ dotnet docfx serve artifacts/site
 
 Then open `http://localhost:8080/`.
 
+## Publish the site
+
+Each push to `main` publishes the site on GitHub Pages, at `https://axiotypic.github.io/axiotypic-dotnet/`. The
+[plan](../docs/documentation-site.md#hosting) gives the reasons and the one setting that it needs.
+
+Every page says that the site describes `main`, and asks search engines to leave it out. The banners are in `_quarto.yml`,
+`api/docfx.json` and `api/index.md`. `Build.cs` adds the tag for search engines.
+
 ## What fails the build
 
 docfx and Quarto both exit with code 0 when a link or a reference is broken, so the script searches their output. The

@@ -89,6 +89,39 @@ public class ValueJsonTests
     }
 
     [Fact]
+    public void Direct_reads_report_malformed_text_as_a_json_error()
+    {
+        Check<Label>();
+        Check<Tag>();
+        Check<YearDate>();
+        Check<UInt64Value>(asKey: true);
+
+        static void Check<T>(bool asKey = false)
+        {
+            var converter = (JsonConverter<T>)JsonSerializerOptions.Default.GetConverter(typeof(T));
+            Assert.Throws<JsonException>(() => Read(asKey ? "{\"\\ud800\":1}"u8 : "\"\\ud800\""u8));
+            var invalid = asKey ? "{\"x\":1}"u8.ToArray() : "\"x\""u8.ToArray();
+            invalid[asKey ? 2 : 1] = 0xff;
+            Assert.Throws<JsonException>(() => Read(invalid));
+
+            void Read(ReadOnlySpan<byte> json)
+            {
+                var reader = new Utf8JsonReader(json);
+                Assert.True(reader.Read());
+                if (asKey)
+                {
+                    Assert.True(reader.Read());
+                    _ = converter.ReadAsPropertyName(ref reader, typeof(T), JsonSerializerOptions.Default);
+                }
+                else
+                {
+                    _ = converter.Read(ref reader, typeof(T), JsonSerializerOptions.Default);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void String_values_are_read_from_segmented_input()
     {
         Check(new UriSlug("a/b-c"), "\"a\\u002fb-c\"");

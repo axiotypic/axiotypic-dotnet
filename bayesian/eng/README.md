@@ -7,9 +7,6 @@ runs. From the root of a Git checkout with the release tags, run:
 dotnet run --project eng/src/Axiotypic.Engineering -- check-packages bayesian
 ```
 
-Version 0.22.0 has neither library, so there is no earlier package to compare the API with. That check prints a warning
-and skips them until the baseline in the contract moves to a release that has them.
-
 The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
 [consumer applications](../test/PackageConsumers) use only package references and run outside the solution.
 
@@ -17,7 +14,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | --- | --- | --- |
 | Gaussian.Tests | Axiotypic.Bayesian | The Bayesian half of the [shared Gaussian test][gaussian] in C# |
 | Gaussian.FSharp.Tests | Axiotypic.Bayesian.FSharp | The same test with a model from `bayes` |
-| Schools.FSharp.Tests | Axiotypic.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, and a fit that is saved and loaded |
+| Schools.FSharp.Tests | Axiotypic.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, a fit that is saved and loaded, and a [saved file](#the-saved-file) from an earlier build |
 
 The graph of Gaussian.Tests shows that a C# program restores neither the companion nor FSharp.Core. The F# consumers
 reference only the companion, so they show that the core and FSharp.Core come through it.
@@ -28,8 +25,10 @@ Both Gaussian consumers check the exact posterior first. The log density of a no
 gradient at three points gives the posterior means, variances and covariance without any sampling. These values, the log
 density at one point and the prediction there may differ from the expected value by at most 1e-12.
 
-Then they check the draws, the predicted means and the simulated observations at x = 2. These rules were fixed before the
-first run, and follow the [check against published posteriors][published]:
+Then they check the draws, the predicted means and the simulated observations at x = 2. The C# model declares the new
+row with `Outcome`. The F# model declares `future.y` with `scope` and `outcomeValues` inside `bayes`. Both use
+`PredictExpectedResponse` and `Simulate` on the original model. These rules were fixed before the first run and follow the
+[check against published posteriors][published].
 
 - **Chains.** Four chains of 20,000 draws after a warm-up of 1,000, with fixed seeds that each program prints.
 - **Mixing.** No divergences and no trajectory at the depth limit. Each quantity needs an R-hat of at most 1.01 and at
@@ -82,10 +81,24 @@ The package checks reject a project reference, so this consumer cannot reference
 C# compiler on SchoolMethods.cs instead. That compiler gets neither the companion nor FSharp.Core, so the C# code can use
 only the core.
 
+## The saved file
+
+A newer library [must read every version](../../docs/saved-files.md#versions) of a saved file that a stable release has
+written. [posterior-v1.axiotypic](../test/Fixtures/posterior-v1.axiotypic) is a fit with varying intercepts and slopes in
+version 1 of the format. Schools.FSharp.Tests loads it through C# and checks the school keys and their order, the labels,
+the columns of the effects, and the exact value of every variable in one draw.
+
+The file is a copy of `hierarchical.axiotypic` from the [ArviZ export](../arviz-export/README.md). That directory cannot
+serve here, because its script overwrites the files. Do not write this file again after the first release that includes
+Bayesian. If the format gets a new version, add a second file and keep this one.
+
+The checks run the consumers with the files of this checkout. Once the baseline is a release that has the file, they run
+them again with the files of that release.
+
 ## What the checks leave out
 
-- Files from another program or an earlier release. Schools.FSharp.Tests loads only the files that it has just saved in
-  memory, and the contract has no `fixtures`, because no release up to 0.22.0 has Bayesian.
+- Files from another program, and saved draws of the kinds `prior`, `updated`, `resampled` and `imported`. The
+  [saved file](#the-saved-file) holds a `posterior`.
 - Trimmed, Native AOT and browser programs. The contract has no `trimmedConsumers` or `browserConsumers`. One build does
   confirm that the [rule in Numerics](../../eng/packages/README.md#programs-for-the-browser) that rejects Mono also
   reaches a program that gets Numerics through Axiotypic.Bayesian.

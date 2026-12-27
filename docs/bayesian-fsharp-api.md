@@ -70,7 +70,7 @@ let sensors =
     )
 
 let fit = sensors.Sample(NutsOptions(11UL))
-let means = sensors.PredictExpected(fit)
+let means = sensors.PredictExpectedResponse(fit)
 let simulatedReadings = sensors.Simulate(fit, 12UL)
 ```
 
@@ -285,9 +285,12 @@ observeValues             : string -> RealDistribution -> float array -> Step<un
 observeNumeric            : string -> RealDistribution -> 'T array -> Step<unit>
 observeSuccesses          : string -> SuccessDistribution -> BinomialResponse -> Step<unit>
 observeCounts             : string -> CountDistribution -> PoissonResponse -> Step<unit>
+dirichletMultinomial      : Expr array -> DirichletMultinomial
+observeCategories         : string -> DirichletMultinomial -> MultinomialResponse -> Step<unit>
 outcomeValues             : string -> RealDistribution -> int -> Step<unit>
 outcomeSuccesses          : string -> SuccessDistribution -> int array -> Step<unit>
 outcomeCounts             : string -> CountDistribution -> int -> Step<unit>
+outcomeCategories         : string -> DirichletMultinomial -> int array -> Step<unit>
 outcome                   : string -> RegressionSpec -> DesignMatrix -> CoefficientExpr -> OutcomeOptions -> Step<unit>
 
 gaussianProcess           : string -> float array -> Expr -> Expr -> Step<GaussianProcess>
@@ -335,6 +338,9 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   [counts that vary more](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
 - `observeCounts` takes any `CountDistribution`, such as a `Poisson` whose rate is [any
   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate).
+- `observeCategories` takes [totals that are divided among
+  categories](../bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories). `dirichletMultinomial`
+  makes its distribution from one shape per category. The array can hold arithmetic, such as `0.3 * size`.
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. It takes any `RealDistribution`. The core
   refuses a value that the [distribution cannot give](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data).
@@ -354,7 +360,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   `schoolEffects` are your own code.
 
 Use `outcomeValues` or `outcomeCounts` with the number of prediction rows. For successes, pass a trial count per row to
-`outcomeSuccesses`. It copies the array when you create the step.
+`outcomeSuccesses`. For divided totals, pass a total per row to `outcomeCategories`. Both copy the array when you create
+the step.
 
 For regression rows call `outcome "next" spec rows beta options`. Start with `OutcomeOptions.Default`. For two binomial
 rows write `let options = { OutcomeOptions.Default with Trials = [| 5; 10 |] }`. For a Gaussian response set

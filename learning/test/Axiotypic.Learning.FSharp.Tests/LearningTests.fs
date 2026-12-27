@@ -35,6 +35,17 @@ let ``cross validation accepts the plan and a seed`` () =
     Assert.Equal(3, report.Predictions.Count)
     Assert.True(Double.IsFinite(report.PooledScore))
 
+[<Fact>]
+let ``a fold keeps both the fitted standardizer and the ridge model`` () =
+    let x = column [| 0.; 2.; 1000. |]
+    let y = [| 0.; 2.; 50000. |]
+    let report = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3, shuffle = false))
+    let last = report.FoldModels[2]
+    // Only 0 and 2 contribute to the mean and slope. The standardized slope is 2 / (2 + 3).
+    Assert.Equal(1., last.Standardizer.Means[0])
+    Assert.Equal(0.4, last.Model.Slopes[0], 1e-12)
+    Assert.Equal(report.Predictions[2], last.Predict(column [| 1000. |])[0])
+
 // Nothing here says that the features are dense. The overloads for a sparse matrix must not make the calls ambiguous.
 let private validate plan features targets split = Validation.CrossValidate(plan, features, targets, split)
 
@@ -51,6 +62,96 @@ let ``cross validation accepts parameters without a type`` () =
     let again =
         validateWith meanAbsoluteError (Regressors.Mean()) (column [| -1.; 0.; 1. |]) [| 1.; 4.; 4. |] (Splits.KFold 3)
     Assert.Equal(2., again.PooledScore, 12)
+
+[<Fact>]
+let ``one ranking gives the areas, the top rows, the curves and the groups`` () =
+    let labels = [| 0.; 0.; 1.; 1. |]
+    let probabilities = [| 0.1; 0.4; 0.35; 0.8 |]
+    let ranking = Metrics.Rank(labels, probabilities)
+    Assert.Equal(0.75, ranking.AreaUnderRocCurve, 12)
+    Assert.Equal(5. / 6., ranking.AveragePrecision, 12)
+    Assert.Equal(0.5, ranking.Top(2).Precision, 12)
+    Assert.Equal(0, ranking.Top(2).TiedRows)
+    Assert.Equal<float>([| 0.; 0.; 0.5; 0.5; 1. |], ranking.GetRocCurve() |> Array.map _.FalsePositiveRate)
+    let groups = ranking.Divide(groups = 2)
+    Assert.Equal<float>([| 0.5; 0.5 |], groups |> Array.map _.Precision)
+    Assert.Equal(0.6, groups[0].MeanScore, 12)
+    Assert.Equal(0.225, groups[1].MeanScore, 12)
+    Assert.Equal(0.158125, Metrics.BrierScore(labels, probabilities), 12)
+
+[<Fact>]
+let ``cross validation accepts a metric for labels`` () =
+    let areaUnderRocCurve = RegressionMetric(fun labels scores -> Metrics.AreaUnderRocCurve(labels, scores))
+    let labels = [| 0.; 0.; 1.; 1. |]
+    let split = Splits.StratifiedKFold(2, labels)
+    let report =
+        validateWith areaUnderRocCurve (Regressors.OrdinaryLeastSquares()) (column [| 1.; 2.; 3.; 4. |]) labels split
+    // Each fold trains on one row of each class, so its line rises and puts the positive row first.
+    Assert.Equal(1., report.MeanFoldScore, 12)
+
+// Nothing here says that the features are dense or that the weights are an array.
+let private fitWeighted (plan: IWeightedRegressor<_>) features targets weights =
+    plan.FitWeighted(features, targets, weights)
+
+[<Fact>]
+let ``a weight acts as that many copies of the row`` () =
+    let x = column [| -1.; 0.; 1. |]
+    let y = [| 1.; 4.; 4. |]
+    let weighted = fitWeighted plan x y [| 1.; 2.; 1. |]
+    let repeated = plan.Fit(column [| -1.; 0.; 0.; 1. |], [| 1.; 4.; 4.; 4. |])
+    // The weighted means are 0 and 13 / 4, and the slope adds 12 / 7 at 2.
+    Assert.Equal(13. / 4. + 12. / 7., weighted.Predict(column [| 2. |])[0], 1e-14)
+    Assert.Equal(repeated.Predict(column [| 2. |])[0], weighted.Predict(column [| 2. |])[0], 1e-14)
+
+[<Fact>]
+let ``cross validation uses weights in the fits and the scores`` () =
+    let x = column [| -1.; 0.; 1. |]
+    let y = [| 1.; 4.; 4. |]
+    let weights = [| 1.; 2.; 1. |]
+    let meanAbsoluteError =
+        WeightedRegressionMetric(fun targets predictions weights ->
+            Metrics.MeanAbsoluteError(targets, predictions, weights))
+    let validate plan split = Validation.CrossValidateWeighted(plan, x, y, weights, split, meanAbsoluteError)
+    let report = validate (Regressors.Mean()) (Splits.KFold(3, shuffle = false))
+    // The means of the other rows are 4, 2.5 and 3, so the errors are 3, 1.5 and 1.
+    Assert.Equal<float>([| 4.; 2.5; 3. |], report.Predictions)
+    Assert.Equal((3. + 2. * 1.5 + 1.) / 4., report.PooledScore, 1e-14)
+    let fitOnly =
+        Validation.CrossValidateWeighted(
+            Regressors.Mean(),
+            x,
+            y,
+            weights,
+            Splits.KFold(3),
+            meanAbsoluteError,
+            weightUse = WeightUse.FitOnly
+        )
+    Assert.Equal((3. + 1.5 + 1.) / 3., fitOnly.PooledScore, 1e-14)
+
+[<Fact>]
+let ``weighted scores give the values worked out by hand`` () =
+    let labels = [| 0.; 0.; 1.; 1. |]
+    let probabilities = [| 0.1; 0.4; 0.35; 0.8 |]
+    let weights = [| 1.; 2.; 1.; 1. |]
+    let ranking = Metrics.Rank(labels, probabilities, weights)
+    Assert.Equal(2. / 3., ranking.AreaUnderRocCurve, 1e-14)
+    Assert.Equal(0.75, ranking.AveragePrecision, 1e-14)
+    Assert.Equal(0.479995, Metrics.LogLoss(labels, probabilities, weights), 5e-7)
+    Assert.Equal(0.1585, Metrics.BrierScore(labels, probabilities, weights), 1e-14)
+    // The first two rows have weights 1 and 2, and the first two units of weight are one row and half of the other.
+    Assert.Equal(1. / 3., ranking.Top(2).Precision, 1e-14)
+    Assert.Equal(0.5, ranking.TopWeight(2.).Precision, 1e-14)
+
+[<Fact>]
+let ``a Gaussian process refuses weights`` () =
+    let gaussianProcess = GaussianProcessRegressors.Exact(Kernels.Linear(1.), noiseVariance = 1.)
+    let refuse (plan: IWeightedRegressor<_>) =
+        let fit () = plan.FitWeighted(column [| 1.; 2. |], [| 1.; 2. |], [| 1.; 2. |]) |> ignore
+        Assert.Throws<NotSupportedException>(fit).Message
+    Assert.False(gaussianProcess.AcceptsWeights)
+    let message = refuse gaussianProcess
+    Assert.Equal(message, refuse (Pipeline.Start(Transforms.Standardize()).Then(gaussianProcess)))
+    Assert.Contains("does not support row weights", message)
 
 [<Fact>]
 let ``cross validation keeps the rows of each group together`` () =

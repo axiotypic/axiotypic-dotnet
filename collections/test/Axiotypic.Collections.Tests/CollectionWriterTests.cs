@@ -111,7 +111,9 @@ public sealed class CollectionWriterTests
 
         Assert.Equal(expectedItems, CollectionWriter.WriteToString(Items(), options));
         Assert.Equal(Math.Min(maximumCount, 3), read);
+        read = 0;
         Assert.Equal(expectedEntries, CollectionWriter.WriteToString(Items().Select(i => KeyValuePair.Create(i, i)), options));
+        Assert.Equal(Math.Min(maximumCount, 3), read);
 
         IEnumerable<int> Items()
         {

@@ -59,6 +59,7 @@ internal sealed partial class UpgradeCheck(
     private readonly Dictionary<string, string> _withheld = new(StringComparer.Ordinal);
     private int _reinstalls;
     private IReadOnlySet<string> _inserted = new HashSet<string>();
+    private IReadOnlySet<(string Table, string Column)> _madeRequired = new HashSet<(string, string)>();
     private IReadOnlyList<GateResult> _gates = [];
     private ReportSection? _report;
     private Dacpac? _candidate;
@@ -170,9 +171,16 @@ internal sealed partial class UpgradeCheck(
 
         await StageAsync("report", async () =>
         {
-            (_report, _gates) = await DeploymentGates.RunAsync(
-                settings, sqlPackage, candidate, database, request.Environment, allowDestructive: true, allowDataLoss: true, output, cancellationToken)
+            var result = await DeploymentGates.RunAsync(
+                settings, sqlPackage, candidate, database, publishProfile, allowDestructive: true, allowDataLoss: true, output, cancellationToken)
                 .ConfigureAwait(false);
+            _report = result.Report;
+            _gates = result.Gates;
+            // A column made NOT NULL may still hold a NULL where the table has rows, whatever its default.
+            _madeRequired = result.NotNullWrites
+                .SelectMany(write => write.InDatabase)
+                .Select(name => (SqlModelName.Format([name.Schema, name.Table]), name.Column))
+                .ToHashSet();
             foreach (var (key, file) in DeploymentGates.Artifacts())
             {
                 _artifacts[key] = file;
@@ -349,14 +357,8 @@ internal sealed partial class UpgradeCheck(
             table => table.Key,
             table => $"is left empty, because the generated row broke the new or changed constraint {table.Value}. Real rows may meet it.",
             StringComparer.Ordinal);
-        // A column made NOT NULL may still hold a NULL where the table has rows, whatever its default.
-        var script = await File.ReadAllTextAsync(Path.Combine(output, DeploymentGates.ScriptFile), cancellationToken).ConfigureAwait(false);
-        var madeRequired = NullabilityChanges.NotNullWrites(script)
-            .SelectMany(write => write.InDatabase)
-            .Select(name => (SqlModelName.Format([name.Schema, name.Table]), name.Column))
-            .ToHashSet();
         var outcome = await MinimalSeed.SeedAsync(
-            database, ChangedTables(_report!).Select(PreviousName), checks, withheld, madeRequired, settings.UpgradeCheck.ValidationFunctions, cancellationToken).ConfigureAwait(false);
+            database, ChangedTables(_report!).Select(PreviousName), checks, withheld, _madeRequired, settings.UpgradeCheck.ValidationFunctions, cancellationToken).ConfigureAwait(false);
         _seed.Clear();
         _seed.AddRange(outcome.Tables);
         _inserted = outcome.Inserted;

@@ -97,6 +97,30 @@ public class CatalogTests
     }
 
     [Fact]
+    public void RepeatedCodebooksAreComparedOncePerCopyAndALaterConflictStillFails()
+    {
+        var a = new Category<int>("a", 1, "A");
+        var b = new Category<int>("b", 2, "B");
+        var first = Variable.Categorical(Id, MeasurementScale.Nominal, a, b);
+        var second = Variable.Categorical(Id, MeasurementScale.Nominal, b, a);
+        var third = Variable.Categorical(Id, MeasurementScale.Nominal, b, a);
+        IVariableDefinition[] cycle = [first, second, third];
+        var entries = Enumerable.Range(0, 512).Select(i => cycle[i % cycle.Length]).ToArray();
+        var catalog = VariableCatalog.Create(first);
+
+        Assert.Same(first, Assert.Single(VariableCatalog.Create(entries).Definitions));
+        Assert.Same(first, Assert.Single(catalog.WithDefinitions(entries).Definitions));
+        // Allow the initial snapshot and two reordered codebooks, independent of the number of repetitions.
+        Assert.InRange(AllocationCounter.Allocated(() => VariableCatalog.Create(entries)), 0, 4096);
+        Assert.InRange(AllocationCounter.Allocated(() => catalog.WithDefinitions(entries)), 0, 4096);
+
+        var changed = Variable.Categorical(Id, MeasurementScale.Nominal, new Category<int>("b", 3, "B"), a);
+        var error = Assert.Throws<DefinitionConflictException>(() => catalog.WithDefinitions([.. entries, changed]));
+        Assert.Equal(entries.Length, error.Index);
+        Assert.Equal("domain.categories[0].code", Assert.Single(error.Report.Differences).Path);
+    }
+
+    [Fact]
     public void OrdinalReorderingRejectsTheWholeAddition()
     {
         var a = new Category<int>("low", 40, "Low");

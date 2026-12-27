@@ -10,9 +10,8 @@ internal static class BackingSet
 {
     /// <summary>
     /// Returns the <see cref="HashSet{T}"/> or <see cref="SortedSet{T}"/> that holds the items of
-    /// <paramref name="items"/>, or <paramref name="items"/> itself if there is none. These types compare themselves
-    /// with another set of the same type faster than with any other sequence, and <see cref="HashSet{T}"/> copies one
-    /// without hashing its items again.
+    /// <paramref name="items"/> when the framework can use its storage directly. Otherwise preserves the sequence
+    /// that <paramref name="items"/> enumerates.
     /// </summary>
     /// <remarks>
     /// Pass the result only to a method of the framework's own set types. Other code could keep it, and then change a
@@ -26,22 +25,47 @@ internal static class BackingSet
             current = inner;
         }
 
-        // A subclass can enumerate different items from those it stores, which is what the framework's sets read.
-        return IsPlain<T>(current) ? current : items;
+        if (IsPlain(current))
+        {
+            return current;
+        }
+
+        // Framework methods can read a subclass's storage directly and miss the items its enumerator returns.
+        return items is HashSet<T> or SortedSet<T> ? Enumerate(items) : items;
     }
 
     /// <summary>
-    /// Unwraps <paramref name="items"/> for a method of <paramref name="receiver"/>, if that is exactly a
-    /// <see cref="HashSet{T}"/> or a <see cref="SortedSet{T}"/>. Otherwise returns <paramref name="items"/>.
+    /// Unwraps <paramref name="other"/> only for the framework's own sets. A caller-supplied implementation
+    /// could keep the inner set and change it.
     /// </summary>
-    /// <remarks>
-    /// A caller can supply any other receiver, and it could keep the inner set. A range from
-    /// <see cref="SortedSet{T}.GetViewBetween"/> fails when it is compared with a sorted set that goes outside the range.
-    /// Overlaps and UnionWith gain nothing from this, because they enumerate their argument in any case.
-    /// </remarks>
-    public static IEnumerable<T> UnwrapFor<T>(IEnumerable<T> receiver, IEnumerable<T> items)
+    public static IEnumerable<T> UnwrapFor<T>(IEnumerable<T> receiver, IEnumerable<T> other)
     {
-        return IsPlain<T>(receiver) ? Unwrap(items) : items;
+        ArgumentNullException.ThrowIfNull(other);
+        if (IsPlain(receiver))
+        {
+            return Unwrap(other);
+        }
+
+        // A range from GetViewBetween can reject another sorted set whose bounds extend outside the range.
+        return receiver is SortedSet<T> && other is SortedSet<T> ? Enumerate(other) : other;
+    }
+
+    /// <summary>
+    /// Keeps wrappers intact for UnionWith. When SortedSet merges two trees, it can replace an existing item
+    /// with a different one that compares equal. A subclass still needs its enumerator.
+    /// </summary>
+    public static IEnumerable<T> ForUnion<T>(IEnumerable<T> receiver, IEnumerable<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return other is HashSet<T> or SortedSet<T> && !IsPlain(other) && IsPlain(receiver) ? Enumerate(other) : other;
+    }
+
+    private static IEnumerable<T> Enumerate<T>(IEnumerable<T> items)
+    {
+        foreach (var item in items)
+        {
+            yield return item;
+        }
     }
 
     private static bool IsPlain<T>(IEnumerable<T>? set)

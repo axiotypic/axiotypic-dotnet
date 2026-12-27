@@ -1,0 +1,103 @@
+---
+title: Condition number estimate
+description: Warn that the solution of a system of linear equations cannot be trusted.
+apis:
+  - Axiotypic.Numerics.LuFactorization.EstimateReciprocalConditionNumber
+  - Axiotypic.Numerics.CholeskyFactorization.EstimateReciprocalConditionNumber
+---
+
+## Definition
+
+Let $\lVert A \rVert_1$ be the largest sum of absolute values in a column of $A$. The *reciprocal condition number* of a
+square matrix is
+
+$$ r = \frac{1}{\lVert A \rVert_1\, \lVert A^{-1} \rVert_1} . $$ {#eq-condition-definition}
+
+It lies between 0 and 1. A small change in $A$ or $b$, relative to its size, can change the solution of $A x = b$ by up
+to about $1 / r$ times as much. At $r \le 2^{-52}$, about $2.2 \times 10^{-16}$, rounding alone can change every digit of
+the solution.
+
+## Algorithm
+
+The norm of $A$ is easy to find. The norm of $A^{-1}$ would need the whole inverse, so the code estimates it from the
+factors of $A$. The method began with @hager1984. Higham changed it to make it more reliable and published it as
+Algorithm 674 [@higham1988]. We read neither paper. This page follows the account of both methods in
+@higham1990 [section 1], and LAPACK's
+[`dlacn2`](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dlacn2.f), to which Higham contributed.
+
+### Search
+
+Write $B = A^{-1}$. For any vector $x$, the factors give $B x$ without $B$, by solving a system. The ratio
+$\lVert B x \rVert_1 / \lVert x \rVert_1$ is never larger than $\lVert B \rVert_1$, where $\lVert x \rVert_1$ is the sum
+of the absolute values in $x$. The method looks for an $x$ that makes this ratio large:
+
+1. Start with $x = (1/n, \dots, 1/n)$ and calculate $y = B x$. The estimate is $\lVert y \rVert_1$.
+2. Let $\xi_i$ be 1 if $y_i \ge 0$, and $-1$ if not. Calculate $z = B^\top \xi$, which shows how the estimate changes with
+   each entry of $x$.
+3. Let $j$ be the index of the largest $\lvert z_j \rvert$. Replace $x$ with the unit vector $e_j$. Then $y$ is column
+   $j$ of $B$, and its norm is the next estimate.
+4. Repeat from step 2. Stop if no sign changed, if $j$ is no better than the last one, if the estimate did not grow, or
+   after four columns.
+
+### Check for cancellation
+
+Entries of $B$ with opposite signs can cancel in every step above. The method therefore tries one more vector
+[@higham1990, equation 3]:
+
+$$ v_i = (-1)^{i+1} \Bigl( 1 + \frac{i - 1}{n - 1} \Bigr) , \qquad i = 1, \dots, n . $$ {#eq-condition-vector}
+
+The result is the larger of the last estimate and $\lVert B v \rVert_1 / \lVert v \rVert_1$. The sum of the absolute
+values in $v$ is $3n/2$.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The source code names @higham1988 as its source. We could not get that paper, so nobody has yet compared the code with it
+for this page. The comparison here is with @higham1990 and `dlacn2`.
+:::
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code multiplies each right-hand side by a power of two near $\lVert A \rVert_1$. `dlacn2` leaves the scale to the routines that solve the systems. | The solutions then have the size of the condition number, whatever the units of $A$, and are less likely to be too large for a `double`. |
+| If a new column gives a smaller estimate, the code keeps the larger one. `dlacn2` keeps the new one. | Not recorded in the source code. @higham1990 [section 1] says that only rounding can cause this. |
+| The code returns 0 if $U$ has a zero pivot or if the condition number is outside the range of a `double`. It never returns more than 1. | The definition gives these limits, but rounding could pass them. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The result is an upper bound.** The estimate of $\lVert A^{-1} \rVert_1$ is never too large, so the result is never
+  below $r$, except by rounding. A small result is therefore a reliable warning.
+- **The bound is usually close.** In practice, the estimate is almost always within a factor of 3
+  [@higham2000, section 1].
+- **It can fail.** There are matrices for which the estimate is too small by any factor
+  [@higham1990, section 3]. For one positive definite matrix of order 5 in our tests, the result from the Cholesky
+  factor is 0.997 and $r$ is $2 \times 10^{-13}$. LAPACK gives the same result.
+- **The result depends on units.** If the rows or columns of $A$ have very different units, $r$ can be small when the
+  solution is accurate. `Solve` therefore does not check it.
+- **Very small matrices.** If $\lVert A \rVert_1$ is below $10^{-270}$, the result can be 0 for a condition number above
+  $10^{250}$.
+
+The method needs at most ten solves with a single right-hand side.
+
+## Validation
+
+The script that writes the reference values finds $r$ in exact whole-number arithmetic, with one rounding at the end. It
+also records the estimates of LAPACK's `dgecon` and `dpocon` from SciPy 1.18.1.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 16 general matrices and 10 positive definite ones, with 1 to 80 rows | LAPACK's estimate | $10 n \times 2^{-52}$ |
+| The same matrices | The exact $r$, as a lower bound | $10 n \times 2^{-52}$ below it |
+
+: Comparisons with exact values and LAPACK {tbl-colwidths="[40,30,30]"}
+
+Among the general matrices are some for which the method needs the vector $v$, or a second, third or fourth column.
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReciprocalConditionTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/reciprocal_condition.py).
+
+## References {.unnumbered}

@@ -5,30 +5,11 @@ using System.Collections.ObjectModel;
 
 namespace Axiotypic.Localization.Generators.Resources.Parsing;
 
-/// <summary>
-/// Represents an item in a resource file.
-/// </summary>
-internal sealed record ResourceItem
+internal sealed class ResourceItem(string key, string methodName, ReadOnlyCollection<Hole> holes)
 {
-    /// <summary>
-    /// The key of the resource item.
-    /// </summary>
-    public string Key { get; set; } = null!;
+    public string Key { get; } = key;
 
-    /// <summary>
-    /// The formatting holes, if any, in the resource item.
-    /// </summary>
-    public ReadOnlyCollection<Hole> Holes { get; set; } = new([]);
+    public string MethodName { get; } = methodName;
 
-    /// <summary>
-    /// Creates a new <see cref="ResourceItem"/>
-    /// </summary>
-    public static ResourceItem Create(string key, ReadOnlyCollection<Hole> holes)
-    {
-        return new ResourceItem
-        {
-            Key = key,
-            Holes = holes
-        };
-    }
+    public ReadOnlyCollection<Hole> Holes { get; } = holes;
 }

@@ -362,7 +362,7 @@ All of these projects are available from source.
 | `bayesian/src/Axiotypic.Bayesian.FSharp` | Bayesian, Modeling | F# computation expression and functions |
 
 Keep Regression and Bayesian independent. The common project has no reference to a fitted result, an expression
-graph or a sampler. Bayesian supplies `LinearPredictor`, `InverseLink` and the expression overloads of `Evaluate` and
+graph or a sampler. Bayesian supplies expression overloads of `Evaluate`, `LinearPredictor`, `InverseLink` and
 `PredictMean` as extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
 [least-squares and multiple regression APIs](../numerics/Least-squares.md). Regression uses those
 results for Gaussian models and adds term metadata, contrast tests and schema-based predictions.
@@ -599,6 +599,44 @@ no chosen coding, unless one category uses full indicators. Check numerical rank
 - A later `Coding.Custom` can take a finite matrix with one row per level and named, independent columns.
   Check rank together with the intercept. The builder supports treatment, sum and full indicator coding.
 
+### How coding changes a prior
+
+Suppose a, b and c are independent standard normal coefficients. With A as the treatment reference, the group means
+on the linear predictor scale are A = a, B = a + b and C = a + c. Both B and C inherit the uncertainty in a. Their
+covariance is Var(a) = 1 and their variances are 1 + 1 = 2. The difference B − A is just b. With three indicators and
+no intercept, each group gets its own independent coefficient.
+
+| Design | Prior predictions for (A, B, C) | Group variances | Cov(B, C) | Var(B − A) |
+| --- | --- | --- | ---: | ---: |
+| Intercept, treatment A | (a, a + b, a + c) | (1, 2, 2) | 1 | 1 |
+| Intercept, treatment B | (a + b, a, a + c) | (2, 1, 2) | 1 | 1 |
+| Indicators alone | (a, b, c) | (1, 1, 1) | 0 | 2 |
+
+For example, a draw of (0.5, −1, 2) predicts (0.5, −0.5, 2.5) with reference A and (−0.5, 0.5, 2.5) with reference B.
+Changing the reference and assigning fresh independent priors moves the narrowest prior to the new reference. To
+preserve the original predictions instead, transform the same draws to (a + b, −b, c − b) for reference B. The new
+coefficients are then dependent.
+
+Compare prior predictions before seeing any responses by keeping the level order and random seed fixed. Each row
+represents one group. The predictions omit observation noise.
+
+```csharp
+static VariableDraws PriorMeans(string reference)
+{
+    string[] groups = ["A", "B", "C"];
+    var design = new DesignMatrixBuilder().Intercept()
+        .Categorical("group", groups, groups, Coding.Treatment(reference)).Build();
+    var model = new Model();
+    var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+    model.Deterministic("means", Functions.Dot(design, beta));
+    return model.SamplePrior(1000, 42)["means"];
+}
+
+var before = PriorMeans("A");
+var after = PriorMeans("B");
+// Compare before.Draws(0) with after.Draws(0) for group A, and Draws(1) for B.
+```
+
 ### Group membership
 
 A grouping variable can identify observations that share a parameter. `GroupIndex.Create(series)` snapshots the ordered
@@ -690,10 +728,10 @@ var counts = new RegressionSpec(design, Response.Poisson(events), Link.Log,
 ```
 
 A schema binds a finite `ReadOnlySpan<double>` of exactly `ColumnCount` values to an owned `CoefficientVector`.
-For numeric coefficients, `contrast.Evaluate(beta)` returns one `double` per contrast row and
-`spec.PredictMean(rows, beta, offset)` returns one per prediction row. Both return arrays even for a single
-row. Validate the schema before multiplying. A fit delegates prediction to the same operation with its
-estimated vector. The Bayesian extension builds the corresponding expressions for a symbolic vector.
+`contrast.Evaluate(beta)` returns one `double` per contrast row. For predictions, `spec.LinearPredictor(rows, beta, offset)`
+returns one η per row and `spec.PredictMean(rows, beta, offset)` applies the inverse link. Both return arrays even
+for a single row. To transform one value, call `spec.InverseLink(eta[i])`. The Bayesian extensions build the
+corresponding expressions for symbolic coefficients.
 
 For prediction, supply new offsets or exposures exactly when the original specification used them. Never recycle training
 offsets by position. For grouped binomial data, multiply the predicted probability by the new trial count for
@@ -752,7 +790,7 @@ explicitly. Exhaustive enumeration describes the computation and does not establ
 
 `model.Coefficients` returns a `CoefficientExpr` with `Schema` and symbolic `Values`. Its coordinates follow the
 columns. A prior can have one mean and scale for all columns or one per column, so the intercept can have its
-own. A later API could assign priors by term. Posterior draws retain the
+own. Vector inputs pair by position. Posterior draws retain the
 coefficient labels. `model.Observe` builds a differentiable log likelihood on the graph
 and checks that the vector and design have the same schema. Use stable logit and log likelihood calculations
 at extreme predictor values. For Gaussian observations require an explicit fixed or modeled standard deviation.
@@ -774,23 +812,77 @@ public Bayesian graph owns the group dimension, gather and observation operation
 can construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable
 components a name prefix within that graph. The C# example compares direct methods, delegates and query syntax.
 
-Use
-[SamplePrior, PredictExpected and Simulate](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
-on the model or compiled graph. `PredictExpected` returns conditional means of outcomes and named calculations.
-`Simulate` generates replicated outcomes at the same chain and draw indices. Declare `Outcome`
-for new rows without adding evidence. This makes the distinction between
+Use the [prediction methods](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
+on the model or compiled graph. `PredictExpectedResponse` returns conditional means of outcomes and named calculations.
+`Simulate` generates replicated outcomes at the same chain and draw indices. Declare `Outcome` for new rows without
+adding evidence. This makes the distinction between
 [predicting and simulating](https://mc-stan.org/docs/stan-users-guide/posterior-prediction.html)
-visible. `PredictMean` applies the inverse link. For grouped binomial data `PredictExpected` multiplies that
-probability by trials. An update conditions on new evidence. To use saved draws with new predictor data, restore
-the schema and check its compatibility first.
-Keep raw observations out of the saved schema. Record the link, family and offset convention in the model
-description. A saved coefficient vector alone cannot reconstruct the design.
+visible. `PredictMean` applies the inverse link. For grouped binomial data `PredictExpectedResponse` multiplies that
+probability by trials. An update conditions on new evidence.
+
+To use saved draws with new predictor data, restore the schema and check its compatibility first. Keep raw observations
+out of the saved schema. Record the link, family and offset convention in the model description. A saved coefficient
+vector alone cannot reconstruct the design.
+
+### Assign a prior to a design column
+
+Suppose weight is measured in kilograms relative to a chosen center. At that center, give mean height in centimeters a
+normal prior with mean 155 and standard deviation 10. Give the slope a log-normal prior so that it is positive. The
+mean and standard deviation of its logarithm are 0 and 0.5. These choices are illustrative.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("weight", [-2, 0, 1]).Build();
+var schema = design.Schema;
+var intercept = schema.Columns[0];
+var weight = schema.Columns[schema.Term("weight").ColumnIndices.Single()];
+var model = new Model();
+var beta = model.CoefficientsByColumn("beta", schema,
+    [(weight, new LogNormal(0, 0.5)), (intercept, new Normal(155, 10))]);
+var spec = new RegressionSpec(design, Response.Gaussian([152, 155, 157]), Link.Identity);
+model.Observe("height", spec, beta, standardDeviation: 3);
+```
+
+```fsharp
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open Axiotypic.Modeling
+
+let design = DesignMatrixBuilder().Intercept().Continuous<float>("weight", [| -2.; 0.; 1. |]).Build()
+let schema = design.Schema
+let spec = RegressionSpec(design, Response.Gaussian([| 152.; 155.; 157. |]), Link.Identity)
+let weight = schema.Columns[schema.Term("weight").ColumnIndices[0]]
+let priors: (DesignColumn * RealDistribution) array =
+    [| weight, LogNormal(0., 0.5); schema.Columns[0], Normal(155., 10.) |]
+let model =
+    build (
+        bayes {
+            let! beta = coefficientsByColumn "beta" schema priors None
+            do! observeGaussian "height" spec beta (Expr.FromDouble 3.)
+        }
+    )
+```
+
+Give the assignments in any order. Use columns from this exact schema, including for categorical inputs. For example,
+with levels A, B, C and reference A, the first column of the group term represents B minus A. A display label cannot
+identify a column. If you rebuild the design, look up its columns again. A repeated or foreign column fails before
+the graph changes.
+
+Each prior takes scalar inputs and can depend on earlier parameters. Assign every column once or supply
+`defaultPrior: new Normal(0, 1)` in C# or `Some (Normal(0., 1.))` in F# for independent draws at the remaining columns.
+Use separate `Parameter` declarations when one coefficient needs to depend on another in the same regression.
+
+The sampler coordinates here are the intercept and the **log** slope. The density includes each change of variables.
+`model.Compile().Parameters[0].TransformAt(1)` gives `ParameterTransform.Log`. In prior and posterior draws,
+`draws["beta"].Draws(1)` gives the positive slope. A saved mixed block keeps the transforms in column order and the
+original coordinates. For a `Uniform(2, 5)` slope, `LowerBoundAt(1)` and `UpperBoundAt(1)` give 2 and 5 even when the
+intercept has different bounds. After loading, use the schema from `FittedCoefficients("beta")` for new rows.
 
 ### Which prediction do you need?
 
-With symbolic coefficients, `spec.LinearPredictor(beta)` gives η and `spec.InverseLink(eta)` applies the inverse link.
-Use `spec.PredictMean(beta)` to do both in one call. The numeric and symbolic versions of `PredictMean` return the same
-units. In a binomial regression, η is the log odds and the inverse link gives the probability of success per trial.
+With numeric coefficients, `spec.LinearPredictor(beta)` returns an array of values. With symbolic coefficients it
+returns an expression, and `spec.InverseLink(eta)` transforms the entire expression. Use `spec.PredictMean(beta)` to
+do both in one call with either kind of coefficient. In a binomial regression, η is the log odds and the inverse
+link gives the probability of success per trial.
 
 Suppose the probability of success at zero dose is known to be 0.3. Fix the baseline log odds at log(3/7) and estimate
 the change in log odds per unit of dose. The first two rows both have dose zero. They differ in their numbers of trials.
@@ -820,7 +912,7 @@ model.Deterministic("change", Functions.Gather(p, [2]) - Functions.Gather(p, [0]
 model.Observe("y", spec, beta);
 
 var draws = model.SamplePrior(16, 42);
-var expected = model.PredictExpected(draws)["y"];
+var expected = model.PredictExpectedResponse(draws)["y"];
 var counts = model.Simulate(draws, 43)["y"];
 ```
 
@@ -846,13 +938,14 @@ let program =
     }
 let model = build program
 let draws = model.SamplePrior(16, 42UL)
-let expected = model.PredictExpected(draws)["y"]
+let expected = model.PredictExpectedResponse(draws)["y"]
 let counts = model.Simulate(draws, 43UL)["y"]
 ```
 
 Each expected count is conditional on one joint draw. Here `expected.Summary(2).Mean` averages over **prior** draws
 at dose one. To average over the **posterior**, fit the model and use
-`model.PredictExpected(fit)["y"].Summary(2).Mean` in C# or `model.PredictExpected(fit).["y"].Summary(2).Mean` in F#.
+`model.PredictExpectedResponse(fit)["y"].Summary(2).Mean` in C# or
+`model.PredictExpectedResponse(fit).["y"].Summary(2).Mean` in F#.
 The summary uses the draw weights. Pass the fit to `Simulate` to replicate counts from the posterior predictive
 distribution. To compare probabilities, apply the inverse link to each predictor before subtracting, as in `change`.
 
@@ -868,8 +961,9 @@ For `LogNormal(μ, σ)` it is `exp(μ + σ²/2)`.
 ## Sequential updates
 
 Start a new batch with `posterior.BeginUpdate()`. Use `FittedCoefficients` with the training schema,
-retain the variables needed later, and add only the new likelihood. Alternatively use `Reweight` on
-paired draws or a tensor of log increments. The [update API](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence)
+retain the variables needed later, and add only the new likelihood. Alternatively, call `Reweight` with a function
+of each joint draw or `ReweightLogRatios` with a tensor of log increments in `[chain, draw]` order.
+The [update API](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence)
 keeps raw log ratios for subsequent updates and normalized weights for summaries and predictions.
 New conditional parameters may expand each source draw. Sampler trajectories belong to the original fit.
 

@@ -11,6 +11,7 @@ method according to the data you have and whether you can evaluate the integrand
 | Function on a finite interval, equally spaced evaluations | `Integrate.Trapezoid`, `Integrate.Simpson` | Fine-grid integral and an error estimate from a coarser grid |
 | Smooth function with a fixed evaluation budget | `Integrate.GaussLegendre` | Integral using the specified number of nodes |
 | Smooth function with two orders for comparison | `Integrate.EstimateGaussLegendre` | Higher-order integral and the absolute difference between orders |
+| Average of a smooth function over a normal distribution | `Integrate.GaussHermite`, `Integrate.EstimateGaussHermite` | Average using the specified number of nodes, and in the second method the absolute difference between orders |
 | Function on a finite or infinite interval, with a target tolerance | `Integrate.GaussKronrod` | Adaptive integral, estimated absolute error, work counts and status |
 
 ## Sampled data
@@ -81,6 +82,43 @@ are cached by order, from 1 through 256. `GaussLegendre` maps them onto the requ
 a node can round to an endpoint. The default order is 16. `EstimateGaussLegendre` requires n ≥ 2 and also evaluates the
 rule of order floor(n/2), so the example uses 24 calls.
 
+### Averages over a normal distribution
+
+`GaussHermite` gives the average of a function f(X), where X has a normal distribution. This is the integral of f times
+the normal density over the whole real line. For example, ability has mean 0.5 and standard deviation 2 on the logit
+scale, and you want the probability that a person drawn at random passes.
+
+```csharp
+using Axiotypic.Numerics.Integration;
+
+var passes = Integrate.EstimateGaussHermite(x => 1 / (1 + Math.Exp(-x)), mean: 0.5, standardDeviation: 2, order: 40);
+var probability = passes.Value;               // 0.575
+var difference = passes.EstimatedAbsoluteError; // about 5e-6
+```
+
+The probability for a person of average ability is higher, at 0.622. In F#, pass the function as `Func<float, float>`:
+
+```fsharp
+open System
+open Axiotypic.Numerics.Integration
+
+let logistic = Func<float, float>(fun x -> 1.0 / (1.0 + exp -x))
+let probability = Integrate.GaussHermite(logistic, mean = 0.5, standardDeviation = 2.0, order = 40)
+```
+
+An order n rule averages polynomials through degree 2n − 1 exactly in real arithmetic. The default order is 16, and
+orders 1 through 256 are available. `EstimateGaussHermite` needs n ≥ 2 and also evaluates the rule of order floor(n/2).
+
+- **Choose the order for the function.** The rule is accurate if a polynomial follows the function closely over a few
+  standard deviations. It converges slowly for a function that changes over a small part of one, and does not suit steps
+  or corners. Use `GaussKronrod` with [breakpoints](#breakpoints) for those.
+- **Range.** The result is never outside the range of the samples, so an average of probabilities is between 0 and 1.
+- **A standard deviation of zero** takes one call, at the mean.
+- **Other conventions.** `GaussHermiteRule.Create(n)` exposes the `Nodes` and `Weights` for a standard normal. The
+  weights add up to 1. For the integral of exp(−x²) f(x), which NumPy's `hermgauss` and SciPy's `roots_hermite` use,
+  divide the nodes by √2 and multiply the weights by √π. SciPy's `roots_hermitenorm` has the same nodes, and weights
+  that add up to √(2π).
+
 ## Adaptive integration
 
 ```csharp
@@ -109,17 +147,18 @@ let result = Integrate.GaussKronrod(density, 0.0, infinity)
 if not result.Converged then failwithf "Integration stopped with %A" result.Status
 ```
 
-Each subinterval uses a seven-point Gauss rule embedded in a 15-point Kronrod rule. Both use the same
-15 function evaluations. The local error estimate uses the rule difference, the integral of the absolute
-deviation from the mean and a roundoff floor based on the integral of the absolute value. See the
-[QUADPACK 7/15 rule](https://www.netlib.org/quadpack/dqk15.f) for the error heuristic. The solver bisects the
-subinterval with the largest estimated error and replaces its contribution with those of its two children.
-A split costs 30 calls. Before it returns, it adds up the remaining subintervals again, so no rounding error
-from a replaced one is left.
+Each subinterval uses a seven-point Gauss rule embedded in a 15-point Kronrod rule. Both use the same 15 function
+evaluations. The local error estimate uses the rule difference, the integral of the absolute deviation from the mean and
+a roundoff floor based on the integral of the absolute value. See the [QUADPACK 7/15
+rule](https://www.netlib.org/quadpack/dqk15.f) for the error heuristic. Beside a point where the integrand grows [almost
+as fast as 1/x](#endpoint-singularities), this estimate is too small, so the solver raises it. The solver bisects the
+subinterval with the largest estimated error and replaces its contribution with those of its two children. A split costs
+30 calls. Before it returns, it adds up the remaining subintervals again, so no rounding error from a replaced one is
+left.
 
-The first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Both rules are then near
-zero, and so is their difference. If they differ by at least a 200th of the absolute deviation, the solver tries a split
-before it accepts the estimate. On the whole real line, it checks each tail separately.
+A first estimate can meet the absolute tolerance because its nodes barely touch a peak. Both rules are then near zero,
+and so is their difference. The solver tries a split if the rules differ by at least a 200th of the absolute deviation
+and that deviation exceeds the roundoff floor. On the whole real line, it checks each tail separately.
 [QUADPACK](https://www.netlib.org/quadpack/dqagse.f) has the same check, but adds the two tails together first.
 
 A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian `1/(1-t)²`. At the first split, the half
@@ -144,10 +183,9 @@ an absolute tolerance, an integral that is zero because its parts cancel does no
 
 The first estimate takes 15 calls for each interval, so 15 for a finite range, or 30 for the two tails of the whole
 line. With n breakpoints in use, it takes 15(n + 1). Each split takes 30 calls and adds one subinterval. If a half is
-too narrow to sample, the split fails without a call. The default `MaxIntervals` allows at most 1,023 splits, so the
-solver stops by 30,705 calls, before the default `MaxEvaluations`. [Extrapolation](#endpoint-singularities) takes no
-calls and puts one subinterval in place of several, so it leaves room for a few more splits. To limit the calls, set
-`MaxEvaluations`.
+too narrow to sample, the split fails without a call. Starting with one interval, the default `MaxIntervals` allows
+1,023 splits (30,705 calls in total) without [extrapolation](#endpoint-singularities). Extrapolation replaces several
+subintervals with one and frees space for more splits. To limit the calls, set `MaxEvaluations`.
 
 | `IntegrationStatus` | Interpretation |
 | --- | --- |
@@ -157,12 +195,11 @@ calls and puts one subinterval in place of several, so it leaves room for a few 
 | `NonFiniteValue` | The integrand or a quadrature calculation produced a non-finite value. |
 | `NotStarted` | A default-initialized result. |
 
-Use `Converged` to decide whether to retry, not the estimated error alone. If the two rules disagree on a first estimate
-and a work limit leaves no room to split it, the status is `IntervalLimit` or `EvaluationLimit`, even when the error is
-within the tolerance.
+Check `Converged` before using the result. If a work limit prevents a required first split, the status is
+`IntervalLimit` or `EvaluationLimit`, even when the error is within the tolerance.
 
 On a work or precision limit, inspect the last complete estimate and its `Subintervals` count. If the first complete
-estimate was impossible, or a sample was non-finite, the adaptive result has NaN for the value and error.
+estimate was impossible, or a non-finite sample ended the search, the adaptive result has NaN for the value and error.
 
 All function rules take deterministic callbacks. Exceptions propagate. Reversing the integration limits reverses the
 sign. Equal finite limits return zero without calling the function. Only the adaptive rule accepts infinite limits.
@@ -173,7 +210,8 @@ tolerance or against a different method.
 
 **Very small integrals.** Doubles below about 2 × 10⁻³⁰⁸ lose precision, and the smallest is about 5 × 10⁻³²⁴. The
 estimated error includes this loss, so an integral that small can stop with `RoundoffLimit` if the absolute tolerance is
-also tiny or 0. Multiply the integrand by a large constant, and divide the result by it.
+also tiny or 0. Multiply the integrand by a large constant, and divide the result by it. If the integrand itself is too
+small or too large for a double, [work with its logarithm](#integrands-outside-the-range-of-doubles).
 
 ### Endpoint singularities
 
@@ -187,6 +225,11 @@ each time, and their integrals shrink in a regular way if the integrand grows li
 distance. [Wynn's epsilon algorithm](https://doi.org/10.2307/2002183) predicts the sum of the integrals that are missing.
 The solver checks the prediction against each interval that it did not use. If one disagrees, or the estimated error is
 still over the tolerance, the status is `RoundoffLimit`.
+
+Near zero and toward infinity, something else can stop the solver first. It can reach a work limit, or a distance where
+x or the integrand passes the largest double. If at least 200 splits in a row went toward the same point, it then
+extrapolates too. It uses the result only if the estimated error there is within the tolerance. If the integrand returns
+NaN, the solver stops with `NonFiniteValue`.
 
 ```csharp
 // 1/√(x − 1) on [1, 2].
@@ -202,20 +245,40 @@ changes its shape closer to the point. For 1/√(x + 10⁻⁸) on [0, 1], with b
 gives an error of 2 × 10⁻⁴, estimates it as less than 10⁻¹¹ and reports success. This solver keeps splitting, and its
 error is within the tolerance.
 
-Extrapolation has two limits.
+Extrapolation has three limits.
 
 - **It assumes that the trend goes on.** The solver cannot check this within about 100 doubles of the point. Near 1, that
   is a distance of about 2 × 10⁻¹⁴. For 1/√(x − 1 + 10⁻¹⁵) on [1, 2], it returns `Converged` with an error of 6 × 10⁻⁸.
+- **It cannot see past its last split.** On [0, 1], the default limits let it split down to about 10⁻³⁰⁸ from zero. A lower
+  limit stops it further away. For (x + 10⁻¹²⁰)⁻⁰·⁹⁹ with `MaxIntervals` at 300, it stops near 10⁻⁹⁰, and returns
+  `Converged` with an error of 6.3. At the default limits, the error is within the tolerance.
 - **It needs enough splits.** If the range is short compared with the size of the limit, few fit. At the default
   tolerances, the solver converges for (x − c)ᵖ on [c, c + 1] with p down to −0.99 if c is 1, −0.91 if c is 1,000 and
   −0.70 if c is 10,000.
 
-In both cases, move the singularity to zero with a change of variable, and write the integrand in the new variable. Do
-not calculate x − 1 from x, because that brings the rounding back.
+In the second case, raise the limits. In the other two, move the singularity to zero with a change of variable, and
+write the integrand in the new variable. Do not calculate x − 1 from x, because that brings the rounding back.
 
 ```csharp
 // 1/√(x − 1 + 10⁻¹⁵) on [1, 2], with u = x − 1.
 var shifted = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u + 1e-15), 0, 1); // 2 − 6.3e-8
+```
+
+**Integrands that grow almost as fast as 1/x.** Most of the integral of x⁻⁰·⁹⁹ on [0, 1] lies closer to zero than the
+nearest node, so the two rules can both be wrong by far more than they differ. The solver therefore also looks at how
+fast the changes shrink from one split to the next. If those still to come are likely to add up to more than the
+estimated error, it raises the estimate. Each split removes only a small part of the error, so these integrals take many
+calls. At the default tolerances, xᵖ on [0, 1] converges without extrapolation for p down to about −0.967, and with it
+for p down to about −0.999. Each of these limits takes about 30,000 calls. Closer to −1, the status is `NonFiniteValue`,
+because the integrand passes the largest double and the prediction is not accurate enough. The substitution x = tⁿ
+removes the singularity and takes far fewer calls.
+
+```csharp
+// x^-0.99 cos(x) on [0, 1] takes 30,705 calls.
+var slow = Integrate.GaussKronrod(x => Math.Pow(x, -0.99) * Math.Cos(x), 0, 1); // 99.7614
+
+// With x = t^100 and dx = 100 t^99 dt, it takes 165.
+var fast = Integrate.GaussKronrod(t => 100 * Math.Cos(Math.Pow(t, 100)), 0, 1); // 99.7614
 ```
 
 With or without extrapolation, the solver can miss a very small term that makes the integral infinite. For 1/√x + 10⁻¹⁴/x
@@ -285,6 +348,49 @@ var besideGap = new IntegrationOptions { Breakpoints = new double[] { 0, 10, 399
 var both = Integrate.GaussKronrod(mixture, double.NegativeInfinity, double.PositiveInfinity, besideGap); // 1
 ```
 
+### Integrands outside the range of doubles
+
+A likelihood multiplies one probability for each observation, so with many observations it can be smaller than any double.
+`Math.Exp` then returns 0 everywhere. The solver returns 0 with the status `Converged`, because the values it receives
+really are 0. A very large integrand has the opposite problem, and stops the solver with `NonFiniteValue`.
+
+If you can calculate the logarithm of the integrand, shift it before you take the exponential:
+
+1. Find the largest value of the logarithm, and call it m.
+2. Integrate exp(logarithm − m). Its largest value is 1.
+3. Take the logarithm of the result, and add m.
+
+This gives the logarithm of the integral. For 600 successes in 2,000 trials, take the integral of p⁶⁰⁰(1 − p)¹⁴⁰⁰ over
+every probability p from 0 to 1.
+
+```csharp
+Func<double, double> log = p => 600 * Math.Log(p) + 1400 * Math.Log(1 - p);
+var underflow = Integrate.GaussKronrod(p => Math.Exp(log(p)), 0, 1); // 0, Converged
+
+var peak = 600.0 / 2000;
+var largest = log(peak);
+var relative = new IntegrationOptions { AbsoluteTolerance = 0, Breakpoints = new[] { peak } };
+var scaled = Integrate.GaussKronrod(p => Math.Exp(log(p) - largest), 0, 1, relative);
+var logIntegral = largest + Math.Log(scaled.Value); // -1225.390783809509
+```
+
+```fsharp
+let log' p = 600.0 * log p + 1400.0 * log (1.0 - p)
+let peak = 600.0 / 2000.0
+let largest = log' peak
+let relative = IntegrationOptions(AbsoluteTolerance = 0.0, Breakpoints = ReadOnlyMemory [| peak |])
+let scaled = Integrate.GaussKronrod((fun p -> exp (log' p - largest)), 0.0, 1.0, relative)
+let logIntegral = largest + log scaled.Value // -1225.390783809509
+```
+
+- **The shift does not have to be exact.** Here, a value of m up to 700 above or below the largest logarithm gives the
+  same result. If you cannot work out where the peak is, minimize the negative logarithm with a
+  [scalar search](Optimization.md#scalar-searches). Give it bounds where the logarithm is finite, so not 0 and 1 here.
+- **Tolerance.** Set `AbsoluteTolerance` to 0, because the size of the shifted integral depends on m. A small relative
+  error in the integral is an absolute error of about the same size in its logarithm.
+- **Sign.** The integrand must not be negative, because a negative number has no real logarithm. Where the integrand is
+  0, return negative infinity for the logarithm.
+
 ## Validation
 
 The .NET tests run offline. From the repository root, regenerate the SciPy and NumPy fixtures and independently derive
@@ -296,7 +402,8 @@ uv run --locked integration.py
 uv run --locked integration.py --print-rule
 ```
 
-The reference calculations cover sampled and cumulative rules, Legendre nodes and weights, fixed Gaussian quadrature and
-adaptive integrals. Analytical tests check polynomial exactness, error estimates, reversed intervals, infinite tails,
-breakpoints, singular limits, integrals that diverge and evaluation counts. See
-[integration benchmarks](benchmarks/Integration-performance.md) for timings and managed allocations.
+The reference calculations cover sampled and cumulative rules, Legendre and Hermite nodes and weights, fixed Gaussian
+quadrature and adaptive integrals. The Hermite values come from mpmath with 40 digits. Analytical tests check polynomial
+exactness, error estimates, reversed intervals, infinite tails, breakpoints, singular limits, integrals that diverge and
+evaluation counts. See [integration benchmarks](benchmarks/Integration-performance.md) for timings and managed
+allocations.

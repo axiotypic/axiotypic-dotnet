@@ -37,12 +37,47 @@ public sealed class Standardizer
     {
         _ = DenseData.TrainingShape(features.Lengths);
         DenseData.CheckFeatures(features);
-        return FitValidated(features);
+        return FitValidated(features, []);
     }
 
-    // The same configuration object is usable on its own and as a step in a pipeline.
+    /// <summary>Learns weighted column means and scales, for rows that count for more or less than others.</summary>
+    /// <param name="features">A nonempty matrix with one row per observation.</param>
+    /// <param name="weights">One finite weight of 0 or more per row, with at least one above 0.</param>
+    /// <remarks>
+    /// The mean is m = Σwx / Σw and the scale is the square root of Σw(x − m)² / Σw. A row with weight 2 has the same
+    /// effect as two copies of that row, and a row with weight 0 has none.
+    /// </remarks>
+    public FittedStandardizer FitWeighted(Tensor<double> features, double[] weights)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(weights);
+        return FitWeightedSpan(features.AsReadOnlyTensorSpan(), weights);
+    }
+
+    /// <summary>Learns weighted column means and scales from a borrowed matrix.</summary>
+    /// <inheritdoc cref="FitWeighted"/>
+    public FittedStandardizer FitWeightedSpan(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> weights)
+    {
+        var (rows, columns) = DenseData.TrainingShape(features.Lengths);
+        DenseData.CheckFeatures(features);
+        RowWeights.Check(weights, rows);
+        if (RowWeights.FindPositive(weights) is not { } positive)
+        {
+            return FitValidated(features, OrNone(weights));
+        }
+
+        var values = DenseData.CopyRows(features, positive);
+        return FitValidated(new ReadOnlyTensorSpan<double>(values, [positive.Length, columns]),
+            OrNone(RowWeights.Select(weights, positive)));
+
+        // Rows that all count once give the same bits as a fit without weights.
+        static ReadOnlySpan<double> OrNone(ReadOnlySpan<double> weights) => weights.ContainsAnyExcept(1) ? weights : [];
+    }
+
+    // The same configuration object is usable on its own and as a step in a pipeline. The weights are all above 0, or
+    // the span is empty and every row counts once.
 #pragma warning disable CA1822
-    internal FittedStandardizer FitValidated(in ReadOnlyTensorSpan<double> features)
+    internal FittedStandardizer FitValidated(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> weights)
 #pragma warning restore CA1822
     {
         var rows = (int)features.Lengths[0];
@@ -58,7 +93,7 @@ public sealed class Standardizer
             for (var j = 0; j < columns; j++)
             {
                 var column = DenseData.ReadColumn(features, j, scratch);
-                scales[j] = SpanPrimitives.PopulationStandardDeviation(column);
+                scales[j] = Scale(column, weights);
                 if (scales[j] == 0)
                 {
                     if (column.ContainsAnyExcept(column[0]))
@@ -84,10 +119,11 @@ public sealed class Standardizer
                     multipliers[j] = Math.ScaleB(1, 96);
                     TensorPrimitives.Multiply(column, multipliers[j], scratch);
                     column = scratch;
-                    scales[j] = SpanPrimitives.PopulationStandardDeviation(column);
+                    scales[j] = Scale(column, weights);
                 }
 
-                var (mean, remainder) = TrainingMean.Compute(column, scratch);
+                var (mean, remainder) = weights.IsEmpty
+                    ? TrainingMean.Compute(column, scratch) : WeightedMoments.Mean(column, weights);
                 if (!double.IsFinite(mean) || !double.IsFinite(scales[j]))
                 {
                     throw new OverflowException($"Column {j} has a nonfinite location or scale.");
@@ -107,5 +143,16 @@ public sealed class Standardizer
         }
 
         return new FittedStandardizer(means, scales, remainders, multipliers);
+
+        static double Scale(ReadOnlySpan<double> column, ReadOnlySpan<double> weights)
+        {
+            if (weights.IsEmpty)
+            {
+                return SpanPrimitives.PopulationStandardDeviation(column);
+            }
+
+            var (value, exponent) = WeightedMoments.StandardDeviation(column, weights);
+            return Math.ScaleB(value, exponent);
+        }
     }
 }

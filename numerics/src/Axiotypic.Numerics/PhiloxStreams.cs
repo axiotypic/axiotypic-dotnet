@@ -36,6 +36,14 @@ public enum RandomStreamOperation
     NumericsBootstrap = 512,
     /// <summary>Drawing the assignments of a permutation test. The job is the zero-based permutation.</summary>
     NumericsPermutation = 513,
+    /// <summary>Fixed-effect parametric bootstrap replicates.</summary>
+    RegressionParametricBootstrap = 0x42535450,
+    /// <summary>Mixed-model parametric bootstrap replicates.</summary>
+    RegressionMixedBootstrap = 0x4D495842,
+    /// <summary>Regression pairs bootstrap replicates.</summary>
+    RegressionPairsBootstrap = 0x50414952,
+    /// <summary>Monte Carlo regression permutations.</summary>
+    RegressionPermutation = 0x5045524D,
 }
 
 /// <summary>Creates independent, reproducible Philox streams for indexed jobs.</summary>
@@ -51,6 +59,14 @@ public static class PhiloxStreams
     /// </exception>
     public static Philox Create(ulong seed, RandomStreamOperation operation, long run = 0, long job = 0)
     {
+        Validate(operation, run, job);
+
+        var key = ((UInt128)(uint)operation << 96) | ((UInt128)run << 64) | seed;
+        return new Philox(key, (uint)job);
+    }
+
+    internal static void Validate(RandomStreamOperation operation, long run, long job)
+    {
         if (operation == RandomStreamOperation.None || !Enum.IsDefined(operation))
         {
             throw new ArgumentOutOfRangeException(nameof(operation), operation, "The operation is unknown.");
@@ -60,8 +76,44 @@ public static class PhiloxStreams
         ArgumentOutOfRangeException.ThrowIfGreaterThan(run, (long)uint.MaxValue);
         ArgumentOutOfRangeException.ThrowIfNegative(job);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(job, (long)uint.MaxValue);
+    }
+}
 
-        var key = ((UInt128)(uint)operation << 96) | ((UInt128)run << 64) | seed;
-        return new Philox(key, (uint)job);
+/// <summary>A contiguous assignment of logical jobs under one Philox key, independent of worker order.</summary>
+public sealed record PhiloxStreamRange
+{
+    /// <summary>Assigns a nonempty range of children. Both endpoints and the run must fit in unsigned 32-bit words.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The operation, run or child range is invalid.</exception>
+    public PhiloxStreamRange(ulong seed, RandomStreamOperation operation, long count, long run = 0, long first = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(first);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(first, (long)uint.MaxValue);
+        PhiloxStreams.Validate(operation, run, first);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, uint.MaxValue - first + 1);
+        (Seed, Operation, Run, First, Count) = (seed, operation, run, first, count);
+    }
+
+    /// <summary>Gets the generator and key layout.</summary>
+    public string Scheme { get; } = PhiloxStreams.Scheme;
+    /// <summary>Gets the unsigned seed.</summary>
+    public ulong Seed { get; }
+    /// <summary>Gets the permanent operation ID.</summary>
+    public RandomStreamOperation Operation { get; }
+    /// <summary>Gets the run index.</summary>
+    public long Run { get; }
+    /// <summary>Gets the first child index, inclusive.</summary>
+    public long First { get; }
+    /// <summary>Gets the number of children.</summary>
+    public long Count { get; }
+
+    /// <summary>Returns the shared children, or null for disjoint assignments.</summary>
+    public PhiloxStreamRange? Intersect(PhiloxStreamRange other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        var start = Math.Max(First, other.First);
+        var end = Math.Min(First + Count, other.First + other.Count);
+        return Seed == other.Seed && Operation == other.Operation && Run == other.Run && start < end
+            ? new(Seed, Operation, end - start, Run, start) : null;
     }
 }

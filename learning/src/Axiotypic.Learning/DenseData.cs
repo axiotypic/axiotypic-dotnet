@@ -29,6 +29,20 @@ internal static class DenseData
     internal static void CopyRow(in ReadOnlyTensorSpan<double> features, int row, Span<double> destination) =>
         ReadRow(features, row, destination).CopyTo(destination);
 
+    internal static double[] CopyRows(in ReadOnlyTensorSpan<double> features, int[] rows,
+        CancellationToken cancellationToken = default)
+    {
+        var columns = checked((int)features.Lengths[1]);
+        var values = new double[checked(rows.Length * columns)];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CopyRow(features, rows[i], values.AsSpan(i * columns, columns));
+        }
+
+        return values;
+    }
+
     // Copies only a strided column. Otherwise returns the column itself.
     internal static ReadOnlySpan<double> ReadColumn(in ReadOnlyTensorSpan<double> features, int column,
         Span<double> scratch) => TensorViews.ReadLane(features, [0, column], 0, scratch);
@@ -80,6 +94,30 @@ internal static class DenseData
         return true;
     }
 
+    // Copies training data of any number type to doubles.
+    internal static (double[] Features, double[] Targets) ConvertTraining<TFeature, TTarget>(Tensor<TFeature> features,
+        TTarget[] targets, CancellationToken cancellationToken)
+        where TFeature : struct, INumberBase<TFeature> where TTarget : struct, INumberBase<TTarget>
+    {
+        var (rows, columns) = TrainingShape(features.Lengths, targets.Length);
+        var x = new double[checked(rows * columns)];
+        var y = new double[rows];
+        var source = features.AsReadOnlyTensorSpan();
+        var isConverted = TryConvert(source, x, cancellationToken);
+        for (var i = 0; i < rows; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            for (var j = 0; !isConverted && j < columns; j++)
+            {
+                x[(i * columns) + j] = double.CreateChecked(source[i, j]);
+            }
+
+            y[i] = double.CreateChecked(targets[i]);
+        }
+
+        return (x, y);
+    }
+
     // Checks a matrix to transform or predict from, and returns its row count. It can have no rows.
     internal static int CheckWidth(in ReadOnlyTensorSpan<double> features, int width)
     {
@@ -109,10 +147,10 @@ internal static class DenseData
             : throw new ArgumentException("Expected a matrix with at least one feature.", name);
 
     internal static (int Rows, int Columns) ValidateTraining(in ReadOnlyTensorSpan<double> features,
-        ReadOnlySpan<double> targets)
+        ReadOnlySpan<double> targets, bool acceptsMissingFeatures)
     {
         var shape = TrainingShape(features.Lengths, targets.Length);
-        CheckFeatures(features);
+        CheckFeatures(features, acceptsMissingFeatures: acceptsMissingFeatures);
         CheckTargets(targets);
         return shape;
     }
@@ -128,11 +166,18 @@ internal static class DenseData
         }
     }
 
+    internal static bool AreValidFeatures(ReadOnlySpan<double> values, bool acceptsMissingFeatures) =>
+        acceptsMissingFeatures ? !TensorPrimitives.IsInfinityAny(values) : TensorPrimitives.IsFiniteAll(values);
+
+    internal static bool IsValidFeature(double value, bool acceptsMissingFeatures) =>
+        acceptsMissingFeatures ? !double.IsInfinity(value) : double.IsFinite(value);
+
     // Check logical elements only. Padding can contain arbitrary values or serve as the output.
-    internal static void CheckFeatures(in ReadOnlyTensorSpan<double> features, Span<double> destination = default)
+    internal static void CheckFeatures(in ReadOnlyTensorSpan<double> features, Span<double> destination = default,
+        bool acceptsMissingFeatures = false)
     {
         // Check a dense matrix all at once. If that finds a fault, the rows in order show which to report.
-        if (TryGetValues(features, out var all) && !all.Overlaps(destination) && TensorPrimitives.IsFiniteAll(all))
+        if (TryGetValues(features, out var all) && !all.Overlaps(destination) && AreValidFeatures(all, acceptsMissingFeatures))
         {
             return;
         }
@@ -143,7 +188,7 @@ internal static class DenseData
             if (TryGetContiguousRow(features, row, out var values))
             {
                 CheckOverlap(values, destination);
-                if (TensorPrimitives.IsFiniteAll(values))
+                if (AreValidFeatures(values, acceptsMissingFeatures))
                 {
                     continue;
                 }
@@ -153,7 +198,7 @@ internal static class DenseData
             {
                 ref readonly var value = ref features[row, column];
                 CheckOverlap(new ReadOnlySpan<double>(in value), destination);
-                if (!double.IsFinite(value))
+                if (!IsValidFeature(value, acceptsMissingFeatures))
                 {
                     throw new ArgumentException($"Feature at row {row}, column {column} must be finite.", nameof(features));
                 }

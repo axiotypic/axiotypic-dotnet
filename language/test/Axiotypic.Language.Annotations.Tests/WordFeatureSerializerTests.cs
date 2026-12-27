@@ -5,6 +5,21 @@ namespace Axiotypic.Language.Annotations;
 
 public class WordFeatureSerializerTests
 {
+    [Fact]
+    public void SerializeToString_RejectsANullItem()
+    {
+        WordFeature[] items = [WordFeature.ParseInvariant("Case=Acc"), null!];
+        Assert.Throws<ArgumentException>("features", () => WordFeatureSerializer.SerializeToString(items));
+    }
+
+    [Fact]
+    public void TrySerialize_RejectsANullItem()
+    {
+        WordFeature[] items = [WordFeature.ParseInvariant("Case=Acc"), null!];
+        var buffer = new char[32];
+        Assert.Throws<ArgumentException>("features", () => WordFeatureSerializer.TrySerialize(buffer, items, out _));
+    }
+
     [Theory]
     [InlineData("Voice=Pass")]
     [InlineData("Voice=Pass|Gender=Masc")]

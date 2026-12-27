@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Text.Json;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
@@ -509,26 +510,78 @@ internal static partial class PosteriorFormat
                 : throw list.Invalid("a different name for each element");
         }
 
+        private static ParameterTransform ReadTransform(SavedField transform) => transform.Text() switch
+        {
+            Identity => ParameterTransform.Identity,
+            Log => ParameterTransform.Log,
+            Logit => ParameterTransform.Logit,
+            ScaledLogit => ParameterTransform.ScaledLogit,
+            _ => throw Unknown(transform, "transform"),
+        };
+
+        private static Interval ReadBounds(SavedField item)
+        {
+            var lower = item.Required("lower").FiniteNumber();
+            var upper = item.Required("upper").FiniteNumber();
+            return lower < upper ? new Interval(lower, upper)
+                : throw item.Invalid("an upper bound greater than the lower bound");
+        }
+
+        private static Support ReadColumnSupport(SavedField column)
+        {
+            if (column.Value.ValueKind == JsonValueKind.Object)
+            {
+                column.CheckObject("transform", "lower", "upper");
+                var transform = ReadTransform(column.Required("transform"));
+                return transform == ParameterTransform.ScaledLogit ? new Support(transform, ReadBounds(column))
+                    : throw column.Invalid("bounds only for the transform 'scaledLogit'");
+            }
+
+            var name = ReadTransform(column);
+            return name != ParameterTransform.ScaledLogit ? new Support(name)
+                : throw column.Invalid("bounds for the transform 'scaledLogit'");
+        }
+
         private ModelParameter[] ReadParameters(ModelSchema[] schemas, Dimension[] dimensions)
         {
             var offset = 0L;
             var field = _content.Required("parameters");
             var blocks = ReadItems(field, item =>
             {
-                item.CheckObject("name", "length", "dimension", "schema", "transform");
+                item.CheckObject("name", "length", "dimension", "schema", "transform", "lower", "upper");
                 var transform = item.Required("transform");
-                var block = ReadShape(item, dimensions, transform.Text() switch
+                var mixed = transform.Value.ValueKind == JsonValueKind.Array;
+                var block = ReadShape(item, dimensions, mixed ? ParameterTransform.Mixed : ReadTransform(transform));
+                if (block.Transform == ParameterTransform.ScaledLogit)
                 {
-                    Identity => ParameterTransform.Identity,
-                    Log => ParameterTransform.Log,
-                    Logit => ParameterTransform.Logit,
-                    _ => throw Unknown(transform, "transform"),
-                });
+                    block = block with { Bounds = ReadBounds(item) };
+                }
+                else if (item.Optional("lower") is not null || item.Optional("upper") is not null)
+                {
+                    throw item.Invalid("bounds only for the transform 'scaledLogit'");
+                }
+
                 if (item.Optional("schema") is { } reference)
                 {
                     var schema = Position(reference, schemas).Population ?? throw reference.Invalid("the position of a design");
                     block = schema.ColumnCount == block.Length ? block with { Schema = schema }
                         : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The columns do not match the length at {item.Path}.");
+                }
+
+                if (mixed)
+                {
+                    if (block.Schema is null || transform.Value.GetArrayLength() != block.Length)
+                    {
+                        throw transform.Invalid("one transform per design column");
+                    }
+
+                    var columns = transform.Items(ReadColumnSupport);
+                    if (columns.All(column => column == columns[0]))
+                    {
+                        throw transform.Invalid("a single transform for columns with the same support");
+                    }
+
+                    block = block with { ColumnSupports = columns };
                 }
 
                 // Only the order of the blocks matters after a reload, so the file does not hold their offsets.
@@ -590,7 +643,7 @@ internal static partial class PosteriorFormat
                 int[] shape = [_chains, _draws, block.Length];
                 var valuesField = item.Required("values");
                 var values = file.Values<double>(valuesField, shape).Span;
-                CheckDraws(valuesField, values, block.Transform);
+                CheckDraws(valuesField, values, block);
                 if (block.Transform == ParameterTransform.Identity)
                 {
                     return item.Optional("coordinates") is { } unused
@@ -605,7 +658,7 @@ internal static partial class PosteriorFormat
 
                 var coordinatesField = item.Required("coordinates");
                 var coordinates = file.Values<double>(coordinatesField, shape).Span;
-                CheckDraws(coordinatesField, coordinates, ParameterTransform.Identity);
+                CheckDraws(coordinatesField, coordinates);
                 return new VariableDraws(_chains, _draws, block, deterministic, values, coordinates);
             });
 
@@ -675,7 +728,7 @@ internal static partial class PosteriorFormat
                 : throw column.Invalid("an intercept or a continuous input, for a variable with one value per group");
         }
 
-        private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ParameterTransform transform)
+        private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ModelParameter? block = null)
         {
             var length = values.Length / _chains / _draws;
             for (var i = 0; i < values.Length; i++)
@@ -692,8 +745,10 @@ internal static partial class PosteriorFormat
                     continue;
                 }
 
-                if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value <= 0) ||
-                    (transform == ParameterTransform.Logit && value is < 0 or > 1))
+                var support = block?.SupportAt(i % length) ?? Support.Real;
+                if (!double.IsFinite(value) || (support.Transform == ParameterTransform.Log && value <= 0) ||
+                    (support.Transform == ParameterTransform.Logit && value is < 0 or > 1) ||
+                    (support.Bounds is { } interval && (value < interval.Lower || value > interval.Upper)))
                 {
                     throw field.Invalid("finite numbers in the range of the parameter");
                 }

@@ -1,6 +1,7 @@
 """Build the integration fixtures using uv run --locked integration.py."""
 
 import argparse
+import itertools
 import json
 import math
 from importlib.metadata import version
@@ -69,6 +70,33 @@ def legendre():
             np.testing.assert_allclose(w, nw, atol=2e-14)
         value, _ = integrate.fixed_quad(lambda t: np.exp(-t*t) * np.cos(3*t), -2, 3, n=n)
         yield dict(order=n, nodes=x.tolist(), weights=w.tolist(), value=float(value))
+
+
+def hermite():
+    # These average over a standard normal, with 40 digits. SciPy loses several digits in the outer weights.
+    with mp.workdps(40):
+        def scaled(n, x):
+            previous, current = mp.mpf(1), x
+            for k in range(2, n + 1):
+                previous, current = current, (x * current - mp.sqrt(k - 1) * previous) / mp.sqrt(k)
+            return current, previous
+
+        for n in (1, 2, 3, 4, 5, 8, 9, 16, 25, 32, 64, 101, 256):
+            start, approximate = special.roots_hermitenorm(n)
+            nodes, weights = [], []
+            for guess in start:
+                x = mp.mpf(float(guess))
+                for _ in range(4):
+                    value, previous = scaled(n, x)
+                    x -= value / (mp.sqrt(n) * previous)
+                nodes.append(x)
+                weights.append(1 / (n * scaled(n, x)[1] ** 2))
+            assert all(a < b for a, b in itertools.pairwise(nodes))
+            assert abs(sum(weights) - 1) < mp.mpf("1e-35")
+            assert n == 1 or abs(sum(w * x**2 for x, w in zip(nodes, weights, strict=True)) - 1) < mp.mpf("1e-35")
+            np.testing.assert_allclose(np.array(weights, dtype=float), approximate / math.sqrt(2 * math.pi), rtol=1e-11)
+            value = sum(w * mp.exp(-x * x) * mp.cos(3 * x + 1) for x, w in zip(nodes, weights, strict=True))
+            yield dict(order=n, nodes=[*map(float, nodes)], weights=[*map(float, weights)], value=float(value))
 
 
 def integrals():
@@ -142,7 +170,8 @@ if __name__ == "__main__":
         print_rule()
     else:
         result = dict(versions={name: version(name) for name in ("numpy", "scipy")},
-                      samples=list(samples()), legendre=list(legendre()), integrals=list(integrals()),
+                      samples=list(samples()), legendre=list(legendre()), hermite=list(hermite()),
+                      integrals=list(integrals()),
                       breakpointIntegrals=list(breakpoint_integrals()),
                       singularIntegrals=list(singular_integrals()))
         Path(__file__).with_suffix(".json").write_text(

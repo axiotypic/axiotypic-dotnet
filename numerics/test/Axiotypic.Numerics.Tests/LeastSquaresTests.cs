@@ -663,6 +663,24 @@ public sealed class LeastSquaresTests
     }
 
     [Fact]
+    public void ChecksTheResponseLengthBeforeCopyingABroadcastVector()
+    {
+        double[] column = [1, 2, 3];
+        var solver = LeastSquares.Create(Design());
+        Assert.Throws<NumericsArgumentException>("response", () => solver.Solve(Response()));
+        Assert.Throws<NumericsArgumentException>("response", () => LeastSquares.Solve(Design(), Response()));
+        Assert.Throws<NumericsArgumentException>("response", () => LeastSquares.SolveMinimumNorm(Design(), Response()));
+        Assert.Throws<NumericsArgumentException>("response", () => MultipleLinearRegression.Fit(Design(), Response()));
+        Assert.Throws<NumericsArgumentException>("response",
+            () => MultipleLinearRegression.FitPredictor(Design(), Response()));
+
+        ReadOnlyTensorSpan<double> Design() => new(column, [3, 1]);
+
+        // A zero stride repeats one value. A copy would exceed the array limit.
+        ReadOnlyTensorSpan<double> Response() => new(column, [int.MaxValue], [0]);
+    }
+
+    [Fact]
     public void ChecksTheResponseLengthBeforeTheRank()
     {
         double[] dependent = [1, 1, 1, 1, 1, 1];

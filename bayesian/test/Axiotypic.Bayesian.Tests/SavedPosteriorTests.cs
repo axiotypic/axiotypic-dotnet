@@ -22,6 +22,7 @@ public sealed class SavedPosteriorTests
     private static readonly Dictionary<string, Func<ParameterDraws>> s_examples = new()
     {
         ["prior"] = () => Mixed().SamplePrior(60, 11, Token),
+        ["bounded"] = () => Fit(Bounded(-3, 4)),
         ["posterior"] = () => Fit(Mixed()),
         ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
         ["named"] = () => Fit(Named()),
@@ -77,11 +78,22 @@ public sealed class SavedPosteriorTests
             AssertSame(Move((batch, expected)), Move((loadedBatch, actual)));
         }
 
-        AssertSameValues(batch.PredictExpected(expected, Token), loadedBatch.PredictExpected(actual, Token));
+        AssertSameValues(batch.PredictExpectedResponse(expected, Token), loadedBatch.PredictExpectedResponse(actual, Token));
         AssertSameValues(batch.Simulate(expected, 71, Token), loadedBatch.Simulate(actual, 71, Token));
 
         // A prediction from the draws alone needs no new evidence.
         AssertSameValues(PredictFrom(draws), PredictFrom(loaded));
+    }
+
+    [Fact]
+    public void AReloadedScaledLogitNeedsTheSameBounds()
+    {
+        var fit = s_examples["bounded"]();
+        var saved = Reload(fit);
+        var means = Bounded(-3, 4).PredictExpectedResponse(saved, Token);
+        Assert.Equal(fit["x"].Draws(), means["y"].Draws());
+        Assert.Throws<ArgumentException>(() => Bounded(-4, 4).PredictExpectedResponse(saved, Token));
+        Assert.Throws<ArgumentException>(() => Bounded(-3, 5).Simulate(saved, 12, Token));
     }
 
     [Fact]
@@ -527,7 +539,7 @@ public sealed class SavedPosteriorTests
                 + (Functions.ByRow(rows, next.Fitted("school.slope.effect")) * Functions.DesignColumn(design, schema.Columns[1]));
             next.Deterministic("eta", eta);
             next.Outcome("next", new Normal(eta, 1), rows.RowCount);
-            return next.PredictExpected(draws, Token);
+            return next.PredictExpectedResponse(draws, Token);
         }
     }
 
@@ -589,7 +601,7 @@ public sealed class SavedPosteriorTests
             var batch = draws.BeginUpdate();
             batch.Deterministic("eta", batch.Fitted("beta") + Functions.ByRow(schools, batch.Fitted("school.intercept.effect")) +
                 (Functions.ByRow(schools, batch.Fitted("school.slope.effect")) * Functions.DesignColumn(design, slope.EffectColumn!)));
-            return batch.PredictExpected(draws, Token);
+            return batch.PredictExpectedResponse(draws, Token);
         }
     }
 
@@ -992,6 +1004,13 @@ public sealed class SavedPosteriorTests
     [InlineData("posterior", "DimensionMismatch", "", "draws", "19")]
     [InlineData("posterior", "DimensionMismatch", "", "chains", "2147483647")]
     [InlineData("posterior", "UnknownType", "parameters.0", "transform", "\"other\"")]
+    [InlineData("posterior", "InvalidValue", "parameters.0", "transform", "[\"identity\",\"log\"]")]
+    [InlineData("regression", "InvalidValue", "parameters.0", "transform", "[\"log\"]")]
+    [InlineData("regression", "InvalidValue", "parameters.0", "transform", "[\"log\",\"log\"]")]
+    [InlineData("regression", "UnknownType", "parameters.0", "transform", "[\"identity\",\"other\"]")]
+    [InlineData("regression", "InvalidValue", "parameters.0", "transform", "[\"identity\",\"scaledLogit\"]")]
+    [InlineData("regression", "InvalidValue", "parameters.0", "transform", "[\"log\",{\"transform\":\"scaledLogit\",\"lower\":5,\"upper\":2}]")]
+    [InlineData("regression", "InvalidValue", "parameters.0", "transform", "[\"log\",{\"transform\":\"logit\",\"lower\":2,\"upper\":5}]")]
     [InlineData("posterior", "UnknownField", "parameters.0", "offset", "0")]
     [InlineData("posterior", "InvalidValue", "parameters.0", "name", "\" \"")]
     [InlineData("posterior", "InvalidValue", "parameters.0", "name", "\"rate\"")]
@@ -1000,6 +1019,12 @@ public sealed class SavedPosteriorTests
     [InlineData("posterior", "DimensionMismatch", "parameters.0", "dimension", "9")]
     [InlineData("posterior", "InvalidValue", "parameters.0", "transform", "\"log\"")]
     [InlineData("posterior", "InvalidValue", "parameters.1", "transform", "\"identity\"")]
+    [InlineData("posterior", "InvalidValue", "parameters.0", "lower", "0")]
+    [InlineData("bounded", "MissingField", "parameters.0", "upper", null)]
+    [InlineData("bounded", "InvalidValue", "parameters.0", "upper", "-3")]
+    [InlineData("bounded", "InvalidValue", "parameters.0", "lower", "5")]
+    [InlineData("bounded", "InvalidValue", "parameters.0", "upper", "1e999")]
+    [InlineData("bounded", "InvalidValue", "parameters.0", "transform", "\"logit\"")]
     [InlineData("posterior", "DimensionMismatch", "dimensions.0", "length", "3")]
     [InlineData("posterior", "InvalidValue", "dimensions.0", "trainingRows", "false")]
     [InlineData("posterior", "DimensionMismatch", "variables.0", "parameter", "1")]
@@ -1212,6 +1237,9 @@ public sealed class SavedPosteriorTests
     [InlineData("imported", "import.leapfrogSteps", 0)]
     [InlineData("imported", "import.diverged", 2)]
     [InlineData("imported", "values.0", double.NaN)]
+    [InlineData("bounded", "values.0", -3.1)]
+    [InlineData("bounded", "values.0", 4.1)]
+    [InlineData("bounded", "coordinates.0", double.PositiveInfinity)]
     public void AnArrayWithABadValueFails(string example, string name, object value)
     {
         AssertWord("InvalidValue", Change(Save(s_examples[example]()), (_, arrays) =>
@@ -1282,7 +1310,15 @@ public sealed class SavedPosteriorTests
         return model.SamplePrior(2, 1, Token);
     }
 
-    // A real, a positive and a probability parameter, so that every transform occurs, with a calculation.
+    private static Model Bounded(double lower, double upper)
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(lower, upper));
+        model.Observe("y", new Normal(x, 1), [0.4]);
+        return model;
+    }
+
+    // A real, a positive and a probability parameter, with a calculation.
     private static Model Mixed()
     {
         var model = new Model();

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Values;
 
 public class EmailAddressTests
@@ -240,6 +242,8 @@ public class EmailAddressTests
     {
         var text = " " + new string('a', 100_000);
 
+        // When this test runs first, the runtime can allocate storage for EmailAddress.Empty during TryParse.
+        RuntimeHelpers.RunClassConstructor(typeof(EmailAddress).TypeHandle);
         var before = AllocationCounter.Start();
         var success = EmailAddress.TryParse(text, null, out _);
 

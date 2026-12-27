@@ -70,9 +70,19 @@ public sealed class RowBlockTests
     [InlineData("counts, one expression for both shapes")]
     [InlineData("counts, fixed first shape")]
     [InlineData("counts, fixed second shape")]
+    [InlineData("counts, mean by row")]
+    [InlineData("counts, concentration by row")]
     [InlineData("events, rate by row")]
     [InlineData("events, common rate")]
     [InlineData("events, logarithm by row")]
+    [InlineData("negative binomial, mean by row")]
+    [InlineData("negative binomial, log mean by row")]
+    [InlineData("gamma data")]
+    [InlineData("student data")]
+    [InlineData("half student prior")]
+    [InlineData("gamma prior")]
+    [InlineData("ranges, common rate")]
+    [InlineData("ranges, logarithm by row")]
     [InlineData("beta, common shapes")]
     [InlineData("beta, one shape by row")]
     [InlineData("half-normal data")]
@@ -109,10 +119,20 @@ public sealed class RowBlockTests
                 "counts, one expression for both shapes" => new BetaBinomial(positive, positive).LogTerms(counts),
                 "counts, fixed first shape" => new BetaBinomial(2, positive).LogTerms(counts),
                 "counts, fixed second shape" => new BetaBinomial(positive, 2).LogTerms(counts),
+                "counts, mean by row" => BetaBinomial.FromMeanAndConcentration(Logistic(row), Exp(a)).LogTerms(counts),
+                "counts, concentration by row" => BetaBinomial.FromMeanAndConcentration(Logistic(a), positive).LogTerms(counts),
                 // A sum hides the exponential, which would otherwise give its logarithm.
                 "events, rate by row" => new Poisson(positive + 1).LogTerms(events),
                 "events, common rate" => new Poisson(Exp(a) + 1).LogTerms(events),
                 "events, logarithm by row" => new Poisson(Exp(row)).LogTerms(events),
+                "negative binomial, mean by row" => new NegativeBinomial(positive + 1, Exp(a)).LogTerms(events),
+                "negative binomial, log mean by row" => new NegativeBinomial(positive, Exp(a)).LogTerms(events),
+                "gamma data" => new Gamma(Exp(a), 2).ObservedTerms(shares),
+                "student data" => new StudentT(Exp(a), a, 2).ObservedTerms(shares),
+                "half student prior" => new HalfStudentT(3, Exp(a)).PriorTerms(row, positive).Target.Left!,
+                "gamma prior" => new Gamma(Exp(a), 2).PriorTerms(row, positive).Target.Left!,
+                "ranges, common rate" => new Poisson(Exp(a) + 1).LogTerms(events, [.. counts.Trials]),
+                "ranges, logarithm by row" => new Poisson(Exp(row)).LogTerms(events, [.. counts.Trials]),
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),
                 "beta, one shape by row" => new Expr(Operation.BetaLogit, Rows, row,
                     new Expr(Operation.Concat, Rows + 1, positive, 2)),

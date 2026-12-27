@@ -1031,8 +1031,10 @@ public sealed partial class MixedModelTests
     public void NearlyCollinearPredictorsNeverGiveWrongEstimates(Family family, MixedModelMethod method)
     {
         // The third column is the second plus a small multiple of an independent one. Fit that one directly for reference.
-        // Rounding in the predictors limits the accuracy of the estimates, and near 2^-45 the rank check starts to refuse.
+        // Rounding in the predictors limits the accuracy of the estimates. Near 2^-45 the rank check of the solver starts to
+        // refuse. A Gaussian model refuses from about 2^-42, where the difference is 1e-13 of the two sizes together.
         const int rows = 48;
+        var last = family == Family.Gaussian ? 40 : 44;
         for (var bits = 4; bits <= 52; bits += 4)
         {
             var precision = 1e-6 + Math.ScaleB(1, bits - 47);
@@ -1058,7 +1060,7 @@ public sealed partial class MixedModelTests
                 var expected = Model(difference).GetFitOrThrow();
                 var close = Model(near);
                 Success(expected);
-                if (bits > 44)
+                if (bits > last)
                 {
                     Assert.IsNotType<MixedModelFit>(close.Value);
                     continue;
@@ -1130,6 +1132,12 @@ public sealed partial class MixedModelTests
         var reduced = Fit(small, method, factorization: reducedStrategy).GetFitOrThrow();
         var large = Fit(full, method, factorization: fullStrategy).GetFitOrThrow();
         var test = ParametricBootstrapTest.Compare(reduced, large, 1, 132, cancellationToken: token);
+        var captured = ParametricBootstrapTest.CompareMixedRecorded(reduced, large, 1, 132,
+            RefitPolicy.LibraryDefaults, cancellationToken: token);
+        Assert.Equal(RandomStreamOperation.RegressionMixedBootstrap, captured.Streams.Operation);
+        Assert.Equal(test.Replicates[0], captured.Replicates[0]);
+        Assert.Equal(reduced.Factorization, captured.ReducedRefits!.Replicates[0]!.Factorization);
+        Assert.Equal(large.Factorization, captured.FullRefits!.Replicates[0]!.Factorization);
 
         var rng = new Philox(((UInt128)0x4D495842 << 96) | 132, 0);
         var intercepts = new double[4];

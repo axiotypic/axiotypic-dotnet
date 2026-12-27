@@ -11,6 +11,7 @@ namespace Axiotypic.Numerics;
 /// A real Householder QR factorization with optional column pivoting. The columns of the input
 /// in <see cref="ColumnPermutation"/> order equal Q times R. The factorization owns its storage.
 /// </summary>
+/// <remarks>See <see href="https://doi.org/10.1007/BF01436084">Businger and Golub (1965)</see>.</remarks>
 public sealed class QrFactorization
 {
     // Column-major compact form. R occupies the upper triangle. Below each diagonal entry is
@@ -53,7 +54,7 @@ public sealed class QrFactorization
     public ReadOnlySpan<int> ColumnPermutation => _permutation;
 
     /// <summary>
-    /// Factors a nonempty, finite matrix in double precision. With pivoting, each step selects
+    /// Factors a nonempty, real, finite matrix in double precision. With pivoting, each step selects
     /// the remaining column with the largest residual norm, keeping the first on ties.
     /// </summary>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
@@ -119,6 +120,17 @@ public sealed class QrFactorization
         return result;
     }
 
+    // Writes the columns of the square R in the order of the input, one after the other. They have the same lengths, and the
+    // same angles between them, as the columns of the input.
+    internal void CopyRColumns(Span<double> destination)
+    {
+        destination.Clear();
+        for (var j = 0; j < ColumnCount; j++)
+        {
+            Column(j)[..(j + 1)].CopyTo(destination[(_permutation[j] * ColumnCount)..]);
+        }
+    }
+
     /// <summary>
     /// Multiplies a vector of length m by the full Q or its transpose without materializing Q.
     /// The destination may overlap the input.
@@ -150,6 +162,15 @@ public sealed class QrFactorization
             throw new InvalidOperationException("A QR solve requires at least as many rows as columns.");
         }
 
+        if (!HasFullRank())
+        {
+            throw new InvalidOperationException("The matrix is numerically rank deficient.");
+        }
+    }
+
+    // For at least as many rows as columns.
+    internal bool HasFullRank()
+    {
         double largest = 0;
         var smallest = double.PositiveInfinity;
         for (var i = 0; i < ColumnCount; i++)
@@ -159,10 +180,7 @@ public sealed class QrFactorization
             smallest = Math.Min(smallest, diagonal);
         }
 
-        if (smallest == 0 || smallest / largest <= RowCount * DoubleConstants.MachineEpsilon)
-        {
-            throw new InvalidOperationException("The matrix is numerically rank deficient.");
-        }
+        return smallest != 0 && smallest / largest > RowCount * DoubleConstants.MachineEpsilon;
     }
 
     // For a scaled design that passed the rank check, estimate the 1-norm condition
@@ -294,7 +312,8 @@ public sealed class QrFactorization
         double largest = 0;
         for (var j = k; j < ColumnCount; j++)
         {
-            // Recompute instead of downdating nearly canceling squared column norms.
+            // Recompute instead of downdating nearly canceling squared column norms. Drmač and Bujanović show how that can
+            // choose the wrong column, https://www.netlib.org/lapack/lawnspdf/lawn176.pdf.
             var norm = DenseMatrix.Norm(Column(j)[k..]);
             if (norm > largest)
             {

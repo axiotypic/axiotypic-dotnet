@@ -37,3 +37,18 @@ let ``breakpoints find a peak that is far from zero`` () =
     let result = Integrate.GaussKronrod(density, -infinity, infinity, options)
     Assert.True(result.Converged)
     Assert.Equal(1.0, result.Value, 1e-9)
+
+[<Fact>]
+let ``an average over a normal distribution accepts a function and reports an estimate`` () =
+    let logistic = Func<float, float>(fun x -> 1.0 / (1.0 + exp -x))
+    Assert.Equal(0.5, Integrate.GaussHermite(logistic, mean = 0.0, standardDeviation = 2.0), 1e-15)
+    let growth = Integrate.EstimateGaussHermite(Func<float, float>(exp), 1.0, 0.5, order = 12)
+    Assert.Equal(exp 1.125, growth.Value, 1e-14)
+    Assert.Equal(18, growth.Evaluations)
+    Assert.InRange(growth.EstimatedAbsoluteError, 1e-14, 1e-7)
+    let mutable mass = 0.0
+
+    for weight in GaussHermiteRule.Create(5).Weights do
+        mass <- mass + weight
+
+    Assert.Equal(1.0, mass, 1e-15)

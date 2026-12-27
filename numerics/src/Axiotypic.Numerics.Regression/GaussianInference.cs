@@ -258,7 +258,7 @@ public sealed partial class GaussianFit
         }
 
         var spec = new RegressionSpec(Specification.Design, Response.Gaussian(missed), Link.Identity);
-        var fit = (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false).GetFitOrThrow();
+        var fit = (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false, checkColumns: false).GetFitOrThrow();
         return fit.State.Slopes!.Predictor;
     }
 
@@ -719,7 +719,8 @@ public sealed partial class GaussianFit
     }
 
     private GaussianFit KeepOffsets() => KeepsOffsets ? this
-        : (GaussianFit)GeneralizedLinearModel.FitCore(Specification, correct: true, restore: true).GetFitOrThrow();
+        : (GaussianFit)GeneralizedLinearModel.FitCore(Specification, correct: true, restore: true, checkColumns: false)
+            .GetFitOrThrow();
 
     /// <summary>Makes the same comparison without a check for rounding.</summary>
     /// <remarks>

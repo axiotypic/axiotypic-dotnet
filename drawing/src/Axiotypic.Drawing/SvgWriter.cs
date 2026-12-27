@@ -14,14 +14,15 @@ namespace Axiotypic.Drawing;
 /// beside the page can then show.
 /// </para>
 /// <para>
-/// Every point that shows is within 0.002 units of its exact place on the page. The culture of the thread does not
-/// affect the file, and writing a picture again gives the same bytes.
+/// The writer aims to keep coordinate rounding within 0.002 units on the page. Arithmetic on large coordinates and
+/// the viewer's own rounding can move points further. Writing the same picture again gives the same bytes, even
+/// under a different culture.
 /// </para>
 /// <para>
 /// Text is written as outlines, so the file needs no font. The original text is the title of each label. The description
 /// of the file lists each different text once, in the order that they are first painted, after any description in the
-/// options. A character that XML does not allow becomes U+FFFD. A text that a clip hides is still listed, unless the clip
-/// lies outside the ink bounds of the picture that it cuts.
+/// options. A character that XML does not allow becomes U+FFFD. Remove sensitive content before drawing. A clip can
+/// leave both the original text and the hidden geometry in the file.
 /// </para>
 /// <para>
 /// Record a picture in the units of the page where you can, because viewers have limits. Some lose or misplace marks
@@ -69,15 +70,19 @@ public static class SvgWriter
         var settings = new XmlWriterSettings
         {
             Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            Indent = true,
+
+            // Indenting a chain of groups would write a number of spaces proportional to the square of its depth.
+            Indent = plan.Depth <= 64,
 
             // The default differs between Windows and Linux.
             NewLineChars = "\n",
-
-            // After an exception, a file with no end is plainly broken. By default, the elements would be closed.
-            WriteEndDocumentOnClose = false,
         };
-        using var xml = XmlWriter.Create(stream, settings);
+
+        // The writer owns no stream. Dispose it only after a successful flush, since closing it after a failure
+        // can retry the flush and hide the original exception.
+        var xml = XmlWriter.Create(stream, settings);
         new SvgDocument(xml, plan).Write(picture, options);
+        xml.Flush();
+        xml.Dispose();
     }
 }

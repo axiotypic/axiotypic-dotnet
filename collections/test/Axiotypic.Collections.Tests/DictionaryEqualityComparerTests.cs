@@ -1,10 +1,33 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Testing;
+
 namespace Axiotypic.Collections.Generic;
 
 public class DictionaryEqualityComparerTests
 {
+    [Fact]
+    public void HashingAnOrdinaryDictionaryDoesNotAllocate()
+    {
+        var source = new Dictionary<int, int> { [1] = 2, [3] = 4 };
+        Check(source);
+        Check(new ValueDictionary<int, int>(source));
+        Check(new ReadOnlyValueDictionary<int, int>(source));
+
+        static void Check(IReadOnlyDictionary<int, int> dictionary)
+        {
+            var comparer = DictionaryEqualityComparer<int, int>.Default;
+            var expected = comparer.GetHashCode(dictionary);
+            var before = AllocationCounter.Start();
+            var actual = comparer.GetHashCode(dictionary);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(expected, actual);
+            Assert.Equal(0, allocated);
+        }
+    }
+
     private static readonly DictionaryEqualityComparer<string, int> s_comparer =
         DictionaryEqualityComparer<string, int>.Default;
 

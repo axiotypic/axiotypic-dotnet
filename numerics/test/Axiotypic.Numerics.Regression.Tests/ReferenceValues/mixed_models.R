@@ -37,7 +37,7 @@ fit_case <- function(name, fit) {
     covariance = as.matrix(vcov(fit, use.hessian = FALSE)),
     # The off-diagonal terms are zero for uncorrelated effects. lme4 then has one block for each effect.
     groupCovariance = as.matrix(Matrix::bdiag(VarCorr(fit))),
-    firstGroupEffects = unlist(ranef(fit)$school[1, ]),
+    firstGroupEffects = I(unlist(ranef(fit)$school[1, ])),
     firstFittedValue = fitted(fit)[1]
   )
 }
@@ -51,6 +51,36 @@ fits <- list(
   fit_case("poisson", glmer(events ~ x + offset(shift) + (1 + x | school),
                             family = poisson(), nAGQ = 1, control = counts))
 )
+
+# Adaptive quadrature for one random effect. Few nodes give a result that depends on the method, so it tests the method.
+# With 25 nodes the likelihood is accurate, and R's integrate finds the same value without lme4.
+answer <- as.integer(1.5 * sin(i^2) < eta)
+visits <- round(exp(0.8 * eta + 0.4 * sin(i^2)))
+
+quadrature_case <- function(name, response, loading, family, nodes) {
+  model <- if (all(loading == 1)) response ~ x + offset(shift) + (1 | school)
+           else response ~ x + offset(shift) + (0 + x | school)
+  fit <- glmer(model, family = family, nAGQ = nodes, control = counts)
+  mean <- fixef(fit)[1] + fixef(fit)[2] * x + shift
+  deviation <- sqrt(unlist(VarCorr(fit)))
+  log_integral <- function(level) {
+    rows <- school == level
+    density <- function(u) {
+      predictor <- mean[rows] + deviation * loading[rows] * u
+      dnorm(u) * prod(if (family == "binomial") dbinom(response[rows], 1, plogis(predictor))
+                      else dpois(response[rows], exp(predictor)))
+    }
+    log(integrate(Vectorize(density), -Inf, Inf, rel.tol = 1e-12, abs.tol = 0, subdivisions = 1000)$value)
+  }
+  c(fit_case(name, fit), integratedLogLikelihood = sum(vapply(levels(school), log_integral, 0)))
+}
+
+fits <- c(fits, list(
+  quadrature_case("binary5Nodes", answer, rep(1, 96), "binomial", 5),
+  quadrature_case("binary25Nodes", answer, rep(1, 96), "binomial", 25),
+  quadrature_case("poisson3Nodes", visits, x, "poisson", 3),
+  quadrature_case("poisson25Nodes", visits, x, "poisson", 25)
+))
 
 # Small-sample tests. Those of lmerTest use a numerical Hessian in unprofiled coordinates.
 suppressPackageStartupMessages(library(lmerTest))

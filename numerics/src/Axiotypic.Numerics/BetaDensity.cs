@@ -251,7 +251,7 @@ internal static class BetaDensity
     }
 
     /// <summary>Gets <c>O ln(O / E) - O + E</c> from O, <c>E - O</c> and <c>ln(E / O)</c>.</summary>
-    private static double Misfit(double observed, double excess, double logRatio)
+    public static double Misfit(double observed, double excess, double logRatio)
     {
         var mu = excess / observed;
         return Math.Abs(mu) <= 0.5

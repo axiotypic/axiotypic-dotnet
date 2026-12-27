@@ -62,6 +62,7 @@ public sealed partial class Dimension
         (Name, Length, ElementNames) = (names.Name, names.Length, names.ElementNames);
         (HasTrainingRows, Basis, Kernel) = (origin.HasTrainingRows, origin.Basis, origin.Kernel);
         HoldsCoefficients = origin.HoldsCoefficients;
+        RowLength = names.RowLength;
     }
 
     /// <summary>Creates a named dimension tied to the exact lookup used by the supplied groups.</summary>
@@ -80,6 +81,9 @@ public sealed partial class Dimension
 
     // A saved file must say that it holds a value for each training row.
     internal bool HasTrainingRows { get; init; }
+
+    // The number of values in each row, such as one count per category. The values of a row are side by side.
+    internal int RowLength { get; init; } = 1;
 
     // What a file must know about recorded values stays with them under any name and dimension.
     // A caller can take the dimension of a curve's coefficients and give it to other values. Those are not coefficients.
@@ -102,7 +106,7 @@ public sealed partial class Dimension
     {
         if (Groups is null)
         {
-            return ElementNames?[element];
+            return RowLength == 1 ? ElementNames?[element] : $"{element / RowLength}, {element % RowLength}";
         }
 
         var texts = _keyTexts ??= KeyTexts(Groups);
@@ -138,6 +142,10 @@ public enum ParameterTransform
     Log,
     /// <summary>The coordinate is the log odds of the parameter, which lies between 0 and 1.</summary>
     Logit,
+    /// <summary>The coordinate is the log odds of the fraction of the interval below the parameter.</summary>
+    ScaledLogit,
+    /// <summary>The columns have different transforms or bounds. Use <see cref="ModelParameter.TransformAt"/> for each.</summary>
+    Mixed,
 }
 
 /// <summary>
@@ -145,7 +153,35 @@ public enum ParameterTransform
 /// schema and column labels.
 /// </summary>
 public sealed record ModelParameter(string Name, int Offset, int Length, Dimension? Dimension,
-    ParameterTransform Transform, DesignSchema? Schema);
+    ParameterTransform Transform, DesignSchema? Schema)
+{
+    internal Support[]? ColumnSupports { get; init; }
+    internal Interval? Bounds { get; init; }
+
+    /// <summary>Gets the lower bound for <see cref="ParameterTransform.ScaledLogit"/>, otherwise null.</summary>
+    public double? LowerBound => Bounds?.Lower;
+    /// <summary>Gets the upper bound for <see cref="ParameterTransform.ScaledLogit"/>, otherwise null.</summary>
+    public double? UpperBound => Bounds?.Upper;
+
+    /// <summary>Returns the transform of one zero-based element, in schema order for coefficients.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The element is outside the block.</exception>
+    public ParameterTransform TransformAt(int element) => SupportAt(element).Transform;
+
+    /// <summary>Returns the lower bound of one element with a scaled logit, otherwise null.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The element is outside the block.</exception>
+    public double? LowerBoundAt(int element) => SupportAt(element).Bounds?.Lower;
+
+    /// <summary>Returns the upper bound of one element with a scaled logit, otherwise null.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The element is outside the block.</exception>
+    public double? UpperBoundAt(int element) => SupportAt(element).Bounds?.Upper;
+
+    internal Support SupportAt(int element)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(element);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(element, Length);
+        return ColumnSupports?[element] ?? new Support(Transform, Bounds);
+    }
+}
 
 /// <summary>Symbolic coefficients tied to one design schema.</summary>
 public sealed class CoefficientExpr
@@ -184,7 +220,11 @@ public sealed class Normal : RealDistribution
     internal override Expr Mean => _mean;
     internal override string InputName => "scale";
 
-    internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(LogTerms(values));
+    internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
+    {
+        var density = Functions.Sum(LogTerms(values));
+        return (density, density);
+    }
 
     internal override bool Contains(double value) => true;
 
@@ -234,8 +274,12 @@ public sealed partial class Model
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The name is blank or in use.</exception>
-    public Expr FreeParameter(string name, Dimension? dimension = null) =>
-        Declare(name, dimension, ParameterTransform.Identity, default);
+    public Expr FreeParameter(string name, Dimension? dimension = null)
+    {
+        var parameter = Declare(name, dimension, Support.Real);
+        _priors.Add(default);
+        return parameter;
+    }
 
     /// <summary>Declares independent values with any continuous prior.</summary>
     /// <param name="name">The name of the parameter.</param>
@@ -245,7 +289,7 @@ public sealed partial class Model
     /// <remarks>
     /// The sampler moves along the whole real line. The model therefore chooses a coordinate from the values that the
     /// prior allows, and adds the change of variables to the density. The coordinate is the value itself for any real
-    /// number, the logarithm for a positive number and the log odds for a number between 0 and 1.
+    /// number, the logarithm for a positive number and the log odds of the fraction along a bounded interval.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The name is blank or in use, or an input of the prior does not fit. It can belong to another model, have the wrong
@@ -258,25 +302,13 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(prior);
         prior.Validate(_owner, dimension?.Length ?? 1, nameof(prior), dimension);
-        var transform = TransformOf(prior.Support);
-        var coordinates = Declare(name, dimension, transform, new ParameterPrior(prior), schema);
-        var values = transform switch
-        {
-            ParameterTransform.Log => Functions.Exp(coordinates),
-            ParameterTransform.Logit => Functions.Logistic(coordinates),
-            _ => coordinates,
-        };
-        AddFactor(prior.LogDensity(coordinates, values));
+        var coordinates = Declare(name, dimension, prior.Support, schema);
+        var values = prior.Support.Values(coordinates);
+        var (target, density) = prior.PriorTerms(coordinates, values);
+        _priors.Add(new(density, prior));
+        AddFactor(target);
         return values;
     }
-
-    internal static ParameterTransform TransformOf(Support support) => support switch
-    {
-        Support.Real => ParameterTransform.Identity,
-        Support.Positive => ParameterTransform.Log,
-        Support.Unit => ParameterTransform.Logit,
-        _ => throw new InvalidOperationException("Unknown support."),
-    };
 
     /// <summary>Declares one coefficient for each column of a design, with any continuous prior.</summary>
     /// <param name="name">The name of the coefficients.</param>
@@ -299,6 +331,7 @@ public sealed partial class Model
     /// <remarks>
     /// Each value must be one that the distribution can give. A <see cref="HalfNormal"/> value is 0 or more, a
     /// <see cref="LogNormal"/> value is more than 0, and a <see cref="Beta"/> value is more than 0 and less than 1.
+    /// A <see cref="Uniform"/> value can equal either bound.
     /// </remarks>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed)
@@ -342,6 +375,30 @@ public sealed partial class Model
         AddSuccesses(name, distribution, counts);
     }
 
+    /// <summary>Adds one log probability per row of category counts, including all constants.</summary>
+    /// <remarks>
+    /// The shapes follow the category order of <paramref name="counts"/>. A row without trials adds zero.
+    /// Predictions put the counts of each row together in the same order as <see cref="MultinomialResponse.Counts"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, or the shapes do not match the model, the rows or the number of categories.
+    /// </exception>
+    public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        ArgumentNullException.ThrowIfNull(counts);
+        if (distribution.Inputs.Length != counts.CategoryCount)
+        {
+            throw new ArgumentException("Supply one shape per category.", nameof(distribution));
+        }
+
+        distribution.Validate(_owner, counts.Count, nameof(distribution));
+        var terms = distribution.LogTerms(counts);
+        var trials = counts.Trials.ToArray();
+        CategoryOutcome(name, distribution, trials);
+        AddProbabilities(name, nameof(DirichletMultinomial), terms, counts.Counts, trials);
+    }
+
     /// <summary>
     /// Copies counts with no known upper limit and adds their independent log likelihoods, with every constant.
     /// </summary>
@@ -365,6 +422,37 @@ public sealed partial class Model
         AddCounts(name, distribution, counts);
     }
 
+    /// <summary>Copies exact counts and inclusive ranges and adds one log probability per row.</summary>
+    /// <remarks>
+    /// For a Poisson range, the probability is the sum over all counts from the lower through the upper limit.
+    /// A <see cref="NegativeBinomial"/> requires exact counts.
+    /// Predictions describe the count before reporting. Use <see cref="CountRange.Contains"/> to apply a reporting
+    /// rule to simulated counts. Models compared with <see cref="ModelComparison"/> must have the same limits.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The distribution is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are no rows.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is invalid or in use, the distribution does not fit the rows or model,
+    /// or a negative binomial count has different lower and upper limits.
+    /// </exception>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        ArgumentOutOfRangeException.ThrowIfZero(counts.Length, nameof(counts));
+        distribution.Validate(_owner, counts.Length, nameof(distribution));
+        var lower = new int[counts.Length];
+        var upper = new int[counts.Length];
+        for (var i = 0; i < counts.Length; i++)
+        {
+            lower[i] = counts[i].Lower;
+            upper[i] = counts[i].Upper;
+        }
+
+        // All singletons have the same graph and scoring target as ordinary counts.
+        AddCounts(name, distribution, Response.Poisson(lower), lower.AsSpan().SequenceEqual(upper) ? null : upper);
+    }
+
     private static void CheckComplete(BinomialResponse counts)
     {
         for (var i = 0; i < counts.Count; i++)
@@ -383,17 +471,18 @@ public sealed partial class Model
         AddProbabilities(name, distribution.Name, terms, counts.Successes, counts.Trials.ToArray());
     }
 
-    private void AddCounts(string name, CountDistribution distribution, PoissonResponse counts)
+    private void AddCounts(string name, CountDistribution distribution, PoissonResponse counts, int[]? upper = null)
     {
-        var terms = distribution.LogTerms(counts);
+        var terms = distribution.LogTerms(counts, upper);
         CountOutcome(name, distribution, counts.Count, useDrawStream: false);
-        AddProbabilities(name, distribution.Name, terms, counts.Counts, null);
+        AddProbabilities(name, distribution.Name, terms, counts.Counts, null, upper);
     }
 
-    private void AddProbabilities(string name, string distribution, Expr terms, ReadOnlySpan<int> counts, int[]? trials)
+    private void AddProbabilities(string name, string distribution, Expr terms, ReadOnlySpan<int> counts, int[]? trials,
+        int[]? upper = null)
     {
         var data = Array.ConvertAll(counts.ToArray(), x => (double)x);
-        _observations.Add(new(name, distribution, LikelihoodKind.Probability, terms, data, trials));
+        _observations.Add(new(name, distribution, LikelihoodKind.Probability, terms, data, trials, UpperCounts: upper));
         AddFactor(Functions.Sum(terms));
     }
 
@@ -576,16 +665,19 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors);
     }
 
-    private Expr Declare(string name, Dimension? dimension, ParameterTransform transform, ParameterPrior prior,
-        DesignSchema? schema = null)
+    private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null,
+        Support[]? columnSupports = null)
     {
         var length = dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
         dimension = Dimension.ForOtherValues(dimension);
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
-        _priors.Add(prior);
-        _parameters.Add(new ModelParameter(name, _count, length, dimension, transform, schema));
+        _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema)
+        {
+            Bounds = support.Bounds,
+            ColumnSupports = columnSupports,
+        });
         _count = next;
         return node;
     }
@@ -600,8 +692,9 @@ public sealed partial class Model
     }
 }
 
-/// <summary>How to draw a block. Neither value is set for a parameter without a prior.</summary>
-internal readonly record struct ParameterPrior(RealDistribution? Distribution = null, double[]? PartialShapes = null);
+/// <summary>How to score and draw a block. A flat prior has no entries.</summary>
+internal readonly record struct ParameterPrior(Expr? Density, RealDistribution? Distribution = null,
+    double[]? PartialShapes = null, string? CorrelationName = null, RealDistribution[]? Columns = null);
 
 internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension)
 {

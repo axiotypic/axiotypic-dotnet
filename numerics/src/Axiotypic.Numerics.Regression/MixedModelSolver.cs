@@ -9,16 +9,19 @@ namespace Axiotypic.Numerics.Regression;
 
 // Penalized least squares with spherical random coordinates, following Bates et al. (2015),
 // Fitting Linear Mixed-Effects Models Using lme4, doi:10.18637/jss.v067.i01.
-// For counts integrate out only the random coordinates by Laplace approximation.
+// For counts integrate out only the random coordinates, by Laplace approximation or adaptive quadrature.
 internal sealed class MixedModelSolver
 {
     private const double ModeToleranceSquared = 1e-20;
 
     // TryRescale puts a factor at 1 / (20 * tolerance). At 0.2 or less, that is farther from zero than the tolerance.
-    private const double MaxTolerance = 0.2;
+    internal const double MaxTolerance = 0.2;
 
     private readonly RegressionSpec _spec;
     private readonly MixedModelMethod _method;
+    private readonly bool _counts;
+    private readonly int _order;
+    private readonly GroupQuadrature? _quadrature;
     private readonly MixedDesign _design;
     private readonly PopulationColumns _population;
     private readonly int _n;
@@ -35,15 +38,17 @@ internal sealed class MixedModelSolver
     private double[] _rotated;
     private double _dispersion = 1;
 
-    internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, MixedModelFactorization factorization)
+    internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, int order, MixedModelFactorization factorization)
     {
         _spec = spec;
         _method = method;
+        _counts = method is MixedModelMethod.Laplace or MixedModelMethod.AdaptiveQuadrature;
+        _order = order;
         _design = new(spec, factorization);
         _n = spec.Design.RowCount;
         _p = spec.Design.ColumnCount;
         _d = _design.Dimension;
-        _population = new(spec.Design, _d, response: method != MixedModelMethod.Laplace);
+        _population = new(spec.Design, _d, response: !_counts);
         _u = new double[_d];
         _origin = new double[_p];
         _rotated = _origin;
@@ -52,9 +57,10 @@ internal sealed class MixedModelSolver
         _eta = new double[_n];
         _score = new double[_n];
         _third = new double[_n];
-        // Laplace reads each row's solution twice. Keep only its active entries, not all _d of them.
-        _rowSolutions = method == MixedModelMethod.Laplace
+        // The gradient for counts reads each row's solution twice. Keep only its active entries, not all _d of them.
+        _rowSolutions = _counts
             ? new double[checked(_n * _design.GroupCoordinates(0).Length)] : [];
+        _quadrature = method == MixedModelMethod.AdaptiveQuadrature ? new(spec.Response, _design, order) : null;
         Array.Fill(_weights, 1);
         if (spec.Response is GaussianResponse response)
         {
@@ -74,10 +80,15 @@ internal sealed class MixedModelSolver
         }
     }
 
-    internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance)
+    internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance, FitRecord? record = null)
     {
+        if (record is not null)
+        {
+            record.Factorization = _design.Factorization;
+        }
+
         tolerance = Math.Min(tolerance, MaxTolerance);
-        var size = _design.ParameterCount + (_method == MixedModelMethod.Laplace ? _p : 0);
+        var size = _design.ParameterCount + (_counts ? _p : 0);
         var point = new double[size];
         var lower = new double[size];
         var upper = new double[size];
@@ -132,16 +143,38 @@ internal sealed class MixedModelSolver
             value = Objective(point, gradient);
             if (search.Status is SolverStatus.LineSearchFailed or SolverStatus.Stagnation && iterations < maxIterations)
             {
+                if (record is not null)
+                {
+                    record.IntegratedSearches++;
+                }
+
                 search = Search(Integrate(Objective, point.ToArray(), value, gradient.ToArray()));
                 value = Objective(point, gradient);
             }
 
             // At a zero scale the derivative in factor coordinates can vanish even at a local maximum.
             // Probe each active bound and restart inside the box only on a genuine decrease.
-            if (!search.Converged || !(TryRescale(point, scales, gradient, tolerance)
-                || TryInterior(value, lower, point, gradient, Objective)))
+            if (!search.Converged)
             {
                 break;
+            }
+
+            var rescaled = TryRescale(point, scales, gradient, tolerance);
+            if (!rescaled && !TryInterior(value, lower, point, gradient, Objective))
+            {
+                break;
+            }
+
+            if (record is not null)
+            {
+                if (rescaled)
+                {
+                    record.Rescalings++;
+                }
+                else
+                {
+                    record.InteriorRestarts++;
+                }
             }
 
             if (iterations >= maxIterations)
@@ -166,7 +199,7 @@ internal sealed class MixedModelSolver
                 var effects = _design.Effects(parameters, _u, _dispersion);
                 var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance, root,
                     _dispersion, -value, effects, _design.Factorization);
-                return new MixedModelFit(_spec, _method, iterations, norm, estimates, parameters[.._design.ParameterCount]);
+                return new MixedModelFit(_spec, _method, _order, iterations, norm, estimates, parameters[.._design.ParameterCount]);
             }
             catch (NumericsArgumentException)
             {
@@ -278,9 +311,9 @@ internal sealed class MixedModelSolver
         _design.Update(point);
         try
         {
-            return _method != MixedModelMethod.Laplace
+            return !_counts
                 ? Gaussian(gradient)
-                : Laplace(point[_design.ParameterCount..], gradient);
+                : Counts(point[_design.ParameterCount..], gradient);
         }
         catch (NumericsArgumentException)
         {
@@ -350,7 +383,7 @@ internal sealed class MixedModelSolver
             + (restricted ? _population.HalfLogDeterminant : 0);
     }
 
-    private double Laplace(ReadOnlySpan<double> rotated, Span<double> gradient)
+    private double Counts(ReadOnlySpan<double> rotated, Span<double> gradient)
     {
         _rotated = rotated.ToArray();
         for (var i = 0; i < _n; i++)
@@ -396,18 +429,27 @@ internal sealed class MixedModelSolver
             }
         }
 
+        if (_quadrature is not null)
+        {
+            loss += _quadrature.Correct(_eta, _u, _weights) - rounding;
+            _quadrature.CorrectDerivatives(_third, _rowSolutions, correction);
+        }
+
         // Implicitly differentiate A' score = u. A single adjoint solve accounts for
         // the movement of the conditional mode in every covariance and fixed coordinate.
         system.Solve(correction, correction);
         for (var i = 0; i < _n; i++)
         {
-            var e = -_score[i] + _third[i] - _weights[i] * _design.Multiply(i, correction);
+            // Quadrature averages the score over the nodes. The Laplace approximation takes it at the mode.
+            var (score, shift) = _quadrature?.Scores[i] ?? (_score[i], 0);
+            var e = -score + _third[i] - _weights[i] * _design.Multiply(i, correction);
             _third[i] = e;
             var active = _design.GroupCoordinates(i);
             for (var k = 0; k < active.Length; k++)
             {
                 var j = active[k];
-                solved[j] = e * _u[j] + _weights[i] * _rowSolutions[i * active.Length + k] + _score[i] * correction[j];
+                solved[j] = e * _u[j] + _weights[i] * _rowSolutions[i * active.Length + k] + _score[i] * correction[j]
+                    + shift;
             }
 
             _design.AccumulateGradient(i, solved, gradient);
@@ -539,7 +581,7 @@ internal sealed class MixedModelSolver
 
     private double[] Coefficients()
     {
-        if (_method == MixedModelMethod.Laplace)
+        if (_counts)
         {
             return _population.Restore(_rotated);
         }
@@ -553,7 +595,7 @@ internal sealed class MixedModelSolver
     private double[] PopulationRoot()
     {
         // A Gaussian evaluation has already projected the columns.
-        if (_method == MixedModelMethod.Laplace)
+        if (_counts)
         {
             _population.Project(_design, _design.Factor(_weights), _weights);
         }
@@ -590,6 +632,6 @@ internal sealed class MixedModelSolver
             }
         }
 
-        return _method != MixedModelMethod.Laplace || _population.Decrement(gradient[_design.ParameterCount..]) <= 0.01;
+        return !_counts || _population.Decrement(gradient[_design.ParameterCount..]) <= 0.01;
     }
 }

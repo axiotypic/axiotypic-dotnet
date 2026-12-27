@@ -8,9 +8,13 @@ namespace Axiotypic.Bayesian;
 
 internal enum Operation
 {
-    Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
-    PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
+    Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, ScaledLogistic, LogLogistic, Sum, Gather, Dot,
+    PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess, BetaShapeFromLogit,
     LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
+    Max, Min, Sqrt, Expm1, Log1mExp, CumulativeSum,
+    PoissonRange,
+    MultivariateNormal,
+    GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
@@ -44,6 +48,7 @@ public sealed class Expr
         Dimension = value.Dimension;
         Operation = value.Operation;
         Process = value.Process;
+        Multivariate = value.Multivariate;
         Weights = value.Weights;
         Length = value.Length;
         Left = value.Left;
@@ -59,6 +64,9 @@ public sealed class Expr
 
     /// <summary>Gets the number of values in this expression.</summary>
     public int Length { get; }
+
+    internal static Expr Join(Expr left, Expr right) =>
+        new(Operation.Concat, checked(left.Length + right.Length), left, right);
 
     // The operands as the caller passed them. In a copy that only adds names, the first is the value that it names.
     private readonly Expr? _left;
@@ -76,7 +84,10 @@ public sealed class Expr
     /// <summary>Gets the operands whose elements stay in their places, including any names from a calculation.</summary>
     internal ReadOnlySpan<Expr?> PairedOperands => _unnamed is not null || Operation is Operation.Add or Operation.Subtract or
         Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or
-        Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp ? new Expr?[] { _left, _right } : default;
+        Operation.ScaledLogistic or Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp or Operation.Max or
+        Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp or Operation.CumulativeSum or
+        Operation.BetaShapeFromLogit
+        ? new Expr?[] { _left, _right } : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
     internal Expr WithNames(Dimension names) => new(this, this, names);
@@ -89,6 +100,7 @@ public sealed class Expr
     internal Dimension? GroupDimension => Dimension?.Groups is null ? null : Dimension;
     internal Operation Operation { get; }
     internal GaussianProcessNode? Process { get; init; }
+    internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
     internal Expr? Left { get; }
     internal Expr? Right { get; }

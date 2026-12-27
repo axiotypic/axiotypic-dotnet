@@ -39,6 +39,7 @@ public sealed class LengthToDoubleConverter : ValueConverter<Length, double>
     /// </summary>
     /// <param name="value">The stored value.</param>
     /// <returns>The value that <paramref name="value"/> stores.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The stored number of millimeters is not finite.</exception>
     public static Length FromStore(double value)
     {
         return Length.FromMillimeters(value);

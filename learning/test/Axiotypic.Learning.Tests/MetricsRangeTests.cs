@@ -57,4 +57,40 @@ public sealed class MetricsRangeTests
         Assert.Equal(m, Metrics.MeanAbsoluteError([m, m], [-spacing, double.Epsilon]));
         Assert.Equal(double.PositiveInfinity, Metrics.RootMeanSquaredError([m, m], [-spacing, double.Epsilon]));
     }
+
+    [Theory]
+    [InlineData(new double[] { 1, 2, 3, 4 }, new double[] { 1, 3, 5, 14 }, 1.5)]
+    [InlineData(new double[] { 1, 2, 3 }, new double[] { 1, 2.5, 1e300 }, 0.5)]
+    [InlineData(new double[] { 7 }, new double[] { 4 }, 3)]
+    public void TheMedianErrorIgnoresTheSizeOfTheLargestOnes(double[] targets, double[] predictions, double expected)
+    {
+        Assert.Equal(expected, Metrics.MedianAbsoluteError(targets, predictions));
+        Array.Reverse(targets);
+        Array.Reverse(predictions);
+        Assert.Equal(expected, Metrics.MedianAbsoluteError(targets, predictions));
+    }
+
+    [Fact]
+    public void TheMedianOfTwoErrorsCanFitWhenOneOverflows()
+    {
+        const double m = double.MaxValue;
+        Assert.Equal(m, Metrics.MedianAbsoluteError([m, 0], [-m, 0]));
+        Assert.Equal(double.PositiveInfinity, Metrics.MedianAbsoluteError([m, m], [-m, 0]));
+        Assert.Equal(double.PositiveInfinity, Metrics.MedianAbsoluteError([m], [-m]));
+        Assert.Equal(double.Epsilon, Metrics.MedianAbsoluteError([double.Epsilon], [0]));
+    }
+
+    [Fact]
+    public void AnInvalidRowIsNamedInOrder()
+    {
+        foreach (var metric in new RegressionMetric[] { Metrics.MeanAbsoluteError, Metrics.MedianAbsoluteError })
+        {
+            var error = Assert.Throws<ArgumentException>("predictions", () => metric([1, 2, double.NaN], [1, double.NaN, 3]));
+            Assert.StartsWith("The prediction at row 1 must be finite.", error.Message, StringComparison.Ordinal);
+            error = Assert.Throws<ArgumentException>("targets", () => metric([1, double.NegativeInfinity], [1, double.NaN]));
+            Assert.StartsWith("The target at row 1 must be finite.", error.Message, StringComparison.Ordinal);
+            Assert.Throws<ArgumentException>("targets", () => metric([], []));
+            Assert.Throws<ArgumentException>("predictions", () => metric([1], []));
+        }
+    }
 }

@@ -48,6 +48,10 @@ public sealed class RegressionPermutationTest
     public ulong Seed { get; }
     /// <summary>Whether every allowed row permutation was evaluated, including the identity.</summary>
     public bool IsExact { get; }
+    /// <summary>Gets the Monte Carlo streams, or null for exact enumeration.</summary>
+    public PhiloxStreamRange? Streams => IsExact ? null : new(Seed, RandomStreamOperation.RegressionPermutation, Permutations);
+    /// <summary>Gets the original budget, even if enumeration needed fewer permutations.</summary>
+    public int RequestedPermutations { get; private init; }
     /// <summary>Gets all statistics in permutation order, including NaN for failed comparisons.</summary>
     public IReadOnlyList<double> Statistics { get; }
     /// <summary>Gets the number of permutations evaluated.</summary>
@@ -172,7 +176,7 @@ public sealed class RegressionPermutationTest
         Parallel.For(0, statistics.Length, options, () => new int[n], (index, _, order) =>
         {
             // Every index has its own stream or mixed-radix permutation, independent of scheduling.
-            var rng = total.HasValue ? null : new Philox(((UInt128)0x5045524D << 96) | seed, (uint)index);
+            var rng = total.HasValue ? null : PhiloxStreams.Create(seed, RandomStreamOperation.RegressionPermutation, job: index);
             var rank = index;
             identity.CopyTo(order, 0);
             foreach (var group in groups)
@@ -200,11 +204,14 @@ public sealed class RegressionPermutationTest
             return order;
         }, static _ => { });
 
-        return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics);
+        return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics)
+        {
+            RequestedPermutations = permutations,
+        };
     }
 
     private static GaussianFit Uncorrected(RegressionSpec spec) =>
-        (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false).GetFitOrThrow();
+        (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false, checkColumns: false).GetFitOrThrow();
 
     private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)
     {

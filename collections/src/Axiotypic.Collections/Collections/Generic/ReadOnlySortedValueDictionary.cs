@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -32,24 +33,23 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// <summary>
     /// An empty <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> that every caller shares and that rejects changes.
     /// </summary>
-    public static readonly ReadOnlySortedValueDictionary<TKey, TValue> Empty = new(isReadOnly: true);
+    public static readonly ReadOnlySortedValueDictionary<TKey, TValue> Empty = new();
 
     private readonly SortedDictionary<TKey, TValue> _inner;
-    private readonly bool _isReadOnly;
+
+    // Non-null only when all default string comparisons used this order.
+    private CompareInfo? _stringOrder;
+
+    private bool IsSharedEmpty => ReferenceEquals(this, Empty);
 
     internal SortedDictionary<TKey, TValue> InnerDictionary => _inner;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/>.
     /// </summary>
-    public ReadOnlySortedValueDictionary() : this(isReadOnly: false)
-    {
-    }
-
-    private ReadOnlySortedValueDictionary(bool isReadOnly)
+    public ReadOnlySortedValueDictionary()
     {
         _inner = [];
-        _isReadOnly = isReadOnly;
     }
 
     /// <summary>
@@ -65,12 +65,10 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     {
         ArgumentNullException.ThrowIfNull(collection);
 
-        if (collection is ReadOnlySortedValueDictionary<TKey, TValue> other)
-        {
-            comparer ??= other._inner.Comparer;
-        }
-
-        if (BackingDictionary.FindSorted(collection) is { } sorted)
+        var other = collection as ReadOnlySortedValueDictionary<TKey, TValue>;
+        comparer ??= other?._inner.Comparer ?? Comparer<TKey>.Default;
+        if (BackingDictionary.FindSorted(collection) is { } sorted && ReferenceEquals(comparer, sorted.Comparer)
+            && CanCopyTree(sorted, other?._stringOrder, out _stringOrder))
         {
             _inner = new(sorted, comparer);
             return;
@@ -79,8 +77,73 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         _inner = new(comparer);
         foreach (var entry in collection)
         {
-            _inner.Add(entry.Key, entry.Value);
+            Add(entry.Key, entry.Value);
         }
+    }
+
+    private void Add(TKey key, TValue value)
+    {
+        TrackOrder();
+        _inner.Add(key, value);
+    }
+
+    private void TrackOrder()
+    {
+        // A sequence can change the culture between entries. A later write in the original
+        // culture cannot restore the order of a tree built under more than one culture.
+        if (typeof(TKey) != typeof(string))
+        {
+            return;
+        }
+
+        if (_inner.Count == 0 && ReferenceEquals(_inner.Comparer, Comparer<TKey>.Default))
+        {
+            _stringOrder = CurrentStringOrder();
+        }
+        else if (_stringOrder is not null && !ReferenceEquals(_stringOrder, CurrentStringOrder()))
+        {
+            _stringOrder = null;
+        }
+    }
+
+    private static CompareInfo? CurrentStringOrder()
+    {
+        // A derived culture can override CompareInfo and return a different order on each call.
+        var culture = CultureInfo.CurrentCulture;
+        return culture.GetType() == typeof(CultureInfo) ? culture.CompareInfo : null;
+    }
+
+    private static bool CanCopyTree(SortedDictionary<TKey, TValue> source, CompareInfo? knownOrder, out CompareInfo? order)
+    {
+        if (source is not SortedDictionary<string, TValue> strings || !ReferenceEquals(strings.Comparer, Comparer<string>.Default))
+        {
+            order = null;
+            return true;
+        }
+
+        order = CurrentStringOrder();
+        if (source.Count < 2 || (order is not null && ReferenceEquals(order, knownOrder)))
+        {
+            return true;
+        }
+
+        // A framework dictionary records the comparer, but not the culture it used. A single
+        // misplaced key can make lookups miss an entry. Equal neighbors must be rejected too.
+        using var entries = strings.GetEnumerator();
+        _ = entries.MoveNext();
+        var previous = entries.Current.Key;
+        while (entries.MoveNext())
+        {
+            var key = entries.Current.Key;
+            if (Comparer<string>.Default.Compare(previous, key) >= 0)
+            {
+                return false;
+            }
+
+            previous = key;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -105,15 +168,15 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         get => _inner[key];
         set
         {
-            ReadOnlyGuard.ThrowIf(_isReadOnly);
+            ReadOnlyGuard.ThrowIf(IsSharedEmpty);
+            TrackOrder();
             _inner[key] = value;
         }
     }
 
-    // A dictionary view exposes its backing collection as ICollection.SyncRoot. Keep Empty isolated.
-    private ICollection<TKey> KeyCollection => _isReadOnly ? Array.Empty<TKey>() : _inner.Keys;
+    private DictionaryView<TKey> KeyCollection => field ??= new(_inner.Keys);
 
-    private ICollection<TValue> ValueCollection => _isReadOnly ? Array.Empty<TValue>() : _inner.Values;
+    private DictionaryView<TValue> ValueCollection => field ??= new(_inner.Values);
 
     /// <inheritdoc/>
     public IEnumerable<TKey> Keys => KeyCollection;
@@ -128,7 +191,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     ICollection<TValue> IDictionary<TKey, TValue>.Values => ValueCollection;
 
-    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => _isReadOnly;
+    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => IsSharedEmpty;
 
     /// <inheritdoc/>
     public bool ContainsKey(TKey key)
@@ -192,20 +255,21 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     void IDictionary<TKey, TValue>.Add(TKey key, TValue value)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-        _inner.Add(key, value);
+        ReadOnlyGuard.ThrowIf(IsSharedEmpty);
+        Add(key, value);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
-        ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Add(item);
+        ReadOnlyGuard.ThrowIf(IsSharedEmpty);
+        Add(item.Key, item.Value);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Clear()
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
+        ReadOnlyGuard.ThrowIf(IsSharedEmpty);
         _inner.Clear();
+        _stringOrder = null;
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Contains(KeyValuePair<TKey, TValue> item)
@@ -215,6 +279,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     void ICollection<KeyValuePair<TKey, TValue>>.CopyTo(KeyValuePair<TKey, TValue>[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         ((ICollection<KeyValuePair<TKey, TValue>>)_inner).CopyTo(array, arrayIndex);
     }
 

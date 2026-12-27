@@ -27,24 +27,30 @@ public static class GeneralizedLinearModel
 
     // Without the correction, a Gaussian fit has one number for each coefficient, however many digits that loses. With it, the
     // fit has two if rounding could move the fitted values by more than is allowed.
+    // A Gaussian fit refuses columns that are combinations of others apart from rounding. A new design needs that check. Leave it
+    // out if an earlier fit accepted the same columns, or if the caller of FitEstimable chose to keep them.
     internal static FitResult<RegressionFit> FitCore(RegressionSpec spec, bool correct, bool? restore = null,
-        double allowed = RegressionFit.LargestMovement)
+        double allowed = RegressionFit.LargestMovement, bool checkColumns = true, FitRecord? record = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
+        var maxIterations = record?.Count?.MaxIterations ?? CountFitOptions.DefaultIterations;
+        var tolerance = record?.Count?.Tolerance ?? CountFitOptions.DefaultTolerance;
         return spec.Response switch
         {
-            PoissonResponse => FitPoisson(spec).Then<RegressionFit>(static fit => fit),
-            BinomialResponse => FitBinomial(spec).Then<RegressionFit>(static fit => fit),
-            GaussianResponse => FitGaussianCore(spec, correct, restore, allowed).Then<RegressionFit>(static fit => fit),
+            PoissonResponse => FitPoissonCore(spec, maxIterations, tolerance, record).Then<RegressionFit>(static fit => fit),
+            BinomialResponse => FitBinomialCore(spec, maxIterations, tolerance, record).Then<RegressionFit>(static fit => fit),
+            GaussianResponse => FitGaussianCore(spec, correct, restore, allowed, checkColumns).Then<RegressionFit>(static fit => fit),
         };
     }
 
     /// <summary>Fits a design whose columns can be combinations of each other, to estimate the contrasts that have one value.</summary>
     /// <remarks>
     /// <para>
-    /// The other methods refuse such a design, unless rounding hides the combination. Then they can return coefficients that
-    /// have no meaning. This fit has no coefficients. It uses the independent columns that <see cref="DesignRank.Find"/>
-    /// reports. If every column is independent, its estimates are those of <see cref="Fit"/>.
+    /// The other methods refuse such a design. Rounding can hide a combination from
+    /// <see cref="FitPoisson(RegressionSpec,int,double)"/> and <see cref="FitBinomial(RegressionSpec,int,double)"/>,
+    /// and then their coefficients have no meaning. This fit has no coefficients. It uses the
+    /// independent columns that <see cref="DesignRank.Find"/> reports. If every column is independent, its estimates are those
+    /// of <see cref="Fit"/>. With a smaller tolerance, it also fits Gaussian designs that <see cref="FitGaussian"/> refuses.
     /// </para>
     /// <para>
     /// The result is <see cref="RankDeficient"/> if every column is zero, or if the solver refuses the independent columns.
@@ -54,7 +60,8 @@ public static class GeneralizedLinearModel
     /// </para>
     /// <para>
     /// Count models use the default iteration limit and tolerance. To change them, build the design without the columns in
-    /// <see cref="DesignRank.AliasedColumns"/>, and call <see cref="FitBinomial"/> or <see cref="FitPoisson"/>.
+    /// <see cref="DesignRank.AliasedColumns"/>, and call <see cref="FitBinomial(RegressionSpec,int,double)"/>
+    /// or <see cref="FitPoisson(RegressionSpec,int,double)"/>.
     /// </para>
     /// </remarks>
     /// <param name="spec">The specification, without varying coefficients.</param>
@@ -77,7 +84,8 @@ public static class GeneralizedLinearModel
 
         var rank = DesignRank.Find(spec.Design, rankTolerance);
         return rank.Rank == 0 ? new RankDeficient()
-            : Fit(rank.Reduce(spec)).Then<EstimableFit>(fit => new EstimableFit(spec, rank, fit));
+            : FitCore(rank.Reduce(spec), correct: true, checkColumns: false)
+                .Then<EstimableFit>(fit => new EstimableFit(spec, rank, fit));
     }
 
     /// <summary>Reads one saved fit to the end of a stream, and leaves the stream open.</summary>
@@ -97,7 +105,24 @@ public static class GeneralizedLinearModel
     /// <summary>Fits a Bernoulli or grouped binomial response by iteratively reweighted least squares.</summary>
     /// <remarks>Tolerance bounds the largest change in a fitted log odds at a full Newton step.</remarks>
     /// <exception cref="ArgumentException">The response is not binomial, or a row has no trials.</exception>
-    public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec, int maxIterations = 50, double tolerance = 1e-9)
+    public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec,
+        int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        return FitBinomialCore(spec, maxIterations, tolerance, null);
+    }
+
+    /// <summary>Fits the binomial response and records the controls and outcome, including rejected fits.</summary>
+    public static RecordedFit<BinomialFit> FitBinomial(RegressionSpec spec, CountFitOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(options);
+        var record = new FitRecord(spec, options);
+        return new(FitBinomialCore(spec, options.MaxIterations, options.Tolerance, record), record);
+    }
+
+    private static FitResult<BinomialFit> FitBinomialCore(RegressionSpec spec, int maxIterations, double tolerance,
+        FitRecord? record)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not BinomialResponse)
@@ -105,13 +130,30 @@ public static class GeneralizedLinearModel
             throw new ArgumentException("Supply a binomial response with a logit link.", nameof(spec));
         }
 
-        return CountSolver.Fit(spec, maxIterations, tolerance)
+        return CountSolver.Fit(spec, maxIterations, tolerance, record)
             .Then<BinomialFit>(solution => new BinomialFit(spec, solution));
     }
 
     /// <summary>Fits a log-linear Poisson model with optional exposure using Fisher scoring.</summary>
     /// <remarks>Tolerance bounds the largest full-step change in a fitted log mean.</remarks>
-    public static FitResult<PoissonFit> FitPoisson(RegressionSpec spec, int maxIterations = 50, double tolerance = 1e-9)
+    public static FitResult<PoissonFit> FitPoisson(RegressionSpec spec,
+        int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        return FitPoissonCore(spec, maxIterations, tolerance, null);
+    }
+
+    /// <summary>Fits the Poisson response and records the controls and outcome, including rejected fits.</summary>
+    public static RecordedFit<PoissonFit> FitPoisson(RegressionSpec spec, CountFitOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(options);
+        var record = new FitRecord(spec, options);
+        return new(FitPoissonCore(spec, options.MaxIterations, options.Tolerance, record), record);
+    }
+
+    private static FitResult<PoissonFit> FitPoissonCore(RegressionSpec spec, int maxIterations, double tolerance,
+        FitRecord? record)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not PoissonResponse)
@@ -119,14 +161,27 @@ public static class GeneralizedLinearModel
             throw new ArgumentException("Supply a Poisson response with a log link.", nameof(spec));
         }
 
-        return CountSolver.Fit(spec, maxIterations, tolerance)
+        return CountSolver.Fit(spec, maxIterations, tolerance, record)
             .Then<PoissonFit>(solution => new PoissonFit(spec, solution));
     }
 
     /// <summary>Fits a Gaussian response with identity link, retaining the schema and observation order.</summary>
     /// <remarks>
-    /// No row or aliased column is dropped. With an intercept, the result is <see cref="RankDeficient"/> if another
-    /// column is constant apart from rounding.
+    /// <para>
+    /// No row or aliased column is dropped. The result is <see cref="RankDeficient"/> if a column is a combination of the
+    /// columns before it, apart from rounding. <see cref="RankDeficient.AliasedColumn"/> names it. The rule is that of
+    /// <see cref="DesignRank.Find"/> with its default tolerance.
+    /// </para>
+    /// <para>
+    /// The rule also refuses two kinds of independent columns. In the first, the values are very close together for their size
+    /// and there is an intercept. An example is .NET ticks that span less than about 44 ms, or Unix time that spans less than
+    /// about 1.2 ms. Subtract the first value from each. The second is a start beside an end time, if the standard deviation of
+    /// the duration is below about 13 ms in .NET ticks or 0.35 ms in Unix time. Use the duration instead of the end time.
+    /// </para>
+    /// <para>
+    /// The solver has a limit of its own, which grows with the number of rows. With n rows it can refuse columns that differ by
+    /// less than about n × 2e-16 of their size. Then no column is named.
+    /// </para>
     /// </remarks>
     public static FitResult<GaussianFit> FitGaussian(RegressionSpec spec)
     {
@@ -135,7 +190,7 @@ public static class GeneralizedLinearModel
     }
 
     private static FitResult<GaussianFit> FitGaussianCore(RegressionSpec spec, bool correct, bool? restore = null,
-        double allowed = RegressionFit.LargestMovement)
+        double allowed = RegressionFit.LargestMovement, bool checkColumns = true)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not GaussianResponse response || spec.Link != Link.Identity)
@@ -170,24 +225,34 @@ public static class GeneralizedLinearModel
 
         var design = spec.Design.AsTensorSpan();
         var intercept = spec.Design.Schema.Terms[0].Kind == TermKind.Intercept;
-        if (intercept && HasNearlyConstantColumn(spec.Design))
-        {
-            return new RankDeficient();
-        }
-
         LeastSquaresResult result;
         try
         {
-            // Let the regression solver center the predictors when there is an intercept.
-            // A constant-only fit has no predictor matrix, so solve its explicit column of ones.
-            result = intercept && spec.Design.ColumnCount == 1
-                ? LeastSquares.SolveMean(design, y, removed, restore, isNoise)
-                : LeastSquares.CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, y, intercept)
-                    .Fit<double>(y, correct, removed, restore, isNoise, allowed);
+            if (intercept && spec.Design.ColumnCount == 1)
+            {
+                // A constant-only fit has no predictor matrix, so solve its explicit column of ones.
+                result = LeastSquares.SolveMean(design, y, removed, restore, isNoise);
+            }
+            else
+            {
+                // Let the regression solver center the predictors when there is an intercept. That can hide a combination from
+                // the rank check of the solver, because only rounding is left and the solver scales it to about one. So check the
+                // columns as they were before. Do that first, because it can name the column.
+                var solver = LeastSquares.CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, y, intercept,
+                    checkRank: false);
+                if (checkColumns && DesignRank.FindFirst(solver) is >= 0 and var column)
+                {
+                    return new RankDeficient { AliasedColumn = spec.Design.Schema.Columns[column] };
+                }
+
+                // The limit of the solver grows with the number of rows, so it also finds rounding that builds up over many rows.
+                solver.EnsureSolvable();
+                result = solver.Fit<double>(y, correct, removed, restore, isNoise, allowed);
+            }
         }
         catch (InvalidOperationException)
         {
-            // Both solvers reject wide designs and numerically deficient QR factors.
+            // The solver rejects wide designs and numerically deficient QR factors.
             return new RankDeficient();
         }
 
@@ -227,30 +292,5 @@ public static class GeneralizedLinearModel
             var (smallest, largest) = (TensorPrimitives.Min(values), TensorPrimitives.Max(values));
             return smallest == largest ? double.PositiveInfinity : largest - smallest;
         }
-    }
-
-    // With an intercept, the solver subtracts an origin from a column whose values are close together, and scales what
-    // is left to about one. If only rounding is left, the rank check then sees an ordinary column. So compare the range
-    // of each column with the size of its values first. Eight rounding steps cover a total of about ten shares.
-    private static bool HasNearlyConstantColumn(DesignMatrix design)
-    {
-        const double Tolerance = 8 * DoubleConstants.MachineEpsilon;
-        for (var j = 1; j < design.ColumnCount; j++)
-        {
-            var smallest = design[0, j];
-            var largest = smallest;
-            for (var i = 1; i < design.RowCount; i++)
-            {
-                smallest = Math.Min(smallest, design[i, j]);
-                largest = Math.Max(largest, design[i, j]);
-            }
-
-            if (largest - smallest <= Tolerance * Math.Max(Math.Abs(smallest), Math.Abs(largest)))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

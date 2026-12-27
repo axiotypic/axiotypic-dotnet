@@ -1,9 +1,11 @@
 # Axiotypic.Learning
 
-Fit and score regression models on the CPU with .NET 11. The package uses `System.Numerics.Tensors` and Axiotypic
-Numerics. Each feature matrix has shape `[observations, features]` and each observation has one target. Pass finite
-values and leave the intercept to the regressor. Most models take dense tensors.
+Fit and score regression models on the CPU with .NET 11, and [score yes-or-no predictions](#score-yes-or-no-predictions)
+from any model. The package uses `System.Numerics.Tensors` and Axiotypic Numerics. Each feature matrix has shape
+`[observations, features]` and each observation has one target. The built-in regressors require finite values. Leave the
+intercept to the regressor. Most models take dense tensors.
 [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
+For an outcome with two labels, there is a [baseline classifier](#predict-one-of-two-labels).
 
 It works in trimmed programs and with Native AOT.
 
@@ -211,11 +213,71 @@ let score = fitted.Predict(matrix [| 2.f |])[0] // 4.5
 
 `FitNumeric` always copies its features and targets into new arrays of doubles, so use `Fit` if they are doubles
 already. Predictions copy only features of another type. Each value is converted once. The conversion can round, for
-example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, a value that is missing, not finite or out
-of range for a `double` raises `ArgumentException` for `features`. A destination that overlaps the features raises it
-for `destination`. `PredictInto` then leaves the destination unchanged.
+example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, an infinity, a value outside the range of a
+`double` or a missing value that the model cannot handle raises `ArgumentException` for `features`. A destination that
+overlaps the features raises it for `destination`. `PredictInto` then leaves the destination unchanged.
 
 These predictions are extension methods of `IRegressionModel`, so they also work with a model of your own.
+
+## Predict one of two labels
+
+A classifier predicts an outcome such as passed or not passed. The only one so far is a baseline. It gives every row the
+share of training rows with the positive label, whatever the features are. A classifier that learns from the features
+should score better than this.
+
+```csharp
+// Four children. The label is 1 for the child who passed and 0 for the others.
+var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
+double[] passed = [0, 0, 1, 0];
+
+var baseline = Classifiers.PositiveShare().Fit(ages, passed);
+double[] probabilities = baseline.PredictProbabilities(ages); // 0.25 for each child
+double[] logOdds = baseline.PredictLogOdds(ages); // -1.0986 for each child
+double[] labels = baseline.PredictLabels(ages); // 0 for each child
+```
+
+```fsharp
+let ages = column [| 5.; 6.; 7.; 8. |]
+let passed = [| 0.; 0.; 1.; 0. |]
+
+let baseline = Classifiers.PositiveShare().Fit(ages, passed)
+let probabilities = baseline.PredictProbabilities ages // 0.25 for each child
+let logOdds = baseline.PredictLogOdds ages // -1.0986 for each child
+let labels = baseline.PredictLabels ages // 0 for each child
+```
+
+| Method | Result for each row |
+| --- | --- |
+| `PredictLogOdds` | The raw score of the model. It is the natural logarithm of p / (1 − p), where p is the probability below. Here that is ln(1/3). Zero means that both labels are equally likely. |
+| `PredictProbabilities` | The probability of the positive label, from 0 to 1. |
+| `PredictLabels` | The positive label if the probability is above the threshold, and the negative label if it is below. |
+
+Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. The same classifier fits a
+`SparseMatrix<double>`, and its model predicts from either kind of features. Training needs rows with both labels, so
+`Fit` throws `ArgumentException` if all rows have the same one.
+
+**Choose the labels and the threshold.** By default the positive label is 1, the negative label is 0 and the threshold is
+0.5. A probability equal to the threshold gives the positive label. Pass a `LabelRule` to change any of these. A target
+that is neither of the two labels is an error.
+
+```csharp
+var rule = new LabelRule(positiveLabel: 2, negativeLabel: 1, threshold: 0.25, tieIsPositive: false);
+var other = Classifiers.PositiveShare(rule).Fit(ages, [1, 1, 2, 1]);
+double label = other.PredictLabels(ages)[0]; // 1, because 0.25 is not above the threshold
+```
+
+```fsharp
+let rule = LabelRule(positiveLabel = 2., negativeLabel = 1., threshold = 0.25, tieIsPositive = false)
+let other = Classifiers.PositiveShare(rule).Fit(ages, [| 1.; 1.; 2.; 1. |])
+let label = other.PredictLabels(ages)[0] // 1, because 0.25 is not above the threshold
+```
+
+**Write your own classifier.** Derive the plan from `BinaryClassifier<TModel>` and the fitted model from
+`BinaryClassificationModel`. `FitCore` gets 1 for each positive row and 0 for each negative row, whatever the two labels
+are. The model only has to give the log odds. The base class turns them into probabilities and labels. For sparse
+features, implement `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel`.
+
+A classifier cannot follow another step in a pipeline yet, and its model cannot be saved.
 
 ## Validate a plan
 
@@ -244,8 +306,42 @@ a shuffled split. `FoldAssignments` and `Predictions` follow input order. `MeanF
 Finite scores use the same cancellation-aware mean as the mean regressor. A `NaN` score or infinities of opposite
 signs produce `NaN`. `PooledScore` scores all held-out predictions together. A failed fold aborts the run with its own
 exception, or that of the first such fold if several fail. A failure takes precedence over a cancellation: if the run
-is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped. Other
-metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
+is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped.
+
+Other metrics include `MeanAbsoluteError`, `MedianAbsoluteError` and `RSquared`. A few very large errors do not change
+the median, whatever their size. R² is undefined (`NaN`) for constant targets.
+
+### Keep each fold's model
+
+Use `CrossValidateWithModels` with the same arguments to keep the models that made the predictions. For example, find
+the model that predicted the last row and read its ridge slope. The other two rows have standardized features −1 and 1
+and targets 1 and 4. With a penalty of 3, the slope is (4 − 1) / (2 + 3) = 0.6.
+
+```csharp
+var kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options);
+var foldModel = kept.FoldModels[kept.FoldAssignments[2]];
+double slope = foldModel.Model.Slopes[0]; // 0.6
+```
+
+```fsharp
+let kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options)
+let foldModel = kept.FoldModels[kept.FoldAssignments[2]]
+let slope = foldModel.Model.Slopes[0] // 0.6
+```
+
+`FoldModels` follows the order of `FoldScores`. Each entry holds the whole fitted plan, including any transforms. A
+holdout has one model. Check for an assignment of -1 before indexing the list if a split can leave rows for training
+only. Keeping many large models can use a lot of memory. The usual `CrossValidate` result keeps none of them.
+
+### Accept missing features in your own regressor
+
+If your regressor handles missing features, override `AcceptsMissingFeatures` to return `true` on both
+`Regressor<TModel>` and `RegressionModel`. If you implement the interfaces directly, provide the same property.
+Validation then passes NaN through to fitting and prediction. A sparse regressor can also accept stored NaN values. An
+unstored entry still means zero.
+
+Every step in a pipeline must accept missing features. Both `Standardize` and `ScaleSparse` require finite values.
+Validation always rejects infinite features and requires a finite target for every row.
 
 ### Choose the rows to hold out
 
@@ -334,6 +430,192 @@ rows. The fit then counts no document with that word, so use a factor of 1 rathe
 **One failed fit stops the run.** A small penalty can need more iterations than the plan allows. A looser tolerance
 makes each fit faster and is often enough for a comparison. In a test on made-up data with 10,000 rows and 100,000
 columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by less than one part in a million.
+
+### Validate a classifier
+
+`CrossValidate` takes a classifier too, with dense or sparse features. `Predictions` then holds the probability of the
+positive label for each held-out row. This outcome has three positive rows in six. Each row is held out alone, so the
+other five hold two or three positive rows.
+
+```csharp
+double[] outcomes = [1, 0, 0, 1, 0, 1];
+var byRow = Validation.CrossValidate(Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options);
+double heldOut = byRow.Predictions[0]; // 0.4, which is 2 of 5
+double probabilityError = byRow.PooledScore; // 0.6
+```
+
+```fsharp
+let outcomes = [| 1.; 0.; 0.; 1.; 0.; 1. |]
+let byRow = Validation.CrossValidate(Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options)
+let heldOut = byRow.Predictions[0] // 0.4, which is 2 of 5
+let probabilityError = byRow.PooledScore // 0.6
+```
+
+**Score.** A metric gets the probabilities as its predictions. As its targets it gets 1 for the positive label and 0 for
+the negative label, whatever the two labels are. Without a metric, the score is the root mean square of the differences.
+A constant probability of 0.5 scores 0.5, and a perfect classifier scores 0. The square of this score is known as the
+Brier score.
+
+**Every fold needs both labels.** If the training rows of a fold have one label only, the call throws `ArgumentException`
+before it fits anything, and the message gives the number of the fold. This can happen if one label is rare. Use
+`Splits.StratifiedKFold(folds, outcomes)` to spread the rows of each label over the folds.
+
+**Name the cancellation token** if you pass it without options: `cancellationToken: token` in C# and
+`cancellationToken = token` in F#. In F# 11, a function that passes its own `plan` on to `CrossValidate` needs a type for
+it, such as `(plan: IBinaryClassifier<_>)`.
+
+## Score yes-or-no predictions
+
+`Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a
+[classifier](#predict-one-of-two-labels) or from any other program. Give each row the label 1 if the outcome happened and
+0 if it did not. A row with the label 1 is called positive. Give each row a score too, which is higher where the outcome
+is more likely.
+
+```csharp
+double[] labels = [0, 0, 1, 1];
+double[] probabilities = [0.1, 0.4, 0.35, 0.8];
+
+var ranking = Metrics.Rank(labels, probabilities);
+double area = ranking.AreaUnderRocCurve; // 0.75
+double averagePrecision = ranking.AveragePrecision; // 0.833
+RankedRows firstTwo = ranking.Top(2); // Precision 0.5, Recall 0.5
+
+double loss = Metrics.LogLoss(labels, probabilities); // 0.472
+double brier = Metrics.BrierScore(labels, probabilities); // 0.158
+```
+
+```fsharp
+let labels = [| 0.; 0.; 1.; 1. |]
+let probabilities = [| 0.1; 0.4; 0.35; 0.8 |]
+
+let ranking = Metrics.Rank(labels, probabilities)
+let area = ranking.AreaUnderRocCurve // 0.75
+let averagePrecision = ranking.AveragePrecision // 0.833
+let firstTwo = ranking.Top(2) // Precision 0.5, Recall 0.5
+
+let loss = Metrics.LogLoss(labels, probabilities) // 0.472
+let brier = Metrics.BrierScore(labels, probabilities) // 0.158
+```
+
+`Rank` sorts the rows once, and everything that it returns uses that order. **Precision** is the share of the selected
+rows that are positive. **Recall** is the share of all positive rows that are selected.
+
+| Question | Use |
+| --- | --- |
+| How often does a positive row score higher than a negative one? | `AreaUnderRocCurve` |
+| How well do the positive rows come first, when they are rare? | `AveragePrecision` |
+| What would a person find in the first 100 rows, or the first 1%? | `Top(100)`, `TopShare(0.01)` |
+| What are the rates at every threshold? | `GetRocCurve()`, `GetPrecisionRecallCurve()` |
+| Do outcomes with a probability of 30% happen 30% of the time? | `Divide(10)` |
+| How far are the probabilities from the outcomes? | `Metrics.LogLoss`, `Metrics.BrierScore` |
+
+The first four need only an order, so any finite scores will do. The last two need probabilities.
+
+**Rare outcomes.** The area under the ROC curve can look good when the first rows are mostly wrong. Suppose 10 of 10,000
+rows are positive, and 100 negative rows score higher than all of them. The area is 0.99, but the average precision is
+0.05. For random scores, the area is about 0.5 and the average precision is about the share of positive rows.
+
+**Equal scores.** Rows with the same score share one threshold, so their order in the input changes nothing. The end of
+the first `K` rows can fall among rows with the same score. Each place that they fill then counts as the positive share
+of those rows, which is the average over every order. `TiedRows` says how many rows have that score. For labels 1, 0, 1,
+0 and scores 0.8, 0.5, 0.5, 0.2, `Top(2)` holds 1.5 positive rows, and `TiedRows` is 2.
+
+**Compare predicted and observed rates.** `Divide` puts the ranked rows into groups of equal size, with the highest
+scores first. If the probabilities are right, `MeanScore` and `Precision` are close in every group that has enough rows.
+These four rows are far too few, and only show the call.
+
+```csharp
+foreach (var group in ranking.Divide(2))
+{
+    Console.WriteLine($"Predicted {group.MeanScore:F3}, observed {group.Precision:F3}");
+}
+
+// Predicted 0.600, observed 0.500
+// Predicted 0.225, observed 0.500
+```
+
+```fsharp
+for group in ranking.Divide 2 do
+    printfn $"Predicted {group.MeanScore:F3}, observed {group.Precision:F3}"
+```
+
+**Undefined and infinite results.** The area is `NaN` if all the labels are the same. The average precision and every
+recall are `NaN` if no row is positive. scikit-learn 1.10 gives an average precision of 0 there. The log loss is
+infinite if a model gave the probability 0 to an outcome that happened, or 1 to one that did not. scikit-learn moves
+such a probability slightly, so that the loss of that row is about 36.
+
+**In validation.** `AreaUnderRocCurve`, `AveragePrecision`, `LogLoss` and `BrierScore` can be the metric of
+`CrossValidate`, with labels as the targets. Use `Splits.StratifiedKFold`, so that every fold has rows of both kinds.
+The last two refuse a prediction below 0 or above 1, which a regression model can make.
+
+**Use `MeanFoldScore` for the area, not `PooledScore`.** The area compares rows with each other, and `PooledScore` compares
+rows that different models scored. A fold with more positive rows leaves fewer to train on, so its model tends to give
+lower predictions. The pooled area can then be too low. In a test with 60 rows, 12 of them positive, and 5 stratified
+folds, a model that gave every row in a fold the same prediction had a pooled area of 0.44. The area in each fold was 0.5.
+`LogLoss` and `BrierScore` score each row alone, so this does not affect them.
+
+`PooledScore` has the same problem with the average precision, but its `MeanFoldScore` is high by chance if a fold has
+few positive rows. In the same test, a model with one meaningless feature had a mean of 0.35, although only 0.2 of the
+rows were positive. Use it to compare models on the same folds, and use folds with many positive rows.
+
+## Weight the rows
+
+Give each row a weight to make it count for more or less than one. A row with weight 3 has the same effect as three
+copies of that row, and a row with weight 0 has no effect. A weight does not have to be a whole number.
+
+```csharp
+double[] weights = [1, 2, 1];
+
+var weightedModel = plan.FitWeighted(x, y, weights);
+double weightedPrediction = weightedModel.Predict(query)[0]; // 4.964
+
+var weightedReport = Validation.CrossValidateWeighted(plan, x, y, weights, Splits.KFold(3),
+    Metrics.MeanAbsoluteError);
+double weightedError = weightedReport.PooledScore; // 1.75
+
+double[] labelWeights = [1, 2, 1, 1];
+double weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights); // 0.667
+```
+
+```fsharp
+let weights = [| 1.; 2.; 1. |]
+
+let weightedModel = plan.FitWeighted(x, y, weights)
+let weightedPrediction = weightedModel.Predict(column [| 2. |])[0] // 4.964
+
+let weightedMeanAbsoluteError =
+    WeightedRegressionMetric(fun targets predictions weights ->
+        Metrics.MeanAbsoluteError(targets, predictions, weights))
+let weightedReport =
+    Validation.CrossValidateWeighted(plan, x, y, weights, Splits.KFold(3), weightedMeanAbsoluteError)
+let weightedError = weightedReport.PooledScore // 1.75
+
+let labelWeights = [| 1.; 2.; 1.; 1. |]
+let weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights) // 0.667
+```
+
+Each weight must be finite and 0 or more, and at least one must be above 0. A bad weight raises `ArgumentException`,
+which names the row. The features and the target of a row with weight 0 must still be valid.
+
+**The penalty.** Ridge adds its penalty to a sum over the rows, not to a mean. The size of the weights therefore matters
+as well as their ratios: if you double every weight, that has the same effect as halving the penalty. To use only the
+ratios, divide the weights by their mean first. The mean and least squares models use only the ratios.
+
+**Which plans accept weights.** `AcceptsWeights` says whether a plan does. The mean, least squares and ridge regressors
+do, and `Standardize` then uses a weighted mean and standard deviation. If a step cannot use the weights, the fit raises
+`NotSupportedException` and never ignores them. This covers a Gaussian process. Sparse plans and classifiers have no
+weighted fit yet. To support weights in your own regressor, derive it from `Regressor<TModel>` and override
+`AcceptsWeights` and `FitWeightedCore`, or implement `IWeightedRegressor<TModel>`.
+
+**In validation.** `CrossValidateWeighted` uses one set of weights for both the fits and the scores. Pass
+`WeightUse.FitOnly` or `WeightUse.ScoreOnly` to use them in one place. Any plan works with `ScoreOnly`. The weights do
+not change the folds. If every held-out row of a fold has weight 0, the score of that fold is `NaN`, and so is
+`MeanFoldScore`. If every training row of a fold has weight 0, the run fails and names the fold.
+
+**In a ranking.** Every metric takes the weights as its last argument, and so does `Rank`. `Top(100)` still selects 100
+rows, and its precision and recall use their weights. `TopWeight(100)` selects the first rows with a total weight of
+100. `TopShare` takes a share of the total weight, and `Divide` makes groups of equal weight. Those three can take a
+part of one row, and `TiedRows` is then at least 1. `Weight` gives the total weight of the selected rows.
 
 ## Save and load a pipeline
 

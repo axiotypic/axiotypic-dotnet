@@ -20,7 +20,7 @@ public sealed class GaussianGroupPrior
             throw new ArgumentException("Supply one prior per group scale.", nameof(scales));
         }
 
-        if (Array.Exists(scales, scale => scale.Support == Support.Real))
+        if (Array.Exists(scales, scale => !scale.Support.IsPositive))
         {
             throw new ArgumentException("A group scale needs a prior that gives only positive values.", nameof(scales));
         }

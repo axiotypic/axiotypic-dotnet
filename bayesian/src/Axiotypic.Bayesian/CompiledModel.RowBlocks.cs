@@ -338,12 +338,16 @@ public sealed partial class CompiledModel
         private static bool CanSplit(Expr node) => node.Operation switch
         {
             Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or Operation.Negate => true,
+            Operation.Max or Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp => true,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma => true,
-            Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
+            Operation.ScaledLogistic or Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
+            Operation.BetaShapeFromLogit => true,
             Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit or Operation.Poisson => true,
-            Operation.Gather or Operation.Dot or Operation.LogAddExp => true,
-            // The right operand holds both shapes. Only a pair of single values is the same for every block.
-            Operation.BetaLogit => node.Right!.Length == 2,
+            Operation.NegativeBinomial or Operation.NegativeBinomialLog => true,
+            Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
+            // The right operand joins the distribution inputs. They must all be common to every row.
+            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => node.Right!.Length == 2,
+            Operation.StudentT or Operation.HalfStudentTLog => node.Right!.Length == 3,
             // Parameters, fitted values and constants are already in memory, so a copy would gain nothing.
             _ => false,
         };
@@ -352,13 +356,17 @@ public sealed partial class CompiledModel
         private static long Work(Expr node) => node.Operation switch
         {
             Operation.Dot => node.Left!.Length,
-            Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic => 8,
-            Operation.BinomialOfLogit => 16,
+            Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.Expm1 => 8,
+            Operation.BetaShapeFromLogit => 8,
+            Operation.Log1mExp => 16,
+            Operation.ScaledLogistic or Operation.BinomialOfLogit => 16,
             // The logarithm of the rate leaves one product and two differences.
             Operation.Poisson => node.Right is null ? 16 : 3,
             Operation.LogAddExp => 32,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
-                or Operation.BetaData or Operation.BetaBinomial => 64,
+                or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
+                or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
+                or Operation.NegativeBinomialLog or Operation.PoissonRange => 64,
             _ => 1,
         };
 

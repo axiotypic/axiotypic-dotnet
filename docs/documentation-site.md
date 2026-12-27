@@ -2,8 +2,10 @@
 
 **Accepted on 23 December 2026.** Publish one public site for every library. Write the guides and method pages in
 [Quarto](https://quarto.org/), generate the API reference with [docfx](https://dotnet.github.io/docfx/), and host
-both on Azure Static Web Apps with a preview for each documentation pull request. Cite the original source of every
-numerical, statistical and modeling method from one checked bibliography.
+both on GitHub Pages. Cite the original source of every numerical, statistical and modeling method from one checked
+bibliography.
+
+The plan first chose Azure Static Web Apps. On 27 December 2026 we chose GitHub Pages [for now](#hosting).
 
 The [website issue](https://github.com/axiotypic/axiotypic-dotnet/issues/42) shows what is built.
 
@@ -197,64 +199,49 @@ the reviewer.
 
 ## Hosting
 
-Use one Azure Static Web App on the Standard plan.
+Use GitHub Pages for now. It is free for a public repository, and it needs no other account and no stored token.
 
-| | Free | Standard |
+| | [Limit of GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) | The site in December 2026 |
 | --- | --- | --- |
-| Preview environments | 3 | 10 |
-| Storage for one environment | 250 MB | 500 MB |
-| Files | 15,000 | 15,000 |
-| Bandwidth included each month | 100 GB, no overage | 100 GB, then charged |
-| Service level agreement | None | Yes |
+| Size | 1 GB | 55 MB in 656 files, for three libraries |
+| Bandwidth each month | 100 GB, a soft limit | Not known yet |
+| Time to deploy | 10 minutes | Not known yet |
 
-The figures come from the [plans](https://learn.microsoft.com/en-us/azure/static-web-apps/plans) and
-[quotas](https://learn.microsoft.com/en-us/azure/static-web-apps/quotas) pages in December 2026. Microsoft describes
-Free as for personal projects. Three previews would also run out when several documentation pull requests are open. The
-lowest US dollar list price for Standard was $9 a month for an app, and some regions cost more.
+docfx writes one page for each type. The published C# libraries have roughly 500 public types, so the whole site
+should fit well within the limit on size.
 
-The prototype has about 600 files and takes 52 MB. It documents three libraries, and docfx writes one page for each
-type. The published C# libraries have roughly 500 public types, so the whole site should fit well within both limits.
+### What the site shows
 
-### Environments
+GitHub Pages gives a repository one site, so the site shows the `main` branch. A push to `main` publishes it at
+`https://axiotypic.github.io/axiotypic-dotnet/`. After several quick pushes, only the newest one waits its turn.
 
-| Environment | Source | Address |
-| --- | --- | --- |
-| Production | A final release tag | The custom domain |
-| `next` | Each push to `main` that changes the site or a library | A stable preview address |
-| Pull request | A pull request that changes `site/`, or has the `docs-preview` label | A temporary address, posted on the pull request |
-
-- **Production matches the packages.** Deploy it after `publish.yml` has pushed a final release. A pre-release does not
-  replace it. The [versioning policy](versioning.md) supports only the latest release, so the site needs one version.
-- **`next` shows unreleased work.** A banner on `next` and on previews says that the content is not released.
-- **Previews are public.** [Anyone with the address can open one](https://learn.microsoft.com/en-us/azure/static-web-apps/review-publish-pull-requests#limitations).
-  Send `X-Robots-Tag: noindex` from `next` and from previews to keep them out of search results.
-- **Previews are limited.** `next` uses one of the ten environments. Closing a pull request deletes its preview. The
-  label lets a change to XML comments have a preview without giving one to every code change.
-- **Previews do not use the custom domain.** Links inside the site must be relative.
+- **The site can be ahead of the packages.** Every method page and API page says so, with a banner.
+- **Search engines leave it out.** It shows unreleased work, and its address will change if we choose a domain. GitHub
+  Pages cannot send an `X-Robots-Tag` header, so the build adds a `robots` tag to each page.
+- **A pull request has no preview.** The build still checks it. To read a change, [build the site](../site/README.md).
+- **Links inside the site must be relative.** The site is not at the root of its server.
 
 ### Deployment
 
-Add a `site.yml` workflow with separate jobs.
+The [workflow](../.github/workflows/site.yml) has two jobs.
 
-1. **Build.** Compile the libraries, run docfx and Quarto, run the checks and upload the site as an artifact. This job
-   runs code from the pull request, so it has read-only permissions and no secrets.
-2. **Deploy.** Download the artifact and upload it to Azure with the build step skipped. This job does not check out or
-   run code from the pull request. Only this job has the deployment token.
-3. **Close.** Delete the preview when its pull request closes.
+1. **Build.** Compile the libraries, run docfx and Quarto, and run the checks. This job runs code from the pull request,
+   so it has read-only permissions and no secrets. On `main` it also keeps the site as an artifact.
+2. **Deploy.** Publish the artifact. This job runs only on `main`, and it does not check out or run code from the
+   repository. Only this job has permission to publish.
 
-Pull requests from forks run the build job only, because GitHub does not give them secrets. Reviewers can download the
-artifact. Do not use `pull_request_target` to work around this, because it would expose the token to untrusted code.
+An administrator turns GitHub Pages on once: in the repository's settings, under Pages, set the source to GitHub
+Actions. Until then the deploy job fails.
 
-Two security points need a decision when we add the workflow:
+### When to change the hosting
 
-- The [deployment action](https://github.com/Azure/static-web-apps-deploy) runs a container image with the tag
-  `stable`. Pinning the action to a commit, as this repository requires, does not pin that image. The separate deploy
-  job limits what a changed image could reach.
-- The deployment token belongs to the whole app, so a workflow that can deploy a preview can also deploy to production.
-  If that is too broad, use a second app for `next` and previews, at the cost of a second plan.
+Return to this choice before the site has readers who depend on it matching a release. That needs a site for the latest
+release beside the one for `main`. The [versioning policy](versioning.md) supports only the latest release, so one
+version is enough.
 
-The Azure resource and the token are set up outside this repository. Store the token as a GitHub secret. Do not commit
-subscription, tenant or resource identifiers.
+- **On GitHub Pages,** build both and publish them together, with `main` in a directory of its own.
+- **On Azure Static Web Apps,** publish them as separate environments. A pull request can then have a preview too. The
+  Standard plan has 10 preview environments. Its lowest list price in December 2026 was $9 a month for an app.
 
 ## Making the libraries citable
 
@@ -271,8 +258,7 @@ Each step is one or more pull requests.
 1. **Prototype.** Build the site locally with two method areas, Optimization and Bayesian model comparison, and the API
    reference for Numerics, Numerics.FSharp and Bayesian. Add the bibliography, the links in both directions and the
    checks that run on every build.
-2. **Hosting.** Create the Azure app, add the workflow, and test a pull request preview, `next` and production. Connect
-   the custom domain last.
+2. **Hosting.** Publish `main` on GitHub Pages. Later, publish the latest release beside it and connect a domain.
 3. **Citation audit.** Work through one area at a time, checking each citation against the source. Start with
    Regression and Bayesian, then hypothesis tests and distributions, then the other Numerics topics.
 4. **Guides.** Move the topic guides and long READMEs to the site, one family at a time.
@@ -296,9 +282,7 @@ Two choices were accepted with this plan:
 - **Citation style.** Use author and date, Quarto's default. Readers can then recognize a source in the text.
 - **Unpublished libraries.** Include them, with a notice.
 
-Two are [still open](https://github.com/axiotypic/axiotypic-dotnet/issues/47):
+One was [made for now](https://github.com/axiotypic/axiotypic-dotnet/issues/47):
 
-| Decision | Recommendation |
-| --- | --- |
-| Custom domain | Choose it before the first public release, so that links do not change |
-| One app or two | One, unless the shared deployment token is unacceptable |
+- **Hosting.** Use GitHub Pages at its default address. Choose a domain before the first public release of the site, so
+  that links do not change after it.

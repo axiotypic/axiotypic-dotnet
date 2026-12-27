@@ -229,12 +229,12 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `model.Scope(segment)` | Shorthand for `model.Root.Scope(segment)`. |
 | `scope.Scope(segment)` | Return a child over the same graph. The parent remains usable. |
 | `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. Both take any `RealDistribution`. |
-| `scope.Deterministic`, `Observe` | Apply the same qualification to saved values and likelihoods. `Observe` takes any `RealDistribution` for continuous data, any `SuccessDistribution` for successes in known numbers of trials and any `CountDistribution` for other counts. |
+| `scope.Deterministic`, `Observe` | Apply the same qualification to saved values and likelihoods. `Observe` takes any `RealDistribution` for continuous data, any `SuccessDistribution` for successes in known numbers of trials, a `DirichletMultinomial` for totals that are divided among categories and any `CountDistribution` for other counts. |
 | `scope.CorrelationMatrix`, `GroupEffects` | Declare a joint correlation prior or a complete varying block. |
 | `scope.FreeParameter`, `AddLogDensity` | Declare real values without a prior and add a scalar log factor to the model. |
 | `scope.GaussianProcess`, `ObserveGaussianProcess` | Declare an exact latent curve or integrate it out in a joint likelihood. |
 | `scope.ApproximateGaussianProcess` | Declare a curve on a finite basis. |
-| `scope.Outcome` | Register future continuous values, successes, counts or regression rows without adding evidence. |
+| `scope.Outcome` | Register future continuous values, successes, counts, divided totals or regression rows without adding evidence. |
 | `scope.OutcomeWithNewGroups` | Declare a prediction for rows that can have unseen groups. |
 
 A scope only declares parts of a model. Compile, sample, evaluate predictions and inspect log likelihoods on the
@@ -272,7 +272,7 @@ var sensors = new Model();
 Station(sensors.Scope("left"));
 Station(sensors.Scope("right"));
 var fit = sensors.Sample(new NutsOptions(11));
-var means = sensors.PredictExpected(fit);
+var means = sensors.PredictExpectedResponse(fit);
 var readings = sensors.Simulate(fit, 12);
 ```
 

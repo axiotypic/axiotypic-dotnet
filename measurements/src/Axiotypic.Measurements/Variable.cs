@@ -11,6 +11,7 @@ namespace Axiotypic.Measurements;
 public static class Variable
 {
     /// <summary>Defines a nominal or ordinal codebook in declaration order.</summary>
+    /// <remarks>Copies the array and keeps the category and code references.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The scale is neither nominal nor ordinal.</exception>
     /// <exception cref="ArgumentException">The ID is the default value, there are no categories, one is null, or a key or
     /// code repeats.</exception>
@@ -18,6 +19,7 @@ public static class Variable
         params Category<T>[] categories) where T : notnull => Categorical(id, scale, categories, null);
 
     /// <summary>Defines a nominal or ordinal codebook with optional metadata.</summary>
+    /// <remarks>Copies the array and keeps the category and code references.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The scale is neither nominal nor ordinal.</exception>
     /// <exception cref="ArgumentException">The ID is the default value, there are no categories, one is null, or a key or
     /// code repeats.</exception>
@@ -29,6 +31,8 @@ public static class Variable
             throw new ArgumentOutOfRangeException(nameof(scale), scale, "Categories require a nominal or ordinal scale.");
         }
 
+        // Reject an invalid ID before building an index or calling a code's hash function.
+        DefinitionId.Validate(id);
         var domain = new CategoryDomain<T>(categories, scale == MeasurementScale.Ordinal);
         var entries = domain.Categories.Select(c => new CategoryDescription(c.Key, c.Code, c.Label)).ToArray();
         var description = new DomainDescription(domain.Kind, categories: ImmutableCollectionsMarshal.AsImmutableArray(entries));

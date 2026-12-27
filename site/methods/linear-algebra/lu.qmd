@@ -1,0 +1,110 @@
+---
+title: LU factorization
+description: Solve a square system of linear equations by Gaussian elimination.
+apis:
+  - Axiotypic.Numerics.LuFactorization
+  - Axiotypic.Numerics.Triangular
+  - Axiotypic.Numerics.Triangle
+---
+
+## Definition
+
+An $m \times n$ matrix $A$ is written as the product of two simpler matrices, after its rows are put in another order:
+
+$$ P A = L U . $$ {#eq-lu-factors}
+
+Let $k = \min(m, n)$. The matrix $L$ is $m \times k$, with ones on its diagonal and zeros above it. The matrix $U$ is
+$k \times n$, with zeros below its diagonal. The matrix $P$ reorders the rows of $A$. `RowPermutation` gives the new
+order.
+
+If $A$ is square and $U$ has no zero on its diagonal, the factors solve $A x = b$ for any $b$. Finding them is the slow
+part, and one factorization can solve many systems.
+
+## Algorithm
+
+The method is Gaussian elimination with partial pivoting. This page follows the review by @higham2011. The review
+traces elimination itself to ancient China, and the analysis of its rounding errors to @wilkinson1961.
+
+### Elimination
+
+Step $k$ first chooses a *pivot*, the entry that the step divides by. In column $k$, the code takes the entry with the
+largest absolute value from row $k$ down, or the first of them if several are equal. It exchanges that row with row $k$.
+This is the rule for partial pivoting in @higham2011 [section "Pivoting and Numerical Stability"].
+
+The step then subtracts a multiple of row $k$ from each row $i > k$, so that the entries below the pivot become zero
+[@higham2011, equation 2a]:
+
+$$ m_{ik} = \frac{a_{ik}}{a_{kk}} , \qquad a_{ij} \leftarrow a_{ij} - m_{ik}\, a_{kj} \quad (j > k) . $$ {#eq-lu-step}
+
+The multipliers $m_{ik}$ are the entries of $L$ below its diagonal. What remains of the matrix is $U$. The choice of
+pivot keeps every $\lvert m_{ik} \rvert$ at 1 or less.
+
+### Blocks
+
+With 72 or more pivots, the code works on 24 columns at a time if the processor has suitable vector instructions. The
+first block also takes the columns left over. The code finishes a block of columns, then the rows of $U$ to the right of
+the block. Last, it subtracts the product of the two from the rest of the matrix. @higham2011 [section "Algorithms"]
+describes this order of work without pivoting. LAPACK's
+[`dgetrf`](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dgetrf.f) uses the same order with pivoting.
+
+Blocks use the cache better, and they do not change the result. Each entry loses the same products in the same order.
+
+### Solving
+
+With $y = U x$, the equation becomes $L y = P b$. The code solves this from the first row down, and then solves
+$U x = y$ from the last row up [@higham2011, section "LU Factorization"]:
+
+$$ x_k = \frac{1}{u_{kk}} \Bigl( y_k - \sum_{j > k} u_{kj}\, x_j \Bigr) , \qquad k = n, \dots, 1 . $$ {#eq-lu-back}
+
+`Triangular` solves any triangular system in this way, or a system with its transpose.
+
+`GetInverse` solves the same two systems for the columns of the identity matrix, 32 at a time. That step follows from
+the definition of an inverse, so it needs no source.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| If every entry from row $k$ down in column $k$ is zero, the code goes on to the next column. It sets `HasZeroPivot`, and later calls to `Solve` throw. @eq-lu-step would divide by zero. | A singular matrix still has factors. LAPACK's `dgetrf` also completes them. |
+| Each product and its subtraction are rounded once, by a fused multiply-add. | The result is then the same with and without blocks, and for vectors of every width. |
+| `Solve` finds some components again in exact whole-number arithmetic, and rounds each one once. It does this if the sum or the quotient in @eq-lu-back is outside the normal range of a `double`, or is zero after cancellation. | Two huge products can cancel and leave a small one. No single scale for the row can hold all three. |
+
+: Differences from Higham {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The solution is exact for a nearby matrix.** The computed $\hat x$ solves $(A + \Delta A) \hat x = b$ exactly, with
+
+  $$ \lVert \Delta A \rVert_\infty \le p(n)\, \rho_n\, u\, \lVert A \rVert_\infty . $$ {#eq-lu-error}
+
+  Here $u = 2^{-53}$ is the rounding unit, $p$ is a cubic polynomial and $\lVert \cdot \rVert_\infty$ is the largest sum
+  of absolute values in a row. The *growth factor* $\rho_n$ is the largest absolute value that appears during the
+  elimination, divided by the largest in $A$ [@higham2011, theorem 2].
+- **Growth is rarely a problem.** With partial pivoting, $\rho_n$ can be as large as $2^{n-1}$. In practice it is almost
+  always at most about 50 [@higham2011, section "Pivoting and Numerical Stability"].
+- **A nearby matrix can have a very different solution.** That happens if $A$ is nearly singular. `Solve` does not check
+  for it. See [the estimate of the condition number](condition-number.qmd).
+- **`HasZeroPivot` finds few singular matrices.** Rounding usually turns the zero pivot of a singular matrix into a small
+  number.
+- **The code does not scale the rows.** If the entries of a column differ by a factor near $2^{1022}$ or more, a
+  multiplier can be too small for a `double`. $L$ then loses precision, and a nonsingular matrix can have a zero pivot.
+
+## Validation
+
+The tests compare the results with SciPy 1.18.1 and NumPy 2.5.5.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 13 matrices of up to 65 rows or 32 columns | SciPy's `lu`, and NumPy's `lstsq` for the solutions of square systems | $2 \times 10^{-12} \max(1, \lvert v \rvert)$ for a reference value $v$, and no difference in the order of the rows |
+| Five triangular matrices of up to 24 rows, each with eight choices of triangle, transpose and diagonal | SciPy's `solve_triangular` | The same |
+| Systems with several right-hand sides | NumPy and SciPy | $3 \times 10^{-12}$ of the largest entry of the solution |
+| 18 matrices with 71 to 200 rows, on each side of the limits for blocks | The same method without blocks | None, in any bit |
+| Inverses of matrices with 1 to 67 rows | $A A^{-1} = I$ | $10^{-10}$ in each entry |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/LinearAlgebraReferenceTests.cs),
+the [tests of the blocks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/LuBlockTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/linear_algebra.py).
+
+## References {.unnumbered}

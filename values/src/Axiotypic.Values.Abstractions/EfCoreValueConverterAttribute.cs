@@ -21,9 +21,9 @@ namespace Axiotypic.Values;
 /// parses the value with the invariant culture.</item>
 /// <item>Otherwise the converter uses conversions declared between <typeparamref name="TValue"/>
 /// and <typeparamref name="TStore"/>, or failing that, numeric conversions between the underlying
-/// type and <typeparamref name="TStore"/>. A conversion between integers of the same size keeps
-/// every bit, and any other numeric conversion is checked for overflow. A conversion from a fractional
-/// type to an integer type drops the fraction.</item>
+/// type and <typeparamref name="TStore"/>. Conversions between signed and unsigned integers of the same
+/// width keep every bit. Native integers match only other native integers. Other numeric conversions use
+/// a checked context. Converting a fractional value to an integer drops the fraction.</item>
 /// </list>
 /// </remarks>
 /// <typeparam name="TValue">The value type.</typeparam>

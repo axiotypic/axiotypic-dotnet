@@ -24,6 +24,7 @@ internal static partial class PosteriorFormat
     private const string Identity = "identity";
     private const string Log = "log";
     private const string Logit = "logit";
+    private const string ScaledLogit = "scaledLogit";
 
     private const string Nuts = "nuts";
 
@@ -357,17 +358,55 @@ internal static partial class PosteriorFormat
                     json.WriteNumber("schema", labels.PositionOf(schema));
                 }
 
-                json.WriteString("transform", block.Transform switch
+                json.WritePropertyName("transform");
+                if (block.ColumnSupports is { } columns)
                 {
-                    ParameterTransform.Identity => Identity,
-                    ParameterTransform.Log => Log,
-                    ParameterTransform.Logit => Logit,
-                    _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
-                });
+                    json.WriteStartArray();
+                    foreach (var column in columns)
+                    {
+                        if (column.Bounds is { } interval)
+                        {
+                            json.WriteStartObject();
+                            json.WriteString("transform", ScaledLogit);
+                            WriteBounds(interval);
+                            json.WriteEndObject();
+                        }
+                        else
+                        {
+                            WriteTransform(column.Transform);
+                        }
+                    }
+
+                    json.WriteEndArray();
+                }
+                else
+                {
+                    WriteTransform(block.Transform);
+                    if (block.Bounds is { } bounds)
+                    {
+                        WriteBounds(bounds);
+                    }
+                }
+
                 json.WriteEndObject();
             }
 
             json.WriteEndArray();
+        }
+
+        private void WriteTransform(ParameterTransform transform) => json.WriteStringValue(transform switch
+        {
+            ParameterTransform.Identity => Identity,
+            ParameterTransform.Log => Log,
+            ParameterTransform.Logit => Logit,
+            ParameterTransform.ScaledLogit => ScaledLogit,
+            _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
+        });
+
+        private void WriteBounds(Interval bounds)
+        {
+            json.WriteNumber("lower", bounds.Lower);
+            json.WriteNumber("upper", bounds.Upper);
         }
 
         private void WriteLogLikelihoods()
