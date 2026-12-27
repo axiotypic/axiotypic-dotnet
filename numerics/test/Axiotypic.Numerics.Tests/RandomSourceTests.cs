@@ -260,6 +260,7 @@ public sealed class RandomSourceTests
         rng.Fill(Span<double>.Empty);
         rng.Shuffle(Span<int>.Empty);
         rng.Shuffle<int>([1]);
+        Assert.Equal(0u, rng.NextUInt32(1));
         Assert.Equal(0, rng.NextInt32(1));
         Assert.Equal(100L, rng.NextInt64(100, 101));
         Assert.Empty(NormalDistribution.Standard.Sample(0, rng));
