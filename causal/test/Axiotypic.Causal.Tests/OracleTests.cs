@@ -57,14 +57,9 @@ public sealed class OracleTests
     [Trait("Tier", "Slow")]
     public void AcceptedSetsGiveTheTotalEffectAndRejectedSetsDoNotOnEveryGraphOfFiveOrderedNodes()
     {
-        VariableRecord[] variables = [.. "ABCDE".Select(name => new VariableRecord($"{name}", Latent: false))];
-        ArrowRecord[] arrows = [.. new GraphRecord(variables, []).Pairs
-            .Select(pair => new ArrowRecord(variables[pair.First].Name, variables[pair.Second].Name))];
-        var (accepted, rejected) = (0, 0);
-
-        foreach (var kept in GraphRecord.Subsets((1 << arrows.Length) - 1))
+        var checks = 0;
+        foreach (var (number, graph) in GraphRecord.FiveNodeGraphs())
         {
-            var graph = new GraphRecord(variables, [.. GraphRecord.Members(kept).Select(i => arrows[i])]);
             var paths = new PathOracle(graph);
             var models = LinearOracle.Choices(graph);
 
@@ -79,23 +74,19 @@ public sealed class OracleTests
 
             void Check(int treatment, int outcome, int set)
             {
-                if (paths.IsValidAdjustment(treatment, outcome, set))
+                var valid = paths.IsValidAdjustment(treatment, outcome, set);
+                if (valid != models.All(model => model.GivesTotalEffect(treatment, outcome, set)))
                 {
-                    accepted++;
-                    Assert.True(models.All(model => model.GivesTotalEffect(treatment, outcome, set)), Case());
-                }
-                else
-                {
-                    rejected++;
-                    Assert.True(models.Any(model => !model.GivesTotalEffect(treatment, outcome, set)), Case());
+                    Assert.Fail($"Graph {number}, {graph.Variables[treatment].Name} to {graph.Variables[outcome].Name} "
+                        + $"given {graph.Describe(set)} in {graph}. Valid by paths = {valid}.");
                 }
 
-                string Case() => $"{variables[treatment].Name} on {variables[outcome].Name} given {graph.Describe(set)} in {graph}";
+                checks++;
             }
         }
 
         // 1,024 graphs, 20 ordered pairs and 8 subsets of the other nodes.
-        Assert.Equal(163_840, accepted + rejected);
+        Assert.Equal(163_840, checks);
     }
 
     private static GraphRecord Graph(string variables, params (string From, string To)[] arrows)
