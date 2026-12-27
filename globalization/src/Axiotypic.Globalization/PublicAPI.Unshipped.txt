@@ -1,1 +1,2 @@
 #nullable enable
+Axiotypic.Globalization.CurrencyCode.TryGetCurrencyInfo(out Axiotypic.Globalization.CurrencyInfo? info) -> bool
