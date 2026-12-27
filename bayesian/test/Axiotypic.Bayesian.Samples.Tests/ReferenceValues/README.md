@@ -1,8 +1,8 @@
 # Reference values for the samples
 
-[`QuickStartTests`](../QuickStartTests.cs) runs the [C#](../../../samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs)
-and [F#](../../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs) samples and compares what they print
-with `quickstart.json`. The .NET build and tests only read the file, so they do not need NetMC. All the data are made up.
+[`QuickStartTests`](../QuickStartTests.cs) runs the [C#](../../../samples/QuickStart/QuickStart.cs) and
+[F#](../../../samples/QuickStart/QuickStart.fsx) samples and compares what they print with `quickstart.json`. The .NET
+build and tests only read the file, so they do not need NetMC. All the data are made up.
 
 ## QuickStart
 

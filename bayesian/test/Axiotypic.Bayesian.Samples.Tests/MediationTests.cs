@@ -9,8 +9,8 @@ public sealed class MediationTests
     [Fact]
     public async Task BothLanguagesRecoverTheTotalAndControlledChanges()
     {
-        var lines = await SampleProgram.OutputAsync("Axiotypic.Bayesian.Samples.Mediation");
-        Assert.Equal(lines, await SampleProgram.OutputAsync("Axiotypic.Bayesian.Samples.Mediation.FSharp"));
+        var lines = await SampleProgram.OutputAsync("Mediation.cs");
+        Assert.Equal(lines, await SampleProgram.OutputAsync("Mediation.fsx"));
         Assert.StartsWith("0 divergences", lines[0], StringComparison.Ordinal);
         Assert.InRange(SampleEstimate.Number(lines[0].Split(' ')[^1]), 0.95, 1.05);
 

@@ -10,7 +10,7 @@ This page covers the layout of the repository, the checks that CI runs and the t
   src/<project>/
   test/<project>.Tests/
   benchmarks/<project>.Benchmarks/
-  samples/<project>/
+  samples/<sample>/
   <family>.slnf
 ```
 
@@ -26,8 +26,9 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **Tests.** Projects named `*.Tests` are test projects. `Directory.Build.targets` sets them up with xUnit v3
   on Microsoft.Testing.Platform.
 - **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
-- **Samples.** Optional programs for readers to run and copy. A test project runs them, so CI does too. A
-  `samples/Directory.Build.props` keeps them out of the packages, as in [Bayesian](../bayesian/samples/Directory.Build.props).
+- **Samples.** Give each example a folder with a short name, such as [QuickStart](../bayesian/samples/QuickStart/).
+  Keep the C# file-based app, F# script and README together. A test project runs the samples, so CI does too.
+  [Directory.Build.props](../bayesian/samples/Directory.Build.props) keeps the apps out of the packages.
 - **Versions and releases.** All families share one version and release together. See the
   [versioning policy](versioning.md).
 
@@ -36,8 +37,9 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **Every pull request.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64), runs
   [the tests that the change can affect](#which-tests-a-pull-request-runs), and
   [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64.
-  The other builds also run F# scripts from `docs/`. The [site workflow](../.github/workflows/site.yml)
-  [builds the documentation site](../site/README.md) and publishes nothing.
+  The other builds also run F# scripts from `docs/`. Before restoring the solution, the regular Ubuntu x64 job runs
+  each Bayesian C# and F# sample in a separate clean checkout. Each program must build its own libraries. The
+  [site workflow](../.github/workflows/site.yml) [builds the documentation site](../site/README.md) and publishes nothing.
 - **`main`.** The same checks run after a merge, with every test. While one run of the builds is in progress, only the
   newest commit waits for the next. GitHub shows the run of a commit that it replaced as canceled. The next run covers
   that commit too.
