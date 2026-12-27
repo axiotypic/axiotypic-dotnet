@@ -70,6 +70,8 @@ public sealed class NutsSample
 
     /// <summary>Gets the run settings, including the seed.</summary>
     public NutsOptions Options { get; }
+    /// <summary>Gets the private initialization and tuning record when capture was requested.</summary>
+    public SamplingRecord? Record { get; internal set; }
     /// <summary>Gets the number of unconstrained coordinates.</summary>
     public int CoordinateCount { get; }
     /// <summary>Gets the chains in increasing index order.</summary>

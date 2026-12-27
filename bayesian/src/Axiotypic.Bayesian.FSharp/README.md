@@ -88,6 +88,33 @@ Use `let logs = model.LogPrior(fit)` to get the log densities on the declared sc
 chain, set `let index = System.ReadOnlySpan<nativeint>([| 0n; 0n |])` and read `logs.Total[index]` or `logs["mu"][index]`.
 Omit `priorNames` to scale all priors or select a subset from `logs.Names` to leave group effects unchanged.
 
+## Fit several measurements together
+
+Give each person one row and each measurement one column. The model below estimates the means, standard deviations
+and correlation of two measurements. The second row contributes only the density of the first measurement.
+
+```fsharp
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+
+let data = array2D [ [ 0.2; 1.1 ]; [ -0.4; nan ]; [ 0.7; 0.3 ] ]
+let model =
+    bayes {
+        let columns = Dimension("measurement", 2)
+        let! mean = parameterOn "mean" columns (Normal(0., 2.))
+        let! sd = parameterOn "sd" columns (HalfNormal 1.)
+        let! r = correlationMatrix "r" 2 (CorrelationPrior.Lkj 2.)
+        let pair = MultivariateNormal(mean, r, sd)
+        do! observeMultivariateNormal "pair" pair data
+        do! outcomeMultivariateNormal "next" pair 1
+    }
+    |> build
+```
+
+`observeMultivariateNormal` copies the matrix when it creates the step. `LogLikelihood` gives one value per row.
+`Simulate` draws complete rows, with both measurements of the first person followed by both of the second and so on.
+For a factor model use [loadings and residual variances](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-several-measurements-together).
+
 ## Simulate a mediator and an outcome
 
 In [Mediation][mediation], raising A can change D directly and through M. The fit uses the measured M. For a new

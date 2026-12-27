@@ -20,6 +20,8 @@ public sealed class SamplerDiagnostics
     /// <summary>Gets the sampling settings.</summary>
     public NutsOptions Options { get; }
 
+    internal SamplingRecord? Record { get; init; }
+
     /// <summary>Gets the diagnostics of retained transitions in one chain.</summary>
     public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => _chains[chain].Span;
 

@@ -22,6 +22,32 @@ let private evaluate (model: Model) (q: float array) =
 let private prior = Normal(0., 1.)
 
 [<Fact>]
+let ``Normal rows keep missing measurements and scoped predictions in column order`` () =
+    let data = array2D [ [ 1.; nan ]; [ 0.; -1. ] ]
+    let loadings = [| [| Expr.FromDouble 1. |]; [| Expr.FromDouble 2. |] |]
+    let normal = MultivariateNormal.FromFactors(Expr.FromDouble 0., ReadOnlySpan loadings, Expr.FromDouble 1.)
+    let observed = observeMultivariateNormal "y" normal data
+    data[1, 0] <- infinity
+    let model =
+        bayes {
+            do! scope "test" observed
+            let! r = correlationMatrix "r" 2 (CorrelationPrior.Lkj 1.)
+            let! sd = parameterOn "sd" (Dimension("measurement", 2)) (HalfNormal 1.)
+            let joint = MultivariateNormal(Expr.FromDouble 1., r, sd)
+            do! observeMultivariateNormal "other" joint (array2D [ [ 1.; 2. ] ])
+            do! outcomeMultivariateNormal "next" joint 2
+        }
+        |> build
+    let value, gradient = evaluate model [| 0.; 0.; 0. |]
+    Assert.True(Double.IsFinite value)
+    Assert.True(Array.forall Double.IsFinite gradient)
+    let draws = model.SamplePrior(4, 73UL)
+    let simulated = model.Simulate(draws, 74UL)
+    let expected = model.PredictExpectedResponse(draws)
+    Assert.Equal(4, simulated["test.y"].Length)
+    Assert.Equal<float>(Array.create 4 1., expected["next"].Draws(3))
+
+[<Fact>]
 let ``A caller can score rows and groups, use refits and check calibration`` () =
     let model =
         bayes {

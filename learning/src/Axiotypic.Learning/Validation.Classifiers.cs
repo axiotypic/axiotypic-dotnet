@@ -66,18 +66,19 @@ public static partial class Validation
         cancellationToken.ThrowIfCancellationRequested();
 
         var run = FitOptions.Resolve(options);
-        var (_, columns) = DenseData.TrainingShape(features.Lengths, targets.Length);
+        DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
         return RunClassifier<TModel>(plan.LabelRule, targets, split, metric, run, FitAndPredict, cancellationToken);
 
-        (TModel, double[]) FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
+        (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
+            FitOptions fitOptions)
         {
-            var model = plan.Fit(SelectRows(features, columns, trainRows, cancellationToken), trainTargets, fitOptions,
+            var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), trainTargets, fitOptions,
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var probabilities = new double[testRows.Length];
             model.PredictProbabilitiesInto(
-                SelectRows(features, columns, testRows, cancellationToken).AsReadOnlyTensorSpan(), probabilities);
+                SelectRows(features, testRows, cancellationToken).AsReadOnlyTensorSpan(), probabilities);
             return (model, probabilities);
         }
     }
@@ -124,7 +125,8 @@ public static partial class Validation
         SparseData.CheckFeatures(features, plan.AcceptsMissingFeatures);
         return RunClassifier<TModel>(plan.LabelRule, targets, split, metric, run, FitAndPredict, cancellationToken);
 
-        (TModel, double[]) FitAndPredict(int[] trainRows, double[] trainTargets, int[] testRows, FitOptions fitOptions)
+        (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
+            FitOptions fitOptions)
         {
             var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), trainTargets, fitOptions,
                 cancellationToken);
@@ -141,9 +143,9 @@ public static partial class Validation
         RegressionMetric metric, FitOptions run, FoldFit<TModel> fitAndPredict, CancellationToken cancellationToken)
     {
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
-        return Run<TModel>(encoded.Length, encoded, split, metric, run,
-            (trainRows, _, testRows, options) =>
-                fitAndPredict(trainRows, Array.ConvertAll(trainRows, row => targets[row]), testRows, options),
+        return Run<TModel>(encoded.Length, encoded, split, (actual, predicted, _) => metric(actual, predicted), run,
+            (fold, trainRows, _, testRows, options) =>
+                fitAndPredict(fold, trainRows, Array.ConvertAll(trainRows, row => targets[row]), testRows, options),
             keepModels: false, cancellationToken, CheckFolds);
 
         // Finds the first fold whose training rows all have one label, before any fold is fitted.

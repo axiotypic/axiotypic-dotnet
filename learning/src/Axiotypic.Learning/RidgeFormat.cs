@@ -18,9 +18,13 @@ internal static class RidgeFormat
     // up terms D (Σx) (Σz) and W Σxz. Finite inputs give terms from 2^-4296 up to 2^4191.
     private const int SumBits = 4352;
 
-    // A solution divides minors of the normal equations. Each row of a minor adds at most 17,000 bit positions, and
-    // the constant terms add fewer than 10,000, so no fit can exceed this many for each coefficient.
-    private const int SolutionBits = 20_000;
+    // Weights add two factors to those terms, D (Σwx) (Σwz) and W Σwxz, so they go from 2^-6444 up to 2^6240.
+    private const int WeightedSumBits = 6528;
+
+    // A solution divides minors of the normal equations. With weights, each row of a minor adds at most 26,000 bit
+    // positions, and the constant terms add fewer than 15,000, so no fit can exceed this many for each coefficient.
+    // Without weights the numbers are 17,000 and 10,000. A solution does not say whether its fit had weights.
+    private const int SolutionBits = 30_000;
 
     // A shift is an int. No fit has enough features to reach this.
     private const int LargestSolutionBits = 1 << 30;
@@ -62,7 +66,7 @@ internal static class RidgeFormat
         }
     }
 
-    public static RidgeRegressionModel Read(SavedFile file, SavedField step, int features)
+    public static RidgeRegressionModel Read(SavedFile file, SavedField step, int features, int version)
     {
         step.CheckObject("kind", "penalty", "penalizeIntercept", "mean", "coefficients", "fastPath", "interceptResolved",
             "solution", "sums");
@@ -86,7 +90,7 @@ internal static class RidgeFormat
         var coefficients = PipelineFormat.Finite(file, step.Required("coefficients"), count);
         var solution = step.Optional("solution") is { } exact ? ReadSolution(file, exact, count) : null;
         var statistics = step.Optional("sums") is { } sums
-            ? ReadStatistics(file, sums, features, penalty, penalizeIntercept) : null;
+            ? ReadStatistics(file, sums, features, penalty, penalizeIntercept, version) : null;
         if (solution is null && statistics is null)
         {
             _ = step.Required("sums");
@@ -178,11 +182,16 @@ internal static class RidgeFormat
     }
 
     // One list holds Σy, then Σx and the centered cross product with y for each group, then the products of the columns
-    // by row of the upper triangle.
+    // by row of the upper triangle. A fit with weights adds Σw.
     private static void WriteStatistics(StepWriter writer, RidgeStatistics statistics)
     {
         var groups = statistics.Groups;
         writer.Json.WriteNumber("observations", statistics.Observations);
+        if (statistics.TotalWeight is not null)
+        {
+            writer.Json.WriteBoolean("weighted", true);
+        }
+
         if (groups.Representatives is { } representatives)
         {
             writer.WriteArray("groups", "sums.groups", groups.Groups.ToArray());
@@ -194,12 +203,13 @@ internal static class RidgeFormat
         // Standardized constant columns are all zero and have no effect.
         writer.WriteOptional("constants", "sums.constants",
             groups.Constants is { } constants && constants.AsSpan().ContainsAnyExcept(0) ? constants : null);
-        if (SumCount(groups.Count) > Array.MaxLength)
+        var weighted = statistics.TotalWeight is not null;
+        if (SumCount(groups.Count, weighted) > Array.MaxLength)
         {
             throw SavedFileError.Save(SavedFileError.LimitExceeded, "The ridge step has too many sums.");
         }
 
-        var count = (int)SumCount(groups.Count);
+        var count = (int)SumCount(groups.Count, weighted);
         var values = new BigInteger[count];
         var exponents = new int[count];
         var next = 0;
@@ -209,6 +219,11 @@ internal static class RidgeFormat
         foreach (var row in statistics.Products)
         {
             Add(row);
+        }
+
+        if (statistics.TotalWeight is { } total)
+        {
+            Add([total]);
         }
 
         SavedIntegers.Write(writer, "values", "sums.values", values);
@@ -225,24 +240,37 @@ internal static class RidgeFormat
     }
 
     private static RidgeStatistics ReadStatistics(SavedFile file, SavedField field, int features, double penalty,
-        bool penalizeIntercept)
+        bool penalizeIntercept, int version)
     {
-        field.CheckObject("observations", "groups", "representatives", "references", "constants", "values", "exponents");
+        string[] added = version >= 2 ? ["weighted"] : [];
+        field.CheckObject(["observations", "groups", "representatives", "references", "constants", "values", "exponents",
+            .. added]);
         var observations = field.Required("observations").Integer<int>();
         if (observations < 1)
         {
             throw field.Required("observations").Invalid("a positive number");
         }
 
+        var weighted = field.Optional("weighted") is not null;
+        if (weighted && !field.Required("weighted").Boolean())
+        {
+            throw field.Required("weighted").Invalid("true, or no such field");
+        }
+
         var columns = ReadColumns(file, field, features, penalizeIntercept);
         var count = columns.Count;
-        if (SumCount(count) > Array.MaxLength)
+        if (SumCount(count, weighted) > Array.MaxLength)
         {
             throw SavedFileError.Load(SavedFileError.LimitExceeded, $"There are too many features at {field.Path}.");
         }
 
         var values = SavedIntegers.ReadScaled(file, field.Required("values"), field.Required("exponents"),
-            (int)SumCount(count), SumBits);
+            (int)SumCount(count, weighted), weighted ? WeightedSumBits : SumBits);
+        if (weighted && values[^1].Sign <= 0)
+        {
+            throw field.Required("values").Invalid("a positive total weight");
+        }
+
         var products = new ExactProductSum[count][];
         var start = 1 + 2 * count;
         for (var i = 0; i < count; i++)
@@ -252,7 +280,8 @@ internal static class RidgeFormat
         }
 
         var statistics = new RidgeStatistics(observations, penalty, penalizeIntercept, columns, values[0],
-            values[1..(count + 1)], values[(count + 1)..(2 * count + 1)], products);
+            values[1..(count + 1)], values[(count + 1)..(2 * count + 1)], products,
+            weighted ? values[^1] : null);
         CheckProducts(statistics, field);
         return statistics;
     }
@@ -264,7 +293,7 @@ internal static class RidgeFormat
         if (field.Optional("groups") is not { } groupField)
         {
             // Every column has its own group.
-            field.CheckObject("observations", "values", "exponents");
+            field.CheckObject("observations", "weighted", "values", "exponents");
             var identity = new int[features];
             for (var j = 0; j < features; j++)
             {
@@ -357,5 +386,6 @@ internal static class RidgeFormat
         FormatException Inconsistent() => field.Required("values").Invalid("sums that training rows can have");
     }
 
-    private static long SumCount(long groups) => 1 + 2 * groups + groups * (groups + 1) / 2;
+    private static long SumCount(long groups, bool weighted) =>
+        1 + 2 * groups + groups * (groups + 1) / 2 + (weighted ? 1 : 0);
 }

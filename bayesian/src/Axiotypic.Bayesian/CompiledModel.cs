@@ -259,7 +259,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             }
 
             // Place factor scratch before the result so the root remains the last value.
-            size = checked(size + (node.Process?.WorkspaceLength ?? node.Weights?.WorkspaceLength ?? 0));
+            size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
+                node.Weights?.WorkspaceLength ?? 0));
             steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate,
                 zeros.Contains(node)));
             positions.Add(node, size);
@@ -502,6 +503,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.GaussianProcess:
                     var process = Node.Process!;
                     process.Forward(x, y, values[(Start - process.WorkspaceLength)..Start], output);
+                    return;
+                case Operation.MultivariateNormal:
+                    var normal = Node.Multivariate!;
+                    normal.Forward(x, y, values[(Start - normal.WorkspaceLength)..Start], output);
                     return;
                 case Operation.SpectralWeights:
                     Node.Weights!.Forward(x, output);
@@ -766,6 +771,11 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     var process = Node.Process!;
                     var scratch = (Start - process.WorkspaceLength)..Start;
                     process.Reverse(x, y, values[scratch], upstream, derivatives[scratch], dx, dy);
+                    return;
+                case Operation.MultivariateNormal:
+                    var normal = Node.Multivariate!;
+                    var range = (Start - normal.WorkspaceLength)..Start;
+                    normal.Reverse(x, y, values[range], upstream, derivatives[range], LeftActive ? dx : default, dy);
                     return;
                 case Operation.SpectralWeights:
                     var weights = Node.Weights!;

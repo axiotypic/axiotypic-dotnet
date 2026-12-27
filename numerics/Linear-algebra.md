@@ -116,9 +116,9 @@ solution by up to about 2e-10 of its size. At 2⁻⁵² or less, it can change e
   can be small when the solution is accurate. Decide on a limit that suits the data.
 - **It can miss a nearly singular matrix.** The method is the one that LAPACK uses, by
   [Higham](https://doi.org/10.1145/50063.214386). It tries a few directions, and the bad one may not be among them. The
-  result is seldom more than three times the true value, but nothing limits it. For one positive definite matrix of
-  order 5, this library and LAPACK both return 0.997, and the true value is 2e-13. The result is not below the true
-  value, except by rounding.
+  result is [almost never](https://doi.org/10.1137/S0895479899356080) more than three times the true value, but nothing
+  limits it. For one positive definite matrix of order 5, this library and LAPACK both return 0.997, and the true value
+  is 2e-13. The result is not below the true value, except by rounding.
 - **LU can lose accuracy for a matrix far from singular.** This is rare. It happens if entries of U are much larger than
   those of A. To check a solution x of A x = b, compute b − A x.
 - **It takes as long as several solves.** The factorization does not store it.

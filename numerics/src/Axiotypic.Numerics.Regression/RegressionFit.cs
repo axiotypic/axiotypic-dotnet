@@ -40,6 +40,8 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     public int ObservationCount => Summary.Observations;
     /// <summary>Gets the number of reweighting iterations, zero for direct solvers.</summary>
     public int Iterations => Summary.Iterations;
+    /// <summary>Gets the opt-in optimizer record. Ordinary and reloaded fits have none.</summary>
+    public FitRecord? Record { get; internal set; }
     /// <summary>Gets what a saved file of this fit keeps from the training rows, which is always <see cref="SavedTrainingData.None"/>.</summary>
     /// <remarks>The estimates and the schema come from those rows. The file of a Gaussian fit can hold one training
     /// response and one value of each predictor exactly, and a category key can name a person.</remarks>

@@ -13,7 +13,7 @@ public sealed class MeanRegressionModel : RegressionModel
         Mean = mean;
     }
 
-    /// <summary>Arithmetic mean of the training targets.</summary>
+    /// <summary>Arithmetic mean of the training targets, or their weighted mean after a fit with weights.</summary>
     public double Mean { get; }
 
     /// <inheritdoc/>
