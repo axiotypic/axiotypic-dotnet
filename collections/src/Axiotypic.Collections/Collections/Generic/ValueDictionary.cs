@@ -209,9 +209,18 @@ public sealed class ValueDictionary<TKey, TValue>
     }
 
     /// <summary>
-    /// Returns a snapshot of the current entries.
+    /// Makes a shallow copy of the current entries, just like <see cref="CreateSnapshot"/>.
     /// </summary>
     public ReadOnlyValueDictionary<TKey, TValue> AsReadOnly()
+    {
+        return CreateSnapshot();
+    }
+
+    /// <summary>
+    /// Makes a shallow copy of the current entries. Changes to the dictionary leave the snapshot intact.
+    /// Keys and values of reference types are shared.
+    /// </summary>
+    public ReadOnlyValueDictionary<TKey, TValue> CreateSnapshot()
     {
         return new(this);
     }
