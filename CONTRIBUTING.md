@@ -202,10 +202,11 @@ and leaves the choice of where to wrap to you. It does not apply fixes.
   [analyzer settings](eng/analyzers.globalconfig) for rule severities. Public library APIs need XML documentation.
 - **The build checks the code style.** [.editorconfig](.editorconfig) sets formatting, file headers and code-style
   preferences. To apply them to C#, run `dotnet run --file eng/Format.cs --`. Append `--verify-no-changes` to
-  check without editing. The script builds the source generators and F# dependencies in Debug. It gives the
-  formatter a C# solution filter and the compiled F# libraries. Loading the whole solution directly causes
-  `dotnet format` to skip analysis of C# projects that reference F#. To format F#, run `dotnet tool restore`,
-  then `dotnet fantomas .`. `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
+  check without editing. The script builds the source generators and F# dependencies in Debug and formats only
+  the C# projects. You can also run `dotnet format Axiotypic.slnx` after `dotnet build Axiotypic.slnx`. The direct
+  command reports that it skips F# files. If it reports missing references, rebuild in Debug so the formatter can
+  use the current F# assemblies. To format F#, run `dotnet tool restore`, then `dotnet fantomas .`. `pnpm lint` checks
+  the formatting of F# and everything that is not C# or F#.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in `dotnet-tools.json`.
 - **Coding standards.** [This page](docs/coding-standards.md) covers what the build and the linters cannot check, such as
   limits on input, tests that can fail and evidence for speed.

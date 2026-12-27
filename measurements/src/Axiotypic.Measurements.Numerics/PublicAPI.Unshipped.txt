@@ -1,4 +1,1 @@
 #nullable enable
-Axiotypic.Measurements.Numerics.ColumnProjection<T>.PresentValues() -> Axiotypic.Numerics.IReadOnlySeries<T>!
-static Axiotypic.Measurements.Numerics.MeasuredFrame.CreateCompleteCases(params Axiotypic.Measurements.Numerics.ColumnProjection![]! columns) -> Axiotypic.Measurements.Numerics.MeasuredFrame!
-static Axiotypic.Measurements.Numerics.ProjectedStatistics.TryObservedQuantile<T>(this Axiotypic.Measurements.Numerics.ColumnProjection<T>! column, double probability, out T value) -> bool

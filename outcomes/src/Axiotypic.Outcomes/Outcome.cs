@@ -6,21 +6,6 @@ using Axiotypic.Notifications;
 
 namespace Axiotypic.Outcomes;
 
-/// <summary>Provides the notifications an operation makes available to its caller.</summary>
-public interface IHasNotifications
-{
-    /// <summary>Gets the notifications in the order the operation produced them.</summary>
-    IReadOnlyList<Notification> Notifications { get; }
-}
-
-/// <summary>Opts a partial C# union into generation of its common outcome view.</summary>
-public interface IOutcomeUnion
-{
-    /// <summary>Gets the selected case.</summary>
-    /// <exception cref="InvalidOperationException">The union is empty, as a <see langword="default"/> one is.</exception>
-    Outcome AsOutcome { get; }
-}
-
 /// <summary>The identity and immutable notification snapshot of one operation outcome.</summary>
 public abstract record Outcome : IHasNotifications
 {
@@ -86,18 +71,4 @@ public abstract record Outcome : IHasNotifications
         var arity = name.IndexOf('`', StringComparison.Ordinal);
         return arity < 0 ? name : name[..arity];
     }
-}
-
-/// <summary>Base for successful cases, including completions with warnings.</summary>
-public abstract record SuccessfulOutcome : Outcome
-{
-    /// <inheritdoc />
-    public sealed override bool IsSuccess => true;
-}
-
-/// <summary>Base for expected failures.</summary>
-public abstract record UnsuccessfulOutcome : Outcome
-{
-    /// <inheritdoc />
-    public sealed override bool IsSuccess => false;
 }

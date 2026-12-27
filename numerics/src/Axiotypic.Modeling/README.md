@@ -6,7 +6,8 @@ Poisson responses, fixed offsets and contrasts are available.
 
 You can [save a schema](#save-and-load-a-schema) and load it in a later run. Regression can also
 [save a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#save-and-load-a-fit),
-which includes its schema and groups.
+which includes its schema and groups. An [analysis plan](#use-one-plan-in-several-studies) states one question for several
+studies and checks each of them.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -53,12 +54,44 @@ recover its meaning. Keep column objects and coefficients with the schema that p
 
 ## Specify a Gaussian model with a formula
 
-For named series, import the opt-in operators in the file that declares the model. This example uses
-the `age` and `group` series above.
+For named series, import the opt-in operators in the file that declares the model. A formula has an intercept only if you
+write one.
 
 ```csharp
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
+var x = Series.Create([1d, 2, 3], name: "x");
+var y = Series.Create([3d, 4, 5], name: "y");
+
+var line = Gaussian(y).On(Intercept + x); // y = a + b x. The fit has a = 2 and b = 1.
+var throughZero = Gaussian(y).On(x);      // y = b x. The fit has b = 13/7, about 1.86.
+```
+
+```fsharp
+open type Axiotypic.Modeling.Formulas.SeriesFormula
+
+let line = Gaussian(y).On(Intercept + Effect x)
+let throughZero = Gaussian(y).On x
+```
+
+**R and Patsy add an intercept that you do not write.** A formula copied from them without `Intercept` gives other
+estimates, and no error if its predictors are numeric. Adding an intercept to a model that you already use changes its
+estimates too, so first check which model you meant. `LinearRegression.Fit` in Numerics has an intercept unless you pass
+`includeIntercept: false`.
+
+| R or Patsy | Here |
+| --- | --- |
+| `y ~ x` | `Intercept + x` |
+| `y ~ 0 + x` or `y ~ x - 1` | `x` |
+| `y ~ x + g` | `Intercept + x + g` |
+| `y ~ x * g` | `Intercept + x * g` |
+| `y ~ 0 + g` | `Categorical(g, Coding.Indicators())` |
+
+In the table, `g` is a category. [Its reference level](#choose-the-reference-level) decides what its coefficients mean.
+
+The next example uses the `age` and `group` series above.
+
+```csharp
 var scores = Series.Create([2d, 3, 4, 3, 5, 7, 4, 6, 8], name: "score");
 var direct = Gaussian(scores).On(Intercept + age * group);
 var centered = Gaussian(scores).On(Intercept + Continuous(age, Center.Mean) * Effect(group));
@@ -96,6 +129,37 @@ different training rules.
 See the [formula tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/FormulaTests.cs)
 and the [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/design-graph.fsx)
 for examples that also check the compiled graph.
+
+### Choose the reference level
+
+A category with three levels and an intercept has two coefficients. The coding decides what they compare. Here the mean
+number of points is 3 in team A, 6 in B and 9 in C.
+
+```csharp
+var points = Series.Create([2d, 4, 5, 7, 8, 10], name: "points");
+var team = Series.Create(["A", "A", "B", "B", "C", "C"], name: "team",
+    categories: new CategorySet<string>(["A", "B", "C"]));
+
+var fromA = Gaussian(points).On(Intercept + team);
+var fromB = Gaussian(points).On(Intercept + Categorical(team, Coding.Treatment("B")));
+var fromMean = Gaussian(points).On(Intercept + Categorical(team, Coding.Sum()));
+var each = Gaussian(points).On(Categorical(team, Coding.Indicators()));
+```
+
+| Specification | Coefficients | Meaning |
+| --- | --- | --- |
+| `fromA` | 3, 3, 6 | The mean of A, then B less A and C less A |
+| `fromB` | 6, −3, 3 | The mean of B, then A less B and C less B |
+| `fromMean` | 6, −3, 0 | The mean of the three team means, then A and B less that mean |
+| `each` | 3, 6, 9 | The mean of each team |
+
+All four give the same fitted values. The test of a coefficient against zero asks a different question in each.
+
+**The default reference is the first level.** If a set of text or integers has no declared order, its levels are sorted,
+whatever order you list them in. Text is sorted by character code, so `B` comes before `a`. R sorts by the rules of the
+language, and in English its reference is then `a`. Name the reference with `Coding.Treatment` if you compare
+coefficients with R. To choose the whole order, use `new CategorySet<string>(["C", "A", "B"], ordered: true)`, or pass
+`levels:` to `Categorical`. Keys of other types need one of these.
 
 ## Vary intercepts and slopes by group
 
@@ -210,6 +274,101 @@ finds accidental damage. It does not show who wrote a file.
 [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md)
 describes the layout. The [saved schema tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/SavedSchemaTests.cs)
 show the exact text of version 1.
+
+## Use one plan in several studies
+
+An `AnalysisPlan` states a question before anyone looks at the data. It holds a formula, the unit of each number, the rows
+that a study must supply, and the quantities to estimate. Save it once. Each study then loads the same file and binds its
+own rows, in C# or F#.
+
+This plan asks how much higher the log odds of success are in group B than in group A at age 12.
+
+```csharp
+var years = Formula.Continuous<double>("age", Center.At(10));
+var arm = Formula.Categorical("group", Coding.Treatment("A"), ["A", "B", "C"]);
+var at12 = Profile.Empty.With("age", 12d);
+
+var plan = AnalysisPlan.Create("task-success-v1",
+        Formula.Binomial("successes", "trials").On(Formula.Intercept + years * arm))
+    .WithUnit("age", "year")
+    .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+    .WithEstimand(Estimand.LogOddsRatio("B-A-at-12", at12.With("group", "B"), at12.With("group", "A")));
+
+using (var file = File.Create("study.plan.json"))
+{
+    plan.Save(file);
+}
+```
+
+The second study loads the plan. It gives its own grid, which lists the groups and ages in its protocol.
+
+```fsharp
+let plan =
+    use file = File.OpenRead "study.plan.json"
+    AnalysisPlan.Load file
+
+let grid = BinomialGrid.Create([| "A"; "B"; "C" |], [| 10.0; 12.0; 14.0 |], 20)
+let request = RunRequest.Original(9203UL).WithExpectedGrid grid
+let data = StudyData.FromFrame("replication", "v1", frame).WithUnit("age", "year")
+
+for issue in plan.Check(data, request).Issues do
+    printfn $"{issue}"
+
+let bound = plan.Bind(data, request)
+let effect = bound.Resolve "B-A-at-12"
+```
+
+Fit `bound.Specification` with a method for counts, then evaluate `effect.Contrast`. `Bind` makes the same check as
+`Check` and throws if an issue blocks the study.
+
+**What the check finds.** Each issue has a code, a message and, where it applies, a column, a row or an estimand.
+
+| Question | Codes that block the study |
+| --- | --- |
+| Is the plan complete, and does the request suit it? | `PlanIncomplete`, `ExpectedGridRequired`, `ExpectedGridUnused` |
+| Can each column be used? | `ColumnUnavailable`, `UnitMismatch`, `MissingValue`, `InvalidValue`, `UnexpectedLevel`, `DuplicateRowKey` |
+| Does the study have the rows that it planned? | `MissingCell`, `DuplicateCell`, `UnexpectedCell`, `TrialCountMismatch` |
+| Can the model and each estimand be calculated? | `DesignUnavailable`, `RequiredGroupMissing`, `EstimandUnsupported`, `OutsideObservedRange` |
+
+The check stops before the last group if an earlier one has an issue. Correct those rows first, then check again.
+
+- **A grid finds a row that is absent.** Eight complete rows can fit the model above even though the ninth was lost. Write
+  the grid from the protocol. A grid made from the data cannot show that a row is missing.
+- **A unit is a statement about the data.** The check compares the text exactly, so `year` and `years` differ. It does not
+  convert values. Use `1` for a number with no unit.
+- **An estimand can be impossible to calculate.** If every row has age 10, the rows say nothing about a change with age.
+  The code is then `EstimandUnsupported`, and permission to extrapolate does not change it.
+- **Extrapolation needs permission.** Rows at ages 8 and 10 give a value at age 12 only if the line continues. The check
+  compares each profile with the ages observed in its own group. Use `estimand.AllowExtrapolation()` in the plan to allow
+  it. The issue then no longer blocks the study, and it stays in `bound.Notes`.
+- **A learned center changes with the study.** `Center.Mean` gives another center for other ages. The coefficient of B then
+  means something else, and so does a prior on it. The estimand keeps its meaning. The check adds the note
+  `TransformLearned`. Use `Center.At` to keep the coefficients the same.
+- **The same prior on the coefficients can be another prior on the estimand.** `effect.UnitPriorVariance` is the variance
+  of the estimand before any data, if each coefficient has an independent prior with variance 1. With `Center.At(10)` it
+  is 5 in every study. With `Center.Mean` it is 5 in a study with a mean age of 10, and 1 in a study with a mean age of
+  12.
+
+**What a plan can hold.** The formula must be `Formula.Binomial` over two named columns, with a logit link and a list of
+levels for each category. It can have numeric inputs, categories and interactions of two. `AnalysisPlan.Create` throws
+`NotSupportedException` for an offset, for effects that vary by group and for another family.
+
+**What a check cannot show.** It cannot show that two studies are independent, that a unit is true, or that someone wrote
+the plan before they saw the data. It compares one number at a time with its range. With two numeric inputs, each can lie
+in its range even if no row has both values together. A method can also refuse a study that passes. For example, a study
+with no rows in group C can still compare A with B, but `FitBinomial` needs every coefficient.
+
+**Large numbers.** Give a number a center if it is very large next to its steps, such as a time in Unix seconds. Without
+one, rounding can hide whether the rows determine an estimand, and the check can then give the wrong answer.
+
+**Privacy.** A plan holds no rows, and its levels can still be names. A message gives the row of a repeated key or of an
+unknown category, and not the key or the category. It can still quote a number from the study, such as an age or a count,
+so keep it as private as the data.
+
+The file is plain JSON that people can read and compare. [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-an-analysis-plan)
+lists its fields. The [plan tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/PlanCheckTests.cs)
+break one thing at a time, and the [F# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.FSharp.Tests/AnalysisPlanTests.fs)
+exchange a plan with a C# program.
 
 ## Gaussian responses and offsets
 

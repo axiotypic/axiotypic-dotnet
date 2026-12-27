@@ -7,34 +7,6 @@ using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Numerics.Regression;
 
-/// <summary>A two-sided population t test using the Kenward-Roger adjusted standard error.</summary>
-public readonly record struct KenwardRogerTTest(double Estimate, double StandardError, double Statistic,
-    double DegreesOfFreedom, double PValue)
-{
-    /// <summary>Gets the two-sided interval centered on the population contrast estimate.</summary>
-    public (double Lower, double Upper) GetConfidenceInterval(double level = 0.95)
-        => MixedModelFit.ConfidenceInterval(Estimate, StandardError, DegreesOfFreedom, level);
-}
-
-/// <summary>A Kenward-Roger F test. Statistic includes the multiplicative Scaling adjustment.</summary>
-public readonly record struct KenwardRogerFTest(double Statistic, int NumeratorDegreesOfFreedom,
-    double DenominatorDegreesOfFreedom, double PValue, double Scaling);
-
-public sealed partial class MixedModelFit
-{
-    private readonly Lazy<SmallSampleOutcome<KenwardRogerSummary>>? _kenwardRoger;
-    private KenwardRogerInference? _kenwardRogerInference;
-
-    internal SmallSampleOutcome<KenwardRogerSummary> KenwardRogerOutcome => _kenwardRoger?.Value
-        ?? throw new InvalidOperationException("Kenward-Roger inference requires a Gaussian REML fit.");
-
-    /// <summary>Gets the cached Kenward-Roger adjustment for a nonsingular Gaussian REML fit.</summary>
-    /// <remarks>After a reload this needs a file that was saved with <c>includeKenwardRoger</c>.</remarks>
-    /// <exception cref="InvalidOperationException">The fit has no adjustment, or its file was saved without one.</exception>
-    public KenwardRogerInference KenwardRoger => LazyInitializer.EnsureInitialized(ref _kenwardRogerInference,
-        () => new(this, KenwardRogerOutcome.GetOrThrow(KenwardRogerInference.Describe)));
-}
-
 /// <summary>Small-sample inference for population coefficients in a Gaussian REML fit.</summary>
 public sealed partial class KenwardRogerInference
 {

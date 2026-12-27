@@ -13,5 +13,7 @@
     <!-- The exporter reads the unrounded state of the standardizer, and its tests make that state. -->
     <InternalsVisibleTo Include="Axiotypic.Learning.Onnx" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Onnx.Tests" />
+    <!-- Boosting divides the rows, checks weights and writes files by the same rules. -->
+    <InternalsVisibleTo Include="Axiotypic.Learning.Trees" />
   </ItemGroup>
 </Project>

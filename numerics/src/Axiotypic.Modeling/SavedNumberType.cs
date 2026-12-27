@@ -39,7 +39,8 @@ internal abstract class SavedNumberType(string name)
         new SavedNumberType<NaInt<ulong>>(SeriesDataTypeLabel.NaUInt64),
     ];
 
-    protected string Name { get; } = name;
+    /// <summary>Gets the name of the type in a file.</summary>
+    public string Name { get; } = name;
 
     /// <summary>Finds the saved form of <typeparamref name="T"/>.</summary>
     /// <exception cref="NotSupportedException">The type has none.</exception>
@@ -50,17 +51,35 @@ internal abstract class SavedNumberType(string name)
     public static DesignInput Read(SavedField field)
     {
         field.CheckObject("name", "kind", "type", "center", "divisor");
-        var type = field.Required("type");
-        var name = type.Text();
-        var found = Array.Find(s_all, candidate => candidate.Name == name) ?? throw SavedFileError.Load(
-            SavedFileError.UnknownType, $"The type at {type.Path} is not one that a numeric input can have.");
+        var found = Find(field.Required("type"));
         var divisor = field.Required("divisor");
         return divisor.FiniteNumber() > 0
             ? found.Create(field.Required("name").NonblankText(), field.Required("center").FiniteNumber(), divisor.FiniteNumber())
             : throw divisor.Invalid("a positive number");
     }
 
+    /// <summary>Finds the type that a field names.</summary>
+    /// <exception cref="FormatException">The name is unknown.</exception>
+    public static SavedNumberType Find(SavedField type)
+    {
+        var name = type.Text();
+        return Array.Find(s_all, candidate => candidate.Name == name) ?? throw SavedFileError.Load(
+            SavedFileError.UnknownType, $"The type at {type.Path} is not one that a numeric input can have.");
+    }
+
+    /// <summary>Copies the values of a series with one of these types, or returns null for another type.</summary>
+    public static ReadOnlySeries? TryCopy(IReadOnlySeries series) =>
+        s_all.Select(type => type.TryCopyTyped(series)).FirstOrDefault(copy => copy is not null);
+
+    /// <summary>Describes a numeric predictor of this type.</summary>
+    public abstract PlanInput CreatePlanInput(string name, Center center, Scale scale);
+
+    /// <summary>Describes a column of counts of this type.</summary>
+    public abstract CountColumn CreateCounts(string name, string role);
+
     protected abstract DesignInput Create(string name, double center, double divisor);
+
+    protected abstract ReadOnlySeries? TryCopyTyped(IReadOnlySeries series);
 }
 
 internal sealed class SavedNumberType<T>(string name) : SavedNumberType(name) where T : struct, INumberBase<T>
@@ -76,6 +95,14 @@ internal sealed class SavedNumberType<T>(string name) : SavedNumberType(name) wh
         writer.WriteEndObject();
     }
 
+    public override PlanInput CreatePlanInput(string name, Center center, Scale scale) =>
+        new PlanNumber<T>(name, this, center, scale);
+
+    public override CountColumn CreateCounts(string name, string role) => new CountColumn<T>(name, role);
+
     protected override DesignInput Create(string name, double center, double divisor) =>
         new ContinuousInput<T>(name, [], Center.At(center), Scale.By(divisor));
+
+    protected override ReadOnlySeries? TryCopyTyped(IReadOnlySeries series) =>
+        series is IReadOnlySeries<T> typed ? ReadOnlySeries.Create(typed.AsReadOnlySpan(), typed.Name) : null;
 }

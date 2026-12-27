@@ -1,0 +1,4 @@
+#nullable enable
+Axiotypic.Drawing.Text.TextDrawing
+static Axiotypic.Drawing.Text.TextDrawing.DrawText(this Axiotypic.Drawing.PictureBuilder! picture, Axiotypic.Typography.TextLine! line, Axiotypic.Drawing.PointD baseline, Axiotypic.Drawing.Rgba32 color) -> void
+static Axiotypic.Drawing.Text.TextDrawing.ToRectD(this Axiotypic.Typography.TextBounds bounds, Axiotypic.Drawing.PointD baseline) -> Axiotypic.Drawing.RectD

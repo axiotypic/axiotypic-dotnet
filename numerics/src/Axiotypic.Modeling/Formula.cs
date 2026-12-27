@@ -2,41 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
-
-/// <summary>Named predictors to resolve against a training frame.</summary>
-public class TermSet
-{
-    internal TermSet(FormulaTerm[] terms) => Terms = terms;
-    internal FormulaTerm[] Terms { get; }
-
-    /// <summary>Declares a varying block with unrestricted covariance.</summary>
-    public static TermSet operator |(TermSet terms, Grouping group) => BitwiseOr(terms, group);
-
-    /// <summary>Declares a varying block with unrestricted covariance.</summary>
-    public static TermSet BitwiseOr(TermSet terms, Grouping group) => Formula.Varying(terms, group);
-
-    /// <summary>Combines declarations without changing either operand.</summary>
-    public static TermSet operator +(TermSet left, TermSet right) => Add(left, right);
-
-    /// <summary>Combines two collections of predictors.</summary>
-    public static TermSet Add(TermSet left, TermSet right) => Formula.Include(left, right);
-}
-
-/// <summary>A single named main effect, eligible for a two-way crossing.</summary>
-public sealed class MainEffect : TermSet
-{
-    internal MainEffect(Predictor input) : base([new FormulaTerm(input)]) => Input = input;
-    internal Predictor Input { get; }
-
-    /// <summary>Includes both operands and their interaction.</summary>
-    public static TermSet operator *(MainEffect left, MainEffect right) => Multiply(left, right);
-
-    /// <summary>Includes both effects and their product.</summary>
-    public static TermSet Multiply(MainEffect left, MainEffect right) => Formula.Cross(left, right);
-}
 
 /// <summary>Factories for reusable regression formulas over typed frame columns.</summary>
 public static class Formula
@@ -128,7 +95,7 @@ public static class Formula
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(successes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(trials);
-        return new BinomialColumn(successes, null, frame => Response.Binomial(frame.RequireUniqueSeries<int>(successes), trials));
+        return new BinomialColumn(successes, frame => Response.Binomial(frame.RequireUniqueSeries<int>(successes), trials));
     }
 
     /// <summary>Declares successes and denominators stored in Int32 columns.</summary>
@@ -140,8 +107,7 @@ public static class Formula
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(successes);
         ArgumentException.ThrowIfNullOrWhiteSpace(trials);
-        return new BinomialColumn(successes, trials, frame => Response.Binomial(
-            frame.RequireUniqueSeries<T>(successes), frame.RequireUniqueSeries<TTrials>(trials)));
+        return new BinomialColumn(new CountColumn<T>(successes, nameof(successes)), new CountColumn<TTrials>(trials, nameof(trials)));
     }
 
     /// <summary>Selects a double-valued fixed offset.</summary>
@@ -152,100 +118,5 @@ public static class Formula
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return new OffsetColumn(name, frame => Offset.Fixed(frame.RequireUniqueSeries<T>(name)));
-    }
-}
-
-/// <summary>A response column awaiting its predictors.</summary>
-public sealed class GaussianColumn
-{
-    private readonly Func<IReadOnlyDataFrame, GaussianResponse> _read;
-
-    private readonly string _name;
-
-    internal GaussianColumn(string name, Func<IReadOnlyDataFrame, GaussianResponse> read) => (_name, _read) = (name, read);
-
-    /// <summary>Validates the term hierarchy and returns a reusable, unbound formula.</summary>
-    public RegressionFormula On(TermSet terms, Link link = Link.Identity, OffsetColumn? offset = null)
-    {
-        ArgumentNullException.ThrowIfNull(terms);
-        if (link != Link.Identity)
-        {
-            throw new ArgumentException("A Gaussian response requires the identity link.", nameof(link));
-        }
-
-        return new RegressionFormula(new FormulaPlan(terms.Terms, _name, offset?.Name), _read, offset);
-    }
-}
-
-/// <summary>A response column awaiting its predictors.</summary>
-public sealed class PoissonColumn
-{
-    private readonly Func<IReadOnlyDataFrame, PoissonResponse> _read;
-
-    private readonly string _name;
-
-    internal PoissonColumn(string name, Func<IReadOnlyDataFrame, PoissonResponse> read) => (_name, _read) = (name, read);
-
-    /// <summary>Validates the term hierarchy and returns a reusable, unbound formula.</summary>
-    public RegressionFormula On(TermSet terms, Link link = Link.Log, OffsetColumn? offset = null)
-    {
-        ArgumentNullException.ThrowIfNull(terms);
-        if (link != Link.Log)
-        {
-            throw new ArgumentException("A Poisson response requires the log link.", nameof(link));
-        }
-
-        return new RegressionFormula(new FormulaPlan(terms.Terms, _name, offset?.Name), _read, offset, link);
-    }
-}
-
-/// <summary>A binomial recipe awaiting its predictors.</summary>
-public sealed class BinomialColumn
-{
-    private readonly string _successes;
-    private readonly string? _trials;
-    private readonly Func<IReadOnlyDataFrame, BinomialResponse> _read;
-
-    internal BinomialColumn(string successes, string? trials, Func<IReadOnlyDataFrame, BinomialResponse> read)
-        => (_successes, _trials, _read) = (successes, trials, read);
-
-    /// <summary>Validates names, link and terms before any frame is read.</summary>
-    public RegressionFormula On(TermSet terms, Link link = Link.Logit, OffsetColumn? offset = null)
-    {
-        ArgumentNullException.ThrowIfNull(terms);
-        if (link != Link.Logit)
-        {
-            throw new ArgumentException("Use the logit link for binomial data.", nameof(link));
-        }
-
-        return new RegressionFormula(new FormulaPlan(terms.Terms, _successes, offset?.Name, _trials), _read, offset, link);
-    }
-}
-
-/// <summary>A named column of known contributions to the predictor.</summary>
-public sealed class OffsetColumn
-{
-    internal OffsetColumn(string name, Func<IReadOnlyDataFrame, Offset> read) => (Name, Read) = (name, read);
-    internal string Name { get; }
-    internal Func<IReadOnlyDataFrame, Offset> Read { get; }
-}
-
-/// <summary>An immutable recipe for binding a fresh design and response on each training frame.</summary>
-public sealed class RegressionFormula
-{
-    private readonly FormulaPlan _plan;
-    private readonly Func<IReadOnlyDataFrame, Response> _response;
-    private readonly Link _link;
-    private readonly OffsetColumn? _offset;
-
-    internal RegressionFormula(FormulaPlan plan, Func<IReadOnlyDataFrame, Response> response, OffsetColumn? offset,
-        Link link = Link.Identity)
-        => (_plan, _response, _offset, _link) = (plan, response, offset, link);
-
-    /// <summary>Reads the named columns and learns transforms from this frame alone.</summary>
-    public RegressionSpec Bind(IReadOnlyDataFrame frame)
-    {
-        ArgumentNullException.ThrowIfNull(frame);
-        return _plan.Bind(frame, _response(frame), _link, _offset?.Read(frame));
     }
 }

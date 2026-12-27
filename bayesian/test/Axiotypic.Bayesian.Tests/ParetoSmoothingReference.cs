@@ -7,7 +7,7 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Bayesian;
 
 /// <summary>
-/// The ArviZ results in <c>ReferenceValues/pareto_smoothing.json</c>, which <c>pareto_smoothing.py</c> writes. Each
+/// The ArviZ Stats results in <c>ReferenceValues/pareto_smoothing.json</c>, which <c>pareto_smoothing.py</c> writes. Each
 /// case also holds the log likelihoods that ArviZ had, so the library gets exactly the same input.
 /// </summary>
 internal sealed class ParetoSmoothingReference

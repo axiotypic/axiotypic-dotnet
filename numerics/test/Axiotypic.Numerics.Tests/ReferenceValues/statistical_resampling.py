@@ -192,7 +192,7 @@ def permutation_cases(engine):
     yield permutation(engine, "pairings", 997, x, y, stats.pearsonr, stream=37)
 
 
-# Permanent operation numbers in PhiloxStreams.cs. Each replicate draws from its own child stream.
+# Permanent operation numbers in RandomStreamOperation.cs. Each replicate draws from its own child stream.
 BOOTSTRAP, PERMUTATION = 512, 513
 
 

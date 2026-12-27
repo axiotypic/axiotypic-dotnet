@@ -1,0 +1,285 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using Axiotypic.Drawing.Raster;
+
+namespace Axiotypic.Drawing.Tests;
+
+public class RasterizerTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(FillRule.EvenOdd, 0)]
+    [InlineData(FillRule.NonZero, 255)]
+    public void OpenContoursAndHolesUseTheSelectedRule(FillRule rule, int alpha)
+    {
+        var path = new PathBuilder(rule);
+        foreach (var inset in new[] { 0, 2 })
+        {
+            path.MoveTo(new(inset, inset));
+            path.LineTo(new(8 - inset, inset));
+            path.LineTo(new(8 - inset, 8 - inset));
+            path.LineTo(new(inset, 8 - inset));
+        }
+
+        var page = new PictureBuilder(new(8, 8));
+        page.FillPath(path.Build(), Colors.Black);
+        using var bitmap = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(alpha, bitmap.GetRowSpan(3)[15]);
+        Assert.Equal(255, bitmap.GetRowSpan(3)[3]);
+    }
+
+    [Theory]
+    [InlineData(FillRule.NonZero)]
+    [InlineData(FillRule.EvenOdd)]
+    public void SelfIntersectionsAgreeWithIndependentSamples(FillRule rule)
+    {
+        var path = new PathBuilder(rule);
+        path.MoveTo(new(1, 1));
+        path.LineTo(new(8, 8));
+        path.LineTo(new(8, 1));
+        path.LineTo(new(1, 8));
+        var page = new PictureBuilder(new(9, 9));
+        page.FillPath(path.Build(), Colors.Blue);
+        var picture = page.Build();
+        using var bitmap = Rasterizer.Render(picture, cancellationToken: Token);
+        AssertMatches(PixelImage.Render(picture, 1), bitmap, 1.0 / 255);
+    }
+
+    [Theory]
+    [InlineData(LineCap.Butt, LineJoin.Miter, 4)]
+    [InlineData(LineCap.Round, LineJoin.Bevel, 4)]
+    [InlineData(LineCap.Square, LineJoin.Round, 4)]
+    [InlineData(LineCap.Square, LineJoin.Miter, 1.1)]
+    public void StrokesAndDashesFollowTheTransformedPath(LineCap cap, LineJoin join, double miterLimit)
+    {
+        var child = new PictureBuilder(new(24, 18));
+        var pen = new Pen(Colors.SteelBlue, 2.5) { Cap = cap, Join = join, MiterLimit = miterLimit };
+        child.DrawPolyline([new(2, 6), new(7, 1), new(12, 6), new(16, 3)], pen);
+        var curve = new PathBuilder();
+        curve.MoveTo(new(1, 12));
+        curve.QuadraticTo(new(5, 3), new(10, 12));
+        curve.CubicTo(new(12, 16), new(14, 16), new(19, 11));
+        child.DrawPath(curve.Build(), pen);
+        child.DrawLine(new(2, 17), new(22, 17), new(Colors.Red, 1.5) { Dashes = [3, 1, 2], DashPhase = -5, Cap = cap });
+        var page = new PictureBuilder(new(29, 25));
+        page.DrawPicture(child.Build(), new(1.15, 0.2, -0.15, 1, 4, 1), new(1, 0, 20, 18));
+        Compare(page.Build());
+    }
+
+    [Fact]
+    public void AClosedDashCanJoinAcrossSeveralSides()
+    {
+        var path = new PathBuilder();
+        path.MoveTo(new(2, 2));
+        path.LineTo(new(10, 2));
+        path.LineTo(new(10, 10));
+        path.LineTo(new(2, 10));
+        path.Close();
+        var page = new PictureBuilder(new(12, 12));
+        page.DrawPath(path.Build(), new(Colors.Black, 2) { Dashes = [12, 9] });
+        using var bitmap = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(255, bitmap.GetRowSpan(1)[7]);
+        Assert.Equal(0, bitmap.GetRowSpan(8)[43]);
+    }
+
+    [Fact]
+    public void ZeroLengthDashesRestartAtEachContourBeforeClipping()
+    {
+        var lines = new PathBuilder();
+        for (var y = 2; y <= 6; y += 4)
+        {
+            lines.MoveTo(new(0, y));
+            lines.LineTo(new(16, y));
+        }
+
+        var child = new PictureBuilder(new(16, 8));
+        child.DrawPath(lines.Build(), new(Colors.Black, 2) { Dashes = [0, 4], Cap = LineCap.Square });
+        var page = new PictureBuilder(new(16, 8));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(2, 0, 11, 8));
+        using var bitmap = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        foreach (var y in new[] { 2, 6 })
+        {
+            for (var x = 0; x < 16; x++)
+            {
+                Assert.Equal(x is 3 or 4 or 7 or 8 or 11 or 12 ? 255 : 0, bitmap.GetRowSpan(y)[(x * 4) + 3]);
+            }
+        }
+    }
+
+    [Fact]
+    public void IntersectingClipsAndOverlappingSymbolsRespectPaintOrder()
+    {
+        var shape = new PathBuilder();
+        shape.AddEllipse(default, 4, 3);
+        var group = new PictureBuilder(new(20, 14));
+        group.DrawSymbols(shape.Build(), [new(4, 6), new(9, 6), new(14, 6)], Colors.White, new(Colors.Black, 2));
+        var child = new PictureBuilder(new(20, 14));
+        child.DrawPicture(group.Build(), new(-1, 0, 0.25, 1, 17, 0), new(3, 3, 14, 7));
+        var page = new PictureBuilder(new(24, 24));
+        page.DrawPicture(child.Build(), Affine2D.RotationDegrees(20).Then(Affine2D.Translation(5, 0)), new(6, 0, 12, 8));
+        Compare(page.Build());
+    }
+
+    [Fact]
+    public void CoverageAndOpacityComposeOnceInEncodedSrgb()
+    {
+        var page = new PictureBuilder(new(4, 1));
+        page.FillRectangles([new(0, 0, 1.5, 1), new(0.5, 0, 1.5, 1)], new(255, 0, 0, 128));
+        page.FillRectangle(new(1, 0, 1, 1), new(0, 0, 255, 128));
+        page.FillRectangle(new(2, 0, 0.5, 1), Colors.Black);
+        page.FillRectangle(new(3, 0, 0.125, 1), new(255, 255, 255, 1));
+        var picture = page.Build();
+        using var bitmap = Rasterizer.Render(picture, cancellationToken: Token);
+        Assert.Equal<byte>([255, 0, 0, 128, 85, 0, 170, 192, 0, 0, 0, 128, 0, 0, 0, 0], bitmap.GetRowSpan(0));
+        using var opaque = Rasterizer.Render(picture, background: Colors.White, cancellationToken: Token);
+        Assert.Equal<byte>([128, 128, 128, 255], opaque.GetRowSpan(0).Slice(8, 4));
+    }
+
+    [Fact]
+    public void OddStrideLeavesPaddingAloneAndDoesNotNeedItAfterTheLastRow()
+    {
+        var page = new PictureBuilder(new(2.1, 1.2));
+        page.FillRectangle(new(0, 0, 2, 1), Colors.Red);
+        var picture = page.Build();
+        using var bitmap = Rasterizer.Render(picture, 2, cancellationToken: Token);
+        Assert.Equal((5, 3), (bitmap.Width, bitmap.Height));
+        var copy = Enumerable.Repeat((byte)73, 66).ToArray();
+        var direct = copy.ToArray();
+        bitmap.CopyPixelsTo(copy, 23);
+        Rasterizer.RenderInto(picture, direct, 23, 2, cancellationToken: Token);
+        Assert.Equal(copy, direct);
+        Assert.Equal<byte>([73, 73, 73], direct.AsSpan(20, 3));
+        Assert.Equal<byte>([73, 73, 73], direct.AsSpan(43, 3));
+        Assert.Equal<byte>([255, 0, 0, 255], direct.AsSpan(0, 4));
+        Assert.Equal(new byte[20], direct[46..]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => bitmap.GetRowSpan(3));
+        bitmap.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => bitmap.GetRowSpan(0));
+        Assert.Throws<ObjectDisposedException>(() => bitmap.CopyPixelsTo(copy, 23));
+    }
+
+    [Fact]
+    public void WholeRowsGiveTheSameCoverageAsIndividuallyClippedSamples()
+    {
+        var page = new PictureBuilder(new(19, 13));
+        page.FillRectangles([new(0.375, 1, 7, 7), new(3, 3, 9.5, 8), new(12.5, 3, 7, 8)], new(10, 20, 30, 127));
+        var picture = page.Build();
+        var clipped = new PictureBuilder(picture.Size);
+        clipped.DrawPicture(picture, Affine2D.Identity, new(0, 0, 19, 13));
+        using var fast = Rasterizer.Render(picture, cancellationToken: Token);
+        using var general = Rasterizer.Render(clipped.Build(), cancellationToken: Token);
+        for (var y = 0; y < fast.Height; y++)
+        {
+            Assert.Equal(general.GetRowSpan(y), fast.GetRowSpan(y));
+        }
+    }
+
+    [Fact]
+    public void LargeOffPageEdgesAndBandBoundariesDoNotMoveMarks()
+    {
+        var page = new PictureBuilder(new(1024, 260));
+        page.FillRectangle(new(-1e20, 255.5, 2e20, 1), Colors.Red);
+        using var bitmap = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        foreach (var y in new[] { 254, 255, 256, 257 })
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                Assert.Equal(y is 255 or 256 ? 128 : 0, bitmap.GetRowSpan(y)[(4 * x) + 3]);
+            }
+        }
+    }
+
+    [Fact]
+    public void InvalidDimensionsAndBuffersFailBeforeWriting()
+    {
+        var picture = new PictureBuilder(new(3, 2)).Build();
+        var bytes = Enumerable.Repeat((byte)37, 24).ToArray();
+        foreach (var scale in new[] { 0, -1, double.NaN, double.PositiveInfinity, double.MaxValue })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Rasterizer.Render(picture, scale, cancellationToken: Token));
+        }
+
+        foreach (var size in new SizeD[] { new(0, 1), new(1, 0), new(9000, 9000), new(1, 65537) })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Rasterizer.Render(new PictureBuilder(size).Build(), cancellationToken: Token));
+        }
+
+        Assert.Throws<ArgumentException>(() => Rasterizer.RenderInto(picture, bytes, int.MaxValue, cancellationToken: Token));
+        Assert.Throws<ArgumentException>(() => Rasterizer.RenderInto(picture, bytes, 13, cancellationToken: Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Rasterizer.RenderInto(picture, bytes, 11, cancellationToken: Token));
+        Assert.Throws<OperationCanceledException>(() =>
+            Rasterizer.RenderInto(picture, bytes, 12, cancellationToken: new(true)));
+        Assert.All(bytes, value => Assert.Equal(37, value));
+    }
+
+    [Fact]
+    public void GeometryThatCannotBeSubdividedOrDashedIsRejected()
+    {
+        var curve = new PathBuilder();
+        curve.MoveTo(new(0, 0));
+        curve.QuadraticTo(new(1e12, 1e12), new(0, 1));
+        var page = new PictureBuilder(new(4, 4));
+        page.FillPath(curve.Build(), Colors.Black);
+        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
+
+        var line = new PictureBuilder(new(4, 4));
+        line.DrawLine(new(0, 1), new(4, 1), new(Colors.Black, 1) { Dashes = [1, double.Epsilon] });
+        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(line.Build(), cancellationToken: Token));
+    }
+
+    [Fact]
+    public void AReflectedClipIncludesItsStartAndExcludesItsEnd()
+    {
+        var child = new PictureBuilder(new(2, 1));
+        child.FillRectangle(new(0, 0, 2, 1), Colors.Red);
+        var page = new PictureBuilder(new(2, 1));
+        // Both edges land on sample centers. The left pixel loses the sample at 0.9375.
+        page.DrawPicture(child.Build(), new(-1, 0, 0, 1, 2, 0), new(0.0625, 0, 1, 1));
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal<byte>([0, 0, 0, 0, 255, 0, 0, 255], image.GetRowSpan(0));
+    }
+
+    [Fact]
+    public void ExcessiveNestingIsRejectedBeforeStackExhaustion()
+    {
+        var page = new PictureBuilder(new(1, 1));
+        page.FillRectangle(new(0, 0, 1, 1), Colors.Red);
+        for (var i = 0; i < 300; i++)
+        {
+            var child = page.Build();
+            page = new(new(1, 1));
+            page.DrawPicture(child, Affine2D.Identity);
+        }
+
+        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
+    }
+
+    internal static void AssertMatches(PixelImage expected, RasterBitmap bitmap, double tolerance)
+    {
+        Assert.Equal((expected.Width, expected.Height), (bitmap.Width, bitmap.Height));
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            var row = bitmap.GetRowSpan(y);
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                var pixel = row.Slice(x * 4, 4);
+                var alpha = pixel[3] / 255f;
+                var actual = new Vector4(pixel[0] / 255f, pixel[1] / 255f, pixel[2] / 255f, 1) * alpha;
+                var error = Vector4.Abs(expected[x, y] - actual);
+                Assert.True(Math.Max(Math.Max(error.X, error.Y), Math.Max(error.Z, error.W)) <= tolerance,
+                    $"Expected {expected[x, y]} at ({x}, {y}), found {actual}.");
+            }
+        }
+    }
+
+    private static void Compare(Picture picture)
+    {
+        var expected = PixelImage.Render(picture, 1);
+        using var bitmap = Rasterizer.Render(picture, cancellationToken: Token);
+        // Independent subdivisions can move the boundary across one row of samples, plus RGBA rounding.
+        AssertMatches(expected, bitmap, (1.0 / PixelImage.PointsAcross) + (1.0 / 255));
+    }
+}

@@ -13,9 +13,6 @@ using SharpAstro.Fonts.Tables.Hmtx;
 
 namespace HybridTrial
 {
-    public readonly record struct Glyph(uint Id, int Cluster, int Advance, int X, int Y);
-    public sealed record Result(string SubstitutionSystem, string PositioningSystem, Glyph[] Glyphs);
-
     internal readonly record struct Key(Tag Script, ShapeDirection Direction, Tag Language, string Overrides);
 
     public sealed class Face
@@ -143,31 +140,5 @@ namespace SharpAstro.Fonts.Tables.Hmtx
     internal sealed class HmtxTable(Typeface face)
     {
         internal int GetAdvanceWidth(uint id) => face.GetAdvanceWidthFromGlyphIndex(checked((ushort)id));
-    }
-}
-
-namespace SharpAstro.Fonts.Shaping
-{
-    // Bind one immutable plan to the existing runner contract. Reuse parsed tables on the face.
-    public sealed class ShapingFont
-    {
-        internal HybridTrial.Face Font { get; }
-        internal ShapePlan Plan { get; }
-        internal GdefTable Gdef => Font.Definitions;
-        internal LookupRunner? GsubRunner { get; }
-        internal LookupRunner? GposRunner { get; }
-        private readonly HybridTrial.Key _key;
-
-        internal ShapingFont(HybridTrial.Face face, HybridTrial.Key key)
-        {
-            Font = face;
-            _key = key;
-            Plan = new ShapePlan(face, key);
-            if (face.Substitutions is { } sub) GsubRunner = new LookupRunner(this, sub, true);
-            if (face.Positions is { } pos) GposRunner = new LookupRunner(this, pos, false);
-        }
-
-        internal ShapePlan GetPlan(Tag script, ShapeDirection direction) =>
-            script == _key.Script && direction == _key.Direction ? Plan : throw new InvalidOperationException();
     }
 }

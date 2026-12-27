@@ -158,7 +158,8 @@ internal abstract class ShaperBase
         for (var i = 0; i < glyphs.Length; i++)
         {
             var codepoint = glyphs[i];
-            var gid = font.GetGlyphId(codepoint);
+            var variant = buffer.Inputs[i].Variant;
+            var gid = variant != 0 ? variant : font.GetGlyphId(codepoint);
             glyphs[i] = gid;
             var cls = synthesize
                 ? (UnicodeLookup.IsMark(codepoint) ? GlyphClass.Mark : GlyphClass.Base)

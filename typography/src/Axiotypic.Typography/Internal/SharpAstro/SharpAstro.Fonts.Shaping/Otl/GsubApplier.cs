@@ -343,7 +343,14 @@ internal static class GsubApplier
             var wantPos = ligatureOffset + 4 + (c - 1) * 2;
             var wantGlyph = ReadU16(setBase, wantPos);
 
-            if (buffer.GlyphsMutable[next] != wantGlyph)
+            // Match an explicit joiner component first. Otherwise a joiner permits a ligature across it.
+            // A non-joiner deliberately blocks that match.
+            while (next >= 0 && buffer.GlyphsMutable[next] != wantGlyph && buffer.Inputs[next].Control == 0x200D)
+            {
+                next = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, next);
+            }
+
+            if (next < 0 || buffer.GlyphsMutable[next] != wantGlyph)
             {
                 return false;
             }

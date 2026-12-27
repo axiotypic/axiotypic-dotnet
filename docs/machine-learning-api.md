@@ -97,9 +97,9 @@ Features that are mostly zero have separate contracts with a `SparseMatrix<doubl
 `ISparseRegressor<TModel>` and `ISparseRegressionModel`. They are separate, because an estimator that needs every value
 of a dense tensor cannot accept a sparse matrix without filling in the zeros. `Validation.CrossValidate` accepts either
 kind of plan and runs the folds with the same code. `SparsePipeline` joins `Transforms.ScaleSparse()` to a sparse
-regressor. It has its own name, because F# 11 cannot choose between two overloads of `Pipeline.Start` when a function
-passes on a parameter without a type. A sparse regressor can also opt in through `AcceptsMissingFeatures`. A stored NaN
-means a missing value. An unstored entry is zero. `ScaleSparse` requires finite values.
+regressor or classifier. It has its own name, because F# 11 cannot choose between two overloads of `Pipeline.Start` when
+a function passes on a parameter without a type. A sparse regressor can also opt in through `AcceptsMissingFeatures`. A
+stored NaN means a missing value. An unstored entry is zero. `ScaleSparse` requires finite values.
 
 Documents are a list of strings. `Transforms.CountWords()` learns a list of words and returns a `SparseMatrix<double>` of
 counts. `TextPipeline` joins it to an optional `ScaleSparse()` and a sparse regressor, so the fitted model takes
@@ -200,6 +200,7 @@ public interface IBinaryClassificationModel
   the distance to a boundary, needs a step that turns its score into a probability before it can use these contracts.
 * **Sparse features.** `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel` have the same members with
   a `SparseMatrix<double>` in place of the tensor. One classifier can implement both contracts, and so can its model.
+  `Classifiers.Logistic` does, so the kind of features does not decide the name of the plan or of the model.
 * **One label.** A fit refuses training rows that all have the same label. `CrossValidate` checks every fold before the
   first fit and names the fold.
 * **Validation.** `CrossValidate` returns held-out probabilities. Metrics get 1 and 0 as targets, whatever the labels are,
@@ -207,9 +208,9 @@ public interface IBinaryClassificationModel
 * **Overloads.** `CrossValidate` has optional parameters for a classifier but not for a regressor. If an F# 11 function
   passes on a plan without a type, the compiler prefers an overload that leaves no parameter out, so most such functions
   still get the one for a regressor.
-* **Pipelines.** `Then` for a classifier is an extension method. A second ordinary overload on `Pipeline` would stop an
-  F# 11 function from compiling if it passes on a regressor without a type. The compiler prefers an ordinary method to an
-  extension, so such a function still gets the one for a regressor.
+* **Pipelines.** `Then` for a classifier is an extension method, for `Pipeline` and for `SparsePipeline`. A second
+  ordinary overload would stop an F# 11 function from compiling if it passes on a regressor without a type. The compiler
+  prefers an ordinary method to an extension, so such a function still gets the one for a regressor.
 
 ### Numerical choices that change the answer
 
@@ -274,6 +275,19 @@ between the `n` training probabilities and those of the exact fit is at most `||
 [LogisticSolver](../learning/src/Axiotypic.Learning/LogisticSolver.cs) prove it. The bound stays the same if a feature
 changes its unit and its penalty changes to match. It relies on the penalty alone, so it is of no use for a feature
 whose penalty is very weak on its own scale. Such a fit throws an exception.
+
+The solver centers and scales each column, because L-BFGS takes far fewer steps then. Neither changes the probabilities
+of the exact fit. Two rules keep that fast and sparse:
+
+* **Centers.** Subtracting a mean from a sparse column would fill in its zeros. The solver multiplies by the stored
+  values and then subtracts the part that belongs to the means. That costs digits if the values are far from zero and
+  close together, as in a column of years. So the solver subtracts the mean first if it is more than two standard
+  deviations from zero. More than 4/5 of the rows then have a value, and the matrix grows by less than a quarter.
+* **Scales.** Only the `n / 2` columns that vary most get a scale of their own. The others share one. The rows determine
+  at most `n` slopes, and the penalty alone determines the rest. Scales that differ would make L-BFGS find those one by
+  one. In a [test](../learning/test/Axiotypic.Learning.Tests/SparseLogisticTests.cs) with 60 rows and 300 columns,
+  sharing takes 133 iterations instead of 2,797. If rounding stops such a fit too early, the solver goes on with a scale
+  for each column.
 
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.
@@ -426,6 +440,17 @@ was missing at that node for the chosen column, send a missing value to the side
 For example, a two-leaf tree with `x = [1, 2, 3, 4]` and `y = [0, 0, 10, 10]` splits between 2 and 3. Add two rows
 with missing `x` and target 10. The tree should now predict 10 for a missing `x`. Change both targets to 0 and fit
 again. The prediction should change to 0.
+
+Boosted trees use the same splits. With one tree of two leaves and a learning rate of 1, the first four rows above
+must give these predictions:
+
+| Loss | Penalty | For targets of 0 | For targets of 10 |
+| --- | --- | ---: | ---: |
+| Squared | None | 0 | 10 |
+| Squared | Second penalty of 2 | 2.5 | 7.5 |
+| Squared | First penalty of 2 | 1 | 9 |
+| Huber, threshold 1 | None | 4 | 6 |
+| Absolute | None | 0 | 10 |
 
 ## F# as a release criterion
 

@@ -1,0 +1,52 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Runtime.InteropServices;
+
+namespace Axiotypic.Modeling;
+
+/// <summary>A plan with the rows of one study that passed its checks, ready to fit. It never changes.</summary>
+public sealed class BoundAnalysis
+{
+    private readonly BoundEstimand[] _estimands;
+
+    internal BoundAnalysis(AnalysisPlan plan, StudyData data, RunRequest request, RegressionSpec specification,
+        string[] rowKeys, BoundEstimand[] estimands, RunIssue[] notes)
+    {
+        Plan = plan;
+        Data = data;
+        Request = request;
+        Specification = specification;
+        RowKeys = ImmutableCollectionsMarshal.AsImmutableArray(rowKeys);
+        Notes = ImmutableCollectionsMarshal.AsImmutableArray(notes);
+        _estimands = estimands;
+    }
+
+    /// <summary>Gets the plan.</summary>
+    public AnalysisPlan Plan { get; }
+
+    /// <summary>Gets the data of the study.</summary>
+    public StudyData Data { get; }
+
+    /// <summary>Gets the request, with the seed and any expected grid.</summary>
+    public RunRequest Request { get; }
+
+    /// <summary>Gets the design and the counts of this study, for any method that fits a <see cref="RegressionSpec"/>.</summary>
+    public RegressionSpec Specification { get; }
+
+    /// <summary>Gets the key of each row of <see cref="Specification"/> as text. The keys are not predictors.</summary>
+    public IReadOnlyList<string> RowKeys { get; }
+
+    /// <summary>Gets the issues that did not stop the binding. Report them with the results.</summary>
+    public IReadOnlyList<RunIssue> Notes { get; }
+
+    /// <summary>Gets an estimand of the plan as a contrast of the coefficients of this study.</summary>
+    /// <param name="id">The name of the estimand.</param>
+    /// <exception cref="ArgumentException">The plan has no such estimand.</exception>
+    public BoundEstimand Resolve(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return Array.Find(_estimands, estimand => estimand.Estimand.Id == id)
+            ?? throw new ArgumentException($"The plan has no estimand '{id}'.", nameof(id));
+    }
+}

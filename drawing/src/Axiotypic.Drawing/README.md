@@ -1,8 +1,9 @@
 # Axiotypic.Drawing
 
-This library records 2D pictures and writes SVG using only .NET. The project is in development and has packaging
-disabled. To draw text, add
-[Axiotypic.Drawing.Text](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Text/README.md).
+This library records 2D pictures and writes SVG using only .NET. It handles paths, fills, strokes, transforms and
+clips. It does not read fonts, lay out text or export PNG. To draw text, add
+[Axiotypic.Drawing.Text](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Text/README.md)
+and load only trusted fonts.
 
 ## Describe a shape and where it goes
 
@@ -162,4 +163,5 @@ let save () =
   because an `img` element hides the title and description in the file.
 
 See the [drawing design](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/drawing.md) for the SVG
-precision rules and plans for bitmap output.
+precision rules. To write pixels or PNG, add
+[Axiotypic.Drawing.Raster](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md).

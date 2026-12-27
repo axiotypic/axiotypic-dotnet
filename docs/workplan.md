@@ -86,8 +86,8 @@ One integrator, normally the owner of F, reviews every change to these files:
 - `Axiotypic.slnx`, the `*.slnf` filters, `Directory.Packages.props` and `Directory.Build.*`;
 - the workflows and `eng/`;
 - the family table in the [README](../README.md) and the word list in `cspell.config.yaml`;
-- the operation numbers in [PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs), which N, L and E share
-  and which can never be reused.
+- the operation numbers in [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs), which N,
+  L and E share and which can never be reused.
 
 Keep changes to them small and merge them quickly.
 
@@ -96,6 +96,7 @@ Keep changes to them small and merge them quickly.
 | Topic | Plan |
 | --- | --- |
 | Modeling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
+| Checks, summaries and figures for Bayesian models | [Implementation plan](bayesian-exploration-plan.md), [proposal](bayesian-exploration.md) and [review of ArviZ](bayesian-exploration-review.md) |
 | Learning and Gaussian processes | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
 | Forecasting and financial planning | [Forecasting](forecasting-plan.md) |
 | Causal graphs and checks of models | [Implementation plan](causal-modeling-plan.md) and [proposal](causal-modeling.md) |

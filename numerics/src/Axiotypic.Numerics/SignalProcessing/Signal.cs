@@ -6,32 +6,6 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.SignalProcessing;
 
-/// <summary>Which part of the full linear convolution or correlation to return.</summary>
-public enum ConvolutionMode
-{
-    /// <summary>All n + m − 1 samples, with zero extension at the boundaries.</summary>
-    Full,
-
-    /// <summary>Return n samples, dropping floor((m − 1)/2) from the start of the full result.</summary>
-    Same,
-
-    /// <summary>Only samples where the shorter input lies entirely inside the longer one.</summary>
-    Valid,
-}
-
-/// <summary>How to evaluate a linear convolution or correlation.</summary>
-public enum ConvolutionMethod
-{
-    /// <summary>Choose a method based on the number of products and padded transform length.</summary>
-    Auto,
-
-    /// <summary>Compute the overlapping dot products directly.</summary>
-    Direct,
-
-    /// <summary>Multiply zero-padded Fourier transforms and apply the inverse transform.</summary>
-    Fft,
-}
-
 /// <summary>Linear convolution and correlation of non-empty real signals.</summary>
 /// <remarks>
 /// A non-finite input makes every output NaN. Destination buffers must be disjoint from the inputs.

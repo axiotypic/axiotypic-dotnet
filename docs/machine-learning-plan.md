@@ -117,9 +117,19 @@ Boosting fits many trees in sequence, so the cost of fitting one tree matters. B
 hardware, tree limits and synthetic data with 2.4 million rows and 48 columns. Measure training time and peak memory for
 both. If the managed tree takes more than 1.5 times as long to train as LightGBM, pause and review the design.
 
-For regression, offer squared error, absolute error and Huber loss. Keep the number of trees that gives the best score
-on held-out rows. Extend boosting to binary classification, then to splits on categories and training on tens of
-millions of rows.
+For regression, offer three losses. Squared error and Huber loss start from the mean of the training targets, and
+absolute error starts from their median. The caller supplies the Huber threshold, in the units of the targets. A
+helper suggests 1.345 × 1.4826 × the median distance from the median. If that distance is 0, it uses 1.345 × the mean
+distance from the median and reports that.
+
+For early stopping, the caller chooses the rows to hold out, by group if rows belong together. Score them after each
+tree and keep the number of trees with the best score. The first metric decides and the others are recorded. The
+held-out rows must never affect a tree that is already fitted, or the bins. Report every score. The [package
+guide](../learning/src/Axiotypic.Learning.Trees/README.md#boost-many-trees) shows the calls.
+
+Compare boosting with LightGBM on made-up data with 54 groups of four rows and some extreme targets. Our mean held-out
+error over 30 seeds can be at most 2% above that of LightGBM. Extend boosting to binary classification, then to splits
+on categories and training on tens of millions of rows.
 
 ## Parallel workstreams
 

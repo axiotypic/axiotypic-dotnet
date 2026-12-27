@@ -9,7 +9,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
 | `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
-| `pareto_smoothing.py` | `pareto_smoothing.json` | Pareto smoothed importance sampling from [ArviZ](https://python.arviz.org/): tail shapes, held-out log densities and, for one case, the weights and their effective sample size. The file also holds the log likelihoods that went in and the package versions. |
+| `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
@@ -205,14 +205,17 @@ rounding error of about 1e-10.
 
 ## Pareto smoothing
 
-The inputs come from a formula in the script. Only the `arviz` group needs the
-[Pillow build prerequisites](../../../arviz-export/README.md#run-it). The following command installs that group
-and checks the saved results:
+The script passes log likelihoods from a formula to `array_stats.psislw` in
+[ArviZ Stats](https://github.com/arviz-devs/arviz-stats). This function negates them to obtain the log importance
+ratios. It returns normalized log weights and the fitted shape. For 467, 213 and 1,037 draws, rounding down gives
+tails of 64, 42 and 121 draws. These three cases distinguish the rule in
+[Vehtari et al. (2024), Appendix H](https://jmlr.org/papers/volume25/19-556/19-556.pdf#page=52) from rounding up.
 
-For 125 draws the script also runs `arviz.loo_pit` with the fitted log weights. The observation is 2 and the
-predictions repeat 0 through 6 as floating-point values, so the result includes ties and exercises the continuous
-calculation. The .NET test reverses the order of both the likelihoods and the predictions and allows 5e-11, the same
-absolute tolerance as for the Pareto fit.
+For 125 draws the script also computes a predictive percentile. Predictions repeat 0 through 6. The percentile at 2
+is the sum of the weights for predictions 0, 1 and 2, including every tie. The .NET test reverses both arrays to check
+that each prediction keeps its weight. It allows an absolute difference of 5e-11.
+
+Run the check from this directory:
 
 ```shell
 uv run --locked --group arviz pareto_smoothing.py --check

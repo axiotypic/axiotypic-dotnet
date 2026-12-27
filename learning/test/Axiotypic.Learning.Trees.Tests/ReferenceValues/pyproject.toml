@@ -1,0 +1,14 @@
+[project]
+name = "axiotypic-learning-trees-reference-values"
+version = "0"
+description = "Writes the LightGBM results that the tests of boosted trees compare with."
+# One minor version, so that everyone regenerates the same values.
+requires-python = "==3.14.*"
+dependencies = [
+    "lightgbm==4.7.0",
+    "numpy==2.5.5",
+]
+
+[tool.uv]
+# A script to run, not a package to build.
+package = false

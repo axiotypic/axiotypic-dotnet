@@ -1,8 +1,7 @@
 # Axiotypic.Typography
 
 This library measures a line of text and places its glyphs, in a font that you supply. It needs no native library or
-installed font. The project is in development and has packaging disabled. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes still to come, in order.
+installed font. Load only trusted fonts. See the [qualification table](#scope) for the scripts and formats covered.
 
 ## Lay out a line
 
@@ -65,7 +64,8 @@ nearby is left, and the range of that glyph takes in the removed text.
 | A letter with a mark that only other scripts use, such as a Hebrew point | `UnsupportedScript`, with the script if it is known |
 | Private-use characters, even if the font has them | `UnsupportedScript`, with the script `Zzzz`, which means unknown |
 | A character that the font lacks, or a control character such as a tab | `MissingGlyph`, with the fonts tried |
-| An invisible character that the font lacks, or gives ink or a width, such as a soft hyphen | `MissingGlyph` |
+| Zero-width joiner, non-joiner, zero-width space and soft hyphen | Hidden on an unbroken line, with source ranges preserved |
+| A variation selector with a supported base | Uses the selected glyph or keeps the base and reports `UnsupportedPresentation` |
 | Half of a surrogate pair | `InvalidText` |
 | A line break | `LineBreak` |
 | A size so large or small that a `double` cannot hold the positions | `LimitExceeded` |
@@ -75,9 +75,10 @@ each range that it replaced in `Diagnostics`. These still stop it: a line break,
 small, a language or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks,
 and a limit on the work.
 
-The library refuses invisible characters only until the plan's
-[T10 and T11](../../../docs/plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) are done. Then
-joiners, zero-width spaces, soft hyphens and variation selectors will add no ink, width or box.
+Set `TextStyle.FallbackFaces` to an ordered list of additional faces. Layout tries a whole cluster at a time.
+For example, a second face can supply the minus sign in `−12.5 °C`. A supported base and selector pair in a
+format 14 character map wins over a face with just the base. A renderer must skip slots with `IsHidden` set.
+Pass a cancellation token to `TextLayout.SingleLine` to cancel before layout or between clusters.
 
 ## Read a font
 
@@ -131,13 +132,29 @@ font with one damaged glyph therefore loads, and only that glyph fails.
 | Points in a glyph | 20,000 |
 | Components in a glyph | 256 |
 | Components inside components | 8 levels |
+| Fallback attempts | 8 per cluster |
+| Cached ink measurements | Up to 8,192 per face. Collisions replace earlier entries. |
+| Nested lookups | Depth 6 and up to 1,024 calls per UTF-16 unit, with a minimum budget of 16,384 |
+| Additional glyphs and comparisons | 64 and 16,384 per UTF-16 unit respectively, each with a minimum budget of 16,384 |
+| Lookup work | 65,536 visits, nested calls or comparisons per UTF-16 unit, with a minimum budget of 1,048,576 |
 
 Load only fonts that you trust. The checks and limits stop many damaged files, but nobody has tested them against a
 file made to cause harm.
 
 ## Scope
 
-The library sets one horizontal line in one font. It does not break lines into paragraphs or look for another font. See
-the [typography design](../../../docs/typography.md) for what comes later.
+The library sets one horizontal line using only fonts the caller supplies. It does not break paragraphs.
+The preview uses Unicode 18 from Meziantou.Framework.Unicode 2.0.20 and the SharpAstro.Fonts.Shaping 3.2.1951
+source at revision `65775137a7d716babd806a7e3e2272225644741b`.
+
+| Capability | Qualification |
+| --- | --- |
+| Latin, Greek, digits, scientific symbols, kerning and ligatures | Supported with a suitable font |
+| Decomposed accents and stacked marks | Supported, including the twelve recorded differences |
+| Tabular and old-style digits, named language systems and Cyrillic | Supported for the documented features and languages |
+| Invisible controls, selectors and explicit fallback | Supported, including supplementary characters and the ten recorded differences |
+| Arabic, Hebrew, mixed or right-to-left text | Declined, including the recorded vocalized Arabic example |
+| Indic and other scripts requiring reordering or a syllable model | Declined |
+| Collections, variable, color and CFF fonts | Declined at load |
 
 Typography references no other Axiotypic library. An application can measure text without Drawing or Plot.

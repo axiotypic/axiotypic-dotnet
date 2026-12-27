@@ -41,6 +41,15 @@ internal static class RunShaper
         for (var i = 0; i < buffer.Length; i++)
         {
             var glyph = buffer.GlyphIds[i];
+            if (buffer.Inputs[i].Control != 0)
+            {
+                // Keep a slot and source range like HarfBuzz. Layout also marks the slot as hidden for a
+                // face with no ordinary space, or a space with ink.
+                var space = font.GetGlyphId(' ');
+                glyphs.Add(new((int)(space == 0 ? glyph : space), buffer.Clusters[i], 0, 0, 0));
+                continue;
+            }
+
             // The buffer has only the changes, so they start from the width of the glyph that the lookups left.
             glyphs.Add(new(
                 (int)glyph,
@@ -61,14 +70,18 @@ internal static class RunShaper
     /// <param name="style">The style.</param>
     /// <param name="glyphs">The glyphs, from left to right.</param>
     /// <param name="pen">The advance of the glyphs before the run, in font units.</param>
-    public static ImmutableArray<PositionedGlyph> Scale(TextStyle style, ImmutableArray<ShapedGlyph> glyphs, long pen = 0)
+    /// <param name="origin">Advance of preceding faces, in page units.</param>
+    public static ImmutableArray<PositionedGlyph> Scale(TextStyle style, ImmutableArray<ShapedGlyph> glyphs, long pen = 0, double origin = 0)
     {
         var scale = style.Size / style.Face.UnitsPerEm;
         var positioned = ImmutableArray.CreateBuilder<PositionedGlyph>(glyphs.Length);
         foreach (var glyph in glyphs)
         {
             positioned.Add(new(
-                glyph.GlyphId, scale * pen, 0, scale * glyph.OffsetX, scale * -glyph.OffsetY, scale * glyph.Advance));
+                glyph.GlyphId, origin + (scale * pen), 0, scale * glyph.OffsetX, scale * -glyph.OffsetY, scale * glyph.Advance)
+            {
+                IsHidden = glyph.IsHidden,
+            });
             pen += glyph.Advance;
         }
 

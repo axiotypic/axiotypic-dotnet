@@ -2,68 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Bayesian.Sampling;
-
-/// <summary>The result of evaluating a candidate starting position.</summary>
-public enum StartStatus
-{
-    /// <summary>The position and its gradient were usable.</summary>
-    Accepted,
-    /// <summary>The log density was not finite.</summary>
-    NonfiniteDensity,
-    /// <summary>The log density was finite but its gradient was not.</summary>
-    NonfiniteGradient,
-}
-
-/// <summary>A private unconstrained position in attempt order and the reason for accepting or rejecting it.</summary>
-public sealed record StartAttempt(ImmutableArray<double> Position, StartStatus Status);
-
-/// <summary>Adaptation and diagnostics for discarded transitions only. The final metric is in coordinate order.</summary>
-public sealed record WarmupRecord(double InitialStepSize, double StepSize, ImmutableArray<double> InverseMass,
-    int MassUpdates, double MeanAcceptance, int Divergences, int MaximumDepthHits, long LeapfrogSteps);
-
-/// <summary>One logical chain's initialization attempts and any completed warm-up, with no draws.</summary>
-public sealed record SamplingChainRecord(ImmutableArray<StartAttempt> Attempts, WarmupRecord? Warmup);
-
-/// <summary>The result of a recorded run. A failed run contains no draws.</summary>
-public sealed class SamplingRun
-{
-    internal SamplingRun(SamplingRecord record, NutsSample? sample, Exception? failure)
-    {
-        ArgumentNullException.ThrowIfNull(record);
-        if ((sample is not null) != record.Succeeded)
-        {
-            throw new ArgumentException("Supply a sample exactly when the record reports success.", nameof(sample));
-        }
-
-        if ((failure is null) != record.Succeeded)
-        {
-            throw new ArgumentException("Supply an error exactly when the record reports failure.", nameof(failure));
-        }
-
-        Record = record;
-        Sample = sample;
-        Failure = failure;
-        Succeeded = record.Succeeded;
-    }
-
-    /// <summary>Gets the private record even when a starting point was rejected or a chain failed.</summary>
-    public SamplingRecord Record { get; }
-    /// <summary>True if all chains completed and <see cref="Sample"/> is available. Otherwise, read <see cref="Failure"/>.</summary>
-    [MemberNotNullWhen(true, nameof(Sample))]
-    [MemberNotNullWhen(false, nameof(Failure))]
-    public bool Succeeded { get; }
-    /// <summary>Gets all chains, or null on failure.</summary>
-    public NutsSample? Sample { get; }
-    /// <summary>Gets the initialization or chain error, or null on success.</summary>
-    public Exception? Failure { get; }
-}
 
 /// <summary>Private NUTS settings, stream assignments, initial positions and adaptation in chain order.</summary>
 /// <remarks>Contains sensitive coordinates. Save separately from a posterior. Requires the same target for replay.</remarks>

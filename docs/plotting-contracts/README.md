@@ -149,7 +149,8 @@ These are the nine choices that the owner accepted with the first signatures.
 ## Left for later changes
 
 * **Several faces in one style.** T11 adds the ordered set of fallback faces.
-* **Bitmaps.** [Raster.cs](CSharp/Raster.cs) only lets the pages compile. The bitmap increment settles those types.
+* **Bitmaps.** [Bitmap](CSharp/Bitmap.cs), [Rasterizer](CSharp/Rasterizer.cs) and [PngWriter](CSharp/PngWriter.cs) let the
+  pages compile until the bitmap work settles those types.
 
 ## When a real type arrives
 

@@ -1,1 +1,4 @@
 #nullable enable
+Axiotypic.OpenApi.ValueTypeSchemaOptions
+Axiotypic.OpenApi.ValueTypeSchemaOptions.MapConverter(System.Type! converterType, System.Func<Microsoft.OpenApi.OpenApiSchema!>! createSchema) -> Axiotypic.OpenApi.ValueTypeSchemaOptions!
+Axiotypic.OpenApi.ValueTypeSchemaOptions.MapType<T>(System.Func<Microsoft.OpenApi.OpenApiSchema!>! createSchema) -> Axiotypic.OpenApi.ValueTypeSchemaOptions!

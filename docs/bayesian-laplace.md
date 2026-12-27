@@ -128,7 +128,7 @@ The number of starts reaching each one does not estimate its posterior mass.
 
 These are possible contracts for a future API. The benchmark works with arrays of unconstrained coordinates.
 
-- **Prediction.** Add `LaplaceDraws` as a kind of [`ParameterDraws`](../bayesian/src/Axiotypic.Bayesian/DrawSet.cs).
+- **Prediction.** Add `LaplaceDraws` as a kind of [`ParameterDraws`](../bayesian/src/Axiotypic.Bayesian/ParameterDraws.cs).
   Reserve `Posterior` for NUTS. Preserve the kind through `Keep`. For `PredictExpected` and `Simulate`, expose it
   through `Predictions.Source`. The [evidence checks][reuse] currently test for `Posterior`. Extend them to reject
   an earlier approximation after adding evidence.
