@@ -36,9 +36,14 @@ public static class NutsWarmup
         => RunCore(start, rng, iterations, targetAcceptance, initialStepSize, maxDepth, maxEnergyIncrease,
             adaptMass: true, cancellationToken);
 
+    internal static NutsWarmupResult RunChain(LeapfrogState start, IRandomSource rng, NutsOptions options,
+        bool fisher, CancellationToken cancellationToken)
+        => RunCore(start, rng, options.Warmup, options.TargetAcceptance, options.InitialStepSize, options.MaxDepth,
+            options.MaxEnergyIncrease, options.AdaptMass, cancellationToken, fisher);
+
     private static NutsWarmupResult RunCore(LeapfrogState start, IRandomSource rng, int iterations,
         double targetAcceptance, double? initialStepSize, int maxDepth, double maxEnergyIncrease,
-        bool adaptMass, CancellationToken cancellationToken)
+        bool adaptMass, CancellationToken cancellationToken, bool fisher = false)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(rng);
@@ -60,7 +65,8 @@ public static class NutsWarmup
 
         var initial = sampler.StepSize;
         var adaptation = new DualAveraging(initial, targetAcceptance);
-        var mass = adaptMass && iterations >= 20 ? new MassAdaptation(start.Integrator.CoordinateCount, iterations) : null;
+        var mass = adaptMass && iterations >= 20
+            ? new MassAdaptation(start.Integrator.CoordinateCount, iterations, fisher) : null;
         var state = start;
         var acceptance = 0.0;
         var divergences = 0;
@@ -82,7 +88,7 @@ public static class NutsWarmup
                 depthHits++;
             }
 
-            if (mass?.Observe(i + 1, state.Position) is { } inverseMass)
+            if (mass?.Observe(i + 1, state.Position, state.Gradient) is { } inverseMass)
             {
                 var integrator = state.Integrator.WithInverseMass(inverseMass);
                 state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
