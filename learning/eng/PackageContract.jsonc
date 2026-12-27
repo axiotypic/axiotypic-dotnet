@@ -8,11 +8,12 @@
   // The SDK promotes these centrally pinned dependencies into each manifest.
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
   "packages": {
-    "Axiotypic.Learning": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
+    "Axiotypic.Learning": ["Axiotypic.Numerics", "Meziantou.Framework.Unicode", "System.Numerics.Tensors"],
     "Axiotypic.Learning.GaussianProcesses": [
       "Axiotypic.Learning",
       "Axiotypic.Numerics",
       "Axiotypic.Numerics.GaussianProcesses",
+      "Meziantou.Framework.Unicode",
       "System.Numerics.Tensors"
     ]
   },
@@ -32,6 +33,7 @@
     "Axiotypic.Numerics",
     "Axiotypic.Collections",
     "Axiotypic.Core",
+    "Meziantou.Framework.Unicode",
     "System.Numerics.Tensors"
   ],
   "consumers": {
