@@ -55,13 +55,17 @@ using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite,
     Console.WriteLine($"Same answers from the saved file: {same}");
 }
 
-// R-hat compares the chains, and should be close to 1. Draws from an update have none.
+// RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
+// RHat is the classic split statistic on the original scale.
 static void Print(IEnumerable<ElementSummary> rows)
 {
-    Console.WriteLine("variable           mean       sd       5%      95%      ess   r-hat");
+    Console.WriteLine("variable           mean       sd       5%      95% rank-normalized R-hat  bulk ESS  tail ESS  mean ESS");
     foreach (var row in rows)
     {
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"{row.Name,-14} {row.Mean,8:F4} {row.StandardDeviation,8:F4} {row.Lower,8:F4} {row.Upper,8:F4} {row.EffectiveSampleSize,8:F0} {row.RHat,7:F3}"));
+            $"{row.Name,-14} {row.Mean,8:F4} {row.StandardDeviation,8:F4} {row.Lower,8:F4} {row.Upper,8:F4} " +
+            $"{row.RankNormalizedRHat,21:F3} {row.BulkEffectiveSampleSize,9:F0} {row.TailEffectiveSampleSize,9:F0} {row.EffectiveSampleSize,9:F0}"));
     }
+
+    Console.WriteLine("NaN means the update has no rank diagnostics. ESS is effective sample size.");
 }

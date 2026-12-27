@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -85,6 +86,10 @@ public sealed record ChangeFeedItemProvenance
     /// that cannot be read becomes <see cref="UnknownPartition"/>, and an optional property that cannot
     /// be read becomes <see langword="null"/>.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="databaseName"/>, <paramref name="containerName"/> or <paramref name="partitionKeyPath"/>
+    /// is <see langword="null"/>.
+    /// </exception>
     public static ChangeFeedItemProvenance? TryRead(
         JsonElement document,
         string databaseName,
@@ -92,21 +97,56 @@ public sealed record ChangeFeedItemProvenance
         string partitionKeyPath,
         string? leaseToken)
     {
+        return TryRead(document, databaseName, containerName, partitionKeyPath, leaseToken, out var provenance)
+            ? provenance
+            : null;
+    }
+
+    /// <summary>
+    /// Reads the provenance of <paramref name="document"/> without throwing for a malformed document, and
+    /// returns whether the document has a usable <c>id</c>.
+    /// </summary>
+    /// <param name="document">The raw source document as the feed delivered it.</param>
+    /// <param name="databaseName">The source database name.</param>
+    /// <param name="containerName">The source container name.</param>
+    /// <param name="partitionKeyPath">The source container's partition key path, such as <c>/partition</c>.</param>
+    /// <param name="leaseToken">The lease that the item was delivered under.</param>
+    /// <param name="provenance">
+    /// The provenance, or <see langword="null"/> when the method returns <see langword="false"/>. A partition
+    /// that cannot be read becomes <see cref="UnknownPartition"/>, and an optional property that cannot
+    /// be read becomes <see langword="null"/>.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> if the document is an object with a usable <c>id</c>; otherwise,
+    /// <see langword="false"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="databaseName"/>, <paramref name="containerName"/> or <paramref name="partitionKeyPath"/>
+    /// is <see langword="null"/>.
+    /// </exception>
+    /// <remarks>
+    /// In F#, pass <paramref name="provenance"/> with <c>&amp;</c>. A call that leaves it out uses the overload
+    /// that returns the provenance or <see langword="null"/>.
+    /// </remarks>
+    public static bool TryRead(
+        JsonElement document,
+        string databaseName,
+        string containerName,
+        string partitionKeyPath,
+        string? leaseToken,
+        [NotNullWhen(true)] out ChangeFeedItemProvenance? provenance)
+    {
         ArgumentNullException.ThrowIfNull(databaseName);
         ArgumentNullException.ThrowIfNull(containerName);
         ArgumentNullException.ThrowIfNull(partitionKeyPath);
 
-        if (document.ValueKind != JsonValueKind.Object)
+        if (document.ValueKind != JsonValueKind.Object || !TryGetString(document, "id", out var id))
         {
-            return null;
+            provenance = null;
+            return false;
         }
 
-        if (!TryGetString(document, "id", out var id))
-        {
-            return null;
-        }
-
-        return new ChangeFeedItemProvenance
+        provenance = new ChangeFeedItemProvenance
         {
             DatabaseName = databaseName,
             ContainerName = containerName,
@@ -122,6 +162,8 @@ public sealed record ChangeFeedItemProvenance
                     : null,
             LeaseToken = leaseToken,
         };
+
+        return true;
     }
 
     private static string ReadPartition(JsonElement document, string partitionKeyPath)

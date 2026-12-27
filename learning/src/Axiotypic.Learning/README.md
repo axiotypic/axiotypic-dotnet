@@ -1,11 +1,12 @@
 # Axiotypic.Learning
 
 Fit and score regression models on the CPU with .NET 11, and [score yes-or-no predictions](#score-yes-or-no-predictions)
-from any model. The package uses `System.Numerics.Tensors` and Axiotypic Numerics. Each feature matrix has shape
-`[observations, features]` and each observation has one target. The built-in regressors require finite values. Leave the
-intercept to the regressor. Most models take dense tensors.
-[One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a document.
-For an outcome with two labels, there are [classifiers](#predict-one-of-two-labels).
+from any model. The package uses `System.Numerics.Tensors`, Axiotypic Numerics, and `Meziantou.Framework.Unicode` for
+the rules of characters. Each feature matrix has shape `[observations, features]` and each observation has one target.
+The built-in regressors require finite values. Leave the intercept to the regressor. Most models take dense tensors.
+[One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a
+document. [A word counter](#turn-documents-into-word-counts) makes that matrix from text. For an outcome with two
+labels, there are [classifiers](#predict-one-of-two-labels).
 
 It works in trimmed programs and with Native AOT.
 
@@ -87,7 +88,8 @@ or overflow at extreme scales.
 
 A table of word counts has one column per word, and most counts are zero. `Regressors.SparseRidge` fits ridge regression
 to a [`SparseMatrix<double>`][sparse-matrices], which stores only the other values. It never makes a dense matrix, so
-hundreds of thousands of columns can fit in memory.
+hundreds of thousands of columns can fit in memory. To make the counts from text, see
+[Turn documents into word counts](#turn-documents-into-word-counts).
 
 ```csharp
 using Axiotypic.Learning;
@@ -139,7 +141,7 @@ features to avoid this.
 **Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept. It works with
 `SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its spread, rounding costs the
 intercept some digits. Use `Ridge` for such data. To choose the penalty,
-[compare several](#validate-a-plan-on-sparse-features) on rows that the fit did not see. To use the model in another
+[compare several](#compare-plans-and-keep-the-best) on rows that the fit did not see. To use the model in another
 program, [save it](#save-a-sparse-model).
 
 ### Scale sparse columns
@@ -186,6 +188,93 @@ including an empty one, has scale one. `Transforms.ScaleSparse().Fit(counts)` gi
 `Transform` returns a new sparse matrix. `Fit` throws `OverflowException` if a column varies but its scale is below the
 smallest normal double, about 2 × 10⁻³⁰⁸.
 
+## Turn documents into word counts
+
+`Transforms.CountWords()` learns a list of words from training documents. The result has one row for each document and
+one column for each word, as a [`SparseMatrix<double>`][sparse-matrices].
+
+```csharp
+using Axiotypic.Learning;
+
+string[] notes = ["The cat sat.", "The cat sat on the mat.", "Dogs bark"];
+var counter = Transforms.CountWords().Fit(notes);
+Console.WriteLine(string.Join(", ", counter.Words)); // bark, cat, dogs, mat, on, sat, the
+
+var noteCounts = counter.Transform(notes);
+Console.WriteLine(noteCounts[1, 6]);                 // 2, because the second document has "The" and "the"
+
+var newCounts = counter.Transform(["the the bird"]); // The same columns. No training document has "bird".
+Console.WriteLine($"{newCounts[0, 6]} of {newCounts.StoredCount} stored count"); // 2 of 1 stored count
+```
+
+```fsharp
+open Axiotypic.Learning
+
+let notes = [ "The cat sat."; "The cat sat on the mat."; "Dogs bark" ]
+let counter = Transforms.CountWords().Fit notes
+printfn "%s" (String.concat ", " counter.Words) // bark, cat, dogs, mat, on, sat, the
+
+let noteCounts = counter.Transform notes
+printfn $"{noteCounts[1, 6]}" // 2, because the second document has "The" and "the"
+```
+
+**What is a word.** A word is a run of letters, their accents and digits, in lower case. Anything else ends it, so
+`don't` gives `don` and `t`, and `ice-cream` gives `ice` and `cream`. A word can have one character. The two ways to
+encode a letter such as `é` give the same word, but `cafe` and `café` are different words. The rule finds no words inside
+a run of letters, so it does not suit languages that are written without spaces, such as Chinese and Japanese. You cannot
+supply a rule of your own, because a saved file could not hold it.
+
+**The same on every machine.** The words do not depend on the culture, the operating system or invariant globalization.
+They can depend on [the version of the Unicode data](#save-a-model-for-documents). The columns are in the order of the
+character codes, so `z` comes before `é`. The order of the documents does not change the columns.
+
+**Rare words.** `Transforms.CountWords(minDocuments: 2)` leaves out every word that fewer than two training documents
+contain. For the three documents above, that keeps `cat`, `sat` and `the`.
+
+**New documents.** `Transform` ignores a word that is not in the list. An empty document, or one with only unknown words,
+gives a row of zeros. `Fit` accepts an empty document too, but throws `ArgumentException` if no word is left.
+
+### Fit a model to documents
+
+A `TextPipeline` joins the word counts to a sparse regressor. The fitted model then takes documents.
+
+```csharp
+string[] orders = ["red apple", "green apple", "red pear", "green pear plum", "red plum", "fig apple"];
+double[] prices = [1, 2, 3, 4, 6, 2.5];
+
+var textPlan = TextPipeline.Start(Transforms.CountWords(minDocuments: 2))
+                           .Then(Regressors.SparseRidge(penalty: 1.0));
+var textModel = textPlan.Fit(orders, prices);
+double[] newPrices = textModel.Predict(["Red pear, green pear", ""]);
+Console.WriteLine($"{newPrices[0]:F3} {newPrices[1]:F3}"); // 2.639 3.393
+
+
+var words = textModel.WordCounter.Words;
+for (var column = 0; column < words.Count; column++)
+{
+    Console.WriteLine($"{words[column]}: {textModel.Model.Slopes[column]:F2}"); // The first is apple: -1.11
+}
+```
+
+```fsharp
+open System
+
+let orders = [ "red apple"; "green apple"; "red pear"; "green pear plum"; "red plum"; "fig apple" ]
+let prices = [| 1.; 2.; 3.; 4.; 6.; 2.5 |]
+
+let textPlan =
+    TextPipeline.Start(Transforms.CountWords(minDocuments = 2))
+        .Then(Regressors.SparseRidge(penalty = 1.0))
+
+let textModel = textPlan.Fit(orders, ReadOnlySpan prices)
+let newPrices = textModel.Predict [ "Red pear, green pear"; "" ]
+printfn $"{newPrices[0]:F3} {newPrices[1]:F3}" // 2.639 3.393
+```
+
+To [scale the counts](#scale-sparse-columns), add `.Then(Transforms.ScaleSparse())` before the regressor.
+[Validate the plan on documents](#validate-a-plan-on-documents), and
+[save the model with its words](#save-a-model-for-documents).
+
 ## Fit and predict with other number types
 
 `FitNumeric` fits from features and targets of any number type that implements `INumberBase<T>`, such as `int`, `float`
@@ -216,7 +305,9 @@ example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, a
 `double` or a missing value that the model cannot handle raises `ArgumentException` for `features`. A destination that
 overlaps the features raises it for `destination`. `PredictInto` then leaves the destination unchanged.
 
-These predictions are extension methods of `IRegressionModel`, so they also work with a model of your own.
+For a dense classifier, `PredictProbabilities`, `PredictLabels` and `PredictLogOdds` accept the same numeric features as
+`FitNumeric`. So do their `Into` forms. The numeric methods extend `IRegressionModel` and `IBinaryClassificationModel`,
+so they also work with a model of your own.
 
 ## Predict one of two labels
 
@@ -271,6 +362,40 @@ let other = Classifiers.PositiveShare(rule).Fit(ages, [| 1.; 1.; 2.; 1. |])
 let label = other.PredictLabels(ages)[0] // 1, because 0.25 is not above the threshold
 ```
 
+**Score the event you chose.** Suppose 0 means the child did not pass and you want the probability of that outcome.
+Three of the four children below did not pass. The model gives each child a probability of 0.75. The Brier score is
+the mean squared difference between that probability and 1 when the event happened or 0 when it did not.
+
+```csharp
+var years = Tensor.Create<int>([5, 6, 7, 8], [4, 1]);
+double[] results = [0, 0, 0, 1];
+var eventRule = new LabelRule(positiveLabel: 0, negativeLabel: 1);
+var classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results);
+var p = classifier.PredictProbabilities(years);
+var observed = classifier.LabelRule.EncodeTargets(results); // [1, 1, 1, 0]
+double scoreForFailure = Metrics.BrierScore(observed, p); // 0.1875
+```
+
+```fsharp
+let years = Tensor.Create([| 5; 6; 7; 8 |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+let results = [| 0.; 0.; 0.; 1. |]
+let eventRule = LabelRule(positiveLabel = 0., negativeLabel = 1.)
+let classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results)
+let p = classifier.PredictProbabilities years
+let observed = classifier.LabelRule.EncodeTargets results // [| 1.; 1.; 1.; 0. |]
+let scoreForFailure = Metrics.BrierScore(observed, p) // 0.1875
+```
+
+Passing `results` directly would compare each probability of failure with 1 for a pass and give 0.4375. Reuse
+`observed` for `Metrics.LogLoss` and `Metrics.Rank`. Pass the original labels to `Fit` and `CrossValidate`. They encode
+the targets themselves. The example scores the training rows to show the arithmetic. To estimate performance on new
+cases, [hold out rows](#validate-a-classifier).
+
+The positive label plays the role of
+[`pos_label` in scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html).
+In R, [yardstick's `event_level`](https://yardstick.tidymodels.org/reference/brier_class.html) chooses the first or
+second level of a factor. Here you specify the label itself.
+
 **Write your own classifier.** Derive the plan from `BinaryClassifier<TModel>` and the fitted model from
 `BinaryClassificationModel`. `FitCore` gets 1 for each positive row and 0 for each negative row, whatever the two labels
 are. The model only has to give the log odds. The base class turns them into probabilities and labels. For sparse
@@ -317,7 +442,8 @@ one standard deviation, which is 2.29 years here. That multiplies the odds of pa
 
 **What the fit minimizes.** It is the summed log loss plus `penalty / 2` times the sum of the squared slopes. The log
 loss of a row is −ln(p), where p is the probability that the model gives to the label of that row. The intercept has no
-penalty. In scikit-learn 1.10 this penalty is called `alpha`. Its older parameter `C` is 1 divided by it.
+penalty. In scikit-learn 1.10 this penalty is called `alpha`. Its older parameter `C` is 1 divided by it. To
+choose the penalty, [compare several](#compare-plans-and-keep-the-best).
 
 **Separate labels.** Suppose that everyone above some age passed and nobody below it did. Without a penalty, a steeper
 slope would then always fit better, and no fit would be the best. With a penalty the slopes stay finite.
@@ -444,37 +570,23 @@ out have the assignment -1 and the prediction `NaN`, and no score includes them.
 ### Validate a plan on sparse features
 
 `CrossValidate` takes a `SparseMatrix<double>` in the same way, with any of these splits, and never makes a dense
-matrix. This compares three penalties for the counts and scores of the
-[example with three documents](#fit-features-that-are-mostly-zero). The seed is the same, so each penalty is tried on
-the same folds.
+matrix. This tests one penalty on the counts and scores of the
+[example with three documents](#fit-features-that-are-mostly-zero).
 
 ```csharp
-foreach (var penalty in new[] { 0.1, 1, 10 })
-{
-    var sparseReport = Validation.CrossValidate(Regressors.SparseRidge(penalty), counts, scores, Splits.KFold(3),
-        new FitOptions { Seed = 42 });
-    Console.WriteLine($"Penalty {penalty}: error {sparseReport.PooledScore:F2}");
-}
+var sparseReport = Validation.CrossValidate(Regressors.SparseRidge(penalty: 1.0), counts, scores, Splits.KFold(3));
+double sparseError = sparseReport.PooledScore; // 2.193
 ```
 
 ```fsharp
-for penalty in [ 0.1; 1.; 10. ] do
-    let sparseReport =
-        Validation.CrossValidate(
-            Regressors.SparseRidge(penalty),
-            counts,
-            [| 3.; 1.; 5. |],
-            Splits.KFold(3),
-            FitOptions(Seed = 42UL)
-        )
+let sparseReport =
+    Validation.CrossValidate(Regressors.SparseRidge(penalty = 1.0), counts, [| 3.; 1.; 5. |], Splits.KFold(3))
 
-    printfn $"Penalty {penalty}: error {sparseReport.PooledScore:F2}"
+let sparseError = sparseReport.PooledScore // 2.193
 ```
 
-**The best score is a little too good.** The penalty with the smallest error was chosen because it did well on these
-rows. For a fair estimate, keep some rows out of the comparison and score the chosen plan on them.
-
 **Prepare the features inside each fold.** A word count uses only its own document, so you can count before you split.
+The choice of words can use many documents, so let each fold [learn its own words](#validate-a-plan-on-documents).
 A factor for a column is different if it comes from several rows, such as one over the number of documents with that
 word. If you compute it from all rows, each fit learns something about the rows that test it. A `SparsePipeline` learns
 its [scales](#scale-sparse-columns) from the training rows of each fold. For other factors, write a plan of your own.
@@ -483,8 +595,36 @@ Implement `ISparseRegressor<TModel>`, compute the factors in `Fit` from the rows
 rows. The fit then counts no document with that word, so use a factor of 1 rather than divide by zero.
 
 **One failed fit stops the run.** A small penalty can need more iterations than the plan allows. A looser tolerance
-makes each fit faster and is often enough for a comparison. In a test on made-up data with 10,000 rows and 100,000
-columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by less than one part in a million.
+makes each fit faster and is often enough to [compare penalties](#compare-plans-and-keep-the-best). In a test on made-up
+data with 10,000 rows and 100,000 columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by
+less than one part in a million.
+
+### Validate a plan on documents
+
+`CrossValidate` takes documents with a [plan for documents](#fit-a-model-to-documents). Each fold learns its words from
+its own training documents. This holds out the first and fourth documents together.
+
+```csharp
+var textReport = Validation.CrossValidate(textPlan, orders, prices,
+    Splits.FromAssignments([0, -1, -1, 0, -1, -1]));
+Console.WriteLine($"{textReport.Predictions[0]:F3} {textReport.Predictions[3]:F3}"); // 3.375 3.375
+```
+
+```fsharp
+let textReport =
+    Validation.CrossValidate(textPlan, orders, prices, Splits.FromAssignments [| 0; -1; -1; 0; -1; -1 |])
+
+printfn $"{textReport.Predictions[0]:F3} {textReport.Predictions[3]:F3}" // 3.375 3.375
+```
+
+**Why the words belong in the fold.** The plan keeps words that at least two documents contain. In the four training
+documents, only `apple` and `red` do. A list from all six documents would also have `green`, `pear` and `plum`, and the
+predictions would be 3.318 and 3.545. The held-out documents would then have helped to choose the features. Without a
+minimum, the ridge predictions would be the same either way, because a word that no training document contains gets a
+slope of zero.
+
+**A fold can have no words.** If no word occurs in enough of its training documents, the run stops with an
+`ArgumentException`. Lower the minimum, or use more folds, so that each one trains on more documents.
 
 ### Validate a classifier
 
@@ -519,12 +659,89 @@ before it fits anything, and the message gives the number of the fold. This can 
 `cancellationToken = token` in F#. In F# 11, a function that passes its own `plan` on to `CrossValidate` needs a type for
 it, such as `(plan: IBinaryClassifier<_>)`.
 
+### Compare plans and keep the best
+
+`SelectBest` tries a list of plans on the same folds, then fits the one with the best score to all rows. This example
+chooses a ridge penalty. It keeps four of twelve students out of the choice, to test the chosen model on them.
+
+```csharp
+// Hours of practice and test marks. The students are in random order, so the last four are a random choice.
+double[] hours = [7, 2, 11, 5, 1, 9, 12, 4, 8, 3, 10, 6];
+double[] marks = [59, 53, 68, 58, 52, 65, 72, 52, 61, 53, 61, 55];
+var training = Tensor.Create(hours[..8], [8, 1]);
+var unseen = Tensor.Create(hours[8..], [4, 1]);
+
+double[] penalties = [1, 10, 100];
+var plans = penalties.Select(penalty => Regressors.Ridge(penalty)).ToArray();
+var selection = Validation.SelectBest(plans, training, marks[..8], Splits.KFold(4), Metrics.RootMeanSquaredError,
+    BestScore.Smallest, options: options);
+
+double bestPenalty = penalties[selection.BestIndex]; // 10
+double marksPerHour = selection.Model.Slopes[0]; // 1.687
+double bestError = selection.Scores[selection.BestIndex].PooledScore; // 2.532
+double fairError = Metrics.RootMeanSquaredError(marks[8..], selection.Model.Predict(unseen)); // 3.425
+```
+
+```fsharp
+let hours = [| 7.; 2.; 11.; 5.; 1.; 9.; 12.; 4.; 8.; 3.; 10.; 6. |]
+let marks = [| 59.; 53.; 68.; 58.; 52.; 65.; 72.; 52.; 61.; 53.; 61.; 55. |]
+let training = column hours[..7]
+let unseen = column hours[8..]
+
+let penalties = [ 1.; 10.; 100. ]
+let plans: IRegressor<_> list = [ for penalty in penalties -> Regressors.Ridge penalty ]
+
+let selection =
+    Validation.SelectBest(
+        plans,
+        training,
+        marks[..7],
+        Splits.KFold(4),
+        rootMeanSquaredError,
+        BestScore.Smallest,
+        options = options
+    )
+
+let bestPenalty = penalties[selection.BestIndex] // 10
+let marksPerHour = selection.Model.Slopes[0] // 1.687
+let bestError = selection.Scores[selection.BestIndex].PooledScore // 2.532
+let fairError = Metrics.RootMeanSquaredError(marks[8..], selection.Model.Predict unseen) // 3.425
+```
+
+**The best score is a little too good.** The plan was chosen because it did well on these rows, and part of that is
+luck. For a fair estimate, keep some rows out of the call and score `selection.Model` on them, as above. Use them once.
+If you go back and change the plans to improve that score, it is no longer fair. With as few rows as here, either error
+can be the larger one by chance. If several rows belong to one person, keep all of them on the same side.
+`SparseMatrix<double>.SelectRows` picks the rows of a sparse matrix.
+
+**Say which score is best.** An error is best when it is smallest, and R² when it is largest. A metric does not say which
+applies, so pass `BestScore.Smallest` or `BestScore.Largest`. `SelectBest` compares the pooled scores. To compare the
+means of the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different plans.
+[The area under the ROC curve](#score-yes-or-no-predictions) needs the mean. If two scores are equal, the plan that is
+earlier in the list wins, so put the simplest one first.
+
+**Which plans fit in one list.** The list takes dense or sparse regressors, classifiers and pipelines, and they can
+differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
+`IBinaryClassifier<_>` and `ISparseBinaryClassifier<_>`. If the plans give models of different types, use a list of
+`IRegressor<IRegressionModel>`, and `Model` has that type. Classifiers must agree on the positive and the negative label.
+`SelectBest` takes no [row weights](#weight-the-rows). To compare plans with weights, call `CrossValidateWeighted` for
+each with the same seed.
+
+**What you get.** `Model` is the best plan fitted to all rows, and `BestIndex` is its position, counted from 0. `Scores`
+has the scores of every plan. `Predictions` holds the held-out predictions of the best plan only, to save memory. `Seed`
+repeats the folds, also if you did not set one.
+
+**One failure stops the run.** If a fit fails, `SelectBest` throws `InvalidOperationException`. The message names the
+position of the plan and the fold, and `InnerException` holds the error of the plan. A score of `NaN` stops the run too,
+even if it is a fold score and you compare pooled scores. R² is `NaN` for a fold with one row, for example.
+
 ## Score yes-or-no predictions
 
 `Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a
 [classifier](#predict-one-of-two-labels) or from any other program. Give each row the label 1 if the outcome happened and
 0 if it did not. A row with the label 1 is called positive. Give each row a score too, which is higher where the outcome
-is more likely.
+is more likely. If a model predicts another label as positive, [encode the observed labels](#predict-one-of-two-labels)
+with `model.LabelRule.EncodeTargets(targets)` before calling any of these metrics.
 
 ```csharp
 double[] labels = [0, 0, 1, 1];
@@ -672,6 +889,29 @@ rows, and its precision and recall use their weights. `TopWeight(100)` selects t
 100. `TopShare` takes a share of the total weight, and `Divide` makes groups of equal weight. Those three can take a
 part of one row, and `TiedRows` is then at least 1. `Weight` gives the total weight of the selected rows.
 
+Omit weights to round a share to whole rows. Supplying weights of 1 lets a cut divide a row, just as weights of 2 do.
+For the three rows below the top half contains two rows without weights. With weights it contains the first row and
+half the second. Only the first row is positive.
+
+```csharp
+double[] actual = [1, 0, 0];
+double[] rawScores = [3, 2, 1];
+var weighted = Metrics.Rank(actual, rawScores, [1, 1, 1]);
+double byCount = Metrics.Rank(actual, rawScores).TopShare(0.5).Precision; // 1/2
+double byWeight = weighted.TopShare(0.5).Precision; // 2/3
+var halves = weighted.Divide(2); // Each group has weight 1.5.
+```
+
+```fsharp
+let actual = [| 1.; 0.; 0. |]
+let rawScores = [| 3.; 2.; 1. |]
+let units = [| 1.; 1.; 1. |]
+let weighted = Metrics.Rank(actual, rawScores, units)
+let byCount = Metrics.Rank(actual, rawScores).TopShare(0.5).Precision // 1/2
+let byWeight = weighted.TopShare(0.5).Precision // 2/3
+let halves = weighted.Divide(2) // Each group has weight 1.5.
+```
+
 ## Save and load a pipeline
 
 Save a fitted pipeline to predict in another program or on another day.
@@ -769,14 +1009,69 @@ let loadWords path =
 `SparseRidgeRegressionModel.Load(file)`. Each `Load` refuses the other kind of file, and its message names the method to
 use. A file from a sparse pipeline has its own format, so `Pipeline.Load` cannot read it.
 
-**Save the words too.** The file keeps columns by position. A new document must put each word in the same column as the
-training rows did, so save your list of words in that order.
+**Columns have no names.** The file keeps them by position. New rows must have the same columns in the same order as the
+training rows. If the columns are words, [a model for documents](#save-a-model-for-documents) saves the words with it.
 
 **Privacy.** `TrainingData` is `None`, because the file holds only the scales, the coefficients, the penalty, the number
 of iterations and the error bound. That does not make it anonymous. If only one training row has a value in a column, the
 slope and the scale of that column describe that row.
 
 The rest is the same as for a dense pipeline. The errors, limits and advice on files from other people apply here too.
+
+### Save a model for documents
+
+A fitted text pipeline saves its words with the model, so the loaded model takes documents. This continues the
+[example with six documents](#fit-a-model-to-documents).
+
+```csharp
+using (var file = File.Create("prices.pipeline"))
+{
+    textModel.Save(file);
+}
+
+using var savedText = File.OpenRead("prices.pipeline");
+var loadedText = TextPipeline.Load<SparseRidgeRegressionModel>(savedText);
+double[] laterPrices = loadedText.Predict(["Red pear, green pear", ""]); // The same bits as newPrices
+```
+
+```fsharp
+open System.IO
+
+let saveText (model: FittedTextPipeline<SparseRidgeRegressionModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadText path =
+    use file = File.OpenRead path
+    TextPipeline.Load<SparseRidgeRegressionModel> file
+```
+
+**Privacy.** The file holds every word of the list as text that anyone can read. The words come from the training
+documents, so they can include names, places and account numbers. `TrainingData` is still `None`, because it only says
+that the file has no training rows. Read `textModel.WordCounter.Words` before you share a file. A higher `minDocuments`
+leaves out more of the rare words, but a name can occur in many documents.
+
+**Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
+those that Unicode has just added. A document with one of them can then split into other words, and its prediction can
+change. [The rules for saved files][saved-files] give an example. The file keeps the version of Unicode that gave the
+words. `Load` accepts another version, so compare the two and train the model again if they differ:
+
+```csharp
+if (loadedText.WordCounter.UnicodeVersion != WordCounter.CurrentUnicodeVersion)
+{
+    Console.WriteLine($"The words come from Unicode {loadedText.WordCounter.UnicodeVersion}.");
+}
+```
+
+```fsharp
+let usesCurrentUnicode (model: FittedTextPipeline<SparseRidgeRegressionModel>) =
+    model.WordCounter.UnicodeVersion = WordCounter.CurrentUnicodeVersion
+```
+
+**Size.** The words count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is about 1.5
+million words of eight letters.
+
+The rest is the same as for a sparse pipeline.
 
 [sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md

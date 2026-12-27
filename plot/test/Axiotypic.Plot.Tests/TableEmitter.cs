@@ -46,6 +46,10 @@ internal static class TableEmitter
         {
             MarkKind.Points => "points",
             MarkKind.Line => "line",
+            MarkKind.Bars => "bars",
+            MarkKind.RuleX => "vertical rule",
+            MarkKind.RuleY => "horizontal rule",
+            MarkKind.Rectangles => "rectangles",
             _ => throw new NotSupportedException($"{layer.Kind}"),
         };
         Line(text, 1, $"layer {layer.Key}: {kind}{Quote(", ", layer.Title)}");
@@ -73,7 +77,7 @@ internal static class TableEmitter
             foreach (var column in table.Columns)
             {
                 // Only a fit has a table.
-                Line(text, 3, Describe(column, FitFormat));
+                Line(text, 3, Describe(column, layer.Source is FitSource ? FitFormat : null));
             }
         }
     }
@@ -83,8 +87,20 @@ internal static class TableEmitter
         var kind = scale.Kind switch
         {
             ScaleKind.Linear => "linear",
+            ScaleKind.Category => "category",
+            ScaleKind.Ordinal => "ordinal",
             _ => throw new NotSupportedException($"{scale.Kind}"),
         };
+        if (scale.Reversed)
+        {
+            kind += " reversed";
+        }
+
+        if (!scale.Categories.IsEmpty)
+        {
+            return $"{kind} [{string.Join(", ", scale.Categories)}]{Quote(", ", scale.Title)}";
+        }
+
         var limits = scale.Domain is { } domain ? $"from {domain.Start} to {domain.End}" : "with no limits";
         return $"{kind} {limits}{Quote(", ", scale.Title)}{(scale.HasColumnTitle ? " from a column" : "")}";
     }
@@ -94,6 +110,7 @@ internal static class TableEmitter
         return source switch
         {
             RowSource => "the caller's rows",
+            GroupSource => "groups",
             FitSource { Fit: var fit } =>
                 $"a fit with intercept {Round(fit.Intercept)} and slope {Round(fit.Slope)}, input rows unknown",
             _ => throw new NotSupportedException($"{source}"),
@@ -108,17 +125,26 @@ internal static class TableEmitter
     // A column of any number type reaches the reader below, so a new type needs no change here.
     private static string Describe(PreparedColumn column, string? format)
     {
+        if (column is FractionColumn fractions)
+        {
+            return $"{column.Name} (exact): {string.Join(", ", fractions.Values)}";
+        }
+
         return (string)_describe.MakeGenericMethod(column.GetType().GenericTypeArguments).Invoke(null, [column, format])!;
     }
 
     private static string Describe<T>(PreparedColumn<T> column, string? format)
-        where T : IFormattable
+        where T : notnull
     {
         var type = typeof(T).IsGenericType
             ? $"{typeof(T).Name.Split('`')[0]}<{typeof(T).GenericTypeArguments[0].Name}>"
             : typeof(T).Name;
         var values = column.Values.Values.Select((value, row) =>
-            column.Values.IsValid(row) ? value.ToString(format, CultureInfo.InvariantCulture) : "missing");
+            column.Values.IsValid(row) ? Format(value) : "missing");
+        string? Format(T value) => value is IFormattable number
+            ? number.ToString(format, CultureInfo.InvariantCulture)
+            : Convert.ToString(value, CultureInfo.InvariantCulture);
+
         return $"{column.Name} ({type}{Quote(", named ", column.Values.Name)}): {string.Join(", ", values)}".TrimEnd();
     }
 

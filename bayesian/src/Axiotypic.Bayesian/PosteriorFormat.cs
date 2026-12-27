@@ -36,7 +36,7 @@ internal static partial class PosteriorFormat
     // The position of a word is its code in the array, which is also the order of NutsTermination.
     private static readonly string[] s_terminations = ["turning", "divergence", "maximumDepth"];
 
-    private static readonly SavedFormat s_format = new("axiotypic.posterior", 1,
+    private static readonly SavedFormat s_format = new("axiotypic.posterior", 2,
         SavedElementType.Float64, SavedElementType.Int32, SavedElementType.UInt8);
 
     public static void Save(Stream destination, ParameterDraws draws, SavedFileLimits limits)

@@ -6,6 +6,30 @@ namespace Axiotypic.Values.Generators.Tests;
 public sealed class UsageDiagnosticTests
 {
     [Theory]
+    [InlineData("Addable", "byte")]
+    [InlineData("Divisible", "uint")]
+    public void Unsigned_operators_cannot_advertise_negation(string kind, string underlyingType)
+    {
+        var compilation = CompilationHelper.CreateCompilation($$"""
+            using Axiotypic.Values;
+
+            [{{kind}}Value(MaxSerializedCharLength = 10)]
+            public readonly partial struct Count : I{{kind}}Value<Count, {{underlyingType}}>, INegatableValue<Count>
+            {
+                public static Count Zero => default;
+                public static bool IsValidValue({{underlyingType}} value) => true;
+            }
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("AXVG0008", diagnostic.Id);
+        Assert.Contains("INegatableValue<Count>", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.True(diagnostic.Location.IsInSource);
+    }
+
+    [Theory]
     [InlineData("[EquatableValue, ComparableValue]", "AXVG0001")]
     [InlineData("[EquatableValue]", "AXVG0002")]
     public void InvalidUsageReportsActionableDiagnostic(string attributes, string id)

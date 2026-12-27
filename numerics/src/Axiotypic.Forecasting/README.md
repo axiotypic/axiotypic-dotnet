@@ -33,8 +33,8 @@ var income = Series.Create(
 var method = Forecasters.LastSeason(season: 12);
 var forecast = method.Fit(income).Forecast(horizon: 12);
 var january = forecast.Periods[0].Point;                      // 363, one month ahead
-var total = forecast.Total();                                 // total.Point is 5029
-var (low, high) = total.GetInterval(level: 0.90);             // 4939 to 5119
+var total = forecast.Total;                                   // total.Point is 5029
+var hasRange = total.TryGetInterval(0.90, out var interval);  // true, 4939 to 5119
 ```
 
 ```fsharp
@@ -43,10 +43,16 @@ open Axiotypic.Forecasting
 let method = Forecasters.LastSeason(season = 12)
 let forecast = method.Fit(income).Forecast(horizon = 12)
 let january = forecast.Periods[0].Point
-let struct (low, high) = forecast.Total().GetInterval(level = 0.90)
+let total = forecast.Total
+let hasRange, struct (low, high) = total.TryGetInterval(0.90)
 ```
 
-`Periods[0]` is one month ahead, and `Periods[11]` is 12 months ahead.
+`Periods[0]` is one month ahead, and `Periods[11]` is 12 months ahead. `Total` holds the forecast for the whole year.
+
+`TryGetInterval` returns `false` when a method gives only a point. It returns `true` even if the ends are equal or one
+is infinite. When `hasRange` is true, read `interval.Lower` and `interval.Upper` in C#, or `low` and `high` in F#.
+`GetInterval` gives the same ends, or NaN for both if there is no range. Both calls require a level greater than 0 and
+less than 1.
 
 ## What a range means
 
@@ -56,7 +62,7 @@ is no fault.
 
 - **The range of the year is not the sum of the monthly ranges.** Adding up the 12 low ends and the 12 high ends gives
   4718 to 5340 here, which is more than three times too wide for this method. Some months come in high and others low,
-  and part of that cancels. Ask for `Total()` instead.
+  and part of that cancels. Read the range from `forecast.Total`.
 - **Steady growth makes ranges miss.** Both methods assume that the changes average zero, so neither expects growth. If
   a series climbs by about the same amount each month, the outcomes come in high. With `LastValue`, they are further off
   each month ahead, and its ranges soon miss. With `LastSeason`, each month of the next year is off by about a year's
@@ -100,6 +106,7 @@ The method below extends the straight line that fits the history best. To write 
 using Axiotypic.Numerics.Statistics;
 
 var report = Backtest.Run(new StraightLine(), income, horizon: 12, origins: 24, season: 12);
+var totalError = report.LastSeason.Total.MeanAbsoluteError; // 116.7 for the yearly total
 Console.WriteLine(report);
 
 sealed class StraightLine() : Forecaster("Straight line")
@@ -141,6 +148,7 @@ type Drift() =
         }
 
 let report = Backtest.Run(Drift(), income, horizon = 12, origins = 24, season = 12)
+let totalError = report.LastSeason.Total.MeanAbsoluteError
 ```
 
 The C# program prints this, and then a table of the error for each number of months ahead:

@@ -21,13 +21,16 @@ public sealed class PipelineExchangeTests
     // new row, and the model must solve again.
     private static readonly double[] s_x = [-1, -1, -1, 1, 1, -1, 1, 1, -1, -1, -1, 1, 1, -1, 1, 1];
     private static readonly double[] s_y = [-3, -1, 3, 5, -3, -1, 3, 5];
+    private static readonly string[] s_documents =
+        ["Red apple", "GREEN apple", "red cafe\u0301", "no fruit", "CAF\u00c9 \u039f\u0394\u039f\u03a3", "", "apple apple", "I\u0307"];
+    private static readonly string[] s_newDocuments = ["red red apple", "Caf\u00e9 \u03bf\u03b4\u03bf\u03c2!", "", "\u0130 bird"];
     private static readonly double[] s_uneven = [0.1, 7, 0.4, -3, 1.9, 8, 2.2, 6, -1.3, 2, 0.7, 11, 5.1, -4, 0.3, 9];
 
     [Fact]
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(14, Directory.GetFiles(folder).Length);
+        Assert.Equal(16, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -45,6 +48,11 @@ public sealed class PipelineExchangeTests
         Check<MeanRegressionModel>("mean");
         CheckSparse("sparse", SparsePipeline.Load<SparseRidgeRegressionModel>);
         CheckSparse("smallSparse", SparseRidgeRegressionModel.Load);
+        using (var file = File.OpenRead(Path.Combine(folder, "text.pipeline")))
+        {
+            var text = TextPipeline.Load<SparseRidgeRegressionModel>(file);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "text.bits")), Bits(text.Predict(s_newDocuments)));
+        }
 
         void Check<TModel>(string name) where TModel : IRegressionModel
         {
@@ -81,6 +89,15 @@ public sealed class PipelineExchangeTests
         double[] small = [.. s_y.Select(y => Math.ScaleB(y, -1060))];
         var smallSparse = Regressors.SparseRidge(penalty: 0.3).Fit(Sparse(Matrix(s_uneven, 2)), small);
         SaveSparse("smallSparse", smallSparse, smallSparse.Save);
+
+        var text = TextPipeline.Start(Transforms.CountWords()).Then(Transforms.ScaleSparse())
+            .Then(Regressors.SparseRidge(penalty: 0.3)).Fit(s_documents, s_y);
+        using (var file = File.Create(Path.Combine(folder, "text.pipeline")))
+        {
+            text.Save(file);
+        }
+
+        File.WriteAllBytes(Path.Combine(folder, "text.bits"), Bits(text.Predict(s_newDocuments)));
 
         void SavePipeline<TModel>(string name, FittedPipeline<TModel> pipeline) where TModel : IRegressionModel
         {

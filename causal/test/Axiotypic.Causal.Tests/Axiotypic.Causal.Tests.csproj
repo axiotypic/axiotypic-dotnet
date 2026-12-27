@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Causal</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

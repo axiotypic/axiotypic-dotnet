@@ -1,1 +1,2 @@
 #nullable enable
+Axiotypic.Values.INegatableValue<TSelf>

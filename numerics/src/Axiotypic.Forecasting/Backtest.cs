@@ -127,7 +127,7 @@ public static class Backtest
                         Predict(length, ahead + 1, forecast.Periods[ahead], outcomes[ahead], change);
                 }
 
-                totals[m][origin] = Predict(length, horizon, forecast.Total(), outcomeOfTotal, change);
+                totals[m][origin] = Predict(length, horizon, forecast.Total, outcomeOfTotal, change);
             }
         }
 

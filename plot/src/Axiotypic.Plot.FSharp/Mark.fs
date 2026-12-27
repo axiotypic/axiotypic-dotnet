@@ -8,6 +8,12 @@ open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 
+/// Makes explicit histogram intervals.
+[<RequireQualifiedAccess>]
+module Bins =
+    /// Copies at least two finite edges in increasing order.
+    let edges (edges: 'T array) : Bins = Bins.Edges<'T> edges
+
 [<RequireQualifiedAccess>]
 module Mark =
     let pointsColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Points(x, y)
@@ -19,3 +25,19 @@ module Mark =
     let withTitle (title: string) (layer: Layer) : Layer = layer.WithTitle title
 
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key
+
+    let histogram (bins: Bins) (scale: HistogramScale) (values: 'T array) : Layer =
+        Mark.Histogram<'T>(values, bins, scale)
+
+    let histogramColumn (bins: Bins) (scale: HistogramScale) (missing: MissingValues) (values: Column<'T>) : Layer =
+        Mark.Histogram(values, bins, scale, missing)
+
+    let counts (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
+
+    let bars (categories: 'T array) (heights: 'Y array) : Layer = Mark.Bars(categories, heights)
+
+    let ruleX (value: 'T) : Layer = Mark.RuleX value
+
+    let ruleY (value: 'T) : Layer = Mark.RuleY value
+
+    let rectangles (x0: 'X array) (x1: 'X array) (y0: 'Y array) (y1: 'Y array) : Layer = Mark.Rectangles(x0, x1, y0, y1)

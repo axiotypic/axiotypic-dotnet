@@ -36,8 +36,12 @@ public sealed class QuickStartTests
                     $"{row.Name}, column {i + 1}: {printed[i]} is not within {bound:F4} of {row.Average[i]}.");
             }
 
-            // The new group comes from an update, which gives no R-hat.
-            Assert.True(row.Name == "newRate" ? double.IsNaN(printed[5]) : printed[5] < 1.05, $"{row.Name}: R-hat {printed[5]}");
+            if (row.Name != "newRate")
+            {
+                Assert.True(printed[4] is > 0 and < 1.05, $"{row.Name}: rank-normalized R-hat {printed[4]}");
+                Assert.True(double.IsFinite(printed[5]) && printed[5] > 0, $"{row.Name}: bulk ESS {printed[5]}");
+                Assert.True(double.IsFinite(printed[6]) && printed[6] > 0, $"{row.Name}: tail ESS {printed[6]}");
+            }
         }
     }
 
@@ -50,6 +54,14 @@ public sealed class QuickStartTests
         var zero = Numbers(lines, "zeroRate");
         var fresh = Numbers(lines, "newRate");
         var population = Numbers(lines, "populationRate");
+        // These three predictions come from an update. None has rank diagnostics.
+        foreach (var row in new[] { zero, fresh, population })
+        {
+            Assert.Equal(8, row.Length);
+            Assert.All(row[4..7], value => Assert.True(double.IsNaN(value)));
+            Assert.True(double.IsFinite(row[7]) && row[7] > 0);
+        }
+
         Assert.Equal(0.442, zero[0], 0.016);
         Assert.Equal(0.448, population[0], 0.016);
         Assert.Equal(0.448, fresh[0], 0.017);
@@ -65,7 +77,12 @@ public sealed class QuickStartTests
         Assert.Equal("Same answers from the saved file: True", (await SampleProgram.OutputAsync(sample))[^1]);
 
     [Fact]
-    public async Task BothLanguagesPrintTheSame() => Assert.Equal(await SampleProgram.OutputAsync(CSharp), await SampleProgram.OutputAsync(FSharp));
+    public async Task BothLanguagesPrintTheSame()
+    {
+        var lines = await SampleProgram.OutputAsync(CSharp);
+        Assert.EndsWith("rank-normalized R-hat  bulk ESS  tail ESS  mean ESS", lines[0], StringComparison.Ordinal);
+        Assert.Equal(lines, await SampleProgram.OutputAsync(FSharp));
+    }
 
     private static double[] Numbers(string[] lines, string name)
     {

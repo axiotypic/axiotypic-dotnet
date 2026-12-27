@@ -9,7 +9,7 @@ open System.Threading
 open System.Threading.Tasks
 open Axiotypic.CommandLine
 
-// The two tools in the package's README, as one.
+// The two tools in the package's README as one, with a command that waits.
 let count =
     let file = Argument<string>("file", Description = "The file to read.")
     let command = Command("count", "Count the lines of a file.")
@@ -76,10 +76,21 @@ let list =
 
     command
 
+let wait =
+    let command = Command("wait", "Wait until it is canceled.")
+
+    command.SetAction(
+        Func<ParseResult, CancellationToken, Task>(fun _ cancellationToken ->
+            Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken))
+    )
+
+    command
+
 let tool =
     let root = RootCommand("Counts what is in files.", HelpName = "counter")
     root.Add count
     root.Add list
+    root.Add wait
 
     let trace =
         Option<bool>(
@@ -140,3 +151,18 @@ require
     3
     ""
     "counter failed: ArgumentException: The value cannot be an empty string. (Parameter 'path')"
+
+// The same tool on the console, without a token and with one.
+let requireOnConsole exitCode (run: Task<int>) =
+    let actual = run.GetAwaiter().GetResult()
+
+    if actual <> exitCode then failwith $"A run on the console gave {actual}. Expected {exitCode}."
+
+using (new CancellationTokenSource()) (fun cancellation ->
+    requireOnConsole 0 (tool.RunAsync [| "--version" |])
+    requireOnConsole 0 (tool.RunAsync([| "--version" |], cancellation.Token))
+    requireOnConsole 0 (tool.RunAsync([| "--version" |], cancellationToken = cancellation.Token))
+
+    cancellation.Cancel()
+    requireOnConsole 4 (tool.RunAsync([| "wait" |], cancellation.Token))
+    requireOnConsole 4 (tool.RunAsync([| "wait" |], Console.Out, Console.Error, cancellation.Token)))

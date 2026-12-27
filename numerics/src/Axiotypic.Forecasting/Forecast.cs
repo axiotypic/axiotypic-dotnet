@@ -8,8 +8,6 @@ namespace Axiotypic.Forecasting;
 /// <summary>A forecast of one or more periods and of their total.</summary>
 public class Forecast
 {
-    private readonly ForecastValue _total;
-
     /// <summary>Combines the forecasts of each period with a forecast of their total.</summary>
     /// <param name="periods">The forecast of each period, the nearest first. They are copied.</param>
     /// <param name="total">The forecast of the sum of the periods. Work out its range from how the errors of the periods
@@ -26,7 +24,7 @@ public class Forecast
         }
 
         Periods = ImmutableCollectionsMarshal.AsImmutableArray(copy);
-        _total = total;
+        Total = total;
     }
 
     /// <summary>Gets the number of periods in the forecast.</summary>
@@ -41,5 +39,5 @@ public class Forecast
     /// periods always moved together. If errors in one period tend to carry over to the next, as they do for
     /// <see cref="Forecasters.LastValue"/>, it is also wider than for errors that have nothing to do with each other.
     /// </remarks>
-    public ForecastValue Total() => _total;
+    public ForecastValue Total { get; }
 }

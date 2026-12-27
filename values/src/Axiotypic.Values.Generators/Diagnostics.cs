@@ -41,4 +41,9 @@ internal static class Diagnostics
         "AXVG0007", "Value type cannot be generated",
         "The generator cannot complete value type '{0}': {1}",
         "Axiotypic.Values", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    internal static readonly DiagnosticDescriptor UnsupportedNegation = new(
+        "AXVG0008", "Unsigned value cannot be negated",
+        "The generated unary minus for '{0}' always throws because its underlying type is unsigned. Remove INegatableValue<{0}>.",
+        "Axiotypic.Values", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

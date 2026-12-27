@@ -1,0 +1,16 @@
+figure
+panel panel-1
+  x: linear from 0 to 4
+  y: linear from 0 to 4/15
+  layer layer-1: rectangles
+    source: groups
+    rows 0 to 1
+    lower (Double): 0, 1
+    upper (Double): 1, 4
+    baseline (Int32): 0, 0
+    density (exact): 0.2, 4/15
+    table
+      lower (Double): 0, 1
+      upper (Double): 1, 4
+      count (Int32): 1, 4
+      density (exact): 0.2, 4/15

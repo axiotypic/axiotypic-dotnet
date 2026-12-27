@@ -18,6 +18,8 @@ internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale 
 internal enum ScaleKind
 {
     Linear,
+    Category,
+    Ordinal,
 }
 
 /// <summary>One side of a panel.</summary>
@@ -28,6 +30,10 @@ internal enum ScaleKind
 /// </param>
 internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDomain? Domain)
 {
+    public bool Reversed { get; init; }
+
+    public ImmutableArray<string> Categories { get; init; } = [];
+
     /// <summary>Gets whether the title is the name of a column, because the caller set none.</summary>
     public bool HasColumnTitle { get; init; }
 }
@@ -39,7 +45,7 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End);
 /// <param name="Key">The key of the layer within its panel.</param>
 /// <param name="Kind">What the layer draws.</param>
 /// <param name="Title">The caller's title, or null.</param>
-/// <param name="Channels">The positions, as one column called <c>x</c> and one called <c>y</c>. They have equal lengths.</param>
+/// <param name="Channels">Position columns in paint order. A rule has one, a rectangle has four and other marks have two.</param>
 /// <param name="Runs">
 /// The rows to draw, in order. A row with a missing value in either channel is in none of them. A line joins the rows of one
 /// run and leaves a gap before the next.
@@ -53,14 +59,21 @@ internal sealed record PreparedLayer(
     ImmutableArray<PreparedColumn> Channels,
     ImmutableArray<RowRun> Runs,
     SourceMap Source,
-    PreparedTable? Table);
+    PreparedTable? Table)
+{
+    public int Series { get; init; }
+}
 
 /// <summary>Neighboring rows of a layer.</summary>
 internal readonly record struct RowRun(int Start, int Length);
 
-/// <summary>A named column. It is always a <see cref="PreparedColumn{T}"/>.</summary>
+/// <summary>A named column of typed values or exact fractions.</summary>
 internal abstract record PreparedColumn(string Name)
 {
+    public abstract bool IsNumeric { get; }
+
+    public abstract int Length { get; }
+
     /// <summary>Reads the value of a row that is in a run, without rounding it. It adds nothing to the values themselves.</summary>
     public abstract ExactNumber ReadExact(int row);
 
@@ -73,6 +86,10 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
     where T : notnull
 {
     private readonly NumberReader<T>? _reader = NumberReader.Find<T>();
+
+    public override int Length => Values.Values.Length;
+
+    public override bool IsNumeric => _reader is not null;
 
     private NumberReader<T> Reader => _reader ?? throw new NotSupportedException($"No scale can place {typeof(T).Name} values.");
 
@@ -89,8 +106,23 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
     }
 }
 
+/// <summary>Histogram densities can be nonterminating fractions, or too large or small for a double.</summary>
+internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> Values) : PreparedColumn(Name)
+{
+    public override bool IsNumeric => true;
+
+    public override int Length => Values.Length;
+
+    public override ExactNumber ReadExact(int row) => Values[row];
+
+    public override ShortNumber ReadShort(int row) => Values[row].ToShort();
+}
+
 /// <summary>Where the rows of a layer come from.</summary>
 internal abstract record SourceMap;
+
+/// <summary>The table holds the membership of each group.</summary>
+internal sealed record GroupSource : SourceMap;
 
 /// <summary>Each row of the channels is the row at the same place in the caller's data.</summary>
 internal sealed record RowSource : SourceMap;

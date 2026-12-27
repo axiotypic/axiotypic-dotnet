@@ -1,6 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using System.Globalization;
+using Axiotypic.Drawing;
+using Axiotypic.Drawing.Text;
 using Axiotypic.Typography;
 
 namespace Axiotypic.Plot;
@@ -16,27 +20,91 @@ internal abstract class TextMeasurer
 
     /// <summary>Returns the length of a line of text.</summary>
     public abstract double Measure(string text);
+
+    public virtual string Format(string number) => number;
+
+    public virtual void Draw(PictureBuilder picture, PlacedLabel label, Rgba32 ink)
+    {
+    }
+
+    public virtual bool Check(string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
+    {
+        return true;
+    }
 }
 
-/// <summary>Estimates the room for text from the size of its style alone.</summary>
-/// <remarks>
-/// Labels have no ink yet, so nothing shows if the estimate is a little wrong. The change that draws them measures the glyphs
-/// that it draws.
-/// </remarks>
-internal sealed class EstimatedTextMeasurer(TextStyle style) : TextMeasurer
+/// <summary>Measures and paints the same shaped lines. Only the labels finally chosen can report a problem.</summary>
+internal sealed class LabelMeasurer(TextStyle style, NumberFormatInfo numbers) : TextMeasurer
 {
-    // Shares of the em size. DejaVu Sans has digits 0.636 wide, an ascent of 0.928 and a descent of 0.236. Its capital
-    // letters are up to 0.99 wide and its narrowest letters 0.28, so a title can be some way off.
-    private const double Advance = 0.65;
-    private const double AscentShare = 0.93;
-    private const double DescentShare = 0.24;
+    private readonly Dictionary<string, Measurement> _lines = new(StringComparer.Ordinal);
+    private double _ascent;
+    private double _descent;
 
-    public override double Ascent => AscentShare * style.Size;
+    public override double Ascent => _ascent;
 
-    public override double Descent => DescentShare * style.Size;
+    public override double Descent => _descent;
+
+    public override string Format(string number)
+    {
+        return number.Replace("-", numbers.NegativeSign, StringComparison.Ordinal)
+            .Replace(".", numbers.NumberDecimalSeparator, StringComparison.Ordinal);
+    }
 
     public override double Measure(string text)
     {
-        return text.EnumerateRunes().Count() * (Advance * style.Size);
+        var measurement = Get(text);
+        return measurement.Line is { } line
+            ? Math.Max(line.Advance, line.InkBounds?.Right ?? 0) + measurement.Offset
+            : 0;
     }
+
+    public override bool Check(string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
+    {
+        var measurement = Get(label);
+        foreach (var problem in measurement.Problems)
+        {
+            diagnostics.Add(new(PlotDiagnosticCode.UnsupportedLabel, problem.Message, panel, channel: channel)
+            {
+                Label = label,
+                Text = problem,
+            });
+        }
+
+        return measurement.Line is not null;
+    }
+
+    public override void Draw(PictureBuilder picture, PlacedLabel label, Rgba32 ink)
+    {
+        var measurement = Get(label.Text);
+        var origin = label.Baseline;
+        if (label.Role == LabelRole.YTitle)
+        {
+            var rotated = new PictureBuilder(default);
+            rotated.DrawText(measurement.Line!, new(measurement.Offset, 0), ink);
+            picture.DrawPicture(rotated.Build(), new(0, -1, 1, 0, origin.X, origin.Y));
+        }
+        else
+        {
+            picture.DrawText(measurement.Line!, new(origin.X + measurement.Offset, origin.Y), ink);
+        }
+    }
+
+    private Measurement Get(string text)
+    {
+        if (!_lines.TryGetValue(text, out var measurement))
+        {
+            if (TextLayout.TrySingleLine(text, style, out var line, out var problems))
+            {
+                _ascent = Math.Max(_ascent, Math.Max(line.Ascent, -line.InkBounds?.Top ?? 0));
+                _descent = Math.Max(_descent, Math.Max(line.Descent, line.InkBounds?.Bottom ?? 0));
+            }
+
+            measurement = new(line, problems, Math.Max(0, -line?.InkBounds?.Left ?? 0));
+            _lines.Add(text, measurement);
+        }
+
+        return measurement;
+    }
+
+    private sealed record Measurement(TextLine? Line, ImmutableArray<TextDiagnostic> Problems, double Offset);
 }

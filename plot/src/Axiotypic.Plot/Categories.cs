@@ -1,0 +1,168 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections;
+using System.Collections.Immutable;
+using System.Globalization;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Plot;
+
+/// <summary>Match keys before formatting labels. A series can have a comparer of its own.</summary>
+internal sealed class Categories<T>
+    where T : notnull
+{
+    private readonly Dictionary<T, int> _seen = [];
+    private readonly Column<T> _column;
+
+    public Categories(Column<T> column)
+    {
+        _column = column;
+        if (column.Categories is { } categories)
+        {
+            foreach (var value in ((IEnumerable)categories).Cast<T>())
+            {
+                if (!CategorySet.IsMissing(value))
+                {
+                    Keys.Add(value);
+                }
+            }
+        }
+    }
+
+    public List<T> Keys { get; } = [];
+
+    public int Index(T value)
+    {
+        if (_column.Categories is not null)
+        {
+            return _column.CategoryIndex(value);
+        }
+
+        if (!_seen.TryGetValue(value, out var index))
+        {
+            index = Keys.Count;
+            _seen.Add(value, index);
+            Keys.Add(value);
+        }
+
+        return index;
+    }
+
+    public string Label(T value) => _column.LabelOf?.Invoke(value) ?? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+}
+
+internal sealed partial class ScalePreparation
+{
+    private bool _linear;
+    private ScaleKind _kind = axis?.Categorical == true ? ScaleKind.Category : ScaleKind.Linear;
+    private object? _keys;
+    private ImmutableArray<string> _categories = [];
+
+    public PreparedColumn Bind<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, bool bars = false)
+        where T : notnull
+    {
+        if (!bars && axis?.Categorical != true && !(axis is null && column.Categories is not null))
+        {
+            return BindLinear(layer, column, runs);
+        }
+
+        var (indices, _) = Categorize(layer, column, runs, bars);
+        return new PreparedColumn<int>(name, Column.Copy(indices));
+    }
+
+    public PreparedColumn BindLinear<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+        where T : notnull
+    {
+        Add(layer, column, runs);
+        return new PreparedColumn<T>(name, column);
+    }
+
+    public (int[] Indices, ImmutableArray<T> Keys) Categorize<T>(
+        string layer, Column<T> column, ImmutableArray<RowRun> runs, bool unique)
+        where T : notnull
+    {
+        AddName(column.Name);
+        if (_linear || axis?.Categorical == false)
+        {
+            ReportType(layer, typeof(T), true);
+        }
+
+        var levels = new Categories<T>(column);
+        var indices = new int[column.Values.Length];
+        var seen = new HashSet<int>();
+        var reader = NumberReader.Find<T>();
+        foreach (var run in runs)
+        {
+            for (var row = run.Start; row < run.Start + run.Length; row++)
+            {
+                var value = column.Values[row];
+                if (reader is not null && !reader.IsFinite(value))
+                {
+                    Report(PlotDiagnosticCode.InvalidData,
+                        $"Layer '{Preparation.Shorten(layer)}' has an infinite value in row {row} of its {name} channel.", layer, row);
+                    continue;
+                }
+
+                var index = levels.Index(value);
+                if (index < 0)
+                {
+                    Report(PlotDiagnosticCode.InvalidData, "The value is outside the declared categories.", layer, row);
+                }
+                else if (unique && !seen.Add(index))
+                {
+                    Report(PlotDiagnosticCode.InvalidData, "Give one height per category.", layer, row);
+                }
+
+                indices[row] = index;
+            }
+        }
+
+        var keys = levels.Keys.ToImmutableArray();
+        // A layer with no observations and no declared levels supplies no order for the other layers.
+        if (keys.IsEmpty && column.Categories is null)
+        {
+            if (_keys is null)
+            {
+                _kind = ScaleKind.Category;
+            }
+
+            return (indices, keys);
+        }
+
+        var labels = ImmutableArray.CreateRange(keys, levels.Label);
+        var kind = column.Categories?.IsOrdered == true ? ScaleKind.Ordinal : ScaleKind.Category;
+        if (_keys is null)
+        {
+            _keys = keys;
+            _kind = kind;
+            _categories = labels;
+            if (labels.Any(string.IsNullOrWhiteSpace) || labels.Distinct(StringComparer.Ordinal).Count() != labels.Length)
+            {
+                Report(PlotDiagnosticCode.InvalidData, "Category labels must be distinct and nonblank.", layer);
+            }
+        }
+        else if (_keys is not ImmutableArray<T> previous || !previous.SequenceEqual(keys)
+            || !_categories.SequenceEqual(labels) || _kind != kind)
+        {
+            Report(PlotDiagnosticCode.AxisTypeMismatch, "Give layers on a shared axis the same categories in the same order.", layer);
+        }
+
+        return (indices, keys);
+    }
+
+    public void RequireLinear(string layer)
+    {
+        _linear = true;
+        if (_kind != ScaleKind.Linear)
+        {
+            Report(PlotDiagnosticCode.AxisTypeMismatch, "A numeric layer needs a linear axis.", layer);
+        }
+    }
+
+    public void Include(ExactNumber value)
+    {
+        _smallest = _smallest is { } first && first.CompareTo(value) <= 0 ? first : value;
+        _largest = _largest is { } last && last.CompareTo(value) >= 0 ? last : value;
+    }
+}

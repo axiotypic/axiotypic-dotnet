@@ -101,13 +101,15 @@ let ``fixed conditioning accepts floats and other numbers`` () =
         )
     Assert.Equal(expected.LogMarginalLikelihood, actual.LogMarginalLikelihood)
     Assert.Equal<float>(expected.Predict(x), expected.Predict(ReadOnlySpan xs))
-    let check (a: GaussianProcessPrediction) (b: GaussianProcessPrediction) =
+    let check joint (a: GaussianProcessPrediction) (b: GaussianProcessPrediction) =
+        Assert.Equal<bool>(joint, a.HasCovariance)
+        Assert.Equal<bool>(joint, b.HasCovariance)
         Assert.Equal<float>(a.Mean.ToArray(), b.Mean.ToArray())
         Assert.Equal<float>(a.Variance.ToArray(), b.Variance.ToArray())
-    check (expected.PredictLatent(x)) (expected.PredictLatent(ReadOnlySpan xs))
-    check (expected.PredictObservations(x)) (expected.PredictObservations(ReadOnlySpan xs))
-    check (expected.PredictJointLatent(x)) (expected.PredictJointLatent(ReadOnlySpan xs))
-    check (expected.PredictJointObservations(x)) (expected.PredictJointObservations(ReadOnlySpan xs))
+    check false (expected.PredictLatent(x)) (expected.PredictLatent(ReadOnlySpan xs))
+    check false (expected.PredictObservations(x)) (expected.PredictObservations(ReadOnlySpan xs))
+    check true (expected.PredictJointLatent(x)) (expected.PredictJointLatent(ReadOnlySpan xs))
+    check true (expected.PredictJointObservations(x)) (expected.PredictJointObservations(ReadOnlySpan xs))
 
 [<Fact>]
 let ``process declarations accept floats and other numbers`` () =

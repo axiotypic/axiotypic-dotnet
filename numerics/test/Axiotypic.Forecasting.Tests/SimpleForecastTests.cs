@@ -31,11 +31,11 @@ public sealed class SimpleForecastTests
         var forecast = Forecasters.LastValue().Fit([10, 12, 11, 15]).Forecast(3);
 
         Assert.Equal([15.0, 15.0, 15.0], forecast.Periods.Select(p => p.Point));
-        Assert.Equal(45.0, forecast.Total().Point);
+        Assert.Equal(45.0, forecast.Total.Point);
         AssertInterval(15, 2.3534 * Math.Sqrt(7), forecast.Periods[0]);
         AssertInterval(15, 2.3534 * Math.Sqrt(14), forecast.Periods[1]);
         AssertInterval(15, 2.3534 * Math.Sqrt(21), forecast.Periods[2]);
-        AssertInterval(45, 2.3534 * Math.Sqrt(98), forecast.Total());
+        AssertInterval(45, 2.3534 * Math.Sqrt(98), forecast.Total);
     }
 
     [Fact]
@@ -48,11 +48,11 @@ public sealed class SimpleForecastTests
         var forecast = Forecasters.LastSeason(2).Fit([10, 12, 11, 15]).Forecast(3);
 
         Assert.Equal([11.0, 15.0, 11.0], forecast.Periods.Select(p => p.Point));
-        Assert.Equal(37.0, forecast.Total().Point);
+        Assert.Equal(37.0, forecast.Total.Point);
         AssertInterval(11, 2.92 * Math.Sqrt(5), forecast.Periods[0]);
         AssertInterval(15, 2.92 * Math.Sqrt(5), forecast.Periods[1]);
         AssertInterval(11, 2.92 * Math.Sqrt(10), forecast.Periods[2]);
-        AssertInterval(37, 2.92 * Math.Sqrt(30), forecast.Total());
+        AssertInterval(37, 2.92 * Math.Sqrt(30), forecast.Total);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class SimpleForecastTests
         Assert.Equal([18.0, 18.0], forecast.Periods.Select(p => p.Point));
         AssertInterval(18, 2.92 * Math.Sqrt(22), forecast.Periods[0]);
         AssertInterval(18, 2.92 * Math.Sqrt(33), forecast.Periods[1]);
-        AssertInterval(36, 2.92 * Math.Sqrt(99), forecast.Total());
+        AssertInterval(36, 2.92 * Math.Sqrt(99), forecast.Total);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed class SimpleForecastTests
         var value = Forecasters.LastValue().Fit(history).Forecast(4);
 
         Assert.Equal(value.Periods.Select(p => p.GetInterval(0.8)), season.Periods.Select(p => p.GetInterval(0.8)));
-        Assert.Equal(value.Total().GetInterval(0.8), season.Total().GetInterval(0.8));
+        Assert.Equal(value.Total.GetInterval(0.8), season.Total.GetInterval(0.8));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class SimpleForecastTests
         var forecast = Forecasters.LastSeason(4).Fit([.. Enumerable.Repeat(7.0, 12)]).Forecast(6);
 
         Assert.All(forecast.Periods, p => Assert.Equal((7.0, 7.0), p.GetInterval(0.99)));
-        Assert.Equal((42.0, 42.0), forecast.Total().GetInterval(0.99));
+        Assert.Equal((42.0, 42.0), forecast.Total.GetInterval(0.99));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class SimpleForecastTests
     {
         // The README gives this example of changes that are not normal. Each change is up or down by one, so the
         // estimate of a step is one, and the t value for 90% is never less than the normal 1.645.
-        var (lower, upper) = Forecasters.LastValue().Fit([0, 1, 0, -1, 0, 1, 2, 1]).Forecast(1).Total().GetInterval(0.9);
+        var (lower, upper) = Forecasters.LastValue().Fit([0, 1, 0, -1, 0, 1, 2, 1]).Forecast(1).Total.GetInterval(0.9);
 
         Assert.True(lower < 0 && 2 < upper);
     }
@@ -132,7 +132,7 @@ public sealed class SimpleForecastTests
     [Fact]
     public void ATotalCanBeZero()
     {
-        var total = Forecasters.LastSeason(2).Fit([4, -6, 5, -5]).Forecast(2).Total();
+        var total = Forecasters.LastSeason(2).Fit([4, -6, 5, -5]).Forecast(2).Total;
 
         Assert.Equal(0.0, total.Point);
         AssertInterval(0, 2.92 * Math.Sqrt(2), total);
@@ -149,8 +149,8 @@ public sealed class SimpleForecastTests
 
         foreach (var method in (Forecaster[])[Forecasters.LastValue(), Forecasters.LastSeason(3)])
         {
-            var expected = method.Fit(history).Forecast(5).Total();
-            var actual = method.Fit(scaled).Forecast(5).Total();
+            var expected = method.Fit(history).Forecast(5).Total;
+            var actual = method.Fit(scaled).Forecast(5).Total;
 
             Assert.Equal(Math.ScaleB(expected.Point, exponent), actual.Point);
             // A subnormal result has fewer digits, here at least 30 bits.
@@ -163,7 +163,7 @@ public sealed class SimpleForecastTests
     {
         var model = Forecasters.LastValue().Fit([1e308, 1e308]);
 
-        Assert.Equal(1e308, model.Forecast(1).Total().Point);
+        Assert.Equal(1e308, model.Forecast(1).Total.Point);
         Assert.Throws<OverflowException>(() => model.Forecast(2));
     }
 
@@ -172,7 +172,7 @@ public sealed class SimpleForecastTests
     {
         Assert.Equal(
             (double.NegativeInfinity, double.PositiveInfinity),
-            Forecasters.LastValue().Fit([-1.5e308, 1.5e308]).Forecast(1).Total().GetInterval(0.9));
+            Forecasters.LastValue().Fit([-1.5e308, 1.5e308]).Forecast(1).Total.GetInterval(0.9));
     }
 
     [Theory]
@@ -212,8 +212,8 @@ public sealed class SimpleForecastTests
     [Fact]
     public void MoneyInDecimalGivesTheSameForecastAsDouble()
     {
-        var money = Forecasters.LastSeason(2).Fit(Series.Create([10.25m, 12.5m, 11m, 15.75m, 9m])).Forecast(3).Total();
-        var number = Forecasters.LastSeason(2).Fit([10.25, 12.5, 11, 15.75, 9]).Forecast(3).Total();
+        var money = Forecasters.LastSeason(2).Fit(Series.Create([10.25m, 12.5m, 11m, 15.75m, 9m])).Forecast(3).Total;
+        var number = Forecasters.LastSeason(2).Fit([10.25, 12.5, 11, 15.75, 9]).Forecast(3).Total;
 
         Assert.Equal(number.Point, money.Point);
         Assert.Equal(number.GetInterval(0.9), money.GetInterval(0.9));
@@ -231,7 +231,7 @@ public sealed class SimpleForecastTests
         static void Check<T>(T[] values)
             where T : struct, INumberBase<T> =>
             AssertInterval(
-                36, 2.92 * Math.Sqrt(99), Forecasters.LastValue().Fit(Series.Create(values)).Forecast(2).Total());
+                36, 2.92 * Math.Sqrt(99), Forecasters.LastValue().Fit(Series.Create(values)).Forecast(2).Total);
     }
 
     [Fact]

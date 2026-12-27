@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="AssemblyTests.fs" />
+    <Compile Include="Gallery.fs" />
     <Compile Include="ColumnTests.fs" />
     <Compile Include="MissingDataTests.fs" />
     <Compile Include="CompositionTests.fs" />

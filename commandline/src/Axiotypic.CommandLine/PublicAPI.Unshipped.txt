@@ -1,1 +1,2 @@
 #nullable enable
+Axiotypic.CommandLine.CommandLineRunner.RunAsync(System.Collections.Generic.IReadOnlyList<string!>! args, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!

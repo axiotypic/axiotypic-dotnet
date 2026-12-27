@@ -3,8 +3,8 @@
 
 namespace Axiotypic.Values.TestValues;
 
-[EquatableValue(Json = ValueJson.Number)]
-public readonly partial struct UInt16Value : IEquatableValue<UInt16Value, ushort>
+[AddableValue(Json = ValueJson.Number)]
+public readonly partial struct UInt16Value : IAddableValue<UInt16Value, ushort>
 {
     public static int MaxSerializedCharLength => 5;
 
