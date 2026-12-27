@@ -58,13 +58,15 @@ internal sealed record Fit(string Model, NutsOptions Settings, string Initializa
         StepTrial? trial = null) => Measure(target, options, mode, out _, token, trial);
 
     internal static Fit Measure(Target target, NutsOptions options, MassAdaptationMode mode, out NutsSample? measured,
-        CancellationToken token, StepTrial? trial = null)
+        CancellationToken token, StepTrial? trial = null, double[][]? initialPositions = null,
+        Action<MetricSetup>? report = null)
     {
         measured = null;
         // The wrapper changes the runtime type of the model. Use one worker so nested row parallelism cannot differ.
         ArgumentOutOfRangeException.ThrowIfNotEqual(options.MaxDegreeOfParallelism, 1);
         var counter = new Counter(target.Model);
-        var audit = NutsSampler.SampleRecordedCore(counter, options, null, mode, token, trial?.Optimizer);
+        var audit = NutsSampler.SampleRecordedCore(counter, options, initialPositions, mode, token,
+            trial?.Optimizer);
         var record = audit.Record;
         var starts = record.Chains.Sum(c => c.Attempts.Length);
         var times = new List<double>(3);
@@ -76,7 +78,8 @@ internal sealed record Fit(string Model, NutsOptions Settings, string Initializa
         do
         {
             var clock = Stopwatch.GetTimestamp();
-            var run = NutsSampler.SampleRecordedCore(target.Model, options, null, mode, token, trial?.Optimizer);
+            var run = NutsSampler.SampleRecordedCore(target.Model, options, initialPositions, mode, token,
+                trial?.Optimizer);
             times.Add(Stopwatch.GetElapsedTime(clock).TotalMilliseconds);
             if (!run.Succeeded)
             {
@@ -98,7 +101,7 @@ internal sealed record Fit(string Model, NutsOptions Settings, string Initializa
 
         try
         {
-            var work = Work.Measure(target.Model, record, sample, counter.Calls, mode, token, trial);
+            var work = Work.Measure(target.Model, record, sample, counter.Calls, mode, token, trial, report);
             var result = Assess(target, sample.ToPosterior(token), work, times.Order().ElementAt(1), counter.Calls);
             measured = sample;
             return new(target.Name, options, record.Initialization, [.. times], counter.Calls, counter.NonfiniteCalls,
@@ -121,6 +124,9 @@ internal sealed record Fit(string Model, NutsOptions Settings, string Initializa
         return new(work, posterior.Divergences, posterior.MaximumDepthHits, energy, scores, milliseconds, rates);
     }
 
+    internal static bool SameMetric(LowRankMetric? left, LowRankMetric? right) =>
+        left is null ? right is null : left.SameAs(right);
+
     internal static bool SameChains(NutsSample first, NutsSample second)
     {
         if (first.CoordinateCount != second.CoordinateCount || first.Chains.Count != second.Chains.Count)
@@ -132,6 +138,7 @@ internal sealed record Fit(string Model, NutsOptions Settings, string Initializa
         {
             var right = second.Chains[left.Index];
             if (!left.Diagnostics.SequenceEqual(right.Diagnostics) || left.StepSize != right.StepSize
+                || !SameMetric(left.Correction, right.Correction)
                 || !left.InverseMass.SequenceEqual(right.InverseMass) || left.MassUpdates != right.MassUpdates
                 || left.WarmupDivergences != right.WarmupDivergences
                 || left.WarmupMaximumDepthHits != right.WarmupMaximumDepthHits

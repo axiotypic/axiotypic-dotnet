@@ -37,7 +37,8 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
         CancellationToken token) => Measure(target, record, sample, totalCalls, MassAdaptationMode.Position, token);
 
     internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
-        MassAdaptationMode mode, CancellationToken token, StepTrial? trial = null)
+        MassAdaptationMode mode, CancellationToken token, StepTrial? trial = null,
+        Action<MetricSetup>? report = null)
     {
         var options = record.Options;
         var counter = new Counter(target);
@@ -59,13 +60,17 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
             var attempts = history.Attempts;
             starts += attempts.Length;
             var rng = PhiloxStreams.Create(options.Seed, RandomStreamOperation.BayesianFit, job: chain.Index);
-            foreach (var attempt in attempts)
+            // Supplied starts leave the random stream untouched.
+            if (record.Initialization != SamplingData.Supplied)
             {
-                foreach (var coordinate in attempt.Position)
+                foreach (var attempt in attempts)
                 {
-                    if (coordinate != 2 * ((2 * rng.NextDouble()) - 1))
+                    foreach (var coordinate in attempt.Position)
                     {
-                        throw new InvalidOperationException("The initialization stream changed.");
+                        if (coordinate != 2 * ((2 * rng.NextDouble()) - 1))
+                        {
+                            throw new InvalidOperationException("The initialization stream changed.");
+                        }
                     }
                 }
             }
@@ -75,14 +80,15 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
             List<WarmupStep>? path = trial is null ? null : new(options.Warmup);
             var clock = Stopwatch.GetTimestamp();
             var warm = NutsWarmup.RunChain(start, rng, options, mode, out var chainRestarts, token,
-                trial?.Optimizer, path is null ? null : path.Add);
+                trial?.Optimizer, path is null ? null : path.Add, report);
             elapsed += Stopwatch.GetElapsedTime(clock);
             warmCalls += counter.Calls - before;
             if (history.Warmup is not { } saved || warm.InitialStepSize != saved.InitialStepSize
                 || warm.Trajectory.StepSize != chain.StepSize || warm.LeapfrogSteps != saved.LeapfrogSteps
                 || warm.Divergences != chain.WarmupDivergences || warm.MaximumDepthHits != chain.WarmupMaximumDepthHits
                 || warm.MassUpdates != chain.MassUpdates || warm.MeanAcceptance != chain.WarmupMeanAcceptance
-                || !warm.Trajectory.Integrator.InverseMass.SequenceEqual(chain.InverseMass))
+                || !warm.Trajectory.Integrator.InverseMass.SequenceEqual(chain.InverseMass)
+                || !Fit.SameMetric(warm.Trajectory.Integrator.Correction, chain.Correction))
             {
                 throw new InvalidOperationException("The warm-up replay changed the tuning or step count.");
             }

@@ -11,6 +11,7 @@
 #:include DiscountedAdam.cs
 #:include StepTrial.cs
 #:include ScheduleTrial.cs
+#:include RankTrial.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -22,9 +23,9 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 
-if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--adam"] or ["--adam", "--paths"]))
+if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--rank"] or ["--adam"] or ["--adam", "--paths"]))
 {
-    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --adam [--paths]]");
+    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --rank | --adam [--paths]]");
     return 2;
 }
 
@@ -54,6 +55,43 @@ Target[] targets = [Target.Funnel(true), Target.Funnel(false), Target.Gaussian(f
 var exitCode = 0;
 foreach (var target in targets)
 {
+    if (args is ["--rank"])
+    {
+        var rankJson = new JsonSerializerOptions(json);
+        rankJson.Converters.Add(new JsonStringEnumConverter());
+        MassAdaptationMode[] modes = [MassAdaptationMode.WindowedFisher, MassAdaptationMode.LowRankFisher];
+        for (var scenario = 0; scenario < (target.Name == "rotated" ? 2 : 1); scenario++)
+        {
+            var starts = scenario == 0 ? null : RankTrial.DifficultStarts();
+            foreach (var mode in modes)
+            {
+                var primer = RankTrial.Measure(target, Fit.Options(29000), mode, starts, CancellationToken.None);
+                if (primer.Fit.Results is null)
+                {
+                    Console.Error.WriteLine($"{target.Name} {mode} primer failed.");
+                    exitCode = 1;
+                }
+            }
+
+            for (ulong seed = 29001; seed <= 29004; seed++)
+            {
+                for (var j = 0; j < 2; j++)
+                {
+                    var mode = modes[((int)seed + j) % 2];
+                    var trial = RankTrial.Measure(target, Fit.Options(seed), mode, starts, CancellationToken.None);
+                    if (trial.Fit.Results is null)
+                    {
+                        exitCode = 1;
+                    }
+
+                    Console.WriteLine(JsonSerializer.Serialize(new { Machine = machine, Trial = trial }, rankJson));
+                }
+            }
+        }
+
+        continue;
+    }
+
     if (args is ["--schedule"])
     {
         MassAdaptationMode[] modes = [MassAdaptationMode.WindowedFisher, MassAdaptationMode.DiscountedFisher,

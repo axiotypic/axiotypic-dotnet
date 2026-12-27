@@ -38,14 +38,15 @@ public static class NutsWarmup
 
     internal static NutsWarmupResult RunChain(LeapfrogState start, IRandomSource rng, NutsOptions options,
         MassAdaptationMode mode, out int restarts, CancellationToken cancellationToken,
-        StepFactory? optimizer = null, Action<WarmupStep>? observe = null)
+        StepFactory? optimizer = null, Action<WarmupStep>? observe = null, Action<MetricSetup>? report = null)
         => RunCore(start, rng, options.Warmup, options.TargetAcceptance, options.InitialStepSize, options.MaxDepth,
-            options.MaxEnergyIncrease, options.AdaptMass, mode, out restarts, cancellationToken, optimizer, observe);
+            options.MaxEnergyIncrease, options.AdaptMass, mode, out restarts, cancellationToken, optimizer, observe,
+            report);
 
     private static NutsWarmupResult RunCore(LeapfrogState start, IRandomSource rng, int iterations,
         double targetAcceptance, double? initialStepSize, int maxDepth, double maxEnergyIncrease,
         bool adaptMass, MassAdaptationMode mode, out int restarts, CancellationToken cancellationToken,
-        StepFactory? optimizer = null, Action<WarmupStep>? observe = null)
+        StepFactory? optimizer = null, Action<WarmupStep>? observe = null, Action<MetricSetup>? report = null)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(rng);
@@ -71,7 +72,7 @@ public static class NutsWarmup
 
         var adaptation = Start(initial);
         var mass = adaptMass && iterations >= 20
-            ? new MassAdaptation(start.Integrator.CoordinateCount, iterations, mode) : null;
+            ? new MassAdaptation(start.Integrator.CoordinateCount, iterations, mode, report) : null;
         restarts = 0;
         var state = start;
         var acceptance = 0.0;
@@ -96,7 +97,7 @@ public static class NutsWarmup
 
             if (mass?.Observe(i + 1, state) is { } inverseMass)
             {
-                var integrator = state.Integrator.WithInverseMass(inverseMass);
+                var integrator = state.Integrator.WithInverseMass(inverseMass, mass.Correction);
                 state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
                 // Only the original window boundaries restart step tuning.
                 if (mass.RestartStep)
