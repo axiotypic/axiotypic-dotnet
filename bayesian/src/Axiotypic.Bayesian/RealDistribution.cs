@@ -85,12 +85,22 @@ public abstract class RealDistribution
 }
 
 /// <summary>The values that a continuous distribution can give.</summary>
-internal enum Support
+internal readonly record struct Support(ParameterTransform Transform, Interval? Bounds = null)
 {
-    /// <summary>Any real number.</summary>
-    Real,
-    /// <summary>A positive number.</summary>
-    Positive,
-    /// <summary>A number between 0 and 1.</summary>
-    Unit,
+    internal static Support Real => new(ParameterTransform.Identity);
+    internal static Support Positive => new(ParameterTransform.Log);
+    internal static Support Unit => new(ParameterTransform.Logit);
+
+    // The endpoints of a bounded prior have zero probability, even if rounding can produce one.
+    internal bool IsPositive => Transform is ParameterTransform.Log or ParameterTransform.Logit || Bounds is { Lower: >= 0 };
+
+    internal Expr Values(Expr coordinates) => Transform switch
+    {
+        ParameterTransform.Identity => coordinates,
+        ParameterTransform.Log => Functions.Exp(coordinates),
+        ParameterTransform.Logit => Functions.Logistic(coordinates),
+        ParameterTransform.ScaledLogit => new Expr(Operation.ScaledLogistic, coordinates.Length, coordinates,
+            data: [Bounds!.Value.Lower, Bounds.Value.Upper], dimension: coordinates.GroupDimension),
+        _ => throw new InvalidOperationException("Unknown support."),
+    };
 }

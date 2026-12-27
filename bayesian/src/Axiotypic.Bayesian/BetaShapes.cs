@@ -24,8 +24,8 @@ internal static class BetaShapes
         if (Functions.ProbabilityInputs(mean).Logit is { } logit)
         {
             // Compute each tail from its own log odds. Subtracting the larger probability from one can give zero.
-            return [Expr.Binary(Operation.ScaledLogistic, logit, concentration),
-                Expr.Binary(Operation.ScaledLogistic, -logit, concentration)];
+            return [Expr.Binary(Operation.BetaShapeFromLogit, logit, concentration),
+                Expr.Binary(Operation.BetaShapeFromLogit, -logit, concentration)];
         }
 
         if (mean.Operation != Operation.Constant || concentration.Operation != Operation.Constant)
@@ -51,7 +51,7 @@ internal static class BetaShapes
         return [new Expr(Operation.Constant, length, data: alpha), new Expr(Operation.Constant, length, data: beta)];
     }
 
-    internal static void ScaledLogistic(ReadOnlySpan<double> logits, ReadOnlySpan<double> scales, Span<double> output)
+    internal static void FromLogit(ReadOnlySpan<double> logits, ReadOnlySpan<double> scales, Span<double> output)
     {
         for (var i = 0; i < output.Length; i++)
         {

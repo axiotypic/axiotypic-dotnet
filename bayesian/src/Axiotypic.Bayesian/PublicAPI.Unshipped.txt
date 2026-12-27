@@ -8,7 +8,12 @@ Axiotypic.Bayesian.CountRange.Equals(Axiotypic.Bayesian.CountRange other) -> boo
 Axiotypic.Bayesian.CountRange.Lower.get -> int
 Axiotypic.Bayesian.CountRange.Upper.get -> int
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.ModelParameter.LowerBound.get -> double?
+Axiotypic.Bayesian.ModelParameter.UpperBound.get -> double?
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.ParameterTransform.ScaledLogit = 3 -> Axiotypic.Bayesian.ParameterTransform
+Axiotypic.Bayesian.Uniform
+Axiotypic.Bayesian.Uniform.Uniform(double lower, double upper) -> void
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
 static Axiotypic.Bayesian.Beta.FromMeanAndConcentration(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput concentration) -> Axiotypic.Bayesian.Beta!

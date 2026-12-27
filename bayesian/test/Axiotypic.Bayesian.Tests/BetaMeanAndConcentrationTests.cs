@@ -37,6 +37,19 @@ public sealed class BetaMeanAndConcentrationTests
     }
 
     [Fact]
+    public void AUniformConcentrationAndALogisticMeanKeepTheirOwnGradients()
+    {
+        var model = new Model();
+        var mean = model.Parameter("mean", new Uniform(0, 1));
+        var size = model.Parameter("size", new Uniform(1, 3));
+        model.Observe("share", Beta.FromMeanAndConcentration(mean, size), [0.2]);
+        var target = model.Compile();
+        // At the midpoints the shapes are both one. Only the two uniform priors on logit coordinates contribute.
+        Assert.Equal(-2 * Math.Log(4), target.Evaluate([0, 0], new double[2]), 12);
+        GraphTests.CheckGradient(target, [-0.7, 0.4]);
+    }
+
+    [Fact]
     public void PointwiseLogProbabilitiesAndUpdatesMatchTheShapes()
     {
         var token = TestContext.Current.CancellationToken;

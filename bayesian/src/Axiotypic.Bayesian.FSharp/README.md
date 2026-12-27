@@ -126,8 +126,10 @@ let counts =
 ## Priors
 
 `parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
-`LogNormal` and `Beta`. `parameterOn` declares one value per element of a named dimension, and `parameterBy` one per
-fitted group. Each input of a distribution is a float or an expression, so a model can estimate it.
+`LogNormal`, `Beta` and `Uniform`. `parameterOn` declares one value per element of a named dimension, and `parameterBy`
+one per fitted group. Inputs can be floats or expressions, except that `Uniform` takes two fixed finite floats in
+increasing order. For example, use `parameter "sigma" (Uniform(0., 50.))` for a scale between 0 and 50. With
+`observeValues`, both endpoints are allowed.
 
 ```fsharp
 let spreads =
