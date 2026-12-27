@@ -356,6 +356,44 @@ The normalizing constant cancels. If you already have a tensor of log ratios in 
 `ReweightLogRatios`. Both methods accept `smooth = false` and a `cancellationToken`. See the [weight checks][core-weights]
 before using the result.
 
+## Supply log likelihoods and check calibration
+
+Use `PointwiseLogLikelihood.FromValues` with finite log likelihoods in chain, draw and unit order. For
+[integrated scores][core-groups], pass one joint term per group in first-appearance order and the original data and
+group keys in row order. The C# example shows how to average over one new effect shared by all rows of a group.
+
+```fsharp
+open System
+open System.Numerics.Tensors
+
+let scoreGroups (fit: Posterior) (y: float[]) (keys: int[]) (terms: float[]) (refits: (int * float) list) =
+    let groups = Array.distinct keys |> Array.length
+    let shape = ReadOnlySpan [| nativeint fit.Chains; nativeint fit.Draws; nativeint groups |]
+    let joint = ReadOnlyTensorSpan<float>(terms, shape)
+    let likelihood =
+        PointwiseLogLikelihood.FromValues(
+            fit, "y", LikelihoodKind.Density, joint, ReadOnlySpan y, groups = ReadOnlySpan keys)
+    likelihood.Loo().WithExactRefits(readOnlyDict refits), likelihood.Waic()
+
+let compare (reference: PredictiveScore) (candidate: PredictiveScore) =
+    let result = ModelComparison.Compare(reference, candidate)
+    result.ElpdDifference, result.HasExactRefits
+```
+
+Each refit pairs a group key with its log predictive density under a fit without that group. Check `IsExactRefit`
+on each pointwise score. For [LOO-PIT][core-pit], use individual observations and simulated responses in the same
+order as the likelihoods. For counts, randomize ties with an independent uniform draw per row.
+
+```fsharp
+let calibration (rows: PointwiseLogLikelihood) (simulated: float[]) (uniforms: float[]) =
+    let shape = ReadOnlySpan [| nativeint rows.Source.Chains; nativeint rows.Source.Draws; nativeint rows.Units.Count |]
+    let predictions = ReadOnlyTensorSpan<float>(simulated, shape)
+    let pit = rows.LooPit(predictions, ReadOnlySpan uniforms)
+    pit |> Seq.map (fun row -> row.Unit, row.Value, row.HasWarning)
+```
+
+Pass an empty array for `uniforms` with continuous data. Check warnings before interpreting the percentiles.
+
 ## Save and reload draws
 
 F# saves and loads draws with the same members as C#, and each language can read the files of the other:
@@ -420,4 +458,6 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs
 [core-scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic
 [core-weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
+[core-groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
+[core-pit]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo
 [core-saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws
