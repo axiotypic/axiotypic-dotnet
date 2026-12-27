@@ -29,7 +29,7 @@ let model =
 
 let prior = model.SamplePrior(20000, 1UL)
 let before = model.Simulate(prior, 2UL).["water"].Draws()
-let options = NutsOptions(3UL, Chains = 4, Draws = 2000, TargetAcceptance = 0.9)
+let options = NutsOptions(3UL, Chains = 4, Draws = 2000)
 let fit = model.Sample(options)
 let summary = fit["p"].Summary()
 let expected = model.PredictExpectedResponse(fit).["water"].Draws()
@@ -40,6 +40,7 @@ printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average ex
 ```
 
 `SamplePrior` ignores the observed count. In `before`, all ten counts are equally likely. The fit uses the observation.
+The [target acceptance][core-target] defaults to 0.9. To try smaller steps, set `TargetAcceptance = 0.95` in `NutsOptions`.
 Check [sampling diagnostics][core-convergence] before using the draws. The posterior mean probability is 7/11. The
 expected counts in `expected` and the replicated counts in `after` both average 63/11 in theory. Replication adds
 observation noise. See the [executable checks][globe-tests].
@@ -484,6 +485,7 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-the-next-nine-tosses
+[core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#choose-a-target-acceptance
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/GlobeTests.fs
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx

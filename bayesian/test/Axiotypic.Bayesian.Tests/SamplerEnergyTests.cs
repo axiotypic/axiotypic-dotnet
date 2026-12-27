@@ -66,7 +66,8 @@ public sealed class SamplerEnergyTests
             [-0.0611623313969816, -0.0998963035299687, 0.2541592541909829, 0.9351593133877938],
             [-0.07095593966402014, -0.8057001594966214, -0.0803059963197262, -1.0344939346971094],
         ];
-        var options = new NutsOptions(273) { Chains = 2, Warmup = 30, Draws = 10 };
+        // Keep the target used to record these draws, independent of the library default.
+        var options = new NutsOptions(273) { Chains = 2, Warmup = 30, Draws = 10, TargetAcceptance = 0.8 };
         var run = NutsSampler.Sample(new Sheared(), options, cancellationToken: Token);
         for (var i = 0; i < options.Chains; i++)
         {

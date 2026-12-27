@@ -319,7 +319,8 @@ public sealed class SeparateChainTests
         var model = new Model();
         var center = model.Parameter("c", new Normal(0, 1));
         model.AddLogDensity((0.5 * center * center) + Functions.Log(Peak(center - 4) + Peak(center + 4)));
-        return model.Sample(Options(seed) with { Chains = starts.Length },
+        // These seeds and this target keep the chains in their starting modes during warm-up.
+        return model.Sample(Options(seed) with { Chains = starts.Length, TargetAcceptance = 0.8 },
             initialPositions: Array.ConvertAll(starts, start => new[] { start }), cancellationToken: Token);
 
         static Expr Peak(Expr distance) => Functions.Exp(-0.5 * distance * distance / 0.09);

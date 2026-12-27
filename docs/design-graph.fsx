@@ -119,7 +119,7 @@ Array.iter2 (check "selected gradient") selectedGradient (draw.State.Gradient.To
 printfn "NUTS stopped at depth %d after %d steps (%A)." draw.Depth draw.LeapfrogSteps draw.Termination
 
 let stream = Philox(412)
-let warm = NutsWarmup.Run(start, stream, iterations = 500, targetAcceptance = 0.8)
+let warm = NutsWarmup.Run(start, stream, iterations = 500)
 let step = warm.Trajectory.StepSize
 if not (Double.IsFinite step && step > 0.) then failwith "Invalid adapted step size"
 let first = warm.Trajectory.Transition(warm.State, stream)

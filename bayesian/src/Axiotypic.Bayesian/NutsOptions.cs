@@ -6,6 +6,8 @@ namespace Axiotypic.Bayesian;
 /// <summary>Settings for independent NUTS chains. Counts are per chain.</summary>
 public sealed record NutsOptions(ulong Seed)
 {
+    internal const double DefaultTargetAcceptance = 0.9;
+
     /// <summary>Gets the number of independent streams, indexed from zero.</summary>
     public int Chains { get; init; } = 4;
     /// <summary>Gets the number of discarded transitions.</summary>
@@ -14,8 +16,12 @@ public sealed record NutsOptions(ulong Seed)
     public int Draws { get; init; } = 1000;
     /// <summary>Whether to estimate a diagonal inverse mass when warm-up has at least 20 iterations.</summary>
     public bool AdaptMass { get; init; } = true;
-    /// <summary>Gets the target mean acceptance for step-size adaptation.</summary>
-    public double TargetAcceptance { get; init; } = 0.8;
+    /// <summary>Gets the target mean acceptance for step-size adaptation. The default is 0.9.</summary>
+    /// <remarks>
+    /// Choose a value strictly between zero and one. A higher target usually gives smaller steps,
+    /// which can reduce divergences and increase the work per draw.
+    /// </remarks>
+    public double TargetAcceptance { get; init; } = DefaultTargetAcceptance;
     /// <summary>Gets the first step size. Null requests a one-step search.</summary>
     public double? InitialStepSize { get; init; }
     /// <summary>Gets the maximum tree depth.</summary>

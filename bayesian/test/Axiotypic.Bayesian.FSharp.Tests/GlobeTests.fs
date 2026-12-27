@@ -21,7 +21,7 @@ let ``Six of nine updates the water probability and the predictive counts`` () =
 
     let prior = model.SamplePrior(20000, 1UL)
     let before = model.Simulate(prior, 2UL).["water"].Draws()
-    let options = NutsOptions(3UL, Chains = 4, Draws = 2000, TargetAcceptance = 0.9)
+    let options = NutsOptions(3UL, Chains = 4, Draws = 2000)
     let fit = model.Sample(options)
     let summary = fit["p"].Summary()
     let expected = model.PredictExpectedResponse(fit).["water"].Draws()

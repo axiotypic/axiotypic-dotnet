@@ -45,7 +45,7 @@ public sealed class SamplingRecordTests
             Chains = 2,
             Warmup = 30,
             Draws = 20,
-            TargetAcceptance = 0.9,
+            TargetAcceptance = 0.8,
             MaxDepth = 6,
             MaxDegreeOfParallelism = 1,
         };

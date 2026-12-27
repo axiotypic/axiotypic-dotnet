@@ -167,7 +167,7 @@ public sealed class SavedPosteriorTests
                   "method": "nuts",
                   "warmup": 5,
                   "adaptMass": true,
-                  "targetAcceptance": 0.8,
+                  "targetAcceptance": 0.9,
                   "maxDepth": 10,
                   "maxEnergyIncrease": 1000,
                   "logDensity": { "array": "sampler.logDensity" },
@@ -501,6 +501,14 @@ public sealed class SavedPosteriorTests
 
         static Action<JsonObject, Dictionary<string, FileArray>> Set(double value) => (_, arrays) =>
             BinaryPrimitives.WriteDoubleLittleEndian(arrays["sampler.energy"].Bytes, value);
+    }
+
+    [Fact]
+    public void SavedTargetAcceptanceOverridesTheNewDefault()
+    {
+        var options = new NutsOptions(7) { Chains = 1, Warmup = 30, Draws = 20, TargetAcceptance = 0.8 };
+        var fit = Mixed().Sample(options, cancellationToken: Token);
+        Assert.Equal(0.8, Reload(fit).Options.TargetAcceptance);
     }
 
     [Fact]

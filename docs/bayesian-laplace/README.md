@@ -108,7 +108,7 @@ defaults. The library sources were at `2fbad585`. Timings depend on machine load
   fits needed 11 and 12 evaluations respectively. Central differences of the gradient at step `1e-5` added 22 and 12
   calls. Check symmetry and conditioning and factor the precision by Cholesky. Outside the timer, every entry matched
   `Xᵀ diag(p(1 − p)) X + I/4` within `1.2e-8`. Use the run seed plus 1,000 for the Gaussian draws.
-- **NUTS.** Keep the default target acceptance of 0.8. Use seed 20261227 for four reference chains, each with 1,000
+- **NUTS.** Use target acceptance 0.8 for this study. Use seed 20261227 for four reference chains, each with 1,000
   warmup and 8,000 retained draws. Across both references, the largest coefficient rank-normalized R-hat was below
   1.001 and minimum bulk and tail effective sample sizes exceeded 37,800 and 23,200. On the timed four-chain fits,
   the corresponding limits were 1.009, 1,900 and 1,090. Neither the references nor the timed four-chain fits had

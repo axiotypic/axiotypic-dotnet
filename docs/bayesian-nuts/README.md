@@ -26,7 +26,7 @@ independent standard normals, then recover each coordinate as `x = z × exp(ω /
 | Centered | 0.99 | 9.06% | 0.24% | 17 | 508 | 1.054 | 6,130,808 |
 | Noncentered | 0.80 | 15.90% | 2.26% | 0 | 0 | 1.001 | 393,303 |
 
-**No centered draw at the default target reached ω < −6.** Raising the target reduced divergences but used 3.23 times as
+**No centered draw at 0.8 reached ω < −6.** Raising the target to 0.99 reduced divergences but used 3.23 times as
 many gradient evaluations. Only 96 of 40,000 draws then reached that tail. One fit at 0.99 (seed 414) recorded no
 divergences or depth limit hits and still missed the entire tail below −6. Its R-hat for ω was 1.169.
 
@@ -42,6 +42,8 @@ longer trajectories.
 ### Reproduce the comparison
 
 Run the [example](Compare.cs) from the repository root with the SDK in [global.json](../../global.json).
+It sets the targets explicitly. The [current default of 0.9](../../notes/performance/nuts-target-acceptance/README.md)
+was not part of this experiment.
 
 ```shell
 dotnet run --file docs/bayesian-nuts/Compare.cs -c Release --
@@ -73,7 +75,7 @@ integration error without a separate final accept or reject draw. Warm-up uses t
 | --- | --- | --- |
 | Fisher divergence | Estimates a diagonal inverse mass from positions. | Include variation in the gradient of the log density. A low-rank extension can also represent correlations. |
 | Smooth mass adaptation | Accumulates moments online and resets them at expanding window boundaries. | Reduce the influence of older draws gradually and update the metric more often. |
-| Discounted Adam | Uses dual averaging of the log step size with a default target acceptance of 0.8. | Change how the optimizer responds to the acceptance error during warm-up. |
+| Discounted Adam | Uses dual averaging of the log step size with a default target acceptance of 0.9. | Change how the optimizer responds to the acceptance error during warm-up. |
 | Within-orbit adaptation | Changes the number of steps as the tree grows. Their magnitude stays fixed. | Subdivide parts of the trajectory as the required resolution changes. |
 | Unadjusted warm-up | Uses energy-weighted selection even for discarded transitions. | Allow an approximate transition early and validate the switch back before retaining draws. |
 | Concurrent monitoring | Runs chains in parallel for fixed counts and computes diagnostics afterward. | Observe progress and agreement across chains while they run. |

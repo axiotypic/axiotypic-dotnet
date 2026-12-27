@@ -29,7 +29,7 @@ model.Observe("water", new Binomial(p), Response.Binomial([6], 9));
 
 var prior = model.SamplePrior(20_000, 1);
 var before = model.Simulate(prior, 2)["water"].Draws();
-var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000, TargetAcceptance = 0.9 });
+var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000 });
 var summary = fit["p"].Summary();
 var expected = model.PredictExpectedResponse(fit)["water"].Draws();
 var after = model.Simulate(fit, 4)["water"].Draws();
@@ -1538,7 +1538,7 @@ for sampling. The returned trajectory already uses the **smoothed** step size.
 
 ```csharp
 var stream = new Axiotypic.Numerics.Philox(412);
-var warm = NutsWarmup.Run(start, stream, iterations: 500, targetAcceptance: 0.8);
+var warm = NutsWarmup.Run(start, stream, iterations: 500);
 double stepSize = warm.Trajectory.StepSize;
 var first = warm.Trajectory.Transition(warm.State, stream);
 var second = warm.Trajectory.Transition(first.State, stream);
@@ -1553,12 +1553,30 @@ from posterior summaries. To skip adaptation entirely, construct a fixed-step tr
   smaller step. The search fails if the step leaves the representable range before finding a crossing.
 - During warm-up each transition gets fresh momentum. One update uses its `MeanAcceptance`, giving each trajectory
   equal weight regardless of the number of leapfrog steps attempted. Dual averaging uses γ = 0.05, t₀ = 10, κ = 0.75
-  and center log(10 ε₀). See [Hoffman and Gelman, Algorithms 4 and 6](https://jmlr.org/papers/v15/hoffman14a.html). The
-  default target is 0.8. Raising it generally reduces the step size.
+  and center log(10 ε₀). See [Hoffman and Gelman, Algorithms 4 and 6](https://jmlr.org/papers/v15/hoffman14a.html).
 - `InitialStepSize` records the first step size. `Divergences`, `MaximumDepthHits`, `LeapfrogSteps` and `MeanAcceptance`
   cover only the requested warm-up iterations. Inspect these diagnostics and monitor sampling transitions separately. A
   completed warm-up alone cannot establish convergence. Check scaling and the starting point when divergences persist.
   Cancellation takes effect before the next leapfrog step.
+
+### Choose a target acceptance
+
+`NutsOptions.TargetAcceptance`, `NutsWarmup.Run` and `NutsWarmup.RunAdaptive` default to **0.9**. This is a target
+for adapting the step size. The mean acceptance of the retained draws can differ. At the default 500 warm-up
+transitions, diagonal mass adaptation ends after transition 450. The last 50 adjust only the step size.
+
+Start with 0.9 and [check the retained draws](#check-convergence-and-sampling-precision). If you see divergences,
+try `TargetAcceptance = 0.95`. A higher target usually gives smaller steps and more gradient evaluations per draw.
+If divergences persist or the chains disagree, check the scales and consider a different parameterization. For a
+model with consistently good diagnostics, compare 0.8 across several seeds if sampling cost matters. Check bulk
+and tail effective sample sizes for the quantities you use. The [benchmark][acceptance-study] compares all three
+targets on hierarchical and nonlinear models.
+
+[acceptance-study]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/notes/performance/nuts-target-acceptance/README.md
+
+The previous default was 0.8. Changing it can change the draws for the same seed. Set `TargetAcceptance = 0.8`
+explicitly to keep the former setting. Saved fits retain their recorded target. Recompile callers that omit
+`targetAcceptance` on either warm-up method to pick up the new optional argument.
 
 ## Adapt the diagonal mass and run independent chains
 

@@ -925,7 +925,7 @@ This small fit has one positive parameter:
     "method": "nuts",
     "warmup": 1000,
     "adaptMass": true,
-    "targetAcceptance": 0.8,
+    "targetAcceptance": 0.9,
     "maxDepth": 10,
     "maxEnergyIncrease": 1000,
     "logDensity": { "array": "sampler.logDensity" },
