@@ -220,6 +220,8 @@ public static partial class KernelDensity
             total += count;
         }
 
+        // Sorting and merging change the order of addition. A total near double.MaxValue can now overflow.
+        ValidateTotal(total, nameof(weights));
         var bandwidth = options.Bandwidth ?? ChooseBandwidth(values, counts, total, options.Rule);
         foreach (ref var count in counts)
         {
@@ -270,10 +272,15 @@ public static partial class KernelDensity
             total += weight;
         }
 
+        ValidateTotal(total, nameof(weights));
+    }
+
+    private static void ValidateTotal(double total, string parameterName)
+    {
         if (!(double.IsFinite(total) && total > 0))
         {
             throw new ArgumentOutOfRangeException(
-                nameof(weights), total, "The total of the weights must be positive and finite.");
+                parameterName, total, "The total of the weights must be positive and finite.");
         }
     }
 

@@ -45,19 +45,29 @@ public sealed class HypothesisTestTests
             var (lower, upper) = TTest.TwoSample(s_sample, other, 0.0, alternative)
                 .GetConfidenceInterval(level);
 
-            foreach (var mean in new[] { low, high }.Where(double.IsFinite))
+            if (alternative == AlternativeHypothesis.Less)
+            {
+                Assert.Equal((double.NegativeInfinity, double.NegativeInfinity), (low, lower));
+            }
+            else
+            {
+                CheckEndpoint(low, lower);
+            }
+
+            if (alternative == AlternativeHypothesis.Greater)
+            {
+                Assert.Equal((double.PositiveInfinity, double.PositiveInfinity), (high, upper));
+            }
+            else
+            {
+                CheckEndpoint(high, upper);
+            }
+
+            void CheckEndpoint(double mean, double difference)
             {
                 Assert.Equal(1.0 - level, TTest.OneSample(s_sample, mean, alternative).PValue, 1e-12);
+                Assert.Equal(1.0 - level, TTest.TwoSample(s_sample, other, difference, alternative).PValue, 1e-12);
             }
-
-            foreach (var difference in new[] { lower, upper }.Where(double.IsFinite))
-            {
-                var result = TTest.TwoSample(s_sample, other, difference, alternative);
-                Assert.Equal(1.0 - level, result.PValue, 1e-12);
-            }
-
-            Assert.Equal(alternative == AlternativeHypothesis.Less, double.IsNegativeInfinity(low));
-            Assert.Equal(alternative == AlternativeHypothesis.Greater, double.IsPositiveInfinity(high));
         }
     }
 
@@ -180,7 +190,7 @@ public sealed class HypothesisTestTests
         Assert.Equal(welch.Statistic, pooled.Statistic, 1e-14);
         Assert.Equal(4.0, pooled.DegreesOfFreedom);
 
-        // Neither the direction nor the value tested changes the estimate.
+        // Exchanging the samples negates the statistic. Changing the tested difference leaves the interval alone.
         Assert.Equal(-paired.Statistic, TTest.Paired(y, x).Statistic, 1e-14);
         Assert.Equal(-welch.Statistic, TTest.TwoSample(y, x).Statistic, 1e-14);
         Assert.Equal(0.0, TTest.TwoSample(x, y, 2.0).Statistic, 1e-14);
@@ -432,7 +442,7 @@ public sealed class HypothesisTestTests
         Assert.Equal(2.0, welch.DegreesOfFreedom, 1e-14);
         Assert.Equal(double.NegativeInfinity, welch.Statistic);
 
-        // Each value contributes a third of the variance, and the pooled estimate has three degrees of freedom.
+        // Only the first sample contributes to the sum of squares. The pooled variance has three degrees of freedom.
         var pooled = TTest.TwoSample(small, constant, equalVariances: true);
         Assert.Equal(1e-200 * Math.Sqrt(2.0 / 3.0 * (5.0 / 6.0)), pooled.StandardError, 1e-214);
     }
@@ -1102,13 +1112,16 @@ public sealed class HypothesisTestTests
     [Fact]
     public void GoodnessOfFit_WithAnImpossibleCategory_IsInfiniteOnlyIfItWasObserved()
     {
-        double[] expected = [0.0, 5.0, 5.0];
+        foreach (double zero in new[] { 0.0, -0.0 })
+        {
+            double[] expected = [zero, 5.0, 5.0];
 
-        var observed = ChiSquaredTest.GoodnessOfFit([1, 4, 5], expected);
-        Assert.Equal(double.PositiveInfinity, observed.Statistic);
-        Assert.Equal(0.0, observed.PValue);
+            var observed = ChiSquaredTest.GoodnessOfFit([1, 4, 5], expected);
+            Assert.Equal(double.PositiveInfinity, observed.Statistic);
+            Assert.Equal(0.0, observed.PValue);
 
-        Assert.Equal(double.NaN, ChiSquaredTest.GoodnessOfFit([0, 5, 5], expected).Statistic);
+            Assert.Equal(double.NaN, ChiSquaredTest.GoodnessOfFit([0, 5, 5], expected).Statistic);
+        }
     }
 
     [Fact]
