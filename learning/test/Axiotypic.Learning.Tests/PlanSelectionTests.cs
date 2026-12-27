@@ -129,6 +129,21 @@ public sealed class PlanSelectionTests
     }
 
     [Theory]
+    [InlineData(BestScore.Smallest, ComparedScore.Pooled, 0)]
+    [InlineData(BestScore.Smallest, ComparedScore.MeanOfFolds, 1)]
+    [InlineData(BestScore.Largest, ComparedScore.Pooled, 1)]
+    [InlineData(BestScore.Largest, ComparedScore.MeanOfFolds, 0)]
+    public void NestedSearchUsesTheRequestedComparisonForUnequalFolds(BestScore best, ComparedScore compared, int index)
+    {
+        ConstantRegressor[] plans = [new(12), new(0), new(0)];
+        var result = Validation.EvaluateSelection(plans, Column([0, 0, 0, 0, 0]), [0, 10, 10, 10, 5],
+            Splits.FromAssignments([-1, -1, -1, -1, 0]), _ => Splits.FromAssignments([0, 1, 1, 1]),
+            Metrics.RootMeanSquaredError, best, compared, cancellationToken: Token);
+        Assert.Equal(index, Assert.Single(result.Selections).BestIndex);
+        Assert.Equal(index == 0 ? 7 : 5, result.Outer.PooledScore);
+    }
+
+    [Theory]
     [InlineData(BestScore.Smallest)]
     [InlineData(BestScore.Largest)]
     public void TheFirstOfTwoEqualPlansWins(BestScore best)

@@ -277,7 +277,18 @@ internal static partial class NumericsNumberHelper
         return (double)((ConvertToDecimal128(x) - ConvertToDecimal128(y)) * (Decimal128)scale);
     }
 
-    private static Decimal128 ConvertToDecimal128<T>(T item)
+    /// <summary>
+    /// Returns <see langword="true"/> if a <see cref="Decimal128"/> is certain to hold a number exactly. The answer is
+    /// <see langword="false"/> for some that it does hold.
+    /// </summary>
+    internal static bool IsExactInDecimal128(double value)
+    {
+        // A multiple of 2⁻²⁰ has at most 20 digits after the point, and a number below 2⁴⁰ has at most 13 before it.
+        return Math.Abs(value) < (1L << 40) && double.IsInteger(value * (1L << 20));
+    }
+
+    /// <summary>Converts a value of one of the types that <see cref="FitsDecimal128{T}"/> names.</summary>
+    internal static Decimal128 ConvertToDecimal128<T>(T item)
         where T : struct, INumberBase<T>
     {
         // The caller's own small type may convert only to a double, which holds it exactly.

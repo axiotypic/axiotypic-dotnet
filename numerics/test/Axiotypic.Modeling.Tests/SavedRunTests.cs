@@ -43,6 +43,28 @@ public sealed class SavedRunTests
         {"method":"nuts","status":"blocked","reason":"StreamOverlap","effects":[],"details":[]}]}
         """;
 
+    // The second study under a plan with a new name and a wider prior. The file has both plans.
+    private const string VersionOneChangedPlan = """
+        {"format":"axiotypic.run-record","version":1,"plan":{"array":"plan"},
+        "study":{"id":"study","revision":"v1","rows":9,
+        "rowFingerprint":"rows-v1:072c5cde2fa1d05c318f1efbe6b6c537e29ee18e410fad3b0c87e92175cfe52e",
+        "observedCellFingerprint":"observed-cells-v1:07ff6921c3ab85ddb365a000d6adf23c0463bb3f102dcebb7a9d93d81d1af672"},
+        "request":{"seed":"9203","grid":{"groups":["A","B","C"],"values":[10,12,14],"trialsPerCell":20},
+        "parent":{"study":"original","revision":"v1","seed":"4101",
+        "rowFingerprint":"rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
+        "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b",
+        "randomizedMethods":["nuts"],"evidence":"Other schools and other pupils",
+        "planChange":{"plan":{"array":"earlierPlan"},"kind":"plannedAmendment","reason":"A wider prior"}}},
+        "notes":[{"code":"planChanged","message":"CHANGED"}],
+        "outcomes":[{"method":"wald","status":"canceled","effects":[],"details":[]},
+        {"method":"nuts","status":"notAttempted","effects":[],"details":[]}]}
+        """;
+
+    private static readonly string s_changedPlan = VersionOneChangedPlan.ReplaceLineEndings("").Replace("CHANGED",
+        "The plan differs from that of 'original', which the study replicates. Find out whether the two still answer the same question before you " +
+        "compare them. The differences: id: changed from \\\"task-success-v1\\\" to \\\"task-success-v2\\\"; " +
+        "method 'nuts', settings.priorStandardDeviation: changed from 1 to 2.", StringComparison.Ordinal);
+
     private static readonly string s_versionOne = VersionOne.ReplaceLineEndings("");
 
     private static readonly string s_replication = VersionOneReplication.ReplaceLineEndings("")
@@ -119,7 +141,61 @@ public sealed class SavedRunTests
         AssertInvalid(word, Build(secondOld is null ? content : content.Replace(secondOld, secondReplacement, StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public void ARecordWithAChangedPlanHasBothPlans()
+    {
+        var bytes = Bytes(Changed());
+        Assert.Equal(s_changedPlan, Content(bytes));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "changed-plan.v1.run")), bytes);
+        Assert.Equal(bytes, BuildChanged(s_changedPlan));
+
+        var record = Load(bytes);
+        var parent = record.Request.Parent!;
+        Assert.Equal(("task-success-v2", "task-success-v1"), (record.Plan.Id, parent.Plan.Id));
+        Assert.Equal((PlanChangeKind.PlannedAmendment, "A wider prior"), (parent.PlanChange!.Kind, parent.PlanChange.Reason));
+        Assert.Equal(["\"task-success-v2\"", "2"], PlanDifference.Find(parent.Plan, record.Plan).Select(difference => difference.Later));
+
+        // The saved request makes the same check again.
+        var again = record.Plan.Check(Data(Replication), record.Request);
+        Assert.Equal(record.Notes.Select(note => note.ToString()), again.Issues.Select(note => note.ToString()));
+    }
+
     [Theory]
+    [InlineData("UnknownType", "\"plannedAmendment\"", "\"other\"")]
+    [InlineData("InvalidValue", "\"reason\":\"A wider prior\"", "\"reason\":\" \"")]
+    [InlineData("MissingField", ",\"reason\":\"A wider prior\"", "")]
+    [InlineData("UnknownField", "\"kind\":\"plannedAmendment\"", "\"kind\":\"plannedAmendment\",\"date\":1")]
+    [InlineData("InvalidValue", "\"code\":\"planChanged\"", "\"code\":\"planUnchanged\"")]
+    [InlineData("InvalidValue", "\"code\":\"planChanged\"", "\"code\":\"planChangeUnexplained\"")]
+    [InlineData("InvalidValue", "\"code\":\"planChanged\"", "\"code\":\"suspectedReuse\"")]
+    [InlineData("InvalidValue", "{\"code\":\"planChanged\"", "{\"code\":\"planChanged\",\"message\":\"m\"},{\"code\":\"planChanged\"")]
+    [InlineData("InvalidValue", "{\"code\":\"planChanged\"", "{\"code\":\"reuseNotChecked\",\"message\":\"m\"},{\"code\":\"planChanged\"")]
+    public void AChangeOfPlanThatDoesNotFitIsRefused(string word, string old, string replacement)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        Assert.Contains(old, s_changedPlan, StringComparison.Ordinal);
+        AssertInvalid(word, BuildChanged(s_changedPlan.Replace(old, replacement, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ARecordNeedsAnEarlierPlanThatCouldHaveRunAndDiffers()
+    {
+        // The plan of the record itself, one with no methods, one with no unit, one whose method draws no random numbers, and no plan at all.
+        var noNotes = s_changedPlan[..s_changedPlan.IndexOf("{\"code\"", StringComparison.Ordinal)] + s_changedPlan[s_changedPlan.IndexOf("],\"outcomes\"", StringComparison.Ordinal)..];
+        AssertInvalid("InvalidValue", BuildChanged(noNotes, PlanText(ReplicateTests.ChangedPlan())));
+        AssertInvalid("InvalidValue", BuildChanged(s_changedPlan, File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "study.plan.v1.json"))));
+        AssertInvalid("InvalidValue", BuildChanged(s_changedPlan, Encoding.UTF8.GetBytes(ChangePlan("\"units\": [", "  ],\n  \"sample\"", "\"units\": [\n"))));
+        AssertInvalid("InvalidValue", BuildChanged(s_changedPlan, Encoding.UTF8.GetBytes(ChangePlan(",\n      \"streams\"", "\n    }\n  ]", ""))));
+        AssertInvalid("InvalidJson", BuildChanged(s_changedPlan, "{"u8.ToArray()));
+
+        // Without the earlier plan, the note about a change has nothing to refer to.
+        var start = s_changedPlan.IndexOf(",\"planChange\"", StringComparison.Ordinal);
+        var end = s_changedPlan.IndexOf("}},\"notes\"", StringComparison.Ordinal);
+        AssertInvalid("InvalidValue", Build(s_changedPlan[..start] + s_changedPlan[end..], PlanText(ReplicateTests.ChangedPlan())));
+    }
+
+    [Theory]
+    [InlineData("{\"code\":\"planChanged\",\"message\":\"m\"}")]
     [InlineData("{\"code\":\"streamOverlap\",\"message\":\"m\",\"method\":\"nuts\"}")]
     [InlineData("{\"code\":\"suspectedReuse\",\"message\":\"m\"}")]
     [InlineData("{\"code\":\"reuseNotChecked\",\"message\":\"m\"}")]
@@ -173,6 +249,15 @@ public sealed class SavedRunTests
             .Bind(Data(Original), OriginalRequest)),
         ["replication"] = () => Finish(Plan().Bind(Data(Replication), ReplicateTests.Replicate(ReplicateTests.OriginalRun(), 9203))),
         ["copy"] = Copy,
+        ["changed plan"] = Changed,
+        ["changed plan with no grid before"] = () =>
+        {
+            var plan = AnalysisPlan.Create("p", Formula(Center.At(10))).WithUnit("age", "year").WithSample(SampleRule.RequireComplete("cell"))
+                .WithEstimand(Plan().Estimands[0]).WithMethod(MethodSpec.Create(Wald, "k", 1, Effect));
+            var original = Finish(plan.Bind(Data(Original, "original"), RunRequest.Original(1)));
+            return Finish(Plan().Bind(Data(Original), ReplicateTests.Replicate(original, 1, [8, 10, 12], 10)
+                .WithPlanChange(PlanChangeKind.ExploratoryAnalysis, "a\n\ud83d\ude00")));
+        },
         ["replication with no grid"] = () =>
         {
             var plan = AnalysisPlan.Create("p", Formula(Center.At(10))).WithUnit("age", "year").WithSample(SampleRule.RequireComplete("cell"))
@@ -438,12 +523,13 @@ public sealed class SavedRunTests
     {
         Assert.Equal(["notAttempted", "succeeded", "failed", "blocked", "canceled"], Words<MethodStatus>());
         Assert.Equal(["maximumLikelihood", "posteriorMean"], Words<EstimateKind>());
+        Assert.Equal(["plannedAmendment", "exploratoryAnalysis"], Words<PlanChangeKind>());
         Assert.Equal(
         [
             "planIncomplete", "expectedGridRequired", "expectedGridUnused", "columnUnavailable", "unitMismatch", "missingValue", "duplicateRowKey",
             "invalidValue", "unexpectedLevel", "missingCell", "duplicateCell", "unexpectedCell", "trialCountMismatch", "designUnavailable",
-            "transformLearned", "requiredGroupMissing", "estimandUnsupported", "outsideObservedRange", "planChanged", "sameStudy", "suspectedReuse",
-            "reuseNotChecked", "streamOverlap",
+            "transformLearned", "requiredGroupMissing", "estimandUnsupported", "outsideObservedRange", "planChangeUnexplained", "planUnchanged",
+            "planChanged", "sameStudy", "suspectedReuse", "reuseNotChecked", "streamOverlap",
         ], Words<RunIssueCode>());
         Assert.Equal(
         [
@@ -471,18 +557,34 @@ public sealed class SavedRunTests
         return Finish(bound, MethodOutcome.Canceled(bound, Wald), MethodOutcome.Blocked(bound, Nuts, "StreamOverlap"));
     }
 
-    private static byte[] Build(string content, byte[]? plan = null, SavedTrainingData trainingData = SavedTrainingData.Derived)
+    private static RunRecord Changed()
     {
-        if (plan is null)
+        var bound = ReplicateTests.ChangedPlan().Bind(Data(Replication), ReplicateTests.Replicate(ReplicateTests.OriginalRun(), 9203)
+            .WithPlanChange(PlanChangeKind.PlannedAmendment, "A wider prior"));
+        return Finish(bound, MethodOutcome.Canceled(bound, Wald));
+    }
+
+    private static byte[] BuildChanged(string content, byte[]? earlierPlan = null) =>
+        Build(content, PlanText(ReplicateTests.ChangedPlan()), earlierPlan: earlierPlan ?? PlanText(Plan()));
+
+    private static byte[] PlanText(AnalysisPlan plan)
+    {
+        using var text = new MemoryStream();
+        plan.Save(text);
+        return text.ToArray();
+    }
+
+    private static byte[] Build(string content, byte[]? plan = null, SavedTrainingData trainingData = SavedTrainingData.Derived, byte[]? earlierPlan = null)
+    {
+        plan ??= PlanText(Plan());
+        List<SavedArray> plans = [SavedArray.Create<byte>("plan", plan, plan.Length)];
+        if (earlierPlan is not null)
         {
-            using var text = new MemoryStream();
-            Plan().Save(text);
-            plan = text.ToArray();
+            plans.Add(SavedArray.Create<byte>("earlierPlan", earlierPlan, earlierPlan.Length));
         }
 
         using var stream = new MemoryStream();
-        SavedFile.Write(stream, Format(), trainingData, writer => writer.WriteRawValue(content), [SavedArray.Create<byte>("plan", plan, plan.Length)],
-            SavedFileLimits.Default);
+        SavedFile.Write(stream, Format(), trainingData, writer => writer.WriteRawValue(content), plans, SavedFileLimits.Default);
         return stream.ToArray();
     }
 

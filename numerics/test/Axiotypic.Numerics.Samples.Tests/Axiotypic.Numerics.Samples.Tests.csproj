@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Sample Include="../../samples/*/*.fsx" />
+    <SampleLibrary Include="../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
+    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <Content Include="../Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.json"
+             Link="linear_models.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="../../../eng/samples/SampleTests.targets" />
+</Project>

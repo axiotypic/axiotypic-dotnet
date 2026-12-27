@@ -792,6 +792,75 @@ repeats the folds, also if you did not set one.
 position of the plan and the fold, and `InnerException` holds the error of the plan. A score of `NaN` stops the run too,
 even if it is a fold score and you compare pooled scores. R² is `NaN` for a fold with one row, for example.
 
+### Test the selection procedure
+
+How well will a penalty chosen this way predict scores for a new child? In nested cross-validation, each outer fold
+sets aside one child for testing. The two inner folds each train on one of the remaining children and predict the
+other. Both penalties use those same folds. Each fit learns its own means and scales. The winner fits again on both
+training children and predicts the child set aside. That takes five fits per outer fold, or 15 in all.
+
+The inner split function receives the original row numbers of the training visits in order. Use them to look up the
+child for each visit. The split it returns numbers those visits from zero. Here we use the `options` and F# metric
+from [Validate a plan](#validate-a-plan).
+
+```csharp
+int[] child = [0, 1, 2, 0, 1, 2];
+var visits = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6 }, [6, 1]);
+double[] scores = [1, 2, 3, 4, 9, 0];
+double[] penalties = [1, 10];
+var plans = penalties.Select(p => Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(p))).ToArray();
+
+var result = Validation.EvaluateSelection(plans, visits, scores, Splits.GroupKFold(3, child, shuffle: false),
+    rows => Splits.GroupKFold(2, rows.Select(i => child[i]).ToArray(), shuffle: false),
+    Metrics.RootMeanSquaredError, BestScore.Smallest, options: options);
+var sameRows = Splits.FromAssignments(result.Outer.FoldAssignments);
+var baseline = Validation.CrossValidate(Regressors.Mean(), visits, scores, sameRows,
+    Metrics.RootMeanSquaredError, options);
+
+var final = Validation.SelectBest(plans, visits, scores, Splits.GroupKFold(2, child, shuffle: false),
+    Metrics.RootMeanSquaredError, BestScore.Smallest, options: options);
+```
+
+```fsharp
+let child = [| 0; 1; 2; 0; 1; 2 |]
+let visits = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+let scores = [| 1.; 2.; 3.; 4.; 9.; 0. |]
+let plans: IRegressor<_> list =
+    [ for p in [ 1.; 10. ] -> Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge p) ]
+
+let result =
+    Validation.EvaluateSelection(
+        plans, visits, scores, Splits.GroupKFold(3, child, shuffle = false),
+        (fun rows ->
+            let groups = rows |> Seq.map (fun i -> child[i]) |> Seq.toArray
+            Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit),
+        rootMeanSquaredError, BestScore.Smallest, options = options
+    )
+let sameRows = Splits.FromAssignments result.Outer.FoldAssignments
+let baseline = Validation.CrossValidate(Regressors.Mean(), visits, scores, sameRows, rootMeanSquaredError, options)
+
+let final =
+    Validation.SelectBest(
+        plans, visits, scores, Splits.GroupKFold(2, child, shuffle = false),
+        rootMeanSquaredError, BestScore.Smallest, options = options
+    )
+```
+
+The three searches choose penalties 10, 10 and 1. `result.Outer.PooledScore` is 4.579. Predicting the training mean
+on the same test visits gives a smaller error of 3.476. Three children tell us little about which method will do
+better on new children. The pooled error counts each visit equally, so children with more visits count more.
+
+Use `result.Outer.Predictions` for the predictions in source order. For an outer holdout, rows used only for training
+have assignment −1 and prediction `NaN`. For fold `i`, `result.Selections[i]` gives the original `TestRows`, the winning
+`BestIndex`, the search `Seed` and the inner `Scores` for each plan. The inner scores helped choose the winner. Use
+the outer scores to judge the procedure at that training size. To fit a model for use, run a separate search on all
+development rows as above and use `final.Model`. Changing the plans after seeing the outer scores calls for new test data.
+
+`EvaluateSelection` accepts the same lists as `SelectBest` and uses the same comparison and tie rules. Set
+`FitOptions.Seed` to `result.Outer.Seed` to repeat a run. Workers can run outer folds at the same time, so the plans,
+split function and metric must allow concurrent calls. An inner fit failure names the outer fold, plan and inner fold.
+A failed or canceled run returns no partial result.
+
 ## Score yes-or-no predictions
 
 `Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a

@@ -39,14 +39,15 @@ public static class NutsSampler
         SampleRecordedCore(target, options, initialPositions, useFisher: false, cancellationToken);
 
     internal static SamplingRun SampleRecordedCore(ILogDensity target, NutsOptions options,
-        IReadOnlyList<double[]>? initialPositions, bool useFisher, CancellationToken cancellationToken)
+        IReadOnlyList<double[]>? initialPositions, bool useFisher, CancellationToken cancellationToken,
+        StepFactory? optimizer = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         var capture = new SamplingCapture();
         NutsSample sample;
         try
         {
-            sample = SampleCore(target, options, initialPositions, capture, useFisher, cancellationToken);
+            sample = SampleCore(target, options, initialPositions, capture, useFisher, cancellationToken, optimizer);
         }
         catch (Exception error) when (capture.Started && error is ArgumentException or AggregateException)
         {
@@ -60,7 +61,7 @@ public static class NutsSampler
 
     private static NutsSample SampleCore(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions, SamplingCapture? capture, bool useFisher,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, StepFactory? optimizer = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
@@ -138,7 +139,7 @@ public static class NutsSampler
         {
             // A random start has already taken the first values of this stream.
             var rng = streams[i];
-            var warm = NutsWarmup.RunChain(starts[i], rng, options, useFisher, token);
+            var warm = NutsWarmup.RunChain(starts[i], rng, options, useFisher, token, optimizer);
 
             capture?.Adapted(i, warm);
             var state = warm.State;

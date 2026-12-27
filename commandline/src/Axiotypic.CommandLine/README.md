@@ -16,7 +16,9 @@ command and the shell:
 
 ## Write a tool
 
-This tool counts the lines of a file. It returns 1 if the file is empty.
+This tool counts the lines of a file. It returns 1 if the file is empty. The
+[CountLines sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/CountLines)
+has a C# app and an F# script that run from a clean checkout.
 
 ```csharp
 using System.CommandLine;

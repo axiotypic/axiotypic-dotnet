@@ -187,7 +187,7 @@ execution. A second formula language would create a second set of semantics to t
 | Owner | Proposed public types | Responsibility |
 | --- | --- | --- |
 | Axiotypic.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
-| Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `PlanDifference`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
+| Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
 | Axiotypic.Numerics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
 | Axiotypic.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
@@ -235,6 +235,7 @@ static RunRequest Original(ulong seed);
 static RunRequest Replicate(RunRecord original, ulong seed, string evidence);
 static RunRequest Replay(RunRecord record);
 RunRequest WithExpectedGrid(BinomialGrid grid);
+RunRequest WithPlanChange(PlanChangeKind kind, string reason);   // Only for a replication
 ParentRun? Parent { get; }
 
 // ParentRun
@@ -245,6 +246,20 @@ string RowFingerprint { get; }
 string? ObservedCellFingerprint { get; }
 IReadOnlyList<PhiloxStreamRange> Streams { get; }
 string Evidence { get; }
+AnalysisPlan Plan { get; }
+PlanChange? PlanChange { get; }   // Null if both runs have the same plan
+
+// PlanChange
+PlanChangeKind Kind { get; }   // PlannedAmendment or ExploratoryAnalysis
+string Reason { get; }
+
+// PlanDifference
+static IReadOnlyList<PlanDifference> Find(AnalysisPlan earlier, AnalysisPlan later);
+PlanPart Part { get; }
+string? Name { get; }
+string? Field { get; }
+string? Earlier { get; }   // As JSON
+string? Later { get; }
 
 // MethodValues
 static MethodValues Empty { get; }
@@ -399,9 +414,11 @@ transformation, its version and its parameters. Do not infer units from a column
 
 `RunRequest.Original(seed)` records the first fit. `RunRequest.Replicate(originalRecord, seed, evidence)` carries the
 original plan identity, private observed-cell fingerprint, recorded streams and investigator’s independence statement.
-It supplies no coefficients or posterior draws. Until `PlanDifference` can list what changed, a replication needs the
-plan of the original run, and another plan gives the blocking issue `PlanChanged`. `RunRequest.Replay(record)` restores
-the original grid, seeds and resolved choices. Prespecify the seed schedule or its derivation before examining outcomes.
+It supplies no coefficients or posterior draws. A plan other than that of the original run gives the blocking issue
+`PlanChangeUnexplained`. `WithPlanChange(kind, reason)` accepts it. Every method can then run, the record holds both
+plans, and `PlanChanged` holds back the comparison. `PlanDifference.Find` lists what changed. `RunRequest.Replay(record)`
+restores the original grid, seeds and resolved choices. Prespecify the seed schedule or its derivation before examining
+outcomes.
 
 **Separate completeness from coverage.** `RequireComplete("cell")` checks required values and unique, nonmissing row
 IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid. Its second
