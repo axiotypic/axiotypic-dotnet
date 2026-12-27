@@ -159,6 +159,7 @@ public sealed class AnalysisPlanTests
                 { "no predictors", counts.On(Modeling.Formula.Intercept) },
                 { "levels of 'group'", counts.On(Modeling.Formula.Intercept + Modeling.Formula.Categorical<string>("group")) },
                 { "Int128", counts.On(Modeling.Formula.Intercept + Modeling.Formula.Continuous<Int128>("age") + group) },
+                { "Double", counts.On(Modeling.Formula.Intercept + Modeling.Formula.Categorical("dose", levels: [0.5, 1])) },
                 { "Int128", Modeling.Formula.Binomial<Int128, int>("successes", "trials").On(line) },
             };
         }

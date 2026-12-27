@@ -10,7 +10,14 @@ namespace Axiotypic.Modeling;
 /// <remarks>The values are raw data, before any centering or coding. Each study applies its own rules to them.</remarks>
 public sealed class Profile
 {
-    private Profile(ImmutableArray<StudyColumn> values) => Values = values;
+    private readonly Dictionary<string, StudyColumn> _byName;
+
+    // The caller has checked that each name is different and each value is present and finite.
+    internal Profile(ImmutableArray<StudyColumn> values)
+    {
+        Values = values;
+        _byName = values.ToDictionary(value => value.Name, StringComparer.Ordinal);
+    }
 
     /// <summary>Gets the profile with no values.</summary>
     public static Profile Empty { get; } = new([]);
@@ -47,7 +54,7 @@ public sealed class Profile
     public override string ToString() => string.Join(", ", Values.Select(value =>
         string.Create(CultureInfo.InvariantCulture, $"{value.Name} = {value.KeyAt(0)}")));
 
-    internal StudyColumn? Find(string name) => Values.FirstOrDefault(value => value.Name == name);
+    internal StudyColumn? Find(string name) => _byName.GetValueOrDefault(name);
 
     // The order of the values does not matter.
     internal bool HasSameValues(Profile other) => Values.Length == other.Values.Length &&

@@ -5,6 +5,7 @@ Axiotypic.Modeling.AnalysisPlan.Check(Axiotypic.Modeling.StudyData! data, Axioty
 Axiotypic.Modeling.AnalysisPlan.Estimands.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Estimand!>!
 Axiotypic.Modeling.AnalysisPlan.Id.get -> string!
 Axiotypic.Modeling.AnalysisPlan.Sample.get -> Axiotypic.Modeling.SampleRule?
+Axiotypic.Modeling.AnalysisPlan.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Modeling.AnalysisPlan.WithEstimand(Axiotypic.Modeling.Estimand! quantity) -> Axiotypic.Modeling.AnalysisPlan!
 Axiotypic.Modeling.AnalysisPlan.WithSample(Axiotypic.Modeling.SampleRule! rule) -> Axiotypic.Modeling.AnalysisPlan!
 Axiotypic.Modeling.AnalysisPlan.WithUnit(string! column, string! unit) -> Axiotypic.Modeling.AnalysisPlan!
@@ -92,6 +93,7 @@ override Axiotypic.Modeling.Estimand.ToString() -> string!
 override Axiotypic.Modeling.Profile.ToString() -> string!
 override Axiotypic.Modeling.RunIssue.ToString() -> string!
 static Axiotypic.Modeling.AnalysisPlan.Create(string! id, Axiotypic.Modeling.RegressionFormula! formula) -> Axiotypic.Modeling.AnalysisPlan!
+static Axiotypic.Modeling.AnalysisPlan.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Modeling.AnalysisPlan!
 static Axiotypic.Modeling.BinomialGrid.Create(string![]! groups, double[]! ages, int trialsPerCell) -> Axiotypic.Modeling.BinomialGrid!
 static Axiotypic.Modeling.Estimand.LogOddsRatio(string! id, Axiotypic.Modeling.Profile! first, Axiotypic.Modeling.Profile! second) -> Axiotypic.Modeling.Estimand!
 static Axiotypic.Modeling.Profile.Empty.get -> Axiotypic.Modeling.Profile!

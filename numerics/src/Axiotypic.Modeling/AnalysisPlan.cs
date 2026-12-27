@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Modeling;
 
@@ -125,40 +126,53 @@ public sealed class AnalysisPlan
     public AnalysisPlan WithEstimand(Estimand quantity)
     {
         ArgumentNullException.ThrowIfNull(quantity);
-        if (_estimands.Any(other => other.Id == quantity.Id))
-        {
-            throw new ArgumentException($"The plan already has a quantity '{quantity.Id}'.", nameof(quantity));
-        }
+        return WithEstimands([quantity], nameof(quantity));
+    }
 
-        foreach (var profile in new[] { quantity.First, quantity.Second })
+    /// <summary>Adds several quantities in time that is in proportion to their number.</summary>
+    internal AnalysisPlan WithEstimands(ImmutableArray<Estimand> quantities, string parameter)
+    {
+        var ids = new HashSet<string>(_estimands.Select(quantity => quantity.Id), StringComparer.Ordinal);
+        foreach (var quantity in quantities)
         {
-            foreach (var value in profile.Values)
+            if (!ids.Add(quantity.Id))
             {
-                if (Description.Find(value.Name) is null)
-                {
-                    throw new ArgumentException($"The formula has no predictor '{value.Name}'.", nameof(quantity));
-                }
+                throw new ArgumentException($"The plan already has a quantity '{quantity.Id}'.", parameter);
             }
 
-            foreach (var predictor in Description.Predictors)
-            {
-                var value = profile.Find(predictor.Name) ?? throw new ArgumentException(
-                    $"The profile ({profile}) has no value for '{predictor.Name}'.", nameof(quantity));
-                if (value.ItemType != predictor.ItemType)
-                {
-                    throw new ArgumentException($"The profile gives '{predictor.Name}' as {StudyColumn.Label(value.ItemType)}, and " +
-                        $"the formula declares {StudyColumn.Label(predictor.ItemType)}.", nameof(quantity));
-                }
+            CheckProfile(quantity.First, parameter);
+            CheckProfile(quantity.Second, parameter);
+        }
 
-                if (!predictor.IsNumeric && !predictor.Levels.Contains(value.KeyAt(0)!))
-                {
-                    throw new ArgumentException($"The profile ({profile}) has a level of '{predictor.Name}' that the formula " +
-                        "does not list.", nameof(quantity));
-                }
+        return new AnalysisPlan(Id, Formula, Description, _units, Sample, _estimands.AddRange(quantities));
+    }
+
+    private void CheckProfile(Profile profile, string parameter)
+    {
+        foreach (var value in profile.Values)
+        {
+            if (Description.Find(value.Name) is null)
+            {
+                throw new ArgumentException($"The formula has no predictor '{value.Name}'.", parameter);
             }
         }
 
-        return new AnalysisPlan(Id, Formula, Description, _units, Sample, _estimands.Add(quantity));
+        foreach (var predictor in Description.Predictors)
+        {
+            var value = profile.Find(predictor.Name) ?? throw new ArgumentException(
+                $"The profile ({profile}) has no value for '{predictor.Name}'.", parameter);
+            if (value.ItemType != predictor.ItemType)
+            {
+                throw new ArgumentException($"The profile gives '{predictor.Name}' as {StudyColumn.Label(value.ItemType)}, and " +
+                    $"the formula declares {StudyColumn.Label(predictor.ItemType)}.", parameter);
+            }
+
+            if (!predictor.IsNumeric && !predictor.HasLevel(value.KeyAt(0)!))
+            {
+                throw new ArgumentException($"The profile ({profile}) has a level of '{predictor.Name}' that the formula " +
+                    "does not list.", parameter);
+            }
+        }
     }
 
     /// <summary>Lists every way in which a study does not fit this plan, without fitting a model.</summary>
@@ -176,6 +190,31 @@ public sealed class AnalysisPlan
         check.ThrowIfInvalid();
         return bound!;
     }
+
+    /// <summary>Writes this plan to a stream as one JSON text, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The text has every part of the plan and nothing from a study. Read it before you share it, because names, units and
+    /// category keys are in it as they were given. Equal plans that were built in the same order give the same bytes.
+    /// </remarks>
+    /// <param name="destination">Receives nothing if the plan cannot be saved.</param>
+    /// <param name="limits">
+    /// The limits that the text must meet, or null for the defaults. The limits on the file and on the manifest both apply to
+    /// the whole text.
+    /// </param>
+    /// <exception cref="NotSupportedException">A name or a key is not valid Unicode, or the text exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        PlanFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one saved plan to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The spaces and line endings between the parts of the text can differ from those that <see cref="Save"/> wrote. Any
+    /// other change is an error.
+    /// </remarks>
+    /// <param name="source">The stream, at the start of the text. It does not need to seek.</param>
+    /// <param name="limits">The limits that the text must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The text is damaged, has an unknown format or version, or exceeds a limit.</exception>
+    public static AnalysisPlan Load(Stream source, SavedFileLimits? limits = null) =>
+        PlanFormat.Load(source, limits ?? SavedFileLimits.Default);
 
     internal string? UnitOf(string column) => _units.GetValueOrDefault(column);
 

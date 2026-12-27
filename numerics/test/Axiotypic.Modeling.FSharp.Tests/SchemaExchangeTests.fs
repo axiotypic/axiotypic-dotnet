@@ -7,30 +7,12 @@ module Axiotypic.Modeling.FSharp.Tests.SchemaExchangeTests
 
 open System
 open System.Collections.Generic
-open System.Diagnostics
 open System.IO
 open Axiotypic.Modeling
+open Axiotypic.Modeling.FSharp.Tests.Exchange
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Serialization
 open Xunit
-
-[<Literal>]
-let private FolderVariable = "AXIOTYPIC_SCHEMA_EXCHANGE"
-
-let private sharedFolder () = Option.ofObj (Environment.GetEnvironmentVariable FolderVariable)
-
-let private inTemporaryFolder test =
-    let folder = Directory.CreateTempSubdirectory "axiotypic-schema-"
-
-    try
-        test folder.FullName
-    finally
-        folder.Delete true
-
-let private inFolder test =
-    match sharedFolder () with
-    | Some folder -> test folder
-    | None -> inTemporaryFolder test
 
 let private frame (series: ReadOnlySeries array) = ReadOnlyDataFrame.Create(ReadOnlySpan series)
 
@@ -110,14 +92,14 @@ let private saveAll folder =
 
 [<Fact>]
 let Save () =
-    inFolder (fun folder ->
+    inFolder (fun folder _ ->
         saveAll folder
         Assert.Equal(6, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
-    inFolder (fun folder ->
-        if (sharedFolder ()).IsNone then saveAll folder
+    inFolder (fun folder isShared ->
+        if not isShared then saveAll folder
 
         for name in [ "coded"; "indicators" ] do
             use file = File.OpenRead(Path.Combine(folder, name + ".schema"))
@@ -141,48 +123,9 @@ let Load () =
         let model = SchemaFormat.Load(file, SavedFileLimits.Default)
         Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, "varying.bits")), modelBits model))
 
-/// Runs one test above, or its C# twin, in a new process.
-let private run (project: string) (test: string) (folder: string) =
-    task {
-        // Both projects have the same layout below their own folders.
-        let assembly =
-            Path.Combine(
-                AppContext.BaseDirectory.Replace("Axiotypic.Modeling.FSharp.Tests", project, StringComparison.Ordinal),
-                project + ".dll"
-            )
-
-        let start =
-            ProcessStartInfo(
-                "dotnet",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
-
-        start.Environment[FolderVariable] <- folder
-        start.ArgumentList.Add assembly
-        start.ArgumentList.Add "--filter-method"
-        start.ArgumentList.Add $"*.SchemaExchangeTests.{test}"
-        use child = nonNull (Process.Start start)
-        let errors = child.StandardError.ReadToEndAsync()
-        let! output = child.StandardOutput.ReadToEndAsync()
-        let! errors = errors
-        do! child.WaitForExitAsync()
-        // The code is not 0 if the filter finds no test.
-        Assert.True((child.ExitCode = 0), $"{project} {test}:\n{output}\n{errors}")
-    }
-
 [<Theory>]
 [<Trait("Tier", "Functional")>]
 [<InlineData("Axiotypic.Modeling.Tests", "Axiotypic.Modeling.FSharp.Tests")>]
 [<InlineData("Axiotypic.Modeling.FSharp.Tests", "Axiotypic.Modeling.Tests")>]
 let ``a schema saved in one language loads in a new process of the other`` (writer: string) (reader: string) =
-    task {
-        let folder = Directory.CreateTempSubdirectory "axiotypic-schema-"
-
-        try
-            do! run writer "Save" folder.FullName
-            do! run reader "Load" folder.FullName
-        finally
-            folder.Delete true
-    }
+    exchange "SchemaExchangeTests" writer reader

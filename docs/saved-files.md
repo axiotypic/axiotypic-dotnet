@@ -4,6 +4,9 @@ Four libraries save a model to a file, or will do so: design schemas in Modeling
 and pipelines in Learning. This page gives them one set of rules. A saved file outlives the program that wrote it, so
 each rule takes the simple choice that a later version can extend.
 
+An analysis plan in Modeling is not a model, but it follows the same rules with one exception. Its file is plain text.
+[The fields of an analysis plan](#the-fields-of-an-analysis-plan) says why.
+
 Four tasks write the code:
 
 - [S4](https://github.com/axiotypic/axiotypic-dotnet/issues/61) for schemas;
@@ -73,7 +76,8 @@ The top level has exactly two fields:
   embedded in a fit.
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
-`axiotypic.pipeline` and `axiotypic.sparse-pipeline`.
+`axiotypic.pipeline` and `axiotypic.sparse-pipeline`. An analysis plan has the name `axiotypic.analysis-plan` and a file
+of another kind.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -387,6 +391,98 @@ This schema has a population line in `x`. The intercept and slope vary by school
   builder and the formulas also report an error when there is no intercept and a category has no chosen coding, unless
   one category uses full indicators. The reader does not. A saved coding is already fixed, and
   `RegressionSpec.Without` can remove the intercept from a valid model.
+
+## The fields of an analysis plan
+
+Modeling owns `axiotypic.analysis-plan`. A plan says how each study will be analyzed. People review it, and can publish
+it, before there are any data. Its file is therefore plain JSON text, with no safetensors header and no arrays. The rules
+on this page for strict reading, fixed words, versions, limits, errors and types still apply.
+
+This plan compares groups B and A at age 12. `Save` writes each value on its own line. The example has fewer lines, but
+`Load` accepts it as it is.
+
+```json
+{
+  "content": {
+    "format": "axiotypic.analysis-plan",
+    "version": 1,
+    "id": "task-success-v1",
+    "response": {
+      "family": "binomial",
+      "link": "logit",
+      "successes": { "name": "successes", "type": "int32" },
+      "trials": { "name": "trials", "type": "int32" }
+    },
+    "intercept": true,
+    "inputs": [
+      { "name": "age", "kind": "continuous", "type": "float64", "unit": "year", "center": 10, "divisor": 1 },
+      {
+        "name": "group", "kind": "categorical", "type": "string",
+        "keys": ["A", "B", "C"], "coding": "treatment", "reference": "A"
+      }
+    ],
+    "terms": [["age"], ["group"], ["age", "group"]],
+    "sample": { "rule": "complete", "idColumn": "cell", "grid": { "group": "group", "age": "age" } },
+    "estimands": [
+      {
+        "id": "B-A-at-12",
+        "kind": "logOddsRatio",
+        "first": { "age": 12, "group": "B" },
+        "second": { "age": 12, "group": "A" },
+        "direction": "firstMinusSecond",
+        "population": "fixedProfiles",
+        "allowsExtrapolation": false
+      }
+    ]
+  },
+  "sha256": "a99b8f0a5aacf474578e2364f2e26694cb41726f97273d827a137e34eaed400f"
+}
+```
+
+**The text.** The top level has exactly the fields `content` and `sha256`. The writer uses UTF-8 with no byte order mark,
+two spaces for each level, `\n` for each line ending and one at the end. The fields have a fixed order. One plan
+therefore gives the same bytes under every culture and operating system.
+
+**Checksum.** `sha256` is the SHA-256 hash of the text of `content`, in lower-case hexadecimal. The hash leaves out the
+spaces, tabs and line endings between the parts of the text, but not those inside a name. Git can change line endings, and
+that must not damage a plan. Any other change makes the file fail to load, even `10` to `10.0` or another order of the
+fields. The hash covers the text in the file, so it does not depend on which characters a program escapes.
+
+**No training data.** The file has no `trainingData` field. A plan is made without rows, so it can hold none. Category
+keys can still be names of people.
+
+| Field | Content |
+| --- | --- |
+| `id` | The name of the plan |
+| `response` | `family` is `binomial` and `link` is `logit`. `successes` and `trials` each give the `name` and `type` of a column of counts. |
+| `intercept` | `true` or `false` |
+| `inputs` | The predictors, at least one, each with a different name. See the next table. |
+| `terms` | One term for each input, in the order of `inputs`, with the interactions of two inputs at any place among them. The order is that of the coefficients. |
+| `sample` | Optional. `rule` is `complete`, so each row needs every value. `idColumn` is the column that identifies a row. An optional `grid` names the inputs for the `group` and the `age` of a grid. The trials of the grid are those of the response, so the file does not name them again. |
+| `estimands` | The quantities in the order in which they were added. The list can be empty. |
+
+| Input | Fields |
+| --- | --- |
+| Both kinds | `name`, `kind` and `type`, with the [names of types](#category-keys-and-comparers) in a schema |
+| `continuous` | `center` is a number, or `mean`. `divisor` is a positive number, or `sampleStandardDeviation`. A word means that each study learns the number from its own rows. `unit` is optional. |
+| `categorical` | `keys` in order, and `coding`, which is `treatment`, `sum` or `indicators`. Only `treatment` has a `reference`, and always. |
+
+Each quantity has an `id` of its own. Its `kind` is `logOddsRatio`. `first` and `second` give one value for each input,
+before any centering or coding. They cannot be the same. `direction` is `firstMinusSecond` and `population` is
+`fixedProfiles`. These are the only choices in version 1. The file states them so that a reader does not have to know
+them. `allowsExtrapolation` is `true` if the quantity can use a value outside the range in a study.
+
+**Names and not positions.** A term gives the names of its inputs, and `reference` is a key. A schema uses positions for
+both. A program reads a schema, but people read a plan.
+
+**No comparer.** Two keys of a plan are equal only if their values are. For text, that means the same UTF-16 code units.
+
+**Checks.** The reader adds up the columns of all terms before it builds anything, and applies the limit on columns to
+the sum. The two limits on the size of a file and of a manifest both apply to the whole text. A file that is cut short
+fails with `InvalidJson`, because the text has no length to compare.
+
+**An unfinished plan.** A plan with no `sample`, `unit` or quantity can be saved, so that someone else can complete it.
+`AnalysisPlan.Check` reports what it needs.
 
 ## The fields of a regression fit
 

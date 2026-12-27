@@ -42,7 +42,14 @@ internal abstract class SavedKeyType(string name)
         OptionalInteger<ulong>(SeriesDataTypeLabel.NaUInt64),
     ];
 
+    public abstract Type ItemType { get; }
+
     protected string Name { get; } = name;
+
+    public static bool CanHold(Type type) => Array.Exists(s_all, candidate => candidate.ItemType == type);
+
+    /// <summary>Finds the saved form of a type that <see cref="CanHold"/> accepts.</summary>
+    public static SavedKeyType Of(Type type) => Array.Find(s_all, candidate => candidate.ItemType == type)!;
 
     /// <summary>Finds the saved form of <typeparamref name="T"/>.</summary>
     /// <exception cref="NotSupportedException">The type has none.</exception>
@@ -76,17 +83,27 @@ internal abstract class SavedKeyType(string name)
         return Find(field).CreateGroup(field);
     }
 
-    protected abstract DesignInput CreateInput(SavedField field);
-
-    protected abstract GroupIndex CreateGroup(SavedField field);
-
-    private static SavedKeyType Find(SavedField field)
+    /// <summary>Finds the type that a file names.</summary>
+    public static SavedKeyType Find(SavedField field)
     {
         var type = field.Required("type");
         var name = type.Text();
         return Array.Find(s_all, candidate => candidate.Name == name) ?? throw SavedFileError.Load(
             SavedFileError.UnknownType, $"The type at {type.Path} is not one that category keys can have.");
     }
+
+    /// <summary>Writes a key that is not missing.</summary>
+    public abstract void WriteKey(Utf8JsonWriter writer, object key);
+
+    /// <summary>Reads one key as the value of a profile.</summary>
+    public abstract StudyColumn ReadKey(string name, SavedField value);
+
+    /// <summary>Reads the keys and the coding of an input that no study has supplied values for.</summary>
+    public abstract Predictor ReadPredictor(string name, SavedField field);
+
+    protected abstract DesignInput CreateInput(SavedField field);
+
+    protected abstract GroupIndex CreateGroup(SavedField field);
 
     private static SavedKeyType<T> Integer<T>(string name) where T : struct, IBinaryInteger<T> =>
         new(name, field => field.Integer<T>(), WriteInteger);
@@ -113,6 +130,8 @@ internal abstract class SavedKeyType(string name)
 internal sealed class SavedKeyType<T>(string name, Func<SavedField, T> read, Action<Utf8JsonWriter, T> write)
     : SavedKeyType(name) where T : notnull, IEquatable<T>
 {
+    public override Type ItemType => typeof(T);
+
     /// <summary>Names the comparer of a lookup.</summary>
     /// <exception cref="NotSupportedException">It is not one of the three that a file can name.</exception>
     public static string ComparerOf(string input, CategoryLookup<T> levels)
@@ -150,13 +169,7 @@ internal sealed class SavedKeyType<T>(string name, Func<SavedField, T> read, Act
         writer.WriteString("name", input.Name);
         writer.WriteString("kind", SchemaFormat.Categorical);
         WriteLevels(writer, input.Name, input.Levels);
-        writer.WriteString("coding", input.Kind switch
-        {
-            CodingKind.Treatment => SchemaFormat.Treatment,
-            CodingKind.Sum => SchemaFormat.Sum,
-            CodingKind.Indicators => SchemaFormat.Indicators,
-            _ => throw SavedFileError.Save(SavedFileError.UnknownType, $"The coding of '{input.Name}' cannot be saved."),
-        });
+        writer.WriteString("coding", SchemaFormat.NameOf(input.Kind));
         if (input.ReferenceIndex is { } reference)
         {
             writer.WriteNumber("reference", reference);
@@ -177,33 +190,28 @@ internal sealed class SavedKeyType<T>(string name, Func<SavedField, T> read, Act
     {
         var name = field.Required("name").NonblankText();
         var levels = ReadLevels(field);
-        var coding = field.Required("coding");
-        var reference = field.Optional("reference");
-        var kind = coding.Text() switch
+        return new CategoricalInput<T>(name, levels, ReadCoding(field, levels, position =>
         {
-            SchemaFormat.Treatment => CodingKind.Treatment,
-            SchemaFormat.Sum => CodingKind.Sum,
-            SchemaFormat.Indicators => CodingKind.Indicators,
-            _ => throw SavedFileError.Load(SavedFileError.UnknownType, $"The coding at {coding.Path} is unknown."),
-        };
-        if (levels.Keys.Count < (kind == CodingKind.Indicators ? 1 : 2))
-        {
-            throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The coding at {coding.Path} needs more keys.");
-        }
-
-        if (kind != CodingKind.Treatment)
-        {
-            return reference is null
-                ? new CategoricalInput<T>(name, levels, kind == CodingKind.Sum ? Coding.Sum() : Coding.Indicators())
-                : throw SavedFileError.Load(SavedFileError.UnknownField, $"Only treatment coding has a reference. See {field.Path}.");
-        }
-
-        var position = field.Required("reference");
-        var index = position.Integer<int>();
-        return index >= 0 && index < levels.Keys.Count
-            ? new CategoricalInput<T>(name, levels, Coding.Treatment(levels.Keys[index]))
-            : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"No key has the position at {position.Path}.");
+            var index = position.Integer<int>();
+            return index >= 0 && index < levels.Keys.Count
+                ? levels.Keys[index]
+                : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"No key has the position at {position.Path}.");
+        }));
     }
+
+    // People read a plan, so it gives the reference as a key. A schema gives the position of the key.
+    public override Predictor ReadPredictor(string name, SavedField field)
+    {
+        var levels = ReadKeys(field.Required("keys"), null);
+        var coding = ReadCoding(field, levels, reference => read(reference) is var key && levels.IndexOf(key) >= 0
+            ? key
+            : throw reference.Invalid("one of the keys"));
+        return Predictor.Categorical(name, null, coding, levels.Keys.ToArray());
+    }
+
+    public override void WriteKey(Utf8JsonWriter writer, object key) => write(writer, (T)key);
+
+    public override StudyColumn ReadKey(string name, SavedField value) => StudyColumn.Single(name, read(value))!;
 
     protected override GroupIndex CreateGroup(SavedField field) =>
         new GroupIndex<T>(field.Required("name").NonblankText(), ReadLevels(field), []);
@@ -221,11 +229,40 @@ internal sealed class SavedKeyType<T>(string name, Func<SavedField, T> read, Act
         writer.WriteEndArray();
     }
 
+    private static Coding ReadCoding(SavedField field, CategoryLookup<T> levels, Func<SavedField, T> readReference)
+    {
+        var coding = field.Required("coding");
+        var kind = coding.Text() switch
+        {
+            SchemaFormat.Treatment => CodingKind.Treatment,
+            SchemaFormat.Sum => CodingKind.Sum,
+            SchemaFormat.Indicators => CodingKind.Indicators,
+            _ => throw SavedFileError.Load(SavedFileError.UnknownType, $"The coding at {coding.Path} is unknown."),
+        };
+        if (levels.Keys.Count < (kind == CodingKind.Indicators ? 1 : 2))
+        {
+            throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The coding at {coding.Path} needs more keys.");
+        }
+
+        if (kind == CodingKind.Treatment)
+        {
+            return Coding.Treatment(readReference(field.Required("reference")));
+        }
+
+        return field.Optional("reference") is not null
+            ? throw SavedFileError.Load(SavedFileError.UnknownField, $"Only treatment coding has a reference. See {field.Path}.")
+            : kind == CodingKind.Sum ? Coding.Sum() : Coding.Indicators();
+    }
+
     private CategoryLookup<T> ReadLevels(SavedField field)
     {
-        var name = field.Required("comparer");
-        var comparer = ReadComparer(name);
-        var array = field.Required("keys");
+        var comparer = ReadComparer(field.Required("comparer"));
+        return ReadKeys(field.Required("keys"), comparer);
+    }
+
+    // With no comparer, the lookup uses the default one with hash codes that the author of a file cannot predict.
+    private CategoryLookup<T> ReadKeys(SavedField array, IEqualityComparer<T>? comparer)
+    {
         var keys = new T[array.Count()];
         if (keys.Length == 0)
         {

@@ -406,7 +406,7 @@ let bind (study: StudyData) (request: RunRequest) = plan.Bind(study, request).Re
 
 **What a plan supports.** The formula must have fixed effects only, and a binomial response with a column of trials. It
 must list the levels of each category, so that a coefficient means the same in every study. `Create` throws
-`NotSupportedException` for anything else.
+`NotSupportedException` for anything else. The levels must be text, whole numbers, or true and false.
 
 **What a study must have.** `Check` lists the issues and does not fit a model. Some checks need an earlier one to pass,
 so check again after you correct a study. `Bind` makes the same checks and throws `InvalidOperationException` if any
@@ -428,7 +428,44 @@ same, but a prior on the coefficients does not. `BoundEstimand.UnitPriorVariance
 quantity before any data if every coefficient has an independent prior with variance one. It is 5 for the fixed center
 above. With `Center.Mean`, it would be 5 in this study and 1 in a study with a mean age of 12.
 
-A plan cannot be saved yet.
+### Save a plan and send it to another study
+
+`Save` writes the whole plan as readable text. Another team can load it, in C# or F#, and bind it to its own data.
+
+```csharp
+using (var file = File.Create("study.plan.json"))
+{
+    plan.Save(file);
+}
+
+// Later, or in another program
+using var saved = File.OpenRead("study.plan.json");
+var loaded = AnalysisPlan.Load(saved);
+```
+
+```fsharp
+let load () =
+    use file = File.OpenRead "study.plan.json"
+    AnalysisPlan.Load file
+```
+
+**What the file holds.** It has the formula, the units, the rule for the rows, and each quantity with its choice about
+extrapolation. It has nothing from a study, because a plan never sees any rows. Read it before you share it. The keys of
+a category are in it, and they could be the names of people or places. With `Center.Mean` or
+`Scale.SampleStandardDeviation`, the file holds the rule and not a number, so each study still learns its own.
+
+**The same plan gives the same bytes.** The culture and the operating system make no difference. To change a plan, change
+the code that builds it and save it again. The file has a checksum, so `Load` rejects an edit made by hand. Only the
+spaces and line endings between the parts can change. The checksum does not show who wrote the file.
+
+**Errors.** `Save` throws `NotSupportedException` and writes nothing if a name is not valid Unicode or the text goes over
+a limit. `Load` throws `FormatException` for a file that is damaged, from a newer version, or too large. Loading never
+runs code from the file and never creates a type that the file names. A plan that is not complete can be saved too.
+`Check` then reports what it needs.
+
+[The fields of an analysis plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-an-analysis-plan)
+gives the format, and the [saved plan tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/SavedPlanTests.cs)
+show the exact text of version 1.
 
 ## Choose inputs and coding
 

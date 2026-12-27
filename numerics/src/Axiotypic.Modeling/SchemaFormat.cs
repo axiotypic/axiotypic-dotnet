@@ -24,6 +24,14 @@ internal static class SchemaFormat
 
     private static readonly SavedFormat s_format = new("axiotypic.design-schema", 1);
 
+    public static string NameOf(CodingKind coding) => coding switch
+    {
+        CodingKind.Treatment => Treatment,
+        CodingKind.Sum => Sum,
+        CodingKind.Indicators => Indicators,
+        _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A coding cannot be saved."),
+    };
+
     /// <summary>Saves a schema alone.</summary>
     public static void Save(Stream destination, ModelSchema schema, SavedFileLimits limits)
     {

@@ -55,6 +55,12 @@ internal abstract class StudyColumn(string name, int length)
     /// <summary>Gets a value as a key, or null if it is missing.</summary>
     public abstract object? KeyAt(int row);
 
+    /// <summary>Gets whether every value is present and different from the others.</summary>
+    public abstract bool HasDistinctKeys { get; }
+
+    /// <summary>Gets whether a value equals a key of the same type. The first call builds a lookup for the others.</summary>
+    public abstract bool Contains(object key);
+
     /// <summary>Gets a value as a number, or NaN if it is missing. Text and true or false have no number.</summary>
     public abstract double NumberAt(int row);
 
@@ -113,13 +119,22 @@ internal abstract class StudyColumn(string name, int length)
 internal sealed class StudyColumn<T>(string name, T[] values, Func<T, double>? number) : StudyColumn(name, values.Length)
     where T : notnull, IEquatable<T>
 {
+    private HashSet<T>? _keys;
+
     public override Type ItemType => typeof(T);
+
+    public override bool HasDistinctKeys => Keys.Count == values.Length;
+
+    // The author of a file can choose the keys, so the hash codes must not be predictable.
+    private HashSet<T> Keys => _keys ??= new(values.Where(value => !CategorySet.IsMissing(value)), SeededEqualityComparer<T>.Instance);
 
     public override bool IsNumeric => number is not null;
 
     public override ReadOnlySeries Series { get; } = ReadOnlySeries.Create(values, name: name);
 
     public override object? KeyAt(int row) => CategorySet.IsMissing(values[row]) ? null : values[row];
+
+    public override bool Contains(object key) => key is T typed && Keys.Contains(typed);
 
     public override double NumberAt(int row)
     {

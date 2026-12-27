@@ -14,20 +14,19 @@ namespace Axiotypic.Modeling;
 /// </remarks>
 public sealed class SchemaExchangeTests
 {
-    private const string FolderVariable = "AXIOTYPIC_SCHEMA_EXCHANGE";
     private static readonly string[] s_designs = ["coded", "indicators"];
 
     [Fact]
-    public void Save() => InFolder(folder =>
+    public void Save() => ExchangeFolder.Use((folder, _) =>
     {
         SaveAll(folder);
         Assert.Equal(6, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
-    public void Load() => InFolder(folder =>
+    public void Load() => ExchangeFolder.Use((folder, isShared) =>
     {
-        if (Environment.GetEnvironmentVariable(FolderVariable) is null)
+        if (!isShared)
         {
             SaveAll(folder);
         }
@@ -111,24 +110,5 @@ public sealed class SchemaExchangeTests
         var schools = Assert.IsType<GroupIndex<string>>(block.Groups).Map(["S3", "S1", "S2", "S3"]);
         return [.. Bits(Assert.IsType<DesignSchema>(model.Population).Transform(NewRows())),
             .. Bits(block.Design.Transform(NewRows())), .. schools.Codes.ToArray().SelectMany(BitConverter.GetBytes)];
-    }
-
-    private static void InFolder(Action<string> test)
-    {
-        if (Environment.GetEnvironmentVariable(FolderVariable) is { } shared)
-        {
-            test(shared);
-            return;
-        }
-
-        var folder = Directory.CreateTempSubdirectory("axiotypic-schema-");
-        try
-        {
-            test(folder.FullName);
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
     }
 }

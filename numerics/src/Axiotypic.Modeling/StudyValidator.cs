@@ -119,7 +119,6 @@ internal sealed class StudyValidator(AnalysisPlan plan, StudyData data, RunReque
     private void CheckValues(PredictorDescription predictor)
     {
         var column = _columns[predictor.Name];
-        var levels = predictor.Levels.ToHashSet();
         for (var row = 0; row < column.Length; row++)
         {
             if (column.KeyAt(row) is not { } key)
@@ -128,7 +127,7 @@ internal sealed class StudyValidator(AnalysisPlan plan, StudyData data, RunReque
             }
             else if (!predictor.IsNumeric)
             {
-                if (!levels.Contains(key))
+                if (!predictor.HasLevel(key))
                 {
                     _unexpected.Add(row);
                     Add(RunIssueCode.UnexpectedLevel, Row(predictor.Name, row),
@@ -254,8 +253,8 @@ internal sealed class StudyValidator(AnalysisPlan plan, StudyData data, RunReque
             return;
         }
 
-        var levels = plan.Description.Find(names.Group)!.Levels;
-        foreach (var label in grid.Groups.Where(label => !levels.Contains(label)))
+        var group = plan.Description.Find(names.Group)!;
+        foreach (var label in grid.Groups.Where(label => !group.HasLevel(label)))
         {
             Add(RunIssueCode.UnexpectedLevel, $"request.grid.{label}", $"The grid has a group '{label}' that the plan does not list.");
         }

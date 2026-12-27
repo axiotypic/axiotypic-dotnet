@@ -35,10 +35,16 @@ internal readonly record struct TermIdentity(string? Left, string? Right = null)
 /// <param name="Scale">The rule for the divisor of a number.</param>
 /// <param name="Coding">The coding of a category, or null for a number.</param>
 /// <param name="Reference">The reference key of treatment coding, or null.</param>
-/// <param name="Levels">The keys of a category in coefficient order. A number has none.</param>
+/// <param name="Keys">The keys of a category in coefficient order, or null for a number.</param>
 internal sealed record PredictorDescription(string Name, Type ItemType, Center Center, Scale Scale, CodingKind? Coding,
-    object? Reference, ImmutableArray<object> Levels)
+    object? Reference, StudyColumn? Keys)
 {
+    /// <summary>Lists the keys of a category in coefficient order. A number has none.</summary>
+    public IEnumerable<object> Levels => Enumerable.Range(0, Keys?.Length ?? 0).Select(position => Keys!.KeyAt(position)!);
+
+    /// <summary>Gets whether a category has a key of this type and value.</summary>
+    public bool HasLevel(object key) => Keys?.Contains(key) == true;
+
     /// <summary>Gets whether the predictor is a number and not a category.</summary>
     public bool IsNumeric => Coding is null;
 }
@@ -50,6 +56,8 @@ internal sealed class FormulaDescription
     /// <summary>The version of the parts that a description has. A new part needs a new version.</summary>
     public const int CurrentVersion = 1;
 
+    private readonly Dictionary<string, PredictorDescription> _byName;
+
     private FormulaDescription(BinomialColumn counts, ImmutableArray<PredictorDescription> predictors,
         ImmutableArray<TermIdentity> terms)
     {
@@ -58,6 +66,7 @@ internal sealed class FormulaDescription
         Trials = counts.Trials!;
         TrialsType = counts.TrialsType!;
         Predictors = predictors;
+        _byName = predictors.ToDictionary(predictor => predictor.Name, StringComparer.Ordinal);
         Terms = terms;
     }
 
@@ -72,7 +81,7 @@ internal sealed class FormulaDescription
     public ImmutableArray<TermIdentity> Terms { get; }
 
     /// <summary>Finds a predictor by its ordinal name, or returns null.</summary>
-    public PredictorDescription? Find(string name) => Predictors.FirstOrDefault(predictor => predictor.Name == name);
+    public PredictorDescription? Find(string name) => _byName.GetValueOrDefault(name);
 
     /// <summary>Gets whether the formula reads a column of this name, as a predictor or as a count.</summary>
     public bool Reads(string name) => name == Successes || name == Trials || Find(name) is not null;
@@ -104,7 +113,7 @@ internal sealed class FormulaDescription
 
         foreach (var type in new[] { counts.SuccessesType, counts.TrialsType! })
         {
-            CheckType(type, "a count");
+            CheckType(StudyColumn.CanHold(type), type, "a count");
         }
 
         return new FormulaDescription(counts, [.. formula.Plan.Inputs.Select(input => Describe(input, nameof(formula)))], [.. formula.Plan.Terms()]);
@@ -112,11 +121,14 @@ internal sealed class FormulaDescription
 
     private static PredictorDescription Describe(Predictor input, string parameter)
     {
-        CheckType(input.ItemType, $"'{input.Name}'");
         if (input.Coding is not { } coding)
         {
-            return new(input.Name, input.ItemType, input.Center, input.Scale, null, null, []);
+            CheckType(StudyColumn.CanHold(input.ItemType), input.ItemType, $"'{input.Name}'");
+            return new(input.Name, input.ItemType, input.Center, input.Scale, null, null, null);
         }
+
+        // A saved schema has no fractions as keys, so the results of the plan could not be saved.
+        CheckType(SavedKeyType.CanHold(input.ItemType), input.ItemType, $"the category '{input.Name}'");
 
         // Without declared levels, two studies with different categories would give one coefficient two meanings.
         if (input.Levels is not { } levels)
@@ -125,26 +137,25 @@ internal sealed class FormulaDescription
         }
 
         var column = StudyColumn.Copy(input.Name, input.ItemType, levels);
-        ImmutableArray<object> keys = [.. Enumerable.Range(0, column.Length).Select(column.KeyAt).OfType<object>()];
-        if (keys.Length != column.Length || keys.Distinct().Count() != keys.Length)
+        if (!column.HasDistinctKeys)
         {
             throw new ArgumentException($"The levels of '{input.Name}' must be present and distinct.", parameter);
         }
 
-        if (keys.Length < (coding.Kind == CodingKind.Indicators ? 1 : 2))
+        if (column.Length < (coding.Kind == CodingKind.Indicators ? 1 : 2))
         {
             throw new ArgumentException($"The coding of '{input.Name}' needs more levels.", parameter);
         }
 
-        var reference = coding.Kind == CodingKind.Treatment ? coding.Reference ?? keys[0] : null;
-        return reference is null || keys.Contains(reference)
-            ? new(input.Name, input.ItemType, default, default, coding.Kind, reference, keys)
+        var reference = coding.Kind == CodingKind.Treatment ? coding.Reference ?? column.KeyAt(0) : null;
+        return reference is null || column.Contains(reference)
+            ? new(input.Name, input.ItemType, default, default, coding.Kind, reference, column)
             : throw new ArgumentException($"The reference of '{input.Name}' is not one of its levels.", parameter);
     }
 
-    private static void CheckType(Type type, string input)
+    private static void CheckType(bool canHold, Type type, string input)
     {
-        if (!StudyColumn.CanHold(type))
+        if (!canHold)
         {
             throw Unsupported($"the type {type.Name} for {input}");
         }

@@ -801,19 +801,20 @@ artifacts. Existing files remain usable without either sidecar. An old fit with 
 | Restricted attachments | Source snapshots or controlled-access references, row maps, group assignments, custom starts and any sensitive calibration values | Separate access controls |
 | Publication export | Redacted summaries, methods, protocol and registry links, data access conditions, source and environment references, limitations | Preview before release. Never auto-publish |
 
-Use a small, strict, UTF-8 JSON schema per artifact. The following is an excerpt from the plan’s primary quantity. The
-input names, treatment reference, units, fitted model and methods live elsewhere in the complete plan.
+Use a small, strict, UTF-8 JSON schema per artifact. This is one quantity from a plan. The input names, treatment
+reference, units and fitted model are elsewhere in the plan. [Rules for saved
+files](saved-files.md#the-fields-of-an-analysis-plan) gives every field of version 1. A later version adds the methods and
+the role of each quantity, such as `primary`.
 
 ```json
 {
   "id": "B-A-at-12",
   "kind": "logOddsRatio",
-  "version": 1,
   "first": { "age": 12, "group": "B" },
   "second": { "age": 12, "group": "A" },
   "direction": "firstMinusSecond",
   "population": "fixedProfiles",
-  "role": "primary"
+  "allowsExtrapolation": false
 }
 ```
 

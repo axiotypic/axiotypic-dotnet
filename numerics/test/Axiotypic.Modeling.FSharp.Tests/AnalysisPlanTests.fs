@@ -9,11 +9,11 @@ open Axiotypic.Modeling
 open Axiotypic.Numerics
 open Xunit
 
-let private effect =
+let internal effect =
     let at12 = Profile.Empty.With("age", 12.0)
     Estimand.LogOddsRatio("B-A-at-12", at12.With("group", "B"), at12.With("group", "A"))
 
-let private plan (quantity: Estimand) =
+let internal plan (quantity: Estimand) =
     let age = Formula.Continuous<float>("age", Center.At 10.0)
 
     let group = Formula.Categorical<string>("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
@@ -47,17 +47,19 @@ let private request (seed: uint64) ages trials =
 
 let private codes (check: PlanCheck) = [ for issue in check.Issues -> issue.Code, issue.IsBlocking ]
 
-[<Fact>]
-let ``One plan gives the same weights in two studies with different grids`` () =
-    let plan = plan effect
+/// Binds a plan to the original study and to the replication, which has other ages and another order of the rows.
+let internal bindBoth (plan: AnalysisPlan) =
     let original = study "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
     let replication = study "CBA" [| 10.0; 12.0; 14.0 |] [| 9; 13; 16; 11; 14; 17; 6; 9; 12 |] 20
 
-    let bound =
-        [|
-            plan.Bind(original, request 4101UL [| 8.0; 10.0; 12.0 |] 10)
-            plan.Bind(replication, request 9203UL [| 10.0; 12.0; 14.0 |] 20)
-        |]
+    [|
+        plan.Bind(original, request 4101UL [| 8.0; 10.0; 12.0 |] 10)
+        plan.Bind(replication, request 9203UL [| 10.0; 12.0; 14.0 |] 20)
+    |]
+
+[<Fact>]
+let ``One plan gives the same weights in two studies with different grids`` () =
+    let bound = bindBoth (plan effect)
 
     Assert.All(
         bound,
