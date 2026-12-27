@@ -215,6 +215,16 @@ additional independent noise. Use the simulated values to summarize predictive u
 means alone omits the conditional variance. Seeded predictions leave NaN for draws with zero normalized weight,
 including underflow. Unseeded predictions retain recoverable draws with finite log weights.
 
+For new locations, pass `query` and, if needed, `queryMean` to the original `Model`. Adding an `Outcome` or a
+`Deterministic` calculation also leaves the fitted density unchanged. Adding evidence changes it.
+`PredictGaussianProcess` rejects a fit from a different density with `ArgumentException` for `source`. This now
+includes reweighted, updated and resampled draws that still refer to that fit in memory. `Keep` preserves the check.
+
+To use new weights or selected rows, keep the original `Model` with its training data. Call `BeginUpdate` on the
+draws, retain all the model parameters, add the extra evidence to the batch and call `Update`. Adding that evidence
+to the base model as well requires a refit. A compiled snapshot alone cannot make Gaussian process queries.
+Prior draws have no fitted density. [Reloaded draws](#save-and-reload-draws) use the checks described below.
+
 ### Sample a latent curve
 
 For a non-Gaussian likelihood, declare the joint support up front. The curve uses one
@@ -1445,6 +1455,8 @@ The same check now applies to [updated draws](#update-a-posterior-with-new-evide
 `OriginalFit` identifies a live fit. Predict on the original snapshot with the new weights or selected rows. Use the
 update graph for outcomes declared there. Even adding the same observation separately to the base model and the update
 changes the base density. The library cannot tell whether the two batches agree.
+
+For [Gaussian process queries](#integrate-out-a-gaussian-curve), keep the original `Model` with its fitted density.
 
 Prior draws and updates that started from the prior have no fitted density to check. A
 [saved file](#save-and-reload-draws) loses the density identity. After a reload the parameter and schema checks still

@@ -103,7 +103,7 @@ public sealed partial class CompiledModel
         if (update is null)
         {
             inputs = Bind(source, cancellationToken);
-            if (source.GetOriginalFit()?.DensityId is { } fittedDensity && fittedDensity != DensityId)
+            if (HasDifferentFittedDensity(source))
             {
                 throw new ArgumentException("The original fit and this model have different densities. Use the original " +
                     "compiled model or declare prediction rows with Outcome. To include new evidence, update or refit.",
@@ -274,6 +274,10 @@ public sealed partial class CompiledModel
             inputs[i].RestorePosition(chain, draw, position.Slice(Parameters[i].Offset, Parameters[i].Length));
         }
     }
+
+    // Prior draws have no fit. A file preserves sampler statistics but no in-memory density identity.
+    private bool HasDifferentFittedDensity(ParameterDraws source) =>
+        source.GetOriginalFit()?.DensityId is { } fittedDensity && fittedDensity != DensityId;
 
     private VariableDraws[] Bind(ParameterDraws source, CancellationToken token = default)
     {

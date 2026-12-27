@@ -209,6 +209,25 @@ let ``A fitted snapshot still predicts after another observation changes the mod
     Assert.Equal<float>(selected["mu"].Draws(), original.PredictExpectedResponse(selected).["first"].Draws())
 
 [<Fact>]
+let ``Gaussian process queries check the original fit after reweighting and resampling`` () =
+    let model = Model()
+    let mu = model.Parameter("mu", prior)
+    let one = Expr.FromDouble 1.
+    model.ObserveGaussianProcess("y", [| 0. |], [| 0. |], one, one, one, mu)
+    let fit = model.Sample(NutsOptions(12UL, Chains = 2, Warmup = 100, Draws = 50))
+    let weighted = fit.Reweight(fun row -> -abs row["mu"])
+    let selected = weighted.Resample(42UL).Keep("mu")
+    let predict (source: ParameterDraws) =
+        model.PredictGaussianProcess("y", source, ReadOnlySpan [| 0; 1 |], seed = Nullable 42UL)
+    model.Outcome("future", Normal(mu, one), 1)
+    Assert.Equal<float>(weighted.Weights(), (predict weighted).Weights())
+    Assert.Same(selected, (predict selected).Source)
+
+    model.AddLogDensity(Expr.FromDouble 0.)
+    for source in [ fit :> ParameterDraws; weighted; selected ] do
+        Assert.Throws<ArgumentException>("source", (fun () -> predict source |> ignore)) |> ignore
+
+[<Fact>]
 let ``Update predictions follow applied evidence through reweighting and later batches`` () =
     let model = Model()
     model.Parameter("mu", prior) |> ignore
