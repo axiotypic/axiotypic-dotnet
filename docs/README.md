@@ -27,7 +27,7 @@ rules that the streams share.
 | Bayesian workflow | [Checking assumptions and comparing conclusions across fits](bayesian-workflow.md) | [Implementation plan across exploration and replication](bayesian-workflow-plan.md) |
 | Statistical replication | [One scientific question across independent studies](statistical-replication.md) | [Implementation plan](statistical-replication-plan.md) |
 | Causal modeling | [Graph and model checks](causal-modeling.md) | [Implementation plan](causal-modeling-plan.md) and [one comparison with both fitters and Plot](causal-modeling-reference.cs) |
-| Machine learning | [Plan](machine-learning-plan.md) | [C# and F# API](machine-learning-api.md), [CPU execution, ML.NET and ONNX](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
+| Machine learning | [Plan](machine-learning-plan.md) | [C# and F# API](machine-learning-api.md), [CPU execution, ML.NET and ONNX](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
 | Forecasting and financial planning | [Plan](forecasting-plan.md) | |
 | Curves through noisy data | [Smoothing splines](smoothing-splines.md) | |
 | Validation | [Datasets and reference software](numerical-validation.md) | |
