@@ -12,7 +12,7 @@ namespace Axiotypic.Modeling;
 /// <summary>Makes hashes that show whether two studies have the same rows.</summary>
 /// <remarks>
 /// <para>
-/// Each hash is SHA-256 of a list of values, after the name of its rule. A later rule needs a new name, so that two hashes
+/// Each fingerprint starts with its rule name, followed by a SHA-256 hash of a list of values. A new rule needs a new name so two hashes
 /// from different rules never look like two different studies.
 /// </para>
 /// <para>
