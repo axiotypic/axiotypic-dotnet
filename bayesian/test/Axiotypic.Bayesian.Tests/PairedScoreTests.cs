@@ -95,7 +95,15 @@ public sealed class PairedScoreTests
                 Response.Binomial([5, 5], [10, trials]), []);
 
         var score = Supply(target).Waic(Token);
-        RejectBothWays(score, Supply(new ObservationTarget("y", ["a", "A"], "count", "known", "one day")).Waic(Token));
+        var swapped = Supply(new ObservationTarget("y", ["a", "A"], "count", "known", "one day")).Waic(Token);
+        RejectBothWays(score, swapped);
+        for (var position = 0; position < 3; position++)
+        {
+            KeyValuePair<string, PredictiveScore>[] ranking = [new("first", score), new("second", score), new("third", score)];
+            ranking[position] = new("swapped", swapped);
+            Assert.Throws<ArgumentException>(() => ModelRanking.Create(ranking));
+        }
+
         RejectBothWays(score, Supply(new ObservationTarget("y", ["A", "a"], "rate", "known", "one day")).Waic(Token));
         RejectBothWays(score, Supply(new ObservationTarget("y", ["A", "a"], "count", "new", "one day")).Waic(Token));
         RejectBothWays(score, Supply(new ObservationTarget("y", ["A", "a"], "count", "known", "two days")).Waic(Token));
