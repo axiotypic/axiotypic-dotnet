@@ -155,6 +155,7 @@ internal sealed class LaplaceFit
 
         var best = searches.MaxBy(search => search.LogDensity)!;
         var mode = best.End;
+        // The width of each coordinate is not known yet. This step is too wide for one much narrower than 1e-4.
         var steps = Array.ConvertAll(mode, x => 1e-5 * Math.Max(1, Math.Abs(x)));
         if (Differences(Loss, mode, steps) is not { } first)
         {
@@ -204,7 +205,7 @@ internal sealed class LaplaceFit
         {
             return Fail(LaplaceFailure.Curvature, string.Create(CultureInfo.InvariantCulture,
                 $"The precision is unstable. Its relative asymmetry is {asymmetry:G4} and it changes by {change:G4} " +
-                $"with the step. The limit is {CurvatureError:G4}."), report);
+                $"with the step. The limit is {CurvatureError:G4}. A predictor in large units can cause this."), report);
         }
 
         if (!CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(precision, [d, d]), out var factor))
@@ -216,7 +217,8 @@ internal sealed class LaplaceFit
         if (!(report.ReciprocalCondition > MinimumReciprocalCondition))
         {
             return Fail(LaplaceFailure.Curvature, string.Create(CultureInfo.InvariantCulture,
-                $"The reciprocal condition number of the precision is {report.ReciprocalCondition:G4}."), report);
+                $"The reciprocal condition number of the precision is {report.ReciprocalCondition:G4}. Predictors in very " +
+                $"different units can cause this."), report);
         }
 
         // The absolute tolerance of the search says nothing about its error relative to the width of the Gaussian.

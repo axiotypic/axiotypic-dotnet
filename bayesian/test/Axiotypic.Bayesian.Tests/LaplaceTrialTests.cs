@@ -14,6 +14,9 @@ namespace Axiotypic.Bayesian;
 /// <summary>The trial in docs/bayesian-laplace against exact answers. No test here samples with NUTS.</summary>
 public sealed class LaplaceTrialTests
 {
+    private static readonly double[] s_predictor = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5];
+    private static readonly double[] s_hits = [0, 0, 1, 0, 0, 1, 0, 1, 1, 1];
+
     [Fact]
     public void AGaussianPosteriorIsExact()
     {
@@ -231,6 +234,30 @@ public sealed class LaplaceTrialTests
         Assert.NotNull(LaplaceFit.TryFit(model.Compile()).Failure);
     }
 
+    // The prior scales with the predictor, so every case is the same posterior in other units.
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(1e4, "A predictor in large units")]
+    [InlineData(1e-6, "Predictors in very different units")]
+    public void UnitsAloneCanPreventAFit(double scale, string? reason)
+    {
+        var model = new Model();
+        var intercept = model.Parameter("intercept", new Normal(0, 2));
+        var slope = model.Parameter("slope", new Normal(0, 2 / scale));
+        var eta = intercept + (Expr.Constant(Array.ConvertAll(s_predictor, x => scale * x)) * slope);
+        var hits = Expr.Constant(s_hits);
+        model.AddLogDensity(Functions.Sum((hits * Functions.LogLogistic(eta)) + ((1 - hits) * Functions.Log1mLogistic(eta))));
+        var attempt = LaplaceFit.TryFit(model.Compile());
+        if (reason is null)
+        {
+            Assert.True(attempt.Succeeded);
+        }
+        else
+        {
+            Check(attempt, LaplaceFailure.Curvature, reason);
+        }
+    }
+
     [Fact]
     public void SearchesThatDisagreeGiveNoFit()
     {
@@ -361,13 +388,11 @@ public sealed class LaplaceTrialTests
 
     private static (CompiledModel Model, double[] Design) Regression()
     {
-        double[] x = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5];
-        double[] y = [0, 0, 1, 0, 0, 1, 0, 1, 1, 1];
-        var design = x.SelectMany(value => new[] { 1, value }).ToArray();
+        var design = s_predictor.SelectMany(value => new[] { 1, value }).ToArray();
         var model = new Model();
         var beta = model.Parameter("beta", new Normal(0, 2), new Dimension("coefficient", 2));
-        var eta = Functions.Dot(new ReadOnlyTensorSpan<double>(design, [x.Length, 2]), beta);
-        var hits = Expr.Constant(y);
+        var eta = Functions.Dot(new ReadOnlyTensorSpan<double>(design, [s_predictor.Length, 2]), beta);
+        var hits = Expr.Constant(s_hits);
         model.AddLogDensity(Functions.Sum((hits * Functions.LogLogistic(eta)) + ((1 - hits) * Functions.Log1mLogistic(eta))));
         return (model.Compile(), design);
     }
