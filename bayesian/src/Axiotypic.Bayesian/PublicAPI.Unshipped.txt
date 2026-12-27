@@ -23,7 +23,10 @@ Axiotypic.Bayesian.LogPriorDraws.this[string! name].get -> System.Numerics.Tenso
 Axiotypic.Bayesian.Model.LogPrior(Axiotypic.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.LogPriorDraws!
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 Axiotypic.Bayesian.Model.Sensitivity(Axiotypic.Bayesian.Posterior! source, System.Collections.Generic.IReadOnlyList<string!>? priorNames = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.SensitivityResult!
+Axiotypic.Bayesian.ModelParameter.LowerBound.get -> double?
+Axiotypic.Bayesian.ModelParameter.UpperBound.get -> double?
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
+Axiotypic.Bayesian.ParameterTransform.ScaledLogit = 3 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.SensitivityResult
 Axiotypic.Bayesian.SensitivityResult.PriorNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Bayesian.SensitivityResult.Quantities.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ElementSensitivity!>!
@@ -31,6 +34,8 @@ Axiotypic.Bayesian.SensitivityResult.StrongerLikelihood.get -> Axiotypic.Bayesia
 Axiotypic.Bayesian.SensitivityResult.StrongerPrior.get -> Axiotypic.Bayesian.UpdatedPosterior!
 Axiotypic.Bayesian.SensitivityResult.WeakerLikelihood.get -> Axiotypic.Bayesian.UpdatedPosterior!
 Axiotypic.Bayesian.SensitivityResult.WeakerPrior.get -> Axiotypic.Bayesian.UpdatedPosterior!
+Axiotypic.Bayesian.Uniform
+Axiotypic.Bayesian.Uniform.Uniform(double lower, double upper) -> void
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> void
 override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
 static Axiotypic.Bayesian.CountRange.operator !=(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool

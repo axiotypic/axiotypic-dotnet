@@ -97,7 +97,7 @@ public sealed partial class VariableDraws
         }
     }
 
-    internal void Store(int chain, int draw, ReadOnlySpan<double> values, ParameterTransform transform)
+    internal void Store(int chain, int draw, ReadOnlySpan<double> values, ParameterTransform transform, Interval? bounds = null)
     {
         if (transform != ParameterTransform.Identity)
         {
@@ -110,7 +110,7 @@ public sealed partial class VariableDraws
         var destination = _values[chain].AsSpan(draw * Length, Length);
         for (var i = 0; i < Length; i++)
         {
-            var value = FromCoordinate(values[i], transform);
+            var value = FromCoordinate(values[i], transform, bounds);
             if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value == 0))
             {
                 throw new ArithmeticException($"Invalid '{Name}' at chain {chain}, draw {draw}, element {i}.");
@@ -120,12 +120,13 @@ public sealed partial class VariableDraws
         }
     }
 
-    internal static double FromCoordinate(double coordinate, ParameterTransform transform) => transform switch
+    internal static double FromCoordinate(double coordinate, ParameterTransform transform, Interval? bounds) => transform switch
     {
         ParameterTransform.Log => Math.Exp(coordinate),
         // A value can round to 0 or 1. The logit still tells draws apart, so only a logit out of range fails.
         ParameterTransform.Logit when double.IsFinite(coordinate) => Logistic(coordinate),
-        ParameterTransform.Logit => double.NaN,
+        ParameterTransform.ScaledLogit when double.IsFinite(coordinate) => bounds!.Value.FromCoordinate(coordinate),
+        ParameterTransform.Logit or ParameterTransform.ScaledLogit => double.NaN,
         _ => coordinate,
     };
 

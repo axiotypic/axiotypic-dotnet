@@ -103,7 +103,7 @@ operations. A prediction matrix requires its own offsets when training used them
 
 The model checks the schema identity, row count and finite inputs at construction. The gradient is in
 declaration order. Inspect `target.Parameters` for each block's offset, length, optional dimension
-and transform (`Identity`, `Log` or `Logit`). A compiled model captures the graph as it stands.
+and transform (`Identity`, `Log`, `Logit` or `ScaledLogit`). A compiled model captures the graph as it stands.
 Adding another factor later leaves earlier compilations unchanged.
 
 ## Pass other number types
@@ -628,6 +628,7 @@ coordinate from the values that the distribution allows. It adds the change of v
 | `HalfNormal` | Positive | Logarithm |
 | `LogNormal` | Positive | Logarithm |
 | `Beta` | Between 0 and 1 | Log odds |
+| `Uniform(a, b)` | Between fixed bounds a and b | Log odds of (x − a)/(b − a) |
 
 ```csharp
 var priors = new Model();
@@ -649,6 +650,38 @@ let priors =
 `Binomial`, `BetaBinomial`, `DirichletMultinomial` and `Poisson` describe counts, so they cannot be a prior. To give a
 coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one, such
 as `LogNormal`, makes every coefficient positive, and this includes the intercept.
+
+### Use a uniform prior
+
+For a height model with a known mean of 160 cm, suppose the standard deviation is between 0 and 50 cm. Give the
+scale its own name and bounds.
+
+```csharp
+var heights = new Model();
+var sigma = heights.Parameter("sigma", new Uniform(0, 50));
+heights.Observe("height", new Normal(160, sigma), [151, 165]);
+```
+
+```fsharp
+let heights =
+    bayes {
+        let! sigma = parameter "sigma" (Uniform(0., 50.))
+        do! observeValues "height" (Normal(160., sigma)) [| 151.; 165. |]
+    }
+    |> build
+```
+
+`Uniform(lower, upper)` takes two finite numbers a < b shared by all elements. The mean is (a + b)/2 and the variance
+is (b − a)²/12. A group scale can start at zero. Its lower bound cannot be negative.
+
+This gives the same prior as `a + (b - a) * u` with `u` drawn from `Beta(1, 1)`. The model stores the draws of
+`sigma` directly. As in [Stan’s bounded transform](https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/reference-manual/transforms.qmd#L216-L291),
+the sampler uses a coordinate z with u = logistic(z). The Jacobian (b − a)u(1 − u) cancels the width in the density
+1/(b − a), leaving log u + log(1 − u). At z = 0 the value is the midpoint and the prior contributes −log(4).
+
+The value can round to either endpoint. The model keeps z, so the prior stays finite in both tails. For bounds 0 and 1
+the transform is `Logit`, as for a beta prior. Otherwise it is `ScaledLogit`, and the parameter’s `LowerBound` and
+`UpperBound` give the interval.
 
 ### Pair the inputs of a distribution
 
@@ -817,6 +850,7 @@ change. The message gives the index of a finite value.
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
 | `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
+| `Uniform(a, b)` | From a to b, inclusive | Each observation contributes −log(b − a), including either endpoint |
 
 - **Shares of exactly 0 or 1.** These are often counts, such as 0 clicks from 40 views. Fit the counts with
   [a binomial](#fit-counts-with-any-probability) or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial). A
@@ -2146,7 +2180,7 @@ check that it matches the file.
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
 
-- the order, names, lengths, transforms or dimensions of the parameters
+- the order, names, lengths, transforms, bounds or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
 - the element names of a parameter, or their order, if both the model and the file have names
@@ -2416,13 +2450,15 @@ Record the library version, or the commit if you build from source, with the sch
 identify the rule for starting points, and a change to that rule changes the draws.
 
 Prior draws and the new parameters of an update take their words in declaration order, then element order. A normal,
-half-normal or log-normal element takes one normal value. A beta element takes one gamma value for α and then one for β.
-Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
-value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
-is drawn again. A correlation prior draws one logit per partial correlation, in element order. Each logit takes two
-uniform values for every try, and one more for its sign after the accepted try. A row of a continuous outcome takes the
-same values as an element of that prior. A beta-binomial outcome takes a beta draw and then a binomial count for each
-row.
+half-normal or log-normal element takes one normal value. A `Uniform` element takes one uniform value, redrawing zero.
+
+A beta element takes one gamma value for α and then one for β. Each uses
+[Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal value and then a uniform
+one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0 is drawn again.
+
+A correlation prior draws one logit per partial correlation in element order. Each logit takes two uniform values per
+try and one more for its sign after the accepted try. A continuous outcome uses the same draws per row as its prior.
+A beta-binomial outcome takes a beta draw and then a binomial count for each row.
 
 `ResampleAndMove` gives the recorded sweeps of chain c the child index c of operation 3. Tuning uses the next index,
 which is the number of chains. It takes one value to pick its starts, then the values of its transitions.

@@ -190,6 +190,19 @@ public sealed class SensitivityTests
     }
 
     [Fact]
+    public void AUniformPriorHasConstantDensityRegardlessOfTheScaledLogit()
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(-2, 3), new Dimension("pair", 2));
+        model.Observe("y", new Normal(x, 1), [-1.0, 2.0]);
+        var fit = model.Sample(s_options, cancellationToken: Token);
+        var prior = model.LogPrior(fit, Token);
+        Assert.Equal(-2 * Math.Log(5), prior["x"][0, 0]);
+        var result = model.Sensitivity(fit, cancellationToken: Token);
+        Assert.All(result.Quantities, row => Assert.Equal(0, row.Prior));
+    }
+
+    [Fact]
     public void ThePriorMattersMoreWhenTheMeasurementIsImprecise()
     {
         var weak = Check(10);
