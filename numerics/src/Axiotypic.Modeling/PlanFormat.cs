@@ -210,13 +210,13 @@ internal static class PlanFormat
             plan = Valid(sample, () => plan.WithSample(rule));
         }
 
-        foreach (var item in root.Required("estimands").Items(item => item))
+        // Add them all at once. A copy of the plan for each one would take time that grows with the square of their number.
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        return plan.WithChecked(root.Required("estimands").Items(item =>
         {
             var estimand = ReadEstimand(item, plan.Description);
-            plan = Valid(item, () => plan.WithEstimand(estimand));
-        }
-
-        return plan;
+            return Valid(item, () => plan.CheckEstimand(estimand, ids.Add(estimand.Id)));
+        }));
     }
 
     private static RegressionFormula ReadFormula(SavedField root, int maxColumns)

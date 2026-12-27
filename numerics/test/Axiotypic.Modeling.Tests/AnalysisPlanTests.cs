@@ -229,6 +229,23 @@ public sealed class AnalysisPlanTests
     }
 
     [Fact]
+    public void AProfileCanHaveADecimalWithAFraction()
+    {
+        var plan = AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Intercept + Formula.Continuous<decimal>("dose")));
+        foreach (var dose in new[] { 0.1m, 0.10m, -2.7m, 12.25m, 0.30000000000000004m, 1e-20m, 123456789012.345m, 1e28m })
+        {
+            Assert.Single(plan.WithEstimand(Effect(dose)).Estimands);
+        }
+
+        // A double has about 17 digits, so the design would use another number.
+        Assert.Throws<ArgumentException>("quantity", () => plan.WithEstimand(Effect(0.1234567890123456789m)));
+        Assert.Throws<ArgumentException>("quantity", () => plan.WithEstimand(Effect(decimal.MaxValue)));
+
+        static Estimand Effect(decimal value) =>
+            Estimand.LogOddsRatio("e", Profile.Empty.With("dose", value), Profile.Empty.With("dose", 0m));
+    }
+
+    [Fact]
     public void APlanRefusesAPartThatDoesNotSuitTheFormulaOrRepeatsAnother()
     {
         var plan = AnalysisPlan.Create("p", ReplicationStudy.Formula(Center.At(10)));

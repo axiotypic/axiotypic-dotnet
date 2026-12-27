@@ -126,7 +126,19 @@ public sealed class AnalysisPlan
     public AnalysisPlan WithEstimand(Estimand quantity)
     {
         ArgumentNullException.ThrowIfNull(quantity);
-        if (_estimands.Any(estimand => estimand.Id == quantity.Id))
+        return WithChecked([CheckEstimand(quantity, isNew: !_estimands.Any(estimand => estimand.Id == quantity.Id))]);
+    }
+
+    /// <summary>Copies the plan with estimands that <see cref="CheckEstimand"/> accepted.</summary>
+    internal AnalysisPlan WithChecked(Estimand[] quantities) =>
+        new(Id, Formula, Description, _units, Sample, _estimands.AddRange(quantities));
+
+    /// <summary>Checks an estimand and returns it.</summary>
+    /// <param name="quantity">The estimand.</param>
+    /// <param name="isNew">Whether its name is new. A file can have many estimands, so its reader keeps a set of the names.</param>
+    internal Estimand CheckEstimand(Estimand quantity, bool isNew)
+    {
+        if (!isNew)
         {
             throw new ArgumentException($"The plan has an estimand '{quantity.Id}' already.", nameof(quantity));
         }
@@ -135,7 +147,7 @@ public sealed class AnalysisPlan
         CheckProfile(quantity.Second, "second");
         return quantity.First.Matches(quantity.Second)
             ? throw new ArgumentException($"The two profiles of '{quantity.Id}' are the same.", nameof(quantity))
-            : new AnalysisPlan(Id, Formula, Description, _units, Sample, _estimands.Add(quantity));
+            : quantity;
 
         void CheckProfile(Profile profile, string position)
         {

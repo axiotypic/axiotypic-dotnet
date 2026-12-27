@@ -328,10 +328,13 @@ internal sealed class PlanBinder
             return;
         }
 
+        // Compare with what the column can hold. If it holds the same number for two values of the grid, the first one takes
+        // the rows and the second is a missing cell.
+        var number = (PlanNumber)Formula.Find(valueColumn)!;
         var values = new Dictionary<double, int>();
         for (var i = 0; i < grid.Values.Count; i++)
         {
-            values.Add(grid.Values[i], i);
+            values.TryAdd(number.Nearest(grid.Values[i]), i);
         }
 
         var firstRows = new Dictionary<(int Group, int Value), int>();

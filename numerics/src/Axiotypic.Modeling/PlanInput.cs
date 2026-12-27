@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using Axiotypic.Numerics;
@@ -51,6 +52,13 @@ internal abstract class PlanNumber(string name, Center center, Scale scale) : Pl
     /// <summary>Gets the value as the design reads it.</summary>
     public abstract double ValueOf(ProfileValue value);
 
+    /// <summary>Gets the number that the column holds for one in a protocol, as the design reads it.</summary>
+    /// <remarks>
+    /// A 32-bit float holds the nearest value to 0.1, which is not the nearest double. A whole-number type has nothing near
+    /// 10.5, so that number stays as it is and matches no row.
+    /// </remarks>
+    public abstract double Nearest(double number);
+
     /// <summary>Reads every number, with NaN for a missing one, or returns null for a column of another type.</summary>
     public abstract double[]? TryRead(IReadOnlySeries series);
 
@@ -77,6 +85,8 @@ internal abstract class PlanNumber(string name, Center center, Scale scale) : Pl
 internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center center, Scale scale)
     : PlanNumber(name, center, scale) where T : struct, INumberBase<T>
 {
+    private static readonly bool s_hasFractions = !T.IsZero(T.CreateChecked(0.5));
+
     public override string TypeName => typeof(T).Name;
 
     public override MainEffect Declare() => Formula.Continuous<T>(Name, Center, Scale);
@@ -113,7 +123,7 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
         value is not ProfileValue<T> typed ? $"needs a value of type {TypeName}, not {value.TypeName}"
         : CategorySet.IsMissing(typed.Value) || !double.IsFinite(double.CreateChecked(typed.Value)) ? "needs a finite number"
         : TryConvert(double.CreateChecked(typed.Value)) is not { } kept || !kept.Equals(typed.Value)
-            ? "needs a number that a double can hold exactly"
+            ? "needs a number that a double can hold without losing digits"
         : null;
 
     public override void WriteValue(Utf8JsonWriter writer, ProfileValue value) =>
@@ -126,6 +136,24 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
         ReadOnlySeries.Create([((ProfileValue<T>)first).Value, ((ProfileValue<T>)second).Value], Name);
 
     public override double ValueOf(ProfileValue value) => double.CreateChecked(((ProfileValue<T>)value).Value);
+
+    public override double Nearest(double number)
+    {
+        if (!s_hasFractions)
+        {
+            return number;
+        }
+
+        try
+        {
+            var kept = double.CreateChecked(Convert(number));
+            return double.IsFinite(kept) ? kept : number;
+        }
+        catch (OverflowException)
+        {
+            return number;
+        }
+    }
 
     public override double[]? TryRead(IReadOnlySeries series)
     {
@@ -155,7 +183,7 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
     {
         try
         {
-            var value = T.CreateChecked(number);
+            var value = Convert(number);
             return !CategorySet.IsMissing(value) && double.CreateChecked(value) == number ? value : null;
         }
         catch (OverflowException)
@@ -163,6 +191,12 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
             return null;
         }
     }
+
+    // A direct conversion gives a decimal every digit of the binary number, such as 0.1000000000000000055511151231. The
+    // shortest text of the double gives 0.1, which is what a person writes and what the file holds.
+    private static T Convert(double number) => typeof(T) == typeof(decimal)
+        ? (T)(object)decimal.Parse(number.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture)
+        : T.CreateChecked(number);
 }
 
 /// <summary>A predictor with a fixed list of levels.</summary>

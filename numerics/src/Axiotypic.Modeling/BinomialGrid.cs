@@ -30,7 +30,8 @@ public sealed class BinomialGrid
 
     /// <summary>Copies the groups and values of a planned grid.</summary>
     /// <param name="groups">One or more different groups. Case matters.</param>
-    /// <param name="values">One or more different finite numbers, such as ages or doses, in the unit that the plan declares.</param>
+    /// <param name="values">One or more different finite numbers, such as ages or doses, in the unit that the plan declares. A
+    /// column of 32-bit floats holds the nearest value to 0.1, and the check compares each number in that form.</param>
     /// <param name="trialsPerCell">The number of trials planned for each pair, which is more than zero.</param>
     /// <exception cref="ArgumentException">A list is empty or has a repeated value, a group is blank or is not valid text,
     /// or a value is not finite.</exception>

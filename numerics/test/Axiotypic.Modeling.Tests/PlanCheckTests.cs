@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 using Axiotypic.Numerics;
 using static Axiotypic.Modeling.ReplicationStudy;
 using static Axiotypic.Modeling.RunIssueCode;
@@ -48,6 +49,43 @@ public sealed class PlanCheckTests
         Assert.Equal(6, issues.Count(issue => issue.Code == TrialCountMismatch));
         Assert.Equal(3, issues.Count(issue => issue.Code == MissingCell));
         Assert.Equal(12, issues.Length);
+    }
+
+    [Fact]
+    public void AGridMatchesTheNearestNumberThatAColumnCanHold()
+    {
+        // No binary number is exactly 0.1, so a 32-bit column holds another value than the grid does.
+        Check([0.1f, 0.7f]);
+        Check([(Half)0.1, (Half)0.7]);
+        Check([0.1, 0.7]);
+        Check([0.1m, 0.70m]);
+        Check<NaFloat<float>>([0.1f, 0.7f]);
+        Check<NaFloat<Half>>([(Half)0.1, (Half)0.7]);
+
+        static void Check<T>(T[] doses) where T : struct, INumberBase<T>
+        {
+            Assert.Empty(DoseIssues(doses, 0.1, 0.7));
+            Assert.Equal([UnexpectedCell, UnexpectedCell, MissingCell, MissingCell], DoseIssues(doses, 0.1, 0.71));
+        }
+    }
+
+    [Fact]
+    public void AGridDoesNotRoundToAWholeNumberOrToInfinity()
+    {
+        RunIssueCode[] other = [UnexpectedCell, UnexpectedCell, MissingCell, MissingCell];
+        Assert.Empty(DoseIssues([1, 10], 1, 10));
+        Assert.Equal(other, DoseIssues([1, 10], 1, 10.5));
+        Assert.Equal(other, DoseIssues<NaInt<long>>([1, 10], 1, 10.5));
+        Assert.Equal(other, DoseIssues([1f, 10f], 1, 1e300));
+        Assert.Equal(other, DoseIssues([1m, 10m], 1, 1e300));
+    }
+
+    [Fact]
+    public void TwoGridValuesThatAColumnCannotTellApartAreRefused()
+    {
+        // A 32-bit float holds the same number for both, so the rows cannot show which dose they had.
+        Assert.Equal([DuplicateCell, DuplicateCell, MissingCell, MissingCell], DoseIssues([0.1f, 0.1f], 0.1, 0.1 + 1e-12));
+        Assert.Empty(DoseIssues([0.1, 0.1 + 1e-12], 0.1, 0.1 + 1e-12));
     }
 
     [Fact]
@@ -439,6 +477,26 @@ public sealed class PlanCheckTests
         Assert.Contains(expected, message => message.Contains("1234.5", StringComparison.Ordinal));
 
         string[] Messages() => [.. Plan().Check(Data(cells), OriginalRequest).Issues.Select(issue => issue.ToString())];
+    }
+
+    // Two groups at two doses, and the grid for them. The plan compares the groups at the first dose.
+    private static RunIssueCode[] DoseIssues<T>(T[] doses, params double[] planned) where T : struct, INumberBase<T>
+    {
+        var frame = new DataFrame
+        {
+            Series.Create(["1", "2", "3", "4"], name: "cell"),
+            Series.Create(["A", "A", "B", "B"], name: "group"),
+            Series.Create([doses[0], doses[1], doses[0], doses[1]], name: "dose"),
+            Series.Create([1, 2, 2, 3], name: "successes"),
+            Series.Create([5, 5, 5, 5], name: "trials"),
+        };
+        var at = Profile.Empty.With("dose", doses[0]);
+        var plan = AnalysisPlan.Create("p", Formula.Binomial("successes", "trials").On(Formula.Intercept +
+                Formula.Continuous<T>("dose") + Formula.Categorical("group", levels: ["A", "B"])))
+            .WithUnit("dose", "mg").WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "dose", "trials"))
+            .WithEstimand(Estimand.LogOddsRatio("e", at.With("group", "B"), at.With("group", "A")));
+        var request = RunRequest.Original(1).WithExpectedGrid(BinomialGrid.Create(["A", "B"], planned, 5));
+        return [.. Codes(plan.Check(StudyData.FromFrame("s", "v1", frame).WithUnit("dose", "mg"), request).Issues)];
     }
 
     private static AnalysisPlan PlanWith(bool allow) =>

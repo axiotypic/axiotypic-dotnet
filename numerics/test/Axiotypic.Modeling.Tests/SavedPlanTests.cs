@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Axiotypic.Numerics;
@@ -88,6 +89,20 @@ public sealed class SavedPlanTests
         Assert.Equal(plan.Id, loaded.Id);
         Assert.Equal(plan.Units, loaded.Units);
         Assert.Equal(plan.Estimands.Select(estimand => estimand.First.ToString()), loaded.Estimands.Select(estimand => estimand.First.ToString()));
+    }
+
+    [Fact]
+    public void ADecimalInAProfileKeepsItsValue()
+    {
+        var plan = AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Intercept + Formula.Continuous<decimal>("dose")))
+            .WithEstimand(Estimand.LogOddsRatio("e", Profile.Empty.With("dose", 0.1m), Profile.Empty.With("dose", -2.70m)));
+        var text = Text(plan);
+        Assert.Contains("\"dose\": 0.1\n", text, StringComparison.Ordinal);
+        var effect = Load(text).Estimands[0];
+        Assert.True(effect.First.TryGetValue<decimal>("dose", out var first) && effect.Second.TryGetValue<decimal>("dose", out var second) &&
+            (first, second) == (0.1m, -2.7m));
+        AssertInvalid("InvalidValue", text.Replace("0.1\n", "1e300\n", StringComparison.Ordinal));
+        AssertInvalid("InvalidValue", text.Replace("0.1\n", "1e-300\n", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -267,6 +282,26 @@ public sealed class SavedPlanTests
     }
 
     [Fact]
+    public void ManyEstimandsLoadInTimeInProportionToTheirNumber()
+    {
+        // A file of this size is within the limits. A search or a copy of the list for each item takes about 30 seconds.
+        const int count = 60_000;
+        var text = WithEstimands([.. Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"e{i}"))]);
+        var watch = Stopwatch.StartNew();
+        var plan = Load(text);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Assert.Equal((count, "e0", "e59999"), (plan.Estimands.Count, plan.Estimands[0].Id, plan.Estimands[^1].Id));
+    }
+
+    [Fact]
+    public void ARepeatedEstimandIsRefusedAtItsPlace()
+    {
+        Assert.Equal(["a", "A", "b"], Load(WithEstimands("a", "A", "b")).Estimands.Select(estimand => estimand.Id));
+        var error = Assert.Throws<FormatException>(() => Load(WithEstimands("a", "b", "a", "c")));
+        Assert.Equal("InvalidValue. Expected a valid part of a plan at $.estimands[2].", error.Message);
+    }
+
+    [Fact]
     public void AStreamStaysOpenAndDoesNotNeedToSeek()
     {
         using var stream = new SlowStream(Encoding.UTF8.GetBytes(s_versionOne));
@@ -281,6 +316,14 @@ public sealed class SavedPlanTests
         var start = s_versionOne.IndexOf(old, StringComparison.Ordinal);
         Assert.True(start >= 0, $"The file has no {old}.");
         return string.Concat(s_versionOne.AsSpan(0, start), replacement, s_versionOne.AsSpan(start + old.Length));
+    }
+
+    private static string WithEstimands(params string[] ids)
+    {
+        const string start = "\"estimands\": [";
+        var head = s_versionOne[..(s_versionOne.IndexOf(start, StringComparison.Ordinal) + start.Length)];
+        return head + string.Join(',', ids.Select(id =>
+            $$$"""{"id":"{{{id}}}","kind":"logOddsRatio","first":{"age":1,"group":"B"},"second":{"age":1,"group":"A"},"allowExtrapolation":false}""")) + "]}";
     }
 
     private static void AssertInvalid(string word, string text) =>
