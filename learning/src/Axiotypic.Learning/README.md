@@ -216,7 +216,9 @@ example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, a
 `double` or a missing value that the model cannot handle raises `ArgumentException` for `features`. A destination that
 overlaps the features raises it for `destination`. `PredictInto` then leaves the destination unchanged.
 
-These predictions are extension methods of `IRegressionModel`, so they also work with a model of your own.
+For a dense classifier, `PredictProbabilities`, `PredictLabels` and `PredictLogOdds` accept the same numeric features as
+`FitNumeric`. So do their `Into` forms. The numeric methods extend `IRegressionModel` and `IBinaryClassificationModel`,
+so they also work with a model of your own.
 
 ## Predict one of two labels
 
@@ -270,6 +272,40 @@ let rule = LabelRule(positiveLabel = 2., negativeLabel = 1., threshold = 0.25, t
 let other = Classifiers.PositiveShare(rule).Fit(ages, [| 1.; 1.; 2.; 1. |])
 let label = other.PredictLabels(ages)[0] // 1, because 0.25 is not above the threshold
 ```
+
+**Score the event you chose.** Suppose 0 means the child did not pass and you want the probability of that outcome.
+Three of the four children below did not pass. The model gives each child a probability of 0.75. The Brier score is
+the mean squared difference between that probability and 1 when the event happened or 0 when it did not.
+
+```csharp
+var years = Tensor.Create<int>([5, 6, 7, 8], [4, 1]);
+double[] results = [0, 0, 0, 1];
+var eventRule = new LabelRule(positiveLabel: 0, negativeLabel: 1);
+var classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results);
+var p = classifier.PredictProbabilities(years);
+var observed = classifier.LabelRule.EncodeTargets(results); // [1, 1, 1, 0]
+double scoreForFailure = Metrics.BrierScore(observed, p); // 0.1875
+```
+
+```fsharp
+let years = Tensor.Create([| 5; 6; 7; 8 |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+let results = [| 0.; 0.; 0.; 1. |]
+let eventRule = LabelRule(positiveLabel = 0., negativeLabel = 1.)
+let classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results)
+let p = classifier.PredictProbabilities years
+let observed = classifier.LabelRule.EncodeTargets results // [| 1.; 1.; 1.; 0. |]
+let scoreForFailure = Metrics.BrierScore(observed, p) // 0.1875
+```
+
+Passing `results` directly would compare each probability of failure with 1 for a pass and give 0.4375. Reuse
+`observed` for `Metrics.LogLoss` and `Metrics.Rank`. Pass the original labels to `Fit` and `CrossValidate`. They encode
+the targets themselves. The example scores the training rows to show the arithmetic. To estimate performance on new
+cases, [hold out rows](#validate-a-classifier).
+
+The positive label plays the role of
+[`pos_label` in scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html).
+In R, [yardstick's `event_level`](https://yardstick.tidymodels.org/reference/brier_class.html) chooses the first or
+second level of a factor. Here you specify the label itself.
 
 **Write your own classifier.** Derive the plan from `BinaryClassifier<TModel>` and the fitted model from
 `BinaryClassificationModel`. `FitCore` gets 1 for each positive row and 0 for each negative row, whatever the two labels
@@ -587,7 +623,8 @@ even if it is a fold score and you compare pooled scores. R² is `NaN` for a fol
 `Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a
 [classifier](#predict-one-of-two-labels) or from any other program. Give each row the label 1 if the outcome happened and
 0 if it did not. A row with the label 1 is called positive. Give each row a score too, which is higher where the outcome
-is more likely.
+is more likely. If a model predicts another label as positive, [encode the observed labels](#predict-one-of-two-labels)
+with `model.LabelRule.EncodeTargets(targets)` before calling any of these metrics.
 
 ```csharp
 double[] labels = [0, 0, 1, 1];
@@ -734,6 +771,29 @@ not change the folds. If every held-out row of a fold has weight 0, the score of
 rows, and its precision and recall use their weights. `TopWeight(100)` selects the first rows with a total weight of
 100. `TopShare` takes a share of the total weight, and `Divide` makes groups of equal weight. Those three can take a
 part of one row, and `TiedRows` is then at least 1. `Weight` gives the total weight of the selected rows.
+
+Omit weights to round a share to whole rows. Supplying weights of 1 lets a cut divide a row, just as weights of 2 do.
+For the three rows below the top half contains two rows without weights. With weights it contains the first row and
+half the second. Only the first row is positive.
+
+```csharp
+double[] actual = [1, 0, 0];
+double[] rawScores = [3, 2, 1];
+var weighted = Metrics.Rank(actual, rawScores, [1, 1, 1]);
+double byCount = Metrics.Rank(actual, rawScores).TopShare(0.5).Precision; // 1/2
+double byWeight = weighted.TopShare(0.5).Precision; // 2/3
+var halves = weighted.Divide(2); // Each group has weight 1.5.
+```
+
+```fsharp
+let actual = [| 1.; 0.; 0. |]
+let rawScores = [| 3.; 2.; 1. |]
+let units = [| 1.; 1.; 1. |]
+let weighted = Metrics.Rank(actual, rawScores, units)
+let byCount = Metrics.Rank(actual, rawScores).TopShare(0.5).Precision // 1/2
+let byWeight = weighted.TopShare(0.5).Precision // 2/3
+let halves = weighted.Divide(2) // Each group has weight 1.5.
+```
 
 ## Save and load a pipeline
 

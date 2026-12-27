@@ -179,6 +179,12 @@ public interface IBinaryClassificationModel
 
 * **Labels.** They are two different finite doubles, 1 and 0 by default. `LabelRule` holds both, says which one is
   positive, and gives the threshold and what happens at a tie. The plan and the fitted model expose the same rule.
+  `EncodeTargets` returns a new array of 1 for the positive label and 0 for the negative one. It accepts a sample
+  with just one label for scoring and reports the row of any unknown label. Numeric targets convert to doubles as
+  in `FitNumeric`.
+* **Numeric prediction.** The dense prediction methods and their span forms accept the numeric features used for
+  `FitNumeric`. Extension methods on `IBinaryClassificationModel` share the regression checks for shape, conversion,
+  missing values and overlap. A matrix of doubles needs no copy.
 * **Raw score.** It is always the log odds of the positive label, so a score has one meaning for every classifier. It can
   be infinite, because a tree can give a probability of exactly 0 or 1. A model whose score is something else, such as
   the distance to a boundary, needs a step that turns its score into a probability before it can use these contracts.
@@ -365,8 +371,9 @@ folds that a seed gives.
 
 ### Score yes-or-no predictions
 
-[The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers, not a fitted
-classifier. They can score the output of any program, and did not have to wait for the contracts of a classifier.
+[The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers and can score
+the output of any program. For a fitted classifier, use `model.LabelRule.EncodeTargets(targets)` once and reuse the
+result for every metric. Give `CrossValidate` the original labels. It applies the same rule before scoring each fold.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
@@ -376,7 +383,7 @@ classifier. They can score the output of any program, and did not have to wait f
 | Area under the ROC curve | Count pairs of rows with integers, and divide once. | No rounding builds up, however many rows there are. |
 | Average precision | Add precision times the increase in recall. Do not join the points with straight lines. | [Straight lines between the points are too optimistic](https://doi.org/10.1145/1143844.1143874). |
 | Log loss | Return infinity if an outcome with probability 0 happened. | Moving the probability would hide the fault, and the size of the loss would depend on how far it moved. |
-| Calibration groups | Give every group the same number of rows, and divide equal scores between groups by the rule above. | The groups are the first rows, then the next, so one method describes both. |
+| Shares and calibration groups | Without weights, `TopShare` rounds to whole rows and `Divide` gives the first groups any extra rows. With weights, both cut by total weight, even for weights of 1. Leave out rows of weight 0. | Rescaling all weights must preserve precision and recall. Use `Top(count)` for a fixed number of rows. |
 
 `double.LogP1` rounds 1 + x before it takes the logarithm. At a probability of 10⁻¹² the result is wrong in the fifth
 digit, so the log loss uses the function in Numerics instead.

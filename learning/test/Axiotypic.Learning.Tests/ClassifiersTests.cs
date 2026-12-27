@@ -34,6 +34,26 @@ public sealed class ClassifiersTests
     }
 
     [Fact]
+    public void TheBrierScoreUsesTheEventThatTheClassifierPredicts()
+    {
+        var ages = Tensor.Create<int>([5, 6, 7, 8], [4, 1]);
+        double[] passed = [0, 0, 0, 1];
+        var rule = new LabelRule(positiveLabel: 0, negativeLabel: 1);
+        var model = Classifiers.PositiveShare(rule).FitNumeric(ages, passed, cancellationToken: Token);
+        var probabilities = model.PredictProbabilities(ages);
+        var observed = model.LabelRule.EncodeTargets(passed);
+
+        Assert.Equal([1, 1, 1, 0], observed);
+        Assert.Equal([0, 0, 0, 1], passed);
+        Assert.Equal([0.75, 0.75, 0.75, 0.75], probabilities);
+        Assert.Equal(0.1875, Metrics.BrierScore(observed, probabilities));
+        Assert.Equal(0.4375, Metrics.BrierScore(passed, probabilities));
+        Assert.Equal(0.75, Metrics.Rank(observed, probabilities).AveragePrecision);
+        Assert.Equal([1, 1], rule.EncodeTargets([0, 0]));
+        Assert.Empty(rule.EncodeTargets([]));
+    }
+
+    [Fact]
     public void ExchangingTheLabelsTurnsEachProbabilityIntoOneMinusIt()
     {
         double[] y = [2, 2, 7, 2];
@@ -154,8 +174,10 @@ public sealed class ClassifiersTests
         double[] y = [2, 1.25, other];
         var dense = Assert.Throws<ArgumentException>("targets", () => plan.Fit(Column([1, 2, 3]), y, cancellationToken: Token));
         var sparse = Assert.Throws<ArgumentException>("targets", () => plan.Fit(Sparse([1, 2, 3]), y, cancellationToken: Token));
+        var scoring = Assert.Throws<ArgumentException>("targets", () => plan.LabelRule.EncodeTargets(y));
         Assert.StartsWith("Target at row 2 must be 1.25 or 2.", dense.Message, StringComparison.Ordinal);
         Assert.Equal(dense.Message, sparse.Message);
+        Assert.Equal(dense.Message, scoring.Message);
     }
 
     [Fact]
@@ -223,12 +245,44 @@ public sealed class ClassifiersTests
     }
 
     [Fact]
-    public void TheClassifierFitsIntegers()
+    public void TheClassifierFitsAndPredictsOnTheSameIntegers()
     {
         int[] y = [1, 0, 0, 0];
         var x = Tensor.Create<int>([1, 2, 3, 4], [4, 1]);
-        var model = Classifiers.PositiveShare().FitNumeric(x, y, cancellationToken: Token);
-        Assert.Equal(0.25, model.PositiveShare);
+        var baseline = Classifiers.PositiveShare().FitNumeric(x, y, cancellationToken: Token);
+        Assert.Equal(0.25, baseline.PositiveShare);
+
+        var converted = Column([1, 2, 3, 4]);
+        var model = Classifiers.Logistic(1).FitNumeric(x, y, cancellationToken: Token);
+        Assert.Equal([1, 0, 0, 0], model.LabelRule.EncodeTargets(y));
+        Assert.Equal(model.PredictProbabilities(converted), model.PredictProbabilities(x));
+        Assert.Equal(model.PredictLabels(converted), model.PredictLabels(x));
+        Assert.Equal(model.PredictLogOdds(converted), model.PredictLogOdds(x));
+
+        float[] padded = [1, float.NaN, 2, float.NaN, 3, float.NaN, 4, float.NaN];
+        var strided = new ReadOnlyTensorSpan<float>(padded, [4, 1], [2, 0]);
+        var output = new double[4];
+        model.PredictProbabilitiesInto(strided, output);
+        Assert.Equal(model.PredictProbabilities(converted), output);
+        model.PredictLabelsInto(strided, output);
+        Assert.Equal(model.PredictLabels(converted), output);
+        model.PredictLogOddsInto(strided, output);
+        Assert.Equal(model.PredictLogOdds(converted), output);
+    }
+
+    [Fact]
+    public void InvalidNumericFeaturesLeaveTheDestinationUntouched()
+    {
+        IBinaryClassificationModel model = Classifiers.PositiveShare().Fit(Column([1, 2]), [1, 0], cancellationToken: Token);
+        var invalid = Tensor.Create<float>([1, float.PositiveInfinity], [2, 1]);
+        double[] output = [8, 9];
+        var error = Assert.Throws<ArgumentException>("features",
+            () => model.PredictProbabilitiesInto(invalid.AsReadOnlyTensorSpan(), output));
+        Assert.Contains("row 1, column 0", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>("features", () => model.PredictLabels(Tensor.Create<int>([1, 2], [1, 2])));
+        Assert.Throws<ArgumentException>("destination",
+            () => model.PredictLogOddsInto(Tensor.Create<int>([1], [1, 1]).AsReadOnlyTensorSpan(), output));
+        Assert.Equal([8, 9], output);
     }
 
     private static Tensor<double> Column(double[] values) => Tensor.Create(values, [values.Length, 1]);

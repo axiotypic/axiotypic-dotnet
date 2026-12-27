@@ -21,15 +21,19 @@ public sealed class ScoreRanking
     // One for each different score, from the highest. The counts include every row with this score or a higher one.
     private readonly Threshold[] _thresholds;
 
-    // The weights at each threshold, times 2^-_exponent so that no sum of them can overflow. This is null if every row
-    // counts once.
+    // Explicit unit weights use the counts in the thresholds but still allow fractional shares.
+    private readonly bool _hasWeights;
+
+    // The weights at each threshold, times 2^-_exponent so that no sum of them can overflow. Null for unit weights.
     private readonly Load[]? _loads;
     private readonly int _exponent;
     private readonly double _total;
     private readonly double _positiveTotal;
 
-    internal ScoreRanking(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores)
+    internal ScoreRanking(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores, bool hasWeights)
     {
+        _hasWeights = hasWeights;
+
         // Sort the positive and the negative scores apart. That needs no labels while it sorts.
         var sorted = new double[scores.Length];
         var (positiveCount, negativeStart) = (0, sorted.Length);
@@ -53,6 +57,7 @@ public sealed class ScoreRanking
     // Every weight is above 0.
     internal ScoreRanking(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores, ReadOnlySpan<double> weights)
     {
+        _hasWeights = true;
         var sorted = new double[scores.Length];
         var ordered = new double[scores.Length];
         var scaled = RowWeights.Scale(weights, out _exponent);
@@ -178,7 +183,7 @@ public sealed class ScoreRanking
 
         if (_loads is null)
         {
-            return Describe(0, count);
+            return Describe(0, count, byWeight: false);
         }
 
         // Select by the counts and not by a weight, because light rows beside heavy ones can round away in a sum.
@@ -197,13 +202,14 @@ public sealed class ScoreRanking
     {
         // The comparison is false for NaN. Snap accepts a total that the caller added up with some rounding.
         var end = weight > 0 ? Snap(Math.ScaleB(weight, -_exponent)) : double.NaN;
-        return end <= _total ? Describe(0, end) : throw new ArgumentOutOfRangeException(nameof(weight), weight,
+        return end <= _total ? Describe(0, end, _hasWeights) : throw new ArgumentOutOfRangeException(nameof(weight), weight,
             $"The weight must be above 0 and at most the total weight, {TotalWeight}.");
     }
 
     /// <summary>Describes a share of the rows, those with the highest scores.</summary>
     /// <param name="share">The share of the rows, above 0 and at most 1. The number of rows is rounded to the nearest
-    /// one, and is at least 1. With weights, this is a share of <see cref="TotalWeight"/>, and it is not rounded.</param>
+    /// one, and is at least 1. With weights, even if all are 1, this is a share of <see cref="TotalWeight"/> and
+    /// is not rounded.</param>
     /// <exception cref="ArgumentOutOfRangeException">The share is out of range.</exception>
     public RankedRows TopShare(double share)
     {
@@ -213,15 +219,16 @@ public sealed class ScoreRanking
             throw new ArgumentOutOfRangeException(nameof(share), share, "The share must be above 0 and at most 1.");
         }
 
-        return Describe(0, _loads is null ? Math.Max(1, FoldAssignment.RoundShare(share, RowCount)) : Snap(share * _total));
+        var end = _hasWeights ? Snap(share * _total) : Math.Max(1, FoldAssignment.RoundShare(share, RowCount));
+        return Describe(0, end, _hasWeights);
     }
 
     /// <summary>Divides the ranked rows into groups of equal size, from the highest scores to the lowest.</summary>
     /// <remarks>
     /// This gives a calibration table if the scores are probabilities. In each group, compare the predicted rate,
     /// <see cref="RankedRows.MeanScore"/>, with the observed rate, <see cref="RankedRows.Precision"/>. If the rows do
-    /// not divide evenly, the first groups have one row more. With weights, every group has the same weight, and a row
-    /// can be divided between two groups or more.
+    /// not divide evenly, the first groups have one row more. With weights, even if all are 1, every group has the
+    /// same weight, and a row can be divided between two groups or more.
     /// </remarks>
     /// <param name="groups">The number of groups, from 1 to <see cref="RowCount"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">The number of groups is out of range.</exception>
@@ -238,9 +245,8 @@ public sealed class ScoreRanking
         var start = 0.0;
         for (var i = 0; i < groups; i++)
         {
-            var end = _loads is null ? start + size + (i < larger ? 1 : 0)
-                : Snap(_total * (i + 1) / groups);
-            result[i] = Describe(start, end);
+            var end = _hasWeights ? Snap(_total * (i + 1) / groups) : start + size + (i < larger ? 1 : 0);
+            result[i] = Describe(start, end, _hasWeights);
             start = end;
         }
 
@@ -373,7 +379,7 @@ public sealed class ScoreRanking
     }
 
     // Describes the rows from one place in the ranking up to another. A place is the weight of the rows above it.
-    private RankedRows Describe(double start, double end)
+    private RankedRows Describe(double start, double end, bool byWeight)
     {
         var first = FindIndex(start);
         var last = FindIndex(end);
@@ -383,9 +389,9 @@ public sealed class ScoreRanking
             last--;
         }
 
-        // Places are whole numbers of rows without weights, unless the caller asks for a part of one.
-        var count = _loads is null ? (int)Math.Ceiling(end - start)
-            : _thresholds[last].Rows - _thresholds[first].Rows + RowsAt(first);
+        // A weighted cut counts every row that contributes, including every row in a split tie.
+        var count = byWeight ? _thresholds[last].Rows - _thresholds[first].Rows + RowsAt(first)
+            : (int)Math.Ceiling(end - start);
         return Describe(first, last, Part(first), Part(last), count);
 
         double? Part(int index)

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 
 namespace Axiotypic.Learning;
 
@@ -51,17 +52,28 @@ public sealed record LabelRule
     /// <summary>Gets whether a probability equal to the threshold gives the positive label.</summary>
     public bool TieIsPositive { get; }
 
-    // Returns 1 for each row with the positive label and 0 for each row with the negative one.
-    internal double[] Encode(ReadOnlySpan<double> targets)
+    /// <summary>Returns a new array with 1 for the positive label and 0 for the negative label, in input order.</summary>
+    /// <remarks>Use the result with <see cref="Metrics"/> to score predictions of the positive label. A set of
+    /// held-out rows may have only one label. The threshold applies to predictions, not to these observed labels.</remarks>
+    /// <exception cref="ArgumentException">A target has neither label. The message names the zero-based row.</exception>
+    public double[] EncodeTargets(ReadOnlySpan<double> targets) => EncodeTargets<double>(targets);
+
+    /// <summary>Returns a new array with 1 for the positive label and 0 for the negative label, in input order.</summary>
+    /// <remarks>As in <c>FitNumeric</c>, the comparison uses doubles. Conversion can round a target.</remarks>
+    /// <exception cref="ArgumentException">A target has neither label. The message names the zero-based row.</exception>
+    /// <exception cref="OverflowException">A checked conversion to double overflows.</exception>
+    /// <exception cref="NotSupportedException">The number type has no conversion to double.</exception>
+    public double[] EncodeTargets<T>(ReadOnlySpan<T> targets) where T : struct, INumberBase<T>
     {
         var encoded = new double[targets.Length];
         for (var row = 0; row < targets.Length; row++)
         {
-            if (targets[row] == PositiveLabel)
+            var label = double.CreateChecked(targets[row]);
+            if (label == PositiveLabel)
             {
                 encoded[row] = 1;
             }
-            else if (targets[row] != NegativeLabel)
+            else if (label != NegativeLabel)
             {
                 throw new ArgumentException($"Target at row {row} must be {Text(NegativeLabel)} or {Text(PositiveLabel)}.",
                     nameof(targets));
