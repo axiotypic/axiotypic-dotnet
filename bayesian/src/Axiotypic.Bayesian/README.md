@@ -1811,8 +1811,9 @@ Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` an
 took it from. Prior draws, posteriors, updated draws and predictions all have the list.
 
 `ChainValues(chain)` borrows the draws of one chain and never copies them. `Draws()` copies those of every chain. The
-average above counts each draw equally. After an update, use the weights from `Source.Weights()`, which are in the same
-order as `Draws()`.
+average above counts each draw equally. After an update, multiply each draw by its weight from `Source.Weights()`, which
+has the same order as `Draws()`, and add the products. Leave out any draw with a weight of zero. Its value can be NaN,
+and that would make the whole sum NaN.
 
 ## Check convergence and sampling precision
 

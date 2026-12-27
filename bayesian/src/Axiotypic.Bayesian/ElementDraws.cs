@@ -39,5 +39,9 @@ public sealed class ElementDraws
     public ReadOnlyTensorSpan<double> ChainValues(int chain) => Variable.ChainValues(chain, Element);
 
     /// <summary>Copies the draws of every chain to a new array, one chain after another.</summary>
+    /// <remarks>
+    /// The array has the same order as <see cref="DrawSet.Weights"/> of <see cref="Source"/>. In a weighted sum, leave out
+    /// each draw with no weight, because it can be NaN.
+    /// </remarks>
     public double[] Draws() => Variable.Draws(Element);
 }
