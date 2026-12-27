@@ -1,10 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -15,9 +15,10 @@ namespace Axiotypic.Sql.EntityFrameworkCore.Testing;
 /// It reads the model as XML, which keeps the large DacFx package out of a test project. A column that it cannot read
 /// is an error, and is never left out of the comparison.
 /// </remarks>
-internal sealed partial class SqlProjectSchema
+internal sealed class SqlProjectSchema
 {
     private static readonly XNamespace s_dac = "http://schemas.microsoft.com/sqlserver/dac/Serialization/2012/02";
+    private static readonly SearchValues<char> s_separators = SearchValues.Create(".[](),");
 
     private SqlProjectSchema(IReadOnlyDictionary<string, SqlTableSchema> tables, StringComparer nameComparer)
     {
@@ -28,7 +29,7 @@ internal sealed partial class SqlProjectSchema
     /// <summary>The tables and views by <c>schema.name</c>.</summary>
     public IReadOnlyDictionary<string, SqlTableSchema> Tables { get; }
 
-    /// <summary>How names compare in the project's collation.</summary>
+    /// <summary>Ordinal comparison with the project's case sensitivity.</summary>
     public StringComparer NameComparer { get; }
 
     /// <summary>Reads the model of a DACPAC, which is left open.</summary>
@@ -36,22 +37,25 @@ internal sealed partial class SqlProjectSchema
     public static SqlProjectSchema Load(Stream dacpac)
     {
         using var archive = new ZipArchive(dacpac, ZipArchiveMode.Read, leaveOpen: true);
-        var entry = archive.GetEntry("model.xml") ?? throw new InvalidDataException("The DACPAC has no model.xml.");
-        using var stream = entry.Open();
-        return Read(XDocument.Load(stream));
+        return Read(DacpacParts.ReadXml(archive, "model.xml"));
     }
 
     /// <summary>Reads a <c>model.xml</c>.</summary>
     /// <exception cref="InvalidDataException">It has something this cannot read.</exception>
     public static SqlProjectSchema Read(XDocument model)
     {
-        var elements = (model.Root?.Element(s_dac + "Model")
-            ?? throw new InvalidDataException("The DACPAC's model.xml has no Model element.")).Elements(s_dac + "Element").ToList();
+        var root = model.Element(s_dac + "DataSchemaModel")
+            ?? throw new InvalidDataException("The DACPAC's model.xml has no DataSchemaModel element.");
+        var elements = Single(root.Elements(s_dac + "Model"), "Model element").Elements(s_dac + "Element").ToList();
 
         // A project's collation is case-insensitive unless the model says otherwise.
-        var names = model.Root.Attribute("CollationCaseSensitive")?.Value is "True" ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+        var names = root.Attribute("CollationCaseSensitive")?.Value is "True" ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
         var tables = new Dictionary<string, TableBuilder>(names);
-        var aliasTypes = elements.Where(element => ElementType(element) is "SqlUserDefinedDataType").ToDictionary(element => ObjectKey(Name(element)), names);
+        var aliasTypes = new Dictionary<string, XElement>(names);
+        foreach (var alias in elements.Where(element => ElementType(element) is "SqlUserDefinedDataType"))
+        {
+            AddUnique(aliasTypes, ObjectKey(Name(alias)), alias);
+        }
 
         foreach (var element in elements)
         {
@@ -61,7 +65,7 @@ internal sealed partial class SqlProjectSchema
             if (type is "SqlTable" or "SqlFileTable" or "SqlView")
             {
                 var table = ReadTable(element, isView: type == "SqlView", names, aliasTypes);
-                tables.Add(table.Name, table);
+                AddUnique(tables, table.Name, table);
             }
         }
 
@@ -74,14 +78,14 @@ internal sealed partial class SqlProjectSchema
                     if (DefiningTable(element, tables, declared) is { } keyed)
                     {
                         keyed.PrimaryKey = [.. RelatedElements(element, "ColumnSpecifications")
-                            .Select(specification => ColumnName(References(specification, "Column").Single()))];
+                            .Select(specification => ColumnName(Single(References(specification, "Column"), "Column reference")))];
                     }
 
                     break;
                 case "SqlForeignKeyConstraint":
                     DefiningTable(element, tables, declared)?.ForeignKeys.Add(new(
                         [.. References(element, "Columns").Select(ColumnName)],
-                        ObjectKey(References(element, "ForeignTable").Single()),
+                        ObjectKey(Single(References(element, "ForeignTable"), "ForeignTable reference")),
                         [.. References(element, "ForeignColumns").Select(ColumnName)],
                         Property(element, "OnDeleteAction") switch
                         {
@@ -93,15 +97,16 @@ internal sealed partial class SqlProjectSchema
                     break;
                 case "SqlDefaultConstraint":
                     DefiningTable(element, tables, declared)?.Update(
-                        ColumnName(References(element, "ForColumn").Single()),
+                        ColumnName(Single(References(element, "ForColumn"), "ForColumn reference")),
                         column => column with { HasDefault = true });
                     break;
                 case "SqlCheckConstraint":
-                    foreach (var required in NotNullCheckColumns(Property(element, "CheckExpressionScript") ?? string.Empty))
+                    if (DefiningTable(element, tables, declared) is { } checkedTable)
                     {
-                        DefiningTable(element, tables, declared)?.Update(
-                            required,
-                            column => column with { HasNotNullCheck = true });
+                        foreach (var required in NotNullChecks.Columns(Property(element, "CheckExpressionScript") ?? string.Empty))
+                        {
+                            checkedTable.Update(required, column => column with { HasNotNullCheck = true });
+                        }
                     }
 
                     break;
@@ -111,6 +116,29 @@ internal sealed partial class SqlProjectSchema
         return new(tables.ToDictionary(pair => pair.Key, pair => pair.Value.Build(), names), names);
     }
 
+    private static T Single<T>(IEnumerable<T> values, string description)
+    {
+        using var iterator = values.GetEnumerator();
+        if (iterator.MoveNext())
+        {
+            var value = iterator.Current;
+            if (!iterator.MoveNext())
+            {
+                return value;
+            }
+        }
+
+        throw new InvalidDataException($"The DACPAC's model.xml must have exactly one {description} here.");
+    }
+
+    private static void AddUnique<T>(Dictionary<string, T> items, string name, T item)
+    {
+        if (!items.TryAdd(name, item))
+        {
+            throw new InvalidDataException($"The DACPAC's model.xml declares '{name}' more than once.");
+        }
+    }
+
     /// <summary>Splits a name such as <c>[dbo].[orders].[id]</c> into its parts, without their brackets.</summary>
     /// <exception cref="InvalidDataException">It is not a name of bracketed parts.</exception>
     internal static IReadOnlyList<string> ParseName(string name)
@@ -118,6 +146,11 @@ internal sealed partial class SqlProjectSchema
         var parts = new List<string>();
         var part = new StringBuilder();
         var i = 0;
+
+        if (name.Length == 0 || name[^1] == '.')
+        {
+            throw new InvalidDataException($"The name '{name}' has a missing part.");
+        }
 
         while (i < name.Length)
         {
@@ -149,6 +182,11 @@ internal sealed partial class SqlProjectSchema
                 _ = part.Append(name[i++]);
             }
 
+            if (part.Length == 0)
+            {
+                throw new InvalidDataException($"The name '{name}' has an empty part.");
+            }
+
             parts.Add(part.ToString());
             _ = part.Clear();
 
@@ -169,7 +207,7 @@ internal sealed partial class SqlProjectSchema
         {
             var name = ColumnName(Name(column));
 
-            table.Columns.Add(name, ElementType(column) switch
+            AddUnique(table.Columns, name, ElementType(column) switch
             {
                 "SqlSimpleColumn" => new SqlColumnSchema(
                     name,
@@ -190,11 +228,9 @@ internal sealed partial class SqlProjectSchema
 
     private static SqlStoreType ReadType(XElement column, Dictionary<string, XElement> aliasTypes)
     {
-        var specifier = RelatedElements(column, "TypeSpecifier").SingleOrDefault()
-            ?? throw new InvalidDataException($"The column {Name(column)} has no type.");
+        var specifier = Single(RelatedElements(column, "TypeSpecifier"), "TypeSpecifier element");
 
-        XElement TypeOf(XElement element) => Relationship(element, "Type").Elements(s_dac + "References").SingleOrDefault()
-            ?? throw new InvalidDataException($"The column {Name(column)} has no type reference.");
+        static XElement TypeOf(XElement element) => Single(Relationship(element, "Type").Elements(s_dac + "References"), "Type reference");
         var reference = TypeOf(specifier);
 
         // An alias type has the facets, and the model gives the column the alias's nullability where it declares none.
@@ -228,7 +264,7 @@ internal sealed partial class SqlProjectSchema
     // which no context maps.
     private static TableBuilder? DefiningTable(XElement constraint, Dictionary<string, TableBuilder> tables, HashSet<string> declared)
     {
-        var reference = References(constraint, "DefiningTable").Single();
+        var reference = Single(References(constraint, "DefiningTable"), "DefiningTable reference");
         var name = ObjectKey(reference);
 
         return tables.TryGetValue(name, out var table)
@@ -242,7 +278,12 @@ internal sealed partial class SqlProjectSchema
 
     private static string Name(XElement element) => element.Attribute("Name")?.Value ?? string.Empty;
 
-    private static string ObjectKey(string name) => string.Join('.', ParseName(name).Take(2));
+    // Bracket separators so [a.b].[c] and [a].[b.c] have distinct keys in both the model and the report.
+    internal static string NamePart(string part) => part.AsSpan().ContainsAny(s_separators)
+        ? $"[{part.Replace("]", "]]", StringComparison.Ordinal)}]"
+        : part;
+
+    private static string ObjectKey(string name) => string.Join('.', ParseName(name).Select(NamePart));
 
     private static string ColumnName(string name) => ParseName(name)[^1];
 
@@ -255,9 +296,14 @@ internal sealed partial class SqlProjectSchema
 
     private static int? IntProperty(XElement element, string name)
     {
-        return Property(element, name) is { } value
-            ? int.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture)
-            : null;
+        if (Property(element, name) is not { } value)
+        {
+            return null;
+        }
+
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : throw new InvalidDataException($"The {name} property must be a nonnegative integer.");
     }
 
     private static IEnumerable<XElement> Relationship(XElement element, string name)
@@ -276,95 +322,6 @@ internal sealed partial class SqlProjectSchema
     {
         return Relationship(element, relationship).Elements(s_dac + "References").Select(Name);
     }
-
-    /// <summary>The columns in which a check rejects NULL: those with a NOT NULL test that every row must pass.</summary>
-    /// <remarks>
-    /// In <c>status is not null and status between 0 and 5</c>, the first test is false for NULL, so the whole check
-    /// is. An OR could let NULL through, so what it joins requires nothing. A test within parentheses counts as one
-    /// outside them does, and one within a CASE requires nothing. The AND of a BETWEEN also splits the text, but leaves
-    /// parts that are not tests.
-    /// </remarks>
-    internal static IEnumerable<string> NotNullCheckColumns(string expression)
-    {
-        expression = StripEnclosingParentheses(expression.Trim());
-
-        var conjuncts = new List<string>();
-        var depth = 0;
-        var start = 0;
-
-        foreach (var token in Token().EnumerateMatches(expression))
-        {
-            var text = expression.AsSpan(token.Index, token.Length);
-
-            if (text is "(" || IsKeyword(text, "case"))
-            {
-                depth++;
-            }
-            else if (text is ")" || IsKeyword(text, "end"))
-            {
-                depth--;
-            }
-            else if (depth == 0 && IsKeyword(text, "or"))
-            {
-                return [];
-            }
-            else if (depth == 0 && IsKeyword(text, "and"))
-            {
-                conjuncts.Add(expression[start..token.Index]);
-                start = token.Index + token.Length;
-            }
-        }
-
-        conjuncts.Add(expression[start..]);
-
-        return conjuncts.Count > 1
-            ? conjuncts.SelectMany(NotNullCheckColumns)
-            : NotNullCheck().Match(expression) is { Success: true } match ? [Unquote(match.Groups["column"].Value)] : [];
-    }
-
-    private static string Unquote(string name) => name[0] switch
-    {
-        '[' => name[1..^1].Replace("]]", "]", StringComparison.Ordinal),
-        '"' => name[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal),
-        _ => name,
-    };
-
-    private static bool IsKeyword(ReadOnlySpan<char> text, string keyword) => text.Equals(keyword, StringComparison.OrdinalIgnoreCase);
-
-    private static string StripEnclosingParentheses(string expression)
-    {
-        while (expression.Length > 1 && expression[0] == '(' && ClosingParenthesis(expression) == expression.Length - 1)
-        {
-            expression = expression[1..^1].Trim();
-        }
-
-        return expression;
-
-        static int ClosingParenthesis(string expression)
-        {
-            var depth = 0;
-
-            foreach (var token in Token().EnumerateMatches(expression))
-            {
-                depth += expression[token.Index] switch { '(' => 1, ')' => -1, _ => 0 };
-
-                if (depth == 0)
-                {
-                    return token.Index;
-                }
-            }
-
-            return -1;
-        }
-    }
-
-    // A literal, a quoted name, a word or a parenthesis, so that nothing in a literal or a name is taken for another.
-    [GeneratedRegex(@"'(?:[^']|'')*'|\[(?:[^\]]|\]\])*\]|""(?:[^""]|"""")*""|[\p{L}_@#$][\p{L}\p{N}_@#$]*|[()]", RegexOptions.CultureInvariant)]
-    private static partial Regex Token();
-
-    // The conjunct is the test, as `[col] IS NOT NULL` or `(col is not null)`.
-    [GeneratedRegex(@"^\(*\s*(?:(?<column>\[(?:[^\]]|\]\])+\]|""(?:[^""]|"""")+"")\s*|(?<column>[^\[\]""'\s()]+)\s+)is\s+not\s+null\s*\)*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex NotNullCheck();
 
     private sealed class TableBuilder(string name, bool isView, StringComparer names)
     {

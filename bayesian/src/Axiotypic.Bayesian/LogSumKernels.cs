@@ -50,7 +50,7 @@ internal static class LogSumKernels
             for (var i = 0; i < weights.Length; i++)
             {
                 var share = weights[i] / total;
-                output[i] += share < SmallestNormal ? Scaled(upstream, x[start + i] - x[largest]) / total : upstream * share;
+                output[i] += share < SmallestNormal ? ScaledExp(upstream, x[start + i] - x[largest]) / total : upstream * share;
             }
         }
     }
@@ -109,7 +109,7 @@ internal static class LogSumKernels
                     // The other share is then 1.
                     if (weights[i] < SmallestNormal)
                     {
-                        output[output.Length == 1 ? 0 : i] += Scaled(upstream[i], differences[i]);
+                        output[output.Length == 1 ? 0 : i] += ScaledExp(upstream[i], differences[i]);
                         weights[i] = 0;
                     }
                 }
@@ -122,7 +122,7 @@ internal static class LogSumKernels
     // Returns upstream × exp(difference) where the exponential alone is too small for a normal number. The scale can bring
     // the product back into range, and a later division by a tiny probability needs its digits. The difference is minus
     // infinity for a log of zero, which stays zero.
-    private static double Scaled(double upstream, double difference)
+    internal static double ScaledExp(double upstream, double difference)
     {
         var root = Math.Exp(difference / 4);
         return upstream * root * root * root * root;

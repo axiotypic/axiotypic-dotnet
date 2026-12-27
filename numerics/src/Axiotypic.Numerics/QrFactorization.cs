@@ -119,6 +119,17 @@ public sealed class QrFactorization
         return result;
     }
 
+    // Writes the columns of the square R in the order of the input, one after the other. They have the same lengths, and the
+    // same angles between them, as the columns of the input.
+    internal void CopyRColumns(Span<double> destination)
+    {
+        destination.Clear();
+        for (var j = 0; j < ColumnCount; j++)
+        {
+            Column(j)[..(j + 1)].CopyTo(destination[(_permutation[j] * ColumnCount)..]);
+        }
+    }
+
     /// <summary>
     /// Multiplies a vector of length m by the full Q or its transpose without materializing Q.
     /// The destination may overlap the input.
@@ -150,6 +161,15 @@ public sealed class QrFactorization
             throw new InvalidOperationException("A QR solve requires at least as many rows as columns.");
         }
 
+        if (!HasFullRank())
+        {
+            throw new InvalidOperationException("The matrix is numerically rank deficient.");
+        }
+    }
+
+    // For at least as many rows as columns.
+    internal bool HasFullRank()
+    {
         double largest = 0;
         var smallest = double.PositiveInfinity;
         for (var i = 0; i < ColumnCount; i++)
@@ -159,10 +179,7 @@ public sealed class QrFactorization
             smallest = Math.Min(smallest, diagonal);
         }
 
-        if (smallest == 0 || smallest / largest <= RowCount * DoubleConstants.MachineEpsilon)
-        {
-            throw new InvalidOperationException("The matrix is numerically rank deficient.");
-        }
+        return smallest != 0 && smallest / largest > RowCount * DoubleConstants.MachineEpsilon;
     }
 
     // For a scaled design that passed the rank check, estimate the 1-norm condition

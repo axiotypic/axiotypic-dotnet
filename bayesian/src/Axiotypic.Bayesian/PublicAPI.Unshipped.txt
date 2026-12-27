@@ -18,6 +18,15 @@ Axiotypic.Bayesian.PointwiseScore.IsExactRefit.get -> bool
 Axiotypic.Bayesian.PredictiveScore.ExactRefitCount.get -> int
 Axiotypic.Bayesian.PredictiveScore.WithExactRefits(System.Collections.Generic.IReadOnlyDictionary<int, double>! elpdByUnit) -> Axiotypic.Bayesian.PredictiveScore!
 override Axiotypic.Bayesian.LooPitValue.GetHashCode() -> int
+static Axiotypic.Bayesian.Functions.Clip(Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Expr! lower, Axiotypic.Bayesian.Expr! upper) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Concat(params Axiotypic.Bayesian.Expr![]! values) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.CumulativeSum(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Expm1(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Log1mExp(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Max(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Min(Axiotypic.Bayesian.Expr! left, Axiotypic.Bayesian.Expr! right) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Softplus(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.Functions.Sqrt(Axiotypic.Bayesian.Expr! value) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.LooPitValue.operator !=(Axiotypic.Bayesian.LooPitValue left, Axiotypic.Bayesian.LooPitValue right) -> bool
 static Axiotypic.Bayesian.LooPitValue.operator ==(Axiotypic.Bayesian.LooPitValue left, Axiotypic.Bayesian.LooPitValue right) -> bool
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, string! name, Axiotypic.Bayesian.LikelihoodKind kind, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), System.ReadOnlySpan<int> groups = default(System.ReadOnlySpan<int>)) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
