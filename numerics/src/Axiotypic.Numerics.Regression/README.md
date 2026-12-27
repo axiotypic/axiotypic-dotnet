@@ -812,8 +812,9 @@ run.Record.Save(destination)
 let fit = run.GetFitOrThrow()
 ```
 
-`FitRecord.Load(source)` recovers the controls and outcome. The ordinary fit file carries no optimizer record or
-training rows. For a mixed model, inspect `Preliminary` for the fixed fit and `EffectiveTolerance` for the outer search.
+`FitRecord.Load(source)` recovers the controls and outcome. It throws `FormatException` if the record declares training
+data or reports success with inconsistent diagnostics. For a mixed model, inspect `Preliminary` for the fixed fit and
+`EffectiveTolerance` for the outer search. The ordinary fit file carries no optimizer record or training rows.
 
 Use `ParametricBootstrapTest.CompareRecorded`, `CompareMixedRecorded` or `PairsBootstrap.ConfidenceIntervalsRecorded`
 to record each refit. Choose `RefitPolicy.LibraryDefaults` for the usual behavior, `InheritObserved` to reuse the
