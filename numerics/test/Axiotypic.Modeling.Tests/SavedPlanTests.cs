@@ -1,0 +1,310 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Text;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Modeling;
+
+public sealed class SavedPlanTests
+{
+    // Version 1 of the format, written out by hand. Every later version of the library must still read it. A checkout on
+    // Windows can change the line ends.
+    private static readonly string s_versionOne =
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "study.plan.json")).ReplaceLineEndings("\n");
+
+    [Fact]
+    public void AFileHasTheDocumentedText() => Assert.Equal(s_versionOne, Text(ReplicationStudy.Plan()));
+
+    [Fact]
+    public void ALoadedPlanBindsBothStudiesInTheSameWay()
+    {
+        var saved = ReplicationStudy.Plan();
+        var loaded = Load(s_versionOne);
+        Assert.Equal(("task-success-v1", "year"), (loaded.Id, loaded.Units["age"]));
+        Assert.Equal(("cell", "group", "age", "trials"),
+            (loaded.Sample!.KeyColumn, loaded.Sample.GroupColumn, loaded.Sample.AgeColumn, loaded.Sample.TrialsColumn));
+        var effect = Assert.Single(loaded.Estimands);
+        Assert.Equal(("B-A-at-12", "age = 12 and group = 'B'", "age = 12 and group = 'A'", false),
+            (effect.Id, effect.First.ToString(), effect.Second.ToString(), effect.AllowsExtrapolation));
+
+        foreach (var (cells, request) in new[]
+        {
+            (ReplicationStudy.Original, ReplicationStudy.OriginalRequest),
+            (ReplicationStudy.Replication, ReplicationStudy.ReplicationRequest),
+        })
+        {
+            var expected = saved.Bind(ReplicationStudy.Data(cells), request);
+            var actual = loaded.Bind(ReplicationStudy.Data(cells), request);
+            Assert.Equal(cells.Length, actual.Specification.Design.RowCount);
+            for (var row = 0; row < cells.Length; row++)
+            {
+                Assert.Equal(expected.Specification.Design.RowSpan(row).ToArray(), actual.Specification.Design.RowSpan(row).ToArray());
+            }
+
+            Assert.Equal(expected.Specification.Design.Schema.Columns.Select(column => column.DisplayName),
+                actual.Specification.Design.Schema.Columns.Select(column => column.DisplayName));
+            Assert.Equal(expected.Resolve("B-A-at-12").Contrast.RowSpan(0).ToArray(), actual.Resolve("B-A-at-12").Contrast.RowSpan(0).ToArray());
+        }
+    }
+
+    public static TheoryData<string> Examples => [.. s_examples.Keys];
+
+    private static readonly Dictionary<string, Func<AnalysisPlan>> s_examples = new(StringComparer.Ordinal)
+    {
+        ["no other parts"] = () => AnalysisPlan.Create("p", ReplicationStudy.Formula(Center.At(-0.0))),
+        ["a rule without a grid"] = () => AnalysisPlan.Create("p", ReplicationStudy.Formula(Center.At(0.1))).WithSample(SampleRule.RequireComplete("k")),
+        ["learned values"] = () => AnalysisPlan.Create("p", Formula.Binomial<long, NaFloat<double>>("y", "n")
+            .On(Formula.Continuous<float>("b", Center.Mean, Scale.SampleStandardDeviation) + Formula.Continuous<NaInt<int>>("a", default, Scale.By(1e-300))))
+            .WithUnit("b", "1").WithUnit("a", "m/s\u00b2"),
+        ["every coding"] = () => AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(
+            Formula.Categorical("t", Coding.Treatment(2), [1, 2, 3]) + Formula.Categorical("s", Coding.Sum(), [false, true]) +
+            Formula.Categorical("d", Coding.Indicators(), ["x", "y"]))),
+        ["a product before its inputs"] = () => AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Intercept +
+            Formula.Interaction(Formula.Continuous<double>("x"), Formula.Categorical("g", levels: ["a", "b"])) +
+            Formula.Categorical("g", levels: ["a", "b"]) + Formula.Continuous<double>("x"), Link.Logit)),
+        ["escapes"] = () => AnalysisPlan.Create("\u03b1 \"<\\\n\u001b", Formula.Binomial("y'", "n&").On(
+            Formula.Categorical("g\u00e9", Coding.Treatment("\ud83d\ude00"), ["", " ", "e\u0301", "\u00e9", "\ud83d\ude00"])))
+            .WithEstimand(Estimand.LogOddsRatio("e\u0301", Profile.Empty.With("g\u00e9", ""), Profile.Empty.With("g\u00e9", "\ud83d\ude00"))),
+        ["the limits of numbers"] = () => AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Intercept +
+            Formula.Continuous<double>("x", Center.At(double.MaxValue), Scale.By(double.Epsilon))))
+            .WithEstimand(Estimand.LogOddsRatio("e", Profile.Empty.With("x", 0.1 + 0.2), Profile.Empty.With("x", -0.0)).AllowExtrapolation()),
+        ["large keys"] = () => AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Intercept +
+            Formula.Categorical("k", levels: [ulong.MaxValue, 0UL]) + Formula.Categorical("m", levels: [long.MinValue, long.MaxValue])))
+            .WithEstimand(Estimand.LogOddsRatio("e", Profile.Empty.With("k", ulong.MaxValue).With("m", long.MinValue),
+                Profile.Empty.With("m", long.MaxValue).With("k", 0UL))),
+    };
+
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void AFileThatIsSavedAgainHasTheSameBytes(string example)
+    {
+        var plan = s_examples[example]();
+        var text = Text(plan);
+        var loaded = Load(text);
+        Assert.Equal(text, Text(loaded));
+        Assert.Equal(plan.Id, loaded.Id);
+        Assert.Equal(plan.Units, loaded.Units);
+        Assert.Equal(plan.Estimands.Select(estimand => estimand.First.ToString()), loaded.Estimands.Select(estimand => estimand.First.ToString()));
+    }
+
+    [Fact]
+    public void AZeroHasOneForm()
+    {
+        // The two zeros mean the same model and the same profile, so one plan has one file.
+        Assert.Contains("\"center\": 0,", Text(s_examples["no other parts"]()), StringComparison.Ordinal);
+        Assert.Contains("\"x\": 0\n", Text(s_examples["the limits of numbers"]()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALoadedPlanKeepsTheOrderOfTheColumns()
+    {
+        // Coefficients and priors go by position, so a product that was declared first must stay first.
+        var plan = Load(Text(s_examples["a product before its inputs"]()));
+        DataFrame frame =
+        [
+            Series.Create([1d, 2, 3], name: "x"), Series.Create(["a", "b", "b"], name: "g"),
+            Series.Create([1, 2, 1], name: "y"), Series.Create([3, 3, 3], name: "n"),
+        ];
+        Assert.Equal(["Intercept", "x:g[b]", "g[b]", "x"], plan.Formula.Bind(frame).Design.Schema.Columns.Select(column => column.DisplayName));
+    }
+
+    [Fact]
+    public void TheOrderOfTheCallsDoesNotChangeTheFile()
+    {
+        var x = Formula.Continuous<double>("x");
+        var y = Formula.Continuous<double>("y");
+        var plan = AnalysisPlan.Create("p", Formula.Binomial("s", "n").On(Formula.Intercept + x + y));
+        var effect = Estimand.LogOddsRatio("e", Profile.Empty.With("x", 1d).With("y", 2d), Profile.Empty.With("y", 0d).With("x", 0d));
+        var rule = SampleRule.RequireComplete("k");
+        Assert.Equal(Text(plan.WithUnit("x", "m").WithUnit("y", "s").WithSample(rule).WithEstimand(effect)),
+            Text(plan.WithEstimand(effect).WithSample(rule).WithUnit("y", "s").WithUnit("x", "m")));
+    }
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public void TheCultureDoesNotChangeTheFile(string culture)
+    {
+        var expected = s_examples.Values.Select(example => Text(example())).ToArray();
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            Assert.Equal(expected, s_examples.Values.Select(example => Text(example())));
+            Assert.Equal(expected, expected.Select(text => Text(Load(text))));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Fact]
+    public void AFileCanHaveOtherWhitespaceAndOrderOfFields()
+    {
+        // People edit this file, and Git can change its line ends. A later digest must therefore use what Save writes.
+        Assert.Equal(s_versionOne, Text(Load(s_versionOne.ReplaceLineEndings("\r\n"))));
+        Assert.Equal(s_versionOne, Text(Load(string.Concat(s_versionOne.Where(character => !char.IsWhiteSpace(character))))));
+        Assert.Equal(s_versionOne, Text(Load(Change("\"family\": \"binomial\",\n    \"link\": \"logit\",", "\"link\": \"logit\", \"family\": \"binomial\","))));
+    }
+
+    [Fact]
+    public void EveryPrefixOfAFileIsRefused()
+    {
+        var bytes = Encoding.UTF8.GetBytes(s_versionOne.TrimEnd());
+        for (var length = 0; length < bytes.Length; length++)
+        {
+            using var stream = new MemoryStream(bytes, 0, length);
+            Assert.Throws<FormatException>(() => AnalysisPlan.Load(stream));
+        }
+
+        AssertInvalid("InvalidJson", s_versionOne + "x");
+        AssertInvalid("InvalidJson", s_versionOne + s_versionOne);
+    }
+
+    [Theory]
+    [InlineData("UnknownFormat", "axiotypic.analysis-plan", "axiotypic.design-schema")]
+    [InlineData("UnknownVersion", "\"version\": 1", "\"version\": 2")]
+    [InlineData("UnknownVersion", "\"version\": 1", "\"version\": 0")]
+    [InlineData("UnknownField", "\"id\": \"task-success-v1\"", "\"id\": \"p\", \"seed\": 1")]
+    [InlineData("RepeatedField", "\"id\": \"task-success-v1\"", "\"id\": \"p\", \"id\": \"p\"")]
+    [InlineData("MissingField", "\"id\": \"task-success-v1\",", "")]
+    [InlineData("InvalidValue", "\"id\": \"task-success-v1\"", "\"id\": \"\"")]
+    [InlineData("InvalidValue", "\"id\": \"task-success-v1\"", "\"id\": null")]
+    [InlineData("InvalidValue", "\"id\": \"task-success-v1\"", "\"id\": 1")]
+    [InlineData("UnknownType", "\"family\": \"binomial\"", "\"family\": \"Binomial\"")]
+    [InlineData("UnknownType", "\"link\": \"logit\"", "\"link\": \"probit\"")]
+    [InlineData("UnknownType", "\"name\": \"trials\",\n      \"type\": \"int32\"", "\"name\": \"trials\", \"type\": \"int128\"")]
+    [InlineData("InvalidValue", "\"name\": \"trials\"", "\"name\": \"successes\"")]
+    [InlineData("InvalidValue", "\"intercept\": true", "\"intercept\": \"true\"")]
+    [InlineData("UnknownType", "\"kind\": \"continuous\"", "\"kind\": \"spline\"")]
+    [InlineData("InvalidValue", "\"divisor\": 1", "\"divisor\": 0")]
+    [InlineData("InvalidValue", "\"divisor\": 1", "\"divisor\": \"mean\"")]
+    [InlineData("InvalidValue", "\"center\": 10", "\"center\": \"median\"")]
+    [InlineData("InvalidValue", "\"center\": 10", "\"center\": 1e999")]
+    [InlineData("UnknownType", "\"coding\": \"treatment\"", "\"coding\": \"helmert\"")]
+    [InlineData("DimensionMismatch", "\"reference\": 0", "\"reference\": 3")]
+    [InlineData("RepeatedKey", "\"C\"\n", "\"B\"\n")]
+    [InlineData("InvalidValue", "\"name\": \"group\",\n      \"kind\"", "\"name\": \"age\", \"kind\"")]
+    [InlineData("InvalidReference", "[\n      \"age\",\n      \"group\"\n    ]", "[\"age\", \"site\"]")]
+    [InlineData("InvalidValue", "[\n      \"age\",\n      \"group\"\n    ]", "[]")]
+    [InlineData("InvalidValue", "[\n      \"age\",\n      \"group\"\n    ]", "[\"age\", \"group\", \"age\"]")]
+    [InlineData("InvalidValue", "[\n      \"age\",\n      \"group\"\n    ]", "[\"age\", \"age\"]")]
+    [InlineData("InvalidValue", "[\n      \"age\",\n      \"group\"\n    ]", "[\"age\"]")]
+    [InlineData("InvalidValue", "[\n      \"age\",\n      \"group\"\n    ]", "[\"age\", \"group\"], [\"group\", \"age\"]")]
+    [InlineData("InvalidValue", "    [\n      \"age\"\n    ],\n", "")]
+    [InlineData("InvalidValue", "    [\n      \"age\"\n    ],\n    [\n      \"group\"\n    ],", "[\"group\"], [\"age\"],")]
+    [InlineData("InvalidValue", "\"column\": \"age\"", "\"column\": \"group\"")]
+    [InlineData("InvalidValue", "\"unit\": \"year\"\n    }", "\"unit\": \"year\"}, {\"column\": \"age\", \"unit\": \"month\"}")]
+    [InlineData("InvalidValue", "\"unit\": \"year\"", "\"unit\": \" \"")]
+    [InlineData("MissingField", "\"key\": \"cell\",", "")]
+    [InlineData("InvalidValue", "\"key\": \"cell\"", "\"key\": \"age\"")]
+    [InlineData("InvalidValue", "\"trials\": \"trials\"", "\"trials\": \"successes\"")]
+    [InlineData("InvalidValue", "\"grid\": {\n      \"group\": \"group\",\n      \"age\": \"age\",\n      \"trials\": \"trials\"\n    }", "\"grid\": null")]
+    [InlineData("UnknownType", "\"kind\": \"logOddsRatio\"", "\"kind\": \"riskDifference\"")]
+    [InlineData("InvalidValue", "\"group\": \"B\"", "\"group\": \"D\"")]
+    [InlineData("InvalidValue", "\"group\": \"B\"", "\"group\": \"A\"")]
+    [InlineData("InvalidValue", "\"group\": \"B\"", "\"group\": 1")]
+    [InlineData("InvalidValue", "\"age\": 12,\n        \"group\": \"B\"", "\"group\": \"B\"")]
+    [InlineData("UnknownField", "\"age\": 12,\n        \"group\": \"B\"", "\"age\": 12, \"group\": \"B\", \"site\": \"x\"")]
+    [InlineData("RepeatedField", "\"age\": 12,\n        \"group\": \"B\"", "\"age\": 12, \"group\": \"B\", \"age\": 13")]
+    [InlineData("InvalidValue", "\"allowExtrapolation\": false", "\"allowExtrapolation\": 0")]
+    [InlineData("MissingField", "\n        \"group\": \"A\"\n      },\n      \"allowExtrapolation\": false", "\n        \"group\": \"A\"\n      }")]
+    public void ADamagedFileIsRefused(string word, string old, string replacement)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        AssertInvalid(word, Change(old, replacement));
+    }
+
+    [Fact]
+    public void AMessageDoesNotQuoteTheFile()
+    {
+        // A log or a server can show this message. The file can come from someone else.
+        foreach (var text in new[]
+        {
+            Change("\"group\": \"B\"", "\"group\": \"SECRET\""), Change("\"column\": \"age\"", "\"column\": \"SECRET\""),
+            Change("\"key\": \"cell\"", "\"key\": [\"SECRET\"]"), Change("\"group\": \"B\"", "\"group\": \"B\", \"SECRET\": 1"),
+            Change("\"link\": \"logit\"", "\"link\": \"SECRET\""), Change("\"group\": \"group\"", "\"group\": \"SECRET\""),
+        })
+        {
+            Assert.DoesNotContain("SECRET", Assert.Throws<FormatException>(() => Load(text)).ToString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void LimitsApplyToBothDirections()
+    {
+        var length = Encoding.UTF8.GetByteCount(s_versionOne);
+        Check(new SavedFileLimits { MaxManifestBytes = length }, new SavedFileLimits { MaxManifestBytes = length - 1 });
+        Check(new SavedFileLimits { MaxFileBytes = length }, new SavedFileLimits { MaxFileBytes = length - 1 });
+        Check(new SavedFileLimits { MaxColumns = 6 }, new SavedFileLimits { MaxColumns = 5 });
+
+        static void Check(SavedFileLimits enough, SavedFileLimits tooLow)
+        {
+            var plan = Load(s_versionOne, enough);
+            Assert.Equal(s_versionOne, Text(plan, enough));
+            Assert.StartsWith("LimitExceeded.", Assert.Throws<FormatException>(() => Load(s_versionOne, tooLow)).Message, StringComparison.Ordinal);
+            using var stream = new MemoryStream();
+            Assert.Throws<NotSupportedException>(() => plan.Save(stream, tooLow));
+            Assert.Equal(0, stream.Length);
+        }
+    }
+
+    [Fact]
+    public void AWideInteractionIsRefusedBeforeItIsBuilt()
+    {
+        // 3,000 keys in each of two inputs are a short file, and their interaction has about nine million columns.
+        var keys = Enumerable.Range(0, 3000).ToArray();
+        var plan = AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Intercept +
+            Formula.Categorical("a", levels: keys) * Formula.Categorical("b", levels: keys)));
+        Assert.Throws<NotSupportedException>(() => Text(plan));
+    }
+
+    [Fact]
+    public void AStreamStaysOpenAndDoesNotNeedToSeek()
+    {
+        using var stream = new SlowStream(Encoding.UTF8.GetBytes(s_versionOne));
+        Assert.Equal("task-success-v1", AnalysisPlan.Load(stream).Id);
+        Assert.Equal(-1, stream.ReadByte());
+        Assert.Throws<ArgumentNullException>("source", () => AnalysisPlan.Load(null!));
+        Assert.Throws<ArgumentNullException>("destination", () => ReplicationStudy.Plan().Save(null!));
+    }
+
+    private static string Change(string old, string replacement)
+    {
+        var start = s_versionOne.IndexOf(old, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"The file has no {old}.");
+        return string.Concat(s_versionOne.AsSpan(0, start), replacement, s_versionOne.AsSpan(start + old.Length));
+    }
+
+    private static void AssertInvalid(string word, string text) =>
+        Assert.StartsWith(word + ".", Assert.Throws<FormatException>(() => Load(text)).Message, StringComparison.Ordinal);
+
+    private static string Text(AnalysisPlan plan, SavedFileLimits? limits = null)
+    {
+        using var stream = new MemoryStream();
+        plan.Save(stream, limits);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static AnalysisPlan Load(string text, SavedFileLimits? limits = null)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        return AnalysisPlan.Load(stream, limits);
+    }
+
+    // Gives one byte for each read, and cannot seek.
+    private sealed class SlowStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override bool CanSeek => false;
+
+        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 1));
+
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 1)]);
+    }
+}

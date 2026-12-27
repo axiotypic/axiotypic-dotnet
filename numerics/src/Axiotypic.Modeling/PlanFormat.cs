@@ -1,0 +1,348 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Buffers;
+using System.Text.Json;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.Modeling;
+
+/// <summary>Writes and reads the <c>axiotypic.analysis-plan</c> format, which is one JSON object in UTF-8.</summary>
+/// <remarks>
+/// The other formats go inside a container for arrays of numbers. A plan has no arrays, and people read, review and compare
+/// it, so the file is the text alone. The rules for fields, types and versions are the same.
+/// </remarks>
+internal static class PlanFormat
+{
+    private const string Binomial = "binomial";
+    private const string Logit = "logit";
+    private const string LogOddsRatio = "logOddsRatio";
+
+    private static readonly SavedFormat s_format = new("axiotypic.analysis-plan", 1);
+
+    // The same bytes on every system, so the line ends do not depend on it.
+    private static readonly JsonWriterOptions s_options = SavedJson.Options with { Indented = true, IndentSize = 2, NewLine = "\n" };
+
+    /// <summary>Rejects a column name that the file cannot hold exactly.</summary>
+    /// <exception cref="NotSupportedException">A name has an unpaired surrogate, or a type of counts has no saved form.</exception>
+    public static void CheckNames(PlanFormula formula)
+    {
+        foreach (var name in formula.Inputs.Select(input => input.Name)
+            .Append(formula.Response.Successes.Name).Append(formula.Response.Trials.Name))
+        {
+            SavedJson.CheckText(name, "The name of a column");
+        }
+
+        _ = formula.Response.Successes.SavedType;
+        _ = formula.Response.Trials.SavedType;
+    }
+
+    public static void Save(Stream destination, AnalysisPlan plan, SavedFileLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        var text = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(text, s_options))
+        {
+            Write(writer, plan);
+        }
+
+        text.Write("\n"u8);
+        try
+        {
+            // Read it back with the reader's own checks, so that a file that saves also loads.
+            CheckLength(text.WrittenCount, limits);
+            _ = Read(text.WrittenSpan, limits);
+        }
+        catch (FormatException exception)
+        {
+            throw new NotSupportedException(exception.Message, exception);
+        }
+
+        destination.Write(text.WrittenSpan);
+    }
+
+    public static AnalysisPlan Load(Stream source, SavedFileLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var buffer = new byte[4096];
+        var length = 0;
+        while (true)
+        {
+            var count = source.Read(buffer, length, buffer.Length - length);
+            if (count == 0)
+            {
+                return Read(buffer.AsSpan(0, length), limits);
+            }
+
+            length += count;
+            CheckLength(length, limits);
+            if (length == buffer.Length)
+            {
+                Array.Resize(ref buffer, (int)Math.Min(Array.MaxLength, 2L * length));
+            }
+        }
+    }
+
+    private static void CheckLength(int length, SavedFileLimits limits)
+    {
+        if (length > limits.MaxManifestBytes || length > limits.MaxFileBytes)
+        {
+            throw SavedFileError.Load(SavedFileError.LimitExceeded, "The plan is too long.");
+        }
+    }
+
+    private static void Write(Utf8JsonWriter writer, AnalysisPlan plan)
+    {
+        var formula = plan.Description;
+        writer.WriteStartObject();
+        s_format.Write(writer);
+        writer.WriteString("id", plan.Id);
+
+        writer.WriteStartObject("response");
+        writer.WriteString("family", Binomial);
+        writer.WriteString("link", Logit);
+        WriteCounts("successes", formula.Response.Successes);
+        WriteCounts("trials", formula.Response.Trials);
+        writer.WriteEndObject();
+
+        writer.WriteBoolean("intercept", formula.HasIntercept);
+        writer.WriteStartArray("inputs");
+        foreach (var input in formula.Inputs)
+        {
+            input.Write(writer);
+        }
+
+        writer.WriteEndArray();
+        writer.WriteStartArray("terms");
+        foreach (var (left, right) in formula.Terms)
+        {
+            writer.WriteStartArray();
+            writer.WriteStringValue(left);
+            if (right is not null)
+            {
+                writer.WriteStringValue(right);
+            }
+
+            writer.WriteEndArray();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteStartArray("units");
+        foreach (var (column, unit) in plan.Units)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("column", column);
+            writer.WriteString("unit", unit);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        if (plan.Sample is { } sample)
+        {
+            writer.WriteStartObject("sample");
+            writer.WriteString("key", sample.KeyColumn);
+            if (sample.GroupColumn is not null)
+            {
+                writer.WriteStartObject("grid");
+                writer.WriteString("group", sample.GroupColumn);
+                writer.WriteString("age", sample.AgeColumn);
+                writer.WriteString("trials", sample.TrialsColumn);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndObject();
+        }
+
+        writer.WriteStartArray("estimands");
+        foreach (var estimand in plan.Estimands)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", estimand.Id);
+            writer.WriteString("kind", LogOddsRatio);
+            WriteProfile("first", estimand.First);
+            WriteProfile("second", estimand.Second);
+            writer.WriteBoolean("allowExtrapolation", estimand.AllowsExtrapolation);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+
+        void WriteCounts(string role, CountColumn column)
+        {
+            writer.WriteStartObject(role);
+            writer.WriteString("name", column.Name);
+            writer.WriteString("type", column.SavedType.Name);
+            writer.WriteEndObject();
+        }
+
+        void WriteProfile(string position, Profile profile)
+        {
+            writer.WriteStartObject(position);
+            foreach (var input in formula.Inputs)
+            {
+                input.WriteValue(writer, profile.Find(input.Name)!);
+            }
+
+            writer.WriteEndObject();
+        }
+    }
+
+    private static AnalysisPlan Read(ReadOnlySpan<byte> text, SavedFileLimits limits)
+    {
+        var root = SavedField.Parse(text, limits.MaxDepth, "$", "the plan");
+        _ = s_format.Check(root);
+        root.CheckObject("format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands");
+        var id = root.Required("id");
+        var name = id.NonblankText();
+        var formula = ReadFormula(root, limits.MaxColumns);
+        var plan = Valid(root, () => AnalysisPlan.Create(name, formula));
+        foreach (var unit in root.Required("units").Items(item => item))
+        {
+            unit.CheckObject("column", "unit");
+            var (column, text1) = (unit.Required("column").Text(), unit.Required("unit").NonblankText());
+            plan = Valid(unit, () => plan.WithUnit(column, text1));
+        }
+
+        if (root.Optional("sample") is { } sample)
+        {
+            var rule = ReadSample(sample);
+            plan = Valid(sample, () => plan.WithSample(rule));
+        }
+
+        foreach (var item in root.Required("estimands").Items(item => item))
+        {
+            var estimand = ReadEstimand(item, plan.Description);
+            plan = Valid(item, () => plan.WithEstimand(estimand));
+        }
+
+        return plan;
+    }
+
+    private static RegressionFormula ReadFormula(SavedField root, int maxColumns)
+    {
+        var response = root.Required("response");
+        response.CheckObject("family", "link", "successes", "trials");
+        RequireWord(response.Required("family"), Binomial);
+        RequireWord(response.Required("link"), Logit);
+        var columns = new BinomialColumns(ReadCounts("successes"), ReadCounts("trials"));
+
+        var intercept = root.Required("intercept").Boolean();
+        var inputsField = root.Required("inputs");
+        var inputs = inputsField.Items(item =>
+        {
+            var kind = item.Required("kind");
+            return kind.Text() switch
+            {
+                SchemaFormat.Continuous => PlanNumber.Read(item),
+                SchemaFormat.Categorical => SavedKeyType.ReadPlanInput(item),
+                _ => throw SavedFileError.Load(SavedFileError.UnknownType, $"The kind of input at {kind.Path} is unknown."),
+            };
+        });
+        if (inputs.DistinctBy(input => input.Name, StringComparer.Ordinal).Count() != inputs.Length)
+        {
+            throw inputsField.Invalid("a different name for each input");
+        }
+
+        var names = inputs.Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
+        var termsField = root.Required("terms");
+        var terms = termsField.Items(item => item.Count() switch
+        {
+            1 => new PlanTerm(ReadName(item.At(0))),
+            2 => new PlanTerm(ReadName(item.At(0)), ReadName(item.At(1))),
+            _ => throw item.Invalid("one or two inputs"),
+        });
+
+        // Two small sets of keys can describe a very wide interaction. Find the width before anything is built from it.
+        var description = new PlanFormula(columns, intercept, inputs, terms);
+        if (description.ColumnCount > maxColumns)
+        {
+            throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The terms at {termsField.Path} go over the limit on columns.");
+        }
+
+        // The rules for formulas order the inputs by their main effects and drop a repeated term. A file must already have
+        // that form, so that one plan has one file.
+        var formula = Valid(termsField, description.Declare);
+        var again = Valid(termsField, formula.Describe);
+        return again.Terms.SequenceEqual(terms) && again.Inputs.Select(input => input.Name).SequenceEqual(inputs.Select(input => input.Name))
+            ? formula
+            : throw termsField.Invalid("every input once as a main effect, in the order of the inputs, and no repeated interaction");
+
+        CountColumn ReadCounts(string role)
+        {
+            var field = response.Required(role);
+            field.CheckObject("name", "type");
+            return SavedNumberType.Find(field.Required("type")).CreateCounts(field.Required("name").NonblankText(), role);
+        }
+
+        string ReadName(SavedField field) => field.Text() is var name && names.Contains(name)
+            ? name : throw SavedFileError.Load(SavedFileError.InvalidReference, $"No input has the name at {field.Path}.");
+    }
+
+    private static SampleRule ReadSample(SavedField field)
+    {
+        field.CheckObject("key", "grid");
+        var key = field.Required("key").NonblankText();
+        var rule = Valid(field, () => SampleRule.RequireComplete(key));
+        if (field.Optional("grid") is not { } grid)
+        {
+            return rule;
+        }
+
+        grid.CheckObject("group", "age", "trials");
+        var (group, age, trials) = (grid.Required("group").NonblankText(), grid.Required("age").NonblankText(),
+            grid.Required("trials").NonblankText());
+        return Valid(grid, () => rule.RequireBinomialGrid(group, age, trials));
+    }
+
+    private static Estimand ReadEstimand(SavedField field, PlanFormula formula)
+    {
+        field.CheckObject("id", "kind", "first", "second", "allowExtrapolation");
+        RequireWord(field.Required("kind"), LogOddsRatio);
+        var id = field.Required("id").NonblankText();
+        var first = ReadProfile(field.Required("first"));
+        var second = ReadProfile(field.Required("second"));
+        var allow = field.Required("allowExtrapolation").Boolean();
+        var estimand = Valid(field, () => Estimand.LogOddsRatio(id, first, second));
+        return allow ? estimand.AllowExtrapolation() : estimand;
+
+        Profile ReadProfile(SavedField place)
+        {
+            var profile = Profile.Empty;
+            foreach (var (name, value) in place.Members())
+            {
+                if (formula.Find(name) is not { } input)
+                {
+                    throw SavedFileError.Load(SavedFileError.UnknownField, $"The formula has no input for a value at {place.Path}.");
+                }
+
+                profile = profile.Find(name) is null ? profile.With(name, input.ReadValue(value))
+                    : throw SavedFileError.Load(SavedFileError.RepeatedField, $"An input has two values at {place.Path}.");
+            }
+
+            return profile;
+        }
+    }
+
+    private static void RequireWord(SavedField field, string word)
+    {
+        if (field.Text() != word)
+        {
+            throw SavedFileError.Load(SavedFileError.UnknownType, $"Expected \"{word}\" at {field.Path}.");
+        }
+    }
+
+    // The public members check a plan as it is built, and loading uses the same ones. Their messages can quote the file, so
+    // give the place instead.
+    private static T Valid<T>(SavedField field, Func<T> create)
+    {
+        try
+        {
+            return create();
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            throw field.Invalid("a valid part of a plan");
+        }
+    }
+}

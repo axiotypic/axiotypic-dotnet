@@ -211,10 +211,15 @@ AnalysisPlan WithEstimand(Estimand quantity);
 AnalysisPlan WithMethod(MethodSpec method);
 PlanCheck Check(StudyData data, RunRequest request);
 BoundAnalysis Bind(StudyData data, RunRequest request);
-void Save(Stream destination);
-static AnalysisPlan Load(Stream source);
+void Save(Stream destination, SavedFileLimits? limits = null);
+static AnalysisPlan Load(Stream source, SavedFileLimits? limits = null);
+
+// Profile
+static Profile Empty { get; }
+Profile With<T>(string name, T value);
 
 // Estimand
+static Estimand LogOddsRatio(string id, Profile first, Profile second);
 Estimand AllowExtrapolation();
 
 // SampleRule
@@ -231,18 +236,36 @@ static RunRequest Replicate(RunRecord original, ulong seed, string evidence);
 static RunRequest Replay(RunRecord record);
 RunRequest WithExpectedGrid(BinomialGrid grid);
 
+// StudyData
+static StudyData FromFrame(string studyId, string revision, IReadOnlyDataFrame frame);
+StudyData WithUnit(string column, string unit);
+
 // RunIssue
+RunIssueCode Code { get; }
+bool IsBlocking { get; }
+string Message { get; }
+string? Column { get; }
+int? Row { get; }
+string? EstimandId { get; }
 IssueScope Scope { get; }  // Plan, Method or Comparison
 string? MethodId { get; }
 
 // PlanCheck
 IReadOnlyList<RunIssue> Issues { get; }
+bool IsValid { get; }
 void ThrowIfInvalid();
 
 // BoundAnalysis
 RegressionSpec Specification { get; }
+IReadOnlyList<RunIssue> Notes { get; }
 BoundEstimand Resolve(string id);
 AnalysisRun StartRun();
+
+// BoundEstimand
+Contrast Contrast { get; }
+ProfileSupport First { get; }   // The rows and ranges observed near each profile
+ProfileSupport Second { get; }
+bool IsExtrapolation { get; }
 
 // AnalysisRun
 void Record(MethodOutcome outcome);
@@ -259,7 +282,8 @@ static RunRecord Load(Stream source);
 ReportedEffect Effect(string methodId, string estimandId);
 ```
 
-`AnalysisPlan` is immutable. Each `With…` returns a copy and checks IDs with ordinal comparison. Freeze arrays, levels,
+`AnalysisPlan` is immutable. Each `With…` returns a copy with one more part and checks IDs with ordinal comparison. It
+refuses to replace a unit, a sample rule or an estimand that the plan already has. Freeze arrays, levels,
 keys, profile values and nested settings on construction. A change to a registered plan creates a new revision with its
 parent, author-supplied reason and explicit classification as planned amendment or exploratory analysis. Preserve the
 previous bytes. A local save alone cannot prove preregistration.
@@ -274,9 +298,10 @@ For randomized methods the shared envelope includes a versioned description of h
 settings before drawing and records what it used. A mismatch blocks the method. Section 5 defines the comparison and
 replay rules.
 
-`Check` returns all issues in deterministic order without fitting. A blocking issue has a scope. `ThrowIfInvalid` throws
-only for plan errors. `Bind` repeats the checks on the same immutable snapshot, refuses plan errors and carries the
-other restrictions into the binding.
+`Check` returns all issues in deterministic order without fitting. If the plan, the columns or the grid have a blocking
+issue, it stops before the design and the estimands, because those answers would depend on rows that need correction. A
+blocking issue has a scope. `ThrowIfInvalid` throws only for plan errors. `Bind` repeats the checks on the same
+immutable snapshot, refuses plan errors and carries the other restrictions into the binding.
 
 | Scope | Effect of a blocking issue |
 | --- | --- |
@@ -594,8 +619,10 @@ models. A different analysis sample requires explicit labeling. Preserve step or
 before filtering from one centered afterwards.
 
 Use structured issues such as `UnitMismatch`, `UnexpectedLevel`, `RowAlignmentUnknown`, `PriorScaleChanged` and
-`EstimandUnsupported`. Each includes scope, severity, component path, expected value, observed value when safe, and
-remedy. Never turn missing diagnostics into zero.
+`EstimandUnsupported`. Each has a code, a scope and whether it blocks. It gives the column, the row and the estimand as
+separate values where they apply, so that a program does not read them from the text. The message says what was expected,
+what was found and, where it is not obvious, what to do. It can quote the study, so treat it as private. Never turn
+missing diagnostics into zero.
 
 ### Estimability and extrapolation
 
@@ -783,20 +810,22 @@ artifacts. Existing files remain usable without either sidecar. An old fit with 
 | Publication export | Redacted summaries, methods, protocol and registry links, data access conditions, source and environment references, limitations | Preview before release. Never auto-publish |
 
 Use a small, strict, UTF-8 JSON schema per artifact. The following is an excerpt from the plan’s primary quantity. The
-input names, treatment reference, units, fitted model and methods live elsewhere in the complete plan.
+input names, treatment reference, units and fitted model live elsewhere in the complete plan. The
+[saved-file rules](saved-files.md#the-fields-of-an-analysis-plan) show all of it.
 
 ```json
 {
   "id": "B-A-at-12",
   "kind": "logOddsRatio",
-  "version": 1,
   "first": { "age": 12, "group": "B" },
   "second": { "age": 12, "group": "A" },
-  "direction": "firstMinusSecond",
-  "population": "fixedProfiles",
-  "role": "primary"
+  "allowExtrapolation": false
 }
 ```
+
+The kind fixes the direction, first minus second, and the population, which is the two profiles. A field for either could
+hold only one value. The version of the plan covers its estimands. Add a role, such as primary, together with the first
+rule that uses it.
 
 - **Canonical encoding.** Fix field order, ordinal key comparison, ordered arrays for terms and levels, and invariant
   round-trip numeric representations. Represent 64-bit seeds as decimal strings in the new JSON contract. Use explicit
