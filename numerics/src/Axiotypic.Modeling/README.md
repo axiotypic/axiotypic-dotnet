@@ -281,6 +281,10 @@ The check stops before the last group if an earlier one has an issue. Correct th
 - **A learned center changes with the study.** `Center.Mean` gives another center for other ages. The coefficient of B then
   means something else, and so does a prior on it. The estimand keeps its meaning. The check adds the note
   `TransformLearned`. Use `Center.At` to keep the coefficients the same.
+- **The same prior on the coefficients can be another prior on the estimand.** `effect.UnitPriorVariance` is the variance
+  of the estimand before any data, if each coefficient has an independent prior with variance 1. With `Center.At(10)` it
+  is 5 in every study. With `Center.Mean` it is 5 in a study with a mean age of 10, and 1 in a study with a mean age of
+  12.
 
 **What a plan can hold.** The formula must be `Formula.Binomial` over two named columns, with a logit link and a list of
 levels for each category. It can have numeric inputs, categories and interactions of two. `AnalysisPlan.Create` throws

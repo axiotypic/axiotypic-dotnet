@@ -70,7 +70,8 @@ public sealed class AnalysisPlanTests
     public void ALearnedCenterChangesThePriorAndIsReported()
     {
         // With independent standard normal priors on the coefficients, the prior variance of the effect is the sum of the
-        // squared weights. The mean age is 10 in one study and 12 in the other.
+        // squared weights. They are 1 for group B, and 12 minus the center for the change with age in group B. The mean age is
+        // 10 in one study and 12 in the other.
         var plan = ReplicationStudy.Plan(Center.Mean);
         Assert.Equal(5, PriorVariance(plan.Bind(ReplicationStudy.Data(ReplicationStudy.Original), ReplicationStudy.OriginalRequest), "10"));
         Assert.Equal(1, PriorVariance(plan.Bind(ReplicationStudy.Data(ReplicationStudy.Replication), ReplicationStudy.ReplicationRequest), "12"));
@@ -80,8 +81,18 @@ public sealed class AnalysisPlanTests
             var note = Assert.Single(bound.Notes);
             Assert.Equal((RunIssueCode.TransformLearned, false, "age"), (note.Code, note.IsBlocking, note.Column));
             Assert.Contains($"gives {center}.", note.Message, StringComparison.Ordinal);
-            return bound.Resolve(ReplicationStudy.Effect).Contrast.RowSpan(0).ToArray().Sum(weight => weight * weight);
+            return bound.Resolve(ReplicationStudy.Effect).UnitPriorVariance;
         }
+    }
+
+    [Fact]
+    public void AFixedCenterKeepsThePriorOfTheEstimand()
+    {
+        var plan = ReplicationStudy.Plan();
+        Assert.Equal(5, plan.Bind(ReplicationStudy.Data(ReplicationStudy.Original), ReplicationStudy.OriginalRequest)
+            .Resolve(ReplicationStudy.Effect).UnitPriorVariance);
+        Assert.Equal(5, plan.Bind(ReplicationStudy.Data(ReplicationStudy.Replication), ReplicationStudy.ReplicationRequest)
+            .Resolve(ReplicationStudy.Effect).UnitPriorVariance);
     }
 
     [Theory]
@@ -94,8 +105,11 @@ public sealed class AnalysisPlanTests
         var plan = AnalysisPlan.Create("p", Formula.Binomial("successes", "trials").On(Formula.Intercept + age))
             .WithUnit("age", "year").WithSample(SampleRule.RequireComplete("cell"))
             .WithEstimand(Estimand.LogOddsRatio("slope", Profile.Empty.With("age", 11d), Profile.Empty.With("age", 10d)));
-        var note = Assert.Single(plan.Bind(ReplicationStudy.Data(ReplicationStudy.Original), RunRequest.Original(1)).Notes);
-        Assert.Contains(expected, note.Message, StringComparison.Ordinal);
+        var bound = plan.Bind(ReplicationStudy.Data(ReplicationStudy.Original), RunRequest.Original(1));
+        Assert.Contains(expected, Assert.Single(bound.Notes).Message, StringComparison.Ordinal);
+
+        // One year is 1 / sqrt(3) of a divisor.
+        Assert.Equal(1.0 / 3, bound.Resolve("slope").UnitPriorVariance, 1e-15);
     }
 
     [Fact]

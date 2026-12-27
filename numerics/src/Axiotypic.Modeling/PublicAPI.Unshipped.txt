@@ -29,6 +29,7 @@ Axiotypic.Modeling.BoundEstimand.Estimand.get -> Axiotypic.Modeling.Estimand!
 Axiotypic.Modeling.BoundEstimand.First.get -> Axiotypic.Modeling.ProfileSupport!
 Axiotypic.Modeling.BoundEstimand.IsExtrapolation.get -> bool
 Axiotypic.Modeling.BoundEstimand.Second.get -> Axiotypic.Modeling.ProfileSupport!
+Axiotypic.Modeling.BoundEstimand.UnitPriorVariance.get -> double
 Axiotypic.Modeling.Estimand
 Axiotypic.Modeling.Estimand.AllowExtrapolation() -> Axiotypic.Modeling.Estimand!
 Axiotypic.Modeling.Estimand.AllowsExtrapolation.get -> bool
