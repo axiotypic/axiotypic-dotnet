@@ -35,7 +35,24 @@ Console.WriteLine(JsonSerializer.Serialize(start)); // 1772353800000
   reads text without an offset as UTC. The overloads that take `NumberStyles` read a millisecond count instead.
 - **JSON** is a whole number of milliseconds. For example, `1.5e3` means 1,500 milliseconds and `1.5` is invalid.
 - **Finer times** round down to a whole millisecond.
-- `UtcDateTime` gives a `DateTime` in UTC. `DateTime` gives one in the local time of the computer.
+- `UtcDateTime` gives a `DateTime` in UTC. `LocalDateTime` gives one in the computer's local time zone.
+
+Choose the calendar before you group instants by day. At the Unix epoch, the date was January 1, 1970 in UTC
+and December 31, 1969 in a zone five hours behind UTC.
+
+```csharp
+var instant = DateTime64.UnixEpoch;
+var utcDay = instant.UtcDate;              // Same as instant.Date
+var localDay = instant.LocalDateTime.Date; // Same as instant.DateTime.Date
+```
+
+```fsharp
+let instant = DateTime64.UnixEpoch
+let utcDay = instant.UtcDate             // Same as instant.Date
+let localDay = instant.LocalDateTime.Date // Same as instant.DateTime.Date
+```
+
+`UtcDate` returns midnight with `DateTimeKind.Unspecified`. `LocalDateTime` has `DateTimeKind.Local`.
 
 The type also implements `IBinaryInteger<T>` over its number of milliseconds, so that generic numeric code can store
 and convert it. Integer arithmetic is visible only to generic code, because the sum of two instants has no meaning.
@@ -79,6 +96,55 @@ Console.WriteLine(skipped == NaValue<string>.Na); // False
 `NaValueException`. Parsing the text `NA` gives a missing value even for `NaValue<string>`. In JSON,
 `"NA"` is a string and only `null` means missing. `Axiotypic.Numerics` has types for missing numbers.
 
+### Read a text column
+
+Use `Parse` or `TryParse` when the column reserves `NA` for missing data. Otherwise check the column's missing tokens
+first. `TryParsePresent` passes all text to the underlying parser, including `NA`. A false result means the field
+failed to parse. Check the result before you use the value.
+
+Here the label column accepts every string, including the empty string. Only an absent label is missing.
+The count column also treats an empty field or `-` as missing. A count of `NA` is a format error.
+
+```csharp
+using System.Globalization;
+using Axiotypic;
+
+NaValue<string> label = "NA"; // A present string
+var missing = NaValue<string>.Parse("NA", null); // Missing
+
+static NaValue<int> ReadCount(string? field)
+{
+    if (field is null or "" or "-")
+    {
+        return NaValue<int>.Na;
+    }
+
+    return NaValue<int>.TryParsePresent(field, CultureInfo.InvariantCulture, out var count)
+        ? count
+        : throw new FormatException("Invalid count.");
+}
+```
+
+```fsharp
+open System
+open System.Globalization
+open Axiotypic
+
+let label = NaValue<string>.op_Implicit "NA" // A present string
+let missing = NaValue<string>.Parse("NA", null) // Missing
+
+let readCount (field: string) =
+    match field with
+    | null | "" | "-" -> NaValue<int>.Na
+    | _ ->
+        match NaValue<int>.TryParsePresent(field, CultureInfo.InvariantCulture) with
+        | true, count -> count
+        | _ -> raise (FormatException("Invalid count."))
+```
+
+The same rule applies to country codes. `NA` means Namibia in a present country field.
+See [the country-code task in Globalization](https://github.com/axiotypic/axiotypic-dotnet/issues/611).
+
 ## Ranges
 
 `Range<T>` includes both numeric endpoints. `UnboundedRange<T>` accepts comparable value types
@@ -97,6 +163,25 @@ Console.WriteLine(since.Includes(new DateOnly(2026, 2, 1))); // True
 
 `default(Range<int>)` is empty. `new Range<int>(0, 0)` contains zero. `default(UnboundedRange<int>)` has no bounds. Both
 range types reject NaN bounds and exclude NaN values for built-in floating-point types.
+
+Use `new Range<int>(a, b)` in place of `Range<int> range = (a, b)` to make the check for reversed bounds explicit.
+Both throw if `a > b`. Deconstruction and conversion to a tuple both give `(0, 0)` for an empty integer range and
+for the point zero. Keep the result of `TryGetBounds` to tell them apart.
+
+```csharp
+var range = new Range<int>(0, 0);
+if (range.TryGetBounds(out var lower, out var upper))
+{
+    Console.WriteLine($"{lower} to {upper}"); // 0 to 0
+}
+```
+
+```fsharp
+let range = Range<int>(0, 0)
+match range.TryGetBounds() with
+| true, lower, upper -> printfn "%d to %d" lower upper
+| _ -> printfn "Empty"
+```
 
 System.Text.Json writes a `Range<T>` of signed or unsigned 8-, 16-, 32- or 64-bit integers as a string
 such as `"3:5"`, and an empty range as `""`. For other element types, register a converter for the range.

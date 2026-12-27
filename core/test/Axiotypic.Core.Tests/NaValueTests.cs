@@ -221,6 +221,43 @@ public class NaValueTests
     }
 
     [Fact]
+    public void TryParsePresent_PreservesLiteralTextUnlessTheColumnMarksItMissing()
+    {
+        Assert.Equal("NA", ReadField("NA", []).Value);
+        Assert.Equal("", ReadField("", []).Value);
+        Assert.True(ReadField("NA", ["NA", ""]).IsNa);
+        Assert.True(ReadField(null, []).IsNa);
+        Assert.True(NaValue<string>.Parse("NA", s_invariant).IsNa);
+
+        static NaValue<string> ReadField(string? text, string[] missingTokens)
+        {
+            if (text is null || missingTokens.Contains(text, StringComparer.Ordinal))
+            {
+                return NaValue<string>.Na;
+            }
+
+            Assert.True(NaValue<string>.TryParsePresent(s: text, provider: s_invariant, result: out var result));
+            return result;
+        }
+    }
+
+    [Fact]
+    public void TryParsePresent_UsesTheDomainParserAndRejectsInvalidInput()
+    {
+        Assert.True(NaValue<string>.TryParsePresent("NA".AsSpan(), s_invariant, out var literal));
+        Assert.Equal("NA", literal.Value);
+        Assert.False(NaValue<string>.TryParsePresent(null, s_invariant, out var absent));
+        Assert.True(absent.IsNa);
+
+        var german = CultureInfo.GetCultureInfo("de-DE");
+        Assert.True(NaValue<double>.TryParsePresent("1,5", german, out var number));
+        Assert.Equal(1.5, number.Value);
+        Assert.False(NaValue<int>.TryParsePresent("NA", s_invariant, out _));
+        Assert.False(NaValue<int>.TryParsePresent("abc".AsSpan(), s_invariant, out var malformed));
+        Assert.True(malformed.IsNa);
+    }
+
+    [Fact]
     public void ParseAndTryParse_NaLabel_ReturnNa()
     {
         Assert.True(NaValue<int>.Parse(NaValue.NaValueLabel, s_invariant).IsNa);
