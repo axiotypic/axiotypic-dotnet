@@ -29,12 +29,12 @@ public class TextLayoutTests
     {
         TextRange[] ranges = [new(0, 1), new(1, 1), new(2, 1), new(3, 1), new(4, 3), new(7, 1), new(8, 1)];
 
-        var noto = TextLayout.SingleLine("AV office", s_style);
+        var noto = TextLayout.SingleLine("AV office", s_style, TestContext.Current.CancellationToken);
         AssertGlyphs(noto, [(36, 599), (57, 600), (3, 260), (82, 605), (1654, 946), (70, 480), (72, 564)], ranges);
         Assert.Equal((4054, 1069, 293), (noto.Advance, noto.Ascent, noto.Descent));
         Assert.Equal(new TextBounds(0, -765, 4003, 10), noto.InkBounds);
 
-        var dejaVu = TextLayout.SingleLine("AV office", new(s_dejaVu, 2048));
+        var dejaVu = TextLayout.SingleLine("AV office", new(s_dejaVu, 2048), TestContext.Current.CancellationToken);
         AssertGlyphs(dejaVu, [(36, 1270), (57, 1401), (3, 651), (82, 1253), (5041, 1980), (70, 1126), (72, 1260)], ranges);
         Assert.Equal((8941, 1901, 483), (dejaVu.Advance, dejaVu.Ascent, dejaVu.Descent));
         Assert.Equal(new TextBounds(16, -1556, 8832, 29), dejaVu.InkBounds);
@@ -43,7 +43,7 @@ public class TextLayoutTests
     [Fact]
     public void ALineKeepsItsTextItsFontAndItsSize()
     {
-        var line = TextLayout.SingleLine("AV office", s_style);
+        var line = TextLayout.SingleLine("AV office", s_style, TestContext.Current.CancellationToken);
 
         Assert.Equal("AV office", line.Text);
         Assert.Empty(line.Diagnostics);
@@ -56,7 +56,7 @@ public class TextLayoutTests
     public void EveryLengthFollowsTheSize()
     {
         // A size of 16 is 0.016 of the lengths above.
-        var line = TextLayout.SingleLine("AV office", new(s_noto, 16));
+        var line = TextLayout.SingleLine("AV office", new(s_noto, 16), TestContext.Current.CancellationToken);
 
         Assert.Equal(0.016 * 4054, line.Advance, 12);
         Assert.Equal(0.016 * 1069, line.Ascent, 12);
@@ -70,7 +70,7 @@ public class TextLayoutTests
     [Fact]
     public void InkCanLieOutsideThePenPositions()
     {
-        var line = TextLayout.SingleLine("jgf", s_style);
+        var line = TextLayout.SingleLine("jgf", s_style, TestContext.Current.CancellationToken);
 
         Assert.Equal(1217, line.Advance);
         Assert.Equal(new TextBounds(-55, -765, 1260, 240), line.InkBounds);
@@ -79,7 +79,7 @@ public class TextLayoutTests
     [Fact]
     public void AMarkIsPlacedByItsOffset()
     {
-        var line = TextLayout.SingleLine("l\u0302", s_style);
+        var line = TextLayout.SingleLine("l\u0302", s_style, TestContext.Current.CancellationToken);
 
         // Both glyphs show the letter and its mark. The mark has no width, and it sets the left, top and right edges.
         AssertGlyphs(line, [(79, 258), (2665, 0)], [new(0, 2), new(0, 2)]);
@@ -107,12 +107,12 @@ public class TextLayoutTests
         ArgumentNullException.ThrowIfNull(glyphs);
         ArgumentNullException.ThrowIfNull(ink);
         var style = isNoto ? s_style : new(s_dejaVu, 2048);
-        var line = TextLayout.SingleLine(text, style);
+        var line = TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken);
 
         AssertPlaced(line, glyphs, ink);
 
         // The same text with composed letters looks the same. Only the ranges differ.
-        var other = TextLayout.SingleLine(composed, style);
+        var other = TextLayout.SingleLine(composed, style, TestContext.Current.CancellationToken);
         Assert.Equal(other.Runs.SelectMany(run => run.Glyphs), line.Runs.SelectMany(run => run.Glyphs));
         Assert.Equal((other.Advance, other.InkBounds), (line.Advance, line.InkBounds));
     }
@@ -121,7 +121,7 @@ public class TextLayoutTests
     public void AnAccentDoesNotStackOnTheAccentOfAnEarlierLetter()
     {
         // The rule of DejaVu Sans that stacks two marks skips ligatures. The mark on the ligature must not find the first one.
-        var line = TextLayout.SingleLine("\u0308ff\u0308", new(s_dejaVu, 2048));
+        var line = TextLayout.SingleLine("\u0308ff\u0308", new(s_dejaVu, 2048), TestContext.Current.CancellationToken);
 
         AssertPlaced(
             line, [697, 0, 0, 0, 0, 1, 5038, 1411, 0, 0, 1, 3, 5910, 0, 0, 0, 1, 3], [-809, -1556, 1450, 0]);
@@ -138,7 +138,7 @@ public class TextLayoutTests
         file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'A', 1), (0x301, 0x301, 2))));
         file.Tables["GPOS"] = TableOf([new("latn", null, null, 0)], [new("mkmk", 0)], StackMark(2, 150) with { Flags = 2 });
 
-        var glyphs = Assert.Single(TextLayout.SingleLine(text, new(file.Load(), 1000)).Runs).Glyphs;
+        var glyphs = Assert.Single(TextLayout.SingleLine(text, new(file.Load(), 1000), TestContext.Current.CancellationToken).Runs).Glyphs;
 
         Assert.All(glyphs.SkipLast(1), glyph => Assert.Equal((0, 0), (glyph.OffsetX, glyph.OffsetY)));
         Assert.Equal((2, 0, offsetY), (glyphs[^1].GlyphId, glyphs[^1].OffsetX, glyphs[^1].OffsetY));
@@ -149,7 +149,7 @@ public class TextLayoutTests
     {
         // The anchors of DejaVu Sans, by hand. The acute goes from (-512, 1147) to (287, 1556) on the letter, and the
         // diaeresis from (-512, 1282) to (-512, 1640) on the acute. HarfBuzz 15.0.0 forgets that the acute went up by 409.
-        var glyphs = Assert.Single(TextLayout.SingleLine("\u012B\u0301\u0308", new(s_dejaVu, 2048)).Runs).Glyphs;
+        var glyphs = Assert.Single(TextLayout.SingleLine("\u012B\u0301\u0308", new(s_dejaVu, 2048), TestContext.Current.CancellationToken).Runs).Glyphs;
 
         Assert.Equal([237, 690, 697], glyphs.Select(glyph => glyph.GlyphId));
         Assert.Equal((287 + 512 - 569, 1147 - 1556), (glyphs[1].OffsetX, glyphs[1].OffsetY));
@@ -163,7 +163,7 @@ public class TextLayoutTests
         var file = new TrueTypeFile(
             [], TrueTypeFile.Simple([(-50, -200, true), (550, -200, true), (550, 700, true), (-50, 700, true)]));
         file.Tables["hmtx"] = TrueTypeFile.Words(500, 0, 650, -50);
-        var line = TextLayout.SingleLine("A", new(file.Load(), 20));
+        var line = TextLayout.SingleLine("A", new(file.Load(), 20), TestContext.Current.CancellationToken);
 
         Assert.Equal(53, 40 + line.Advance, 12);
         var ink = line.InkBounds!.Value;
@@ -181,7 +181,7 @@ public class TextLayoutTests
             [(0, 0, true), (50, 200, false), (100, 0, true)],
             [(0, 0, true), (-100, -50, false), (0, -100, true)],
             [(900, 900, true)]));
-        var line = TextLayout.SingleLine("A", new(file.Load(), 1000));
+        var line = TextLayout.SingleLine("A", new(file.Load(), 1000), TestContext.Current.CancellationToken);
 
         Assert.Equal(new TextBounds(-50, -100, 100, 100), line.InkBounds);
     }
@@ -192,7 +192,7 @@ public class TextLayoutTests
     [InlineData(3)]
     public void ALineThatPaintsNothingHasNoInk(int spaces)
     {
-        var line = TextLayout.SingleLine(new(' ', spaces), s_style);
+        var line = TextLayout.SingleLine(new(' ', spaces), s_style, TestContext.Current.CancellationToken);
 
         Assert.Null(line.InkBounds);
         Assert.Equal((260 * spaces, 1069, 293), (line.Advance, line.Ascent, line.Descent));
@@ -226,15 +226,15 @@ public class TextLayoutTests
             var copies = Enumerable.Range(1, 4).Select(glyph => TrueTypeFile.Composite(0, [0x0B, glyph, 1000, 700, 0x1555]));
             var file = new TrueTypeFile([[], TrueTypeFile.Simple(contour), .. copies]);
             file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'E', 1))));
-            return TextLayout.SingleLine("ABCDE", new(file.Load(), 1000)).InkBounds;
+            return TextLayout.SingleLine("ABCDE", new(file.Load(), 1000), TestContext.Current.CancellationToken).InkBounds;
         }
     }
 
     [Fact]
     public void SpacesAfterAWordChangeTheAdvanceAndNotTheInk()
     {
-        var word = TextLayout.SingleLine("office", s_style);
-        var spaced = TextLayout.SingleLine("office  ", s_style);
+        var word = TextLayout.SingleLine("office", s_style, TestContext.Current.CancellationToken);
+        var spaced = TextLayout.SingleLine("office  ", s_style, TestContext.Current.CancellationToken);
 
         Assert.Equal(word.Advance + (2 * 260), spaced.Advance);
         Assert.Equal(word.InkBounds, spaced.InkBounds);
@@ -243,7 +243,7 @@ public class TextLayoutTests
     [Fact]
     public void EachScriptHasARunThatStartsWhereTheLastOneEnds()
     {
-        var line = TextLayout.SingleLine("A\u03B1\u0416", s_style); // Aα and a Cyrillic letter
+        var line = TextLayout.SingleLine("A\u03B1\u0416", s_style, TestContext.Current.CancellationToken); // Aα and a Cyrillic letter
 
         Assert.Equal([1, 1, 1], line.Runs.Select(run => run.Glyphs.Length));
         Assert.Equal([0, 639, 639 + 623], line.Runs.Select(run => run.Glyphs[0].OriginX));
@@ -257,7 +257,7 @@ public class TextLayoutTests
     {
         // A third is not exact. With 1000 runs, a sum of scaled advances is wrong in its last digits.
         var style = new TextStyle(s_noto, 10.0 / 3);
-        var line = TextLayout.SingleLine(string.Concat(Enumerable.Repeat("A\u03B1", 500)), style);
+        var line = TextLayout.SingleLine(string.Concat(Enumerable.Repeat("A\u03B1", 500)), style, TestContext.Current.CancellationToken);
 
         Assert.Equal(1000, line.Runs.Length);
         Assert.Equal(10.0 / 3 / 1000 * (500 * (639 + 623)), line.Advance);
@@ -328,7 +328,7 @@ public class TextLayoutTests
     [Fact]
     public void AMarkOfAnotherScriptIsReplacedWithItsLetter()
     {
-        var line = TextLayout.SingleLine("A\u05B0B", new(s_dejaVu, 2048) { UnsupportedText = UnsupportedText.Replace });
+        var line = TextLayout.SingleLine("A\u05B0B", new(s_dejaVu, 2048) { UnsupportedText = UnsupportedText.Replace }, TestContext.Current.CancellationToken);
 
         AssertGlyphs(line, [(0, 1229), (37, 1405)], [new(0, 2), new(2, 1)]);
         Assert.Equal([(TextDiagnosticCode.UnsupportedScript, 0, 2)], Summaries(line.Diagnostics));
@@ -341,7 +341,7 @@ public class TextLayoutTests
     [InlineData("\u0436\u0483")] // Only Cyrillic
     public void ASharedAccentIsNotAMarkOfAnotherScript(string text)
     {
-        Assert.Single(TextLayout.SingleLine(text, new(s_dejaVu, 12)).Runs);
+        Assert.Single(TextLayout.SingleLine(text, new(s_dejaVu, 12), TestContext.Current.CancellationToken).Runs);
     }
 
     [Fact]
@@ -381,8 +381,7 @@ public class TextLayoutTests
     [InlineData("a\tb", 1, 1, "U+0009")]
     [InlineData("a\u007F", 1, 1, "U+007F")]
     [InlineData("a\0", 1, 1, "U+0000")] // This font maps it to a glyph.
-    [InlineData("A\u00ADV", 1, 1, "U+00AD")] // It draws a hyphen,
-    [InlineData("12\u206034", 2, 1, "U+2060")] // and gives the word joiner a width.
+    [InlineData("12\u206034", 2, 1, "U+2060")] // This font gives the word joiner a width.
     public void ACharacterThatTheFontCannotShowStopsTheLine(string text, int start, int length, string name)
     {
         var diagnostic = Assert.Single(AssertFails(TextDiagnosticCode.MissingGlyph, start, length, text, s_style));
@@ -395,9 +394,9 @@ public class TextLayoutTests
     [Fact]
     public void AnInvisibleCharacterMayHaveAGlyphThatAddsNothing()
     {
-        var line = TextLayout.SingleLine("12\u200B34", new(s_dejaVu, 2048));
+        var line = TextLayout.SingleLine("12\u200B34", new(s_dejaVu, 2048), TestContext.Current.CancellationToken);
 
-        Assert.Equal(TextLayout.SingleLine("1234", new(s_dejaVu, 2048)).Advance, line.Advance);
+        Assert.Equal(TextLayout.SingleLine("1234", new(s_dejaVu, 2048), TestContext.Current.CancellationToken).Advance, line.Advance);
         Assert.Equal(new TextRange(2, 1), line.Runs[0].TextRanges[2]);
     }
 
@@ -442,14 +441,14 @@ public class TextLayoutTests
     [Fact]
     public void AReplacementShowsTheMissingGlyphAndIsListed()
     {
-        var line = TextLayout.SingleLine("A\U0001F600B", s_replacing);
+        var line = TextLayout.SingleLine("A\U0001F600B", s_replacing, TestContext.Current.CancellationToken);
 
         AssertGlyphs(line, [(36, 639), (0, 600), (37, 650)], [new(0, 1), new(1, 2), new(3, 1)]);
         Assert.Equal(1889, line.Advance);
         Assert.Equal([(TextDiagnosticCode.MissingGlyph, 1, 2)], Summaries(line.Diagnostics));
 
         // It counts as ink: the box starts at 94 and ends at 505.
-        Assert.Equal(new TextBounds(94, -714, 505, 0), TextLayout.SingleLine("\u2212", s_replacing).InkBounds);
+        Assert.Equal(new TextBounds(94, -714, 505, 0), TextLayout.SingleLine("\u2212", s_replacing, TestContext.Current.CancellationToken).InkBounds);
     }
 
     [Fact]
@@ -457,7 +456,7 @@ public class TextLayoutTests
     {
         // The first Hebrew letter has a mark. DejaVu Sans has glyphs for all of these.
         var style = new TextStyle(s_dejaVu, 2048) { UnsupportedText = UnsupportedText.Replace };
-        var line = TextLayout.SingleLine("A\u05E9\u05C1\u05DC\u05D5B", style);
+        var line = TextLayout.SingleLine("A\u05E9\u05C1\u05DC\u05D5B", style, TestContext.Current.CancellationToken);
 
         AssertGlyphs(
             line,
@@ -471,7 +470,7 @@ public class TextLayoutTests
     public void ReplacedTextDoesNotChangeTheShapingAroundIt()
     {
         // Each part between two boxes is shaped as one text, with its kerning and its ligature.
-        var line = TextLayout.SingleLine("AV\tAV\toffice", s_replacing);
+        var line = TextLayout.SingleLine("AV\tAV\toffice", s_replacing, TestContext.Current.CancellationToken);
 
         AssertGlyphs(
             line,
@@ -486,7 +485,7 @@ public class TextLayoutTests
     public void AReplacementKeepsTextThatIsNotValid()
     {
         const string Text = "a\uD800\u0301b\uDC00";
-        var line = TextLayout.SingleLine(Text, s_replacing);
+        var line = TextLayout.SingleLine(Text, s_replacing, TestContext.Current.CancellationToken);
 
         // The mark belongs to the character before it. This font has U+FFFD, which must not appear.
         Assert.Equal(Text, line.Text);
@@ -494,7 +493,7 @@ public class TextLayoutTests
         Assert.Equal([(TextDiagnosticCode.InvalidText, 1, 2), (TextDiagnosticCode.InvalidText, 4, 1)], Summaries(line.Diagnostics));
 
         // In a script that the library lacks, each problem has a range of its own.
-        var hebrew = TextLayout.SingleLine("\u05D0\uD800\u05D1\u05D2\uDC00\uDC00", s_replacing);
+        var hebrew = TextLayout.SingleLine("\u05D0\uD800\u05D1\u05D2\uDC00\uDC00", s_replacing, TestContext.Current.CancellationToken);
         Assert.Equal([0, 0, 0, 0, 0, 0], hebrew.Runs.SelectMany(run => run.Glyphs).Select(glyph => glyph.GlyphId));
         Assert.Equal(
             [
@@ -506,7 +505,7 @@ public class TextLayoutTests
         Assert.Equal(["Hebr", null, "Hebr", null, null], hebrew.Diagnostics.Select(diagnostic => diagnostic.Script));
 
         // The same character is fine when the caller typed it.
-        Assert.Equal(1000, TextLayout.SingleLine("\uFFFD", s_style).Advance);
+        Assert.Equal(1000, TextLayout.SingleLine("\uFFFD", s_style, TestContext.Current.CancellationToken).Advance);
     }
 
     [Fact]
@@ -521,7 +520,7 @@ public class TextLayoutTests
         var both = AssertFails(TextDiagnosticCode.MissingGlyph, 1, 1, "BA\tB", new(face, 1000));
         Assert.Equal([1, 2], both.Select(diagnostic => diagnostic.Start));
 
-        var line = TextLayout.SingleLine("BAB", new(face, 1000) { UnsupportedText = UnsupportedText.Replace });
+        var line = TextLayout.SingleLine("BAB", new(face, 1000) { UnsupportedText = UnsupportedText.Replace }, TestContext.Current.CancellationToken);
         AssertGlyphs(line, [(2, 400), (0, 500), (2, 400)], [new(0, 1), new(1, 1), new(2, 1)]);
         Assert.Equal([(TextDiagnosticCode.MissingGlyph, 1, 1)], Summaries(line.Diagnostics));
     }
@@ -537,7 +536,7 @@ public class TextLayoutTests
 
         _ = AssertFails(TextDiagnosticCode.MissingGlyph, 1, 2, "AA\u0301A", new(face, 1000));
 
-        var line = TextLayout.SingleLine("AA\u0301A", new(face, 1000) { UnsupportedText = UnsupportedText.Replace });
+        var line = TextLayout.SingleLine("AA\u0301A", new(face, 1000) { UnsupportedText = UnsupportedText.Replace }, TestContext.Current.CancellationToken);
         AssertGlyphs(line, [(1, 400), (0, 500), (1, 400)], [new(0, 1), new(1, 2), new(3, 1)]);
         Assert.Equal([(TextDiagnosticCode.MissingGlyph, 1, 2)], Summaries(line.Diagnostics));
     }
@@ -552,13 +551,13 @@ public class TextLayoutTests
         var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
 
         Assert.Equal([0, 1], AssertFails(TextDiagnosticCode.MissingGlyph, 0, 1, "AA", new(face, 1000)).Select(problem => problem.Start));
-        AssertGlyphs(TextLayout.SingleLine("AA", replacing), [(0, 500), (0, 500)], [new(0, 1), new(1, 1)]);
+        AssertGlyphs(TextLayout.SingleLine("AA", replacing, TestContext.Current.CancellationToken), [(0, 500), (0, 500)], [new(0, 1), new(1, 1)]);
 
         // A font can also use such a rule to join letters, so a glyph beside the text covers it.
-        AssertGlyphs(TextLayout.SingleLine("BA", new(face, 1000)), [(2, 400)], [new(0, 2)]);
+        AssertGlyphs(TextLayout.SingleLine("BA", new(face, 1000), TestContext.Current.CancellationToken), [(2, 400)], [new(0, 2)]);
 
         // The box of a replacement never takes in other text.
-        AssertGlyphs(TextLayout.SingleLine("\tAB", replacing), [(0, 500), (2, 400)], [new(0, 1), new(1, 2)]);
+        AssertGlyphs(TextLayout.SingleLine("\tAB", replacing, TestContext.Current.CancellationToken), [(0, 500), (2, 400)], [new(0, 1), new(1, 2)]);
     }
 
     [Fact]
@@ -571,10 +570,10 @@ public class TextLayoutTests
         file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("ccmp", 0)], Expand(1, 0));
         var style = new TextStyle(file.Load(), 1000);
 
-        var line = TextLayout.SingleLine("\u200D\u200D", style);
+        var line = TextLayout.SingleLine("\u200D\u200D", style, TestContext.Current.CancellationToken);
         AssertGlyphs(line, [(1, 0)], [new(0, 2)]);
         Assert.Null(line.InkBounds);
-        AssertGlyphs(TextLayout.SingleLine("B\u200D", style), [(2, 400)], [new(0, 2)]);
+        AssertGlyphs(TextLayout.SingleLine("B\u200D", style, TestContext.Current.CancellationToken), [(2, 400)], [new(0, 2)]);
 
         // A letter that disappears with a joiner is still a problem.
         Assert.Single(AssertFails(TextDiagnosticCode.MissingGlyph, 0, 2, "A\u200D", style));
@@ -593,7 +592,7 @@ public class TextLayoutTests
             : TableOf([new("latn", null, null, 0)], [new("ccmp", 0, 1, 2)], Expand(1, 16), Expand(1, 16), Expand(1, 16));
         var style = new TextStyle(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace };
 
-        var line = TextLayout.SingleLine("A\tA\tA\tA\t", style);
+        var line = TextLayout.SingleLine("A\tA\tA\tA\t", style, TestContext.Current.CancellationToken);
         Assert.Equal(4 + (isNested ? 4 : 16_384), line.Runs.Sum(run => run.Glyphs.Length));
         _ = AssertFails(TextDiagnosticCode.LimitExceeded, 0, 0, "A\tA\tA\tA\tA", style);
     }
@@ -607,7 +606,7 @@ public class TextLayoutTests
             [new("latn", null, null, 0)], [new("ccmp", 0, 1, 2, 3)], Expand(1, 16), Expand(1, 16), Expand(1, 16), Expand(1, 0));
         var style = new TextStyle(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace };
 
-        Assert.Equal(8, TextLayout.SingleLine("A\tA\tA\tA\t", style).Diagnostics.Length);
+        Assert.Equal(8, TextLayout.SingleLine("A\tA\tA\tA\t", style, TestContext.Current.CancellationToken).Diagnostics.Length);
         _ = AssertFails(TextDiagnosticCode.LimitExceeded, 0, 0, "A\tA\tA\tA\tA", style);
         _ = AssertFails(TextDiagnosticCode.LimitExceeded, 0, 0, "AAAAA", style);
     }
@@ -622,7 +621,7 @@ public class TextLayoutTests
             Expand(1, 32), Expand(1, 32), Expand(1, 16), Expand(2, 0));
         var style = new TextStyle(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace };
 
-        var line = TextLayout.SingleLine("A\tBBBC", style);
+        var line = TextLayout.SingleLine("A\tBBBC", style, TestContext.Current.CancellationToken);
 
         Assert.Equal(new TextRange(2, 4), line.Runs[^1].TextRanges[^1]);
     }
@@ -630,8 +629,9 @@ public class TextLayoutTests
     [Theory]
     [InlineData("\u200B", 0)]
     [InlineData("B\u200BB", 1)]
-    public void AnInvisibleCharacterThatARuleMakesVisibleIsAProblem(string text, int start)
+    public void AFontRuleCannotMakeAZeroWidthSpaceVisible(string text, int start)
     {
+        ArgumentNullException.ThrowIfNull(text);
         // The zero-width space has glyph 1, which adds nothing. The first font gives it the glyph of B instead, and the
         // second adds 50 to its advance.
         var replaced = Create(500, 0, 400);
@@ -644,17 +644,16 @@ public class TextLayoutTests
                 (3, 1, TrueTypeFile.Segments(('B', 'B', 2), (0x200B, 0x200B, 1))));
             var face = file.Load();
 
-            var diagnostic = Assert.Single(AssertFails(TextDiagnosticCode.MissingGlyph, start, 1, text, new(face, 1000)));
-            Assert.Same(face, Assert.Single(diagnostic.Faces));
-
-            var line = TextLayout.SingleLine(text, new(face, 1000) { UnsupportedText = UnsupportedText.Replace });
-            Assert.Equal((0, 500), line.Runs[0].Glyphs.Select(glyph => (glyph.GlyphId, glyph.Advance)).ElementAt(start));
-            Assert.Equal([(TextDiagnosticCode.MissingGlyph, start, 1)], Summaries(line.Diagnostics));
+            var line = TextLayout.SingleLine(text, new(face, 1000), TestContext.Current.CancellationToken);
+            Assert.True(line.Runs[0].Glyphs[start].IsHidden);
+            Assert.Equal(0, line.Runs[0].Glyphs[start].Advance);
+            Assert.Equal(400 * (text.Length - 1), line.Advance);
+            Assert.Empty(line.Diagnostics);
         }
     }
 
     [Fact]
-    public void AVisibleGlyphIsNoticedAfterAMissingOne()
+    public void AMissingLetterGetsABoxButAZeroWidthSpaceDoesNot()
     {
         // The first rule turns A into glyph 0, and the second gives the zero-width space the glyph of B.
         var file = Create(500, 400, 400, 0);
@@ -662,10 +661,11 @@ public class TextLayoutTests
             (3, 1, TrueTypeFile.Segments(('A', 'B', 1), (0x200B, 0x200B, 3))));
         file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("ccmp", 0, 1)], Replace(1, 0), Replace(3, 2));
 
-        var line = TextLayout.SingleLine("A\u200BB", new(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace });
+        var line = TextLayout.SingleLine("A\u200BB", new(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace }, TestContext.Current.CancellationToken);
 
-        AssertGlyphs(line, [(0, 500), (0, 500), (2, 400)], [new(0, 1), new(1, 1), new(2, 1)]);
-        Assert.Equal([(TextDiagnosticCode.MissingGlyph, 0, 1), (TextDiagnosticCode.MissingGlyph, 1, 1)], Summaries(line.Diagnostics));
+        AssertGlyphs(line, [(0, 500), (2, 0), (2, 400)], [new(0, 1), new(1, 1), new(2, 1)]);
+        Assert.True(line.Runs[0].Glyphs[1].IsHidden);
+        Assert.Equal([(TextDiagnosticCode.MissingGlyph, 0, 1)], Summaries(line.Diagnostics));
     }
 
     [Fact]
@@ -676,7 +676,7 @@ public class TextLayoutTests
         {
             var file = Create(500, 500);
             file.Tables["hhea"] = TrueTypeFile.Words([1, 0, ascender, descender, 90, .. new int[12], 2]);
-            var line = TextLayout.SingleLine("A", new(file.Load(), 1000));
+            var line = TextLayout.SingleLine("A", new(file.Load(), 1000), TestContext.Current.CancellationToken);
 
             Assert.Equal((800, 200), (line.Ascent, line.Descent));
         }
@@ -722,7 +722,7 @@ public class TextLayoutTests
         Assert.Single(AssertFails(TextDiagnosticCode.UnsupportedFeature, 0, text.Length, text, style));
 
         // The library never shapes Hebrew, so what the font has for it does not matter.
-        Assert.Single(TextLayout.SingleLine("\u05D0", style).Diagnostics);
+        Assert.Single(TextLayout.SingleLine("\u05D0", style, TestContext.Current.CancellationToken).Diagnostics);
     }
 
     [Theory]
@@ -742,7 +742,7 @@ public class TextLayoutTests
 
         foreach (var text in new[] { character, character + "\u03B1" })
         {
-            var line = TextLayout.SingleLine(text, style);
+            var line = TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken);
 
             var diagnostic = Assert.Single(line.Diagnostics);
             Assert.Equal((TextDiagnosticCode.UnsupportedScript, 0, 1), (diagnostic.Code, diagnostic.Start, diagnostic.Length));
@@ -756,15 +756,15 @@ public class TextLayoutTests
     [Fact]
     public void ALanguageAndFeaturesReachTheShaper()
     {
-        var plain = TextLayout.SingleLine("office", s_style);
-        var apart = TextLayout.SingleLine("office", new(s_noto, 1000) { Features = [new("liga", 0)] });
+        var plain = TextLayout.SingleLine("office", s_style, TestContext.Current.CancellationToken);
+        var apart = TextLayout.SingleLine("office", new(s_noto, 1000) { Features = [new("liga", 0)] }, TestContext.Current.CancellationToken);
 
         Assert.Equal(4, plain.Runs[0].Glyphs.Length);
         Assert.Equal(6, apart.Runs[0].Glyphs.Length);
 
         // Serbian has its own form of this letter.
-        var russian = TextLayout.SingleLine("\u0431", new(s_noto, 1000) { Language = "ru" });
-        var serbian = TextLayout.SingleLine("\u0431", new(s_noto, 1000) { Language = "sr" });
+        var russian = TextLayout.SingleLine("\u0431", new(s_noto, 1000) { Language = "ru" }, TestContext.Current.CancellationToken);
+        var serbian = TextLayout.SingleLine("\u0431", new(s_noto, 1000) { Language = "sr" }, TestContext.Current.CancellationToken);
         Assert.NotEqual(russian.Runs[0].Glyphs[0].GlyphId, serbian.Runs[0].Glyphs[0].GlyphId);
     }
 
@@ -775,7 +775,7 @@ public class TextLayoutTests
         file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'B', 1))));
         var style = new TextStyle(file.Load(), 1000);
 
-        Assert.Equal(500, TextLayout.SingleLine("B", style).Advance);
+        Assert.Equal(500, TextLayout.SingleLine("B", style, TestContext.Current.CancellationToken).Advance);
         _ = AssertFails(TextDiagnosticCode.UnsupportedFont, 0, 0, "BA", style);
     }
 
@@ -794,7 +794,7 @@ public class TextLayoutTests
     public void ALineFitsIfEveryPositionFits()
     {
         // The largest distance is 3,325 font units, which is 1.7e308 here. The offsets of the mark are -110 and 429.
-        var line = TextLayout.SingleLine("Wg\u0316", new(s_dejaVu, 1.05e308));
+        var line = TextLayout.SingleLine("Wg\u0316", new(s_dejaVu, 1.05e308), TestContext.Current.CancellationToken);
 
         Assert.True(double.IsFinite(line.Advance));
         Assert.Equal(3325.0 / 2048, line.Advance / 1.05e308, 12);
@@ -806,7 +806,7 @@ public class TextLayoutTests
     [InlineData(1e-300)]
     public void AnExtremeSizeKeepsItsDigits(double size)
     {
-        var line = TextLayout.SingleLine("AV office", new(s_noto, size));
+        var line = TextLayout.SingleLine("AV office", new(s_noto, size), TestContext.Current.CancellationToken);
 
         Assert.Equal(4.054, line.Advance / size, 12);
         Assert.Equal(4.003, line.InkBounds!.Value.Right / size, 12);
@@ -817,7 +817,7 @@ public class TextLayoutTests
     public void BothMethodsReportTheSame()
     {
         Assert.False(TextLayout.TrySingleLine("a\tb\u05D0", s_style, out _, out var expected));
-        var exception = Assert.Throws<TypographyException>(() => TextLayout.SingleLine("a\tb\u05D0", s_style));
+        var exception = Assert.Throws<TypographyException>(() => TextLayout.SingleLine("a\tb\u05D0", s_style, TestContext.Current.CancellationToken));
 
         Assert.Equal(2, expected.Length);
         Assert.Equal(Summaries(expected), Summaries(exception.Diagnostics));
@@ -832,8 +832,8 @@ public class TextLayoutTests
     [Fact]
     public void ATextAndAStyleAreRequired()
     {
-        Assert.Equal("text", Assert.Throws<ArgumentNullException>(() => TextLayout.SingleLine(null!, s_style)).ParamName);
-        Assert.Equal("style", Assert.Throws<ArgumentNullException>(() => TextLayout.SingleLine("", null!)).ParamName);
+        Assert.Equal("text", Assert.Throws<ArgumentNullException>(() => TextLayout.SingleLine(null!, s_style, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("style", Assert.Throws<ArgumentNullException>(() => TextLayout.SingleLine("", null!, TestContext.Current.CancellationToken)).ParamName);
         Assert.Throws<ArgumentNullException>(() => TextLayout.TrySingleLine(null!, s_style, out _, out _));
         Assert.Throws<ArgumentNullException>(() => TextLayout.TrySingleLine("", null!, out _, out _));
     }
@@ -846,7 +846,7 @@ public class TextLayoutTests
         // times as many. This says nothing about work that allocates no memory, such as a scan.
         foreach (var part in new[] { "a\u03B1", "a\t", "a\uD800", "ab", "\u05D0\u05B8", "a\u0301" })
         {
-            var line = TextLayout.SingleLine(string.Concat(Enumerable.Repeat(part, 4_096)), s_replacing);
+            var line = TextLayout.SingleLine(string.Concat(Enumerable.Repeat(part, 4_096)), s_replacing, TestContext.Current.CancellationToken);
             Assert.Equal(2 * 4_096, line.Text.Length);
             AssertCovers(line);
 
@@ -856,7 +856,7 @@ public class TextLayoutTests
         static long BytesFor(string part, int count)
         {
             var text = string.Concat(Enumerable.Repeat(part, count));
-            return AllocationCounter.Allocated(() => TextLayout.SingleLine(text, s_replacing));
+            return AllocationCounter.Allocated(() => TextLayout.SingleLine(text, s_replacing, TestContext.Current.CancellationToken));
         }
     }
 
@@ -878,7 +878,7 @@ public class TextLayoutTests
             {
                 var isLine = TextLayout.TrySingleLine(text, new(face, 1000), out var line, out var problems);
                 Assert.Equal(!isLine, line is null);
-                Assert.Equal(!isLine, problems.Length > 0);
+                Assert.Equal(!isLine, problems.Any(problem => problem.Code != TextDiagnosticCode.UnsupportedPresentation));
                 Assert.All(problems, problem => Assert.InRange(problem.Length, 1, text.Length - problem.Start));
 
                 var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
@@ -892,9 +892,10 @@ public class TextLayoutTests
                 AssertCovers(replaced);
                 var boxes = replaced.Runs.SelectMany(run => run.Glyphs.Zip(run.TextRanges)).Where(pair => pair.First.GlyphId == 0);
                 Assert.Equal(
-                    replaced.Diagnostics.SelectMany(problem => Enumerable.Range(problem.Start, problem.Length)),
+                    replaced.Diagnostics.Where(problem => problem.Code != TextDiagnosticCode.UnsupportedPresentation)
+                        .SelectMany(problem => Enumerable.Range(problem.Start, problem.Length)),
                     boxes.SelectMany(pair => Enumerable.Range(pair.Second.Start, pair.Second.Length)));
-                Assert.Equal(isLine, replaced.Diagnostics.IsEmpty);
+                Assert.Equal(isLine, replaced.Diagnostics.All(problem => problem.Code == TextDiagnosticCode.UnsupportedPresentation));
                 if (line is not null)
                 {
                     lines++;
@@ -910,9 +911,9 @@ public class TextLayoutTests
     public void ManyThreadsCanSetLinesWithANewFontAtOnce()
     {
         var style = new TextStyle(TestFont.LoadNew("NotoSans-Regular.ttf"), 1000);
-        var expected = TextLayout.SingleLine("AV office", s_style);
+        var expected = TextLayout.SingleLine("AV office", s_style, TestContext.Current.CancellationToken);
 
-        Parallel.For(0, 200, _ => AssertSame(expected, TextLayout.SingleLine("AV office", style)));
+        Parallel.For(0, 200, _ => AssertSame(expected, TextLayout.SingleLine("AV office", style, TestContext.Current.CancellationToken)));
     }
 
     // The ranges cover the text from end to end, the glyphs meet, and the advance ends at the last one.

@@ -6,6 +6,8 @@
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
+    <Compile Include="../ModelingReference/ReplicationStudy.cs" Link="ReplicationStudy.cs" />
+    <Content Include="../ModelingReference/study.plan.json" Link="study.plan.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="SavedFits/*.fit" CopyToOutputDirectory="PreserveNewest" />

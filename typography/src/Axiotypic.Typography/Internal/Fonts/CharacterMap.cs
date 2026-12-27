@@ -11,6 +11,7 @@ internal sealed class CharacterMap
     private readonly uint _start;
     private readonly uint _length;
     private readonly bool _isFull;
+    private readonly uint? _variants;
 
     public CharacterMap(FontTables tables, int glyphCount)
     {
@@ -25,6 +26,12 @@ internal sealed class CharacterMap
             // Platform 3 is Windows and platform 0 is Unicode, where encoding 5 lists only variants of characters. Skip
             // the other maps unread, so that damage to them does not matter.
             var row = 4 + (8 * i);
+            if (table.UInt16(row) == 0 && table.UInt16(row + 2) == 5)
+            {
+                _variants ??= table.UInt32(row + 4);
+                continue;
+            }
+
             var isWindows = table.UInt16(row) == 3 && table.UInt16(row + 2) is 1 or 10;
             if (!isWindows && !(table.UInt16(row) == 0 && table.UInt16(row + 2) != 5))
             {
@@ -67,6 +74,72 @@ internal sealed class CharacterMap
         var map = _tables.Read("cmap").From(_start).Take(_length);
         var glyph = _isFull ? FindInGroups(map, (uint)scalar) : FindInSegments(map, (uint)scalar);
         return glyph < _glyphCount ? (int)glyph : 0;
+    }
+
+    // Format 14 stores a sorted list of selectors. Each names two optional lists of base characters.
+    // Read only a requested selector, with all relative offsets bounded by this subtable.
+    public uint Variant(uint scalar, uint selector)
+    {
+        if (_variants is not { } start)
+        {
+            return 0;
+        }
+
+        var rest = _tables.Read("cmap").From(start);
+        if (rest.UInt16(0) != 14)
+        {
+            return 0;
+        }
+
+        var map = rest.Take(rest.UInt32(2));
+        var row = Find(map, 10, 11, selector);
+        if (row < 0)
+        {
+            return 0;
+        }
+
+        var other = map.UInt32(row + 7);
+        if (other != 0)
+        {
+            var pairs = map.From(other);
+            var index = Find(pairs, 4, 5, scalar);
+            if (index >= 0)
+            {
+                var glyph = pairs.UInt16(index + 3);
+                return glyph < _glyphCount ? glyph : 0U;
+            }
+        }
+
+        var usual = map.UInt32(row + 3);
+        return usual != 0 && Find(map.From(usual), 4, 4, scalar) >= 0 ? (uint)GetGlyphId((int)scalar) : 0;
+
+        static int Find(FontSpan records, int first, int stride, uint key)
+        {
+            var count = records.UInt32(first - 4);
+            records.Require(first + ((long)count * stride));
+            var low = 0;
+            var high = (int)count;
+            while (low < high)
+            {
+                var middle = low + ((high - low) / 2);
+                var at = first + (stride * middle);
+                var value = records.UInt32(at) >> 8;
+                if (key < value)
+                {
+                    high = middle;
+                }
+                else if (key - value > (stride == 4 ? records.Byte(at + 3) : 0))
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    return at;
+                }
+            }
+
+            return -1;
+        }
     }
 
     // Format 12: groups of 12 bytes in order, each with a first character, a last character and a first glyph.

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using Axiotypic.Numerics;
@@ -42,7 +43,8 @@ internal abstract class SavedKeyType(string name)
         OptionalInteger<ulong>(SeriesDataTypeLabel.NaUInt64),
     ];
 
-    protected string Name { get; } = name;
+    /// <summary>Gets the name of the type in a file.</summary>
+    public string Name { get; } = name;
 
     /// <summary>Finds the saved form of <typeparamref name="T"/>.</summary>
     /// <exception cref="NotSupportedException">The type has none.</exception>
@@ -76,7 +78,29 @@ internal abstract class SavedKeyType(string name)
         return Find(field).CreateGroup(field);
     }
 
+    /// <summary>Reads a predictor of a plan, which has the same fields as an input of a design schema.</summary>
+    public static PlanInput ReadPlanInput(SavedField field)
+    {
+        field.CheckObject("name", "kind", "type", "comparer", "keys", "coding", "reference");
+        return Find(field).CreatePlanInput(field);
+    }
+
+    /// <summary>Copies the values of a series with one of these types, or returns null for another type.</summary>
+    public static ReadOnlySeries? TryCopy(IReadOnlySeries series) =>
+        s_all.Select(type => type.TryCopyTyped(series)).FirstOrDefault(copy => copy is not null);
+
+    /// <summary>Gets the text of each key in a series, or null for a series of another type. A missing key gives null.</summary>
+    /// <remarks>Two keys have the same text only if they are equal.</remarks>
+    public static string?[]? TryReadLabels(IReadOnlySeries series) =>
+        s_all.Select(type => type.TryReadLabelsTyped(series)).FirstOrDefault(labels => labels is not null);
+
     protected abstract DesignInput CreateInput(SavedField field);
+
+    protected abstract PlanInput CreatePlanInput(SavedField field);
+
+    protected abstract ReadOnlySeries? TryCopyTyped(IReadOnlySeries series);
+
+    protected abstract string?[]? TryReadLabelsTyped(IReadOnlySeries series);
 
     protected abstract GroupIndex CreateGroup(SavedField field);
 
@@ -144,6 +168,10 @@ internal sealed class SavedKeyType<T>(string name, Func<SavedField, T> read, Act
             $"The keys of '{input}' use the comparer {(sort ?? (object?)equality)?.GetType().Name}, which cannot be saved.");
     }
 
+    public T ReadKey(SavedField field) => read(field);
+
+    public void WriteKey(Utf8JsonWriter writer, T key) => write(writer, key);
+
     public void Write(Utf8JsonWriter writer, CategoricalInput<T> input)
     {
         writer.WriteStartObject();
@@ -173,7 +201,34 @@ internal sealed class SavedKeyType<T>(string name, Func<SavedField, T> read, Act
         writer.WriteEndObject();
     }
 
-    protected override DesignInput CreateInput(SavedField field)
+    // Every plan compares keys exactly, because a formula with its own levels does.
+    protected override PlanInput CreatePlanInput(SavedField field) =>
+        field.Required("comparer") is var comparer && comparer.Text() == DefaultComparerName
+            ? new PlanCategory<T>(this, CreateInput(field))
+            : throw SavedFileError.Load(SavedFileError.UnsupportedComparer, $"A plan needs \"{DefaultComparerName}\" at {comparer.Path}.");
+
+    protected override ReadOnlySeries? TryCopyTyped(IReadOnlySeries series) =>
+        series is IReadOnlySeries<T> typed ? ReadOnlySeries.Create(typed.AsReadOnlySpan(), typed.Name) : null;
+
+    protected override string?[]? TryReadLabelsTyped(IReadOnlySeries series)
+    {
+        if (series is not IReadOnlySeries<T> typed)
+        {
+            return null;
+        }
+
+        var keys = typed.AsReadOnlySpan();
+        var labels = new string?[keys.Length];
+        for (var i = 0; i < labels.Length; i++)
+        {
+            labels[i] = CategorySet.IsMissing(keys[i]) ? null
+                : keys[i] is IFormattable number ? number.ToString(null, CultureInfo.InvariantCulture) : keys[i].ToString();
+        }
+
+        return labels;
+    }
+
+    protected override CategoricalInput<T> CreateInput(SavedField field)
     {
         var name = field.Required("name").NonblankText();
         var levels = ReadLevels(field);
@@ -273,4 +328,6 @@ internal sealed class SavedKeyType<T>(string name, Func<SavedField, T> read, Act
     }
 
     private static string DefaultName => typeof(T) == typeof(NaValue<string>) ? Ordinal : Default;
+
+    private static string DefaultComparerName => typeof(T) == typeof(string) ? Ordinal : DefaultName;
 }

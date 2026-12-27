@@ -38,6 +38,6 @@ public sealed class RegressionTreeModel : RegressionModel
     }
 }
 
-// Children are consecutive. Index zero belongs to the root, so it cannot be a child.
+// Children are consecutive. Index zero belongs to the root, so it cannot be a child. The cut is the last bin that goes left.
 internal readonly record struct TreeNode(int Rows, double Value, int Left = 0, int Column = 0,
-    double Threshold = 0, bool MissingLeft = false);
+    double Threshold = 0, bool MissingLeft = false, byte Cut = 0, double Gain = 0);

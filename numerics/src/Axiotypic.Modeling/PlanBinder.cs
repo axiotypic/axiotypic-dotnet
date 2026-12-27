@@ -1,0 +1,534 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Modeling;
+
+/// <summary>Checks one study against a plan, and binds it if nothing is wrong.</summary>
+internal sealed class PlanBinder
+{
+    private readonly AnalysisPlan _plan;
+    private readonly StudyData _data;
+    private readonly RunRequest _request;
+    private readonly List<RunIssue> _issues = [];
+
+    // The columns that the plan uses and the study has with the right type. A count or a level can have a mark in place of a
+    // value. See CountColumn and PlanCategory.
+    private readonly Dictionary<string, ReadOnlySeries> _columns = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, double[]> _numbers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int[]> _levels = new(StringComparer.Ordinal);
+    private int[]? _successes;
+    private int[]? _trials;
+    private string?[]? _keys;
+
+    private PlanBinder(AnalysisPlan plan, StudyData data, RunRequest request) => (_plan, _data, _request) = (plan, data, request);
+
+    private PlanFormula Formula => _plan.Description;
+
+    private bool IsBlocked => _issues.Exists(issue => issue.IsBlocking);
+
+    /// <returns>The check, and the binding if the check found no blocking issue.</returns>
+    public static (PlanCheck Check, BoundAnalysis? Bound) Evaluate(AnalysisPlan plan, StudyData data, RunRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(request);
+        var binder = new PlanBinder(plan, data, request);
+        var bound = binder.Bind();
+        return (new PlanCheck([.. binder._issues]), bound);
+    }
+
+    private BoundAnalysis? Bind()
+    {
+        CheckPlan();
+        CheckRequest();
+        ReadColumns();
+        CheckUnits();
+        CheckKeys();
+        CheckCounts();
+        CheckInputs();
+        CheckGrid();
+        if (IsBlocked || BindFormula() is not { } specification)
+        {
+            return null;
+        }
+
+        ReportTransforms(specification);
+        var estimands = ResolveEstimands(specification);
+        return IsBlocked ? null
+            : new BoundAnalysis(_plan, _data, _request, specification, [.. _keys!.Select(key => key!)], estimands, [.. _issues]);
+    }
+
+    private void CheckPlan()
+    {
+        foreach (var input in Formula.Inputs)
+        {
+            if (input is PlanNumber && !_plan.Units.ContainsKey(input.Name))
+            {
+                Add(new RunIssue(RunIssueCode.PlanIncomplete,
+                    $"The plan has no unit for '{input.Name}'. Add one with WithUnit, or \"1\" if the number has no unit.")
+                { Column = input.Name });
+            }
+        }
+
+        if (_plan.Sample is null)
+        {
+            Add(new RunIssue(RunIssueCode.PlanIncomplete, "The plan has no sample rule. Add one with WithSample."));
+        }
+
+        if (_plan.Estimands.Count == 0)
+        {
+            Add(new RunIssue(RunIssueCode.PlanIncomplete, "The plan has no estimand. Add one with WithEstimand."));
+        }
+    }
+
+    private void CheckRequest()
+    {
+        var needsGrid = _plan.Sample?.GroupColumn is not null;
+        if (needsGrid && _request.ExpectedGrid is null)
+        {
+            Add(new RunIssue(RunIssueCode.ExpectedGridRequired,
+                "The plan needs the grid that this study planned. Add it to the request with WithExpectedGrid."));
+        }
+        else if (!needsGrid && _request.ExpectedGrid is not null)
+        {
+            Add(new RunIssue(RunIssueCode.ExpectedGridUnused,
+                "The request has a grid, and the plan has no rule that uses it. Add RequireBinomialGrid to the plan, or remove the grid."));
+        }
+    }
+
+    private void ReadColumns()
+    {
+        if (_plan.Sample is { } sample && Find(sample.KeyColumn) is { } key)
+        {
+            _keys = SavedKeyType.TryReadLabels(key);
+            if (_keys is null)
+            {
+                AddWrongType(sample.KeyColumn, "text, whole numbers or Boolean values");
+            }
+        }
+
+        _successes = ReadCounts(Formula.Response.Successes);
+        _trials = ReadCounts(Formula.Response.Trials);
+        foreach (var input in Formula.Inputs)
+        {
+            if (Find(input.Name, isNumber: input is PlanNumber) is not { } series)
+            {
+                continue;
+            }
+
+            if (input is PlanNumber number && number.TryRead(series) is { } values)
+            {
+                _numbers.Add(input.Name, values);
+            }
+            else if (input is PlanCategory category && category.TryRead(series) is { } levels)
+            {
+                _levels.Add(input.Name, levels);
+            }
+            else
+            {
+                AddWrongType(input.Name, $"values of type {input.TypeName}");
+            }
+        }
+    }
+
+    private int[]? ReadCounts(CountColumn column)
+    {
+        if (Find(column.Name, isNumber: true) is not { } series)
+        {
+            return null;
+        }
+
+        var counts = column.TryRead(series);
+        if (counts is null)
+        {
+            AddWrongType(column.Name, $"values of type {column.TypeName}");
+        }
+
+        return counts;
+    }
+
+    // A numeric column with a category set holds codes, and the formula would refuse it. The copy no longer has the set.
+    private ReadOnlySeries? Find(string name, bool isNumber = false)
+    {
+        var found = _data.Find(name).ToArray();
+        var problem = found.Length switch
+        {
+            0 => "The study has no column",
+            1 when found[0].Values is null => "The study has a type that no plan can use in the column",
+            1 when isNumber && found[0].WasCategorical => "The plan needs numbers, and the study has categories in the column",
+            1 => null,
+            _ => "The study has more than one column",
+        };
+        if (problem is not null)
+        {
+            Add(new RunIssue(RunIssueCode.ColumnUnavailable, $"{problem} '{name}'.") { Column = name });
+            return null;
+        }
+
+        _columns[name] = found[0].Values!;
+        return found[0].Values;
+    }
+
+    private void AddWrongType(string name, string expected) =>
+        Add(new RunIssue(RunIssueCode.ColumnUnavailable,
+            $"The plan needs {expected} in the column '{name}', and the study has {_columns[name].ItemType.Name}.")
+        { Column = name });
+
+    private void CheckUnits()
+    {
+        foreach (var (column, expected) in _plan.Units)
+        {
+            if (!_data.Units.TryGetValue(column, out var actual))
+            {
+                Add(new RunIssue(RunIssueCode.UnitMismatch,
+                    $"The plan has '{column}' in {PlanText.Show(expected)}, and the study gives no unit. Declare it with WithUnit.")
+                { Column = column });
+            }
+            else if (actual != expected)
+            {
+                Add(new RunIssue(RunIssueCode.UnitMismatch,
+                    $"The plan has '{column}' in {PlanText.Show(expected)}, and the study has it in {PlanText.Show(actual)}. " +
+                    "Convert the values before you create the study data.")
+                { Column = column });
+            }
+        }
+    }
+
+    private void CheckKeys()
+    {
+        if (_keys is null)
+        {
+            return;
+        }
+
+        var column = _plan.Sample!.KeyColumn;
+        var first = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var row = 0; row < _keys.Length; row++)
+        {
+            if (_keys[row] is not { } key)
+            {
+                AddMissing(column, row);
+            }
+            else if (string.IsNullOrWhiteSpace(key))
+            {
+                // An empty cell in a text file often means that the key is missing.
+                Add(new RunIssue(RunIssueCode.InvalidValue, Invariant($"Row {row} has a blank key in '{column}'."))
+                { Column = column, Row = row });
+            }
+            else if (!first.TryAdd(key, row))
+            {
+                Add(new RunIssue(RunIssueCode.DuplicateRowKey, Invariant(
+                    $"Row {row} has the same key in '{column}' as row {first[key]}."))
+                { Column = column, Row = row });
+            }
+        }
+    }
+
+    private void CheckCounts()
+    {
+        CheckCounts(Formula.Response.Successes.Name, _successes);
+        CheckCounts(Formula.Response.Trials.Name, _trials);
+        for (var row = 0; _successes is not null && _trials is not null && row < _data.RowCount; row++)
+        {
+            if (_trials[row] >= 0 && _successes[row] > _trials[row])
+            {
+                Add(new RunIssue(RunIssueCode.InvalidValue, Invariant(
+                    $"Row {row} has {_successes[row]} successes in {_trials[row]} trials."))
+                { Column = Formula.Response.Successes.Name, Row = row });
+            }
+        }
+    }
+
+    private void CheckCounts(string column, int[]? counts)
+    {
+        for (var row = 0; row < counts?.Length; row++)
+        {
+            if (counts[row] == CountColumn.Missing)
+            {
+                AddMissing(column, row);
+            }
+            else if (counts[row] == CountColumn.Invalid)
+            {
+                Add(new RunIssue(RunIssueCode.InvalidValue, Invariant(
+                    $"Row {row} needs a whole number from 0 to {int.MaxValue} in '{column}'."))
+                { Column = column, Row = row });
+            }
+        }
+    }
+
+    private void CheckInputs()
+    {
+        foreach (var input in Formula.Inputs)
+        {
+            if (_numbers.TryGetValue(input.Name, out var numbers))
+            {
+                for (var row = 0; row < numbers.Length; row++)
+                {
+                    if (double.IsNaN(numbers[row]))
+                    {
+                        AddMissing(input.Name, row);
+                    }
+                    else if (double.IsInfinity(numbers[row]))
+                    {
+                        Add(new RunIssue(RunIssueCode.InvalidValue, Invariant($"Row {row} needs a finite number in '{input.Name}'."))
+                        { Column = input.Name, Row = row });
+                    }
+                }
+            }
+            else if (_levels.TryGetValue(input.Name, out var levels))
+            {
+                for (var row = 0; row < levels.Length; row++)
+                {
+                    if (levels[row] == PlanCategory.Missing)
+                    {
+                        AddMissing(input.Name, row);
+                    }
+                    else if (levels[row] == PlanCategory.Unknown)
+                    {
+                        // Do not quote it. Text in the wrong column can be a name.
+                        Add(new RunIssue(RunIssueCode.UnexpectedLevel, Invariant(
+                            $"Row {row} has a value in '{input.Name}' that is not a level in the plan."))
+                        { Column = input.Name, Row = row });
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Compares the rows with the grid by group and value, in any order of the rows.</summary>
+    private void CheckGrid()
+    {
+        if (_request.ExpectedGrid is not { } grid ||
+            _plan.Sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn, TrialsColumn: { } trialsColumn })
+        {
+            return;
+        }
+
+        var category = (PlanCategory)Formula.Find(groupColumn)!;
+        var groups = new Dictionary<int, int>();
+        for (var i = 0; i < grid.Groups.Count; i++)
+        {
+            var level = category.FindText(grid.Groups[i]);
+            if (level < 0)
+            {
+                Add(new RunIssue(RunIssueCode.UnexpectedLevel,
+                    $"The expected grid has the group {PlanText.Show(grid.Groups[i])}, which is not a level of '{groupColumn}' in the plan.")
+                { Column = groupColumn });
+            }
+            else
+            {
+                groups.Add(level, i);
+            }
+        }
+
+        if (!_levels.TryGetValue(groupColumn, out var levels) || !_numbers.TryGetValue(valueColumn, out var numbers))
+        {
+            return;
+        }
+
+        // Compare with what the column can hold. If it holds the same number for two values of the grid, the first one takes
+        // the rows and the second is a missing cell.
+        var number = (PlanNumber)Formula.Find(valueColumn)!;
+        var values = new Dictionary<double, int>();
+        for (var i = 0; i < grid.Values.Count; i++)
+        {
+            values.TryAdd(number.Nearest(grid.Values[i]), i);
+        }
+
+        var firstRows = new Dictionary<(int Group, int Value), int>();
+        for (var row = 0; row < levels.Length; row++)
+        {
+            // Another issue already covers a row with no usable group or value.
+            if (levels[row] < 0 || !double.IsFinite(numbers[row]))
+            {
+                continue;
+            }
+
+            if (!groups.TryGetValue(levels[row], out var group) || !values.TryGetValue(numbers[row], out var value))
+            {
+                Add(new RunIssue(RunIssueCode.UnexpectedCell, Invariant(
+                    $"Row {row} has {Cell(category.Show(levels[row]), numbers[row])}, which the expected grid does not have."))
+                { Row = row });
+                continue;
+            }
+
+            if (!firstRows.TryAdd((group, value), row))
+            {
+                Add(new RunIssue(RunIssueCode.DuplicateCell, Invariant(
+                    $"Row {row} has {Cell(category.Show(levels[row]), numbers[row])}, and so does row {firstRows[(group, value)]}."))
+                { Row = row });
+            }
+
+            if (_trials is not null && _trials[row] >= 0 && _trials[row] != grid.TrialsPerCell)
+            {
+                Add(new RunIssue(RunIssueCode.TrialCountMismatch, Invariant(
+                    $"Row {row} has {_trials[row]} trials, and the expected grid has {grid.TrialsPerCell} in each cell."))
+                { Column = trialsColumn, Row = row });
+            }
+        }
+
+        for (var i = 0; i < grid.Groups.Count; i++)
+        {
+            for (var j = 0; j < grid.Values.Count; j++)
+            {
+                if (!firstRows.ContainsKey((i, j)))
+                {
+                    Add(new RunIssue(RunIssueCode.MissingCell, $"No row has {Cell(PlanText.Show(grid.Groups[i]), grid.Values[j])}."));
+                }
+            }
+        }
+
+        string Cell(string group, double value) => $"'{groupColumn}' = {group} and '{valueColumn}' = {PlanText.Show(value)}";
+    }
+
+    private RegressionSpec? BindFormula()
+    {
+        try
+        {
+            return _plan.Formula.Bind(ReadOnlyDataFrame.Create(
+                Formula.Inputs.Select(input => input.Name).Append(Formula.Response.Successes.Name).Append(Formula.Response.Trials.Name)
+                    .Select(name => _columns[name]).ToArray()));
+        }
+        catch (Exception exception) when (exception is ArgumentException or OverflowException)
+        {
+            // The checks above leave little to go wrong. One case is a divisor learned from a column that does not vary.
+            Add(new RunIssue(RunIssueCode.DesignUnavailable,
+                $"The columns of the model cannot be calculated from this study. {exception.Message}"));
+            return null;
+        }
+    }
+
+    private void ReportTransforms(RegressionSpec specification)
+    {
+        var inputs = specification.Design.Schema.Inputs;
+        for (var i = 0; i < inputs.Count; i++)
+        {
+            if (Formula.Inputs[i] is not PlanNumber number || !(number.Center.Learn || number.Scale.Learn))
+            {
+                continue;
+            }
+
+            var (center, divisor) = number.FindTransform(inputs[i]);
+            var learned = !number.Scale.Learn ? $"center of '{number.Name}' from each study, and this one gives {PlanText.Show(center)}"
+                : !number.Center.Learn ? $"divisor of '{number.Name}' from each study, and this one gives {PlanText.Show(divisor)}"
+                : $"center and divisor of '{number.Name}' from each study, and this one gives {PlanText.Show(center)} and {PlanText.Show(divisor)}";
+            Add(new RunIssue(RunIssueCode.TransformLearned,
+                $"The plan learns the {learned}. A coefficient can mean something else in another study, and so can a prior on it. " +
+                "The estimands keep their meaning.", isBlocking: false)
+            { Column = number.Name });
+        }
+    }
+
+    private BoundEstimand[] ResolveEstimands(RegressionSpec specification)
+    {
+        // A row with no trials says nothing about the model.
+        var rows = Enumerable.Range(0, _data.RowCount).Where(row => _trials![row] > 0).ToArray();
+        var observed = _levels.ToDictionary(item => item.Key, item => rows.Select(row => item.Value[row]).ToHashSet(), StringComparer.Ordinal);
+        var resolved = new List<BoundEstimand>();
+        foreach (var estimand in _plan.Estimands)
+        {
+            if (AllGroupsObserved(estimand, observed) && FindContrast(estimand, specification, rows) is { } contrast)
+            {
+                var bound = new BoundEstimand(estimand, contrast, FindSupport(estimand.First, rows), FindSupport(estimand.Second, rows));
+                ReportSupport(estimand, "first", bound.First);
+                ReportSupport(estimand, "second", bound.Second);
+                resolved.Add(bound);
+            }
+        }
+
+        return [.. resolved];
+    }
+
+    private bool AllGroupsObserved(Estimand estimand, Dictionary<string, HashSet<int>> observed)
+    {
+        var complete = true;
+        foreach (var category in Formula.Inputs.OfType<PlanCategory>())
+        {
+            int[] needed = [category.LevelOf(estimand.First.Find(category.Name)!), category.LevelOf(estimand.Second.Find(category.Name)!)];
+            foreach (var level in needed.Distinct().Where(level => !observed[category.Name].Contains(level)))
+            {
+                complete = false;
+                Add(new RunIssue(RunIssueCode.RequiredGroupMissing,
+                    $"No row with trials has '{category.Name}' = {category.Show(level)}, which the estimand '{estimand.Id}' needs.")
+                { Column = category.Name, EstimandId = estimand.Id });
+            }
+        }
+
+        return complete;
+    }
+
+    private Contrast? FindContrast(Estimand estimand, RegressionSpec specification, int[] rows)
+    {
+        try
+        {
+            var profiles = specification.Design.Schema.Transform(ReadOnlyDataFrame.Create(
+                Formula.Inputs.Select(input => input.CreateColumn(estimand.First.Find(input.Name)!, estimand.Second.Find(input.Name)!)).ToArray()));
+            var contrast = Contrast.Difference(profiles, 0, 1, estimand.Id);
+            if (RowSpace.Contains(specification.Design, rows, contrast))
+            {
+                return contrast;
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException or OverflowException)
+        {
+            Add(new RunIssue(RunIssueCode.EstimandUnsupported,
+                $"The profiles of the estimand '{estimand.Id}' are too large for the design. {exception.Message}")
+            { EstimandId = estimand.Id });
+            return null;
+        }
+
+        Add(new RunIssue(RunIssueCode.EstimandUnsupported,
+            $"The rows do not determine the estimand '{estimand.Id}'. Other values of the coefficients fit the rows equally well and " +
+            "give another estimate.")
+        { EstimandId = estimand.Id });
+        return null;
+    }
+
+    private ProfileSupport FindSupport(Profile profile, int[] rows)
+    {
+        var near = rows;
+        foreach (var category in Formula.Inputs.OfType<PlanCategory>())
+        {
+            var level = category.LevelOf(profile.Find(category.Name)!);
+            var levels = _levels[category.Name];
+            near = Array.FindAll(near, row => levels[row] == level);
+        }
+
+        var ranges = near.Length == 0 ? [] : Formula.Inputs.OfType<PlanNumber>().Select(number =>
+        {
+            var values = _numbers[number.Name];
+            return new ObservedRange(number.Name, number.ValueOf(profile.Find(number.Name)!),
+                near.Min(row => values[row]), near.Max(row => values[row]));
+        }).ToArray();
+        return new ProfileSupport(profile, near.Length, ranges);
+    }
+
+    private void ReportSupport(Estimand estimand, string position, ProfileSupport support)
+    {
+        var decision = estimand.AllowsExtrapolation ? "The plan allows this." : "The plan does not allow this.";
+        if (support.RowCount == 0)
+        {
+            Add(new RunIssue(RunIssueCode.OutsideObservedRange,
+                $"No row with trials has every category of the {position} profile of '{estimand.Id}', which is {support.Profile}. {decision}",
+                !estimand.AllowsExtrapolation)
+            { EstimandId = estimand.Id });
+        }
+
+        foreach (var range in support.Ranges.Where(range => !range.IsObserved))
+        {
+            Add(new RunIssue(RunIssueCode.OutsideObservedRange,
+                $"The {position} profile of '{estimand.Id}' has '{range.Column}' = {PlanText.Show(range.Value)}. The rows with its categories go " +
+                $"from {PlanText.Show(range.Minimum)} to {PlanText.Show(range.Maximum)}. {decision}", !estimand.AllowsExtrapolation)
+            { Column = range.Column, EstimandId = estimand.Id });
+        }
+    }
+
+    private void AddMissing(string column, int row) =>
+        Add(new RunIssue(RunIssueCode.MissingValue, Invariant($"Row {row} has no value in '{column}'.")) { Column = column, Row = row });
+
+    private void Add(RunIssue issue) => _issues.Add(issue);
+
+    private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}
