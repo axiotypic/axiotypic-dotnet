@@ -22,13 +22,9 @@ var file = new Argument<string>("file") { Description = "The file to read." };
 var count = new Command("count", "Count the lines of a file.") { file };
 count.SetAction(async (parsed, cancellationToken) =>
 {
-    var lines = 0;
-    await foreach (var _ in File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken))
-    {
-        lines++;
-    }
-
-    await parsed.InvocationConfiguration.Output.WriteLineAsync($"{lines}");
+    var input = File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken);
+    var lines = await input.LongCountAsync(cancellationToken);
+    await parsed.InvocationConfiguration.Output.WriteLineAsync($"{lines}".AsMemory(), cancellationToken);
     return lines > 0 ? 0 : 1;
 });
 
@@ -54,10 +50,17 @@ var results = new ResultWriter<FileCount[]>
 var files = new Argument<string[]>("files") { Description = "The files to read." };
 var format = results.CreateOption(OutputFormat.Table);
 var list = new Command("list", "List files and how many lines they have.") { files, format };
-list.SetAction((parsed, cancellationToken) =>
+list.SetAction(async (parsed, cancellationToken) =>
 {
-    FileCount[] counts = [.. parsed.GetRequiredValue(files).Select(file => new FileCount(file, File.ReadLines(file).Count()))];
-    return results.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
+    var paths = parsed.GetRequiredValue(files);
+    var counts = new FileCount[paths.Length];
+    for (var i = 0; i < paths.Length; i++)
+    {
+        var input = File.ReadLinesAsync(paths[i], cancellationToken);
+        counts[i] = new FileCount(paths[i], await input.LongCountAsync(cancellationToken));
+    }
+
+    await results.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
 });
 
 var wait = new Command("wait", "Wait until it is canceled.");
@@ -132,7 +135,7 @@ static bool Matches(StringWriter writer, string pattern)
         : text == expected;
 }
 
-internal sealed record FileCount(string File, int Lines);
+internal sealed record FileCount(string File, long Lines);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(FileCount[]))]

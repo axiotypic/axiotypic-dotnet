@@ -4,6 +4,7 @@
 open System
 open System.CommandLine
 open System.IO
+open System.Linq
 open System.Text.Json
 open System.Threading
 open System.Threading.Tasks
@@ -18,15 +19,16 @@ let count =
     command.SetAction(
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
             task {
-                let! lines = File.ReadAllLinesAsync(parsed.GetRequiredValue file, cancellationToken)
-                do! parsed.InvocationConfiguration.Output.WriteLineAsync $"{lines.Length}"
-                return if lines.Length > 0 then 0 else 1
+                let input = File.ReadLinesAsync(parsed.GetRequiredValue file, cancellationToken)
+                let! lines = input.LongCountAsync(cancellationToken)
+                do! parsed.InvocationConfiguration.Output.WriteLineAsync((string lines).AsMemory(), cancellationToken)
+                return if lines > 0L then 0 else 1
             })
     )
 
     command
 
-type FileCount = { File: string; Lines: int }
+type FileCount = { File: string; Lines: int64 }
 
 let results =
     ResultWriter<FileCount[]>(
@@ -56,15 +58,16 @@ let list =
     command.SetAction(
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
             task {
-                let counts =
-                    [|
-                        for file in parsed.GetRequiredValue files ->
-                            { File = file; Lines = File.ReadAllLines(file).Length }
-                    |]
+                let counts = ResizeArray<FileCount>()
+
+                for file in parsed.GetRequiredValue files do
+                    let input = File.ReadLinesAsync(file, cancellationToken)
+                    let! lines = input.LongCountAsync(cancellationToken)
+                    counts.Add { File = file; Lines = lines }
 
                 do!
                     results.WriteAsync(
-                        counts,
+                        counts.ToArray(),
                         parsed.GetRequiredValue format,
                         parsed.InvocationConfiguration.Output,
                         cancellationToken

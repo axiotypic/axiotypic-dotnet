@@ -8,6 +8,7 @@
 open System
 open System.CommandLine
 open System.IO
+open System.Linq
 open System.Threading
 open System.Threading.Tasks
 open Axiotypic.CommandLine
@@ -20,9 +21,10 @@ let count =
     command.SetAction(
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
             task {
-                let! lines = File.ReadAllLinesAsync(parsed.GetRequiredValue file, cancellationToken)
-                do! parsed.InvocationConfiguration.Output.WriteLineAsync $"{lines.Length}"
-                return if lines.Length > 0 then 0 else 1
+                let input = File.ReadLinesAsync(parsed.GetRequiredValue file, cancellationToken)
+                let! lines = input.LongCountAsync(cancellationToken)
+                do! parsed.InvocationConfiguration.Output.WriteLineAsync((string lines).AsMemory(), cancellationToken)
+                return if lines > 0L then 0 else 1
             })
     )
 
