@@ -214,6 +214,7 @@ Axiotypic.Bayesian.ModelParameter.Dimension.init -> void
 Axiotypic.Bayesian.ModelParameter.Equals(Axiotypic.Bayesian.ModelParameter? other) -> bool
 Axiotypic.Bayesian.ModelParameter.Length.get -> int
 Axiotypic.Bayesian.ModelParameter.Length.init -> void
+Axiotypic.Bayesian.ModelParameter.LowerBound.get -> double?
 Axiotypic.Bayesian.ModelParameter.ModelParameter(string! Name, int Offset, int Length, Axiotypic.Bayesian.Dimension? Dimension, Axiotypic.Bayesian.ParameterTransform Transform, Axiotypic.Modeling.DesignSchema? Schema) -> void
 Axiotypic.Bayesian.ModelParameter.Name.get -> string!
 Axiotypic.Bayesian.ModelParameter.Name.init -> void
@@ -223,6 +224,7 @@ Axiotypic.Bayesian.ModelParameter.Schema.get -> Axiotypic.Modeling.DesignSchema?
 Axiotypic.Bayesian.ModelParameter.Schema.init -> void
 Axiotypic.Bayesian.ModelParameter.Transform.get -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ModelParameter.Transform.init -> void
+Axiotypic.Bayesian.ModelParameter.UpperBound.get -> double?
 Axiotypic.Bayesian.ModelScope
 Axiotypic.Bayesian.ModelScope.AddLogDensity(Axiotypic.Bayesian.Expr! factor) -> void
 Axiotypic.Bayesian.ModelScope.ApproximateGaussianProcess(string! name, System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis! basis, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance) -> Axiotypic.Bayesian.ApproximateGaussianProcess!
@@ -366,6 +368,7 @@ Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ParameterTransform.Identity = 0 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ParameterTransform.Log = 1 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ParameterTransform.Logit = 2 -> Axiotypic.Bayesian.ParameterTransform
+Axiotypic.Bayesian.ParameterTransform.ScaledLogit = 3 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.PointwiseLogLikelihood
 Axiotypic.Bayesian.PointwiseLogLikelihood.AsTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Bayesian.PointwiseLogLikelihood.ByGroup(System.ReadOnlySpan<int> groups) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
@@ -552,6 +555,8 @@ Axiotypic.Bayesian.Sampling.NutsWarmupResult.Trajectory.get -> Axiotypic.Bayesia
 Axiotypic.Bayesian.Sampling.NutsWarmupResult.Trajectory.init -> void
 Axiotypic.Bayesian.ScopedGaussianProcessExtensions
 Axiotypic.Bayesian.SuccessDistribution
+Axiotypic.Bayesian.Uniform
+Axiotypic.Bayesian.Uniform.Uniform(double lower, double upper) -> void
 Axiotypic.Bayesian.UpdateDiagnostics
 Axiotypic.Bayesian.UpdateDiagnostics.<Clone>$() -> Axiotypic.Bayesian.UpdateDiagnostics!
 Axiotypic.Bayesian.UpdateDiagnostics.Deconstruct(out uint Update, out int OriginalDraws, out int InputDraws, out int OutputDraws, out ulong Seed, out Axiotypic.Bayesian.WeightCheck! WeightCheck) -> void

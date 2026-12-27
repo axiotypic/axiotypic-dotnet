@@ -8,7 +8,7 @@ namespace Axiotypic.Bayesian;
 
 internal enum Operation
 {
-    Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
+    Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, ScaledLogistic, LogLogistic, Sum, Gather, Dot,
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
     LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
 }
@@ -76,7 +76,8 @@ public sealed class Expr
     /// <summary>Gets the operands whose elements stay in their places, including any names from a calculation.</summary>
     internal ReadOnlySpan<Expr?> PairedOperands => _unnamed is not null || Operation is Operation.Add or Operation.Subtract or
         Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or
-        Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp ? new Expr?[] { _left, _right } : default;
+        Operation.ScaledLogistic or Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp
+        ? new Expr?[] { _left, _right } : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
     internal Expr WithNames(Dimension names) => new(this, this, names);

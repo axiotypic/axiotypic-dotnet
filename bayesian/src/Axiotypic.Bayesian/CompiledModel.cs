@@ -627,6 +627,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Logistic:
                     VectorFunctions.Logistic(x, output);
                     return;
+                case Operation.ScaledLogistic:
+                    var interval = new Interval(node.Data![0], node.Data[1]);
+                    for (var i = 0; i < output.Length; i++)
+                    {
+                        output[i] = interval.FromCoordinate(x[i]);
+                    }
+
+                    return;
                 case Operation.LogLogistic:
                     VectorFunctions.LogLogistic(x, output);
                     return;
@@ -883,6 +891,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Logistic:
                     // Preserve small derivatives even when the positive-tail probability rounds to one.
                     VectorFunctions.AccumulateLogisticDerivative(dx, upstream, x);
+                    return;
+                case Operation.ScaledLogistic:
+                    var interval = new Interval(node.Data![0], node.Data[1]);
+                    for (var i = 0; i < dx.Length; i++)
+                    {
+                        dx[i] += upstream[i] * interval.Derivative(x[i]);
+                    }
+
                     return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");
