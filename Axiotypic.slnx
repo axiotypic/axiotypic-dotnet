@@ -41,6 +41,7 @@
     <Project Path="cosmos/test/Axiotypic.Cosmos.SessionTokens.Tests/Axiotypic.Cosmos.SessionTokens.Tests.csproj" />
   </Folder>
   <Folder Name="/Drawing/">
+    <Project Path="drawing/benchmarks/Axiotypic.Drawing.Benchmarks/Axiotypic.Drawing.Benchmarks.csproj" />
     <Project Path="drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
     <Project Path="drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
     <Project Path="drawing/test/Axiotypic.Drawing.Tests/Axiotypic.Drawing.Tests.csproj" />
@@ -131,6 +132,7 @@
     <Project Path="outcomes/test/Axiotypic.Outcomes.Tests/Axiotypic.Outcomes.Tests.csproj" />
   </Folder>
   <Folder Name="/Plot/">
+    <Project Path="plot/benchmarks/Axiotypic.Plot.Benchmarks/Axiotypic.Plot.Benchmarks.csproj" />
     <Project Path="plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
     <Project Path="plot/src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
     <Project Path="plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj" />
@@ -144,6 +146,7 @@
     <Project Path="sql/test/Axiotypic.Sql.EntityFrameworkCore.Testing.Tests/Axiotypic.Sql.EntityFrameworkCore.Testing.Tests.csproj" />
   </Folder>
   <Folder Name="/Typography/">
+    <Project Path="typography/benchmarks/Axiotypic.Typography.Benchmarks/Axiotypic.Typography.Benchmarks.csproj" />
     <Project Path="typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <Project Path="typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
     <Project Path="typography/test/Axiotypic.Typography.Tests/Axiotypic.Typography.Tests.csproj" />

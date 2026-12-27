@@ -5,7 +5,7 @@ namespace Axiotypic.Learning;
 
 /// <summary>Ends a pipeline with a classifier for two labels.</summary>
 /// <remarks>
-/// This is an extension method, and <see cref="Pipeline.Then{TModel}(IRegressor{TModel})"/> is not, for the sake of F#.
+/// These are extension methods, and <see cref="Pipeline.Then{TModel}(IRegressor{TModel})"/> is not, for the sake of F#.
 /// With two ordinary overloads, F# 11 no longer compiles a function that passes on a regressor of no stated type.
 /// </remarks>
 public static class ClassificationPipelineExtensions
@@ -17,5 +17,14 @@ public static class ClassificationPipelineExtensions
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(classifier);
         return new ClassificationPipeline<TModel>(pipeline.Standardizer, classifier);
+    }
+
+    /// <summary>Uses the scaled features to fit the final classifier.</summary>
+    public static SparseClassificationPipeline<TModel> Then<TModel>(this SparsePipeline pipeline,
+        ISparseBinaryClassifier<TModel> classifier) where TModel : ISparseBinaryClassificationModel
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(classifier);
+        return new SparseClassificationPipeline<TModel>(pipeline.Scaler, classifier);
     }
 }

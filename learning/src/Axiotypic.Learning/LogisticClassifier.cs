@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
@@ -17,8 +18,14 @@ namespace Axiotypic.Learning;
 /// most the tolerance, and throws <see cref="InvalidOperationException"/> if it cannot get there. It works on a scaled
 /// copy of the features.
 /// </para>
+/// <para>
+/// It fits dense features, and features that are mostly zero. Both give the same model, apart from the error that the
+/// tolerance allows and rounding. For a sparse matrix, the memory grows with the numbers of rows, columns and stored
+/// entries. The fit never forms a dense matrix.
+/// </para>
 /// </remarks>
-public sealed class LogisticClassifier : BinaryClassifier<LogisticClassificationModel>
+public sealed class LogisticClassifier : BinaryClassifier<LogisticClassificationModel>,
+    ISparseBinaryClassifier<LogisticClassificationModel>
 {
     internal LogisticClassifier(double penalty, LabelRule? labelRule, double tolerance, int maxIterations) : base(labelRule)
     {
@@ -46,6 +53,30 @@ public sealed class LogisticClassifier : BinaryClassifier<LogisticClassification
 
     /// <summary>Largest number of iterations before a fit fails.</summary>
     public int MaxIterations { get; }
+
+    /// <summary>Fits a new model from one row of sparse features and one label per observation.</summary>
+    /// <remarks>
+    /// The inputs are borrowed for the call. A column with the same value in every row, including one with no entries,
+    /// gets a slope of zero.
+    /// </remarks>
+    /// <param name="features">The features, with one row per observation and no column for the intercept.</param>
+    /// <param name="targets">One of the two labels per row.</param>
+    /// <param name="options">Settings of the run. This fit uses one worker and makes no random choices.</param>
+    /// <param name="cancellationToken">Stops the fit between iterations.</param>
+    /// <exception cref="ArgumentException">There are no rows or no columns, the number of targets differs from the number
+    /// of rows, a feature is not finite, a target is not one of the two labels, or all the targets have the same
+    /// label.</exception>
+    /// <exception cref="InvalidOperationException">The fit did not reach the tolerance.</exception>
+    public LogisticClassificationModel Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets,
+        FitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = FitOptions.Resolve(options);
+        DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
+        SparseData.CheckFeatures(features);
+        return LogisticSolver.Fit(features, BinaryTargets.EncodeTraining(LabelRule, targets), this, cancellationToken);
+    }
 
     /// <inheritdoc/>
     protected override LogisticClassificationModel FitCore(in ReadOnlyTensorSpan<double> features,

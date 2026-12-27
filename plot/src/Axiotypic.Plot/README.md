@@ -1,11 +1,13 @@
 # Axiotypic.Plot
 
-This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data and
-draws them for SVG. The project is in development and has packaging disabled. See the [paired gallery](../../README.md)
-for working examples of figures, statistics and SVG export in both languages.
+This library composes statistical figures from [Numerics][numerics] data and draws them for SVG. See the [paired
+gallery][gallery] for working examples of figures, statistics and SVG export in both languages.
 
-See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
-[API design](../../../docs/plotting-api.md) for the proposed C# and F# calls.
+Use the bundled DejaVu Sans face or supply a text style. Load only trusted fonts. Labels use one horizontal line.
+The preview declines right-to-left text, paragraph layout and color fonts. Export supports SVG and excludes PNG.
+
+See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the proposed C# and F#
+calls.
 
 ## Compose a figure
 
@@ -175,8 +177,8 @@ instead. Both methods reject a null key.
 
 ## Draw a figure
 
-`Layout` chooses the ticks and the margins for a page of one size. The result has a picture, which
-[Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) writes as SVG, and says where each value is on the page.
+`Layout` chooses the ticks and the margins for a page of one size. The result has a picture, which [Drawing][drawing]
+writes as SVG, and says where each value is on the page.
 
 ```csharp
 using Axiotypic;
@@ -499,6 +501,13 @@ let evenRows () =
 
 ## Related libraries
 
-Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and measures labels with
-[Typography](../../../typography/src/Axiotypic.Typography/README.md). F# callers can add
-[Axiotypic.Plot.FSharp](../Axiotypic.Plot.FSharp/README.md). C# callers need no F# runtime.
+Plot draws with [Drawing][drawing] and measures labels with [Typography][typography]. F# callers can add
+[Axiotypic.Plot.FSharp][plot.fsharp]. C# callers need no F# runtime.
+
+[numerics]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md
+[gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
+[plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
+[plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md
+[drawing]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md
+[typography]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/README.md
+[plot.fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot.FSharp/README.md
