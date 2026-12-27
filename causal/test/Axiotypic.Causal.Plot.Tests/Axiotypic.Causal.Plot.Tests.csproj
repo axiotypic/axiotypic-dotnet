@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Causal.Plot</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj" />
+    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
+    <Content Include="Diagram.fsx" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -9,7 +9,9 @@
   </Folder>
   <Folder Name="/Causal/">
     <Project Path="causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
+    <Project Path="causal/src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.Tests/Axiotypic.Causal.Tests.csproj" />
+    <Project Path="causal/test/Axiotypic.Causal.Plot.Tests/Axiotypic.Causal.Plot.Tests.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.FSharp.Tests/Axiotypic.Causal.FSharp.Tests.fsproj" />
     <Project Path="causal/benchmarks/Axiotypic.Causal.Benchmarks/Axiotypic.Causal.Benchmarks.csproj" />
   </Folder>
