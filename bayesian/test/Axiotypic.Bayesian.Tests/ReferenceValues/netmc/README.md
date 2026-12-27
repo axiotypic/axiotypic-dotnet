@@ -41,5 +41,5 @@ standard deviations of moved draws also have 1e-10, because the values of `level
 Ten moves are too few on purpose. The chains stay apart, and the R-hat of `level` is 12. After 256 moves it is 1.001. The
 R-hat of `p` is 1.16 in that file, because each chain has only 19 different values of `p`. NetMC gives the same figures.
 
-With weights, NetMC smooths the largest 12 of the 64 weights, and Axiotypic the largest 13. The test of these summaries
-allows 1% of the Monte Carlo standard error. Another test repeats the calculation with 12 and compares it within 1e-10.
+Both libraries smooth the largest 12 of the 64 weights. The test compares the imported weights and Pareto k directly.
+It applies NetMC's correction for small samples before comparing the weighted standard deviations.

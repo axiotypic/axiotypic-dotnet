@@ -14,14 +14,3 @@ public interface IValueLabel
     /// <summary>Gets the label.</summary>
     string Label { get; }
 }
-
-/// <summary>
-/// A label-and-value pair where the value is strongly typed.
-/// </summary>
-/// <typeparam name="T">The value type.</typeparam>
-public interface IValueLabel<T> : IValueLabel
-    where T : IEquatable<T>
-{
-    /// <summary>Gets the value.</summary>
-    new T Value { get; }
-}

@@ -6,29 +6,6 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>Global systematic resampling of the unsmoothed joint weights.</summary>
-/// <param name="Seed">Seed used for selection and any subsequent moves.</param>
-/// <param name="Particles">Total number of equally weighted particles across all chains.</param>
-/// <param name="DistinctAncestors">Number of different weighted proposal rows selected.</param>
-public sealed record ResamplingDiagnostics(ulong Seed, int Particles, int DistinctAncestors);
-
-/// <summary>Diagnostics of the new transitions, separate from the original sampler and the weight check.</summary>
-/// <remarks><c>StepSize</c> is the step of every recorded move, whether the caller fixed it or the call tuned it.</remarks>
-public sealed record MoveDiagnostics(int MovesPerParticle, double StepSize, int MaxDepth, long Transitions,
-    long Divergences, long MaximumDepthHits, double MeanAcceptance, double ParentAcceptanceRate, int DistinctParents)
-{
-    /// <summary>Gets the number of finite-weight proposals outside the numerical domain of the NUTS target.</summary>
-    public int RejectedStarts { get; internal init; }
-
-    /// <summary>Gets the fraction of raw selection mass excluded by the conditional target check.</summary>
-    /// <remarks>Each chain selects on its own, so this is the average of the fractions of the chains.</remarks>
-    public double RejectedMass { get; internal init; }
-
-    /// <summary>Gets how the call chose the step size and the scales, or null if the caller fixed the step size.</summary>
-    /// <remarks>With a fixed step size every new parameter has a scale of one.</remarks>
-    public MoveTuning? Tuning { get; internal init; }
-}
-
 /// <summary>Equally weighted particles after resampling and optional conditional MCMC sweeps.</summary>
 /// <remarks>
 /// The draws of a chain are not consecutive Markov transitions, so the effective sample size is undefined. R-hat is
@@ -119,62 +96,6 @@ internal sealed class ParticleLineage
 
     internal int[] Groups { get; }
     internal int[] Counts { get; }
-}
-
-public sealed partial class UpdatedPosterior
-{
-    /// <summary>Systematically resamples the raw weights across all chains, once per original draw.</summary>
-    /// <remarks>Restores equal weights. Replicating a row cannot recover missing support.</remarks>
-    public ResampledPosterior Resample(ulong? seed = null, CancellationToken cancellationToken = default)
-    {
-        var key = seed ?? UpdateDiagnostics.Seed;
-        var ancestors = SelectAncestors(key, cancellationToken);
-        var draws = UpdateDiagnostics.OriginalDraws;
-        var variables = Variables.Select(v => v.EmptyCopy(draws)).ToArray();
-        for (var i = 0; i < ancestors.Length; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var (chain, draw) = Math.DivRem(i, draws);
-            for (var j = 0; j < variables.Length; j++)
-            {
-                variables[j].CopyRowFrom(Variables[j], ancestors[i], chain, draw);
-            }
-        }
-
-        return new ResampledPosterior(this, variables, key, ancestors, null);
-    }
-
-    // The eligible weights differ from the raw ones where a draw cannot start a move.
-    internal int[] SelectAncestorsByChain(ulong seed, double[]? eligible, CancellationToken token)
-    {
-        var draws = UpdateDiagnostics.OriginalDraws;
-        var ancestors = new int[checked(Chains * draws)];
-        for (var c = 0; c < Chains; c++)
-        {
-            token.ThrowIfCancellationRequested();
-            var distribution = new ParticleDistribution(this, eligible, c);
-            if (distribution.IsEmpty)
-            {
-                var row = Array.FindIndex(Importance!.Raw, c * Draws, Draws, weight => !double.IsNegativeInfinity(weight));
-                throw new InvalidOperationException($"Chain {c} has no valid draw to start its moves from. " + (row < 0
-                    ? "All its draws have zero weight."
-                    : $"No finite conditional starting state. First rejection at chain {c}, draw {row - (c * Draws)}."));
-            }
-
-            var rng = InferenceStreams.Create(seed, InferenceOperation.Resample, UpdateCount, c);
-            distribution.Systematic(draws, rng, token).CopyTo(ancestors, c * draws);
-        }
-
-        return ancestors;
-    }
-
-    private int[] SelectAncestors(ulong seed, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        var rng = InferenceStreams.Create(seed, InferenceOperation.Resample, UpdateCount, 0);
-        var distribution = new ParticleDistribution(this);
-        return distribution.Systematic(checked(Chains * UpdateDiagnostics.OriginalDraws), rng, token);
-    }
 }
 
 // Smoothing is for estimation. Both selection and the fitted-index proposal use raw mass.

@@ -78,15 +78,3 @@ public class GeneralizedLinearModelBenchmarks
     [Benchmark] public BinomialFit Logistic() => GeneralizedLinearModel.FitBinomial(_logistic).GetFitOrThrow();
     [Benchmark] public PoissonFit Poisson() => GeneralizedLinearModel.FitPoisson(_poisson).GetFitOrThrow();
 }
-
-/// <summary>The size of a design. The coefficients include the intercept.</summary>
-/// <param name="Observations">The number of rows.</param>
-/// <param name="Coefficients">The number of columns.</param>
-/// <param name="Categorical">
-/// Whether the design has one continuous and one categorical predictor. Otherwise every predictor is continuous.
-/// </param>
-public sealed record DesignSize(int Observations, int Coefficients, bool Categorical = false)
-{
-    // BenchmarkDotNet shows no more than 20 characters.
-    public override string ToString() => $"{Observations}x{Coefficients}{(Categorical ? " category" : "")}";
-}

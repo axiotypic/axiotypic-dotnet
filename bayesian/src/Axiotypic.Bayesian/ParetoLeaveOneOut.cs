@@ -43,9 +43,9 @@ internal static class ParetoLeaveOneOut
 
     internal static double Threshold(int draws) => Math.Min(0.7, 1 - 1 / Math.Log10(draws));
 
-    // Match the discrete tail size in ArviZ, including when the 20% cap is fractional.
+    // Vehtari et al. (2024), Algorithm 1 and Appendix H. The tail contains at most a fifth of the draws.
     internal static int TailSize(int n, double efficiency)
-        => (int)Math.Ceiling(Math.Min(n / 5.0, 3 * Math.Sqrt(n / efficiency)));
+        => (int)Math.Floor(Math.Min(n / 5.0, 3 * Math.Sqrt(n / efficiency)));
 
     // A common Pareto fit for both LOO and sequential importance sampling. The input
     // is sorted in decreasing ratio order. Tail weights are relative to the raw maximum.

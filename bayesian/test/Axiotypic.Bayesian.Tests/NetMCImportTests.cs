@@ -38,22 +38,21 @@ public sealed class NetMCImportTests
         AssertClose(1.0591428236688218, summary.RHat, DiagnosticTolerance);
     }
 
-    // Both programs fit the largest fifth of the 64 weights. NetMC rounds 12.8 down, and this library rounds it up. That
-    // moves the estimates by far less than their Monte Carlo standard error. The next test shows that nothing else differs.
+    // Both programs round 64 / 5 down to 12 weights for the Pareto fit.
     [Theory]
     [InlineData("weighted", "p", 1)]
     [InlineData("weighted", "twice", 2)]
     [InlineData("trimmed", "p", 1)]
-    public void WeightedSummariesAreCloseToTheOnesFromNetMC(string file, string name, double scale)
+    public void WeightedSummariesMatchTheOnesFromNetMC(string file, string name, double scale)
     {
         var draws = Import(file);
         var summary = draws[name].Summary();
-        var error = scale * 0.1178704524671539 / Math.Sqrt(27.220320624458772);
-        Assert.Equal(scale * 0.3321821794109698, summary.Mean, 0.01 * error);
-        Assert.Equal(scale * 0.1178704524671539, summary.StandardDeviation / BiasCorrection(draws.Weights()), 0.01 * error);
+        var weights = draws.Weights();
+        AssertClose(scale * 0.3321821794109698, summary.Mean, Tolerance);
+        AssertClose(scale * 0.1178704524671539, summary.StandardDeviation / BiasCorrection(weights), Tolerance);
         Assert.Equal(scale * 0.1775712994154124, summary.Lower);
         Assert.Equal(scale * 0.5491777732610611, summary.Upper);
-        AssertClose(27.220320624458772, summary.EffectiveSampleSize, 0.01);
+        AssertClose(27.220320624458772, summary.EffectiveSampleSize, DiagnosticTolerance);
         Assert.Equal(double.NaN, summary.RHat);
         Assert.True(draws.WeightCheck!.Passed);
     }
@@ -61,32 +60,13 @@ public sealed class NetMCImportTests
     [Theory]
     [InlineData("weighted")]
     [InlineData("trimmed")]
-    public void ATailOfTwelveDrawsGivesTheWeightsFromNetMC(string file)
+    public void SmoothedWeightsAndTailShapeMatchNetMC(string file)
     {
         var draws = Import(file);
-        var raw = Flat(draws.RawLogWeights());
-        var highest = raw.Max();
-        var sorted = Array.ConvertAll(raw, value => highest - value);
-        var order = Enumerable.Range(0, raw.Length).ToArray();
-        Array.Sort(sorted, order);
-
-        // An efficiency of 4 makes the length of the tail 3 × √(64 / 4), which is 12.
-        Assert.Equal(12, ParetoLeaveOneOut.TailSize(64, 4));
-        var (shape, tail) = ParetoLeaveOneOut.FitTail(sorted, 4);
-        var weights = Array.ConvertAll(raw, value => Math.Exp(value - highest));
-        for (var i = 0; i < tail.Length; i++)
-        {
-            weights[order[i]] = tail[i];
-        }
-
-        var total = weights.Sum();
-        weights = Array.ConvertAll(weights, weight => weight / total);
-        var (mean, deviation) = ImportanceWeights.Moments(draws["p"].Draws(), weights);
-        AssertClose(-0.37793335764675606, shape, DiagnosticTolerance);
+        var weights = draws.Weights();
+        AssertClose(-0.37793335764675606, draws.WeightCheck!.ParetoK, DiagnosticTolerance);
         AssertClose(4.550109798073386E-05, weights[0], DiagnosticTolerance);
         AssertClose(0.036395593873610375, weights.Max(), DiagnosticTolerance);
-        AssertClose(0.3321821794109698, mean, DiagnosticTolerance);
-        AssertClose(0.1178704524671539, deviation / BiasCorrection(weights), DiagnosticTolerance);
     }
 
     // NetMC also gives an effective sample size. This library does not after a selection, because copies of one draw need

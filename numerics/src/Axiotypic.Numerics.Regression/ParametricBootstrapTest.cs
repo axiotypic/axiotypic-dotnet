@@ -7,14 +7,6 @@ using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Numerics.Regression;
 
-/// <summary>One simulated comparison, indexed in generation order. A null status means no fit was returned.</summary>
-public readonly record struct ParametricBootstrapReplicate(FitStatus? ReducedStatus, FitStatus? FullStatus, double Statistic)
-{
-    /// <summary>Whether both fits and the comparison produced a finite statistic.</summary>
-    public bool Succeeded => ReducedStatus == FitStatus.Success && FullStatus == FitStatus.Success
-        && double.IsFinite(Statistic);
-}
-
 /// <summary>Upper-tail parametric bootstrap of a nested F or likelihood-ratio statistic for fixed or mixed models.</summary>
 public sealed partial class ParametricBootstrapTest
 {

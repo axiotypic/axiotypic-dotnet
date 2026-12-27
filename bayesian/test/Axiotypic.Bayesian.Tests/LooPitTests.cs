@@ -24,10 +24,10 @@ public sealed class LooPitTests
     }
 
     [Fact]
-    public void TheWeightedPercentileIncludingTiesMatchesArviZ()
+    public void TheContinuousPercentileIncludesAllTheWeightAtTheObservation()
     {
         var token = TestContext.Current.CancellationToken;
-        // ArviZ 0.23.4, ReferenceValues/pareto_smoothing.py. With 125 draws both fits use the 20% cap.
+        // The reference sums the ArviZ Stats weights for predictions 0, 1 and 2.
         // Reverse both arrays so that sorting the likelihoods alone would break the pairing.
         var reference = ParetoSmoothingReference.Find(125, 0.82, 1);
         var terms = reference.Numbers("logLikelihood");

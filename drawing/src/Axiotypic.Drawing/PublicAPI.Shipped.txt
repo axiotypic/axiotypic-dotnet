@@ -1,1 +1,201 @@
 #nullable enable
+Axiotypic.Drawing.Affine2D
+Axiotypic.Drawing.Affine2D.Affine2D() -> void
+Axiotypic.Drawing.Affine2D.Affine2D(double m11, double m12, double m21, double m22, double offsetX, double offsetY) -> void
+Axiotypic.Drawing.Affine2D.Equals(Axiotypic.Drawing.Affine2D other) -> bool
+Axiotypic.Drawing.Affine2D.M11.get -> double
+Axiotypic.Drawing.Affine2D.M12.get -> double
+Axiotypic.Drawing.Affine2D.M21.get -> double
+Axiotypic.Drawing.Affine2D.M22.get -> double
+Axiotypic.Drawing.Affine2D.OffsetX.get -> double
+Axiotypic.Drawing.Affine2D.OffsetY.get -> double
+Axiotypic.Drawing.Affine2D.Then(Axiotypic.Drawing.Affine2D next) -> Axiotypic.Drawing.Affine2D
+Axiotypic.Drawing.Affine2D.Transform(Axiotypic.Drawing.PointD point) -> Axiotypic.Drawing.PointD
+Axiotypic.Drawing.Affine2D.Transform(Axiotypic.Drawing.VectorD vector) -> Axiotypic.Drawing.VectorD
+Axiotypic.Drawing.Affine2D.TryInvert(out Axiotypic.Drawing.Affine2D inverse) -> bool
+Axiotypic.Drawing.Colors
+Axiotypic.Drawing.FillRule
+Axiotypic.Drawing.FillRule.EvenOdd = 1 -> Axiotypic.Drawing.FillRule
+Axiotypic.Drawing.FillRule.NonZero = 0 -> Axiotypic.Drawing.FillRule
+Axiotypic.Drawing.LineCap
+Axiotypic.Drawing.LineCap.Butt = 0 -> Axiotypic.Drawing.LineCap
+Axiotypic.Drawing.LineCap.Round = 1 -> Axiotypic.Drawing.LineCap
+Axiotypic.Drawing.LineCap.Square = 2 -> Axiotypic.Drawing.LineCap
+Axiotypic.Drawing.LineJoin
+Axiotypic.Drawing.LineJoin.Bevel = 2 -> Axiotypic.Drawing.LineJoin
+Axiotypic.Drawing.LineJoin.Miter = 0 -> Axiotypic.Drawing.LineJoin
+Axiotypic.Drawing.LineJoin.Round = 1 -> Axiotypic.Drawing.LineJoin
+Axiotypic.Drawing.Path2D
+Axiotypic.Drawing.Path2D.Bounds.get -> Axiotypic.Drawing.RectD?
+Axiotypic.Drawing.Path2D.Commands.get -> System.ReadOnlySpan<Axiotypic.Drawing.PathCommand>
+Axiotypic.Drawing.Path2D.FillRule.get -> Axiotypic.Drawing.FillRule
+Axiotypic.Drawing.Path2D.Points.get -> System.ReadOnlySpan<Axiotypic.Drawing.PointD>
+Axiotypic.Drawing.PathBuilder
+Axiotypic.Drawing.PathBuilder.AddEllipse(Axiotypic.Drawing.PointD center, double radiusX, double radiusY) -> void
+Axiotypic.Drawing.PathBuilder.Build() -> Axiotypic.Drawing.Path2D!
+Axiotypic.Drawing.PathBuilder.Close() -> void
+Axiotypic.Drawing.PathBuilder.CubicTo(Axiotypic.Drawing.PointD control1, Axiotypic.Drawing.PointD control2, Axiotypic.Drawing.PointD end) -> void
+Axiotypic.Drawing.PathBuilder.LineTo(Axiotypic.Drawing.PointD end) -> void
+Axiotypic.Drawing.PathBuilder.MoveTo(Axiotypic.Drawing.PointD start) -> void
+Axiotypic.Drawing.PathBuilder.PathBuilder(Axiotypic.Drawing.FillRule fillRule = Axiotypic.Drawing.FillRule.NonZero) -> void
+Axiotypic.Drawing.PathBuilder.QuadraticTo(Axiotypic.Drawing.PointD control, Axiotypic.Drawing.PointD end) -> void
+Axiotypic.Drawing.PathCommand
+Axiotypic.Drawing.PathCommand.Close = 4 -> Axiotypic.Drawing.PathCommand
+Axiotypic.Drawing.PathCommand.Cubic = 3 -> Axiotypic.Drawing.PathCommand
+Axiotypic.Drawing.PathCommand.Line = 1 -> Axiotypic.Drawing.PathCommand
+Axiotypic.Drawing.PathCommand.Move = 0 -> Axiotypic.Drawing.PathCommand
+Axiotypic.Drawing.PathCommand.Quadratic = 2 -> Axiotypic.Drawing.PathCommand
+Axiotypic.Drawing.Pen
+Axiotypic.Drawing.Pen.Cap.get -> Axiotypic.Drawing.LineCap
+Axiotypic.Drawing.Pen.Cap.init -> void
+Axiotypic.Drawing.Pen.Color.get -> Axiotypic.Drawing.Rgba32
+Axiotypic.Drawing.Pen.Dashes.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.Drawing.Pen.Dashes.init -> void
+Axiotypic.Drawing.Pen.DashPhase.get -> double
+Axiotypic.Drawing.Pen.DashPhase.init -> void
+Axiotypic.Drawing.Pen.Join.get -> Axiotypic.Drawing.LineJoin
+Axiotypic.Drawing.Pen.Join.init -> void
+Axiotypic.Drawing.Pen.MiterLimit.get -> double
+Axiotypic.Drawing.Pen.MiterLimit.init -> void
+Axiotypic.Drawing.Pen.Pen(Axiotypic.Drawing.Rgba32 color, double width) -> void
+Axiotypic.Drawing.Pen.Width.get -> double
+Axiotypic.Drawing.Picture
+Axiotypic.Drawing.Picture.InkBounds.get -> Axiotypic.Drawing.RectD?
+Axiotypic.Drawing.Picture.Size.get -> Axiotypic.Drawing.SizeD
+Axiotypic.Drawing.PictureBuilder
+Axiotypic.Drawing.PictureBuilder.Build() -> Axiotypic.Drawing.Picture!
+Axiotypic.Drawing.PictureBuilder.DrawLine(Axiotypic.Drawing.PointD start, Axiotypic.Drawing.PointD end, Axiotypic.Drawing.Pen! pen) -> void
+Axiotypic.Drawing.PictureBuilder.DrawPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Pen! pen) -> void
+Axiotypic.Drawing.PictureBuilder.DrawPicture(Axiotypic.Drawing.Picture! picture, Axiotypic.Drawing.Affine2D transform) -> void
+Axiotypic.Drawing.PictureBuilder.DrawPicture(Axiotypic.Drawing.Picture! picture, Axiotypic.Drawing.Affine2D transform, Axiotypic.Drawing.RectD clip) -> void
+Axiotypic.Drawing.PictureBuilder.DrawPolyline(Axiotypic.Drawing.PointD[]! points, Axiotypic.Drawing.Pen! pen) -> void
+Axiotypic.Drawing.PictureBuilder.DrawPolyline(System.ReadOnlySpan<Axiotypic.Drawing.PointD> points, Axiotypic.Drawing.Pen! pen) -> void
+Axiotypic.Drawing.PictureBuilder.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, Axiotypic.Drawing.PointD[]! positions, Axiotypic.Drawing.Rgba32 fill) -> void
+Axiotypic.Drawing.PictureBuilder.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, Axiotypic.Drawing.PointD[]! positions, Axiotypic.Drawing.Rgba32 fill, Axiotypic.Drawing.Pen! outline) -> void
+Axiotypic.Drawing.PictureBuilder.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, Axiotypic.Drawing.Rgba32 fill) -> void
+Axiotypic.Drawing.PictureBuilder.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, Axiotypic.Drawing.Rgba32 fill, Axiotypic.Drawing.Pen! outline) -> void
+Axiotypic.Drawing.PictureBuilder.FillPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureBuilder.FillRectangle(Axiotypic.Drawing.RectD rectangle, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureBuilder.FillRectangles(Axiotypic.Drawing.RectD[]! rectangles, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureBuilder.FillRectangles(System.ReadOnlySpan<Axiotypic.Drawing.RectD> rectangles, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureBuilder.PictureBuilder(Axiotypic.Drawing.SizeD size) -> void
+Axiotypic.Drawing.PointD
+Axiotypic.Drawing.PointD.Add(Axiotypic.Drawing.VectorD displacement) -> Axiotypic.Drawing.PointD
+Axiotypic.Drawing.PointD.Equals(Axiotypic.Drawing.PointD other) -> bool
+Axiotypic.Drawing.PointD.PointD() -> void
+Axiotypic.Drawing.PointD.PointD(double x, double y) -> void
+Axiotypic.Drawing.PointD.Subtract(Axiotypic.Drawing.PointD start) -> Axiotypic.Drawing.VectorD
+Axiotypic.Drawing.PointD.Subtract(Axiotypic.Drawing.VectorD displacement) -> Axiotypic.Drawing.PointD
+Axiotypic.Drawing.PointD.X.get -> double
+Axiotypic.Drawing.PointD.Y.get -> double
+Axiotypic.Drawing.RectD
+Axiotypic.Drawing.RectD.Bottom.get -> double
+Axiotypic.Drawing.RectD.Equals(Axiotypic.Drawing.RectD other) -> bool
+Axiotypic.Drawing.RectD.Height.get -> double
+Axiotypic.Drawing.RectD.RectD() -> void
+Axiotypic.Drawing.RectD.RectD(double x, double y, double width, double height) -> void
+Axiotypic.Drawing.RectD.Right.get -> double
+Axiotypic.Drawing.RectD.Width.get -> double
+Axiotypic.Drawing.RectD.X.get -> double
+Axiotypic.Drawing.RectD.Y.get -> double
+Axiotypic.Drawing.Rgba32
+Axiotypic.Drawing.Rgba32.A.get -> byte
+Axiotypic.Drawing.Rgba32.A.init -> void
+Axiotypic.Drawing.Rgba32.B.get -> byte
+Axiotypic.Drawing.Rgba32.B.init -> void
+Axiotypic.Drawing.Rgba32.Deconstruct(out byte R, out byte G, out byte B, out byte A) -> void
+Axiotypic.Drawing.Rgba32.Equals(Axiotypic.Drawing.Rgba32 other) -> bool
+Axiotypic.Drawing.Rgba32.G.get -> byte
+Axiotypic.Drawing.Rgba32.G.init -> void
+Axiotypic.Drawing.Rgba32.R.get -> byte
+Axiotypic.Drawing.Rgba32.R.init -> void
+Axiotypic.Drawing.Rgba32.Rgba32() -> void
+Axiotypic.Drawing.Rgba32.Rgba32(byte R, byte G, byte B, byte A) -> void
+Axiotypic.Drawing.SizeD
+Axiotypic.Drawing.SizeD.Equals(Axiotypic.Drawing.SizeD other) -> bool
+Axiotypic.Drawing.SizeD.Height.get -> double
+Axiotypic.Drawing.SizeD.SizeD() -> void
+Axiotypic.Drawing.SizeD.SizeD(double width, double height) -> void
+Axiotypic.Drawing.SizeD.Width.get -> double
+Axiotypic.Drawing.SvgOptions
+Axiotypic.Drawing.SvgOptions.Description.get -> string?
+Axiotypic.Drawing.SvgOptions.Description.init -> void
+Axiotypic.Drawing.SvgOptions.SvgOptions() -> void
+Axiotypic.Drawing.SvgOptions.Title.get -> string?
+Axiotypic.Drawing.SvgOptions.Title.init -> void
+Axiotypic.Drawing.SvgWriter
+Axiotypic.Drawing.VectorD
+Axiotypic.Drawing.VectorD.Add(Axiotypic.Drawing.VectorD other) -> Axiotypic.Drawing.VectorD
+Axiotypic.Drawing.VectorD.Equals(Axiotypic.Drawing.VectorD other) -> bool
+Axiotypic.Drawing.VectorD.Length.get -> double
+Axiotypic.Drawing.VectorD.Multiply(double factor) -> Axiotypic.Drawing.VectorD
+Axiotypic.Drawing.VectorD.Negate() -> Axiotypic.Drawing.VectorD
+Axiotypic.Drawing.VectorD.Subtract(Axiotypic.Drawing.VectorD other) -> Axiotypic.Drawing.VectorD
+Axiotypic.Drawing.VectorD.VectorD() -> void
+Axiotypic.Drawing.VectorD.VectorD(double x, double y) -> void
+Axiotypic.Drawing.VectorD.X.get -> double
+Axiotypic.Drawing.VectorD.Y.get -> double
+override Axiotypic.Drawing.Affine2D.GetHashCode() -> int
+override Axiotypic.Drawing.PointD.GetHashCode() -> int
+override Axiotypic.Drawing.RectD.GetHashCode() -> int
+override Axiotypic.Drawing.Rgba32.GetHashCode() -> int
+override Axiotypic.Drawing.SizeD.GetHashCode() -> int
+override Axiotypic.Drawing.VectorD.GetHashCode() -> int
+static Axiotypic.Drawing.Affine2D.Identity.get -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.operator !=(Axiotypic.Drawing.Affine2D left, Axiotypic.Drawing.Affine2D right) -> bool
+static Axiotypic.Drawing.Affine2D.operator ==(Axiotypic.Drawing.Affine2D left, Axiotypic.Drawing.Affine2D right) -> bool
+static Axiotypic.Drawing.Affine2D.RotationDegrees(double degrees) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.Scaling(double factor) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.Scaling(double x, double y) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.Translation(double x, double y) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Colors.Aqua.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Black.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Blue.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Fuchsia.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Gray.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Green.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Lime.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Maroon.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Navy.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Olive.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Purple.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Red.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Silver.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.SteelBlue.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Teal.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Transparent.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.White.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Colors.Yellow.get -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.PointD.operator !=(Axiotypic.Drawing.PointD left, Axiotypic.Drawing.PointD right) -> bool
+static Axiotypic.Drawing.PointD.operator +(Axiotypic.Drawing.PointD point, Axiotypic.Drawing.VectorD displacement) -> Axiotypic.Drawing.PointD
+static Axiotypic.Drawing.PointD.operator -(Axiotypic.Drawing.PointD end, Axiotypic.Drawing.PointD start) -> Axiotypic.Drawing.VectorD
+static Axiotypic.Drawing.PointD.operator -(Axiotypic.Drawing.PointD point, Axiotypic.Drawing.VectorD displacement) -> Axiotypic.Drawing.PointD
+static Axiotypic.Drawing.PointD.operator ==(Axiotypic.Drawing.PointD left, Axiotypic.Drawing.PointD right) -> bool
+static Axiotypic.Drawing.RectD.FromCorners(Axiotypic.Drawing.PointD first, Axiotypic.Drawing.PointD second) -> Axiotypic.Drawing.RectD
+static Axiotypic.Drawing.RectD.operator !=(Axiotypic.Drawing.RectD left, Axiotypic.Drawing.RectD right) -> bool
+static Axiotypic.Drawing.RectD.operator ==(Axiotypic.Drawing.RectD left, Axiotypic.Drawing.RectD right) -> bool
+static Axiotypic.Drawing.Rgba32.operator !=(Axiotypic.Drawing.Rgba32 left, Axiotypic.Drawing.Rgba32 right) -> bool
+static Axiotypic.Drawing.Rgba32.operator ==(Axiotypic.Drawing.Rgba32 left, Axiotypic.Drawing.Rgba32 right) -> bool
+static Axiotypic.Drawing.SizeD.operator !=(Axiotypic.Drawing.SizeD left, Axiotypic.Drawing.SizeD right) -> bool
+static Axiotypic.Drawing.SizeD.operator ==(Axiotypic.Drawing.SizeD left, Axiotypic.Drawing.SizeD right) -> bool
+static Axiotypic.Drawing.SvgWriter.Write(Axiotypic.Drawing.Picture! picture, System.IO.Stream! stream) -> void
+static Axiotypic.Drawing.SvgWriter.Write(Axiotypic.Drawing.Picture! picture, System.IO.Stream! stream, Axiotypic.Drawing.SvgOptions! options) -> void
+static Axiotypic.Drawing.VectorD.operator !=(Axiotypic.Drawing.VectorD left, Axiotypic.Drawing.VectorD right) -> bool
+static Axiotypic.Drawing.VectorD.operator *(Axiotypic.Drawing.VectorD vector, double factor) -> Axiotypic.Drawing.VectorD
+static Axiotypic.Drawing.VectorD.operator *(double factor, Axiotypic.Drawing.VectorD vector) -> Axiotypic.Drawing.VectorD
+static Axiotypic.Drawing.VectorD.operator +(Axiotypic.Drawing.VectorD left, Axiotypic.Drawing.VectorD right) -> Axiotypic.Drawing.VectorD
+static Axiotypic.Drawing.VectorD.operator -(Axiotypic.Drawing.VectorD left, Axiotypic.Drawing.VectorD right) -> Axiotypic.Drawing.VectorD
+static Axiotypic.Drawing.VectorD.operator -(Axiotypic.Drawing.VectorD vector) -> Axiotypic.Drawing.VectorD
+static Axiotypic.Drawing.VectorD.operator ==(Axiotypic.Drawing.VectorD left, Axiotypic.Drawing.VectorD right) -> bool
+~override Axiotypic.Drawing.Affine2D.Equals(object obj) -> bool
+~override Axiotypic.Drawing.Affine2D.ToString() -> string
+~override Axiotypic.Drawing.PointD.Equals(object obj) -> bool
+~override Axiotypic.Drawing.PointD.ToString() -> string
+~override Axiotypic.Drawing.RectD.Equals(object obj) -> bool
+~override Axiotypic.Drawing.RectD.ToString() -> string
+~override Axiotypic.Drawing.Rgba32.Equals(object obj) -> bool
+~override Axiotypic.Drawing.Rgba32.ToString() -> string
+~override Axiotypic.Drawing.SizeD.Equals(object obj) -> bool
+~override Axiotypic.Drawing.SizeD.ToString() -> string
+~override Axiotypic.Drawing.VectorD.Equals(object obj) -> bool
+~override Axiotypic.Drawing.VectorD.ToString() -> string
