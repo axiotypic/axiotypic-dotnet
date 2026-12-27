@@ -2396,6 +2396,111 @@ may differ if they group the same rows together. For example, `[0, 0, 1, 1]` and
 Each model retains its own keys for display. Keep both data sets in identical unit order. The comparison checks values,
 so it cannot detect swapped units with identical responses and denominators.
 
+### Score an entire new group
+
+Leaving out one visit predicts another visit for a participant whose other visits are known. Leaving out the whole
+participant predicts a new participant. `ByGroup` sums the row terms at each draw, so it still uses the effect fitted
+to that participant. If the visits say a lot about the effect, the importance weights can be unreliable.
+
+Instead, integrate over the effect of a new participant at each population draw. Here each participant has two visits,
+a shared normal effect with standard deviation 0.6 and independent noise with standard deviation 1. For each new effect,
+multiply the two likelihoods, then average those products. Averaging each visit separately would give the visits
+independent effects. Work on the log scale and subtract the largest term before exponentiating.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Bayesian;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
+
+double[] y = [-0.8, -0.4, 0.1, 0.5, -0.6, 0.2, 0.9, 0.3, -0.1, 0.3, 0.5, -0.3];
+int[] ids = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
+const int groups = 6;
+const double tau = 0.6;
+var visits = new Model();
+var mu = visits.Parameter("mu", new Normal(0, 1));
+var z = visits.Parameter("z", new Normal(0, 1), new Dimension("group", groups));
+visits.Observe("y", new Normal(mu + tau * Functions.Gather(z, ids), 1), y);
+var fit = visits.Sample(new NutsOptions(3513));
+var means = fit["mu"].Draws();
+var terms = new double[means.Length * groups];
+var rng = new Philox(107);
+var joint = new double[512];
+for (var d = 0; d < means.Length; d++)
+{
+    for (var g = 0; g < groups; g++)
+    {
+        for (var j = 0; j < joint.Length; j++)
+        {
+            var center = means[d] + tau * NormalDistribution.Standard.Sample(rng);
+            var a = y[2 * g] - center;
+            var b = y[2 * g + 1] - center;
+            joint[j] = -Math.Log(2 * Math.PI) - (a * a + b * b) / 2;
+        }
+        var largest = joint.Max();
+        terms[d * groups + g] = largest + Math.Log(joint.Average(x => Math.Exp(x - largest)));
+    }
+}
+var integrated = PointwiseLogLikelihood.FromValues(fit, "y", LikelihoodKind.Density,
+    new ReadOnlyTensorSpan<double>(terms, [fit.Chains, fit.Draws, groups]), y, groups: ids);
+var loo = integrated.Loo();
+var waic = integrated.Waic();
+```
+
+`FromValues` copies finite log likelihoods in **[chain, draw, unit]** order, including all constants. Supply the
+original responses in row order and, for binomial data, the original `trials`. Use `LikelihoodKind.Probability` for
+log probabilities. Omit `groups` for one term per row. Otherwise supply one key per row and one term per distinct key
+in first-appearance order. The same comparison checks apply even if every group has just one row.
+
+Check the Pareto diagnostics again and repeat with more draws of the new effects to check integration error. If a
+unit still has a warning, fit without it. Supply the log of the mean held-out likelihood under that fit. For example,
+we can refit without participant 0 analytically. Each remaining pair has mean with variance `tau² + 1/2` about the
+population mean. Updating its standard normal prior gives the following predictive score for the omitted pair.
+
+```csharp
+var variance = tau * tau + 0.5;
+var posteriorVariance = 1 / (1 + (groups - 1) / variance);
+var centerWithoutFirst = posteriorVariance * y.Skip(2).Sum() / (2 * variance);
+var sum = y[0] + y[1] - 2 * centerWithoutFirst;
+var difference = y[0] - y[1];
+var v = 1 + 2 * (tau * tau + posteriorVariance);
+var exact = -Math.Log(2 * Math.PI) - 0.5 * Math.Log(v) - (difference * difference + sum * sum / v) / 4;
+var revised = loo.WithExactRefits(new Dictionary<int, double> { [0] = exact });
+```
+
+Use the reported `Unit` as the key. `WithExactRefits` returns a new score, recalculates totals and standard errors,
+and marks each replaced unit with `IsExactRefit`. It clears that unit's warning and Pareto k. Check `ExactRefitCount`
+on the score and `HasExactRefits` on a comparison.
+
+### Check calibration with LOO
+
+For each observation, simulate a response at every posterior draw. Use the row likelihoods and keep the predictions in
+the same order. The leave-one-out probability integral transform (LOO-PIT) estimates where the observed value falls
+among predictions made without that observation.
+
+```csharp
+var rows = visits.LogLikelihood(fit, "y");
+var predictions = new TensorSpan<double>(new double[fit.Chains * fit.Draws * y.Length],
+    [fit.Chains, fit.Draws, y.Length]);
+visits.Simulate(fit, seed: 37)["y"].CopyDrawsTo(predictions);
+var pit = rows.LooPit(predictions);
+foreach (var row in pit)
+    Console.WriteLine($"Row {row.Unit}, PIT {row.Value:F3}, Pareto k {row.ParetoK:F3}, warning {row.HasWarning}");
+```
+
+For continuous data the value is the weighted fraction of predictions at or below the observation. For counts, pass
+one independent uniform draw per row as the second argument. The result is the weighted fraction strictly below the
+observation plus that draw times the fraction tied. For a reported count range, the tied fraction includes both
+endpoints and every count between them. This [randomization](https://doi.org/10.1080/10618600.1996.10474708) fills
+each step of the distribution. [ArviZ 0.22.0][arviz-pit] smooths integer data instead. For continuous data its
+calculation agrees given the same weights. Its default relative efficiency can differ from the one used here.
+
+Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too
+narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same importance weights as `Loo` and needs
+the observed values. A refitted log score alone cannot correct a percentile.
+
+[arviz-pit]: https://python.arviz.org/en/v0.22.0/_modules/arviz/stats/stats.html#loo_pit
+
 ## Random streams
 
 [InferenceStreams][streams] constructs a fresh Numerics Philox generator for each logical
