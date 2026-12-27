@@ -54,6 +54,9 @@ public sealed class WorkflowTests
         Assert.Equal(balanced ? "varying separate" : "separate varying",
             Row(table, "Candidates for averaging in ELPD order")[1]);
 
+        CheckContributions(table, "varying - common", common, varying, balanced);
+        CheckContributions(table, "separate - varying", varying, separate, balanced);
+
         var prior = Numbers(separate[4]);
         Assert.InRange(prior[0], 0.12, 0.24);
         Assert.InRange(Numbers(varying[4])[0], 0.38, 0.51);
@@ -77,6 +80,36 @@ public sealed class WorkflowTests
             Assert.Equal(0.413, Numbers(separate[6])[0], 0.04);
             Assert.Equal(0.455, Numbers(separate[6])[1], 0.04);
         }
+    }
+
+    private static void CheckContributions(string[] table, string pair, string[] reference, string[] candidate, bool balanced)
+    {
+        var rows = table.SkipWhile(line => !line.StartsWith(pair + " | ", StringComparison.Ordinal)).Skip(1).ToArray();
+        Assert.StartsWith("Batch | Process | Count |", rows[0], StringComparison.Ordinal);
+        var fixture = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "programs", "Workflow", "Batches.csv"));
+        double first = 0, second = 0, total = 0;
+        for (var i = 1; i < fixture.Length; i++)
+        {
+            var batch = fixture[i].Split(',');
+            var fields = rows[i].Split('|', StringSplitOptions.TrimEntries);
+            Assert.Equal(batch[0], fields[0]);
+            Assert.Equal(batch[balanced ? 4 : 3], fields[1]);
+            Assert.Equal(batch[1], fields[2]);
+            var left = SampleEstimate.Number(fields[3]);
+            var right = SampleEstimate.Number(fields[4]);
+            var difference = SampleEstimate.Number(fields[5]);
+            Assert.Equal(right - left, difference, 0.000016);
+            Assert.True(double.IsFinite(SampleEstimate.Number(fields[6])));
+            Assert.True(double.IsFinite(SampleEstimate.Number(fields[7])));
+            first += left;
+            second += right;
+            total += difference;
+        }
+
+        // Each of the 20 contributions and the printed total can round by half a unit in the fifth decimal.
+        Assert.Equal(SampleEstimate.Number(reference[8]), first, 0.000106);
+        Assert.Equal(SampleEstimate.Number(candidate[8]), second, 0.000106);
+        Assert.Equal(SampleEstimate.Number(Row(table, pair)[1]), total, 0.000106);
     }
 
     private static void CheckFit(string[] row, string seed, double expected, double tolerance)
