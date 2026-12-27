@@ -22,6 +22,9 @@ Some words used below:
 The rules start from the [Measurements catalog format](../measurements/src/Axiotypic.Measurements/README.md). They keep
 its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
 
+Modeling also saves an analysis plan, which states a question and holds no model. It follows these rules but not the
+layout of the file, as [its section](#the-fields-of-an-analysis-plan) explains.
+
 ## The file
 
 A file uses the published [safetensors](https://github.com/huggingface/safetensors#format) layout. It has a header that
@@ -991,6 +994,66 @@ at x is the sum of the coefficients times φⱼ(x). It needs neither the length 
 A model that is declared again must have the same interval and number of functions. It also calculates the coefficients
 again and compares them with the file, because a changed formula for the length scale or the variance gives other
 coefficients. The largest difference in a draw can be one millionth of its largest coefficient.
+
+## The fields of an analysis plan
+
+`axiotypic.analysis-plan` holds a question that several studies answer. People write a plan, review it and compare its
+versions, and it has no arrays. The file is therefore one JSON object in UTF-8, with no container and no checksum.
+Modeling owns the format. `Save` indents the text by two spaces and ends each line with a line feed.
+
+```json
+{
+  "format": "axiotypic.analysis-plan",
+  "version": 1,
+  "id": "task-success-v1",
+  "response": {
+    "family": "binomial",
+    "link": "logit",
+    "successes": { "name": "successes", "type": "int32" },
+    "trials": { "name": "trials", "type": "int32" }
+  },
+  "intercept": true,
+  "inputs": [
+    { "name": "age", "kind": "continuous", "type": "float64", "center": 10, "divisor": 1 },
+    { "name": "group", "kind": "categorical", "type": "string", "comparer": "ordinal",
+      "keys": ["A", "B", "C"], "coding": "treatment", "reference": 0 }
+  ],
+  "terms": [["age"], ["group"], ["age", "group"]],
+  "units": [{ "column": "age", "unit": "year" }],
+  "sample": { "key": "cell", "grid": { "group": "group", "value": "age", "trials": "trials" } },
+  "estimands": [
+    {
+      "id": "B-A-at-12",
+      "kind": "logOddsRatio",
+      "first": { "age": 12, "group": "B" },
+      "second": { "age": 12, "group": "A" },
+      "allowExtrapolation": false
+    }
+  ]
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `id` | The name of the plan |
+| `response` | The family, the link, and the name and type of the two columns of counts. Version 1 has only `binomial` with `logit`. |
+| `intercept`, `inputs` | As in a design schema, with one addition. `center` can be `"mean"` and `divisor` can be `"sampleStandardDeviation"`, which each study then learns from its own rows. Keys use default or ordinal equality. |
+| `terms` | The terms in the order of the columns. Each has the name of one input, or of two for an interaction. Every input has a term of its own, and those terms are in the order of `inputs`. |
+| `units` | The unit of each numeric input that has one, in ordinal order of the columns when saved |
+| `sample` | Optional. `key` is the column that identifies a row. `grid` is optional and names the columns of a planned grid. |
+| `estimands` | The `kind` is `logOddsRatio`, which is the log odds of `first` minus those of `second`. Each profile gives a value to every input. |
+
+- **A plan can be incomplete.** A file with no `sample`, or with an empty `units` or `estimands`, loads. No study can be
+  bound to it.
+- **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
+- **A number in a profile must fit its input exactly.** A 64-bit integer that a `float64` cannot hold is an error, because
+  the design holds the number as a `float64`. A decimal fits if the shortest text of its `float64` gives the same decimal,
+  so `0.1` fits and a number with 20 digits does not.
+- **Compare plans by their content.** The reader accepts other spaces and another order of the fields, and Git can change
+  the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
+- **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
+  columns before it builds a term.
+- **A plan has nothing from a study.** The file has no rows, seeds, grids or results. Category keys can still be names.
 
 ## The rules in each format
 

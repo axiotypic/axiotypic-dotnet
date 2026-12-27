@@ -6,7 +6,12 @@
   <ItemGroup>
     <Compile Include="CodingWithoutInterceptTests.fs" />
     <Compile Include="PredictionTests.fs" />
+    <Compile Include="ExchangeProcess.fs" />
     <Compile Include="SchemaExchangeTests.fs" />
+    <Compile Include="AnalysisPlanTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../ModelingReference/study.plan.json" Link="study.plan.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

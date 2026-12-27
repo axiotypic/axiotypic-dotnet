@@ -36,14 +36,20 @@ internal sealed record Counts(string Name, int[] Values, bool[] Missing)
                 continue;
             }
 
-            if (!T.IsInteger(input[i]) || (T.IsNegative(input[i]) && !T.IsZero(input[i])) || double.CreateChecked(input[i]) > int.MaxValue)
+            if (!TryConvert(input[i], out values[i]))
             {
                 throw new ArgumentException($"Expected a non-negative Int32 count for '{name}' at row {i}.", parameter);
             }
-
-            values[i] = int.CreateChecked(input[i]);
         }
 
         return new Counts(name, values, missing);
+    }
+
+    /// <summary>Converts a value that is not missing. It fails for a number that is negative, has a fraction or is too large.</summary>
+    internal static bool TryConvert<T>(T value, out int count) where T : struct, INumberBase<T>
+    {
+        var valid = T.IsInteger(value) && (!T.IsNegative(value) || T.IsZero(value)) && double.CreateChecked(value) <= int.MaxValue;
+        count = valid ? int.CreateChecked(value) : 0;
+        return valid;
     }
 }
