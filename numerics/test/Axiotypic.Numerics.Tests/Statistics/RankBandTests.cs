@@ -81,6 +81,33 @@ public sealed class RankBandTests
     }
 
     [Fact]
+    public void TheBandHoldsItsOnlySimulatedSetEvenWhenTheSamplesAreCompletelySeparated()
+    {
+        // With the owners still in order, the two counts at the halfway point are 0 and 100.
+        // Each has probability 1 / choose(200, 100), below the cutoff for tabulating the tails.
+        var draws = Enumerable.Range(1, 199).Reverse().Select(i => (uint)i);
+        var band = RankBand.Create(2, 100, new ShuffleDraws([.. draws]), pointCount: 2, iterations: 1, cancellationToken: Token);
+
+        Assert.Equal([0.0, 1.0], band.Lower.ToArray());
+        Assert.Equal([1.0, 1.0], band.Upper.ToArray());
+    }
+
+    [Fact]
+    public void TheBandRoundsTheRequiredNumberOfSimulatedSetsUp()
+    {
+        // The first shuffle leaves the owners 0, 0, 1, 1 in order. The second swaps the middle two.
+        // A band holding only the balanced set meets a level of one half, but no higher level.
+        var half = Create(0.5);
+        var above = Create(Math.BitIncrement(0.5));
+
+        Assert.Equal(0.5, half.Lower[0]);
+        Assert.Equal(0.0, above.Lower[0]);
+
+        static RankBand Create(double level) =>
+            RankBand.Create(2, 2, new ShuffleDraws(3, 2, 1, 3, 1, 1), level, 2, 2, Token);
+    }
+
+    [Fact]
     public void ACurveCountsTheSmallestValues()
     {
         var band = RankBand.Create(2, 3, new Philox(1), pointCount: 6, cancellationToken: Token);
@@ -188,6 +215,8 @@ public sealed class RankBandTests
             "sampleSize", () => RankBand.Create(3, int.MaxValue / 2, rng, cancellationToken: Token));
         Assert.Throws<ArgumentOutOfRangeException>(
             "iterations", () => RankBand.Create(2, 10, rng, iterations: 0, cancellationToken: Token));
+        Assert.Throws<ArgumentOutOfRangeException>("iterations", () => RankBand.Create(
+            2, 10, rng, iterations: int.MaxValue, cancellationToken: new CancellationToken(canceled: true)));
         foreach (var level in new[] { 0.0, 1.0, double.NaN })
         {
             Assert.Throws<ArgumentOutOfRangeException>("level", () => RankBand.Create(2, 10, rng, level, cancellationToken: Token));
@@ -312,6 +341,15 @@ public sealed class RankBandTests
 
             counts[^1] = rank;
         }
+    }
+
+    private sealed class ShuffleDraws(params uint[] draws) : IRandomSource
+    {
+        private int _next;
+
+        public uint NextUInt32() => draws[_next++];
+
+        public ulong NextUInt64() => throw new InvalidOperationException();
     }
 
     private static double[] Draw(int size, Philox rng)

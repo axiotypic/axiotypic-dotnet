@@ -4,8 +4,7 @@
 namespace Axiotypic.Numerics.Statistics;
 
 /// <summary>
-/// A band that holds the rank curves of several samples together with a chosen probability, if all of them come from the
-/// same distribution.
+/// Simultaneous limits for the rank curves of several samples, estimated by simulation under a common distribution.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,7 +57,7 @@ public sealed class RankBand
     /// <summary>Gets the number of values in each sample.</summary>
     public int SampleSize { get; }
 
-    /// <summary>Gets the probability that the band holds every curve, such as 0.95.</summary>
+    /// <summary>Gets the target probability that the band holds every curve, such as 0.95.</summary>
     public double Level { get; }
 
     /// <summary>
@@ -75,10 +74,10 @@ public sealed class RankBand
 
     /// <summary>Finds the band for a number of samples of the same size, by simulating samples that share a distribution.</summary>
     /// <remarks>
-    /// The band depends only on these arguments and not on any data. So one band serves every quantity of a model. The
-    /// time grows with the number of iterations times the number of values in all samples. The curves move in steps, so no
-    /// band has exactly the probability asked for. This one holds at least that share of the simulated sets. The
-    /// simulation adds a standard error of <c>√(level (1 - level) / iterations)</c>, which is 0.002 for the defaults.
+    /// One band serves every quantity of a model with the same sample sizes. Each iteration shuffles all the values
+    /// and checks every sample at each point. The band holds at least the requested share of the simulated sets.
+    /// The curves move in steps, so it can hold more. The standard error is about <c>√(level (1 - level) / iterations)</c>,
+    /// which is 0.002 for the defaults.
     /// </remarks>
     /// <param name="sampleCount">The number of samples, at least two.</param>
     /// <param name="sampleSize">The number of values in each sample.</param>
@@ -89,7 +88,8 @@ public sealed class RankBand
     /// <paramref name="sampleSize"/>, but at least two and at most 1,000.
     /// </param>
     /// <param name="iterations">
-    /// The number of simulated sets of samples. Use many times <c>1 / (1 - level)</c>. With fewer than that, the band only
+    /// The number of simulated sets of samples, from 1 to <see cref="Array.MaxLength"/>.
+    /// Use many times <c>1 / (1 - level)</c>. With fewer than that, the band only
     /// just holds the most extreme simulated set, and good samples leave it more often than the level says.
     /// </param>
     /// <param name="cancellationToken">Stops the calculation between sets.</param>
@@ -131,6 +131,7 @@ public sealed class RankBand
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(iterations, Array.MaxLength);
         cancellationToken.ThrowIfCancellationRequested();
 
         var ranks = new int[points];
@@ -158,10 +159,16 @@ public sealed class RankBand
             smallest[i] = GetSmallestTail(owners, counts, ranks, tails);
         }
 
-        // Rounding must not turn a whole number of sets into one less.
+        // Start with the nearest whole number of sets. Compare its share directly, because the product
+        // can round to a whole number even when that many sets fall just short of the requested level.
         Array.Sort(smallest);
-        var excluded = (int)Math.Floor(((1.0 - level) * iterations) + 1e-6);
-        var limit = Slack * smallest[Math.Min(excluded, iterations - 1)];
+        var held = (int)Math.Round(level * iterations);
+        if ((double)held / iterations < level)
+        {
+            held++;
+        }
+
+        var limit = Slack * smallest[iterations - held];
         var lowest = new int[points];
         var highest = new int[points];
         for (var i = 0; i < points; i++)
@@ -280,24 +287,25 @@ public sealed class RankBand
     /// </summary>
     private readonly struct CountTails
     {
-        // Counts whose probability is this far below that of the likeliest one never decide a band, and most of the counts
-        // of a large sample are like that. The tail of a count that is left out is taken as 0.
+        // Omit counts whose probability is less than this fraction of the peak. Treat their tails as zero.
         private const double SmallestWeight = 1e-25;
 
+        private readonly int _least;
+        private readonly int _most;
         private readonly int _first;
         private readonly double[] _smaller;
 
         public CountTails(int sampleSize, int total, int rank)
         {
             var others = total - sampleSize;
-            var least = Math.Max(0, rank - others);
-            var most = Math.Min(sampleSize, rank);
-            var likeliest = Math.Clamp((int)((rank + 1.0) * (sampleSize + 1.0) / (total + 2.0)), least, most);
+            _least = Math.Max(0, rank - others);
+            _most = Math.Min(sampleSize, rank);
+            var likeliest = Math.Clamp((int)((rank + 1.0) * (sampleSize + 1.0) / (total + 2.0)), _least, _most);
 
             // Work out from the likeliest count, so that no weight is above about 1.
             var below = new List<double>();
             var weight = 1.0;
-            for (var count = likeliest; count > least; count--)
+            for (var count = likeliest; count > _least; count--)
             {
                 weight *= (double)count / (sampleSize - count + 1.0) * ((others - rank + (double)count) / (rank - count + 1.0));
                 if (weight < SmallestWeight)
@@ -316,7 +324,7 @@ public sealed class RankBand
 
             weights.Add(1.0);
             weight = 1.0;
-            for (var count = likeliest; count < most; count++)
+            for (var count = likeliest; count < _most; count++)
             {
                 weight *= (sampleSize - (double)count) / (count + 1.0) * ((rank - (double)count) / (others - rank + count + 1.0));
                 if (weight < SmallestWeight)
@@ -356,6 +364,12 @@ public sealed class RankBand
         /// <summary>Gets the least and the greatest count for which neither probability is below a limit.</summary>
         public (int Lowest, int Highest) GetRange(double limit)
         {
+            // A simulated count outside the table can set the limit to zero. Then every feasible count qualifies.
+            if (limit == 0.0)
+            {
+                return (_least, _most);
+            }
+
             // A simulated curve reached the limit without going below it, so at least one count satisfies this.
             var low = 0;
             while (_smaller[low] < limit)
