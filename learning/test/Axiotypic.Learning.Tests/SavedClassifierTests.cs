@@ -487,6 +487,30 @@ public sealed class SavedClassifierTests
     }
 
     [Theory]
+    [InlineData("dense")]
+    [InlineData("sparse")]
+    [InlineData("alone")]
+    public void AnInterceptThatIsTooLargeCostsLittle(string file)
+    {
+        // An exact sum cannot hold infinity. When the model once added it, a first slope of 2¹⁰⁰⁰ made the load allocate almost
+        // 2 GB, and a first slope of 1 made it throw an OverflowException.
+        foreach (var slope in new[] { Math.ScaleB(1, 1000), 1, Math.ScaleB(1, -10) })
+        {
+            foreach (var center in new[] { Math.ScaleB(1, 1023), double.MinValue })
+            {
+                var (manifest, arrays) = Parts(File(file));
+                manifest["content"]!["steps"]!.AsArray()[^1]!["centerLogOdds"] = 0;
+                arrays["centers"] = Vector("centers", 1, center);
+                arrays["slopes"] = Vector("slopes", slope, 2);
+                var bytes = Raw(manifest.ToJsonString(), [.. arrays.Values]);
+                var before = AllocationCounter.Start();
+                AssertWord("LimitExceeded", () => Load(file, bytes));
+                Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000_000);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(1UL)]
     [InlineData(2UL)]
     public void ChangedNumbersGiveNoOtherException(ulong seed)

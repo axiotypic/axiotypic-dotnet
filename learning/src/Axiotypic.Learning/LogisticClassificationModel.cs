@@ -29,8 +29,15 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
         _slopes = slopes;
         var sum = CenteredSum();
         Intercept = sum.GetSum();
-        sum.AddProduct(Intercept, -1);
-        _interceptRemainder = sum.GetSum();
+
+        // An exact sum takes finite numbers only. Infinity would shift its integer by about 2³¹ bits. No fit gives an infinite
+        // intercept, and the reader of saved files refuses one.
+        if (double.IsFinite(Intercept))
+        {
+            sum.AddProduct(Intercept, -1);
+            _interceptRemainder = sum.GetSum();
+        }
+
         Penalty = penalty;
         Iterations = iterations;
         ErrorBound = errorBound;
