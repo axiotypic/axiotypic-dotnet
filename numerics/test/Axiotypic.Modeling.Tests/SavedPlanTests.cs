@@ -1,11 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Modeling;
 
@@ -282,15 +282,20 @@ public sealed class SavedPlanTests
     }
 
     [Fact]
-    public void ManyEstimandsLoadInTimeInProportionToTheirNumber()
+    public void TheMemoryToLoadAnEstimandDoesNotDependOnTheirNumber()
     {
-        // A file of this size is within the limits. A search or a copy of the list for each item takes about 30 seconds.
-        const int count = 60_000;
-        var text = WithEstimands([.. Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"e{i}"))]);
-        var watch = Stopwatch.StartNew();
-        var plan = Load(text);
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
-        Assert.Equal((count, "e0", "e59999"), (plan.Estimands.Count, plan.Estimands[0].Id, plan.Estimands[^1].Id));
+        // A copy of the list for each item makes the time and the memory grow with the square of their number, so that a
+        // file within the limits takes minutes. Measure the memory, because the time depends on what else is running. Eight
+        // times as many items then need about 26 times as much, and not 8.
+        var few = Allocated(500);
+        Assert.InRange(Allocated(4000), few, 12 * few);
+
+        static long Allocated(int count)
+        {
+            var text = WithEstimands([.. Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"e{i}"))]);
+            Assert.Equal(count, Load(text).Estimands.Count);
+            return AllocationCounter.Allocated(() => Load(text));
+        }
     }
 
     [Fact]
