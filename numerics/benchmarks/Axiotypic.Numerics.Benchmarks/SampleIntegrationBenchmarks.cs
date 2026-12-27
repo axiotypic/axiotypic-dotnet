@@ -30,11 +30,10 @@ public class SampleIntegrationBenchmarks
             _y[i] = Math.Sin(_x[i]);
         }
 
-        if (Math.Abs(Trapezoid() - 2) > 2e-4 || Math.Abs(Simpson() - 2) > 1e-8 ||
-            Math.Abs(CumulativeTrapezoid() - 2) > 2e-4 || Math.Abs(CumulativeSimpson() - 2) > 1e-8)
-        {
-            throw new InvalidOperationException("The sampled integrals must approximate two.");
-        }
+        BenchmarkCheck.Near(2, Trapezoid(), 2e-4);
+        BenchmarkCheck.Near(2, Simpson(), 1e-8);
+        BenchmarkCheck.Near(2, CumulativeTrapezoid(), 2e-4);
+        BenchmarkCheck.Near(2, CumulativeSimpson(), 1e-8);
     }
 
     [Benchmark]

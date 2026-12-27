@@ -30,6 +30,7 @@ public class DenseSolveBenchmarks
     [GlobalSetup]
     public void Setup()
     {
+        const double Tolerance = 2e-12;
         // A = I + 11ᵀ. Its determinant is n + 1 and its inverse is I − 11ᵀ/(n + 1).
         Array.Fill(_matrix, 1);
         for (var i = 0; i < Order; i++)
@@ -51,7 +52,7 @@ public class DenseSolveBenchmarks
         _lower = _factor.GetL();
         _lu = LuFactorization.Create(matrix);
         _qr = QrFactorization.Create(matrix, pivotColumns: true);
-        Check(Math.Log(Order + 1), LogDeterminant());
+        BenchmarkCheck.Near(Math.Log(Order + 1), LogDeterminant(), Tolerance);
         foreach (var solve in new Action[] { Cholesky, Lu, Qr })
         {
             Array.Fill(_output, double.NaN);
@@ -66,7 +67,7 @@ public class DenseSolveBenchmarks
 
                 for (var i = 0; i < Order; i++)
                 {
-                    Check(_rhs[i * Count + j] - sum / (Order + 1), _output[i * Count + j]);
+                    BenchmarkCheck.Near(_rhs[i * Count + j] - sum / (Order + 1), _output[i * Count + j], Tolerance);
                 }
             }
         }
@@ -79,7 +80,7 @@ public class DenseSolveBenchmarks
             solve();
             for (var i = 0; i < _output.Length; i++)
             {
-                Check(expected[i], _output[i]);
+                BenchmarkCheck.Near(expected[i], _output[i], Tolerance);
             }
         }
 
@@ -88,21 +89,13 @@ public class DenseSolveBenchmarks
         Matrix.SymmetricRankK(Inputs, Square, -1, 1);
         for (var i = 0; i < _gram.Length; i++)
         {
-            Check(0, _gram[i]);
+            BenchmarkCheck.Near(0, _gram[i], Tolerance);
         }
 
         Matrix.Multiply(Inputs, Inputs, Square, 1, 0, transposeLeft: true);
         for (var i = 0; i < _gram.Length; i++)
         {
-            Check(product[i], _gram[i]);
-        }
-    }
-
-    private static void Check(double expected, double actual)
-    {
-        if (!double.IsFinite(actual) || Math.Abs(expected - actual) > 2e-12)
-        {
-            throw new InvalidOperationException("The dense operation failed its setup check.");
+            BenchmarkCheck.Near(product[i], _gram[i], Tolerance);
         }
     }
 
