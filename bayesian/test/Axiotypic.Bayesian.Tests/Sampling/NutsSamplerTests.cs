@@ -23,7 +23,7 @@ public sealed class NutsSamplerTests
         for (var i = 1; i <= iterations; i++)
         {
             var before = mass.Updates;
-            var result = mass.Observe(i, [i + 10000 * before, 1]);
+            var result = mass.Observe(i, [i + 10000 * before, 1], []);
             if (!ends.Contains(i))
             {
                 Assert.Null(result);
