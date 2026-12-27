@@ -92,30 +92,33 @@ void Run(string assignment, Func<Batch, string> label)
         return model;
     }
 
-    static string Check(PredictiveCheck check)
+    // Integer multiples of variance and gap keep ties exact.
+    static double Spread(ReadOnlySpan<double> values)
     {
-        // Equal group sizes let us compare totals. Integer multiples of the variance and gap keep ties exact.
-        var spread = check.Statistic(values =>
+        double sum = 0, squares = 0;
+        foreach (var value in values)
         {
-            double sum = 0, squares = 0;
-            foreach (var value in values)
-            {
-                sum += value;
-                squares += value * value;
-            }
+            sum += value;
+            squares += value * value;
+        }
 
-            return (values.Length * squares) - (sum * sum);
-        });
-        var totals = check.ByGroup(values =>
+        return (values.Length * squares) - (sum * sum);
+    }
+
+    static double Total(ReadOnlySpan<double> values)
+    {
+        double total = 0;
+        foreach (var value in values)
         {
-            double total = 0;
-            foreach (var value in values)
-            {
-                total += value;
-            }
+            total += value;
+        }
 
-            return total;
-        });
+        return total;
+    }
+
+    static string Check(PredictiveStatistic spread, GroupedStatistics totals)
+    {
+        // Equal group sizes let us compare totals within each draw.
         var gap = totals.Contrast("B", "A", (b, a) => Math.Abs(b - a));
         return $"{spread.AtLeastObserved:F5} {gap.AtLeastObserved:F5} {gap.AtMostObserved:F5}";
     }
@@ -124,7 +127,9 @@ void Run(string assignment, Func<Batch, string> label)
     {
         builder.IdentifyObservations(target);
         var model = builder.Compile();
-        var prior = Check(model.CheckPredictions(model.SamplePrior(Chains * Draws, seed), "y", seed + 1, groups));
+        var draws = model.SamplePrior(Chains * Draws, seed);
+        var statistics = model.CheckStatistics(draws, "y", seed + 1, Spread, groups, Total);
+        var prior = Check(statistics.Pooled, statistics.Grouped);
         var fit = model.Sample(new NutsOptions(seed + 2)
         {
             Chains = Chains,
@@ -147,8 +152,9 @@ void Run(string assignment, Func<Batch, string> label)
             return null;
         }
 
+        // The posterior interval and PIT below need the replicated counts.
         var predictions = model.CheckPredictions(fit, "y", seed + 3, groups);
-        var posterior = Check(predictions);
+        var posterior = Check(predictions.Statistic(Spread), predictions.ByGroup(Total));
         var expected = name == "separate" ? $"{fit["difference"].Summary().Mean:F5}" : "0 structural";
         var score = model.LogLikelihood(fit, "y").Loo();
         Console.WriteLine($"{posterior} | {expected} | {score.Elpd:F5} | {score.WarningCount}");

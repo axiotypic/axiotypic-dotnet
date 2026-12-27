@@ -8,6 +8,26 @@ public sealed class PredictiveStatistic
 {
     internal PredictiveStatistic(PredictiveCheck check, IReadOnlyList<string> groups, double observed,
         Func<int, int, double> replicate, CancellationToken token)
+        : this(check, groups, observed)
+    {
+        var source = check.Source;
+        for (var chain = 0; chain < source.Chains; chain++)
+        {
+            for (var draw = 0; draw < source.Draws; draw++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (source.SkipPrediction(chain, draw, simulate: true))
+                {
+                    Replicated.MarkExcluded(chain, draw);
+                    continue;
+                }
+
+                Store(chain, draw, replicate(chain, draw));
+            }
+        }
+    }
+
+    internal PredictiveStatistic(PredictiveCheck check, IReadOnlyList<string> groups, double observed)
     {
         Check = check;
         Groups = groups;
@@ -17,33 +37,22 @@ public sealed class PredictiveStatistic
             throw new ArithmeticException($"Undefined observed statistic for {Description()}.");
         }
 
-        var simulations = check.Simulations;
-        var values = new VariableDraws(simulations.Chains, simulations.Draws, check.Name, 1, null, null, derived: true);
-        for (var chain = 0; chain < simulations.Chains; chain++)
+        var source = check.Source;
+        Replicated = new VariableDraws(source.Chains, source.Draws, check.Name, 1, null, null, derived: true)
+            .WithEstimation(source.Importance?.Normalized, source.Order);
+    }
+
+    internal void Store(int chain, int draw, double value)
+    {
+        if (!double.IsFinite(value))
         {
-            for (var draw = 0; draw < simulations.Draws; draw++)
-            {
-                token.ThrowIfCancellationRequested();
-                if (simulations.Source.SkipPrediction(chain, draw, simulate: true))
-                {
-                    values.MarkExcluded(chain, draw);
-                    continue;
-                }
-
-                var value = replicate(chain, draw);
-                if (!double.IsFinite(value))
-                {
-                    throw new ArithmeticException($"Undefined statistic for {Description()} at chain {chain}, draw {draw}.");
-                }
-
-                values.Store(chain, draw, [value], ParameterTransform.Identity);
-            }
+            throw new ArithmeticException($"Undefined statistic for {Description()} at chain {chain}, draw {draw}.");
         }
 
-        Replicated = values.WithEstimation(simulations.Importance?.Normalized, simulations.Order);
-
-        string Description() => groups.Count == 0 ? $"'{check.Name}'" : $"'{check.Name}' in {string.Join(", ", groups)}";
+        Replicated.Store(chain, draw, [value], ParameterTransform.Identity);
     }
+
+    private string Description() => Groups.Count == 0 ? $"'{Check.Name}'" : $"'{Check.Name}' in {string.Join(", ", Groups)}";
 
     /// <summary>Gets the check, including the source and prediction target.</summary>
     public PredictiveCheck Check { get; }

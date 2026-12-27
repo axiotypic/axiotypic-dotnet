@@ -2383,6 +2383,45 @@ Repeat with a fit in place of the prior. The posterior check uses the observatio
 checking. For calibration on held-out observations, see [LOO PIT](#check-calibration-with-loo). A saved file
 omits the observed data. Rebuild the model with the verified responses and row keys before checking.
 
+#### Keep only the statistics
+
+For a large data set, decide which statistics to check before simulating. With the same `compiled`, `prior`
+and `groups` as above, keep the absolute difference between the first and last rows and the two group means.
+The contrast can wait until later.
+
+```csharp
+var reduced = compiled.CheckStatistics(prior, "y", 92,
+    x => Math.Abs(x[0] - x[3]), groups, x => (x[0] + x[1]) / 2);
+var gap = reduced.Grouped.Contrast("B", "A", (b, a) => b - a);
+Console.WriteLine($"{reduced.Pooled.AtLeastObserved} {gap.AtMostObserved}");
+```
+
+```fsharp
+let reduced =
+    compiled.CheckStatistics(prior, "y", 92UL,
+        (fun x -> abs (x[0] - x[3])), groups, (fun x -> (x[0] + x[1]) / 2.))
+let gap = reduced.Grouped.Contrast("B", "A", fun b a -> b - a)
+printfn "%g %g" reduced.Pooled.AtLeastObserved gap.AtMostObserved
+```
+
+Supply `statistic` for the whole response, `groups` and `byGroup` for the groups, or both. Choose functions that
+depend only on their inputs. They run on the observations first, then on each replicated dataset in joint draw
+order, skipping zero weights. The model still simulates the other outcomes in declaration order. The same source
+and seed reproduce the statistics from `CheckPredictions`, including ties and the effects shared by new groups.
+
+For an update, call `IdentifyObservations` on the batch before `Update` to set the keys for grouped checks. Call
+`CheckStatistics` on that batch with draws that include its evidence. For a prediction-only outcome, use
+`model.CheckSuppliedStatistics(source, target, measured, simulationKeys, seed, statistic, groups, byGroup)`.
+The measurements and keys follow the [same rules as supplied simulations](#what-was-simulated).
+
+`reduced.Check` keeps the observations, design, source draws and seed. Each requested statistic retains one
+value per draw. For 5,000 batches and 8,000 draws, retaining the counts alone would cost 320 million bytes.
+See the [memory comparison][predictive-memory]. When `HasSimulations` is false, asking for the responses,
+intervals, PIT or a new statistic throws. Rerun `CheckPredictions` or use `PredictiveCheck.FromSimulations`
+if you need the individual responses.
+
+[predictive-memory]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/benchmarks/PredictiveMemory/README.md
+
 #### What was simulated?
 
 `CheckPredictions` uses `Simulate` with the original trial counts, offsets and fitted group structure. Inspect

@@ -21,6 +21,22 @@ let private evaluate (model: Model) (q: float array) =
 
 let private prior = Normal(0., 1.)
 
+let private total =
+    DataStatistic(fun values ->
+        let mutable result = 0.
+        for x in values do
+            result <- result + x
+        result)
+
+let private sameStatistic (full: PredictiveStatistic) (reduced: PredictiveStatistic) =
+    Assert.Equal<string>(full.Groups, reduced.Groups)
+    Assert.Equal(full.Observed, reduced.Observed)
+    Assert.Equal<float>(full.Replicated.Draws(), reduced.Replicated.Draws())
+    Assert.Equal(full.AtLeastObserved, reduced.AtLeastObserved)
+    Assert.Equal(full.AtMostObserved, reduced.AtMostObserved)
+    Assert.Equal(full.AboveObserved, reduced.AboveObserved)
+    Assert.Equal(full.BelowObserved, reduced.BelowObserved)
+
 [<Fact>]
 let ``Predictive intervals and randomized percentiles use each row's trials and weights`` () =
     let observed = [| 1; 2; 0 |]
@@ -98,6 +114,15 @@ let ``A grouped predictive gap keeps ties weights and both joint draw indices`` 
         Assert.Equal(draws.Probability(fun d -> difference d > 0.), gap.AboveObserved)
         Assert.Equal(draws.Probability(fun d -> difference d < 0.), gap.BelowObserved)
         Assert.True(gap.AtLeastObserved + gap.AtMostObserved > 1.)
+        let reduced = model.CheckStatistics(source, "hits", 51UL, total, groups, total)
+        Assert.Same(source, reduced.Check.Source)
+        Assert.Equal(51UL, reduced.Check.Seed)
+        sameStatistic (check.Statistic total) reduced.Pooled
+        for name in sums.Names do
+            sameStatistic sums[name] reduced.Grouped[name]
+        sameStatistic gap (reduced.Grouped.Contrast("B", "A", fun b a -> b - a))
+        Assert.Throws<InvalidOperationException>(fun () -> reduced.Check.Pit(52UL) |> ignore) |> ignore
+        Assert.Throws<InvalidOperationException>(fun () -> reduced.Check.Intervals() |> ignore) |> ignore
     let swapped = PredictionGroups(ReadOnlySpan [| "b"; "a"; "c" |], ReadOnlySpan [| "A"; "B"; "B" |])
     Assert.Throws<ArgumentException>(fun () -> model.CheckPredictions(fit, "hits", 51UL, swapped) |> ignore) |> ignore
 
@@ -471,6 +496,44 @@ let ``Gaussian process queries check the original fit after reweighting and resa
     model.AddLogDensity(Expr.FromDouble 0.)
     for source in [ fit :> ParameterDraws; weighted; selected ] do
         Assert.Throws<ArgumentException>("source", (fun () -> predict source |> ignore)) |> ignore
+
+[<Fact>]
+let ``A reduction replays preceding outcomes and updated draws and stops between callbacks`` () =
+    let model = Model()
+    model.Parameter("mu", prior) |> ignore
+    let parent = model.SamplePrior(64, 465UL)
+    let batch = parent.BeginUpdate()
+    batch.Outcome("earlier", prior, 2)
+    batch.Observe("y", Normal(batch.Retain "mu", Expr.FromDouble 1.), [| 1.; 0.; 1. |])
+    let keys = [| "a"; "b"; "c" |]
+    let groups = PredictionGroups(ReadOnlySpan keys, ReadOnlySpan [| "A"; "B"; "A" |])
+    batch.IdentifyObservations(ObservationTarget("y", ReadOnlySpan keys, "cm", "next batch"))
+    let updated = batch.Update(smooth = false)
+    let reference = batch.Simulate(updated, 42UL)
+    let reduced = batch.CheckStatistics(updated, "y", 42UL, total, groups, total)
+    let gap = reduced.Grouped.Contrast("A", "B", fun a b -> a - b)
+    let pooled = reduced.Pooled.Replicated.Draws()
+    let first = reduced.Grouped["A"].Replicated.Draws()
+    let second = reduced.Grouped["B"].Replicated.Draws()
+    let differences = gap.Replicated.Draws()
+    for d = 0 to updated.Draws - 1 do
+        let row = reference.GetDraw(0, d)
+        let a = row["y", 0] + row["y", 2]
+        Assert.Equal(row["y", 0] + row["y", 1] + row["y", 2], pooled[d])
+        Assert.Equal(a, first[d])
+        Assert.Equal(row["y", 1], second[d])
+        Assert.Equal(a - row["y", 1], differences[d])
+    use stop = new Threading.CancellationTokenSource()
+    let mutable calls = 0
+    let cancel =
+        DataStatistic(fun x ->
+            calls <- calls + 1
+            if calls = 3 then stop.Cancel()
+            x[0])
+    Assert.Throws<OperationCanceledException>(fun () ->
+        batch.CheckStatistics(updated, "y", 42UL, cancel, cancellationToken = stop.Token) |> ignore)
+    |> ignore
+    Assert.Equal(3, calls)
 
 [<Fact>]
 let ``Update predictions follow applied evidence through reweighting and later batches`` () =
@@ -921,6 +984,28 @@ let ``A scoped prediction draws one deviation per new school in the same graph``
     let means = model.PredictExpectedResponseWithNewGroups(draws, 42UL)
     Assert.Equal<float>(means["future.counts"].Draws(0), means["future.counts"].Draws(1))
     Assert.Equal<float>(means["y"].Draws(1), means["future.counts"].Draws(2))
+    let keys = [| "d1"; "d2"; "a" |]
+    let groups = PredictionGroups(ReadOnlySpan keys, ReadOnlySpan [| "D"; "D"; "A" |])
+    let target = ObservationTarget("future.counts", ReadOnlySpan keys, "successes", "one new school")
+    let data = [| 4.; 5.; 8. |]
+    let full =
+        PredictiveCheck.FromSimulations(
+            target,
+            ReadOnlySpan data,
+            model.Simulate(draws, 42UL),
+            ReadOnlySpan keys,
+            groups
+        )
+    let reduced =
+        model.CheckSuppliedStatistics(draws, target, ReadOnlySpan data, ReadOnlySpan keys, 42UL, total, groups, total)
+    Assert.True(reduced.Check.UsesNewGroups)
+    sameStatistic (full.Statistic total) reduced.Pooled
+    let sums = full.ByGroup total
+    for name in sums.Names do
+        sameStatistic sums[name] reduced.Grouped[name]
+    sameStatistic
+        (sums.Contrast("D", "A", fun d a -> d / 2. - a))
+        (reduced.Grouped.Contrast("D", "A", fun d a -> d / 2. - a))
 
 [<Fact>]
 let ``Mean and concentration give the same beta prior and counts as two shapes`` () =
