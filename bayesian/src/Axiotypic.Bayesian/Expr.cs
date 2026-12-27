@@ -11,6 +11,7 @@ internal enum Operation
     Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
     LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
+    GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
@@ -59,6 +60,9 @@ public sealed class Expr
 
     /// <summary>Gets the number of values in this expression.</summary>
     public int Length { get; }
+
+    internal static Expr Join(Expr left, Expr right) =>
+        new(Operation.Concat, checked(left.Length + right.Length), left, right);
 
     // The operands as the caller passed them. In a copy that only adds names, the first is the value that it names.
     private readonly Expr? _left;

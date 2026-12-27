@@ -746,6 +746,47 @@ let ``A program can choose between two distributions of successes`` () =
     Assert.NotEqual(densities[0], densities[1])
 
 [<Fact>]
+let ``An exponential rate can be a number or an expression`` () =
+    for law in [ Exponential(rate = 2.); Exponential(Expr.Constant 2.) ] do
+        let model = Model()
+        model.Parameter("x", law) |> ignore
+        let u = 0.3
+        let density, gradient = evaluate model [| u |]
+        Assert.Equal(log 2. - 2. * exp u + u, density, 12)
+        Assert.Equal(1. - 2. * exp u, gradient[0], 12)
+
+[<Fact>]
+let ``Gamma and Student priors and overdispersed counts work in a fit and an update`` () =
+    let events = Response.Poisson(ReadOnlySpan<int>([| 3; 0; 4 |]))
+    let model =
+        build (
+            bayes {
+                let! rate = parameter "rate" (Exponential 2.)
+                let! mean = parameter "mean" (Gamma(2., rate))
+                let! scale = parameter "scale" (HalfStudentT(4., 1.))
+                let! center = parameter "center" (StudentT(5., 0., scale))
+                do! observeValues "wait" (Exponential rate) [| 1.2 |]
+                do! observeValues "time" (Gamma(3., rate)) [| 2. |]
+                do! observeValues "size" (HalfStudentT(3., scale)) [| 0.; 0.5 |]
+                do! observeValues "y" (StudentT(5., center, scale)) [| -1.; 2. |]
+                do! observeCounts "events" (NegativeBinomial(mean, 2.)) events
+            }
+        )
+    let fit = model.Sample(NutsOptions(11UL, Chains = 1, Warmup = 100, Draws = 50))
+    let batch = fit.BeginUpdate()
+    let rate = batch.Retain "rate"
+    let scale = batch.Retain "scale"
+    batch.Observe("wait", Exponential rate, [| 0.4 |])
+    batch.Observe("time", Gamma(2., rate), [| 1. |])
+    batch.Observe("size", HalfStudentT(4., scale), [| 0.6 |])
+    batch.Observe("y", StudentT(5., batch.Retain "center", scale), [| 0.3 |])
+    batch.Observe("events", NegativeBinomial(batch.Retain "mean", 2.), events)
+    let updated = batch.Update()
+    let means = batch.PredictExpectedResponse updated
+    Assert.Equal(1. / updated["rate"].Draws()[0], means["wait"].Draws()[0], 12)
+    Assert.Equal<float>(fit["mean"].Draws(), means["events"].Draws())
+
+[<Fact>]
 let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
     let events = Response.Poisson(ReadOnlySpan<int>([| 3; 0 |]))
     let hours = ReadOnlyMemory<float>([| 1.; 2.5 |])

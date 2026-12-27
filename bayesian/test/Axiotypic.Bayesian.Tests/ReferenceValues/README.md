@@ -52,6 +52,10 @@ stops if the two disagree. This checks that the script has the right formula.
 | `halfNormalData` | Density of an observed value, and the derivative for the scale | Values of 0, of the smallest and the largest `double`, and up to 30 scales |
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
 | `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
+| `gammaPrior`, `gammaData` | Log density and derivatives for shape, rate and any free coordinate | Shape one, the smallest positive value and values close to the mean at large shapes |
+| `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
+| `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
+| `negativeBinomial`, `negativeBinomialLog` | Log probability and derivatives for the mean or log mean and the precision | Zero events, the largest count, precisions near the Poisson limit and log means of ±1000 |
 
 The beta and log-normal densities include the change of variables from the value to its coordinate. For observed values
 it is the change back, from the coordinate to the value. The JSON holds the log of that term as `jacobian`. The tests
@@ -104,6 +108,49 @@ these symbols:
 | Beta value, derivatives | The beta scales with a `t` of zero |
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
+
+The same factor of 16 × ε applies to these distributions:
+
+- For gamma shape a, rate b and value x, set z = b x. The density scale includes `d(a, z)`, the log of the shape
+  and, for data, the log of the value. For a prior near the mean, allow for rounding the log mean as above. The rate
+  and log coordinate derivatives depend on the difference `a - z`. The shape derivative adds the error of replacing
+  the digamma by a logarithm, bounded by 1/a.
+- For Student t, let t be the distance from the center in units of scale, ν the degrees of freedom, and
+  `p = t² / (ν + t²)`. The log density scale includes the logs of ν and the scale, `(ν + 1) ln(1 + t²/ν)` and any
+  change of variables. For the derivative with respect to ν, use `1/(ν (1 + ν))` for the peak and
+  `ln(1 + t²/ν) - p + p/ν` for the tail. The other derivatives use the sizes of their terms before subtraction.
+- For negative binomial count k, mean μ and precision r, the log probability scale includes the size of the result.
+  For positive counts it also includes 1 and the logs of r and k + 1. The log mean derivative scale is
+  `(k + μ) r / (r + μ)`. Divide by μ for a mean. The precision derivative scale is
+  `k / (r (k + r)) + d(r, (r + k) r / (r + μ)) / r`. Both terms tend to zero as r grows.
+
+### Extreme counts in a new group
+
+The QuickStart check in [DistributionIntegrationTests](../DistributionIntegrationTests.cs) uses the same locked SciPy
+version. Given the spread s, the sum of the average and the new group's deviation is normal with mean zero and variance
+2.25 + s². Given success probability p, the chance of zero or ten successes in ten trials is (1 − p)¹⁰ + p¹⁰.
+By symmetry, integrate over positive standard normal values and double the result. The following calculation gives
+0.18785754 for the half-normal spread and 0.21097229 for the exponential spread. The omitted tails together have
+probability below 3 × 10⁻²⁰. The simulation allows five binomial standard errors.
+
+```python
+from math import exp, pi, sqrt
+
+from scipy.integrate import quad
+from scipy.special import expit
+
+
+def probability(s):
+    def integrand(z):
+        x = z * sqrt(2.25 + s * s)
+        return (expit(x) ** 10 + expit(-x) ** 10) * exp(-z * z / 2) * sqrt(2 / pi)
+
+    return quad(integrand, 0, 11)[0]
+
+
+for density in [lambda s: sqrt(2 / pi) * exp(-s * s / 2), lambda s: exp(-s)]:
+    print(quad(lambda s: probability(s) * density(s), 0, 45)[0])
+```
 
 ## Sums of logarithms
 

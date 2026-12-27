@@ -82,7 +82,7 @@ module ModelProgram =
     /// probability is any expression.
     val observeSuccesses: name: string -> distribution: SuccessDistribution -> counts: BinomialResponse -> Step<unit>
 
-    /// Register counts with no known upper limit. The distribution is a Poisson, whose rate is any expression.
+    /// Register counts with no known upper limit. Use Poisson or NegativeBinomial.
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
     /// One coefficient for each column of a design, with any continuous prior.

@@ -63,6 +63,9 @@ dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c R
 dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp -c Release
 ```
 
+To see how the choice of prior affects predictions before the model sees the data,
+[compare two priors for the spread](#check-the-prior-for-a-new-group).
+
 Two more programs follow children's scores on a test. Both use synthetic data and repeat their predictions from
 saved draws. Run either as above, replacing `QuickStart` with the name of the sample.
 
@@ -575,7 +578,10 @@ coordinate from the values that the distribution allows. It adds the change of v
 | Distribution | Values | Coordinate |
 | --- | --- | --- |
 | `Normal` | Any real number | The value |
+| `StudentT` | Any real number | The value |
 | `HalfNormal` | Positive | Logarithm |
+| `HalfStudentT` | Positive | Logarithm |
+| `Gamma`, `Exponential` | Positive | Logarithm |
 | `LogNormal` | Positive | Logarithm |
 | `Beta` | Between 0 and 1 | Log odds |
 
@@ -596,9 +602,84 @@ let priors =
     }
 ```
 
-`Binomial`, `BetaBinomial` and `Poisson` describe counts, so they cannot be a prior. That mistake does not compile. To
+`Binomial`, `BetaBinomial`, `Poisson` and `NegativeBinomial` describe counts, so they cannot be a prior. To
 give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one,
 such as `LogNormal`, makes every coefficient positive, and this includes the intercept.
+
+### Choose a rate or a scale
+
+`Gamma(shape, rate)` has mean `shape / rate` and variance `shape / rate²`. The rate is the reciprocal of the scale.
+`Exponential(rate)` uses the same calculation and random draws as `Gamma(1, rate)`. At rate 2, the mean waiting time
+is 1/2 and the chance of waiting longer than one time unit is exp(−2).
+
+`StudentT(degreesOfFreedom, location, scale)` puts more probability far from its center than a normal distribution
+does. A distant observation then has less influence on the fitted location. With ν degrees of freedom and scale s,
+the mean is the location for ν > 1 and the variance is s² ν / (ν − 2) for ν > 2. `HalfStudentT` takes the absolute
+value of a Student t centered at zero. Use one degree of freedom for a Cauchy or half-Cauchy. Both allow simulation,
+but `PredictExpectedResponse` throws `ArithmeticException` if any row has ν ≤ 1.
+
+```csharp
+var errors = new Model();
+var rate = errors.Parameter("rate", new Exponential(rate: 2));
+var scale = errors.Parameter("scale", new Gamma(2, rate));
+var width = errors.Parameter("width", new HalfStudentT(1, 5));
+var center = errors.Parameter("center", new Normal(0, width));
+errors.Observe("y", new StudentT(4, center, scale), [0.1, 0.4, -0.5, 8.2]);
+```
+
+```fsharp
+let errors =
+    bayes {
+        let! rate = parameter "rate" (Exponential(rate = 2.))
+        let! scale = parameter "scale" (Gamma(2., rate))
+        let! width = parameter "width" (HalfStudentT(1., 5.))
+        let! center = parameter "center" (Normal(0., width))
+        do! observeValues "y" (StudentT(4., center, scale)) [| 0.1; 0.4; -0.5; 8.2 |]
+    }
+    |> build
+```
+
+### Check the prior for a new group
+
+Before fitting the [QuickStart model][quickstart-csharp], how often would one new group have zero or ten successes in
+ten trials? Draw the average, the spread and a fresh deviation for the group. Then draw its ten trials. The chance of
+either extreme is about 18.8% with the example's `HalfNormal(1)` and 21.1% with `Exponential(1)`. The exponential prior
+gives more weight to large spreads. The 1 is a normal standard deviation in the first case and a rate in the second.
+
+```csharp
+static double ExtremeFraction(RealDistribution prior)
+{
+    var model = new Model();
+    var average = model.Parameter("average", new Normal(0, 1.5));
+    var spread = model.Parameter("spread", prior);
+    var deviation = model.Parameter("newGroup", new Normal(0, 1));
+    var p = Functions.Logistic(average + (spread * deviation));
+    model.Outcome("successes", new Binomial(p), [10]);
+    var counts = model.Simulate(model.SamplePrior(50_000, 31), 32)["successes"].Draws();
+    return counts.Count(k => k is 0 or 10) / (double)counts.Length;
+}
+
+var halfNormal = ExtremeFraction(new HalfNormal(1));
+var exponential = ExtremeFraction(new Exponential(rate: 1));
+```
+
+```fsharp
+let extremeFraction (prior: RealDistribution) =
+    let model =
+        bayes {
+            let! average = parameter "average" (Normal(0., 1.5))
+            let! spread = parameter "spread" prior
+            let! deviation = parameter "newGroup" (Normal(0., 1.))
+            let p = Functions.Logistic(average + spread * deviation)
+            do! outcomeSuccesses "successes" (Binomial p) [| 10 |]
+        }
+        |> build
+    let counts = model.Simulate(model.SamplePrior(50_000, 31UL), 32UL).["successes"].Draws()
+    counts |> Array.averageBy (fun k -> if k = 0. || k = 10. then 1. else 0.)
+
+let halfNormal = extremeFraction (HalfNormal 1.)
+let exponential = extremeFraction (Exponential(rate = 1.))
+```
 
 ### Pair the inputs of a distribution
 
@@ -764,6 +845,10 @@ change. The message gives the index of a finite value.
 | Distribution | Accepts | At the limits |
 | --- | --- | --- |
 | `Normal` | Any finite value | |
+| `StudentT` | Any finite value | |
+| `HalfStudentT` | 0 or more | At 0 the density is twice that of the centered Student t |
+| `Gamma` | More than 0 | The density at 0 depends on the shape |
+| `Exponential` | 0 or more | At 0 the density equals the rate |
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
 | `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
@@ -783,6 +868,37 @@ change. The message gives the index of a finite value.
   prior on σ, such as `LogNormal(0, 1)`, often gives one among a few thousand prior draws. Use a narrower prior, or
   `Simulate`, which fails only if a simulated value overflows.
 - A simulated beta value can round to exactly 0 or 1, and a simulated log-normal value to 0. `Observe` refuses these.
+
+## Fit counts that vary more than a Poisson
+
+For a Poisson count, the variance equals the mean. `NegativeBinomial(mean, precision)` lets the variance exceed it.
+With mean μ and positive precision r, the variance is **μ + μ² / r**. For example, a mean of 3 and a precision of 2
+give a variance of 7.5. Larger precisions bring the variance closer to 3.
+
+```csharp
+var counts = Response.Poisson([3, 0, 10, 0, 5, 1, 2, 6]);
+var visits = new Model();
+var mean = visits.Parameter("mean", new Gamma(2, 1));
+var precision = visits.Parameter("precision", new Exponential(0.5));
+visits.Observe("events", new NegativeBinomial(mean, precision), counts);
+```
+
+```fsharp
+let counts = Response.Poisson(ReadOnlySpan<int>([| 3; 0; 10; 0; 5; 1; 2; 6 |]))
+let visits =
+    bayes {
+        let! mean = parameter "mean" (Gamma(2., 1.))
+        let! precision = parameter "precision" (Exponential 0.5)
+        do! observeCounts "events" (NegativeBinomial(mean, precision)) counts
+    }
+    |> build
+```
+
+`Response.Poisson` holds the counts. Use the same rows with `Poisson(mean)` in a second model to
+[compare their leave-one-out scores](#compare-predictive-accuracy). A mean of zero allows only zero events. If you
+have the log mean, pass `Functions.Exp` of it. The likelihood keeps the logarithm even if the mean rounds to zero.
+Simulation first draws a gamma rate, then a Poisson count. If the mean, sampled rate or count exceeds
+`int.MaxValue`, simulation throws `OverflowException`.
 
 ## Fit counts with any probability
 
@@ -956,8 +1072,8 @@ let detector =
 - The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the Poisson
   regression with the same logarithm.
 
-`Poisson` is a `CountDistribution`, and its data are a `PoissonResponse`. `Binomial` and `BetaBinomial` are a
-`SuccessDistribution`. Their data are a `BinomialResponse`, which holds the number of trials of each row. A distribution
+`Poisson` and `NegativeBinomial` are both a `CountDistribution` and take a `PoissonResponse`. `Binomial` and `BetaBinomial`
+are a `SuccessDistribution`. They take a `BinomialResponse`, which holds the number of trials of each row. A distribution
 with the other kind of data does not compile.
 
 ## Add up probabilities stored as logarithms
@@ -1494,9 +1610,9 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   the result, including any dimension and coefficient labels. `RetainAll()` carries all variables forward.
   `FittedCoefficients` checks the design schema when used in a regression. Only expressions from
   the new graph can be combined. Declare a fresh name for each new variable.
-- `Observe` supports any continuous distribution, and grouped binomial, beta-binomial and Poisson counts. Use
-  `AddLogLikelihood` for a custom scalar increment. New parameters and deterministic expressions
-  appear in the result automatically. Keep at least one variable.
+- `Observe` supports any continuous distribution and binomial, beta-binomial, Poisson and negative binomial counts.
+  Use `AddLogLikelihood` for a custom scalar increment. New parameters and deterministic expressions appear in the
+  result automatically. Keep at least one variable.
 - `UpdatedPosterior` supports `Keep`, summaries, joint events, prediction and further updates. For prediction on the
   original graph, retain all its parameters. `OriginalFit` holds the original NUTS fit when available, and `Sampler` its
   settings and transitions. Pointwise LOO and WAIC still require the original NUTS fit.
@@ -2013,7 +2129,7 @@ conditioning data when one unit of this response is held out. Check that they do
 `AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order.
 `CopyTo(destination)` accepts a writable view of that shape, including strided storage.
 The tensor needs eight bytes per value. The posterior's equal weights remain separate in
-`Source`. One continuous value, one Poisson count or one entire binomial or beta-binomial count is one observation.
+`Source`. One continuous value or one count is one observation, including all trials in a binomial or beta-binomial row.
 To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`.
 This sums the log likelihoods within each draw before scoring. Group keys follow first appearance.
 
@@ -2061,12 +2177,14 @@ identify the rule for starting points, and a change to that rule changes the dra
 
 Prior draws and the new parameters of an update take their words in declaration order, then element order. A normal,
 half-normal or log-normal element takes one normal value. A beta element takes one gamma value for α and then one for β.
+A Student t or half-Student t element takes a normal value and then a gamma value of shape ν/2. An exponential element
+takes a gamma value of shape one.
 Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
 is drawn again. A correlation prior draws one logit per partial correlation, in element order. Each logit takes two
 uniform values for every try, and one more for its sign after the accepted try. A row of a continuous outcome takes the
 same values as an element of that prior. A beta-binomial outcome takes a beta draw and then a binomial count for each
-row.
+row. A negative binomial outcome with a positive mean takes a gamma draw and then a Poisson count.
 
 `ResampleAndMove` gives the recorded sweeps of chain c the child index c of operation 3. Tuning uses the next index,
 which is the number of chains. It takes one value to pick its starts, then the values of its transitions.

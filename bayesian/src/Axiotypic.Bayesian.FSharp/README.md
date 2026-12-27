@@ -104,8 +104,8 @@ let counts =
 ## Priors
 
 `parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
-`LogNormal` and `Beta`. `parameterOn` declares one value per element of a named dimension, and `parameterBy` one per
-fitted group. Each input of a distribution is a float or an expression, so a model can estimate it.
+`LogNormal`, `Beta`, `Gamma`, `Exponential`, `StudentT` and `HalfStudentT`. `parameterOn` declares one value per element
+of a named dimension, and `parameterBy` one per fitted group. Each input is a float or an expression.
 
 ```fsharp
 let spreads =
@@ -190,7 +190,17 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
-The core README explains [rates of 0 and below][core-rate].
+The core README explains [rates of 0 and below][core-rate]. For counts that vary more than a Poisson model allows,
+use `NegativeBinomial(mean, precision)` with the same counts. Its variance is `mean + mean² / precision`.
+
+```fsharp
+let visits (events: PoissonResponse) =
+    bayes {
+        let! mean = parameter "mean" (Gamma(2., 1.))
+        let! precision = parameter "precision" (Exponential(rate = 0.5))
+        do! observeCounts "events" (NegativeBinomial(mean, precision)) events
+    }
+```
 
 ## Smooth curves
 

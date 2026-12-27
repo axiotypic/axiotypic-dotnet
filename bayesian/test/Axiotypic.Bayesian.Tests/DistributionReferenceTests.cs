@@ -27,6 +27,60 @@ public sealed class DistributionReferenceTests
     public static TheoryData<string> HalfNormalData => ReferenceFile.Names(s_data.GetProperty("halfNormalData"));
     public static TheoryData<string> LogNormalData => ReferenceFile.Names(s_data.GetProperty("logNormalData"));
     public static TheoryData<string> BetaData => ReferenceFile.Names(s_data.GetProperty("betaData"));
+    public static TheoryData<string, string> GammaStudentAndCountCases
+    {
+        get
+        {
+            var cases = new TheoryData<string, string>();
+            foreach (var group in new[]
+                { "gammaPrior", "gammaData", "studentPrior", "studentData", "halfStudentPrior", "halfStudentData",
+                    "negativeBinomial", "negativeBinomialLog" })
+            {
+                foreach (var test in s_data.GetProperty(group).EnumerateArray())
+                {
+                    cases.Add(group, test.GetProperty("name").GetString()!);
+                }
+            }
+
+            return cases;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(GammaStudentAndCountCases))]
+    public void GammaStudentAndCountDensitiesAndTheirDerivativesMatch(string group, string name)
+    {
+        var test = Find(group, name);
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        if (group is "negativeBinomial" or "negativeBinomialLog")
+        {
+            var x = model.FreeParameter("x");
+            var mean = group == "negativeBinomialLog" ? Functions.Exp(x) : x;
+            model.Observe("events", new NegativeBinomial(mean, model.FreeParameter("precision")),
+                Response.Poisson([(int)inputs[0]]));
+            Check(test, model, inputs[1..]);
+            return;
+        }
+
+        RealDistribution distribution = group switch
+        {
+            "gammaPrior" or "gammaData" => new Gamma(model.FreeParameter("shape"), model.FreeParameter("rate")),
+            "studentPrior" or "studentData" => new StudentT(model.FreeParameter("degrees"),
+                model.FreeParameter("location"), model.FreeParameter("scale")),
+            _ => new HalfStudentT(model.FreeParameter("degrees"), model.FreeParameter("scale")),
+        };
+        if (group is "gammaPrior" or "studentPrior" or "halfStudentPrior")
+        {
+            model.Parameter("x", distribution);
+            Check(test, model, inputs);
+        }
+        else
+        {
+            model.Observe("x", distribution, [inputs[^1]]);
+            Check(test, model, inputs[..^1]);
+        }
+    }
 
     [Theory]
     [MemberData(nameof(LogGamma))]

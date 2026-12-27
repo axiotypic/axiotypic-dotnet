@@ -100,9 +100,13 @@ Axiotypic.Bayesian.ElementSummary.TailEffectiveSampleSize.get -> double
 Axiotypic.Bayesian.ElementSummary.TailEffectiveSampleSize.init -> void
 Axiotypic.Bayesian.ElementSummary.Upper.get -> double
 Axiotypic.Bayesian.ElementSummary.Upper.init -> void
+Axiotypic.Bayesian.Exponential
+Axiotypic.Bayesian.Exponential.Exponential(Axiotypic.Bayesian.DistributionInput rate) -> void
 Axiotypic.Bayesian.Expr
 Axiotypic.Bayesian.Expr.Length.get -> int
 Axiotypic.Bayesian.Functions
+Axiotypic.Bayesian.Gamma
+Axiotypic.Bayesian.Gamma.Gamma(Axiotypic.Bayesian.DistributionInput shape, Axiotypic.Bayesian.DistributionInput rate) -> void
 Axiotypic.Bayesian.GaussianGroupPrior
 Axiotypic.Bayesian.GaussianGroupPrior.Correlation.get -> Axiotypic.Bayesian.CorrelationPrior?
 Axiotypic.Bayesian.GaussianGroupPrior.Scales.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.RealDistribution!>!
@@ -128,6 +132,8 @@ Axiotypic.Bayesian.GroupEffect.ForRows(Axiotypic.Modeling.DesignMatrix! design, 
 Axiotypic.Bayesian.GroupEffect.Groups.get -> Axiotypic.Modeling.GroupIndex!
 Axiotypic.Bayesian.HalfNormal
 Axiotypic.Bayesian.HalfNormal.HalfNormal(Axiotypic.Bayesian.DistributionInput scale) -> void
+Axiotypic.Bayesian.HalfStudentT
+Axiotypic.Bayesian.HalfStudentT.HalfStudentT(Axiotypic.Bayesian.DistributionInput degreesOfFreedom, Axiotypic.Bayesian.DistributionInput scale) -> void
 Axiotypic.Bayesian.ImportedDrawDiagnostics
 Axiotypic.Bayesian.ImportedDrawDiagnostics.Deconstruct(out double LogDensity, out double MeanAcceptance, out double StepSize, out int Depth, out int LeapfrogSteps, out bool Diverged) -> void
 Axiotypic.Bayesian.ImportedDrawDiagnostics.Depth.get -> int
@@ -301,6 +307,8 @@ Axiotypic.Bayesian.MoveTuning.Succeeded.init -> void
 Axiotypic.Bayesian.MoveTuning.Transitions.get -> int
 Axiotypic.Bayesian.MoveTuning.Transitions.init -> void
 Axiotypic.Bayesian.MoveTuning.Warning.get -> string?
+Axiotypic.Bayesian.NegativeBinomial
+Axiotypic.Bayesian.NegativeBinomial.NegativeBinomial(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput precision) -> void
 Axiotypic.Bayesian.Normal
 Axiotypic.Bayesian.Normal.Normal(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput standardDeviation) -> void
 Axiotypic.Bayesian.NutsDrawDiagnostics
@@ -551,6 +559,8 @@ Axiotypic.Bayesian.Sampling.NutsWarmupResult.State.init -> void
 Axiotypic.Bayesian.Sampling.NutsWarmupResult.Trajectory.get -> Axiotypic.Bayesian.Sampling.NutsTrajectory!
 Axiotypic.Bayesian.Sampling.NutsWarmupResult.Trajectory.init -> void
 Axiotypic.Bayesian.ScopedGaussianProcessExtensions
+Axiotypic.Bayesian.StudentT
+Axiotypic.Bayesian.StudentT.StudentT(Axiotypic.Bayesian.DistributionInput degreesOfFreedom, Axiotypic.Bayesian.DistributionInput location, Axiotypic.Bayesian.DistributionInput scale) -> void
 Axiotypic.Bayesian.SuccessDistribution
 Axiotypic.Bayesian.UpdateDiagnostics
 Axiotypic.Bayesian.UpdateDiagnostics.<Clone>$() -> Axiotypic.Bayesian.UpdateDiagnostics!

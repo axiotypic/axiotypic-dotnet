@@ -181,7 +181,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             if (!refused.Contains(node)
                 && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Binomial or Operation.BinomialOfLog
                     // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
-                    || node is { Operation: Operation.Poisson, Right: null }))
+                    || node is { Operation: Operation.Poisson, Right: null } or { Operation: Operation.NegativeBinomial }))
             {
                 allowed.Add(node);
             }
@@ -633,6 +633,23 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.LogGamma:
                     BetaKernels.LogGamma(x, output);
                     return;
+                case Operation.GammaLog:
+                case Operation.GammaData:
+                    GammaKernels.Evaluate(node, x, y, output);
+                    return;
+                case Operation.StudentT:
+                case Operation.HalfStudentTLog:
+                    StudentTKernels.Evaluate(node, x, y, output);
+                    return;
+                case Operation.StudentTMean:
+                case Operation.HalfStudentTMean:
+                    StudentTKernels.Mean(node.Operation == Operation.HalfStudentTMean, x, y, output);
+                    return;
+                case Operation.NegativeBinomial:
+                case Operation.NegativeBinomialLog:
+                    NegativeBinomialKernels.Evaluate(node.Operation == Operation.NegativeBinomialLog,
+                        Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length), x, y, output);
+                    return;
                 case Operation.BetaLogit:
                     // The right operand joins the first shape to the second.
                     var split = node.Right!.Left!.Length;
@@ -805,6 +822,19 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.LogAddExp:
                     LogSumKernels.AccumulateLogAddExpDerivatives(upstream, x, y, dx, dy);
+                    return;
+                case Operation.GammaLog:
+                case Operation.GammaData:
+                    GammaKernels.Evaluate(node, x, y, default, upstream, dx, dy);
+                    return;
+                case Operation.StudentT:
+                case Operation.HalfStudentTLog:
+                    StudentTKernels.Evaluate(node, x, y, default, upstream, dx, dy);
+                    return;
+                case Operation.NegativeBinomial:
+                case Operation.NegativeBinomialLog:
+                    NegativeBinomialKernels.Evaluate(node.Operation == Operation.NegativeBinomialLog,
+                        Rows(node, 0, first, upstream.Length), default, x, y, default, upstream, dx, dy);
                     return;
                 case Operation.BetaLogit:
                     var split = node.Right!.Left!.Length;
